@@ -2298,7 +2298,7 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
     let unsimulated: [String; 0] = [];
     let pool = pool();
     // The parameters' codes, 3 and 2, and fractions, of the case's.
-    let given = |fractions: Vec<f64>| {
+    let given_fractions = |fractions: Vec<f64>| {
         let parameters = message(
             &pool,
             PARAMETERS,
@@ -2307,6 +2307,10 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
                 (
                     "fractions",
                     Field::List(fractions.into_iter().map(Field::F64).collect()),
+                ),
+                (
+                    "big_codes",
+                    Field::List(vec![Field::U64(1 << 53), Field::U64((1 << 53) + 1)]),
                 ),
             ],
         );
@@ -2349,7 +2353,7 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
             .expect("the field");
         parameters.field_by_number(field.number()).cloned()
     };
-    let halves = given(vec![0.5, 0.25]);
+    let halves = given_fractions(vec![0.5, 0.25]);
     // An element by its position, a number; a list whole, each element of
     // its field's type, in its order.
     let found = parameters(
@@ -2393,12 +2397,47 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
             &types,
             1,
             &unsimulated,
-            &given(fractions.clone()),
+            &given_fractions(fractions.clone()),
         )
         .expect_err("a refusal");
         assert!(
             !errors.is_empty() && errors.iter().all(|error| error.ends_with(why)),
             "{fractions:?}: {errors:?}"
+        );
+    }
+    // An integer beyond 2^53 - 1 is refused where it is read, whose
+    // neighbour a double would read as it, so that a difference of two
+    // isn't 0; a number beyond a float's range is refused where a float
+    // binds it, as a list read whole and as a list of expressions.
+    for (given, fractions, why) in [
+        (
+            "codes = [p().big_codes[1] - p().big_codes[0]],",
+            vec![0.5],
+            "p().big_codes[1] is 9007199254740993, beyond the integers that an expression reads exactly, of at most 2^53 - 1 either way",
+        ),
+        (
+            "weights = p().fractions,",
+            vec![1.0, 1e40],
+            "p().fractions[1]: each of weights is a float, of a magnitude of at most 3.4028235e38, not 10000000000000000000000000000000000000000",
+        ),
+        (
+            "weights = [1e40],",
+            vec![0.5],
+            "each of weights is a float, of a magnitude of at most 3.4028235e38, not 10000000000000000000000000000000000000000",
+        ),
+    ] {
+        let errors = planned_given(
+            &with(given),
+            &spec_text(TESTS),
+            &types,
+            1,
+            &unsimulated,
+            &given_fractions(fractions),
+        )
+        .expect_err("a refusal");
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.ends_with(why)),
+            "{given}: {errors:?}"
         );
     }
 }

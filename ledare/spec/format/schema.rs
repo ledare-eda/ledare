@@ -1076,15 +1076,29 @@ fn walk_fields(
             FieldType::Role { .. } => {
                 return Err(format!("{named} is a role, which an expression can't read"));
             }
-            FieldType::RealList | FieldType::IntegerList(_) => {
+            list @ (FieldType::RealList | FieldType::IntegerList(_)) => {
+                // Of the block's parameters, requirements and the PDK's
+                // descriptor alone: a measure's result's numbers are of no
+                // unit that an expression knows, as a step's samples in V
+                // are, which its type reads.
+                let roots = [
+                    crate::expression::PARAMETERS,
+                    crate::expression::REQUIREMENTS,
+                    crate::expression::PDK,
+                ];
+                if !roots.contains(&of) {
+                    return Err(format!(
+                        "{named} is a list of numbers, which an expression can't read of a measure's result, whose unit it doesn't know"
+                    ));
+                }
                 if key.is_some() {
                     return Err(format!(
                         "{named} is a list, which is read by its position, an integer, as {named}[0], not by a key"
                     ));
                 }
-                // Of the PDK's descriptor and named `*_nm`, each a length in
-                // whole nanometres, as its singular figure is.
-                let length = is_nanometres(of, first);
+                // Of integers of the PDK's descriptor named `*_nm`, each a
+                // length in whole nanometres, as its singular figure is.
+                let length = matches!(list, FieldType::IntegerList(_)) && is_nanometres(of, first);
                 let element = |crossed: Option<Crossed>| {
                     if length {
                         figure(Ok("m".to_string()), crossed)

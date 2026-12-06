@@ -175,12 +175,21 @@ fn a_measurement_binds_its_roles_and_names_its_readers() {
 /// The argument `loads` of the tests' bench's instance `unread`, given as
 /// `given`.
 fn unread_loads(given: &str) -> crate::proto::Valued {
+    unread_argument("loads", given)
+}
+
+/// The argument `argument` of the tests' bench's instance `unread`, given
+/// as `given`.
+fn unread_argument(argument: &str, given: &str) -> crate::proto::Valued {
     let unread =
         "\"unread\": probe(follower, output = \"out\", source = \"VIN\", start = q(\"10 Hz\"))";
     assert!(BENCH.contains(unread));
     let bench = BENCH.replace(
         unread,
-        &unread.replace("q(\"10 Hz\")", &format!("q(\"10 Hz\"), loads = {given}")),
+        &unread.replace(
+            "q(\"10 Hz\")",
+            &format!("q(\"10 Hz\"), {argument} = {given}"),
+        ),
     );
     let view = made_of_bench(
         Box::leak(bench.into_boxed_str()),
@@ -200,8 +209,8 @@ fn unread_loads(given: &str) -> crate::proto::Valued {
     unread
         .arguments
         .iter()
-        .find(|a| a.name == "loads")
-        .expect("loads")
+        .find(|a| a.name == argument)
+        .expect("the argument")
         .clone()
 }
 
@@ -262,6 +271,29 @@ fn a_list_of_the_blocks_read_whole_shows_each_element() {
         };
         assert!(found.ends_with(why), "{given}: {found}");
     }
+}
+
+#[test]
+fn a_list_of_numbers_read_whole_is_held_to_its_field() {
+    // Each element as the planner binds it to the type's field, a uint32:
+    // whole, or the planner's reason, by its position.
+    let codes = unread_argument("codes", "r().counts");
+    assert_eq!(codes.written, "r().counts");
+    assert_eq!(shown(codes.evaluated.as_option()), "[3, 2]");
+    let fractions = unread_argument("codes", "r().fractions");
+    let Some(crate::proto::evaluated::Value::Unavailable(why)) =
+        &fractions.evaluated.as_option().expect("evaluated").value
+    else {
+        panic!("{fractions:?}");
+    };
+    assert!(
+        why.ends_with("r().fractions[0]: each of codes is a uint32, a whole number, not 0.5"),
+        "{why}"
+    );
+    assert_eq!(
+        read_names(&fractions),
+        ["r().fractions[0]", "r().fractions[1]"]
+    );
 }
 
 #[test]

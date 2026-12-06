@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use buffa::MessageField;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
-use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
+use buffa_descriptor::{DescriptorPool, FieldDescriptor};
 use quantity::evaluator::Value;
 use spec_format::model::{Bench, Expression, Fixture, Instance, Spec, Test, argument, measure};
 use spec_format::{At, Binds, FieldType, Formulas, MeasurementType, Values, field_type};
@@ -28,7 +28,7 @@ use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
 use crate::hooks::fixture_of;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
 use crate::protocol;
-use crate::scope::{Messages, Scope, evaluated, evaluated_list, value_in};
+use crate::scope::{Messages, Scope, evaluated, evaluated_list, number_of};
 use crate::testbench::built;
 
 /// The kinds of simulation that a target's checks may leave out
@@ -586,15 +586,6 @@ pub(crate) fn set(message: &mut DynamicMessage, name: &str, value: Field) -> Res
         .map_err(|error| format!("{name}: {error}"))
 }
 
-/// A scalar field's type, a repeated one's elements'.
-fn scalar(field: &FieldDescriptor) -> Option<ScalarType> {
-    match field.kind() {
-        FieldKind::Singular(SingularKind::Scalar(scalar))
-        | FieldKind::List(SingularKind::Scalar(scalar)) => Some(scalar),
-        _ => None,
-    }
-}
-
 /// `expression`, evaluated in `scope`, as the value of `name`, of `field`,
 /// a number (`Real`) or an integer, or of an element of a list of them
 /// (`RealList`, `IntegerList`): of no dimension, and an integer whole and
@@ -614,34 +605,4 @@ fn number(
     };
     let found = evaluated(expression, scope, file)?;
     number_of(field, field_type, &found, name).map_err(placed)
-}
-
-/// `found` as the value of `field`, of `field_type`, which `name` names: a
-/// number in `1`, a float's nearest float, an integer's whole and in its
-/// range; or why it is none.
-fn number_of(
-    field: &FieldDescriptor,
-    field_type: &FieldType,
-    found: &Value,
-    name: &str,
-) -> Result<Field, String> {
-    let number = value_in(found, "1", name)?;
-    let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
-        return Ok(match scalar(field) {
-            // A float field holds the double's nearest float, as Python's
-            // protobuf stores it.
-            Some(ScalarType::Float) => Field::F32(number as f32),
-            _ => Field::F64(number),
-        });
-    };
-    if let Some(why) = integer.refusal(number) {
-        return Err(format!("{name} is {}, {why}", integer.name()));
-    }
-    // Whole and within its field's range, which `refusal` holds it to.
-    Ok(match (integer.signed, integer.bits) {
-        (true, 32) => Field::I32(number as i32),
-        (true, _) => Field::I64(number as i64),
-        (false, 32) => Field::U32(number as u32),
-        (false, _) => Field::U64(number as u64),
-    })
 }

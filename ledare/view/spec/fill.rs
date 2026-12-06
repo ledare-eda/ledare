@@ -25,15 +25,15 @@ use schematic_geometry::scene_proto::Scene;
 use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
-use spec_fixtures::scope::{Scope, evaluated, evaluated_list};
+use spec_fixtures::scope::{Scope, evaluated, evaluated_list, number_of};
 use spec_fixtures::{BlockUnderTest, compile};
 use spec_format::model::{
     self as format, Axis, ConditionOverride, Expression, FixtureUse, Formula, argument, axis,
     element, expectation, formula, measure, source,
 };
 use spec_format::{
-    CONDITION, FileDescriptorSet, LAYOUT, MeasurementType, PARAMETERS, PROCESS, REQUIREMENTS,
-    Values, canonical_expression, shown,
+    CONDITION, FieldType, FileDescriptorSet, LAYOUT, MeasurementType, PARAMETERS, PROCESS,
+    REQUIREMENTS, Values, canonical_expression, shown,
 };
 
 use crate::fixture_view;
@@ -1475,13 +1475,19 @@ impl Filler<'_> {
         }
     }
 
-    /// The value of `name`, a type's repeated quantity parameter, where
-    /// `expression` is a list of the block's read whole, `plates =
-    /// r().plates`: every element's value, held as the planner holds them
-    /// (`evaluated_list`), else why it has none, and each element a name
-    /// that it reads by its own path, `r().plates[0]`; none where it is no
-    /// such list, which `valued` shows as it is.
-    fn whole_list(&self, name: &str, expression: &Expression) -> Option<proto::Valued> {
+    /// The value of `name`, a repeated quantity or number parameter of
+    /// `described`, where `expression` is a list of the block's read whole,
+    /// `plates = r().plates`: every element's value, held as the planner
+    /// holds them (`evaluated_list`), a number to its field (`number_of`),
+    /// else why it has none, and each element a name that it reads by its
+    /// own path, `r().plates[0]`; none where it is no such list, which
+    /// `valued` shows as it is.
+    fn whole_list(
+        &self,
+        name: &str,
+        expression: &Expression,
+        described: Option<&MeasurementType>,
+    ) -> Option<proto::Valued> {
         let converted = spec_format::tree(expression, false).ok()?;
         let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
             return None;
@@ -1511,7 +1517,23 @@ impl Filler<'_> {
             let values = Values::new(&self.loaded.bench_formulas, self.file(Of::Bench));
             let none = BTreeMap::new();
             let scope = self.scope_at(Of::Bench, &condition, vdd, &values, &none);
-            evaluated_list(expression, &scope, self.file(Of::Bench), Ok)
+            // Each element held to the type's field, where it is a list of
+            // numbers, as the planner binds it: an integer whole and in its
+            // range, a float finite.
+            let pool = &self.loaded.pool;
+            let field = described
+                .and_then(|t| pool.message_by_name(&t.parameters))
+                .and_then(|parameters| parameters.field_by_name(name));
+            let each = format!("each of {name}");
+            evaluated_list(expression, &scope, self.file(Of::Bench), |value| {
+                if let Some(field) = field {
+                    let field_type = spec_format::field_type(pool, field);
+                    if matches!(field_type, FieldType::RealList | FieldType::IntegerList(_)) {
+                        number_of(field, &field_type, &value, &each)?;
+                    }
+                }
+                Ok(value)
+            })
         }) {
             Ok(found) => proto::evaluated::Value::Fixed(Box::new(proto::Figure {
                 text: format!(
@@ -1599,7 +1621,7 @@ impl Filler<'_> {
             }
             let valued = match &given.value {
                 Some(argument::Value::Expression(expression)) => self
-                    .whole_list(&given.name, expression)
+                    .whole_list(&given.name, expression, described)
                     .unwrap_or_else(|| self.valued(&given.name, expression, Of::Bench, &[])),
                 Some(argument::Value::Expressions(list)) => {
                     let each: Vec<proto::Valued> = list

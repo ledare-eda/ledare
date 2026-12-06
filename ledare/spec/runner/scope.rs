@@ -34,9 +34,9 @@ use quantity::evaluator::{Value, check, evaluate};
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::Expression;
 use spec_format::{
-    CONDITION, COUPLING, ELEMENT_NAME, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE, PROCESS,
-    REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres, key_part, named_elements,
-    slice_of, sliced,
+    CONDITION, COUPLING, ELEMENT_NAME, FieldType, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE,
+    PROCESS, REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres, key_part,
+    named_elements, slice_of, sliced,
 };
 
 use crate::conditions::Condition;
@@ -540,9 +540,7 @@ fn walk(
                             | ScalarType::Sfixed64
                     );
                 let unit = if length { "nm" } else { "1" };
-                let Some(value) = number(found, scalar, || default_of(pool, &owner, field)) else {
-                    return Err(format!("{named} is no number, which an expression reads"));
-                };
+                let value = number(found, scalar, || default_of(pool, &owner, field), &named)?;
                 return Ok(Walked::Figure(Value::new(value, unit), !length));
             }
             _ => {
@@ -608,32 +606,47 @@ fn length_of(found: &DynamicMessage, named: &str) -> Result<Value, String> {
 }
 
 /// A scalar field's value as a double, `set` or its declared default, of
-/// a number's types; none of another.
+/// a number's types, a 64-bit integer's within ±(2^53 - 1); else why
+/// `named` has none.
 fn number(
     set: Option<&Field>,
     scalar: ScalarType,
     default: impl FnOnce() -> Option<String>,
-) -> Option<f64> {
+    named: &str,
+) -> Result<f64, String> {
+    // A 64-bit integer within ±(2^53 - 1), whose neighbours a double holds
+    // exactly too, as an expression's value is a double: beyond, two
+    // integers would read as one, and their difference as none.
+    let exact = |value: i128| {
+        const EXACT: i128 = (1 << 53) - 1;
+        if (-EXACT..=EXACT).contains(&value) {
+            Ok(value as f64)
+        } else {
+            Err(format!(
+                "{named} is {value}, beyond the integers that an expression reads exactly, of at most 2^53 - 1 either way"
+            ))
+        }
+    };
+    let none = || format!("{named} is no number, which an expression reads");
     match set {
-        Some(Field::F64(value)) => Some(*value),
-        Some(Field::F32(value)) => Some(f64::from(*value)),
-        Some(Field::I32(value)) => Some(f64::from(*value)),
-        Some(Field::U32(value)) => Some(f64::from(*value)),
-        // A figure is within 2^53, where a double holds an integer exactly.
-        Some(Field::I64(value)) => Some(*value as f64),
-        Some(Field::U64(value)) => Some(*value as f64),
-        Some(_) => None,
+        Some(Field::F64(value)) => Ok(*value),
+        Some(Field::F32(value)) => Ok(f64::from(*value)),
+        Some(Field::I32(value)) => Ok(f64::from(*value)),
+        Some(Field::U32(value)) => Ok(f64::from(*value)),
+        Some(Field::I64(value)) => exact(i128::from(*value)),
+        Some(Field::U64(value)) => exact(i128::from(*value)),
+        Some(_) => Err(none()),
         None => {
             let numeric = !matches!(
                 scalar,
                 ScalarType::Bool | ScalarType::String | ScalarType::Bytes
             );
             if !numeric {
-                return None;
+                return Err(none());
             }
             match default() {
-                None => Some(0.0),
-                Some(text) => parsed_default(&text),
+                None => Ok(0.0),
+                Some(text) => parsed_default(&text).ok_or_else(none),
             }
         }
     }
@@ -1057,6 +1070,55 @@ pub fn evaluated_list<T>(
             at,
             "a list parameter is a list of expressions, or a list of the block's parameters or requirements whole, as r().plates",
         )),
+    }
+}
+
+/// `found` as the value of `field`, of `field_type`, which `name` names: a
+/// number in `1`, a float's nearest float, an integer's whole and in its
+/// range, a float's finite; or why it is none: the planner's binding of a
+/// number, and the bench view's of a list's elements.
+pub fn number_of(
+    field: &FieldDescriptor,
+    field_type: &FieldType,
+    found: &Value,
+    name: &str,
+) -> Result<Field, String> {
+    let number = value_in(found, "1", name)?;
+    let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
+        return Ok(match scalar(field) {
+            // A float field holds the double's nearest float, as Python's
+            // protobuf stores it.
+            Some(ScalarType::Float) => {
+                let narrowed = number as f32;
+                if !narrowed.is_finite() {
+                    return Err(format!(
+                        "{name} is a float, of a magnitude of at most {:e}, not {number}",
+                        f32::MAX
+                    ));
+                }
+                Field::F32(narrowed)
+            }
+            _ => Field::F64(number),
+        });
+    };
+    if let Some(why) = integer.refusal(number) {
+        return Err(format!("{name} is {}, {why}", integer.name()));
+    }
+    // Whole and within its field's range, which `refusal` holds it to.
+    Ok(match (integer.signed, integer.bits) {
+        (true, 32) => Field::I32(number as i32),
+        (true, _) => Field::I64(number as i64),
+        (false, 32) => Field::U32(number as u32),
+        (false, _) => Field::U64(number as u64),
+    })
+}
+
+/// A scalar field's type, a repeated one's elements'.
+pub fn scalar(field: &FieldDescriptor) -> Option<ScalarType> {
+    match field.kind() {
+        FieldKind::Singular(SingularKind::Scalar(scalar))
+        | FieldKind::List(SingularKind::Scalar(scalar)) => Some(scalar),
+        _ => None,
     }
 }
 

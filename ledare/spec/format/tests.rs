@@ -3015,6 +3015,36 @@ fn an_expression_reads_an_element_of_a_list_of_numbers_and_a_list_takes_one_whol
 }
 
 #[test]
+fn a_list_of_numbers_is_read_of_the_block_alone_and_in_nm_where_integers_say() {
+    use crate::schema::{Across, read_path};
+    let schema = schema();
+    let read = |message: &str, of: &str, path: &[&str]| {
+        let path: Vec<String> = path.iter().map(|part| part.to_string()).collect();
+        read_path(&schema.pool, message, of, &path, Across::Never)
+            .map(|reading| (reading.unit, reading.number))
+    };
+    // Of the PDK's descriptor, an integer named `*_nm` is a length, a
+    // double so named a number.
+    let lists = "ledare.format_test.PdkLists";
+    assert_eq!(
+        read(lists, crate::expression::PDK, &["widths_nm", "#0"]),
+        Ok(("m".to_string(), false))
+    );
+    assert_eq!(
+        read(lists, crate::expression::PDK, &["offsets_nm", "#-1"]),
+        Ok(("1".to_string(), true))
+    );
+    // Of a measure's result, whose numbers' unit no expression knows, none.
+    assert_eq!(
+        read("ledare.format_test.SwingResult", "swing", &["output", "#0"]),
+        Err(
+            "swing.output is a list of numbers, which an expression can't read of a measure's result, whose unit it doesn't know"
+                .to_string()
+        )
+    );
+}
+
+#[test]
 fn a_repeated_number_is_a_list_of_expressions() {
     let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
     let with = |new: &str| bench_with(samples, new);

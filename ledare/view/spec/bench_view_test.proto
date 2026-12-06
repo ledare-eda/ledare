@@ -30,6 +30,11 @@ message TestRequirements {
   // value.
   repeated ledare.Quantity unbounded_loads = 6 [(ledare.dimension) = "F"];
   repeated ledare.Quantity unvalued_loads = 7 [(ledare.dimension) = "F"];
+  // Lists of numbers, which a type's repeated number parameter takes
+  // whole, `codes = r().counts`; `fractions` of which no integer takes the
+  // first.
+  repeated uint32 counts = 8;
+  repeated double fractions = 9;
 }
 
 message LoadGroup {
@@ -41,6 +46,7 @@ message ProbeParameters {
   ledare.Source source = 2;
   ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
   repeated ledare.Quantity loads = 4 [(ledare.dimension) = "F"];
+  repeated uint32 codes = 5;
 }
 
 message ProbeSpan {

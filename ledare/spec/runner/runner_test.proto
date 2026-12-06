@@ -26,6 +26,9 @@ message TestParameters {
   // whole, `codes = p().codes`.
   repeated uint32 codes = 5;
   repeated double fractions = 6;
+  // Integers beyond 2^53, which a double, an expression's value, doesn't
+  // hold exactly.
+  repeated uint64 big_codes = 7;
 }
 
 message TestRequirements {

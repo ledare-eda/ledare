@@ -72,6 +72,14 @@ message TestRequirements {
   repeated double fractions = 10;
 }
 
+// Lists of the PDK's descriptor's kind, read as `pdk()` reads them: a
+// list of integers named `*_nm`, each a length in nm, and a list of doubles
+// so named, each a number, as a singular double so named is.
+message PdkLists {
+  repeated double offsets_nm = 1;
+  repeated int64 widths_nm = 2;
+}
+
 message Window {
   repeated ledare.Quantity times = 1 [(ledare.dimension) = "s"];
 }
