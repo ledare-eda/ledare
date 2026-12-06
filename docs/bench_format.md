@@ -546,10 +546,11 @@ A neighbour that switches or decides is drawn of the three:
   the second while it is low. The pair's two switches have
   `threshold = q("0 V")` and one `width`, so that with their controls of
   opposite sign a difference at least half that band from zero puts one on and
-  the other off. A pair at a sampler's threshold of 1.65 V copied leaves both
-  off near equality, and a pair at -1.65 V both on, where the aperture's
-  condition below still holds. The elements check none of what makes its
-  decision the ideal one, so the bench states each and its measurement holds it:
+  the other off. With a band of 20 µV and a difference of +16 µV, which meets
+  the aperture's condition below, a pair at a sampler's threshold of 1.65 V
+  copied leaves both off, and a pair at -1.65 V both on. The elements check none
+  of what makes its decision the ideal one, so the bench states each and its
+  measurement holds it:
   - **the aperture:** until the clock has left the first hold's band, which
     turns that hold off, the difference that the nodes have, not the input's
     nominal one, keeps its sign and stays at least half the pair's band from
