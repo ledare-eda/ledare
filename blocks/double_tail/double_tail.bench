@@ -4,6 +4,7 @@
 period = r().clock_period
 edge = period * 0.02
 change = period + period / 4
+release = period / 4
 smallest = r().smallest_input
 offset_common_mode = 0.6 * condition().vdd
 decided_common_mode = condition()["common_mode"] * condition().vdd
@@ -16,8 +17,26 @@ clocked = fixture(
     ],
     ground = "vss",
     elements = {
-        "DUT": dut(at = (48, 22)),
+        "DUT": dut(at = (56, 24)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VTRACK": vsource(
+            condition().vdd,
+            transient = pwl(
+                [
+                    (q("0 s"), condition().vdd),
+                    (release, condition().vdd),
+                    (release + edge, q("0 V")),
+                ],
+            ),
+            at = (18, 6),
+            doc = """
+                The DAC's switches' control: at the supply at the operating point, where they hold
+                each input at its bottom plate's level, and falling to ground a quarter of a period
+                in, over an edge, in the first reset, before the first decision, so that they are
+                open through every cycle that a measurement reads and every period that an activity
+                stores, as a SAR's sampling ends before its conversion.
+            """,
+        ),
         "VCLK": vsource(
             q("0 V"),
             transient = pulse(
@@ -29,7 +48,7 @@ clocked = fixture(
                 width = period / 2 - edge,
                 period = period,
             ),
-            at = (4, 25),
+            at = (4, 27),
             doc = """
                 The clock: low, reset, for each period's first half, high, evaluation, for its
                 second.
@@ -46,7 +65,7 @@ clocked = fixture(
                 width = period / 2 - edge,
                 period = period,
             ),
-            at = (44, 34),
+            at = (52, 39),
             doc = "The clock's complement, its edges clkb_delay later than the clock's.",
         ),
         "VINP": vsource(
@@ -76,7 +95,7 @@ clocked = fixture(
                     (change + edge, common_mode - difference / 2),
                 ],
             ),
-            at = (4, 37),
+            at = (4, 42),
             doc = "The negative side's bottom plate, half the difference below the common mode.",
         ),
         "CDP": capacitor(
@@ -85,52 +104,69 @@ clocked = fixture(
             turn = 90,
             doc = """
                 The DAC's capacitor, from its bottom plate to its top plate, the input, which the
-                capacitor alone holds but at DC: a step of the bottom plate reaches the input only
-                in part, as the input's own capacitance shares it, and the charge that the
-                comparator kicks back moves the input as it would move the DAC's top plate.
+                capacitor alone holds once its switch opens: a step of the bottom plate reaches the
+                input only in part, as the input's own capacitance shares it, and the charge that
+                the comparator kicks back moves the input as it would move the DAC's top plate.
             """,
         ),
-        "CDN": capacitor(r().dac_capacitance, at = (32, 30), turn = 90),
-        "RDP": resistor(
-            q("100e6 ohm"),
-            at = (32, 16),
-            flip = True,
+        "CDN": capacitor(r().dac_capacitance, at = (32, 32), turn = 90),
+        "SDP": switch(
+            on = q("1 kohm"),
+            off = q("1e12 ohm"),
+            threshold = condition().vdd / 2,
+            width = q("0.1 V"),
+            at = (32, 18),
             turn = 90,
             doc = """
-                Beside each of the DAC's capacitors, so that the inputs have a level at DC; its time
-                constant with the capacitor is many thousand clock periods.
+                Across each of the DAC's capacitors: on at the operating point, so that the inputs
+                have a level at DC, and off from the first reset on, its time constant with the
+                capacitor then more than a hundred million clock periods. It carries no charge, so
+                that it kicks nothing into the input as it opens.
             """,
         ),
-        "RDN": resistor(q("100e6 ohm"), at = (32, 35), flip = True, turn = 90),
-        "CLP": capacitor(r().load, at = (66, 28), doc = "The use's load on each output."),
-        "CLN": capacitor(r().load, at = (57, 28)),
+        "SDN": switch(
+            on = q("1 kohm"),
+            off = q("1e12 ohm"),
+            threshold = condition().vdd / 2,
+            width = q("0.1 V"),
+            at = (32, 39),
+            turn = 90,
+        ),
+        "CLP": capacitor(r().load, at = (74, 30), doc = "The use's load on each output."),
+        "CLN": capacitor(r().load, at = (65, 30)),
     },
     wires = [
         wire("dacp", ["VINP.p", "CDP.a"]),
-        wire("dacp", [(27, 11), "RDP.a"]),
-        wire("inp", ["CDP.b", x(37), "DUT.inp"]),
-        wire("inp", ["RDP.b", x(37)]),
+        wire("dacp", [(19, 11), "SDP.a"]),
+        wire("inp", ["CDP.b", x(45), "DUT.inp"]),
+        wire("inp", ["SDP.b", x(45)]),
         wire("clk", ["VCLK.p", "DUT.clk"]),
-        wire("clkb", ["VCLKB.p", y(30), "DUT.clkb"]),
+        wire("clkb", ["VCLKB.p", y(32), "DUT.clkb"]),
         wire("dacn", ["VINN.p", "CDN.a"]),
-        wire("dacn", [(27, 30), "RDN.a"]),
-        wire("inn", ["RDN.b", x(37), "DUT.inn"]),
-        wire("inn", ["CDN.b", x(37)]),
+        wire("dacn", [(19, 32), "SDN.a"]),
+        wire("inn", ["SDN.b", x(45), "DUT.inn"]),
+        wire("inn", ["CDN.b", x(45)]),
         wire("outp", ["DUT.outp", "CLP.a"]),
         wire("outn", ["DUT.outn", "CLN.a"]),
     ],
     labels = [
-        label("dacp", at = (18, 11), side = "top"),
-        label("inp", at = (40, 20), side = "top"),
-        label("clk", at = (24, 22), side = "top"),
-        label("clkb", at = (47, 29), side = "right"),
-        label("dacn", at = (18, 30), side = "top"),
-        label("inn", at = (40, 24), side = "bottom"),
-        label("outp", at = (61, 21), side = "top"),
-        label("outn", at = (55, 23), side = "bottom"),
+        label("dacp", at = (12, 11), side = "top"),
+        label("inp", at = (48, 22), side = "top"),
+        label("clk", at = (24, 24), side = "top"),
+        label("clkb", at = (55, 31), side = "right"),
+        label("dacn", at = (12, 32), side = "top"),
+        label("inn", at = (48, 26), side = "bottom"),
+        label("outp", at = (69, 23), side = "top"),
+        label("outn", at = (63, 25), side = "bottom"),
+        label("track", at = "VTRACK.p"),
+        label("track", at = "SDP.cp"),
+        label("track", at = "SDN.cp"),
         label("vdd", at = "VDD.p"),
         label("vdd", at = "DUT.vdd"),
         label("vss", at = "VDD.n"),
+        label("vss", at = "VTRACK.n"),
+        label("vss", at = "SDP.cn"),
+        label("vss", at = "SDN.cn"),
         label("vss", at = "VCLK.n"),
         label("vss", at = "VCLKB.n"),
         label("vss", at = "VINP.n"),
