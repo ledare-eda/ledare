@@ -782,7 +782,7 @@ class SolverTest(unittest.TestCase):
         """A floating chain of five 1 mOhm wires behind 500 GOhm from 3.3 V
         is at 3.3 V exactly where the refinement solves it, which a switch
         elsewhere in the deck leaves in its scope: ngspice's own solve gave
-        3.3026 V (proposals/fixture_switches.md, "What was measured")."""
+        3.3026 V (proposals/done/fixture_switches.md, "What was measured")."""
         (op,) = _run(_chain_with_switch(), Op())
         for node in range(6):
             self.assertEqual(op.scalar_v(f"n{node}"), 3.3, node)

@@ -391,21 +391,21 @@ pools {
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
     sha256: "6c3b91eab1c95f64898b11255a6e798fce65421d7073d11922f88effbccf12bc"
     size: 92346488
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
     sha256: "96950ea5d65d73d9ab4c7db03e18ace2afe0fd729ceff55b372349131289318e"
     size: 92344982
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
     sha256: "2f999c075e88575bae971f22cf6f59f64330a92ba89f0eee83b35e7cf9af53c9"
     size: 69666491
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.35e-06 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.35e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "narrow_poly"
@@ -424,7 +424,7 @@ pools {
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
     sha256: "488df9760c8d442586f7e527cd098cde96fe5228ce89bb704821abae74477e63"
     size: 92346488
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "symmetry"
@@ -437,7 +437,7 @@ pools {
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
     sha256: "6c3b91eab1c95f64898b11255a6e798fce65421d7073d11922f88effbccf12bc"
     size: 92346488
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
   }
 }
 pools {
@@ -448,28 +448,28 @@ pools {
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
     sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
     sha256: "3411984e93cc79bf715861375fca13c71812977b53ac297b0cd51ba3abd04bb7"
     size: 92344632
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
     sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
     sha256: "cbff76c34ac5fef9f4d300f3b8b0b7d6aaf519a8d9535a64fc28eb48b0256de9"
     size: 69666351
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.64e-05 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.64e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "narrow_poly"
@@ -488,14 +488,14 @@ pools {
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
     sha256: "1590385f7a68af08d7db2877d89a87387e0721275ac6c0dc5783a5277d5948a9"
     size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
     sha256: "1590385f7a68af08d7db2877d89a87387e0721275ac6c0dc5783a5277d5948a9"
     size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "symmetry"
@@ -508,6 +508,6 @@ pools {
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
     sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
 }

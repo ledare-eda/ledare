@@ -241,7 +241,7 @@ on leaking after it: with the DAC's capacitance a time constant of 174 µs on
 gf180mcuD and 64 µs on sky130A, so that a scan of 60 cycles gave back 0.17 % and
 0.28 % of a step. They are the first switches of a fixture, adopted as no limit
 of the spec moves
-([fixture_switches.md](../../docs/proposals/fixture_switches.md), step 4;
+([fixture_switches.md](../../docs/proposals/done/fixture_switches.md), step 4;
 decisions/specs.md, "The first fixture to hold a switch is the double tail's,
 ..."):
 

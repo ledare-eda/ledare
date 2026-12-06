@@ -5,17 +5,24 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a switch and the controlled sources among a fixture's elements
 
-Status: proposed on 2026-12-05. Steps 1 to 3, the circuit, the netlister and the
-format, are built; step 4 is not. Step 2's accuracy and its measurements are in
-[the ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A
-switch is a behavioural current source of its law, ...". The figures are of main
-`0316c0c9a`, from decks run by hand on the pinned ngspice
+Status: built, proposed on 2026-12-05 and built by 2026-12-06. The circuit's
+`Switch`, the netlister's card, the bench format's `switch`, `vcvs` and `vccs`
+with their symbols, and the documents are in place, and the double tail is the
+first user ([its adoption](#the-double-tails-decks)). Two things differ from
+what is proposed below: ngspice's card reads its control from a node of its own,
+which a VCCS into a noiseless resistor holds at `v(cp, cn)`, written before the
+module's other cards, where [The simulator](#the-simulator) reads `v(cp,cn)` in
+the card itself; and ngspice's compiler refuses a band narrower than its deck's
+tolerance allows. Both, the switch's accuracy and their measurements are in
+[the ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md), "A
+switch is a behavioural current source of its law, ...". The figures below are
+of main `0316c0c9a`, from decks run by hand on the pinned ngspice
 ([What was measured](#what-was-measured)).
 
 A fixture's elements are `dut()`, `vsource`, `isource`, `resistor`, `capacitor`,
 `inductor` and `driver(dut())`
-([bench_format.md](../bench_format.md#elements-ground-and-parameters)). There is
-no switch and no dependent source among them: only the block under test and a
+([bench_format.md](../../bench_format.md#elements-ground-and-parameters)). There
+is no switch and no dependent source among them: only the block under test and a
 driver's gates change their conductance with a voltage, and only an independent
 source follows a waveform. So a fixture can't hold a neighbour of the block
 under test that switches or decides. This proposal adds three elements: a
@@ -51,7 +58,7 @@ right, then checks each against the DAC level that the simulated outputs
 present. Agreement makes that run the loop's only so far as the driven waveform
 is the comparator's own, in its initial state, its sampling times and the delay
 and edge of each decision
-([bench_format.md](../bench_format.md#what-a-fixture-doesnt-model)), and the
+([bench_format.md](../../bench_format.md#what-a-fixture-doesnt-model)), and the
 converter's own bench closes the real loop. What it costs beside is a weaker
 diagnostic: a wrong logic is reported at its first wrong decision, not as the
 code that the loop would have converted.
@@ -211,14 +218,15 @@ side of a threshold to the codes either side.
 
 This is offered as possible, not as the recommended form. A type that drives the
 decisions and checks them stays valid, and
-[bench_format.md](../bench_format.md#what-a-fixture-doesnt-model) describes it.
+[bench_format.md](../../bench_format.md#what-a-fixture-doesnt-model) describes
+it.
 
 ## The simulator
 
 **ngspice's own switch is not the element's realisation.** `Switch` is outside
 the 14 device types of the solver's DC refinement, so one `S` card in a deck
 turns the refinement off for the whole deck
-([ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "Every
+([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md), "Every
 deck enables DC KLU residual refinement and nonlinear KCL checking ...").
 Without that refinement 119 of the downstream converter's 2,154 extracted decks
 failed their operating points, by the same decision.
@@ -505,7 +513,7 @@ energy's floor, and each activity's stored period is as periodic as the
 resistor's. Its first runs, on step 2's card, aborted 18 of the extracted
 netlists' transients and stalled one, which the switch's cards since hold. The
 values, the figures beside the resistor's and the periods are in
-[the double tail's README](../../blocks/double_tail/README.md#the-dacs-switches).
+[the double tail's README](../../../blocks/double_tail/README.md#the-dacs-switches).
 
 ## Steps
 

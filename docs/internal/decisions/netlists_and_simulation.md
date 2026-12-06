@@ -272,8 +272,8 @@ accuracy: that accuracy is each simulator's compiler's to state and hold by a
 test, and a compiler that can't hold a switch to it refuses the switch at deck
 compilation, naming it. The measurements, of the cubic beside a clamped line, a
 quintic, two `tanh` and ngspice's own `S` switch, and of the card at the bounds'
-corners, are in [fixture_switches.md](../../proposals/fixture_switches.md) ("The
-transition's law" and "The card at its values' bounds").
+corners, are in [fixture_switches.md](../../proposals/done/fixture_switches.md)
+("The transition's law" and "The card at its values' bounds").
 
 The ngspice deck compilation writes a switch as a behavioural current source of
 the law, which reads its control from a node that a controlled source holds at
@@ -1212,7 +1212,7 @@ baseline voltages by up to 1.56 µV on sky130A and 41.8 nV on gf180mcuD, sign-of
 fixture recordings by up to 1.96e-11 relative (`voltages` pool golden by up to
 3.17e-12 V), and `captured_test` rawfiles by up to 4.92e-10. The third was the
 double tail's DAC switches in place of its 100 MΩ resistors
-([fixture_switches.md](../../proposals/fixture_switches.md), step 4), which
+([fixture_switches.md](../../proposals/done/fixture_switches.md), step 4), which
 moved its activities' readings, the series within 2.4e-6 of their largest on
 gf180mcuD and 2.0e-5 on sky130A, where a current of the metered transient moved
 by 3.3 nA at most, and no other byte. Such files' hashes are recorded again, on
