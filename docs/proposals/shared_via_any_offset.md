@@ -138,6 +138,10 @@ them, leaves them in one group.
 
 A pair of candidates reaches where all of these hold. Any other pair keeps what
 it has today: the refusal where two vias can't stand, and a via each elsewhere.
+That refusal and the record are of two joins that each take a via of their own,
+so once the reaching pairs are found they are judged of the pairs whose two
+joins still do. A join that reaches is to a third join what one that shares an
+aligned via is today: the pair of the two is neither refused nor recorded.
 
 - **Each is the other's only candidate.** Several lower joins near one upper, or
   the reverse, keep today's rule. A join that shares a via with an aligned one
@@ -151,6 +155,9 @@ it has today: the refusal where two vias can't stand, and a via each elsewhere.
   column written beside both joins, as the latch's
   `wire("op", op_c, gate(n_p, "op"), gate(p_p, "op"))` has, moves nothing and
   leaves the pair taken.
+- **The wire keeps a run to export.** A wire that is a pin, `pin = True`,
+  exports its run on its own metal, and one whose only two stops are the two
+  joins has no run once they are one via. Such a pair keeps today's rule.
 - **Their `cuts` agree:** neither states one, one of them does, or both state
   the same. The shared via takes the one stated, as an aligned one does today,
   where two that differ are refused at both joins (expansion/written.rs). A pair
@@ -381,14 +388,17 @@ prototype the second first.
    the figures before the new expansion runs. On gf180mcuD the expansion refuses
    every sample from 520 to 720 nm with both joins marked and from 520 to 600 nm
    with the upper alone marked and with the lower alone, in the refusal's words
-   and with those figures. On sky130A, and with neither join marked or a device
-   that `no_matched_enclosures` names on either PDK, it refuses no sample that
-   it doesn't refuse today. Each newly refused sample is shown to be one that
-   the lowering refuses today, and each sample that draws today is asserted
-   drawn; if a sample that the figures refuse draws today, the bound is wrong
-   and the step stops there. A test holds the figure that `PdkLayers` reads
-   equal to `Tech::matched_enclosure`'s for each metal and cut. This step stands
-   without the others.
+   and with those figures. On sky130A, and on either PDK with neither join
+   marked, it refuses no sample that it doesn't refuse today. A
+   `no_matched_enclosures` statement takes the mark from the devices that it
+   names: where it leaves both joins unmarked the expansion refuses nothing new,
+   and where it names one of two marked devices the result is that of one join
+   marked alone. Each newly refused sample is shown to be one that the lowering
+   refuses today, and each sample that draws today is asserted drawn; if a
+   sample that the figures refuse draws today, the bound is wrong and the step
+   stops there. A test holds the figure that `PdkLayers` reads equal to
+   `Tech::matched_enclosure`'s for each metal and cut. This step stands without
+   the others.
 
 2. **The lowering draws a reaching via.** Prototypes of the constructions, the
    second first, and the one chosen built, with what the graph, the lane's proof
@@ -430,24 +440,27 @@ prototype the second first.
    place of the refusal or of two vias, and records no such pair in
    `Expanded.apart`. Every other pair does what it does today. Its tests are the
    cases of that list, each both taken and kept, lowered and not expanded alone:
-   the latch's wire, with a column beside both joins; three joins with two of
-   them aligned and with none; several lower joins near one upper; a column
-   between the joins and one in their brackets; no `cuts`, one stated, which the
-   shared via takes and draws, two that agree and two that differ, the drawn
-   cuts asserted, how many and along which axis; joins on two layers; a
-   `mirror_x` that pairs two pairs, both taken, and one whose image isn't, where
-   neither reaches; a `mirror_y` that maps a pair's two rows onto each other,
-   and one of four rows whose two wires' pairs are each other's images with
-   their upper and lower joins exchanged, where none reaches; the grid points at
-   each side of the hand-off, one stack under it and two from it on; a pair with
-   the lower join alone marked, its matched enclosure drawn on both metals; and
-   the failure of a crossing escape in its words. The fixture of step 2 is
-   written as a diagram. stick_format.md's "Wires and joins" says the rule as
-   [What](#what) does, and the routing decision "Two rows' contacts, or two
-   rows' gate straps, that face each other on one wire share one via, ..." under
-   "Stick diagrams" of decisions/routing.md is rewritten to it, with what was
-   measured. The goldens that change are listed in the change and are the ones
-   that the rule means.
+   the latch's wire, with a column beside both joins; a wire with `pin = True`
+   of two gate joins alone, between where two vias fit and the hand-off, which
+   keeps its two vias and exports its pin; three joins with two of them aligned
+   and with none, and two upper joins with one lower that reaches to the nearer,
+   whose pair with the farther is neither refused nor recorded; several lower
+   joins near one upper; a column between the joins and one in their brackets;
+   no `cuts`, one stated, which the shared via takes and draws, two that agree
+   and two that differ, the drawn cuts asserted, how many and along which axis;
+   joins on two layers; a `mirror_x` that pairs two pairs, both taken, and one
+   whose image isn't, where neither reaches; a `mirror_y` that maps a pair's two
+   rows onto each other, and one of four rows whose two wires' pairs are each
+   other's images with their upper and lower joins exchanged, where none
+   reaches; the grid points at each side of the hand-off, one stack under it and
+   two from it on; a pair with the lower join alone marked, its matched
+   enclosure drawn on both metals; and the failure of a crossing escape in its
+   words. The fixture of step 2 is written as a diagram. stick_format.md's
+   "Wires and joins" says the rule as [What](#what) does, and the routing
+   decision "Two rows' contacts, or two rows' gate straps, that face each other
+   on one wire share one via, ..." under "Stick diagrams" of
+   decisions/routing.md is rewritten to it, with what was measured. The goldens
+   that change are listed in the change and are the ones that the rule means.
 
 4. **Contacts** that the [decision](#decided) doesn't except, as step 3 did gate
    straps, once the expansion can read the exception. Its tests add a pair with
