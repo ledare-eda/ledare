@@ -105,18 +105,22 @@ fuses the multiply and the add of ngspice's digit-by-digit reading. Clang fuses
 them on arm64 and cannot for baseline x86-64, which has no fused multiply-add,
 so a long literal, such as 2^-39 written in 20 digits, read an ulp or a few
 apart on the two and the last-bit constructions below failed on arm64.
-`INPevaluate`, which reads a netlist line's values, accumulates every digit
-into one significand, `mantis = 10 * mantis + *here - '0'`. While the digits,
-without the point, make a number below 2^53, the multiply is exact and fusing
-it changes nothing, so such a value reads alike on the two (though not always
-as its digits' number: the add of the character's code can round). Each longer
-literal below was checked to read alike. The front end's `get_decimal_number`,
-which reads a `.control` block's and an `.options` line's numbers, adds the
-fraction with a multiply of its own, `val += numerator * pow(10, -n)`, which
-fusing can change for as short a number as 3.28: no rule of thumb holds
-there. Nothing here checks a deck's numbers, and a number that reads apart
-fails a test only where an assertion feels it, so run the test on both
-platforms when a deck's numbers change.
+ngspice has two such readers, and which of them takes a number is its to say.
+`INPevaluate`, which reads a device line's values among others, accumulates
+every digit into one significand, `mantis = 10 * mantis + *here - '0'`. While
+the digits, without the point, make a number below 2^53, the multiply is exact
+and fusing it changes nothing, so a value that `INPevaluate` reads then reads
+alike on the two (though not always as its digits' number: the add of the
+character's code can round). Each longer literal below was checked to read
+alike. The front end's `get_decimal_number`, which reads a `let` or an `option`
+in a `.control` block and most of an `.options` line's values, for example,
+adds the fraction with a multiply of its own,
+`val += numerator * pow(10, -n)`, which fusing can change for as short a
+number as 3.28: no rule of thumb holds for a number that it reads. The line
+does not tell the reader: a `dc` command in a `.control` block hands its
+numbers to `INPevaluate`. Nothing here checks a deck's numbers, and a number
+that reads apart fails a test only where an assertion feels it, so run the test
+on both platforms when a deck's numbers change.
 """
 
 from __future__ import annotations
