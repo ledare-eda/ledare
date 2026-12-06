@@ -17,10 +17,14 @@ it, a behavioural current source (ledare/toolbox/ngspice/docs/decisions.md,
   the law's for the card's arithmetic, and what the law moves by where
   v(cp, cn) and v(a, b) each move by four last places of their reference
   magnitudes, the greatest of |v(cp)|, |v(cn)| and |threshold|, and of
-  |v(a)| and |v(b)|. Of the corners of the values' bounds, with the
-  control's low pin grounded and both control pins at a level; of a and b
-  at a level; and of cases drawn within the bounds with a fixed seed. None
-  of them is refused where the deck is compiled.
+  |v(a)| and |v(b)|. Its current has v(a, b)'s sign and is from
+  |v(a, b)| / off to |v(a, b)| / on, as any value of the law is; and with
+  1 V across it, it is the card's own, whatever its control's pins' level.
+  Of the corners of the values' bounds, with the control's low pin
+  grounded and both control pins at a level; of narrow bands whose
+  control's pins stand at +-800 kV and +-1 MV, a review's two cases among
+  them; of a and b at a level; and of cases drawn within the bounds with a
+  fixed seed. None of them is refused where the deck is compiled.
 
 With SWITCH_LAW_SWEEP=1 (the manual `switch_ngspice_sweep_test`) the
 regression takes every corner and 60,000 drawn cases."""
@@ -58,6 +62,9 @@ _SWEEP = os.environ.get("SWITCH_LAW_SWEEP") == "1"
 # the bands at the bounds' ends, between, and each threshold's least.
 _WIDTHS = (1e-9, 3.2e-9, 1e-8, 1e-6, 1e-3, 1.001e-3, 1.0, 1e6)
 _DRAWN = 2000
+# How far the current through a switch with 1 V across it may be from the
+# card's own, of it: the solve's last places.
+_OWN = 1e-12
 _SWEEP_DRAWN = ((20000, 1), (40000, 2))
 
 _ON = 1e3
@@ -198,14 +205,44 @@ class LawTest(unittest.TestCase):
         )
 
 
+# A review's cases of the card that read v(cp, cn) itself, whose solve
+# cancelled the control's transconductance times each pin's level: 1.17 MA
+# through the first, 1.31 times its allowance and above the switch's on,
+# where the law is 445 kA; -1.23 kA through the second, where it is +201 A.
+_REVIEWED = (
+    Case(
+        Values(1e-6, 1e15, 0.0, 1.1e-9),
+        -999999.9999999995,
+        -1e6,
+        label="reviewed: above on",
+    ),
+    Case(
+        Values(1e-6, 1e15, 0.0, 1e-9),
+        1000000.0000000002,
+        1e6,
+        label="reviewed: of the other sign",
+    ),
+)
+
+
 def _cases() -> list[Case]:
-    """The regression's cases: the corners, a and b at a level, and drawn
-    ones; every corner and more drawn in the sweep."""
+    """The regression's cases: the corners, the common mode's matrix, a
+    review's two, a and b at a level, and drawn ones; every corner and more
+    drawn in the sweep."""
     corners = switch_law.corners() if _SWEEP else switch_law.corners(widths=_WIDTHS)
     drawn = _SWEEP_DRAWN if _SWEEP else ((_DRAWN, 1),)
-    found = [*corners, *switch_law.across()]
+    found = [
+        *corners,
+        *switch_law.common_mode(),
+        *_REVIEWED,
+        *switch_law.across(),
+    ]
     for count, seed in drawn:
-        found.extend(switch_law.drawn(count, seed))
+        found.extend(
+            case
+            for case in switch_law.drawn(count, seed)
+            if switch_law.supported(case.values)
+        )
     return found
 
 
@@ -227,13 +264,13 @@ class RegressionTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cases = _cases()
         for case in cases:
-            assert switch_law.legal(case.values), case
+            assert switch_law.supported(case.values), case
         cls.held = [switch_law.held(r) for r in switch_law.simulated(cases)]
 
     def test_every_case_is_the_laws_within_the_stated_accuracy(self) -> None:
         """The current through the switch, the card's own current and the
         transconductance, each within its tolerance, and each finite."""
-        self.assertGreater(len(self.held), 10000 if not _SWEEP else 70000)
+        self.assertGreater(len(self.held), 9000 if not _SWEEP else 55000)
         for held in self.held:
             self.assertEqual(held.notes, [], _described(held))
         outside = [h for h in self.held if max(h.ratios()) > 1]
@@ -265,31 +302,57 @@ class RegressionTest(unittest.TestCase):
                     _described(held),
                 )
 
-    def test_both_pins_at_a_level_lose_that_levels_last_places(self) -> None:
-        """With both control pins at 3.3 V and a band of 1 nV at 0 V, the
-        current through the switch can be outside 1e-8 of the law's where
-        the card's own current is within it: the solve's right-hand side
-        cancels the control's transconductance times each pin's level, to
-        that level's last places, which the second allowance's reference
-        magnitude holds."""
-        common = [
+    def test_every_current_is_of_the_law_at_some_control(self) -> None:
+        """What the allowances alone don't hold: each current has v(a, b)'s
+        sign and is from |v(a, b)| / off to |v(a, b)| / on, within the
+        card's arithmetic and v(a, b)'s last places, as the law is at any
+        control; above on, or of the other sign, a current is no value of
+        the law, as the card that read v(cp, cn) itself gave."""
+        broken = [h for h in self.held if h.broken]
+        self.assertEqual(
+            len(broken),
+            0,
+            "\n".join(f"{h.broken}: {_described(h)}" for h in broken[:10]),
+        )
+
+    def test_the_reviewed_cases_are_the_laws(self) -> None:
+        """The two cases that a review found the card of v(cp, cn) wrong
+        on, above on and of the other sign: the law's within its
+        arithmetic."""
+        reviewed = [h for h in self.held if h.reading.case in _REVIEWED]
+        self.assertEqual(len(reviewed), len(_REVIEWED))
+        for held in reviewed:
+            self.assertLessEqual(
+                held.current_error,
+                switch_law.ARITHMETIC * abs(held.law_current),
+                _described(held),
+            )
+
+    def test_with_1_v_across_its_current_is_its_cards_own(self) -> None:
+        """Its control's source holds a node of its own at v(cp, cn), which
+        the card reads alone, so that no level of the control's pins
+        reaches the solve's right-hand side: with a at 1 V, b at 0 and a
+        threshold of 0, whose control's node holds the pins' difference
+        exactly, the current through the switch is the card's own, as the
+        operating point's listing gives it, at every level of the pins,
+        within the solve's last places. (Of another threshold, the node's
+        last place may differ between Newton's last two iterations, which
+        moves the current within the allowance.)"""
+        held = [
             h
             for h in self.held
-            if h.reading.case.cn == 3.3
-            and h.reading.case.values.width == 1e-9
+            if h.reading.case.a == 1.0
+            and h.reading.case.b == 0.0
             and h.reading.case.values.threshold == 0.0
-            and 0 < Law(h.reading.case.values).place(h.reading.case.control()) < 1
         ]
-        self.assertGreater(len(common), 10)
-        bound = switch_law.ARITHMETIC
-        self.assertTrue(
-            any(
-                h.current_error > bound * abs(h.law_current)
-                and h.card_error <= bound * abs(h.law_current)
-                for h in common
-            ),
-            "\n".join(_described(h) for h in common),
-        )
+        self.assertGreater(len(held), 1000)
+        levels = {h.reading.case.cn for h in held}
+        self.assertTrue({-1e6, -8e5, 3.3, 8e5, 1e6} <= levels, levels)
+        for h in held:
+            current, card = h.reading.current, h.reading.card
+            self.assertLessEqual(
+                abs(current - card), _OWN * abs(card), _described(h)
+            )
 
 
 def _off_band(case: Case) -> bool:

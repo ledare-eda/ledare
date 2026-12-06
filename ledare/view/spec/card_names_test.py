@@ -242,12 +242,20 @@ class CardNamesTest(unittest.TestCase):
             named = _named(package, pdk)
             with self.subTest(pdk=name):
                 for module in package.modules:
-                    # The instances' cards are the netlister's alone.
-                    instances = {"X" + i.name for i in module.netlist.instances}
+                    # The instances' cards are the netlister's alone, and so
+                    # is the source of each switch's control, which is no
+                    # device's card.
+                    own = {"X" + i.name for i in module.netlist.instances} | {
+                        f"E{d.name}_control"
+                        for d in module.netlist.devices
+                        if d.WhichOneof("kind") == "switch"
+                    }
                     self.assertEqual(
                         sorted(named[module.name]),
-                        sorted(c for c in written[module.name] if c not in instances),
+                        sorted(c for c in written[module.name] if c not in own),
                     )
+                    if module.name == "bench":
+                        self.assertIn("ES1_control", written[module.name])
 
     def test_the_circuit_holds_every_kind_and_both_forms_of_each_letter(self) -> None:
         """A kind that the circuit format adds fails here until it is held

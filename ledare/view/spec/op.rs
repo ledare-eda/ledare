@@ -355,7 +355,9 @@ pub fn snapshot(
 /// circuit.proto's `Switch` `<name>`: the behavioural source `b<name>` at
 /// the testbench's top, of kind `ASRC`, which the netlister writes of a
 /// switch alone (ledare/toolbox/ngspice/compile/spice_writer.rs), its `i`
-/// its current from `a` through it to `b`; none of any other device.
+/// its current from `a` through it to `b`; none of any other device, nor
+/// of the switch's control's source, the `VCVS` `e<name>_control`, which is
+/// no element of the fixture's.
 pub fn switch_current(device: &Device) -> Option<f64> {
     (device.kind == "ASRC" && device.name.starts_with('b') && !device.name.contains('.'))
         .then(|| device.get("i"))

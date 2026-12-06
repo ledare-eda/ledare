@@ -285,16 +285,19 @@ ngspice's own `S` switch, and of the card at the bounds' corners, are in
 law" and "The card at its values' bounds").
 
 The ngspice deck compilation writes a switch as a behavioural current source of
-the law, and states its accuracy
+the law, which reads its control from a node that a controlled source holds at
+v(cp, cn), and states its accuracy
 ([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md), "A
 switch is a behavioural current source of its law, ..."): its current and its
 control's transconductance are the law's within 1e-8 of the law's figure and
 what the law moves by where v(cp, cn) moves by four last places of the greatest
 of |v(cp)|, |v(cn)| and |threshold|, and v(a, b) by four of the greater of
-|v(a)| and |v(b)|. Within the bounds it refuses nothing, as no case of their
-corners or of 60,000 drawn within them is outside that accuracy; outside them it
-refuses a switch by the validators' own check, as it validates no circuit else.
-The switch is no independent source, so a simulation's drive of one is refused
+|v(a)| and |v(b)|, and its current has v(a, b)'s sign and lies between its
+`off`'s and its `on`'s. Within the bounds it refuses a band narrower than 1e-7
+of the threshold's magnitude, where a last place of the control moves the
+current by more than an operating point's tolerance, so that Newton's iteration
+may not settle; outside them it refuses a switch by the validators' own check,
+as it validates no circuit else. The switch is no independent source, so a simulation's drive of one is refused
 as a drive of a `vcvs` is; it is never a path of the floating-gate check, which
 reads manufacturable modules alone; a metered copy of an activity's testbench
 copies it as it is; and it has no mismatch, as no ideal element has.

@@ -16,6 +16,7 @@ import random
 import re
 import tempfile
 from collections.abc import Iterator, Sequence
+from itertools import product
 from dataclasses import dataclass, field
 from decimal import Context, Decimal, localcontext
 from pathlib import Path
@@ -219,6 +220,9 @@ class Held:
     transconductance_arithmetic: Decimal
     transconductance_places: Decimal
     notes: list[str] = field(default_factory=list)
+    # What the current breaks of what any value of the law keeps, which the
+    # allowances alone don't hold (`_invariants`).
+    broken: list[str] = field(default_factory=list)
 
     def ratios(self) -> tuple[float, float, float]:
         """Each figure's error over its tolerance: the current through the
@@ -252,6 +256,29 @@ def _excursion(
         for w in (across - delta, across + delta)
         for x in (least, greatest)
     )
+
+
+def _invariants(
+    current: float, case: Case, across: Decimal, delta_across: Decimal
+) -> list[str]:
+    """What `current` breaks of what the law keeps at any control: its
+    sign is v(a, b)'s, and its magnitude is from |v(a, b)| / off to
+    |v(a, b)| / on, each within the card's arithmetic and v(a, b)'s last
+    places, `delta_across`; a sign of a v(a, b) within those places is
+    none."""
+    if not math.isfinite(current):
+        return ["a current that isn't finite"]
+    found = Decimal(current)
+    broken = []
+    if abs(across) > delta_across and found * across <= 0:
+        broken.append("a current of the other sign than v(a, b)'s")
+    least = (abs(across) - delta_across) / Decimal(case.values.off) * (1 - ARITHMETIC)
+    greatest = (abs(across) + delta_across) / Decimal(case.values.on) * (1 + ARITHMETIC)
+    if abs(found) < least:
+        broken.append("a current below off's")
+    if abs(found) > greatest:
+        broken.append("a current above on's")
+    return broken
 
 
 def held(
@@ -314,6 +341,7 @@ def held(
                 across, delta_across, slope, least_slope, greatest_slope
             ),
             notes=notes,
+            broken=_invariants(reading.current, case, across, delta_across),
         )
 
 
@@ -413,6 +441,18 @@ def _simulated(cases: Sequence[Case], timeout: int) -> list[Reading]:
     return readings
 
 
+# The least width, of the threshold's magnitude, that an ngspice deck takes
+# (spice_writer.rs, `SWITCH_LEAST_RELATIVE_WIDTH`), above the circuit's 1e-9.
+SUPPORTED_RELATIVE_WIDTH = 1e-7
+
+
+def supported(values: Values) -> bool:
+    """Whether `values` are legal and an ngspice deck takes them."""
+    return legal(values) and values.width >= SUPPORTED_RELATIVE_WIDTH * abs(
+        values.threshold
+    )
+
+
 def legal(values: Values) -> bool:
     """Whether `values` are within the validators' bounds."""
     return (
@@ -481,14 +521,15 @@ def corners(
     places: Sequence[float] = PLACES,
     levels: Sequence[float] = LEVELS,
 ) -> Iterator[Case]:
-    """Each legal combination of the corners' values, places and levels,
-    each threshold's least legal width among the widths."""
+    """Each combination of the corners' values, places and levels that an
+    ngspice deck takes, each threshold's least such width among the
+    widths."""
     for on, off in pairs:
         for threshold in thresholds:
-            least = max(1e-9, 1e-9 * abs(threshold))
+            least = max(1e-9, SUPPORTED_RELATIVE_WIDTH * abs(threshold))
             for width in sorted({*widths, least}):
                 values = Values(on, off, threshold, width)
-                if not legal(values):
+                if not supported(values):
                     continue
                 for level in levels:
                     for s in places:
@@ -519,6 +560,30 @@ def across(
                         b=level,
                         label=f"across s={s} level={level} across={voltage}",
                     )
+
+
+def common_mode() -> Iterator[Case]:
+    """Narrow bands at a threshold of 0 whose control's pins both stand at
+    a level of either sign, -1 MV, -800 kV, 800 kV and 1 MV, the high pin
+    on each double from eight below to eight above the low pin's, 1 V
+    across: the widest switch, a typical one and one of a factor of 2,
+    in bands of 1 nV to 2 nV, of which four last places of the level
+    are most."""
+    for (on, off), width, level, step in product(
+        ((1e-6, 1e15), (1e3, 1e12), (1e3, 2e3)),
+        (1e-9, 1.1e-9, 1.3e-9, 1.5e-9, 1.7e-9, 2e-9),
+        (-1e6, 1e6, -8e5, 8e5),
+        range(-8, 9),
+    ):
+        cp = level
+        for _ in range(abs(step)):
+            cp = math.nextafter(cp, -math.inf if step < 0 else math.inf)
+        yield Case(
+            Values(on, off, 0.0, width),
+            cp,
+            level,
+            label=f"common mode {step} last places from {level}",
+        )
 
 
 def _log_uniform(draw: random.Random, low: float, high: float) -> float:
