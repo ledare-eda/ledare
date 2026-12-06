@@ -96,7 +96,29 @@ the single same-mode no-replay stock-compatibility fallback (`fb_sing`,
     KLU factors singular where the exact one is not; `apply` then falls back to
     stock and returns stock's `0.625 V` for an exact `1 V`.
 
-No test depends on PDK files. The tests have been run on Linux x86_64 only.
+No test depends on PDK files. The tests have been run on Linux x86_64 and on
+macOS arm64; on arm64 the `rshunt` case passes only where ngspice's front end
+keeps `rshunt=1e12` a real.
+
+A deck's numbers must read as the same double whether or not the compiler fuses
+the multiply and the add of ngspice's digit-by-digit reading. Clang fuses them
+on arm64 and cannot for baseline x86-64, which has no fused multiply-add, so a
+long literal, such as 2^-39 written in 20 digits, read an ulp or a few apart on
+the two and the last-bit constructions below failed on arm64. Two of ngspice's
+readers take these decks' numbers. `INPevaluate` accumulates every digit into
+one significand, `mantis = 10 * mantis + *here - '0'`. While the digits,
+without the point, make a number below 2^53, the multiply is exact and fusing
+it changes nothing, so a value that `INPevaluate` reads then reads alike on the
+two (though not always as its digits' number: the add of the character's code
+can round). Each longer literal below was checked to read alike. That rule is
+`INPevaluate`'s alone. The front end's `get_decimal_number`, which reads a
+`let` or an `option` in a `.control` block, for example, adds the fraction with
+a multiply of its own, `val += numerator * pow(10, -n)`, which fusing can
+change for as short a number as 3.28. The line does not tell the reader: a `dc`
+command in a `.control` block hands its numbers to `INPevaluate`. Nothing here
+checks a deck's numbers, and a number that reads apart fails a test only where
+an assertion feels it, so run the test on both platforms when a deck's numbers
+change.
 """
 
 from __future__ import annotations
@@ -628,11 +650,11 @@ quit
         for label, order in (
             (
                 "Rs_first",
-                "Rs n 0 5592405.333333333333333\nRp n 0 9.31322574615478515625e-10",
+                "Rs n 0 5.592405333333332e6\nRp n 0 9.31322574615478515625e-10",
             ),
             (
                 "Rp_first",
-                "Rp n 0 9.31322574615478515625e-10\nRs n 0 5592405.333333333333333",
+                "Rp n 0 9.31322574615478515625e-10\nRs n 0 5.592405333333332e6",
             ),
         ):
             with self.subTest(case="order", order=label):
@@ -712,7 +734,7 @@ S1 n m c 0 swmod ON
 D1 n 0 dmod
 .model dmod d(is=1e-30)
 R1 n 0 2706490160679.3848
-I1 n 0 4.5474735088646412e-13
+I1 n 0 4.547473508864641e-13
 .options klu {opt} gmin=8.526512829121202e-14 gminsteps=0 srcsteps=0
 .control
 op
@@ -980,13 +1002,13 @@ quit
         # 4. dd.cir (three-scale cancellation): stock aborts singular; apply -> 1.0 V.
         dd_tmpl = """* Cancellation across three separated binary64 scales (dd.cir)
 .options klu itl2=0 itl6=0 {opt}
-I1 0 a 2.4815418376590830246e-24
-R1 a 0 1.8189894035458564758e-12
+I1 0 a 2.481541837659084e-24
+R1 a 0 1.81898940354585649e-12
 R2 a 0 1
-R3 a 0 1208925819614629174706176
+R3 a 0 1.2089258196146292e24
 G1 a 0 a 0 -549755813888
 G2 a 0 a 0 -1
-G3 a 0 a 0 1.6543612251060553497e-24
+G3 a 0 a 0 1.6543612251060554e-24
 .control
 set numdgt=16
 op
@@ -1013,11 +1035,11 @@ quit
         # 5. exact.cir (cancelling VCCS scales): stock returns 1.5 V; apply -> 1.0 V.
         exact_tmpl = """* A low word lost during cancelling VCCS stamps (exact.cir)
 .options klu itl2=0 itl6=0 {opt}
-I1 0 a 2.4815418376590830246e-24
-G6 a 0 a 0 1.6543612251060553497e-24
+I1 0 a 2.481541837659084e-24
+G6 a 0 a 0 1.6543612251060554e-24
 G5 a 0 a 0 -1
 G4 a 0 a 0 -549755813888
-G3 a 0 a 0 8.2718061255302767487e-25
+G3 a 0 a 0 8.271806125530276e-25
 G2 a 0 a 0 1
 G1 a 0 a 0 549755813888
 .control
@@ -1136,15 +1158,21 @@ quit
         #    bits each (2^60, 1, 2^-120 — a 180-bit span exceeding double-double's
         #    106-bit significand). Documents the 106-bit range limit explicitly:
         #    exact is 1.0 V, stock off gives -2^-119 V, apply gives 2.0 V.
+        #    G1 is 2^60 itself and G4 its negative, written with
+        #    1.152921504606847e18 so that ngspice reads it alike fused or not; the 19-digit integer read as
+        #    2^60 - 256 unfused (x86-64) and 2^60 fused (arm64). Either serves:
+        #    the construction needs G4 = -G1 exactly and the 1 S lost against
+        #    it in binary64 (half an ulp of 2^60 - 256 is 64) and in
+        #    double-double the 2^-120 S lost against 1 S, which both do.
         dd_range_tmpl = """* Three terms separated by 60 exponent bits, all handled VCCS (dd-range.cir)
 .options klu gminsteps=0 srcsteps=0 {opt}
 I1 0 a 1.504632769052528e-36
 G6 a 0 a 0 7.52316384526264e-37
 G5 a 0 a 0 -1
-G4 a 0 a 0 -1152921504606846976
+G4 a 0 a 0 -1.152921504606847e18
 G3 a 0 a 0 7.52316384526264e-37
 G2 a 0 a 0 1
-G1 a 0 a 0 1152921504606846976
+G1 a 0 a 0 1.152921504606847e18
 .control
 set numdgt=17
 op
@@ -1231,7 +1259,7 @@ I1 0 a 1e-15
 R1 a 0 1
 R2 a 0 9007199254740992
 G1 a 0 a 0 -1
-G2 a 0 a 0 -1.1102230246251565404236316680908203125e-16
+G2 a 0 a 0 -1.1102230246251566e-16
 .control
 set numdgt=16
 op
@@ -1283,7 +1311,7 @@ I1 0 s 1e-15
 Rs1 s 0 1
 Rs2 s 0 9007199254740992
 Gs1 s 0 s 0 -1
-Gs2 s 0 s 0 -1.1102230246251565404236316680908203125e-16
+Gs2 s 0 s 0 -1.1102230246251566e-16
 .control
 set numdgt=16
 dc V1 1 1.000000000001 1e-12
@@ -1330,7 +1358,7 @@ I1 0 a 1e-15
 R1 a 0 1
 R2 a 0 9007199254740992
 G1 a 0 a 0 -1
-G2 a 0 a 0 -1.1102230246251565404236316680908203125e-16
+G2 a 0 a 0 -1.1102230246251566e-16
 {extra}
 .control
 set numdgt=16
