@@ -4754,6 +4754,27 @@ fn an_axis_is_named_as_a_test_is_and_its_values_are_quantities_written_in_place(
             "spec:7:48: \"Level\" is no name of an axis: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
         ]
     );
+    // A name that the file quotes is written as the printer writes it, so
+    // that it reads back, not as Rust's Debug, `"bad\u{7}"`: an axis's and
+    // a test's alike.
+    assert_eq!(
+        swept("sweep(\"bad\\x07\", q(\"1 V\"))"),
+        [
+            "spec:7:48: \"bad\\u0007\" is no name of an axis: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
+        ]
+    );
+}
+
+#[test]
+fn a_refused_name_is_shown_as_the_file_writes_it() {
+    // A test's name, a dict's key, which the file quotes: as the printer
+    // writes it, so that it reads back.
+    assert_eq!(
+        spec_with("\"response\": test(", "\"bad\\x07\": test("),
+        [
+            "spec:6:9: \"bad\\u0007\" is no name of tests: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\""
+        ]
+    );
 }
 
 #[test]

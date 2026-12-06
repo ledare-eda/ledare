@@ -430,7 +430,7 @@ impl<'t> Reader<'t> {
         if let Some(why) = self.identifier_refusal(&id, name.range) {
             return self.fail(name.range, why);
         }
-        if let Some(why) = names::refusal(&id, what, Key::Name) {
+        if let Some(why) = names::refusal(&id, what, Key::Name, false) {
             return self.fail(name.range, why);
         }
         if bound.contains(&id) {
@@ -804,7 +804,7 @@ impl<'t> Reader<'t> {
                 ok = false;
                 continue;
             };
-            if let Some(why) = names::refusal(&name, what, key) {
+            if let Some(why) = names::refusal(&name, what, key, true) {
                 self.error(range, why);
                 ok = false;
                 continue;
@@ -885,7 +885,7 @@ impl<'t> Reader<'t> {
             let id = name.id.to_string();
             if let Some(why) = self
                 .identifier_refusal(&id, name.range)
-                .or_else(|| names::refusal(&id, what, Key::Name))
+                .or_else(|| names::refusal(&id, what, Key::Name, false))
             {
                 self.error(name.range, why);
                 ok = false;
