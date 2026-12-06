@@ -344,7 +344,14 @@ fn only_process_introduction_follows_kept_pdk_lines() {
                     "ELECTROMIGRATION" => "--config=electromigration|",
                     _ => "--matching-config=",
                 };
-                let path = copy_env(&format!("{at}_{kind}"), &format!("{pdk}_{kind}.binpb"));
+                // Named apart from the reports below by more than case: a
+                // file system that folds case would otherwise have the
+                // matching report written over the read-only copy of the
+                // matching configuration.
+                let path = copy_env(
+                    &format!("{at}_{kind}"),
+                    &format!("{pdk}_{}_config.binpb", kind.to_lowercase()),
+                );
                 (flag.to_string(), path)
             })
             .collect()
