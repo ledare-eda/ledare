@@ -1180,9 +1180,9 @@ between frames that the solve widens; and the choices of its own: the pads'
 sides, the frame clearances (two frames' shapes' sides and a pinned gap's larger
 of the stated gap and the rules'), the places by a matched group's gates (a side
 of a gate kept off, or a place over the gates under equal coverage) and the
-latch-up step choices, which several rows may share. Its words say what shrinks
-the solve most, then the same, the three largest groups of pairs and the others'
-count, as the current DAC's diagram with every track freed
+latch-up step choices, which several rows may share. Its words give the advice
+that applies, in a fixed order, then the same, the three largest groups of pairs
+and the others' count, as the current DAC's diagram with every track freed
 (`stick_draw_report --free='*'`) says on gf180mcuD: "the decide pass's metric
 solve of the wire length reached its work limit, 10 of CP-SAT's deterministic
 units, which applies to each level of a solve and to each query separately, so

@@ -839,7 +839,9 @@ def located(
     (`places`), the lowering's own variables by what the expansion records
     of them (`variables`). A name in a statement that a reason quotes keeps
     its words, as does a name that nothing places, as of another failure,
-    and a failure that names nothing placed is given as it is. The room
+    and a failure that names nothing placed is given as it is, but that a
+    work limit that qualifies gains the note of where what a drawing chose
+    is (`_only_choices`). The room
     that a conflict needs is said by the diagram's gap statements that
     `declared`, the rows' declarations, place, where given
     (`_room_words`); and where finding that room, as its message asks for
