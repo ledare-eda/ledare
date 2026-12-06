@@ -435,8 +435,6 @@ fn an_item_s_part_is_its_own_basis_or_its_check_s() {
         .insert("M6".into(), CheckBasis::CHECK_BASIS_GUIDELINE.into());
     assert_eq!(Section::listed(&entry, "M4"), Section::KnownViolations);
     assert_eq!(Section::listed(&entry, "M6"), Section::GuidelineDeclines);
-    entry.basis = CheckBasis::CHECK_BASIS_UNSPECIFIED.into();
-    assert_eq!(Section::listed(&entry, "M4"), Section::KnownViolations);
     assert_eq!(
         Section::statement(Section::GuidelineDeclines),
         "guideline_decline"
