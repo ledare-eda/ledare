@@ -137,9 +137,13 @@ from python.runfiles import runfiles
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 # What `dosim` (frontend/runcoms.c) writes to ngspice's error stream, one line
-# per analysis (`op`, `dc`, `tran`, `sens`, ...), where it did not complete.
-_ABORTED_ANALYSIS_RE = re.compile(
-    r"^\S+ simulation(?:\(s\) aborted| not started| interrupted)$", re.MULTILINE
+# per analysis (`op`, `dc`, `tran`, `ac`, `sens`), where the analysis failed.
+_ABORTED_ANALYSIS_RE = re.compile(r"^\S+ simulation\(s\) aborted$", re.MULTILINE)
+# Its other lines for an analysis that did not complete, and `com_resume`'s,
+# which have no analysis before them: none is an abort, and no deck here
+# pauses, resumes or runs an analysis that has no job.
+_UNFINISHED_ANALYSIS_RE = re.compile(
+    r"^(?:\S+ )?simulation (?:not started|interrupted|aborted)$", re.MULTILINE
 )
 # The files that a deck's `.control` block asks for.
 _PRINT_TARGET_RE = re.compile(r"^print\b[^\n>]*>\s*\./(\S+\.txt)\s*$", re.MULTILINE)
@@ -224,36 +228,42 @@ def _without_host_memory_diagnostics(stderr: str) -> str:
 
 
 def _aborted_analyses(stderr: str) -> int:
-    """How many analyses ngspice reports it did not complete.
+    """How many analyses ngspice reports as aborted.
 
     In batch mode with a `.control` block, a failed analysis does not change
     ngspice's exit status, which stays 0. `dosim` (frontend/runcoms.c) runs
-    every `op`, `dc`, `tran` and `sens` command through `if_run`, then writes
-    to the error stream, once per analysis, "<analysis> simulation(s) aborted"
-    where `doAnalyses` failed (`if_run` returns 2 and `ft_sperror` has printed
-    "doAnalyses: <reason>" just before), "<analysis> simulation not started"
-    (3) or "<analysis> simulation interrupted" (1). Nothing is written to the
-    output stream for these. A command that follows goes on regardless and
-    leaves a `print` redirect empty, or a `write` without a file.
+    every `op`, `dc`, `tran`, `ac` and `sens` command through `if_run`, then
+    writes to the error stream, once per analysis that failed,
+    "<analysis> simulation(s) aborted". A command that follows goes on
+    regardless and leaves a `print` redirect empty, or a `write` without a
+    file.
     """
     return len(_ABORTED_ANALYSIS_RE.findall(stderr))
 
 
 def _run_ngspice_with_raw(
-    deck: str, extra_files: dict[str, str] | None = None, *, aborts: int | None = 0
+    deck: str,
+    extra_files: dict[str, str] | None = None,
+    *,
+    aborts: int | tuple[int, ...] = 0,
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], dict[str, bytes]]:
-    """Run ngspice on a deck and check how many of its analyses aborted.
+    """Run ngspice on a deck and hold it to how many of its analyses abort.
 
-    Every analysis of the deck is expected to complete, unless the caller says
-    `aborts=n`, the exact number of analyses that ngspice is expected to report
-    as aborted (a stock `klu_refine=off` run of a deck that is singular, say).
-    Any other count fails here, whatever the caller goes on to compare.
-    `aborts=None` is for a run whose count the caller reads for itself
-    (`_aborted_analyses`) and holds to a total over several runs. Where
-    none are expected to abort, each `print ... > ./name.txt` and
-    `write name.raw` of the deck must also have written a file, and a
-    `.txt` must not be empty, which a command that failed leaves behind
-    quietly.
+    The count of "<analysis> simulation(s) aborted" lines on ngspice's error
+    stream must be `aborts`: none unless the caller says so, `aborts=n` for a
+    run that is expected to abort exactly n analyses (a stock
+    `klu_refine=off` run of a deck that is singular, say), or a tuple of the
+    counts that are allowed where the caller reads the count for itself
+    (`_aborted_analyses`) and holds a total over several runs. A line that
+    says an analysis was interrupted or not started fails every run. Where no
+    analysis aborted, each `print ... > ./name.txt` and `write name.raw` of
+    the deck must have left a file that is not empty.
+
+    That is all this checks: the lines that ngspice wrote and the files that
+    exist. It does not show that every command of the deck ran, nor that a
+    file holds the analysis that the deck meant it to: a command that fails
+    without such a line leaves an earlier analysis's plot to the `print` or
+    `write` that follows.
     """
     files = runfiles.Create()
     assert files is not None
@@ -293,13 +303,19 @@ def _run_ngspice_with_raw(
         f"deck: {title}\n--- ngspice stdout ---\n{ran.stdout}\n"
         f"--- ngspice stderr ---\n{ran.stderr}"
     )
+    unfinished = _UNFINISHED_ANALYSIS_RE.findall(ran.stderr)
+    if unfinished:
+        raise AssertionError(
+            f"ngspice did not complete an analysis: {unfinished}.\n{report}"
+        )
     found = _aborted_analyses(ran.stderr)
-    if aborts is not None and found != aborts:
+    allowed = (aborts,) if isinstance(aborts, int) else aborts
+    if found not in allowed:
         raise AssertionError(
             f"ngspice aborted {found} analysis(es) where {aborts} were expected "
             f"(exit status {ran.returncode}).\n{report}"
         )
-    if aborts == 0:
+    if found == 0:
         asked = set(_PRINT_TARGET_RE.findall(deck))
         written = set(_WRITE_TARGET_RE.findall(deck))
         for name in sorted(asked | written):
@@ -315,7 +331,10 @@ def _run_ngspice_with_raw(
 
 
 def _run_ngspice(
-    deck: str, extra_files: dict[str, str] | None = None, *, aborts: int | None = 0
+    deck: str,
+    extra_files: dict[str, str] | None = None,
+    *,
+    aborts: int | tuple[int, ...] = 0,
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
     ran, outputs, _ = _run_ngspice_with_raw(
         deck, extra_files=extra_files, aborts=aborts
@@ -2111,9 +2130,11 @@ quit
 .endc
 .end
 """
-                    # Stock `off` aborts at some points and not at others;
-                    # how many of the grid's it does is held below.
-                    ran_off, _ = _run_ngspice(deck_tmpl.format(mode="off"), aborts=None)
+                    # Stock `off` aborts its one `op` at some points and not
+                    # at others; how many of the grid's points is held below.
+                    ran_off, _ = _run_ngspice(
+                        deck_tmpl.format(mode="off"), aborts=(0, 1)
+                    )
                     off_aborts += _aborted_analyses(ran_off.stderr)
 
                     ran, out = _run_ngspice(deck_tmpl.format(mode="apply"))
