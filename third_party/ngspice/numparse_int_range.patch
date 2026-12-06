@@ -9,19 +9,19 @@ Keeps a real written as a whole number outside int's range a real on every
 platform. ft_numparse (src/frontend/parser/numparse.c) tells an integer by
 `(double) (int) val == val`, and the front end stores a number for which it
 says so as an int, `(int) val` (src/frontend/variable.c, cp_setparse). C leaves
-(int) of a value outside int's range undefined. Clang on arm64 folds the test
-to "val is integral" and the conversion saturates, so `.options rshunt=1e12`,
-`option rshunt=1T` and `set foo=1e12` gave 2147483647 there; on x86-64 the
-conversion gives INT_MIN, the test fails, and the value stays a real. The
-patch tests the range before converting, which gives every input the answer
-that x86-64 gave it.
+(int) of a value undefined where its truncation is outside int's range. Clang
+on arm64 folds the test to "val is integral" and the conversion saturates, so
+`.options rshunt=1e12`, `option rshunt=1T` and `set foo=1e12` gave 2147483647
+there; on baseline x86-64 the conversion gives INT_MIN, the test fails, and the
+value stays a real. The patch tests the range before converting, which gives
+every input the answer that baseline x86-64 gave it.
 
 It leaves the conversions of a real that is read where an int is wanted as
 they are (cp_getvar and `set history` in src/frontend/variable.c, if_option in
 src/frontend/spiceif.c, INPgetValue, and the precisions in
 src/frontend/options.c): a real outside int's range is no value for any of
-them, and they still give INT_MIN on x86-64 and the nearest end of the range
-on arm64.
+them, and they still give INT_MIN on baseline x86-64 and the nearest end of
+the range on arm64.
 
 diff --git a/src/frontend/parser/numparse.c b/src/frontend/parser/numparse.c
 --- a/src/frontend/parser/numparse.c

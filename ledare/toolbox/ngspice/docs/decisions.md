@@ -1396,21 +1396,34 @@ transient fallback).
 a real on every platform (`third_party/ngspice/numparse_int_range.patch`).**
 `ft_numparse` (`src/frontend/parser/numparse.c`) tells an integer by
 `(double) (int) val == val`, and `cp_setparse` (`src/frontend/variable.c`)
-stores a number that passes as an int. C leaves `(int)` of a value outside int's
-range undefined. Clang on arm64 folds the test to "`val` is integral" and the
-conversion saturates, so on a Mac `.options rshunt=1e12`, `option rshunt=1T` and
-`set foo=1e12` gave 2147483647: `rshunt` shunted every node by 2.1 GΩ, not 1 TΩ,
-with no message. On x86-64 the conversion gives INT_MIN, the test fails and the
-value stays a real, by accident: an x86-64 build with SSE4.1
-(`-march=x86-64-v2`) folds the test as arm64 does. The patch tests the range
-before converting and changes nothing else, so `ft_numparse` gives every input
-the answer that baseline x86-64 gave it: x86-64's results are unchanged, and
-arm64 tells an integer as x86-64 does. Ledare's own decks set no such value; a
-deck or bench command written by hand can. `numparse_int_range_test` fails
-without the patch on arm64. *Limits:* a real that is read where an int is wanted
-is converted unchecked as before, and outside int's range the two platforms
-still differ, x86-64 giving INT_MIN and arm64 the nearest end of the range. That
-is so of an integer option of the simulator given a real (`if_option` in
+stores a number that passes as an int. C leaves `(int)` of a value undefined
+where its truncation is outside int's range. Clang on arm64 folds the test to
+"`val` is integral" and the conversion saturates, so on a Mac
+`.options rshunt=1e12`, `option rshunt=1T` and `set foo=1e12` gave 2147483647:
+`rshunt` shunted every node by 2.1 GΩ, not 1 TΩ, with no message. On x86-64 the
+conversion gives INT_MIN, the test fails and the value stays a real, by
+accident: an x86-64 build with SSE4.1 (`-march=x86-64-v2`) folds the test as
+arm64 does. The patch tests the range before converting and changes nothing
+else, so `ft_numparse` gives every input the answer that baseline x86-64 gave
+it: x86-64's results are unchanged, and arm64 tells an integer as x86-64 does.
+Ledare's own decks set no such value; a deck or bench command written by hand
+can. `numparse_int_range_test` fails without the patch on arm64. *Limits:* the
+patch makes arm64 do with a whole number outside int's range what baseline
+x86-64 always did, and that is not always right, since such a number now reaches
+as a real every reader that on arm64 got the int 2147483647. A flag option takes
+no real, so `option klu=3e9`, which chose KLU on arm64, is refused there too
+("bad type given for option klu") and leaves SPARSE. A reader that asks for a
+string gets the real printed by an unbounded `sprintf("%f")` (`cp_getvar`),
+which a real of some 1e22 or more writes past the 30 bytes that SVG's colour
+reader gives it (`set color0=1e30` before an SVG `hardcopy`). A list's reader
+that takes its elements for ints (`svg_intopts`, XSPICE's auto-bridge limit)
+misreads or ignores one. No such value is a setting that means anything, these
+are upstream's on x86-64 today, and a patch that kept arm64's saturated int for
+them would have to keep it for `rshunt` as well, since `ft_numparse` does not
+know its reader. Besides, a real that is read where an int is wanted is
+converted unchecked as before, and outside int's range the two platforms still
+differ, baseline x86-64 giving INT_MIN and arm64 the nearest end of the range.
+That is so of an integer option of the simulator given a real (`if_option` in
 `src/frontend/spiceif.c` and `INPgetValue`, both `(int) floor(x + 0.5)`, so from
 2147483647.5 up: `.options itl1=1e12` is INT_MIN on one and 2147483647 on the
 other), of a variable that its reader asks for as an int (`cp_getvar`'s

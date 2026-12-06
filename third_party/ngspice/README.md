@@ -401,14 +401,16 @@ arm64 folds the test to "integral" and saturates the conversion, so
 `.options rshunt=1e12` shunted every node by 2147483647 Ω there, and
 `set foo=1e12` read back 2147483647; on x86-64 the conversion gives INT_MIN and
 the value stayed a real. The patch tests the range first, which gives every
-input the answer that x86-64 gave it, so x86-64's results are unchanged and
-arm64 tells an integer as x86-64 does. It leaves a real that is read where an
-int is wanted as it was: such a real outside int's range still converts to
-INT_MIN on x86-64 and to the nearest end of the range on arm64 (see the
-decision's limits). [`numparse_int_range_test`](numparse_int_range_test.py)
-fails without it on arm64. It changes the simulator binary, so every simulation
-reruns. Not reported upstream, and upstream's development branch was not checked
-for a fix.
+input the answer that baseline x86-64 gave it, so baseline x86-64's results are
+unchanged and arm64 tells an integer as it does. A whole number outside int's
+range therefore reaches every reader on arm64 as the real that it reaches it as
+on x86-64, where a reader that wants a flag, a string or an int does not always
+do well with it; and a real that is read where an int is wanted is converted as
+before, to INT_MIN on baseline x86-64 and to the nearest end of the range on
+arm64. The decision's limits list both.
+[`numparse_int_range_test`](numparse_int_range_test.py) fails without it on
+arm64. It changes the simulator binary, so every simulation reruns. Not reported
+upstream, and upstream's development branch was not checked for a fix.
 
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and
