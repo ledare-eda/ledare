@@ -612,10 +612,11 @@ class EqualityTest(unittest.TestCase):
             self.assertEqual(held[i] == held[j], wanted, pair)
 
     def test_one_plot_of_equal_directories_compares_unread(self) -> None:
-        """Two results that name one plot of equal directories, read in place
-        or of a copy, with alike messages, are equal though the plot isn't
-        there; one that names another vector of it, or holds values, is
-        compared by reading it, which raises what a read raises."""
+        """Two results that name one plot of equal directories read in place,
+        with alike messages, are equal though the plot isn't there, and so is
+        a result and itself; one of directories read by copies, one that
+        names another vector of it, or one that holds values, is compared by
+        reading it, which raises what a read raises."""
         results = _Results(self)
         absent = protocol_pb2.AnalysisResult(
             sweep=protocol_pb2.Series(vector=0),
@@ -626,7 +627,12 @@ class EqualityTest(unittest.TestCase):
             plot=protocol_pb2.Plot(session="absent", file="0_0.arrow", points=2),
         )
         result = Result(absent, plots=results.plots)
-        self.assertEqual(result, Result(absent, plots=results.copying))
+        self.assertEqual(result, Result(absent, plots=results.plots))
+        copied = Result(absent, plots=results.copying)
+        self.assertEqual(copied, copied)
+        for other_plots in (results.plots, results.copying):
+            with self.assertRaisesRegex(ValueError, "absent"):
+                _ = copied == Result(absent, plots=other_plots)
         other = protocol_pb2.AnalysisResult()
         other.CopyFrom(absent)
         other.voltages[0].values.vector = 0
@@ -634,6 +640,62 @@ class EqualityTest(unittest.TestCase):
             _ = result == Result(other, plots=results.plots)
         with self.assertRaisesRegex(ValueError, "absent"):
             _ = result == Result(_held([1.0, 1.0]))
+
+    def test_copies_of_a_plot_rewritten_between_them_are_unequal(self) -> None:
+        """Of directories read by copies, each result reads the copy made as
+        it opened its plot: two of one reference whose file was rewritten
+        between them hold other values, and are unequal, as each is to the
+        values that the other holds."""
+        results = _Results(self)
+        variables = (("time", "time"), ("v(in)", "voltage"))
+
+        def write(value: float) -> None:
+            results.session(
+                "rewritten",
+                {
+                    "0_0.raw": _raw(
+                        "Transient Analysis",
+                        False,
+                        variables,
+                        np.array([[0.0, value], [1e-9, value]]),
+                    )
+                },
+            )
+
+        named = protocol_pb2.AnalysisResult(
+            sweep=protocol_pb2.Series(vector=0),
+            voltages=[
+                protocol_pb2.Named(name="in", values=protocol_pb2.Series(vector=1))
+            ],
+            ground="gnd",
+            plot=protocol_pb2.Plot(session="rewritten", file="0_0.arrow", points=2),
+        )
+        write(1.0)
+        first = Result(named, plots=results.copying)
+        self.assertEqual(first, Result(_held([1.0, 1.0])))
+        write(2.0)
+        second = Result(named, plots=results.copying)
+        self.assertEqual(second, Result(_held([2.0, 2.0])))
+        self.assertNotEqual(first, second)
+        self.assertNotEqual(second, first)
+        self.assertNotEqual(first, Result(_held([2.0, 2.0])))
+
+    def test_what_a_series_holds_besides_its_values_is_compared(self) -> None:
+        """A field of a series that this program doesn't know, which protobuf
+        compares, makes a result that holds it unequal to one without it, of
+        either form, as it makes the messages."""
+        results = _Results(self)
+        named = Result(_bits_session(results, "unknown")[4], plots=results.plots)
+        held = _held([1.0, 1.0])
+        other = protocol_pb2.AnalysisResult()
+        other.CopyFrom(held)
+        # Field 100, a varint of 1, which no version of `Series` has.
+        other.sweep.MergeFromString(b"\xa0\x06\x01")
+        self.assertNotEqual(held, other)
+        self.assertNotEqual(Result(held), Result(other))
+        self.assertEqual(named, Result(held))
+        self.assertNotEqual(named, Result(other))
+        self.assertNotEqual(Result(other), named)
 
 
 class RefusalTest(unittest.TestCase):

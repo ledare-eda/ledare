@@ -87,6 +87,16 @@ mod _plots {
             }
         }
 
+        /// Whether its caller said that the files are kept as they are, so
+        /// that its plots are mapped in place and two plots of one reference
+        /// hold the same values; a copy of each is made as it is opened
+        /// otherwise, and two copies of a file that changed between them
+        /// differ.
+        #[getter]
+        fn in_place(&self) -> bool {
+            self.directories.in_place()
+        }
+
         /// The plot that an analysis's result names, unopened: its file
         /// `file` of the session `session`'s directory, of `points` points,
         /// among the directories of the session's models. Raises a

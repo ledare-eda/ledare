@@ -702,21 +702,34 @@ def _without_values(
     found.CopyFrom(message)
     found.ClearField("plot")
     for series in _series_of(found):
-        # A cleared series stays present in its parent.
-        series.Clear()
+        # Its values and its vector alone, so that the series stays present
+        # in its parent and keeps whatever else it holds, as fields that
+        # this program doesn't know, which protobuf compares too.
+        for held in ("real", "imaginary", "vector"):
+            series.ClearField(held)
     return found
 
 
 def _equal(first: Result, second: Result) -> bool:
     """Whether `first` and `second` are equal: where the messages that hold
-    their values would be, as protobuf compares them. Two of the same form
-    and alike messages, of no plot or of one plot of equal directories, are
-    so without a read; otherwise what their messages compare but their
-    values, then each series' values' bytes, bit for bit, as protobuf
-    compares doubles (plots_test holds it to protobuf's), each read of its
-    plot where it names one."""
-    if first._message == second._message and first._plots == second._plots:
+    their values would be, as protobuf compares them. A result and itself,
+    two that hold alike messages' values, and two that name one plot of
+    equal directories whose files are kept as they are (`Plots.in_place`),
+    with alike messages, are so without a read: of directories read by
+    copies, two results of one reference may have copied a file that
+    changed between them, so those are compared as any others; otherwise
+    what their messages compare but their values, then each series'
+    values' bytes, bit for bit, as protobuf compares doubles (plots_test
+    holds it to protobuf's), each read of its plot where it names one."""
+    if first is second:
         return True
+    if first._message == second._message and first._plots == second._plots:
+        if first._plots is None or (
+            first._plots.in_place
+            and second._plots is not None
+            and second._plots.in_place
+        ):
+            return True
     if first._plot is None and second._plot is None:
         return False
     if _without_values(first._message) != _without_values(second._message):

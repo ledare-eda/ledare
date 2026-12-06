@@ -1971,26 +1971,28 @@ nets, sources and probes, then each series' values bit for bit, as protobuf
 (upb) compares doubles, NaNs of the same bits equal and zeros of other signs
 not, which `plots_test` holds to protobuf's own comparison
 (`measurement_type._equal`); two that name one plot of equal directories with
-alike messages are equal without a read, and otherwise a named result's values
-are read of its plot, which raises what a read raises. *Rejected:* equality by
-how a result is given, its message and its directories (a type that compares
-results, or `Results`, whose dataclass compares them, would pick another
-extraction or plan another stage once the runner named plots, where two
-analyses' plots hold the same values in two files). A request whose results hold
-their values needs no directories, and the two forms stay, as tests and
-standalone callers build results that hold their values by hand, and such a
-result's length is its sweep's as it is when read, as before. A request holds a
-plot's name rather than its values because a request of a type's calls is one
-protobuf, which can't pass 2 GiB, and a downstream block's long transients
-passed it after every simulation had run; and its values, copied, were a second
-copy of the plots in the disk cache, where a series of numbers that a program
-reads a part of is an Arrow IPC file, which a protobuf names
-([decisions.md](../decisions.md#language-and-formats), "Protobuf for Ledare's
-own data formats."). A plot read through a map of its file in place is sound
-only while nothing modifies or truncates the file, and a name in a directory may
-be a link to a file elsewhere, as every input of a Bazel action is in its
-sandbox, so `_plots`' `Plots` reads each plot of a private copy of its file
-(`waveforms_read::private_copy`, which the runner's `SessionFiles::copying`
+alike messages are equal without a read where the directories' files are kept as
+they are (`in_place`, as a program's are; two results of directories read by
+copies may have copied a file that changed between them, and are compared by
+their values), and otherwise a named result's values are read of its plot, which
+raises what a read raises. *Rejected:* equality by how a result is given, its
+message and its directories (a type that compares results, or `Results`, whose
+dataclass compares them, would pick another extraction or plan another stage
+once the runner named plots, where two analyses' plots hold the same values in
+two files). A request whose results hold their values needs no directories, and
+the two forms stay, as tests and standalone callers build results that hold
+their values by hand, and such a result's length is its sweep's as it is when
+read, as before. A request holds a plot's name rather than its values because a
+request of a type's calls is one protobuf, which can't pass 2 GiB, and a
+downstream block's long transients passed it after every simulation had run; and
+its values, copied, were a second copy of the plots in the disk cache, where a
+series of numbers that a program reads a part of is an Arrow IPC file, which a
+protobuf names ([decisions.md](../decisions.md#language-and-formats), "Protobuf
+for Ledare's own data formats."). A plot read through a map of its file in place
+is sound only while nothing modifies or truncates the file, and a name in a
+directory may be a link to a file elsewhere, as every input of a Bazel action is
+in its sandbox, so `_plots`' `Plots` reads each plot of a private copy of its
+file (`waveforms_read::private_copy`, which the runner's `SessionFiles::copying`
 makes too) but where its caller says, by `in_place`, that no file reached
 through its directories, whatever links lead to it, is modified or truncated
 while it reads them, and maps it in place; `serve` alone says it, of the
@@ -5581,13 +5583,17 @@ the type, and its whole encoded size, where `encode_to_vec` panicked (main.rs,
 there, so that a larger message is said to be at least that, but a type's calls,
 whose requests and views' entries are counted apart past it, held to what buffa
 encodes (`//ledare/spec/runner:spec_runner_test`). What the runner encodes again
-of what it read, each solver request that `gather` names by its digest
-(rounds.rs) and the first round's calls of a pool's identity, keeps
-`encode_to_vec`: each was decoded of one message of a file, no larger than it. A
-request of a type's calls is one protobuf, which can't pass 2 GiB: a downstream
-block's long transients passed it, and the runner panicked after every
-simulation had run; and the values were a second copy of the plots in the disk
-cache, about 8.6 GiB of extraction requests and 1.6 GiB of advances' on one
+of what it read keeps `encode_to_vec`: each solver request that `gather` names
+by its digest (rounds.rs), a message of strings, booleans and repeated records
+that encodes no larger than the bytes it was decoded of; and the first round's
+calls and compile inputs of a pool's identity, which are the files that `plan`
+wrote through the checked encoder, so that they encode again to the same bytes
+(a file of another writer's could encode larger than it was read, as a map's
+entry written without its key does, which no action of a pool gives the runner).
+A request of a type's calls is one protobuf, which can't pass 2 GiB: a
+downstream block's long transients passed it, and the runner panicked after
+every simulation had run; and the values were a second copy of the plots in the
+disk cache, about 8.6 GiB of extraction requests and 1.6 GiB of advances' on one
 machine. The cost is the answers' caching: an extraction's answering action is
 keyed on every stage's results' directories of the pool, and an advance's on
 those of the stages before its round, so that a change to any of those sessions

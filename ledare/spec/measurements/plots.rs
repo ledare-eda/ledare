@@ -141,6 +141,15 @@ impl Directories {
         }
     }
 
+    /// Whether its plots are mapped in place, of files that its maker
+    /// promised to keep as they are ([`Directories::new`]), rather than each
+    /// read of a private copy made as it is opened: where so, two plots of
+    /// one reference hold the same values, which two copies, made at
+    /// different times of a file that anyone may write, needn't.
+    pub fn in_place(&self) -> bool {
+        self.in_place
+    }
+
     /// The first failure of the machine's that a read of a plot of these
     /// directories met, which the program fails of, whether or not the
     /// type that was given it raised it on.
