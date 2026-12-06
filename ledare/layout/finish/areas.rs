@@ -32,10 +32,13 @@
 //!
 //! What it can't see it leaves to the decks: a placed cell drawn elsewhere
 //! (`ExternalGds`), whose metal the walk holds its pins in place of, so that
-//! its caller passes a piece that holds such a pin (`Windows`); and
-//! sky130A's li in `areaid.ce`, which the decks hold to no least area, a
-//! marker that no Ledare layout draws, which the descriptor names no layer
-//! of, so that every li that Ledare draws is held to li.6.
+//! its caller passes a piece that holds such a pin (`Windows`). It reads
+//! no marker: sky130A's li in `areaid.ce` the decks hold to no least area
+//! (li.6), and the descriptor names no layer of that marker, so this check
+//! holds every li to li.6. No Ledare layout draws it, but a cell drawn
+//! elsewhere may: the parent's li under such a cell's `areaid.ce` is
+//! refused here where the decks pass it, which is to be settled when a
+//! generator first places such cells.
 //!
 //! It reads the routing's conductors (`Tech::conductors`, li and m1 to m5
 //! on sky130A, m1 to m5 on gf180mcuD), whose pieces the routing joins, so
