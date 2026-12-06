@@ -136,7 +136,14 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
-_ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
+# What `dosim` (frontend/runcoms.c) writes to ngspice's error stream, one line
+# per analysis (`op`, `dc`, `tran`, `sens`, ...), where it did not complete.
+_ABORTED_ANALYSIS_RE = re.compile(
+    r"^\S+ simulation(?:\(s\) aborted| not started| interrupted)$", re.MULTILINE
+)
+# The files that a deck's `.control` block asks for.
+_PRINT_TARGET_RE = re.compile(r"^print\b[^\n>]*>\s*\./(\S+\.txt)\s*$", re.MULTILINE)
+_WRITE_TARGET_RE = re.compile(r"^write\s+(?:\./)?(\S+\.raw)\s*$", re.MULTILINE)
 _RAW_DATE_RE = re.compile(rb"^Date:[^\n]*\n", re.MULTILINE)
 _TOTITER_RE = re.compile(r"Total iterations\s*=\s*(\d+)")
 # The second line of the header that `print` writes above each group of
@@ -216,9 +223,38 @@ def _without_host_memory_diagnostics(stderr: str) -> str:
     return stderr
 
 
+def _aborted_analyses(stderr: str) -> int:
+    """How many analyses ngspice reports it did not complete.
+
+    In batch mode with a `.control` block, a failed analysis does not change
+    ngspice's exit status, which stays 0. `dosim` (frontend/runcoms.c) runs
+    every `op`, `dc`, `tran` and `sens` command through `if_run`, then writes
+    to the error stream, once per analysis, "<analysis> simulation(s) aborted"
+    where `doAnalyses` failed (`if_run` returns 2 and `ft_sperror` has printed
+    "doAnalyses: <reason>" just before), "<analysis> simulation not started"
+    (3) or "<analysis> simulation interrupted" (1). Nothing is written to the
+    output stream for these. A command that follows goes on regardless and
+    leaves a `print` redirect empty, or a `write` without a file.
+    """
+    return len(_ABORTED_ANALYSIS_RE.findall(stderr))
+
+
 def _run_ngspice_with_raw(
-    deck: str, extra_files: dict[str, str] | None = None
+    deck: str, extra_files: dict[str, str] | None = None, *, aborts: int | None = 0
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], dict[str, bytes]]:
+    """Run ngspice on a deck and check how many of its analyses aborted.
+
+    Every analysis of the deck is expected to complete, unless the caller says
+    `aborts=n`, the exact number of analyses that ngspice is expected to report
+    as aborted (a stock `klu_refine=off` run of a deck that is singular, say).
+    Any other count fails here, whatever the caller goes on to compare.
+    `aborts=None` is for a run whose count the caller reads for itself
+    (`_aborted_analyses`) and holds to a total over several runs. Where
+    none are expected to abort, each `print ... > ./name.txt` and
+    `write name.raw` of the deck must also have written a file, and a
+    `.txt` must not be empty, which a command that failed leaves behind
+    quietly.
+    """
     files = runfiles.Create()
     assert files is not None
     ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
@@ -252,13 +288,38 @@ def _run_ngspice_with_raw(
             for path in directory.iterdir()
             if path.suffix == ".raw"
         }
+    title = deck.splitlines()[0] if deck else ""
+    report = (
+        f"deck: {title}\n--- ngspice stdout ---\n{ran.stdout}\n"
+        f"--- ngspice stderr ---\n{ran.stderr}"
+    )
+    found = _aborted_analyses(ran.stderr)
+    if aborts is not None and found != aborts:
+        raise AssertionError(
+            f"ngspice aborted {found} analysis(es) where {aborts} were expected "
+            f"(exit status {ran.returncode}).\n{report}"
+        )
+    if aborts == 0:
+        asked = set(_PRINT_TARGET_RE.findall(deck))
+        written = set(_WRITE_TARGET_RE.findall(deck))
+        for name in sorted(asked | written):
+            if name not in outputs and name not in raw_outputs:
+                raise AssertionError(f"ngspice wrote no {name}.\n{report}")
+        for name in sorted(asked):
+            if not outputs[name].strip():
+                raise AssertionError(f"ngspice left {name} empty.\n{report}")
+        for name in sorted(written):
+            if not raw_outputs[name]:
+                raise AssertionError(f"ngspice left {name} empty.\n{report}")
     return ran, outputs, raw_outputs
 
 
 def _run_ngspice(
-    deck: str, extra_files: dict[str, str] | None = None
+    deck: str, extra_files: dict[str, str] | None = None, *, aborts: int | None = 0
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
-    ran, outputs, _ = _run_ngspice_with_raw(deck, extra_files=extra_files)
+    ran, outputs, _ = _run_ngspice_with_raw(
+        deck, extra_files=extra_files, aborts=aborts
+    )
     return ran, outputs
 
 
@@ -269,10 +330,14 @@ def _totiter(stdout: str) -> int:
 
 
 def _printed_values(text: str) -> dict[str, float]:
-    return {
+    values = {
         name: float(value)
         for name, value in re.findall(r"^(\S+) = (\S+)$", text, re.MULTILINE)
     }
+    # A loop over the values, or a comparison of two sets of them, passes on
+    # none.
+    assert values, f"No `name = value` line in:\n{text!r}"
+    return values
 
 
 def _parse_klu_refine_lines(stderr: str) -> list[dict[str, str]]:
@@ -1148,11 +1213,8 @@ quit
 .endc
 .end
 """
-        ran_tsoff, _ = _run_ngspice(twosum_tmpl.format(opt="klu_refine=off"))
-        self.assertTrue(
-            _ABORT_RE.search(ran_tsoff.stdout + ran_tsoff.stderr),
-            "Expected stock off to abort singular on inplace_twosum",
-        )
+        # Stock `off` is expected to abort singular on inplace_twosum.
+        _run_ngspice(twosum_tmpl.format(opt="klu_refine=off"), aborts=1)
         ran_tsapp, out_tsapp = _run_ngspice(
             twosum_tmpl.format(
                 opt="klu_refine=apply klu_refine_kcl=on klu_refine_debug"
@@ -1186,8 +1248,7 @@ quit
 .endc
 .end
 """
-        ran_dd_off, _ = _run_ngspice(dd_tmpl.format(opt="klu_refine=off"))
-        self.assertTrue(_ABORT_RE.search(ran_dd_off.stdout + ran_dd_off.stderr))
+        _run_ngspice(dd_tmpl.format(opt="klu_refine=off"), aborts=1)
         ran_dd_app, out_dd_app = _run_ngspice(
             dd_tmpl.format(opt="klu_refine=apply klu_refine_debug")
         )
@@ -1287,7 +1348,7 @@ quit
 .end
 """
         for opt in ("klu_refine=off", "klu_refine=apply klu_refine_kcl=on"):
-            ran_h, _ = _run_ngspice(hole_tmpl.format(opt=opt))
+            ran_h, _ = _run_ngspice(hole_tmpl.format(opt=opt), aborts=1)
             self.assertIn(
                 "circuit node ghost has no matrix entry in its row or column",
                 ran_h.stderr,
@@ -1932,11 +1993,8 @@ quit
 .endc
 .end
 """
-        ran_46_off, _ = _run_ngspice(b4v6_tmpl.format(opt="klu_refine=off"))
-        self.assertTrue(
-            _ABORT_RE.search(ran_46_off.stdout + ran_46_off.stderr),
-            "Expected BSIM4v6 plain KLU to abort",
-        )
+        # Plain KLU is expected to abort on BSIM4v6.
+        _run_ngspice(b4v6_tmpl.format(opt="klu_refine=off"), aborts=1)
         ran_46_app, out_46_app = _run_ngspice(b4v6_tmpl.format(opt="klu_refine=apply"))
         self.assertEqual(ran_46_app.returncode, 0, ran_46_app.stderr)
         self.assertEqual(ran_46_app.stderr.strip(), "")
@@ -1991,11 +2049,8 @@ quit
 .endc
 .end
 """
-        ran_b_off, _ = _run_ngspice(body_tmpl.format(opt="klu_refine=off"))
-        self.assertTrue(
-            _ABORT_RE.search(ran_b_off.stdout + ran_b_off.stderr),
-            "Expected BSIM4v5 rbodyMod=1 plain KLU to abort",
-        )
+        # Plain KLU is expected to abort on BSIM4v5 rbodyMod=1.
+        _run_ngspice(body_tmpl.format(opt="klu_refine=off"), aborts=1)
         ran_b_app, out_b_app = _run_ngspice(body_tmpl.format(opt="klu_refine=apply"))
         self.assertEqual(ran_b_app.returncode, 0, ran_b_app.stderr)
         self.assertEqual(ran_b_app.stderr.strip(), "")
@@ -2056,9 +2111,10 @@ quit
 .endc
 .end
 """
-                    ran_off, _ = _run_ngspice(deck_tmpl.format(mode="off"))
-                    if _ABORT_RE.search(ran_off.stdout + ran_off.stderr):
-                        off_aborts += 1
+                    # Stock `off` aborts at some points and not at others;
+                    # how many of the grid's it does is held below.
+                    ran_off, _ = _run_ngspice(deck_tmpl.format(mode="off"), aborts=None)
+                    off_aborts += _aborted_analyses(ran_off.stderr)
 
                     ran, out = _run_ngspice(deck_tmpl.format(mode="apply"))
                     self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
