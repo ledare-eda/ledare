@@ -8,9 +8,9 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-06, and to be built, as the user decided
 ([The user's decisions](#the-users-decisions)). Nothing of it is built yet. Its
 figures are of main `3b05805b4`, the commit that merged #228, from a downstream
-project's blocks drawn by hand against it
-([What was measured](#what-was-measured)); what an uncontacted node would save
-is arithmetic from the descriptors, not a drawing.
+project's blocks drawn against it ([What was measured](#what-was-measured));
+what an uncontacted node would save is arithmetic from the descriptors and the
+rows' code, not a drawing, until step 1's experiments draw it.
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -25,42 +25,59 @@ string that keeps the contact.
 
 A downstream 12-bit SAR ADC met the contact's pad three times: in a NAND, in a
 comparator's tail banks, and in a slow PMOS split in two. A pad of one contact
-is under metal 1's least area at the rows' usual enclosure on narrow fingers,
-which only sign-off DRC found, and each block gave the node a stub wire on a
-track of its own. #228 answered that: `finish` now refuses the small piece, and
-the rows grow the pad of a contact that nothing takes (rows.md, "A row draws the
-pad of a source's or drain's contact that nothing takes ..."). That removed the
-stub from the diagram. It did not remove the contact, which still costs three
-things:
+is under metal 1's least area (0.1444 um^2 on gf180mcuD, 0.083 um^2 on sky130A)
+at the rows' usual enclosure on narrow fingers, which only sign-off DRC found,
+and each block gave the node a stub wire on a track of its own. #228 answered
+that: `finish` now refuses the small piece, and the rows grow the pad of a
+contact that nothing takes (rows.md, "A row draws the pad of a source's or
+drain's contact that nothing takes ..."). That removed the stub from the
+diagram. It did not remove the contact, which still costs three things:
 
-- **Length of the row.** A contacted region between two gates is 520 nm long on
-  gf180mcuD and 280 nm on sky130A (`source_drain.shared_nm`). Poly's space is
-  240 and 210 nm, and GF180MCU's guideline for gates on one diffusion, PL.3b, is
-  260 nm. So a node without a contact is 260 nm shorter on gf180mcuD and 70 nm
-  on sky130A.
+- **Length of the row.** A shared region between two gates is the longer of
+  `source_drain.shared_nm`, 520 nm on gf180mcuD and 280 nm on sky130A, and what
+  the two gates' heads need to stand apart where their gate nets differ
+  (`mos.rs`'s `head_spacing`: poly's space and each head's overhang past its
+  gate). Without the contact it would be the longer of the new figure
+  ([How it is drawn](#how-it-is-drawn)) and the same heads' need. By the code's
+  arithmetic, not yet drawn:
+
+  | PDK | Gates | Contacted | Without a contact | Saved |
+  | -- | -- | -- | -- | -- |
+  | gf180mcuD | two gate nets, 280 nm long | 520 nm | 320 nm, the heads' | 200 nm |
+  | gf180mcuD | one gate net, or 360 nm long or more | 520 nm | 260 nm | 260 nm |
+  | sky130A | two gate nets, 150 nm long | 390 nm, the heads' | 390 nm | none |
+  | sky130A | one gate net, or 330 nm long or more | 280 nm | 210 nm | 70 nm |
+
+  A gf180mcuD head is a contact and 70 nm of poly each side, 360 nm; a sky130A
+  head 170 nm and 80 nm each end, 330 nm.
+
 - **Room in metal 1.** The pad, grown or not, stands between its neighbours'
   pads, and a grown one can take the lane where a neighbour's via would stand.
   The downstream NAND is 0.395 um taller with the grown pad than with the bare
   one that failed DRC, as the lowering moved a via and spread the rows.
-- **Junction.** The node carries the junction of 520 nm of diffusion where 260
-  would do, and a contact's and a pad's capacitance.
 
-What it buys is modest on the two blocks measured, and most of what those blocks
-had to gain they gain from #228 and from a fixed extraction, with nothing of
-this proposal ([below](#what-was-measured)):
+- **Junction.** The node carries the junction of a contacted region's length
+  where the shorter one would do, and a contact's and a pad's capacitance.
 
-- On the NAND the stub track cost 1.12 um of height over the bare pad and the
-  grown pad costs 0.395 um, of 6.35 um. No contact should cost none. The cell
+What it buys in area is modest on the two blocks measured, and most of what
+those blocks had to gain they gain from #228 and from #146's fix of Ledare's
+reading of Magic's areas, with nothing of this proposal
+([below](#what-was-measured)):
+
+- On the NAND the stub track cost 1.135 um of height over the bare pad and the
+  grown pad costs 0.395 um, of 6.465 um. No contact should cost none. The cell
   gets no narrower: its PMOS row has no series node and sets the width.
-- On the comparator's gain control, two rows of series branches with twelve
-  inner nodes, the block as written is 988.7 um^2. With its stubs and its breaks
-  of diffusion removed, on main as it is, it is 879.6 um^2, 11 % less. No
-  contact on the twelve nodes would shorten its longer row by 2.08 um more, 5 %
-  of the cell's width, if that row still sets it.
+- On the comparator's gain control, two rows of series branches, the block as
+  written is 988.7 um^2. Redrawn on main as it is, each branch's transistors
+  side by side and no wire on any inner node, it is 879.6 um^2, 11 % less. No
+  contact on the longer row's eight inner nodes, its gates 0.74 um long or more,
+  would shorten that row by 2.08 um more, 5 % of the cell's width, if that row
+  still sets it.
 
 So the case in figures is the junction and the room in metal 1 on every series
-node, and 5 to 6 % of area on blocks of stacks, against six steps through the
-rows, the names check, the estimates and sign-off.
+node, and up to 5 or 6 % of area on gf180mcuD's blocks of stacks, less on
+sky130A's, against four steps through the rows, the names check and the matching
+test.
 
 The case that the user makes is another: a framework that draws a contact and a
 pad where a layout needs none draws what an analog designer would not, and the
@@ -69,11 +86,11 @@ ground the user decided to build it (2026-12-06).
 
 ## What
 
-**A node of the schematic that is no port and has exactly two terminals, a
-source or drain each, of two transistors that stand side by side in one row with
-their facing ends on it at one width, is drawn as the diffusion between their
-gates alone: no contact, no strap, no metal.** The gates stand apart by the
-PDK's figure for gates on one diffusion without a contact. Every other region is
+**A region of diffusion that two transistors of the schematic share, whose net
+is no port and has exactly those two terminals, a source or drain each, is drawn
+as the diffusion between their gates alone: no contact, no strap, no metal.**
+The gates stand apart by the PDK's figure for gates on one diffusion without a
+contact, or by what their heads need where that is more. Every other region is
 drawn as today.
 
 ```python
@@ -81,65 +98,107 @@ nmos := row("MNA MNB", sd = "down"),      # x between them: no contact
 nmos := row("MNA . MNB", sd = "down"),    # the mark keeps x's contact
 ```
 
-The mark `.` between two neighbours states that their shared region has a
+The mark `.` between two neighbours states that the region they share has a
 contact, as `~` states that they share and `/` that they don't (rows.md, "A mark
 between two neighbours in a row's string states their diffusion ..."). It is
 needed only where a region that qualifies is to keep its contact: to route the
 node after all, or to hold a layout to what it was.
 
-The rule reads the schematic and the row's string and nothing else. It does not
-read the routing, so the rows know it when they are first placed, in a diagram
-and in a script alike, and a wire added elsewhere moves no gate.
+The rows decide, once, when they place a row, from the schematic, the row's
+string and the regions as planned. They don't read the routing, so the decision
+is the same in a diagram and in a script, and a wire added elsewhere moves no
+gate.
 
 ## Where the code stands
 
 - **Sharing is already the default.** Two neighbours share diffusion where their
   facing ends meet on one net at one width, without a mark (`mos::shares`); `~`
   shares at two widths with a step, and `/` never.
+- **A shared region's length is set twice.** `pitches` gives `shared_nm` or what
+  the straps need, whichever is longer; `head_spacing` lengthens a region whose
+  two gates are on different nets until their heads keep poly's space. Neither
+  changes when the contact goes, but the first.
 - **The rows have the schematic.** The placement's request carries the layout's
   module (`PlaceRequest.circuit`), so the rows can count a net's terminals and
   see its ports.
-- **Every shared region is contacted.** `mos_row` draws a column of contacts in
-  each region and the straps over it up to metal 1 (`strap_stack`), and each is
-  a terminal of the row, which the routing's joins name (`contacts(row, net)`).
-- **Every net is labelled on metal.** The GDS writer labels each net once, on
-  one of its shapes on the lowest metal that it is on, and the extraction's
-  names check fails a net without a label (signoff.md, "Layouts label every net
-  with its schematic name" and "Extraction checks the labels against the
-  schematic"). A node without metal has no such shape.
-- **The extraction already knows an uncontacted region.** Ledare's estimate of a
-  terminal's squares of diffusion gives a shared region between two gates,
-  uncontacted, half to each (signoff.md, "... half the distance to the next gate
-  beside the piece, over the width, where it comes first, as in a series
-  stack").
-- **The guideline is recorded and unchecked.** PL.3b is in gf180mcuD's rules
-  index with its check not yet built (step G1 of proposals/done/pdk_rules.md),
-  because the rows' 520 nm holds it with room to spare.
-- **netgen compares the circuit as drawn.** Its reference describes merging
-  transistors in parallel only; it has no reduction of series transistors and
-  none of parallel stacks whose inner nodes are apart.
+- **Every shared region is contacted, and its net is its contacts'.** `mos_row`
+  draws a column of contacts in each region and the straps over it up to metal 1
+  (`strap_stack`), each a terminal of the row, which the routing's joins name
+  (`contacts(row, net)`). `regions_diff` gives each region of diffusion the net
+  of the contacts in it, and refuses one with none.
+- **The routing's joins read the placed rows.** A diagram's expansion and a
+  script's `contacts()` find a row's contacts among the rows as placed
+  (`ledare/layout/stick/expansion/expand.rs`,
+  `ledare/layout/procedural/routing.rs`).
+- **Every internal net is labelled on metal.** The GDS writer labels each
+  internal net once, on one of its shapes on the lowest metal that it is on; a
+  port's net has its pins' labels (signoff.md, "Layouts label every net with its
+  schematic name"). The extraction renames the nets of a pins-only extraction by
+  location from a copy with every net labelled
+  (`ledare/toolbox/extraction/named.rs`), and the names check fails a net that
+  it can't name (signoff.md, "Extraction checks the labels against the
+  schematic"). A node without metal has no shape to label.
+- **The extraction's squares know an uncontacted region.** A terminal's squares
+  of diffusion are, for a region with no cut between it and the next gate, half
+  that distance over the width; for a region with cuts, a reading of the cuts'
+  distance and the current's spreading (signoff.md, the entry on a terminal's
+  squares; `ledare/toolbox/extraction/diffusions.rs`).
+- **The estimate before layout doesn't share between devices.** The junction
+  estimator gives a MOSFET's own fingers `shared_nm` between them and its ends
+  `end_nm`; two single-finger MOSFETs in series get `end_nm` at both inner
+  terminals (`ledare/toolbox/ngspice/compile/spice_writer.rs`, `source_drain`).
+  The schematic's cards carry no `sa` or `sb`
+  (proposals/done/diffusion_stress.md).
+- **PL.3b is already checked.** gf180mcuD's rules index answers PL.3b with the
+  package's guideline deck, which checks the space between gates on straight and
+  compound diffusion (step G1 of proposals/done/pdk_rules.md, built; its
+  fixtures fail at 255 nm and pass at 260 nm), and Ledare's sign-off fails on a
+  guideline finding that a block doesn't decline.
+- **netgen compares MOSFETs as drawn.** Its reference describes merging MOSFETs
+  in parallel; it has no series reduction of MOSFETs and none of parallel stacks
+  whose inner nodes are apart.
 
 ## The design
 
-### Which nodes
+### Which regions
 
-A region of diffusion between two gates is drawn without a contact where all of
-these hold:
+The rows decide when they place a row, after its groups are planned: their
+fingers, their turnings, a mirrored row's images and the dummies. A region of
+diffusion between two gates is drawn without a contact where all of these hold:
 
-1. Its net is not a port of the layout's module.
+1. Its net is not a port of the block's module.
 2. The module has exactly two terminals on the net, and each is the source or
    the drain of a MOSFET. A gate, a bulk, a passive's end, a diode or an
    instance's pin on the net is a third thing to join, and needs metal.
-3. The net stands in one region of the layout's rows: the two terminals are the
-   facing ends of two neighbours in one half of one row, or of a row's two
-   halves at its axis, which share diffusion at one width as the rows already
-   decide it.
-4. No `.` stands between the two neighbours.
+3. Those two terminals are the facing ends of the two groups that share this
+   region, each group of one finger here, so the net stands in this region
+   alone. A device of more fingers has its net in more regions
+   ([Folded devices](#folded-devices)).
+4. The two groups share the region as the rows already decide it, at one width,
+   with no mark or with no mark but `.`: a `/` shares nothing, and a `~` step
+   between two widths is a geometry of its own
+   ([Left for later](#left-for-later)).
+5. No dummy shares the region, and it doesn't stand at a mirrored row's axis.
+   Both keep their contacts; the axis is [left for later](#left-for-later).
+6. In a mirrored row, the region's image qualifies too. Where only one of a
+   region and its image qualifies, both keep their contacts, so the halves stay
+   alike, and nothing is refused.
+7. No `.` stands between the two groups.
 
-Three or more transistors in series are a chain of such nodes, and each is
-judged on its own. A `/` or a `~` between the neighbours keeps today's drawing:
-a `/` shares nothing, and a step between two widths is a geometry of its own
-([Left for later](#left-for-later)).
+Three or more transistors in series are a chain of such regions, and each is
+judged on its own.
+
+The module whose terminals and ports the rule counts is the block's, which the
+placement's request carries, for every row the block draws, a subcell's rows
+too. A part's ports that a stick diagram's cut derives from the drawing
+(`ledare/layout/stick/frontend/parts.rs`) don't count: a parent's wire on a
+subcell's inner node changes nothing that the rows decide, and is refused as any
+wire on such a node ([A wire that names the node](#a-wire-that-names-the-node)).
+
+`.` between two groups that share no region, as their facing ends differ or a
+`/` stands there, is refused at the row's line: it states a contact on a region
+that isn't drawn. `.` on a region that keeps its contact anyway is accepted: it
+states what is drawn, and stays true if the schematic changes.
 
 ### How it is drawn
 
@@ -151,16 +210,25 @@ between two gates' spacers, and nothing read here gives how the resistance rises
 below it. On sky130A it is poly's space, 210 nm. A descriptor without the figure
 draws every region contacted, as today.
 
-The region has no terminal: the row lists none for it, so `contacts(row, net)`
-has nothing to give, and #228's growth has no pad to size.
+The region's length is the longer of that figure and what `head_spacing` asks of
+its two gates, as a contacted region's is the longer of `shared_nm` and the
+same. The region has no terminal: the row lists none for it, so
+`contacts(row, net)` has none of it to give, and #228's growth has no pad to
+size. The rows carry its net with the region itself, as `regions_diff` can no
+longer read it from a contact.
 
 ### A wire that names the node
 
-A join that names the net of such a region is refused where it is written, in a
-diagram at the wire and in a script at the call, with the region, the two
-transistors, and the two ways out: drop the wire, or write `.` between the two
-to keep the contact. The front end can say this before the rows are placed, as
-it has the module and the row's string.
+A join that names the net of such a region finds no contact of it among the
+placed rows, and is refused where it is resolved: a diagram's at its wire, in
+the expansion; a script's at its `contacts()` call. The refusal names the
+region, its two transistors and the two ways out: drop the wire, or write `.`
+between the two to keep the contact. One decision of the rows serves both, and a
+diagram's front end needn't repeat it.
+
+A parent's wire that reaches a subcell's inner node makes the node a port of the
+subcell's part; the part's join of that port to its contacts is refused in the
+same words, at the parent's wire.
 
 This breaks every diagram that gives such a node a stub today. The stubs are
 what the proposal removes, and the refusal names each one.
@@ -190,17 +258,27 @@ shows and one of the joined circuit doesn't.
 ### The node's name after extraction
 
 A node without metal gets no label from the GDS writer, Magic names it after a
-corner, and the names check fails. Two ways to name it, to be settled by step
-1's experiment:
+corner of it, and the names check fails. Whatever names it must:
+
+- name it by where it is, not by what it connects: two identical stacks side by
+  side have the same named outer nets and gates, and the middle transistor of a
+  chain of three has no named source or drain, so connectivity alone can't tell
+  their inner nodes apart;
+- rename the extracted netlist that simulation reads, not only satisfy the
+  check, so that a bench's probe of the node resolves after layout;
+- still refuse a node that the layout breaks, a region cut in two, as the names
+  check refuses any net in two pieces.
+
+Two ways, for step 1 to settle:
 
 - **A label on the diffusion**, if both PDKs' Magic setups read a text on the
-  diffusion's layer as a net's name and their decks pass it. It keeps the name
-  in the GDS and in LVS's netlists, as the metal's labels do.
-- **A name from the node's two terminals**, where the names check finds an
-  unlabelled net between the terminals of two extracted transistors that it has
-  already matched to the schematic's by their other nets. It is a rule of the
-  check's own, narrower than the renaming from netgen's matching that signoff.md
-  rejected, and LVS's netlists keep Magic's name for the node.
+  diffusion's layer as a net's name and their decks pass it. The renaming by
+  location then works as it does for metal, from the copy with every net
+  labelled, which step 1 checks still lines up with the pins-only extraction.
+- **The rows' record of the region**, where no label is read: the rows know each
+  uncontacted region's rectangle and net, and the renaming maps the node that
+  Magic names at that place to the net. It is a renaming by location of Ledare's
+  own, beside the one by labels.
 
 Until the node has its name, a bench that probes it after layout is refused as
 any probe of a net that isn't there.
@@ -209,74 +287,93 @@ any probe of a net that isn't there.
 
 LVS needs nothing: the extracted circuit has the same devices on the same nets.
 
-The extraction's estimate of the diffusion's squares already splits an
-uncontacted region between its two gates. The junction's area and perimeter
-shrink with the region, which Magic extracts as drawn. What estimates the
-junctions and the diffusion's stress before layout reads the rows' figures
-(proposals/done/estimates.md and diffusion_stress.md), and has to read the new
-length where a region has no contact, so that the schematic's simulation and the
-extraction agree as they do today.
+After layout, the extraction reads the drawing: an uncontacted region's squares
+are half its length over the width for each terminal, and its junction's area
+and perimeter are as drawn. What removing the contact changes in the modelled
+resistance, against today's reading of the cut's distance and spreading, is step
+1's to measure; a uniform sheet's estimate is 3 to 6 ohms for the region at 0.6
+um of width on gf180mcuD, either way, against a channel of kilohms. The
+extracted `sa` and `sb` measure the contiguous run of active across gates, which
+a shorter region shortens.
 
-In a series stack the contact carries no current: it is a tap on the node. So
-leaving it out lowers the resistance between the two channels, as the path
-through the diffusion is half as long on gf180mcuD: 0.43 squares against 0.87 at
-0.6 um of width, 3 ohms against 6 at the models' 7 ohms a square.
+Before layout, nothing changes. The estimator already gives two single-finger
+MOSFETs in series an end region each at their inner terminals, not a shared one,
+so the schematic's simulation already doesn't model the sharing that the rows
+draw, contacted or not; and a schematic-only run has no rows to say which
+regions qualify. The estimate's sharing between devices is
+[left for later](#left-for-later).
 
 ### Matched devices and mirrored rows
 
 A mirrored row's right half has the left's marks at the mirrored places already,
-and a `.` is a mark like the others, so a pair's two halves are drawn alike or
-refused.
+and a `.` is a mark like the others; rule 6 keeps the two halves alike where
+their nets differ in what qualifies.
 
 A matched group's members may stand in uncontacted stacks, contacted alike
-([The user's decisions](#the-users-decisions), 3): the matching test refuses a
-group of which some members' sources, or some members' drains, have a contact
-and others' don't, naming the members and the mark that would make them alike.
-What moves is known: the gates stand nearer each other, so each device's
-diffusion is shorter, which the stress model reads where the PDK has one
-(sky130A's does), and the enclosure that a matched device's contacts get
-(rows.md, "A matched device's contacts are enclosed by the PDK's figure on every
-side") has no contact to enclose on that side.
+([The user's decisions](#the-users-decisions), 3). The matching test already
+reads a source or drain side with no cut as zero cuts and compares the cuts'
+places by role among a group's members
+(`ledare/signoff/matching/matching_measures.rs`, `contact_places` and
+`same_contact_positions`), so a group of which some members' sources, or some
+members' drains, have a contact and others' don't should fail it as it stands.
+Step 4 shows that it does, and adds a rule only where it doesn't; the existing
+checks of where the cuts stand stay.
+
+Equal contacting removes one systematic difference between members. It doesn't
+make their stress equal by itself: the gates stand nearer, each device's
+diffusion is shorter, and the stress model reads that where the PDK has one
+(sky130A's does), alike only where the members' surroundings of active are
+alike, as the existing matching rules ask. The enclosure that a matched device's
+contacts get (rows.md, "A matched device's contacts are enclosed by the PDK's
+figure on every side") has no contact to enclose on that side.
 
 ### Sign-off
 
-G1, the check of PL.3b's space between gates on one diffusion, becomes a check
-that can fail, and is built with this: the rows hold it by the descriptor's
-figure, and the check reads the drawn cell.
-
-The source's distance to its tap, the butted taps' guideline and the latch-up
-checks read what they read today.
+Nothing new. gf180mcuD's guideline deck checks PL.3b's 260 nm already, and the
+rows hold it by the descriptor's figure. The source's distance to its tap, the
+butted taps' guideline and the latch-up checks read what they read today.
 
 ## Steps
 
 1. **The experiments, by hand, before any code.** A series pair drawn with its
-   gates at the new figure and no contact, on both PDKs: the decks pass it,
-   Magic extracts two transistors on one inner node, netgen matches it. A text
-   on the diffusion's layer: whether Magic names the node by it on each PDK. The
-   downstream NAND and gain control redrawn by the same hand edit, for the sizes
-   that this proposal's arithmetic claims.
-2. **The figure and the drawing.** The descriptor's figure, and `mos_row`
-   drawing a region without a contact where its options ask it, with no terminal
-   for it. No layout asks yet, so nothing changes. Tests on both PDKs as #228's
-   `untaken_check_test`: DRC and LVS of a series pair, a chain of three, and a
-   mirrored pair.
-3. **The node's name**, by step 1's answer, and the names check's tests.
-4. **The rule and the mark.** The rows decide by the schematic and the string;
-   the front end and the script host refuse a join on such a node. This is the
-   step that changes layouts: every block whose rows hold a node that qualifies
-   is redrawn or marked, its golden with it, and each is listed with its change.
-   The matching test's rule that a matched group is contacted alike lands with
-   it.
-5. **The estimates before layout** read the new length.
-6. **G1's check.**
+   inner region uncontacted at the new figure, on both PDKs, at the least length
+   and at a longer one: the decks pass it, guidelines included (and at 240 nm on
+   gf180mcuD, PL.3b fires); Magic extracts two transistors on one inner node,
+   netgen matches it, and its extracted junction and squares against today's. A
+   text on the diffusion's layer: whether Magic names the node by it on each
+   PDK, whether the labelled and pins-only extractions line up by location, and
+   whether a region cut in two is refused. The downstream NAND and gain control
+   redrawn so, for the sizes that this proposal's arithmetic claims.
+2. **The figure and the drawing, in fixtures.** The descriptor's figure, and
+   `mos_row` drawing a region without a contact where its options name it, its
+   net carried with it, its length the longer of the figure and the heads' need,
+   with no terminal. Only Ledare's test fixtures set the option, so no block's
+   layout changes. Tests on both PDKs as #228's `untaken_check_test`: DRC and
+   LVS of a series pair, a chain of three, and a mirrored pair.
+3. **The node's name, in fixtures**, by step 1's answer, with the names check's
+   and the renaming's tests, and a probe of the node after layout.
+4. **The rule, the mark and the refusals.** The rows decide by the rule above;
+   `.` is read in a row's string; a join on such a node is refused where it is
+   resolved, in a diagram and in a script; the matching test's handling of a
+   group contacted unalike is shown, or added. This is the step that changes
+   layouts: every block whose rows hold a region that qualifies is redrawn or
+   marked, its golden with it, and each is listed with its change.
+
+None of the steps changes the simulation pipeline (`ledare/toolbox/ngspice/`).
 
 ## Acceptance
 
-- The downstream NAND and gain control, their stubs removed and nothing else
-  written, pass DRC, LVS and extraction, and their sizes are measured against
-  this proposal's arithmetic.
-- No layout of a block without a node that qualifies changes by a byte.
-- A block whose node qualifies and that is marked `.` draws as it does today.
+- The downstream NAND, and the gain control as redrawn with each branch's
+  transistors side by side and no wire on any inner node (the third row of
+  [What was measured](#what-was-measured)), pass DRC and LVS, extract with a
+  clean names check (no `naming_error`), and a bench's probe of one of their
+  inner nodes resolves after layout; their sizes are measured against this
+  proposal's arithmetic.
+- Every block of this repository without a region that qualifies draws the same
+  GDS and cell, byte for byte, at the same build settings, as its layout golden
+  and the train's comparison of the layout actions' outputs show.
+- A block whose regions qualify and that is marked `.` on each draws as it does
+  today, byte for byte.
 
 ## The user's decisions
 
@@ -287,20 +384,20 @@ On 2026-12-06:
    reviewing its GDS would not ([Why](#why)). Step 1's experiments come first.
 
 2. **By default, with `.` to keep the contact.** The rule needs only the
-   schematic and the row's string, as two neighbours on one net already share
-   diffusion unasked, and it is what the downstream designer expected three
-   times. It changes layouts that say nothing; step 4 lists each.
+   schematic, the row's string and the rows' own planning, as two neighbours on
+   one net already share diffusion unasked, and it is what the downstream
+   designer expected three times. It changes layouts that say nothing; step 4
+   lists each.
 
-3. **Matched devices are allowed, contacted alike.** The matching test gains a
-   rule that the members of a matched group are contacted alike: each member's
-   source, and each member's drain, either all with a contact or all without.
-   The user has no analog designer to ask, so this rests on the reading below,
-   not on a designer's review or on measured matching:
+3. **Matched devices are allowed, contacted alike:** each member's source, and
+   each member's drain, either all with a contact or all without. The user has
+   no analog designer to ask, so this rests on the reading below, not on a
+   designer's review or on measured matching:
 
    - A contact on a node of two terminals carries no current, so neither its
      resistance nor that resistance's spread is in the path. What is in the path
-     is the diffusion between the gates, 3 to 5 ohms at these widths against a
-     channel of kilohms.
+     is the diffusion between the gates, a few ohms by a uniform sheet's
+     estimate against a channel of kilohms.
    - Random mismatch is of the channels, their thresholds and their gains, by
      their area (Pelgrom's law, which the work on series and parallel
      associations of unit transistors for mirrors builds on), and a contact
@@ -309,7 +406,8 @@ On 2026-12-06:
      so the diffusion's length and its stress change, and the contact's own
      stress beside the gate goes. A systematic shift cancels where every member
      is drawn alike, which is what the layout guides read here ask of every such
-     effect, and what the rule holds.
+     effect; contacting alike is one part of that, the members' surroundings the
+     rest.
    - Series stacks with their junctions shared are how those guides say to draw
      cascodes and stacked current sources, and a cascode with one merged
      diffusion is reported with less capacitance on its inner node and less
@@ -323,8 +421,9 @@ On 2026-12-06:
 
 ## Open
 
-- **The mark's spelling.** `.` reads as a contact and stands apart from the
-  names as `~`, `/` and `|` do.
+- **The mark's spelling.** This proposal writes `.` throughout, as it reads as a
+  contact and stands apart from the names as `~`, `/` and `|` do; another
+  spelling would change nothing else.
 
 ## Rejected
 
@@ -332,15 +431,23 @@ On 2026-12-06:
   the node. The rows would be placed twice, and the second time every gate after
   the node moves, where the growth keeps the row's extent; and a wire added to
   probe a node would move the row.
+- **Deciding in the diagram's front end.** It would decide before the rows are
+  planned, without their fingers, turnings, images and dummies, and a script
+  would need the same rule again; the rows' one decision serves both.
 - **Splitting a folded device's node in the layout alone.** The layout would be
   two stacks where the schematic has one node. netgen has no reduction for it,
   and the simulation before layout would be of another circuit than the one
   drawn.
+- **Naming the node by its two terminals.** Two identical stacks side by side,
+  or the middle of a chain of three, have no connectivity that tells their inner
+  nodes apart.
 - **Poly's least space on gf180mcuD.** 20 nm more of length a node, against a
-  guideline whose cost below it nothing models.
+  guideline whose cost below it nothing models, and which the package's deck
+  already checks.
 - **Leaving it at #228.** The diagram is right already, and the NAND's cost is
-  0.395 um. But the contact's length is paid in every row of stacks, and the
-  grown pad's room in metal 1 wherever a neighbour's via wants it.
+  0.395 um. But the contact is drawn on every series node, its pad's room in
+  metal 1 is taken wherever a neighbour's via wants it, and its length is paid
+  in every row of stacks on gf180mcuD.
 
 ## Left for later
 
@@ -348,6 +455,18 @@ On 2026-12-06:
   the wider device's end region with its contacts. Without them it is a new
   geometry with poly's space to a diffusion's corner to hold on both PDKs. Two
   neighbours of two widths keep their contact.
+- **A region at a mirrored row's axis.** Its two groups are a group and its own
+  image, and the axis's mark is `|`; a node there that qualifies keeps its
+  contact until a spelling for both is chosen.
+- **Gate heads on alternate sides.** Where two gates' heads stand on opposite
+  sides of the row, they needn't keep poly's space from each other, and the
+  region could shrink to the figure at the least length too. The rows draw every
+  head of a row below its diffusion, in the row's own frame, today (`mos.rs`'s
+  heads).
+- **The estimate's sharing before layout.** Two MOSFETs in series that the rows
+  will draw sharing a region, contacted or not, are estimated with an end region
+  each today. Estimating the sharing needs the rows' decision before layout, and
+  changes the deck compiler, which another workstream is changing now.
 - **A stack of one gate as one long device.** Several short transistors in
   series on one gate make a long channel; whether the schematic may show one
   device where the layout draws several is a question of LVS, not of contacts.
@@ -357,38 +476,44 @@ On 2026-12-06:
 All on gf180mcuD, the downstream project's blocks drawn against Ledare at #228's
 head, whose tree main's `3b05805b4` has.
 
-**The NAND** (`blocks/logic/nand2`, 0.6 um NMOS in series, 1.2 um PMOS in
-parallel). Heights from the two renders' scale bars, to about 0.01 um; the bare
-pad's from #228's own measurement of the row's gap:
+**The NAND** (`blocks/logic/nand2`, 0.6 um NMOS 280 nm long in series, 1.2 um
+PMOS in parallel). The cell's box, as the render prints it; both are 5.345 um
+wide:
 
 | Node `x` drawn with | Cell height |
 | -- | -- |
-| a stub wire on a track of its own | 7.07 um |
-| the pad grown (#228) | 6.35 um |
-| the bare pad, which fails M1.3 | 5.95 um |
+| a stub wire on a track of its own | 7.205 um |
+| the pad grown (#228) | 6.465 um |
+| the bare pad, which fails M1.3 (inferred) | 6.070 um |
+
+The bare pad's height is inferred, the grown pad's less the 0.395 um that the
+NMOS row's gap to its tap grew by when #228 grew the pad, which rows.md records;
+it assumes that gap is all that differs.
 
 **The gain control** (`blocks/comparator/gain_control`): eight branches of a
 clocked PMOS and one or two switches in series, twelve inner nodes in two rows,
-and a thirteenth in its decode's NAND, their fingers 0.36 to 0.92 um wide. The
-cell's box from its GDS; each drawing passes DRC and LVS but the last, which is
-arithmetic:
+and a thirteenth in its decode's NAND; the branches' fingers 0.36 to 0.92 um
+wide and 0.74 to 3.77 um long, the NAND's 0.6 um and 280 nm. The cell's box from
+its GDS:
 
 | The block | Box | Area |
 | -- | -- | -- |
 | As written: a stub or a join on every inner node, and a `/` between the 0.36 um devices | 42.495 by 23.265 um | 988.7 um^2 |
 | The stubs removed from the six inner nodes that stand in one region; their pads grow where they are under the area | 42.820 by 22.025 um | 943.1 um^2 |
 | Each branch's transistors side by side, no `/` inside a branch, no wire on any inner node; the thirteen pads grow where they are under the area | 39.935 by 22.025 um | 879.6 um^2 |
-| The same without contacts on the inner nodes, if the longer row, of eight, sets the width | 37.86 by 22.025 um | 834 um^2 |
+| The same without contacts on the inner nodes (arithmetic) | 37.855 by 22.025 um | 833.8 um^2 |
 
-The block's `/` between its 0.36 um devices worked around an extraction that
-refused a shared region under 0.1 um^2, which #146 fixed; with them, seven of
-its inner nodes stood in two regions each, joined by wires that connectivity
-needs, so only six of its thirteen stubs were for the pad's area. The sign-off
-test of the two redrawn blocks fails on two listed exceptions that no longer
-apply (`butted_taps`, MPI0 and MS8) and on nothing else; whether those went
-stale by the redrawing or by the newer Ledare wasn't looked at. The last row
-takes 260 nm for each of the longer row's eight inner nodes off the width and
-assumes nothing else moves.
+The first was built and rendered, not checked. The second and third pass DRC
+with no violation and LVS with a unique match; their sign-off test fails on two
+listed exceptions that no longer apply (`butted_taps`, MPI0 and MS8) and on
+nothing else, and whether those went stale by the redrawing or by the newer
+Ledare wasn't looked at. The block's `/` between its 0.36 um devices worked
+around Ledare's refusal of Magic's femto-suffixed areas for a shared region
+under 0.1 um^2, which #146 fixed; with them, seven of its inner nodes stood in
+two regions each, joined by wires that connectivity needs, so only six of its
+thirteen stubs were for the pad's area. The last row takes 260 nm, the figure at
+these lengths, off the width for each of the longer row's eight inner nodes, and
+assumes that row still sets the width and nothing else moves.
 
 ## Sources
 
