@@ -314,8 +314,8 @@ _BARE_CONFLICT_REFUSAL = (
 # conflict meets a budget naming `l_col/t_tail-t_upper` (still placed in
 # `landings_track.stk`).
 _ROOM_LIMIT_REFUSAL = (
-    "the room's metric solve exceeded its budget of 2 of CP-SAT's deterministic "
-    "units: its 1 solve spent 2 of them; to shrink the solve, state each via's "
+    "the room's metric solve exhausted its total budget of 2 of CP-SAT's "
+    "deterministic units: its 1 solve spent 2 of them; to shrink the solve, state each via's "
     'cuts as a drawing that finished chose them, use `cut_choices("heuristic")` '
     "or draw a large layout as subcells; the pass left open 1 choice of a via's "
     "cuts\n"

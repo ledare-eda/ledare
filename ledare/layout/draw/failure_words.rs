@@ -854,33 +854,36 @@ fn open_orders(open: &OpenChoices) -> i128 {
 /// that shrinks it most: the cuts of vias and the gaps as a drawing chose
 /// them, the heuristic mode of the cuts' choices where one room isn't in it,
 /// and subcells for a large layout; an order between two items, where one is
-/// open, last. The single-cut pass draws every via with one cut and frees
-/// every gap, stated or not, so that no statement of cuts or gaps shrinks
-/// its solve: it leaves out both.
+/// open, last. The single-cut pass draws every via with one cut, frees
+/// every gap, stated or not, and leaves ambiguous orders out of its metric
+/// model (`dry`), so that no statement shrinks its solve, and its pads' sides
+/// are the decide pass's alone: subcells are all that it is advised.
 fn shrinks(pass: Pass, open: &OpenChoices) -> String {
-    let mut ways: Vec<String> = Vec::new();
-    if !matches!(pass, Pass::SingleCut) {
-        let mut chosen: Vec<String> = Vec::new();
-        if !open.rooms.is_empty() {
-            chosen.push("each via's cuts".to_string());
-        }
-        if open.row_gaps != 0 {
-            chosen.push("each gap between rows".to_string());
-        }
-        if open.frame_gaps != 0 {
-            chosen.push("each gap between frames".to_string());
-        }
-        if !chosen.is_empty() {
-            ways.push(format!(
-                "state {} as a drawing that finished chose them",
-                listed(&chosen, "and")
-            ));
-        }
-        if (open.rooms.len() as i64) > open.heuristic_rooms {
-            ways.push("use `cut_choices(\"heuristic\")`".to_string());
-        }
+    let subcells = "draw a large layout as subcells".to_string();
+    if matches!(pass, Pass::SingleCut) {
+        return format!("to shrink the solve, {subcells}");
     }
-    ways.push("draw a large layout as subcells".to_string());
+    let mut ways: Vec<String> = Vec::new();
+    let mut chosen: Vec<String> = Vec::new();
+    if !open.rooms.is_empty() {
+        chosen.push("each via's cuts".to_string());
+    }
+    if open.row_gaps != 0 {
+        chosen.push("each gap between rows".to_string());
+    }
+    if open.frame_gaps != 0 {
+        chosen.push("each gap between frames".to_string());
+    }
+    if !chosen.is_empty() {
+        ways.push(format!(
+            "state {} as a drawing that finished chose them",
+            listed(&chosen, "and")
+        ));
+    }
+    if (open.rooms.len() as i64) > open.heuristic_rooms {
+        ways.push("use `cut_choices(\"heuristic\")`".to_string());
+    }
+    ways.push(subcells);
     if open_orders(open) != 0 || open.pad_sides != 0 {
         ways.push("state an order between two items".to_string());
     }
@@ -986,7 +989,10 @@ pub fn work_limit(pass: Pass, limited: &Limited, open: Option<&OpenChoices>) -> 
     };
     let (met, applies) = match limited.limit {
         Limit::Budget(value) => {
-            let mut head = format!("{whose} exceeded its budget of {} {units}", exact(value));
+            let mut head = format!(
+                "{whose} exhausted its total budget of {} {units}",
+                exact(value)
+            );
             if !calls.is_empty() {
                 head = format!("{head}: {calls}");
             }

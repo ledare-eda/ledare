@@ -3869,21 +3869,25 @@ solve (`cpsat.cc`'s `Solve`) runs the objective's levels in one call, each
 limited to the work limit, its `solved.work` adding up the levels', so that the
 solve that stopped had spent the work of the levels before the stopped one and
 then the limit, and the stopped level ran to the limit, so that what it needs to
-finish is unknown. A conflict limit isn't a level's: CP-SAT applies
-`max_number_of_conflicts` to each search of a solve, and a level may run several
-and report their conflicts together (`cpsat.cc`'s `Stopped`), so that the
-conflict limit's words say it applies to each search of a solve separately, and
-that what the search that stopped would need is unknown, and name no level. The
-words say so: "reached its work limit, 10 of CP-SAT's deterministic units, which
-applies to each level of a solve and to each query separately, so that what the
-one that stopped there would need to finish is unknown", and what the calls
-spent follows as added up, "(in all, its 1 solve spent 12.15 of them)", where
-the budget's, which is a total, says what it spent as it did. A downstream
-block's decide pass said "its 1 solve spent 12.15 of them" of a limit of 10,
-which its user read as a little over it, and so as a diagram to tip with
-details; at the pin, with the limit raised by hand to 11, 12, 14 and 17, the
-words said 13.5, 14.5, 16.5 and 19.5 (the earlier levels' 2.5 and the limit each
-time), and the level finished at 22.
+finish is unknown. A conflict limit isn't a level's alone: CP-SAT applies
+`max_number_of_conflicts` to each internal search of a level or query, and a
+level may run several and report their conflicts together (`cpsat.cc`'s
+`Stopped`), so that the conflict limit's words name the level or query whose
+solve met it, as the work limit's do, and say that CP-SAT applies the limit to
+each search of a solve separately, and that what the one that stopped would need
+is unknown. The words say so: "reached its work limit, 10 of CP-SAT's
+deterministic units, which applies to each level of a solve and to each query
+separately, so that what the one that stopped there would need to finish is
+unknown", and what the calls spent follows as added up, "(in all, its 1 solve
+spent 12.15 of them)". The budget is a total across a metric's solves, and the
+cumulative work may stand equal to it where it runs out, not over it, so that
+its words say that the solve "exhausted its total budget of 110 of CP-SAT's
+deterministic units", not that it exceeded it, and what the calls spent follows
+as it did. A downstream block's decide pass said "its 1 solve spent 12.15 of
+them" of a limit of 10, which its user read as a little over it, and so as a
+diagram to tip with details; at the pin, with the limit raised by hand to 11,
+12, 14 and 17, the words said 13.5, 14.5, 16.5 and 19.5 (the earlier levels' 2.5
+and the limit each time), and the level finished at 22.
 
 The advice of a solve's limit and of the budget leads with what shrinks the
 solve most and exists, and counts what the pass left open after it. Measured on
@@ -3895,20 +3899,21 @@ drawing chose them, then the heuristic mode where a room isn't in it, and
 subcells for a large layout ("Lowering boundary and limits" of lowering.md), and
 an order between two items last, where one is open: how much an order shrinks a
 solve wasn't measured, and an order may constrain several relations indirectly,
-so the words don't quantify it. The single-cut pass draws every via with one cut
-and frees every gap, stated or not (`stated_gaps`' `dry`), so that stating cuts
-or gaps leaves its solve as it is: its advice leaves out both, and its counts
-stay. Words that name a statement of Stick, or the `<block>_<pdk>_choices`
-target that holds what a drawing chose, are the located notes' of a stick
-diagram (a script's drawings write no such record), before the lists of pairs
-and rooms and whether or not the failure names anything placed, as the pass that
-left a gap open alone names no item; they say a gap's statement needs its bands
-or frames labelled, as an unlabelled band has none and an unlabelled frame's
-stands with a placeholder (`draw/choices.rs`); the lowering's own words serve
-procedural layouts too, and say nothing of either. It names too what spent the
-work, so that a designer knows which choices to state and a tool which limit to
-raise: the pass whose metric met it, the level or the query whose solve met a
-solve's limit, and the calls of CP-SAT of the metric's chain
+so the words don't quantify it. The single-cut pass draws every via with one
+cut, frees every gap, stated or not (`stated_gaps`' `dry`), and leaves ambiguous
+orders out of its metric model, and its pads' sides are the decide pass's alone,
+so that no statement leaves its solve smaller: its advice is subcells alone, and
+its counts stay. Words that name a statement of Stick, or the
+`<block>_<pdk>_choices` target that holds what a drawing chose, are the located
+notes' of a stick diagram (a script's drawings write no such record), before the
+lists of pairs and rooms and whether or not the failure names anything placed,
+as the pass that left a gap open alone names no item; they say a gap's statement
+needs its bands or frames labelled, as an unlabelled band has none and an
+unlabelled frame's stands with a placeholder (`draw/choices.rs`); the lowering's
+own words serve procedural layouts too, and say nothing of either. It names too
+what spent the work, so that a designer knows which choices to state and a tool
+which limit to raise: the pass whose metric met it, the level or the query whose
+solve met a solve's limit, and the calls of CP-SAT of the metric's chain
 (`Constraints::settle` carries it from one metric to the next), by their kind,
 solves, clearance queries, points within half the box and conflicts' narrowings,
 each with how many called it and the units that they took, the stopped call's
@@ -3957,7 +3962,8 @@ result, the crate's and the proto's for words that the limit's meaning already
 makes); the advice in the order of the counts, the orders first (the list
 invited a dozen builds of trial of the choices that shrink the solve least, so
 far as measured); the same advice for every pass (the single-cut pass frees what
-its advice would state).
+its advice would state and leaves orders out of its model); the budget said to
+be exceeded (the work added up may stand equal to it where it runs out).
 
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that the

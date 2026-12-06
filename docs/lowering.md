@@ -1201,17 +1201,18 @@ solve runs the objective's levels in one call, so the units that it spent are
 those of all its levels, the earlier ones' and then the stopped level's, which
 ran to the limit: a solve that spent 12.15 of a limit of 10 isn't a little over
 it, and what its level needs to finish is unknown, 17 to 22 units in one block's
-measurement. A conflict limit is CP-SAT's to each search of a solve, and a level
-may run several, so that its words name no level. Stating choices is what
-shrinks the solve. On that block's decide pass, which spent 21.1 units with
-nothing stated, `cut_choices("heuristic")` brought it to 15.0, each via's `cuts`
-as a drawing that drew chose them to 8.3, each gap between rows as chosen to
-10.1 and both to 2.9, each drawing the same cell; the words name these first and
-an order between two items last, which wasn't measured. The single-cut pass
-draws every via with one cut and frees every gap, so its advice names neither.
-For a stick diagram the `<block>_<pdk>_choices` target holds what a drawing
-chose, from a version of the diagram that drew, with the statement that states
-each where it has one
+measurement. CP-SAT applies a conflict limit to each internal search of a level
+or query, and a level may run several, so that its words name the level or query
+whose solve met it and say that the limit applies to each search. Stating
+choices is what shrinks the solve. On that block's decide pass, which spent 21.1
+units with nothing stated, `cut_choices("heuristic")` brought it to 15.0, each
+via's `cuts` as a drawing that drew chose them to 8.3, each gap between rows as
+chosen to 10.1 and both to 2.9, each drawing the same cell; the words name these
+first and an order between two items last, which wasn't measured. The single-cut
+pass draws every via with one cut, frees every gap and leaves ambiguous orders
+out of its model, so its advice is subcells alone. For a stick diagram the
+`<block>_<pdk>_choices` target holds what a drawing chose, from a version of the
+diagram that drew, with the statement that states each where it has one
 ([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)).
 
 The drawing program locates lowering failures at the diagram's or script's

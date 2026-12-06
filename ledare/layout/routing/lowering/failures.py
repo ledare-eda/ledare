@@ -599,25 +599,26 @@ def shrinks(pass_: Pass, open_: OpenChoices) -> str:
     most: the cuts of vias and the gaps as a drawing chose them, the
     heuristic mode of the cuts' choices where a room isn't in it, and
     subcells for a large layout; an order between two items, where one is
-    open, last. The single-cut pass draws every via with one cut and frees
-    every gap, stated or not, so that no statement of cuts or gaps shrinks
-    its solve: it leaves out both."""
+    open, last. The single-cut pass draws every via with one cut, frees
+    every gap, stated or not, and leaves ambiguous orders out of its metric
+    model (``dry``), so that no statement shrinks its solve, and its pads'
+    sides are the decide pass's alone: subcells are all that it is advised."""
+    subcells = "draw a large layout as subcells"
+    if pass_ == "single_cut":
+        return f"to shrink the solve, {subcells}"
     ways: list[str] = []
-    if pass_ != "single_cut":
-        chosen: list[str] = []
-        if open_.rooms:
-            chosen.append("each via's cuts")
-        if open_.row_gaps:
-            chosen.append("each gap between rows")
-        if open_.frame_gaps:
-            chosen.append("each gap between frames")
-        if chosen:
-            ways.append(
-                f"state {_listed(chosen)} as a drawing that finished chose them"
-            )
-        if len(open_.rooms) > open_.heuristic_rooms:
-            ways.append('use `cut_choices("heuristic")`')
-    ways.append("draw a large layout as subcells")
+    chosen: list[str] = []
+    if open_.rooms:
+        chosen.append("each via's cuts")
+    if open_.row_gaps:
+        chosen.append("each gap between rows")
+    if open_.frame_gaps:
+        chosen.append("each gap between frames")
+    if chosen:
+        ways.append(f"state {_listed(chosen)} as a drawing that finished chose them")
+    if len(open_.rooms) > open_.heuristic_rooms:
+        ways.append('use `cut_choices("heuristic")`')
+    ways.append(subcells)
     if _orders(open_) or open_.pad_sides:
         ways.append("state an order between two items")
     return f"to shrink the solve, {_listed(ways, 'or')}"
@@ -706,7 +707,7 @@ def work_limit(
         ", ".join(said[:-1]) + " and " + said[-1] if len(said) > 1 else "".join(said)
     )
     if limit.met == "budget":
-        head = f"{whose} exceeded its budget of {exact(limit.value)} {units}"
+        head = f"{whose} exhausted its total budget of {exact(limit.value)} {units}"
         head = f"{head}: {calls}" if calls else head
         if open_ is None:
             return head

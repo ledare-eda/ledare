@@ -485,8 +485,8 @@ class WorkLimitTest(unittest.TestCase):
                 Limit("budget", 110.0),
                 (Spent("solve", 2, 3.8), Spent("minimum", 515, 106.2)),
             ),
-            "the decide pass's metric solve exceeded its budget of 110 of CP-SAT's "
-            "deterministic units: its 2 solves spent 3.8 of them and its 515 "
+            "the decide pass's metric solve exhausted its total budget of 110 of "
+            "CP-SAT's deterministic units: its 2 solves spent 3.8 of them and its 515 "
             "clearance queries 106.2",
         )
 
@@ -502,7 +502,7 @@ class WorkLimitTest(unittest.TestCase):
                 (Spent("solve", 1, 2.0),),
                 OpenChoices(),
             ),
-            "the single-cut pass's metric solve exceeded its budget of "
+            "the single-cut pass's metric solve exhausted its total budget of "
             "0.000000001 of CP-SAT's deterministic units: its 1 solve spent 2 of "
             "them; to shrink the solve, draw a large layout as subcells; the pass "
             "left nothing open",
@@ -525,7 +525,7 @@ class WorkLimitTest(unittest.TestCase):
                     Spent("narrow", 3, 0.125),
                 ),
             ),
-            "the room's metric solve exceeded its budget of 2 of CP-SAT's "
+            "the room's metric solve exhausted its total budget of 2 of CP-SAT's "
             "deterministic units: its 1 solve spent 1 of them, its 1 clearance "
             "query 0.5, its 2 checks of a point within half the box 0.25 and its 3 "
             "narrowings of a conflict 0.125",
@@ -569,8 +569,8 @@ class WorkLimitTest(unittest.TestCase):
         )
         self.assertEqual(
             failures.work_limit("decide", "", Limit("budget", 110.0), ()),
-            "the decide pass's metric solve exceeded its budget of 110 of CP-SAT's "
-            "deterministic units",
+            "the decide pass's metric solve exhausted its total budget of 110 of "
+            "CP-SAT's deterministic units",
         )
 
     def test_each_pass_names_whose_metric_met_the_limit(self) -> None:
@@ -583,8 +583,8 @@ class WorkLimitTest(unittest.TestCase):
             with self.subTest(pass_=pass_):
                 self.assertEqual(
                     failures.work_limit(pass_, "", Limit("budget", 110.0), ()),
-                    f"{whose} metric solve exceeded its budget of 110 of CP-SAT's "
-                    "deterministic units",
+                    f"{whose} metric solve exhausted its total budget of 110 of "
+                    "CP-SAT's deterministic units",
                 )
 
     def test_a_limit_is_named_at_its_value(self) -> None:
@@ -722,8 +722,8 @@ class LeftOpenTest(unittest.TestCase):
                 (Spent("solve", 2, 3.8), Spent("minimum", 515, 106.2)),
                 open_,
             ),
-            "the decide pass's metric solve exceeded its budget of 110 of CP-SAT's "
-            "deterministic units: its 2 solves spent 3.8 of them and its 515 "
+            "the decide pass's metric solve exhausted its total budget of 110 of "
+            "CP-SAT's deterministic units: its 2 solves spent 3.8 of them and its 515 "
             "clearance queries 106.2; " + shrinks + "; " + counts,
         )
         self.assertEqual(
@@ -739,20 +739,16 @@ class LeftOpenTest(unittest.TestCase):
             + counts,
         )
 
-    def test_the_single_cut_pass_isnt_advised_cuts_or_gaps(self) -> None:
-        # The single-cut pass draws every via with one cut and frees every
-        # gap, stated or not, so that stating cuts or gaps leaves its solve
-        # as it is: of what it left open, only an order and subcells shrink
-        # it, for a solve's limit and for the budget alike; the counts stay.
-        open_ = OpenChoices(
-            rooms=("v1",),
-            order_kinds=(OrderKinds("via", "via", 2, 4),),
-            row_gaps=3,
-        )
+    def test_the_single_cut_pass_is_advised_subcells_alone(self) -> None:
+        # The single-cut pass draws every via with one cut, frees every gap,
+        # stated or not, and leaves ambiguous orders out of its metric model,
+        # so that no statement shrinks its solve: of what it left open, the
+        # gaps, which it can, subcells alone are advised, for a solve's
+        # limit and for the budget alike; the counts stay.
+        open_ = OpenChoices(row_gaps=3)
         said = (
-            "to shrink the solve, draw a large layout as subcells or state an "
-            "order between two items; the pass left open 2 order choices (2 "
-            "between two vias), 1 choice of a via's cuts and 3 gaps between rows"
+            "to shrink the solve, draw a large layout as subcells; the pass left "
+            "open 3 gaps between rows"
         )
         self.assertEqual(
             failures.work_limit(
@@ -772,8 +768,8 @@ class LeftOpenTest(unittest.TestCase):
                 (Spent("solve", 1, 2.0),),
                 open_,
             ),
-            "the single-cut pass's metric solve exceeded its budget of 110 of "
-            "CP-SAT's deterministic units: its 1 solve spent 2 of them; " + said,
+            "the single-cut pass's metric solve exhausted its total budget of 110 "
+            "of CP-SAT's deterministic units: its 1 solve spent 2 of them; " + said,
         )
 
     def test_a_solves_limit_states_what_its_pass_left_open_in_its_advices_place(
