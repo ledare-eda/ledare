@@ -830,6 +830,79 @@ pub fn switch_bands(package: &Package, reltol: f64) -> Result<(), String> {
     Ok(())
 }
 
+/// The names that pinned ngspice 47's `save` reads, in any case, as words of
+/// its own where a deck saves a net of that name, `save v(<net>)`, each with
+/// what it reads it as (ledare/toolbox/ngspice/docs/decisions.md, "A deck
+/// saves no net of a name that ngspice's `save` reads as a word of its
+/// own, ..."): `save` strips `v(...)` (breakp2.c, `copynode`), and each of
+/// these, compared in any case, is a keyword of the plot's saves (outitf.c,
+/// `beginPlot`).
+pub const UNSAVED_NETS: [(&str, &str); 5] = [
+    (
+        "all",
+        "saves every vector of the circuit, its devices' internal nodes among them",
+    ),
+    (
+        "allv",
+        "saves every vector of the circuit, its devices' internal nodes among them",
+    ),
+    ("alli", "saves every device's current and no node's voltage"),
+    (
+        "nosub",
+        "saves every vector of the circuit but its subcircuits' nodes",
+    ),
+    (
+        "nointernals",
+        "saves every vector of the circuit but its devices' internal nodes",
+    ),
+];
+
+/// Refuses each net of `package` that a deck can't save
+/// ([`UNSAVED_NETS`]), compared in any case as ngspice compares them,
+/// naming the net and its module: a module's nets, and of a module of cards
+/// its ports and every card's nets, the nodes of the subcircuit that the
+/// deck writes of it, of which a deck saves those that its probes and
+/// captures name.
+pub fn saved_nets(package: &Package) -> Result<(), String> {
+    for module in &package.modules {
+        let nets: Vec<&str> = match &module.body {
+            Some(module::Body::Netlist(netlist)) => {
+                netlist.nets.iter().map(String::as_str).collect()
+            }
+            Some(module::Body::Cards(cards)) => module
+                .ports
+                .iter()
+                .map(|p| p.name.as_str())
+                .chain(cards.cards.iter().flat_map(|card| match &card.element {
+                    Some(circuit_pb::cards::card::Element::Device(device)) => {
+                        device.nets.iter().map(String::as_str).collect::<Vec<_>>()
+                    }
+                    Some(
+                        circuit_pb::cards::card::Element::Resistor(ideal)
+                        | circuit_pb::cards::card::Element::Capacitor(ideal),
+                    ) => ideal.nets.iter().map(String::as_str).collect(),
+                    None => Vec::new(),
+                }))
+                .collect(),
+            None => module.ports.iter().map(|p| p.name.as_str()).collect(),
+        };
+        for net in nets {
+            if let Some((_, reading)) = UNSAVED_NETS
+                .iter()
+                .find(|(word, _)| word.eq_ignore_ascii_case(net))
+            {
+                return Err(format!(
+                    "{}: net {}: ngspice can't save a net of that name, which its `save` \
+                     reads as other than the net's: `save v({net})` {reading}; rename it",
+                    module.name,
+                    quoted(net),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// ` - x` of `x` at least 0 and ` + -x` of a negative one, as a `B` card
 /// subtracts it: no sign follows an operator.
 fn minus(x: f64) -> String {

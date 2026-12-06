@@ -26,11 +26,11 @@ use simulation_rust_proto::ledare::{Simulation, simulation};
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::process::Process;
 use crate::spice_writer::{
-    ModuleLinesContext, Names, Sample, SpiceCache, SwitchCards, SwitchControl, area, body_of,
-    check_nets, device_line, device_units, finger_lines, kept, length, micrometers, module_lines,
-    mosfet_line, round_half_to_even_i128, round_half_to_even_u128, shift_cards, source_drain,
-    source_value, spice_name, split_threshold, subcircuits, subckt_names, switch_band,
-    switch_bands, switch_cards, switch_control, switch_least_width,
+    ModuleLinesContext, Names, Sample, SpiceCache, SwitchCards, SwitchControl, UNSAVED_NETS, area,
+    body_of, check_nets, device_line, device_units, finger_lines, kept, length, micrometers,
+    module_lines, mosfet_line, round_half_to_even_i128, round_half_to_even_u128, saved_nets,
+    shift_cards, source_drain, source_value, spice_name, split_threshold, subcircuits,
+    subckt_names, switch_band, switch_bands, switch_cards, switch_control, switch_least_width,
 };
 use crate::stress::{Mosfets, Stressed};
 
@@ -2129,5 +2129,89 @@ fn a_switch_outside_its_bounds_is_refused_for_its_values_not_its_band() {
     assert_eq!(
         switch_bands(&package, 1e-6).unwrap_err(),
         "bench: switch 'S1': on resistance must be from 1e-6 ohm to 1e15 ohm, got 0.0"
+    );
+}
+
+/// A deck refuses a net that ngspice's `save` reads as a keyword, in any
+/// case, naming the net and its module: a module's own, and of a module of
+/// cards a port's or a card's; others, `ally` and `XX1.all` among them, it
+/// takes (ledare/toolbox/ngspice/docs/decisions.md, "A deck saves no net of
+/// a name that ngspice's `save` reads as a word of its own, ...").
+#[test]
+fn a_net_that_ngspices_save_reads_as_a_keyword_is_refused_in_any_module() {
+    let netlist = |name: &str, nets: &[&str]| Module {
+        name: name.into(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.iter().map(|n| (*n).to_string()).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = |modules: Vec<Module>| Package {
+        top: "bench".into(),
+        modules,
+        ..Default::default()
+    };
+    assert_eq!(
+        UNSAVED_NETS.map(|(word, _)| word),
+        ["all", "allv", "alli", "nosub", "nointernals"]
+    );
+    for (word, reading) in UNSAVED_NETS {
+        for spelling in [word.to_string(), word.to_ascii_uppercase()] {
+            let refusal = saved_nets(&package(vec![
+                netlist("child", &["a", "b"]),
+                netlist("bench", &["gnd", &spelling]),
+            ]))
+            .unwrap_err();
+            assert_eq!(
+                refusal,
+                format!(
+                    "bench: net '{spelling}': ngspice can't save a net of that name, which its \
+                     `save` reads as other than the net's: `save v({spelling})` {reading}; \
+                     rename it"
+                )
+            );
+        }
+    }
+    // A subcircuit's net.
+    let refusal = saved_nets(&package(vec![
+        netlist("child", &["a", "All"]),
+        netlist("bench", &["gnd"]),
+    ]))
+    .unwrap_err();
+    assert!(refusal.starts_with("child: net 'All': "), "{refusal}");
+    // An extracted block's card net and port.
+    let extracted = |ports: &[&str], text: &str| Module {
+        name: "ext".into(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: ports.iter().map(|p| port(p)).collect(),
+        body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+            text,
+        )))),
+        ..Default::default()
+    };
+    let refusal = saved_nets(&package(vec![extracted(
+        &["a", "b"],
+        "R1 a nosub 1000\nC1 nosub b 1f\n",
+    )]))
+    .unwrap_err();
+    assert!(refusal.starts_with("ext: net 'nosub': "), "{refusal}");
+    let refusal = saved_nets(&package(vec![extracted(
+        &["a", "ALLI"],
+        "R1 a ALLI 1000\n",
+    )]))
+    .unwrap_err();
+    assert!(refusal.starts_with("ext: net 'ALLI': "), "{refusal}");
+    // Names that `save` reads as nets.
+    assert_eq!(
+        saved_nets(&package(vec![
+            netlist(
+                "bench",
+                &["gnd", "ally", "alle", "none", "all_x", "XX1.all", "allvv"]
+            ),
+            extracted(&["a", "b"], "R1 a XX1.all 1000\nR2 XX1.all b 1000\n"),
+        ])),
+        Ok(())
     );
 }

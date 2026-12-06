@@ -493,13 +493,18 @@ simulator") and of this change's regression:
   operating point's capture, with `set plainwrite` before the write and
   `unset plainwrite` after it (deck.rs, `plotted`), which writes the plot's
   vectors as they are: the one vector alone, and nets named `all` and `out` at
-  one voltage both. Of a plot of more than one vector, its file is the same to
-  the bit (the double tail's capture with and without), and no deck of no switch
-  writes the lines, as a deck's text is its simulation's input, which every pool
-  would simulate again for. The other readers of a deck's vectors read the
-  fixture's by name (the runner's results, the gate's resolver, the metered
-  copies' channels), which no name of a `#` is. A node of `#` takes ngspice's
-  `v()`, its subcircuits' renaming two levels deep, its `show` and its saves.
+  one voltage both (a deck refuses a net named `all` since, as `save v(all)`
+  saves every vector: "A deck saves no net of a name that ngspice's `save` reads
+  as a word of its own, ..."). The batch compile program reads which writes are
+  plain and takes such a plot of one vector ("The batch compile program refuses
+  bare `save` lines ..."). Of a plot of more than one vector, its file is the
+  same to the bit (the double tail's capture with and without), and no deck of
+  no switch writes the lines, as a deck's text is its simulation's input, which
+  every pool would simulate again for. The other readers of a deck's vectors
+  read the fixture's by name (the runner's results, the gate's resolver, the
+  metered copies' channels), which no name of a `#` is. A node of `#` takes
+  ngspice's `v()`, its subcircuits' renaming two levels deep, its `show` and its
+  saves.
 - **The threshold in two numbers.** ngspice writes each number of a `B` card
   again as `%18.10e` before it parses the card (inpcom.c, `inp_modify_exp`),
   eleven significant digits. So the threshold is its literal's first ten
@@ -794,6 +799,55 @@ ledare/spec/measurements/framework/decks_ngspice_test.py simulates a list of
 rerun the simulations, of every deck whose analyses save 41 to 1,000 vectors,
 which ngspice already took on one line). What a deck keeps of the rest of the
 circuit is its operating point, once (next entry).
+
+**A deck saves no net of a name that ngspice's `save` reads as a word of its
+own, `all`, `allv`, `alli`, `nosub` or `nointernals` in any case: the deck
+compilation refuses a circuit that holds one, naming the net and its module.**
+ngspice's `save` strips a word's `v(...)` (breakp2.c, `copynode`), so that
+`save v(all)` is `save all`, and the plot's saves compare each name with these
+in any case (outitf.c, `beginPlot`, `cieq`). On the pinned ngspice, a deck of a
+net of each name and a switch, saving that net's voltage alone, wrote of its
+operating point: `all`, `ALL` and `allv` every vector, the switch's control's
+node `v(s#control)` and `i(v1)` among them; `nosub` every vector of the top
+level, the control's node among them; `nointernals` every vector but the
+control's node; and `alli` no plot of its own, its constants' in its place. The
+strict batch converter refuses each vector that a table doesn't map
+(ledare/toolbox/ngspice/convert/plots.rs), so such a deck failed after its
+simulation, as it did on main before the switches; the circuit's names allow
+each (`names::is_net_name`), and the circuit stays the simulators' alike. So the
+deck compilation, which `switch_bands` also checks before it writes the deck,
+refuses each net of the testbench's package that is one of them
+(spice_writer.rs, `UNSAVED_NETS`, `saved_nets`, which `emit_deck` calls): every
+net of a module of nets, the top's and its subcircuits', and of a module of
+cards, an extracted block's, its ports and each card's nets, the nodes of the
+subcircuit that the deck writes of it, of which a deck saves those that its
+probes and captures name; a node is compared whole (`XX1.all` is a net's). The
+netlister's own checks (`check_nets`, body.rs's `check_node`) also write the
+reference netlist that LVS compares, which saves nothing, so the refusal is the
+deck's. `ngspice_compile` and the compile protocol refuse such a simulation,
+naming it. No deck changes, as no block holds such a net.
+
+The other words of ngspice's source that read a node's name are kept as they
+were: `none` is a keyword of `save` only in the shared library
+(`SHARED_MODULE`), which the pinned binary isn't, and `ally` and `alle` are
+keywords of a vector's lookup (vectors.c, `findvec`), which no deck's `save`
+reaches (the pinned ngspice saved each as a net). `time` and `frequency` are a
+plot's scales: ngspice writes a top-level net of either name without its `v()`,
+which the tables map (deck_tables.rs, `ngspice_voltage_vector_name`), and a
+transient or an AC or noise analysis takes the net's save for its scale, which
+the tables refuse as a collision. `speedcheck` and `deltacheck` are of `save`
+only where `ngdebug` is set, which no deck's startup lines may
+(`deck_words::is_startup`), but ngspice writes a top-level net of either name
+without its `v()` too (`guess_type`), which the tables don't map, so such a deck
+fails at its conversion, as before.
+
+*Rejected:* renaming such a net in the deck (its name would have to agree across
+the saves, the probes, the capture's inner nets and an extracted block's cards,
+and the tables and the runner's results, for a name that no block uses); a patch
+of ngspice's `save` (a change of the pinned ngspice re-simulates every pool);
+refusing the names in the circuit's rules (the circuit is the simulators' alike,
+and another may save such a net); refusing them in the netlister's checks (the
+LVS reference netlist, which saves nothing, would refuse them too).
 
 **Every simulation keeps an operating point once a request and seed, after the
 seed's analyses: the DC solution of the circuit with every source at its DC
@@ -2423,25 +2477,26 @@ folding `V` and `I` into `other` (views group independent sources separately
 from controlled and behavioral elements).
 
 **The batch compile program refuses bare `save` lines (no saved vectors) and
-single-vector operating-point plots rather than modeling ngspice's default save
-or `v(all)`.** When `deck.rs::analysis_saves(&[])` emits a bare `save ` line (a
-ground-only testbench with no non-ground nets, voltage sources, or probes) or a
-deck runs analyses without a `save` filter, pinned `//third_party/ngspice`
-(ngspice-47) falls back to its default save, which cannot be modeled cleanly
-from the deck text alone: (1) ngspice writes internal node voltages inside
-external `.include`'d PDK subcircuit cells (such as `v(xrp.mid)` for a grounded
-PDK resistor), which Ledare cannot name without reading model text; (2) under
-`.options savecurrents_bsim4` ngspice drops default node/branch saves while
-keeping only device currents; (3) in a merged session where one ground-only
-member saves inner capture nets and another does not, the uncaptured member
-still emits ngspice's default save; and (4) whenever an operating-point (`op` or
-`capture`) plot saves only a single vector (whether from a single explicit
-`save` or a bare analysis `save` followed by a single inner capture net),
-ngspice-47's `write ... all` appends an unmapped `v(all)` vector. Across every
-active simulation pool in `//...` at `aaaa2a7d9` (1,469 pool targets, 391 active
-pools with requests, 1,464 stage plans, 13,055 compiled request decks), 0
-requests contain a bare `save ` line or omit `save`, and every analysis and
-capture saves at least 2 vectors (`min_analysis_saves = 2`,
+single-vector operating-point plots that it writes ordinarily rather than
+modeling ngspice's default save or `v(all)`; a plot that it writes plainly it
+refuses of no vector alone.** When `deck.rs::analysis_saves(&[])` emits a bare
+`save ` line (a ground-only testbench with no non-ground nets, voltage sources,
+or probes) or a deck runs analyses without a `save` filter, pinned
+`//third_party/ngspice` (ngspice-47) falls back to its default save, which
+cannot be modeled cleanly from the deck text alone: (1) ngspice writes internal
+node voltages inside external `.include`'d PDK subcircuit cells (such as
+`v(xrp.mid)` for a grounded PDK resistor), which Ledare cannot name without
+reading model text; (2) under `.options savecurrents_bsim4` ngspice drops
+default node/branch saves while keeping only device currents; (3) in a merged
+session where one ground-only member saves inner capture nets and another does
+not, the uncaptured member still emits ngspice's default save; and (4) whenever
+an operating-point (`op` or `capture`) plot saves only a single vector (whether
+from a single explicit `save` or a bare analysis `save` followed by a single
+inner capture net), ngspice-47's `write ... all` appends an unmapped `v(all)`
+vector. Across every active simulation pool in `//...` at `aaaa2a7d9` (1,469
+pool targets, 391 active pools with requests, 1,464 stage plans, 13,055 compiled
+request decks), 0 requests contain a bare `save ` line or omit `save`, and every
+analysis and capture saves at least 2 vectors (`min_analysis_saves = 2`,
 `min_capture_saves = 2`). `deck_tables.rs` therefore refuses bare `save` lines,
 unfiltered analyses, and single-vector `op`/`capture` tables cleanly (exit 1 in
 `ngspice_compile`, naming the offending simulation), keeping `deck.rs`'s bytes
@@ -2452,3 +2507,26 @@ alone (misses internal nodes of external `.include`'d PDK cells, disagrees with
 `SessionRequest` (adds converter complexity and weakens unmapped-vector checking
 for a degenerate ground-only fixture shape no real pool emits); rewriting bare
 `save ` lines in `deck.rs` (breaks byte-identity with today's compiled decks).
+
+A deck that holds a switch writes each plot between `set plainwrite` and
+`unset plainwrite` ("A switch is a behavioural current source of its law, ...",
+the control's node), and ngspice's plain `write <file> all` writes the plot's
+vectors as they are, one vector alone with no `v(all)`; so a switch fixture
+whose saves are `v(out)` alone, which the refusal took for a plot of `v(all)`
+beside `v(out)`, compiles. `DeckModel::parse` records, of each role, whether
+every `write <file> all` of it stands between the two lines (deck_tables.rs,
+`parse_control`: a write is the plot of the analysis before it, an `op` under
+the capture's status the capture's, and a noise analysis's after `setplot next`
+its totals'), and `table_for` refuses an `op` or `capture` plot of one vector
+where any write of its role is ordinary, as before, and of none where every
+write is plain: of a plot of no vector, ngspice's plain write finds no `all` in
+it and writes the constants' plot (`yes`, `false`, `true`, `boltz`, ...) in its
+place, as the pinned ngspice did of `save v(nonexistent)`. The pinned ngspice
+and the kernel each wrote the compiled deck of such a switch fixture's operating
+point with `v(out)` alone in both plots, and batch_tests.rs runs one through
+ngspice and the converter. No deck changes: the tables are the compile
+program's, which reads a deck's text. *Rejected:* refusing a switch's plot of
+one vector too (a fixture that saves one net is a fixture that ngspice simulates
+and writes exactly); reading `plainwrite` from the fixture's switches rather
+than the deck's lines (the tables are a function of the deck's text, of which
+the lines are the record).

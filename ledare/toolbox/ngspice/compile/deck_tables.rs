@@ -178,6 +178,11 @@ pub struct DeckModel {
     /// (positive span `dec ... 1` with all four spectrum+total vectors saved),
     /// in which case top-level `onoise*`/`inoise*` nets are refused.
     unsupported_noise: bool,
+    /// For each plot role that `.control` writes with `write <file> all`,
+    /// whether every such write of it is plain: between `set plainwrite` and
+    /// `unset plainwrite` (`deck.rs::plotted`), which writes the plot's
+    /// vectors as they are, with no synthetic `v(all)`.
+    plain_writes: HashMap<Role, bool>,
 }
 
 impl DeckModel {
@@ -311,8 +316,13 @@ impl DeckModel {
             }
         }
 
-        let (analysis_saves, capture_saves, role_noise_timing, unsupported_noise) =
-            parse_control(&control_lines)?;
+        let Control {
+            analysis_saves,
+            capture_saves,
+            role_noise_timing,
+            unsupported_noise,
+            plain_writes,
+        } = parse_control(&control_lines)?;
 
         Ok(Self {
             top,
@@ -324,6 +334,7 @@ impl DeckModel {
             capture_saves,
             role_noise_timing,
             unsupported_noise,
+            plain_writes,
         })
     }
 
@@ -488,24 +499,28 @@ impl DeckModel {
 
         // Pinned ngspice-47's `write ... all` appends an unmapped `v(all)`
         // vector to operating-point plots that have only one saved vector (and
-        // emits no vectors at all when zero connected vectors are saved).
-        match role {
-            Role::Op if builder.len() <= 1 => {
-                return Err(format!(
-                    "role {role} saves only {} vector(s); ngspice's `write ... all` appends an unmapped `v(all)` vector to single-vector operating-point plots",
-                    builder.len()
-                ));
-            }
-            Role::Capture => {
-                // Exclude the `no_operating_point` failure sentinel.
-                let real_vectors = builder.len().saturating_sub(1);
-                if real_vectors <= 1 {
+        // emits no vectors at all when zero connected vectors are saved). A
+        // plain write (`set plainwrite`, a deck that holds a switch) writes a
+        // plot's one vector alone, but of a plot of none it writes the
+        // constants' plot, so it is refused for none alone.
+        let real_vectors = match role {
+            Role::Op => Some(builder.len()),
+            // Exclude the `no_operating_point` failure sentinel.
+            Role::Capture => Some(builder.len().saturating_sub(1)),
+            _ => None,
+        };
+        if let Some(real_vectors) = real_vectors {
+            if self.plain_writes.get(&role).copied().unwrap_or(false) {
+                if real_vectors == 0 {
                     return Err(format!(
-                        "role {role} saves only {real_vectors} operating-point vector(s); ngspice's `write ... all` appends an unmapped `v(all)` vector to single-vector operating-point plots"
+                        "role {role} saves no operating-point vector; ngspice's plain `write ... all` of a plot of none writes its constants' plot instead"
                     ));
                 }
+            } else if real_vectors <= 1 {
+                return Err(format!(
+                    "role {role} saves only {real_vectors} operating-point vector(s); ngspice's `write ... all` appends an unmapped `v(all)` vector to single-vector operating-point plots"
+                ));
             }
-            _ => {}
         }
 
         Ok(builder.finish())
@@ -1123,10 +1138,12 @@ fn is_deck_noise_command(tokens: &[&str]) -> bool {
 /// `save ...` lines belong to the analyses. Bare `save` lines (no vectors) and
 /// decks that run analyses without any `save` filter are refused rather than
 /// modeling ngspice's default save.
-#[allow(clippy::type_complexity)]
-fn parse_control(
-    lines: &[String],
-) -> Result<(Vec<String>, Vec<String>, HashMap<Role, (bool, bool)>, bool), String> {
+///
+/// Each `write <file> all` is the plot of the role of the analysis before it
+/// (`op` under the capture's status, the capture's), and the second of a
+/// `noise` analysis, after `setplot next`, its totals'; it is plain where it
+/// stands between `set plainwrite` and `unset plainwrite`.
+fn parse_control(lines: &[String]) -> Result<Control, String> {
     let mut is_capture_save = vec![false; lines.len()];
     for (idx, line) in lines.iter().enumerate() {
         if line == "set ledare_status = $sim_status" {
@@ -1150,6 +1167,9 @@ fn parse_control(
     let mut unsupported_noise = false;
     let mut in_capture = false;
     let mut has_active_save = false;
+    let mut plain = false;
+    let mut written: Option<Role> = None;
+    let mut plain_writes: HashMap<Role, bool> = HashMap::new();
 
     const UNFILTERED_ANALYSIS_ERR: &str = "deck runs analyses without an active `save` filter: ngspice's default save includes internal nodes inside included PDK cells that Ledare cannot name";
 
@@ -1169,6 +1189,18 @@ fn parse_control(
         }
         if line == "set sim_status = $ledare_status" {
             in_capture = false;
+            continue;
+        }
+        if line == deck_words::PLAIN_WRITE {
+            plain = true;
+            continue;
+        }
+        if line == deck_words::UNSET_PLAIN_WRITE {
+            plain = false;
+            continue;
+        }
+        if line == deck_words::NEXT_PLOT && written == Some(Role::Noise) {
+            written = Some(Role::NoiseTotals);
             continue;
         }
         let tokens: Vec<&str> = line
@@ -1205,11 +1237,24 @@ fn parse_control(
             }
             let role = if in_capture { Role::Capture } else { Role::Op };
             record_role(role, seen_noise);
+            written = Some(role);
+        } else if cmd.eq_ignore_ascii_case("write")
+            // The capture's file is a variable, `$ledare_point`, which the
+            // tokens above end before.
+            && matches!(
+                line.split_whitespace().collect::<Vec<_>>().as_slice(),
+                [_, _, all] if all.eq_ignore_ascii_case("all")
+            )
+        {
+            if let Some(role) = written {
+                *plain_writes.entry(role).or_insert(true) &= plain;
+            }
         } else if cmd.eq_ignore_ascii_case("dc") {
             if !has_active_save {
                 return Err(UNFILTERED_ANALYSIS_ERR.to_string());
             }
             record_role(Role::Dc, seen_noise);
+            written = Some(Role::Dc);
             let src = tokens
                 .get(1)
                 .copied()
@@ -1228,17 +1273,20 @@ fn parse_control(
                 return Err(UNFILTERED_ANALYSIS_ERR.to_string());
             }
             record_role(Role::Ac, seen_noise);
+            written = Some(Role::Ac);
         } else if cmd.eq_ignore_ascii_case("tran") {
             if !has_active_save {
                 return Err(UNFILTERED_ANALYSIS_ERR.to_string());
             }
             record_role(Role::Tran, seen_noise);
+            written = Some(Role::Tran);
         } else if cmd.eq_ignore_ascii_case("noise") {
             if !has_active_save {
                 return Err(UNFILTERED_ANALYSIS_ERR.to_string());
             }
             record_role(Role::Noise, seen_noise);
             record_role(Role::NoiseTotals, seen_noise);
+            written = Some(Role::Noise);
             if saved_noise_vectors == [true; 4] && is_deck_noise_command(&tokens) {
                 seen_noise = true;
             } else {
@@ -1247,12 +1295,23 @@ fn parse_control(
         }
     }
 
-    Ok((
+    Ok(Control {
         analysis_saves,
         capture_saves,
         role_noise_timing,
         unsupported_noise,
-    ))
+        plain_writes,
+    })
+}
+
+/// What [`parse_control`] reads of a deck's `.control` section, each field
+/// [`DeckModel`]'s of its name.
+struct Control {
+    analysis_saves: Vec<String>,
+    capture_saves: Vec<String>,
+    role_noise_timing: HashMap<Role, (bool, bool)>,
+    unsupported_noise: bool,
+    plain_writes: HashMap<Role, bool>,
 }
 
 fn is_save_line(line: &str) -> bool {

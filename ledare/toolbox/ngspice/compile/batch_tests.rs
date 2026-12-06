@@ -46,7 +46,7 @@ use protocol_rust_proto::ledare::measurements::{
 };
 use quantity_rust_proto::ledare::Quantity;
 use request_rust_proto::ledare::toolbox::ngspice::{
-    SessionRequest as NgspiceSessionRequest, output as ngspice_output,
+    SessionRequest as NgspiceSessionRequest, Table, output as ngspice_output,
 };
 use result_rust_proto::ledare::sim::{Count, Record, Values};
 use session_proto::ledare::sim::SessionRequest as LegacyProstRequest;
@@ -6555,6 +6555,97 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         );
     }
 
+    // 6. The same single-vector fixture with a switch whose every pin is on
+    //    `gnd` or `only_net`: its deck writes each plot plainly (`set
+    //    plainwrite`), which writes `v(only_net)` alone, so its `Op` and its
+    //    `Tran`'s capture compile, each table maps that vector alone, and the
+    //    pinned ngspice writes it alone.
+    let mut fix_plain_single = refused_stage.fixtures[5].clone();
+    let Some(module::Body::Netlist(plain_netlist)) =
+        &mut fix_plain_single.testbench.get_or_insert_default().modules[0].body
+    else {
+        unreachable!()
+    };
+    plain_netlist.devices.push(switch_dev(
+        "S1", "only_net", "gnd", "gnd", "gnd", 1e3, 1e12, 0.5, 0.1,
+    ));
+    let plain_stage = StageSimulations {
+        fixtures: vec![fix_plain_single],
+        simulations: vec![
+            StageSimulation {
+                invocation: "plain_single_op".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(nominal_condition()),
+                simulation: refused_stage.simulations[5].simulation.clone(),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "plain_single_capture".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(nominal_condition()),
+                simulation: refused_stage.simulations[6].simulation.clone(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let plain_batch = compile_stage(&synth_config, &plain_stage, 0, None)
+        .expect("a plain single-vector deck compiles");
+    assert_eq!(plain_batch.requests[SET_ORDINARY].len(), 2);
+    let mut plain_roles: BTreeSet<Role> = BTreeSet::new();
+    for (session_sha, req_bytes) in &plain_batch.requests[SET_ORDINARY] {
+        let req = build_decode::decode::<NgspiceSessionRequest>(req_bytes).expect("decode req");
+        assert!(req.deck.contains("\nset plainwrite\n"), "{}", req.deck);
+        let run_dir = tmp.join(format!("plain_{session_sha}"));
+        fs::create_dir_all(&run_dir).expect("mkdir run");
+        let deck_text = req
+            .deck
+            .replace("@LEDARE_MODELS@", &models_dir.to_string_lossy())
+            .replace("@LEDARE_OUTPUT@", ".");
+        let deck_path = run_dir.join("deck.sp");
+        fs::write(&deck_path, deck_text).expect("write deck");
+        let out = Command::new(&ngspice_bin)
+            .arg("-b")
+            .arg(&deck_path)
+            .current_dir(&run_dir)
+            .output()
+            .expect("run pinned ngspice");
+        assert!(
+            out.status.success(),
+            "ngspice failed:\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        for output in &req.outputs {
+            if output.kind.as_known() != Some(ngspice_output::Kind::PLOT)
+                || !matches!(output.role.as_str(), "op" | "capture")
+            {
+                continue;
+            }
+            let table = &req.tables[output.table as usize];
+            let mut mapped: Vec<&str> = table.vectors.iter().map(|v| v.ngspice.as_str()).collect();
+            mapped.retain(|name| *name != "no_operating_point");
+            assert_eq!(mapped, ["v(only_net)"], "{} table", output.role);
+            let raw = fs::read(run_dir.join(&output.name)).expect("read raw");
+            let (plot_name, complex, vec_names) = parse_raw_header_for_test(&raw);
+            assert_eq!(vec_names, ["v(only_net)"], "{} plot", output.role);
+            let renamed = rename_output_plot(&req.tables, output, &plot_name, complex, &vec_names)
+                .unwrap_or_else(|err| panic!("{} (role={}): {err}", output.name, output.role));
+            assert_eq!(
+                renamed
+                    .vectors
+                    .iter()
+                    .map(|v| v.label.as_str())
+                    .collect::<Vec<_>>(),
+                ["v(only_net)"]
+            );
+            plain_roles.insert(renamed.role);
+        }
+    }
+    assert_eq!(plain_roles, BTreeSet::from([Role::Op, Role::Capture]));
+
     // Direct `DeckModel::parse` also refuses decks that run analyses without an
     // active `save` filter (either never set or cleared by `delete all`).
     for (label, bad_deck) in [
@@ -6576,6 +6667,64 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
     }
 
     let _ = fs::remove_dir_all(&tmp);
+}
+
+/// An operating point's plot written plainly, between `set plainwrite` and
+/// `unset plainwrite`, maps its one vector, where ngspice writes no synthetic
+/// `v(all)`; of none it is refused, as ngspice's plain write of a plot of
+/// none writes its constants' plot; a role written plainly and ordinarily
+/// both, and an ordinary write of one vector, are refused for `v(all)`.
+#[test]
+fn plain_operating_point_plots_map_one_vector_and_refuse_none() {
+    let deck = |saves: &str, op_write: &str, capture_write: &str| {
+        format!(
+            "* ledare testbench plain\nR1 a 0 1k\nI1 0 a 1u\n.control\n{saves}\ndestroy all\nop\n\
+             {op_write}\ndestroy all\nset ledare_status = $sim_status\nop >& ledare_capture.log\n\
+             if $sim_status = 0\n{capture_write}\nelse\nlet no_operating_point = 1\n\
+             setscale no_operating_point\nwrite $ledare_point no_operating_point\nend\n\
+             set sim_status = $ledare_status\n.endc\n.end\n"
+        )
+    };
+    let plain = |write: &str| format!("set plainwrite\n{write}\nunset plainwrite");
+    let op_write = "write /out/0_0.raw all";
+    let capture_write = "write $ledare_point all";
+    let tables = |text: &str| {
+        let model = DeckModel::parse(text, &Pdk::default(), &HashMap::new()).expect("parse");
+        (model.table_for(Role::Op), model.table_for(Role::Capture))
+    };
+    let names = |table: &Table| -> Vec<String> {
+        table.vectors.iter().map(|v| v.ngspice.clone()).collect()
+    };
+
+    let (op, capture) = tables(&deck("save v(a)", &plain(op_write), &plain(capture_write)));
+    assert_eq!(names(&op.unwrap()), ["v(a)"]);
+    assert_eq!(names(&capture.unwrap()), ["no_operating_point", "v(a)"]);
+
+    let (op, capture) = tables(&deck("save v(a)", op_write, capture_write));
+    for refusal in [op.unwrap_err(), capture.unwrap_err()] {
+        assert!(refusal.contains("saves only 1"), "{refusal}");
+        assert!(refusal.contains("v(all)"), "{refusal}");
+    }
+
+    // Plain and ordinary writes of the same role: the ordinary one appends
+    // `v(all)`.
+    let mixed = deck("save v(a)", &plain(op_write), capture_write).replace(
+        "destroy all\nset ledare_status",
+        &format!("destroy all\nop\n{op_write}\ndestroy all\nset ledare_status"),
+    );
+    let (op, capture) = tables(&mixed);
+    assert!(op.unwrap_err().contains("v(all)"));
+    assert!(capture.unwrap_err().contains("v(all)"));
+
+    // No vector: `v(b)` names no node of the deck.
+    let (op, capture) = tables(&deck("save v(b)", &plain(op_write), &plain(capture_write)));
+    for refusal in [op.unwrap_err(), capture.unwrap_err()] {
+        assert!(
+            refusal.contains("saves no operating-point vector"),
+            "{refusal}"
+        );
+        assert!(refusal.contains("constants' plot"), "{refusal}");
+    }
 }
 
 // ---------------------------------------------------------------------------

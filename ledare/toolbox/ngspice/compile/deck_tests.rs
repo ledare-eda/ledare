@@ -2843,6 +2843,50 @@ fn a_switchs_deck_writes_its_plots_plainly() {
     );
 }
 
+/// The deck compilation refuses a net that ngspice's `save` reads as a
+/// keyword, `all` in any case among them, as `save v(all)` saves every
+/// vector of the circuit, a switch's control's node among them, which the
+/// batch converter can't map (spice_writer.rs, `saved_nets`).
+#[test]
+fn a_deck_refuses_a_net_that_ngspices_save_reads_as_a_keyword() {
+    let named = |net: &str| {
+        let mut fixture = switched();
+        let Some(module::Body::Netlist(netlist)) = &mut fixture.testbench.modules[0].body else {
+            unreachable!()
+        };
+        netlist.nets.push(net.to_string());
+        netlist.devices.push(resistor("R2", "out", net, 1e3));
+        fixture
+    };
+    let emit = |fixture: &ExtractedFixture| {
+        let mut stressed = Vec::new();
+        emit_deck(
+            fixture,
+            &default_sim(),
+            &[Analysis::Op],
+            &[],
+            false,
+            "/out",
+            ".",
+            None,
+            None,
+            None,
+            &mut stressed,
+            &mut SpiceCache::new(),
+        )
+    };
+    for net in ["all", "ALL", "allv", "alli", "nosub", "NoInternals"] {
+        let refusal = emit(&named(net)).unwrap_err();
+        assert!(
+            refusal.starts_with(&format!(
+                "testbench: net '{net}': ngspice can't save a net of that name"
+            )),
+            "{refusal}"
+        );
+    }
+    emit(&named("ally")).unwrap();
+}
+
 /// The names of a testbench of the circuit's names ([`named_fixture`]).
 #[derive(Clone, Debug)]
 struct Named {
