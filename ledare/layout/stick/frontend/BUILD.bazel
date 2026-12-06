@@ -211,6 +211,37 @@ descriptor_set(
     deps = ["//ledare/pdk:pdk_proto"],
 )
 
+# The figures of a matched device's cuts that `PdkLayers` reads, held to
+# `Tech::matched_enclosure`'s on each PDK, by which the expansion bounds two
+# facing joins' vias as the lowering draws them.
+rust_test(
+    name = "pdk_layers_test",
+    size = "small",
+    srcs = ["pdk_layers_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":pdk_descriptors",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "PDK_DESCRIPTORS": "$(rlocationpath :pdk_descriptors)",
+        "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":stick_frontend",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Checks a stick diagram in every declared variant of its block, given its
 # descriptors and parameters message, and per variant its parameters, its
 # circuit from its schematic, its nets' images and its PDK's descriptor;

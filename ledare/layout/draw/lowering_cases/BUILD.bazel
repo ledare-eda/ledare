@@ -815,7 +815,7 @@ rust_library(
 
 # First 36 lowering tests ported from `lowered_test.py` (MR E2), and five
 # of two rows' gate straps apart across on `gates_block`
-# (testdata/gates_offset.stk, gates_offset_twice.stk,
+# (testdata/gates_offset.stk, gates_offset_m3.stk, gates_offset_twice.stk,
 # gates_shared_and_apart*.stk and gates_shared_two_cuts*.stk).
 rust_test(
     name = "expansion_e2_test",
@@ -823,13 +823,36 @@ rust_test(
     # in the full suite. Medium holds four times this measured run. The
     # gate-strap cases, the three of gates_offset.stk and
     # gates_offset_twice.stk among them, took 31 s together at a load
-    # average of about 25.
+    # average of about 25. Once two of those lowered stacks up to m3
+    # (gates_offset_m3.stk), the whole took 43 s alone at a load average of
+    # about 20.
     size = "medium",
     srcs = ["expansion_e2_tests.rs"],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "expansion_e2_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = [":expansion_cases"],
+)
+
+# gates_offset.stk's two rows' gate straps sampled at what two vias need, by
+# each via's own least pad, a matched device's where its strap is marked, on
+# both PDKs (expansion_e2.rs's
+# `run_gate_straps_are_refused_by_what_their_own_vias_pads_need`).
+rust_test(
+    name = "facing_bound_test",
+    # 82 s alone on ARM64 at a load average of about 5 to 13, its 53
+    # samples each placed and expanded, and 27 of them lowered; medium's
+    # 300 s holds over three and a half times it.
+    size = "medium",
+    srcs = ["facing_bound_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "facing_bound_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
     edition = RUST_EDITION,
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,

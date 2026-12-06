@@ -1157,41 +1157,44 @@ pub fn run_gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins() 
 }
 
 pub fn run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said() {
-    // Spacers of 500 and 1600 nm stand the two straps 550 nm apart across,
-    // past the descriptor's 520 nm for two vias: the expansion gives each a
-    // via. Matched devices' pads, which the lowering holds, keep the one's
-    // escape from the other's via, which it fails to prove, and says the
-    // two joins after its own words.
-    let placed = gates_offset(500, 1600, true);
+    // Spacers of 500 and 2000 nm stand the two straps 750 nm apart across,
+    // under a wire on m3, past the 730 nm that two matched vias' pads on
+    // the escapes' m1 need: the expansion gives each a via, a stack up to
+    // m3. Their m2 pads, a matched device's too, 500 nm across with m2's
+    // space of 280 nm, need 780 nm, which the expansion doesn't reckon, and
+    // the lowering fails to prove them apart and says the two joins after
+    // its own words.
+    let spacers = [("MSA", 500), ("MSB", 2000)];
+    let placed = gates_placed("gates_offset_m3", &spacers, true);
     let expanded = placed.expand();
-    let failed = LoweredFixture::lower_expanded(placed, "gates_offset.stk", expanded, true)
+    let failed = LoweredFixture::lower_expanded(placed, "gates_offset_m3.stk", expanded, true)
         .err()
-        .expect("matched pads 550 nm apart must be refused");
+        .expect("matched stacks 750 nm apart must be refused");
     let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
         panic!(
             "expected Failure::Refused, got {:?}",
             failed.refusal.failure
         );
     };
-    let head = "t.g/upper.g.gate.1.escape (gates_offset.stk:19:38) (m1, g) and \
-                t.g/lower.g.gate.1.via (gates_offset.stk:19:56) (m1, g) lack a proven \
-                separation, as shapes of one net that the routing doesn't join on m1; no order \
+    let head = "t.g/upper.g.gate.1.via (gates_offset_m3.stk:18:38) (m2, g) and \
+                t.g/lower.g.gate.1.via (gates_offset_m3.stk:18:56) (m2, g) lack a proven \
+                separation, as shapes of one net that the routing doesn't join on m2; no order \
                 can keep them apart: every relation contradicts the differences:\n";
     assert!(words.starts_with(head), "{words}");
     let note = "\nOne of `upper`'s gate straps of \"g\" and one of `lower`'s gate straps of \
                 \"g\", which the wire of \"g\" on `t` takes, stand too near across for a via \
                 each, as the lowering can't keep their vias and escapes apart, and not aligned \
-                for one via that both share: their vias can stand at most 550 nm apart across, \
+                for one via that both share: their vias can stand at most 750 nm apart across, \
                 and one via that both share needs their windows to overlap across by 230 nm, \
                 the width of its escapes on m1, and they don't overlap: put each row's gate \
                 straps on a track of its own, and join the two tracks' wires of \"g\" by the \
                 net's column.\nWhere the diagram writes them:\n";
     assert_eq!(words.matches(note).count(), 1, "{words}");
     // The same straps of devices that aren't matched, whose least pads the
-    // lowering keeps 550 nm apart: a via each, drawn.
-    let placed = gates_offset(500, 1600, false);
+    // lowering keeps 750 nm apart: a via each, drawn.
+    let placed = gates_placed("gates_offset_m3", &spacers, false);
     let expanded = placed.expand();
-    let lowered = LoweredFixture::lower_expanded(placed, "gates_offset.stk", expanded, true)
+    let lowered = LoweredFixture::lower_expanded(placed, "gates_offset_m3.stk", expanded, true)
         .unwrap_or_else(|e| panic!("refused:\n{}", e.refusal.failure.said()));
     let landings: BTreeSet<&str> = lowered
         .graph
@@ -1203,39 +1206,39 @@ pub fn run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are
 }
 
 pub fn run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said() {
-    // gates_offset.stk's matched gate straps 550 nm apart, on "g" and on
+    // gates_offset_m3.stk's matched gate straps 750 nm apart, on "g" and on
     // "h" in two frames: the failure leads with "g"'s pair and lists "h"'s
     // after it, whose separation the proof marks (`Lack.unseparated`), so
     // that each wire's two joins are said once, in the expansion's order.
     let placed = gates_placed(
         "gates_offset_twice",
-        &[("MSA", 500), ("MSB", 1600), ("MSC", 500), ("MSD", 1600)],
+        &[("MSA", 500), ("MSB", 2000), ("MSC", 500), ("MSD", 2000)],
         true,
     );
     let expanded = placed.expand();
     let failed = LoweredFixture::lower_expanded(placed, "gates_offset_twice.stk", expanded, true)
         .err()
-        .expect("two wires' matched pads 550 nm apart must be refused");
+        .expect("two wires' matched stacks 750 nm apart must be refused");
     let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
         panic!(
             "expected Failure::Refused, got {:?}",
             failed.refusal.failure
         );
     };
-    let head = "t.g/upper.g.gate.1.escape (gates_offset_twice.stk:19:38) (m1, g) and \
-                t.g/lower.g.gate.1.via (gates_offset_twice.stk:19:56) (m1, g) lack a proven \
-                separation, as shapes of one net that the routing doesn't join on m1; no order \
+    let head = "t.g/upper.g.gate.1.via (gates_offset_twice.stk:19:38) (m2, g) and \
+                t.g/lower.g.gate.1.via (gates_offset_twice.stk:19:56) (m2, g) lack a proven \
+                separation, as shapes of one net that the routing doesn't join on m2; no order \
                 can keep them apart: every relation contradicts the differences:\n";
     assert!(words.starts_with(head), "{words}");
-    let listed = "\n  t_h.h/upper_h.h.gate.1.escape (gates_offset_twice.stk:31:40) (m1) and \
-                  t_h.h/lower_h.h.gate.1.via (gates_offset_twice.stk:31:60) (m1)\n";
+    let listed = "\n  t_h.h/upper_h.h.gate.1.via (gates_offset_twice.stk:31:40) (m2) and \
+                  t_h.h/lower_h.h.gate.1.via (gates_offset_twice.stk:31:60) (m2)\n";
     assert!(words.contains(listed), "{words}");
     let note = |upper: &str, lower: &str, net: &str, track: &str| {
         format!(
             "One of `{upper}`'s gate straps of \"{net}\" and one of `{lower}`'s gate straps of \
              \"{net}\", which the wire of \"{net}\" on `{track}` takes, stand too near across \
              for a via each, as the lowering can't keep their vias and escapes apart, and not \
-             aligned for one via that both share: their vias can stand at most 550 nm apart \
+             aligned for one via that both share: their vias can stand at most 750 nm apart \
              across, and one via that both share needs their windows to overlap across by 230 \
              nm, the width of its escapes on m1, and they don't overlap: put each row's gate \
              straps on a track of its own, and join the two tracks' wires of \"{net}\" by the \
@@ -1257,6 +1260,333 @@ pub fn run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said() {
             1,
             "{words}"
         );
+    }
+}
+
+/// gates_offset.stk on a PDK, its straps marked as `marks` and `stated`
+/// make them, `marked` of the upper and the lower as placed, two vias
+/// needing `need`, the figure and why, and each sample of how far apart
+/// its straps stand.
+struct Case<'a> {
+    pdk: &'a str,
+    name: &'a str,
+    marks: crate::Marks<'a>,
+    stated: Vec<statements::Stated>,
+    marked: (bool, bool),
+    need: (i64, String),
+    samples: Vec<(i64, Sample)>,
+}
+
+/// What gates_offset.stk's sample does, by the figures of what two vias
+/// need that the test writes.
+enum Sample {
+    /// The expansion refuses it at both joins.
+    Refused,
+    /// The expansion gives each join a via, and the lowering draws them.
+    Drawn,
+    /// The expansion gives each join a via; the lowering refuses it, on
+    /// what no figure of the vias gives (gf180mcuD's unmatched straps 520
+    /// nm apart: a via's pad faces the other row's strap metal).
+    Expanded,
+}
+
+pub fn run_gate_straps_are_refused_by_what_their_own_vias_pads_need() {
+    use crate::Marks;
+    use Sample::{Drawn, Expanded, Refused};
+    use statements::{NoMatchedEnclosures, Stated};
+    // What two vias need, from the descriptors' figures, under a wire on
+    // m2: the larger of the via1 cuts' size and space, and half of each
+    // via's least pad on m1 and m1's space. A via's least pad is a matched
+    // device's, the cut and the figure of m1 around it on every side, where
+    // its own strap's contact is marked and the PDK gives that figure.
+    // gf180mcuD: via1 260 nm with 260 nm between, the least pad 260 nm, a
+    // matched one 260 + 2 x 120 = 500 nm, m1's space 230 nm. sky130A: the
+    // least pad 150 + 2 x 55 = 260 nm, m1's space 140 nm, and a figure of
+    // li around mcon alone, below m1.
+    let matched = "a matched device's first via's, at least 500 nm across, 120 nm of m1 around \
+                   its via1 cut on every side";
+    let both = (
+        730,
+        format!("their pads on m1 are each {matched}, with 230 nm between them"),
+    );
+    let upper = (
+        610,
+        format!(
+            "the upper join's pad on m1 is {matched}, and the lower join's at least 260 nm \
+             across, with 230 nm between them"
+        ),
+    );
+    let lower = (
+        610,
+        format!(
+            "the upper join's pad on m1 is at least 260 nm across, and the lower join's \
+             {matched}, with 230 nm between them"
+        ),
+    );
+    let cuts = (
+        520,
+        "their via1 cuts are 260 nm with 260 nm between them".to_string(),
+    );
+    let sky = (
+        400,
+        "their pads on m1 are at least 260 nm across with 140 nm between them".to_string(),
+    );
+    let all = ["MG0", "MG1", "MG2", "MH0", "MH1"];
+    // Two matched groups, MG1 (upper) with MH0 and MG0 (lower) with MH1,
+    // which a statement of matched devices' least enclosures names whole.
+    let groups: &[&[&str]] = &[&["MG1", "MH0"], &["MG0", "MH1"]];
+    let waived = |devices: &[&str]| {
+        vec![Stated::NoMatchedEnclosures(NoMatchedEnclosures {
+            devices: devices.iter().map(|d| d.to_string()).collect(),
+            why: "a test's".into(),
+        })]
+    };
+    // Each case: its PDK, its marks and statements, which of the upper and
+    // the lower strap's contacts are marked as placed, what two vias need,
+    // and its samples, by how far apart the two straps stand.
+    let mut cases = vec![
+        Case {
+            pdk: "gf180mcuD",
+            name: "both marked",
+            marks: Marks::Critical(&all),
+            stated: vec![],
+            marked: (true, true),
+            need: both.clone(),
+            samples: vec![
+                (510, Refused),
+                (520, Refused),
+                (620, Refused),
+                (720, Refused),
+                (730, Drawn),
+            ],
+        },
+        Case {
+            pdk: "gf180mcuD",
+            name: "the upper alone marked",
+            marks: Marks::Critical(&["MG1"]),
+            stated: vec![],
+            marked: (true, false),
+            need: upper.clone(),
+            samples: vec![
+                (510, Refused),
+                (520, Refused),
+                (560, Refused),
+                (600, Refused),
+                (610, Expanded),
+                (650, Drawn),
+            ],
+        },
+        Case {
+            pdk: "gf180mcuD",
+            name: "the lower alone marked",
+            marks: Marks::Critical(&["MG0"]),
+            stated: vec![],
+            marked: (false, true),
+            need: lower.clone(),
+            samples: vec![
+                (510, Refused),
+                (520, Refused),
+                (560, Refused),
+                (600, Refused),
+                (610, Drawn),
+            ],
+        },
+        Case {
+            pdk: "gf180mcuD",
+            name: "neither marked",
+            marks: Marks::None,
+            stated: vec![],
+            marked: (false, false),
+            need: cuts.clone(),
+            samples: vec![(510, Refused), (520, Expanded), (530, Drawn)],
+        },
+        Case {
+            pdk: "gf180mcuD",
+            name: "both of matched groups",
+            marks: Marks::Groups(groups),
+            stated: vec![],
+            marked: (true, true),
+            need: both.clone(),
+            samples: vec![(520, Refused), (720, Refused), (730, Drawn)],
+        },
+        Case {
+            pdk: "gf180mcuD",
+            name: "the lower's group waived",
+            marks: Marks::Groups(groups),
+            stated: waived(&["MG0", "MH1"]),
+            marked: (true, false),
+            need: upper.clone(),
+            samples: vec![
+                (520, Refused),
+                (600, Refused),
+                (610, Expanded),
+                (650, Drawn),
+            ],
+        },
+        Case {
+            pdk: "gf180mcuD",
+            name: "the upper's group waived",
+            marks: Marks::Groups(groups),
+            stated: waived(&["MG1", "MH0"]),
+            marked: (false, true),
+            need: lower.clone(),
+            samples: vec![(520, Refused), (600, Refused), (610, Drawn)],
+        },
+        Case {
+            pdk: "gf180mcuD",
+            name: "every group waived",
+            marks: Marks::Groups(groups),
+            stated: waived(&[]),
+            marked: (false, false),
+            need: cuts.clone(),
+            samples: vec![(510, Refused), (520, Expanded), (530, Drawn)],
+        },
+    ];
+    for (name, marks, stated, marked, drawn) in [
+        (
+            "both marked",
+            Marks::Critical(&all),
+            vec![],
+            (true, true),
+            400,
+        ),
+        (
+            "the upper alone marked",
+            Marks::Critical(&["MG1"]),
+            vec![],
+            (true, false),
+            420,
+        ),
+        (
+            "the lower alone marked",
+            Marks::Critical(&["MG0"]),
+            vec![],
+            (false, true),
+            420,
+        ),
+        ("neither marked", Marks::None, vec![], (false, false), 400),
+        (
+            "the lower's group waived",
+            Marks::Groups(groups),
+            waived(&["MG0", "MH1"]),
+            (true, false),
+            420,
+        ),
+        (
+            "every group waived",
+            Marks::Groups(groups),
+            waived(&[]),
+            (false, false),
+            400,
+        ),
+    ] {
+        // sky130A's one marked strap's via draws from 420 nm: at 400 and
+        // 410 nm its pad faces the other row's strap metal, which no figure
+        // of the vias gives.
+        let mut samples = vec![
+            (390, Refused),
+            (400, Expanded),
+            (drawn, Drawn),
+            (720, Drawn),
+        ];
+        if drawn == 400 {
+            samples.remove(1);
+        }
+        cases.push(Case {
+            pdk: "sky130A",
+            name,
+            marks,
+            stated,
+            marked,
+            need: sky.clone(),
+            samples,
+        });
+    }
+    for Case {
+        pdk,
+        name,
+        marks,
+        stated,
+        marked,
+        need: (need, why),
+        samples,
+    } in &cases
+    {
+        for (offset, sample) in samples {
+            let what = format!("{pdk}, {name}, {offset} nm apart");
+            let desc = rows_cases::descriptor(pdk);
+            let spacers = [("MSA", 500), ("MSB", 500 + 2 * offset)];
+            let package = crate::gates_block_marked(desc.clone(), &spacers, marks);
+            let placed = PlacedFixture::place_stated(
+                "gates_offset",
+                pdk,
+                &desc,
+                &package,
+                Vec::new(),
+                testdata_path("gates_offset"),
+                stated,
+            );
+            // The two straps as placed: one escape wide, `offset` apart,
+            // marked as the case says.
+            let strap = |name: &str| {
+                let rows = placed.rows.rows.as_option().expect("the rows");
+                let contact = (rows.rows.iter())
+                    .flat_map(|r| &r.contacts)
+                    .find(|c| c.name == name)
+                    .unwrap_or_else(|| panic!("{what}: no {name}"));
+                let rect =
+                    cell_tree::rect(contact.shape.as_option().expect("a shape").rect.as_option());
+                (rect, contact.matched)
+            };
+            let (u, u_marked) = strap("upper.g.gate.1");
+            let (l, l_marked) = strap("lower.g.gate.1");
+            assert_eq!((u_marked, l_marked), *marked, "{what}");
+            assert_eq!((l.x0 - u.x0, l.x1 - u.x1), (*offset, *offset), "{what}");
+            let ran = placed.expand_raw();
+            let said = said_by(&ran);
+            match sample {
+                Refused => {
+                    assert!(!ran.status.success(), "{what}: {said}");
+                    let message = format!(
+                        "one of `upper`'s gate straps of \"g\" and one of `lower`'s gate \
+                         straps of \"g\", which the wire of \"g\" on `t` takes, stand too near \
+                         across for a via each and not aligned for one via that both share: \
+                         their vias can stand at most {offset} nm apart across, and two vias \
+                         need {need} nm, as {why}; and one via that both share needs their \
+                         windows to overlap across by {escape} nm, the width of its escapes on \
+                         m1, and they don't overlap: put each row's gate straps on a track of \
+                         its own, and join the two tracks' wires of \"g\" by the net's column",
+                        escape = u.x1 - u.x0,
+                    );
+                    assert_eq!(said.matches(&message).count(), 2, "{what}: {said}");
+                    for at in ["gates_offset.stk:19:38", "gates_offset.stk:19:56"] {
+                        assert!(said.contains(at), "{what}: {at} in\n{said}");
+                    }
+                }
+                Drawn | Expanded => {
+                    assert!(ran.status.success(), "{what}: {said}");
+                    let expanded = placed.expand();
+                    assert_eq!(expanded.apart.len(), 1, "{what}");
+                    let lowered =
+                        LoweredFixture::lower_expanded(placed, "gates_offset.stk", expanded, true);
+                    match (sample, lowered) {
+                        (Drawn, Ok(lowered)) => {
+                            let landings: BTreeSet<&str> = lowered
+                                .graph
+                                .accesses
+                                .iter()
+                                .map(|a| a.landing.as_str())
+                                .collect();
+                            assert_eq!(landings.len(), 2, "{what}: {landings:?}");
+                        }
+                        (Expanded, Err(_)) => {}
+                        (Drawn, Err(e)) => panic!("{what}: refused:\n{}", e.refusal.failure.said()),
+                        (_, Ok(_)) => panic!("{what}: drawn, which the lowering refused before"),
+                        (Refused, _) => unreachable!(),
+                    }
+                }
+            }
+        }
     }
 }
 
