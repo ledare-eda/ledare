@@ -2550,11 +2550,11 @@ segments by tens of percent. Ledare's Magic is patched
 (`third_party/magic/efread_resistance_offset.patch`): the resistor is the value
 read, scaled. Resistors that the bias held over 1 mΩ may now fall under it, and
 the extraction joins their nodes (above): the untaken contacts' series pair's
-inner node on sky130A, 1.43 mΩ with the bias, is 0.93 mΩ. A test feeds
-`ext2spice` a `.ext` file of its own and reads each resistor at its record's
-value. *Rejected:* subtracting 0.5 mΩ in Ledare after `ext2spice` (it would undo
-Magic's bug from outside where a patch removes it, and depend on the reader's
-rounding staying as it is).
+inner node on sky130A at its narrowest fingers, the 0.42 µm that hold a contact,
+1.43 mΩ with the bias, is 0.93 mΩ. A test feeds `ext2spice` a `.ext` file of its
+own and reads each resistor at its record's value. *Rejected:* subtracting 0.5
+mΩ in Ledare after `ext2spice` (it would undo Magic's bug from outside where a
+patch removes it, and depend on the reader's rounding staying as it is).
 
 **Each net keeps the capacitance Magic extracts for it, spread over its resistor
 network.** Older `extresist` spread coupling as substrate capacitance, omitted
