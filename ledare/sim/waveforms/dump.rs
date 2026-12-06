@@ -51,11 +51,18 @@ fn values(file: &Waveforms, series: &Series) -> Result<Vec<f64>, String> {
 /// What the reader reads of the file at `path`.
 fn dumped(path: &str) -> Result<String, String> {
     let source = File::open(path).map_err(|error| format!("{path}: {error}"))?;
-    let copy = waveforms_read::private_copy(source, |name| std::fs::remove_file(name))?;
+    // The copy's errors name the copy, which has no name by the time the
+    // argument is read into it: they are given by the argument, as the
+    // reader's other callers give theirs by the plot's path.
+    let copy = waveforms_read::private_copy(source, |name| std::fs::remove_file(name))
+        .map_err(|error| format!("{path}: {error}"))?;
     // SAFETY: the copy is a file that `private_copy` created and unlinked,
-    // which no other process can name, and that nothing in this process
-    // writes once it is copied, from the call to open_file until it and
-    // everything read through it are gone.
+    // which no other process can name and no other user's process could
+    // open, by its mode, and that nothing in this process writes once it is
+    // copied, from the call to open_file until it and everything read
+    // through it are gone; a process of this user that opened it while it
+    // was empty could write through that, which the framework, trusting its
+    // own user's processes, doesn't guard against (`private_copy`).
     let file =
         unsafe { Waveforms::open_file(&copy) }.map_err(|error| format!("{path}: {error}"))?;
     let mut out = String::new();
