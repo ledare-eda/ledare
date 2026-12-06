@@ -26,7 +26,6 @@ use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
 use measurement_rust_proto::ledare::Measurement;
 use pdk_rust_proto::ledare::{DeviceClass, Pdk};
 use quantity_rust_proto::ledare::Quantity;
-use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::load::{Block, Text, loaded};
 use spec_fixtures::protocol::{Packed, Response, Responses, response::Outcome};
 use spec_format::{FileDescriptorSet, MeasurementType, TypeRole, fixture_scene, read_bench};
@@ -980,7 +979,6 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             parameters,
             requirements,
             pdk,
-            simulation: Simulation::default(),
             scenes,
             schematic: Some(Check {
                 reports: vec![report],

@@ -28,7 +28,6 @@ use figure_rust_proto::ledare::measurements::{
 use measurement_rust_proto::ledare::{Condition, Every, Limit, Measurement, limit};
 use pdk_rust_proto::ledare::{DeviceClass, Pdk};
 use quantity_rust_proto::ledare::Quantity;
-use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::load::Text;
 use spec_fixtures::protocol::{Packed, Response, Responses, response::Outcome};
 use spec_format::{FileDescriptorSet, MeasurementType, TypeRole, fixture_scene, read_bench};
@@ -288,7 +287,6 @@ fn build_view(
             parameters,
             requirements,
             pdk: pdk(),
-            simulation: Simulation::default(),
             scenes,
             schematic,
             extracted,

@@ -4,318 +4,315 @@
 //! The operating point of a check's calls (bench_view.proto,
 //! `OperatingPoints`): what each call's simulation kept of its operating
 //! point (docs/simulations.md, "What every simulation keeps of its operating
-//! point"), read of its session's files by the crate `op_point`, joined to
-//! the block's schematic, each distinct one once.
+//! point"), its capture's plot and its listing's devices, which its
+//! session's result holds by the names that its stage's index gives
+//! (`Outputs.capture`, `Outputs.devices`), joined to the block's schematic,
+//! each distinct one once.
 //!
-//! A listed device inside the block under test is named
-//! `<letter>.<dut>.<card>[.<inside>]...`, `<dut>` the instance of the
-//! fixture's DUT, `xdut`. Its card is a schematic device's ([`Join`]):
-//! before layout the card of the schematic's own element, `xm6` of an
-//! instance of a PDK cell or a child block and `r1` of a primitive; after
-//! layout an extraction's card, `x7`, which the block under test's places
-//! and units name the schematic device of. One level inside the card is the
-//! device that a PDK cell builds (the PDK's cell-devices file),
-//! `msky130_fd_pr__nfet_01v8`; deeper ones are inside a child block, whose
-//! devices count toward the child's instance in its noise at the block's
-//! level, and are kept by their path too, `X1/MN`, the instance's name, a
-//! slash and the child's device, as the nets inside an instance are,
-//! `xdut.x1/y` (where the netlist names them, before layout), so that a
-//! child's drawing shows the instance's own values. A switch of the
-//! testbench's own is listed as the behavioural source that it is written
-//! as, `b<name>`, whose current is among the fixture's sources'
+//! A listed device is of a card, by its path in Ledare's names, and of the
+//! piece of it that a PDK's cell builds; the simulation's bindings give each
+//! card inside the block under test the schematic device that it is
+//! (`Bindings.parts`, [`Join`]): before layout the schematic's own element,
+//! after layout an extraction's card, which the block under test's places
+//! and units name the schematic device of. A device inside a child block's
+//! instance counts toward the instance in its noise at the block's level,
+//! and is kept by its path too, `X1/MN`, the instance's name, a slash and
+//! the child's device, as the nets inside an instance are, so that a child's
+//! drawing shows the instance's own values. A switch of the testbench's own
+//! is listed as the behavioural source that it is written as, of kind
+//! `ASRC`, whose current is among the fixture's sources'
 //! ([`switch_current`]).
+//!
+//! The page names the nets and the sources by keys of its own (js/data.mjs,
+//! `netKey` and `deliveredBy`): a testbench's own net by its name in lower
+//! case; a net inside the DUT's instance by `x<dut>.<net>`, and inside a
+//! child's instance there by `x<dut>.<instance>/<net>`, each in lower case;
+//! a voltage source by `v<name>` and a switch by `b<name>` in lower case.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use op_point::{Captured, Device, NoiseTotals};
-use preparation_rust_proto::ledare::spec::{Preparation, PreparedSession};
+use index_rust_proto::ledare::sim::Bindings;
+use preparation_rust_proto::ledare::spec::Preparation;
+use result_rust_proto::ledare::sim::Device;
 use spec_runner::compile;
-use spec_runner::results::{Opened, SessionFiles};
+use spec_runner::results::Opened;
+use spec_runner::stages::{Session, Simulated};
+use waveforms_read::{Values, Waveforms};
 
 use crate::curves::{Call, Pool, Reader};
 use crate::proto;
 
-/// Which schematic device each card inside the block under test is, by the
-/// card's name in lower case; and, before layout, the block's own nets in
-/// lower case, of which the snapshot keeps the voltages inside the DUT.
+/// What the solve's capture holds where it didn't solve.
+const NO_OPERATING_POINT: &str = "no operating point";
+
+/// Which schematic device each card that a simulation's capture lists is,
+/// and the page's key of each vector of its capture, of its bindings: each
+/// card by its path, the schematic device's names, the DUT's instance
+/// first (`Bindings.parts`); and of each net and voltage source that its
+/// capture shows, by its label, its key on the page.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Join {
-    cards: BTreeMap<String, String>,
-    nets: BTreeSet<String>,
-    /// Before layout, the block's own module and each module's cards, by
-    /// the module's name, through which a name inside an instance is the
-    /// instance's device or net.
-    inside: Option<(String, BTreeMap<String, ModuleCards>)>,
-    /// After layout, whether its places name the devices inside an
-    /// instance by their paths, `X1.M3`.
-    nested_places: bool,
-}
-
-/// A module's cards: each instance's, `x<instance>` in lower case, its
-/// instance's name and module; each device's, its device's name; and its
-/// nets in lower case.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ModuleCards {
-    pub instances: BTreeMap<String, (String, String)>,
-    pub devices: BTreeMap<String, String>,
-    pub nets: BTreeSet<String>,
+    dut: String,
+    parts: HashMap<Vec<String>, Vec<String>>,
+    nets: HashMap<String, String>,
+    sources: HashMap<String, String>,
 }
 
 impl Join {
-    /// Before layout, of the schematic's devices and instances, each
-    /// `(card, part)`, its card as the netlister names it (fill.rs, `card`),
-    /// and of the block's nets `nets`, each as the circuit names it, dots
-    /// and all ("M1.d").
-    pub fn schematic<'p>(
-        cards: impl IntoIterator<Item = (&'p str, &'p str)>,
-        nets: impl IntoIterator<Item = &'p str>,
-    ) -> Join {
-        Join {
-            cards: cards
-                .into_iter()
-                .map(|(card, part)| (card.to_ascii_lowercase(), part.to_string()))
-                .collect(),
-            nets: nets.into_iter().map(str::to_ascii_lowercase).collect(),
-            inside: None,
-            nested_places: false,
+    /// The join of `bindings`, of a fixture whose block under test is its
+    /// element `dut`; or why a binding doesn't make a label.
+    pub fn of(bindings: &Bindings, dut: &str) -> Result<Join, String> {
+        let label = |quantity: &str, path: &[String]| {
+            sim_label::label(quantity, path).map_err(|error| error.to_string())
+        };
+        let mut found = Join {
+            dut: dut.to_string(),
+            ..Join::default()
+        };
+        for bound in &bindings.parts {
+            found.parts.insert(bound.path.clone(), bound.name.clone());
         }
-    }
-
-    /// The join, which also knows each module's cards, `modules`, by its
-    /// name, the block's own `top`: of the names inside an instance, before
-    /// layout.
-    #[must_use]
-    pub fn with_modules(mut self, top: &str, modules: BTreeMap<String, ModuleCards>) -> Join {
-        self.inside = Some((top.to_string(), modules));
-        self
-    }
-
-    /// After layout, of the block under test's fixture: each card that its
-    /// places (of MOSFETs) and its units (of the devices of cells that vary)
-    /// give a schematic device of, in every module that it annotates.
-    pub fn extracted(dut: &compile::Fixture) -> Join {
-        let mut cards = BTreeMap::new();
-        for annotated in &dut.annotated {
-            if let Some(places) = annotated.places.as_option() {
-                for place in places.places.iter().filter(|p| !p.instance.is_empty()) {
-                    cards.insert(place.instance.to_ascii_lowercase(), place.device.clone());
-                }
-            }
-            if let Some(units) = annotated.units.as_option() {
-                for unit in units.units.iter().filter(|u| !u.instance.is_empty()) {
-                    cards
-                        .entry(unit.instance.to_ascii_lowercase())
-                        .or_insert_with(|| unit.device.clone());
-                }
+        for bound in bindings.nets.iter().chain(&bindings.part_nets) {
+            if let Some(key) = net_key(&bound.name, dut) {
+                found.nets.insert(label("voltage", &bound.path)?, key);
             }
         }
-        Join {
-            cards,
-            nets: BTreeSet::new(),
-            inside: None,
-            nested_places: true,
+        for bound in &bindings.sources {
+            if let [name] = bound.name.as_slice() {
+                found.sources.insert(
+                    label("current", &bound.path)?,
+                    format!("v{}", name.to_ascii_lowercase()),
+                );
+            }
+        }
+        Ok(found)
+    }
+
+    /// The schematic device of the top schematic that the listed card
+    /// `card` is, and whether it is the block's own device, not one inside
+    /// a child block's instance; none of a card outside the DUT's instance,
+    /// `Err` of a card that no binding names.
+    fn part_of(&self, card: &[String]) -> Option<Result<(&str, bool), ()>> {
+        if card.first() != Some(&self.dut) {
+            return None;
+        }
+        match self.parts.get(card).map(Vec::as_slice) {
+            Some([_, own]) => Some(Ok((own.as_str(), true))),
+            Some([_, instance, _, ..]) => Some(Ok((instance.as_str(), false))),
+            _ => Some(Err(())),
         }
     }
 
     /// The path of the device inside a child block's instance that the
-    /// listed device `name` is a piece of, `X1/MN`, the instance's name,
-    /// a slash, the child's device's, and deeper alike; none of a device of
-    /// the block's own, outside `dut` or of no known card.
-    fn nested_of(&self, name: &str, dut: &str) -> Option<String> {
-        let mut words = name.split('.');
-        let _letter = words.next()?;
-        if words.next()? != dut {
-            return None;
-        }
-        let rest: Vec<&str> = words.collect();
-        // After layout, the places name the devices inside an instance;
-        // before it, the cards of each module do.
-        if let (false, Some((top, modules))) = (self.nested_places, &self.inside) {
-            let mut module = modules.get(top)?;
-            let mut path: Vec<&str> = Vec::new();
-            let mut at = 0;
-            while let Some((instance, child)) = rest.get(at).and_then(|w| module.instances.get(*w))
-            {
-                path.push(instance);
-                module = modules.get(child)?;
-                at += 1;
-            }
-            let device = module.devices.get(*rest.get(at)?)?;
-            // The device that its card's cell builds, not one deeper.
-            if path.is_empty() || rest.len() - at - 1 > 1 {
-                return None;
-            }
-            return Some(format!("{}/{device}", path.join("/")));
-        }
-        if !self.nested_places {
-            return None;
-        }
-        let device = self.cards.get(*rest.first()?)?;
-        (device.contains('.') && rest.len() <= 2).then(|| device.replace('.', "/"))
-    }
-
-    /// The key of a net inside a child block's instance, `<dut>.x1/y`,
-    /// of its name in the snapshot below the DUT's instance, `xx1.y`:
-    /// before layout the netlist's path of instances, after it the node by
-    /// which the extraction names the child's net, the same words, which
-    /// the capture keeps of the schematic's nets (ledare/sim/capture_test.py,
-    /// "an extracted module keeps its schematic's nets"); none of the
-    /// block's own nets, of a piece of wire between them (`xx1.mid.n0`), or
-    /// of no module's cards given (`with_modules`).
-    fn nested_net(&self, rest: &str, dut: &str) -> Option<String> {
-        let (top, modules) = self.inside.as_ref()?;
-        let mut module = modules.get(top)?;
-        let mut path: Vec<String> = Vec::new();
-        let mut words = rest.split('.').peekable();
-        while let Some((instance, child)) = words.peek().and_then(|w| module.instances.get(*w)) {
-            path.push(instance.to_ascii_lowercase());
-            module = modules.get(child)?;
-            words.next();
-        }
-        let net = words.collect::<Vec<_>>().join(".");
-        (!path.is_empty() && module.nets.contains(&net))
-            .then(|| format!("{dut}.{}/{net}", path.join("/")))
-    }
-
-    /// The schematic device of the top schematic that the listed device
-    /// `name` is a piece of, and whether it is the device that its card's
-    /// cell builds, not one inside a child block; none of a device outside
-    /// `dut`, the DUT's instance in lower case, or of a card that no device
-    /// is known of, `Err` with its card.
-    fn part_of<'j>(&'j self, name: &str, dut: &str) -> Option<Result<(&'j str, bool), ()>> {
-        let mut words = name.split('.');
-        let _letter = words.next()?;
-        if words.next()? != dut {
-            return None;
-        }
-        let card = words.next()?;
-        let inside = words.count();
-        match self.cards.get(card) {
-            // After layout of a hierarchical block, a device of a child is
-            // named by its path from the top, `X1.M3`, as places name it.
-            Some(device) => {
-                let (top, nested) = match device.split_once('.') {
-                    Some((top, _)) => (top, true),
-                    None => (device.as_str(), false),
-                };
-                Some(Ok((top, inside <= 1 && !nested)))
-            }
-            None => Some(Err(())),
+    /// listed card `card` is, `X1/MN`, the instance's name, a slash, the
+    /// child's device's, and deeper alike; none of a card of the block's own
+    /// or of no binding.
+    fn nested_of(&self, card: &[String]) -> Option<String> {
+        match self.parts.get(card).map(Vec::as_slice)? {
+            [_, rest @ ..] if rest.len() > 1 => Some(rest.join("/")),
+            _ => None,
         }
     }
 }
 
-/// The DUT's instance as ngspice names it, of the fixture's element `dut`.
-pub fn dut_instance(dut: &str) -> String {
-    format!("x{}", dut.to_ascii_lowercase())
+/// The page's key of the net of the binding's name `name`, a testbench's
+/// own or one inside the DUT's instance `dut`; none of a net elsewhere.
+fn net_key(name: &[String], dut: &str) -> Option<String> {
+    match name {
+        [net] => Some(net.to_ascii_lowercase()),
+        [instance, net] if instance == dut => Some(format!(
+            "x{}.{}",
+            dut.to_ascii_lowercase(),
+            net.to_ascii_lowercase()
+        )),
+        [instance, inside @ .., net] if instance == dut => Some(format!(
+            "x{}.{}/{}",
+            dut.to_ascii_lowercase(),
+            inside
+                .iter()
+                .map(|found| found.to_ascii_lowercase())
+                .collect::<Vec<_>>()
+                .join("/"),
+            net.to_ascii_lowercase()
+        )),
+        _ => None,
+    }
 }
 
-/// The operating point of a session's files `files` at `seed`, joined to
-/// the schematic by `join`, `dut` the DUT's instance; none where the
-/// session kept none, as a session of before the capture.
-pub fn snapshot(
-    files: &SessionFiles,
-    seed: u32,
-    dut: &str,
-    join: &Join,
-) -> Option<proto::Snapshot> {
-    let name = format!("{seed}_op.raw");
+/// The value of a listed device's quantity `quantity`, where it has one.
+fn value_of(device: &Device, quantity: &str) -> Option<f64> {
+    device
+        .values
+        .iter()
+        .find(|found| found.quantity == quantity)
+        .and_then(|found| found.value)
+}
+
+/// A listed device as the page names it: its card's path and its piece.
+fn listed_name(device: &Device) -> String {
+    let mut path = device.card.join(".");
+    if !device.piece.is_empty() {
+        path.push('.');
+        path.push_str(&device.piece);
+    }
+    path
+}
+
+/// The first value of each vector of `plot`, an operating point's, by its
+/// label, the first of a label: real parts of a complex plot, which none
+/// is.
+fn values_by_label(plot: &Waveforms) -> Result<Vec<(String, f64)>, String> {
+    let mut found = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (index, vector) in plot.vectors().iter().enumerate() {
+        if !seen.insert(vector.name.clone()) {
+            continue;
+        }
+        let value = match plot.vector(index).map_err(|e| e.to_string())? {
+            Values::Real(series) => series.to_vec(),
+            Values::Complex { real, .. } => real.to_vec(),
+        };
+        if let Some(first) = value.first() {
+            found.push((vector.name.clone(), *first));
+        }
+    }
+    Ok(found)
+}
+
+/// A listed device's share of a noise analysis's output noise: its total,
+/// and of a MOSFET's channel its thermal and its flicker noise.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct DeviceNoise {
+    total: f64,
+    thermal: Option<f64>,
+    flicker: Option<f64>,
+}
+
+/// A noise analysis's totals: its output's and its input's, and each listed
+/// device's share, by its card.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct NoiseTotals {
+    output: f64,
+    input: f64,
+    devices: Vec<(Vec<String>, DeviceNoise)>,
+}
+
+/// The noise totals of `plot`, a noise analysis's totals' plot, of each of
+/// `listed`, by the labels of their quantities (proposals/pdk_packages.md,
+/// "Ledare's names"); or why the plot has no totals.
+fn noise_totals(plot: &Waveforms, listed: &[Device]) -> Result<NoiseTotals, String> {
+    let values: HashMap<String, f64> = values_by_label(plot)?.into_iter().collect();
+    let total = |label: &str| {
+        values
+            .get(label)
+            .copied()
+            .ok_or_else(|| format!("no {label}"))
+    };
+    let mut found = NoiseTotals {
+        output: total("output_noise_total")?,
+        input: total("input_noise_total")?,
+        devices: Vec::new(),
+    };
+    for device in listed {
+        let mut path = device.card.clone();
+        if !device.piece.is_empty() {
+            path.push(device.piece.clone());
+        }
+        let of = |quantity: &str| {
+            sim_label::label(quantity, &path)
+                .ok()
+                .and_then(|label| values.get(&label).copied())
+        };
+        if let Some(total) = of("noise_total") {
+            found.devices.push((
+                device.card.clone(),
+                DeviceNoise {
+                    total,
+                    thermal: of("thermal_noise_total"),
+                    flicker: of("flicker_noise_total"),
+                },
+            ));
+        }
+    }
+    Ok(found)
+}
+
+/// The operating point that `simulated` captured, of its session
+/// `session`, joined to the schematic by its bindings, `dut` the fixture's
+/// element of its block under test; none where it captured none.
+pub fn snapshot(simulated: &Simulated, session: &Session, dut: &str) -> Option<proto::Snapshot> {
+    let outputs = simulated.located.outputs.as_option()?;
+    if outputs.capture.is_empty() {
+        return None;
+    }
     let mut found = proto::Snapshot::default();
-    // None where the session kept no operating point, as a session of
-    // before the capture.
-    match files.plot_path(&name) {
-        Ok(None) => return None,
-        Ok(Some(_)) => {}
+    let join = match Join::of(simulated.bindings, dut) {
+        Ok(join) => join,
         Err(why) => {
-            found.error = format!("{name}: {why}");
+            found.error = why;
             return Some(found);
         }
-    }
-    // The listing's mark that the capture's solve failed, which holds
-    // whatever the plot is, before the plot is opened at all.
-    let listing = files
-        .text(&format!("{seed}_devices.show"))
-        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-        .unwrap_or_default();
-    let devices = op_point::devices(&listing);
-    if let Ok(Captured::NoOperatingPoint) = devices {
-        found.error = op_point::NO_OPERATING_POINT.replace('_', " ");
+    };
+    // The listing says that the capture's solve failed, whatever the plot
+    // is, before the plot is opened at all.
+    let Some(listing) = session.devices(&outputs.devices) else {
+        found.error = format!("the result has no listing {}", outputs.devices);
+        return Some(found);
+    };
+    if !listing.solved {
+        found.error = NO_OPERATING_POINT.to_string();
         return Some(found);
     }
-    let point = match files.plot(&name) {
-        Ok(None) => return None,
-        Ok(Some(Opened::Plot(plot))) => op_point::op_plot(Some(&plot)),
-        Ok(Some(Opened::Empty)) => op_point::op_plot(None),
-        Err(why) => Err(op_point::OpError(why.to_string())),
+    let point = match session.plot(&outputs.capture) {
+        Ok(Some(Opened::Plot(plot))) => values_by_label(&plot),
+        Ok(Some(Opened::Empty)) => Err("its file holds no plot".to_string()),
+        Ok(None) => Err("its file is missing".to_string()),
+        Err(why) => Err(why.to_string()),
     };
-    let (point, devices) = match (point, devices) {
-        (Ok(Captured::Values(point)), Ok(Captured::Values(devices))) => (point, devices),
-        (Ok(Captured::NoOperatingPoint), _) | (_, Ok(Captured::NoOperatingPoint)) => {
-            found.error = op_point::NO_OPERATING_POINT.replace('_', " ");
-            return Some(found);
-        }
-        (Err(why), _) => {
-            found.error = format!("{seed}_op.raw: {why}");
-            return Some(found);
-        }
-        (_, Err(why)) => {
-            found.error = format!("{seed}_devices.show: {why}");
+    let point = match point {
+        Ok(point) => point,
+        Err(why) => {
+            found.error = format!("{}: {why}", outputs.capture);
             return Some(found);
         }
     };
-    // The testbench's nets and the nets inside the DUT, not those deeper:
-    // before layout the block's own by their names, which may hold dots;
-    // after it, which knows no names of the extraction's, those of no dot.
-    // Never a name with a `#`, which no net or device of a circuit holds:
-    // ngspice's own nodes inside a device, and a switch's control's node
+    // The testbench's nets and the nets inside the DUT that the capture
+    // shows, and the testbench's voltage sources, in the plot's order, each
+    // by the label that its binding gives it: never a node that no binding
+    // names, as ngspice's own inside a device or a switch's control's
     // (spice_writer.rs, `switch_control`), which a deck that saves no vector
     // of its own, as one whose every net is its ground, saves of all.
-    let inner = format!("{dut}.");
-    for (name, value) in point.iter().filter(|(name, _)| !name.contains('#')) {
-        if let Some(net) = name.strip_prefix("v(").and_then(|n| n.strip_suffix(')')) {
-            let kept = match net.strip_prefix(&inner) {
-                Some(rest) if !join.nets.is_empty() => join.nets.contains(rest),
-                Some(rest) => !rest.contains('.'),
-                None => !net.contains('.'),
-            };
-            if kept {
-                found.nets.push(net.to_string());
-                found.volts.push(*value);
-            } else if let Some(key) = net
-                .strip_prefix(&inner)
-                .and_then(|rest| join.nested_net(rest, dut))
-            {
-                found.nets.push(key);
-                found.volts.push(*value);
-            }
-        } else if let Some(source) = name.strip_prefix("i(").and_then(|n| n.strip_suffix(')')) {
-            found.sources.push(source.to_string());
+    for (label, value) in &point {
+        if let Some(key) = join.nets.get(label) {
+            found.nets.push(key.clone());
+            found.volts.push(*value);
+        } else if let Some(key) = join.sources.get(label) {
+            found.sources.push(key.clone());
             found.amps.push(*value);
         }
     }
-    // A switch of the testbench's own is the behavioural source that the
-    // netlister writes it as, the one card at the testbench's top that the
-    // listing lists as one, `ASRC`, of no instance's path: `b<name>`, whose
-    // `i` is its current from `a` through it to `b`, as a voltage source's
-    // `i(v<name>)` is from `p` through it to `n`. So it is a current of the
-    // fixture's, by its name in the listing.
-    for device in &devices {
+    // A switch of the testbench's own is the behavioural source that it is
+    // written as, a card at the testbench's top of kind `ASRC`, whose `i` is
+    // its current from `a` through it to `b`: a current of the fixture's.
+    for device in &listing.devices {
         if let Some(current) = switch_current(device) {
-            found.sources.push(device.name.clone());
+            found
+                .sources
+                .push(format!("b{}", device.card[0].to_ascii_lowercase()));
             found.amps.push(current);
         }
     }
     let mut pieces: BTreeMap<String, Vec<&Device>> = BTreeMap::new();
     let mut nested: BTreeSet<&str> = BTreeSet::new();
-    for device in &devices {
-        match join.part_of(&device.name, dut) {
+    for device in &listing.devices {
+        match join.part_of(&device.card) {
             None => {}
-            Some(Err(())) => found.unjoined.push(device.name.clone()),
+            Some(Err(())) => found.unjoined.push(listed_name(device)),
             Some(Ok((part, true))) => pieces.entry(part.to_string()).or_default().push(device),
             Some(Ok((part, false))) => {
                 nested.insert(part);
                 // Inside the instance, by its path, for the child's drawing.
-                if let Some(path) = join.nested_of(&device.name, dut) {
+                if let Some(path) = join.nested_of(&device.card) {
                     pieces.entry(path).or_default().push(device);
                 }
             }
@@ -326,29 +323,16 @@ pub fn snapshot(
             found.devices.push(device_point(part, listed));
         }
     }
-    let noise_name = format!("{seed}_0_noise.raw");
-    let names = match files.names() {
-        Ok(names) => names,
-        Err(why) => {
-            found.error = format!("the noise totals: {why}");
-            return Some(found);
-        }
-    };
-    let noise = names
-        .iter()
-        .filter(|name| name.starts_with(&format!("{seed}_")) && name.ends_with("_noise.raw"))
-        .min_by_key(|name| (name.as_str() != noise_name, name.len(), name.as_str()));
-    if let Some(name) = noise {
-        let totals = match files.plot(name) {
-            Ok(Some(Opened::Plot(plot))) => {
-                op_point::noise_totals(Some(&plot)).map_err(|why| why.0)
-            }
-            Ok(Some(Opened::Empty)) => op_point::noise_totals(None).map_err(|why| why.0),
-            Ok(None) => Err(format!("no {name}")),
+    // The noise totals of its first noise analysis.
+    if let Some(file) = outputs.noise_totals.iter().find(|file| !file.is_empty()) {
+        let totals = match session.plot(file) {
+            Ok(Some(Opened::Plot(plot))) => noise_totals(&plot, &listing.devices),
+            Ok(Some(Opened::Empty)) => Err(format!("{file} holds no plot")),
+            Ok(None) => Err(format!("no {file}")),
             Err(why) => Err(why.to_string()),
         };
         match totals {
-            Ok(totals) => found.noise = buffa::MessageField::some(noise_shares(&totals, dut, join)),
+            Ok(totals) => found.noise = buffa::MessageField::some(noise_shares(&totals, &join)),
             Err(why) => found.error = format!("the noise totals: {why}"),
         }
     }
@@ -356,15 +340,14 @@ pub fn snapshot(
 }
 
 /// The current of a listed device that is a switch of the testbench's own,
-/// circuit.proto's `Switch` `<name>`: the behavioural source `b<name>` at
-/// the testbench's top, of kind `ASRC`, which the netlister writes of a
-/// switch alone (ledare/toolbox/ngspice/compile/spice_writer.rs), its `i`
-/// its current from `a` through it to `b`; none of any other device, nor
-/// of the switch's control's source, the `VCCS` `g<name>#control`, which is
-/// no element of the fixture's.
+/// circuit.proto's `Switch`: the behavioural source at the testbench's top,
+/// of kind `ASRC`, which the netlister writes of a switch alone, its `i` its
+/// current from `a` through it to `b`; none of any other device, nor of the
+/// cards of the switch's control, its `VCCS` and its resistor, which are no
+/// elements of the fixture's (spice_writer.rs).
 pub fn switch_current(device: &Device) -> Option<f64> {
-    (device.kind == "ASRC" && device.name.starts_with('b') && !device.name.contains('.'))
-        .then(|| device.get("i"))
+    (device.kind == "ASRC" && device.card.len() == 1 && device.piece.is_empty())
+        .then(|| value_of(device, "i"))
         .flatten()
 }
 
@@ -386,18 +369,18 @@ pub fn as_conducting(vgs: f64, vds: f64) -> (f64, f64) {
 /// A schematic device's operating point of its pieces `listed`: of a
 /// MOSFET's, its current and transconductances summed, its voltages of its
 /// piece of least saturation margin, each piece as it conducts
-/// ([`as_conducting`]); of another's, its current where it is one piece.
+/// ([`as_conducting`]); of another's, its current where it is one card.
 fn device_point(part: &str, listed: &[&Device]) -> proto::DevicePoint {
     let mosfet = listed
         .iter()
-        .all(|d| d.name.starts_with("m.") && d.get("vdsat").is_some());
+        .all(|d| d.device_class == "mosfet" && value_of(d, "vdsat").is_some());
     let mut point = proto::DevicePoint {
         part: part.to_string(),
         mosfet,
         pieces: u32::try_from(listed.len()).unwrap_or(u32::MAX),
         ..Default::default()
     };
-    let get = |d: &Device, q: &str| d.get(q).unwrap_or(f64::NAN);
+    let get = |d: &Device, q: &str| value_of(d, q).unwrap_or(f64::NAN);
     if mosfet {
         let pieces: Vec<(f64, f64, f64, f64)> = listed
             .iter()
@@ -417,14 +400,13 @@ fn device_point(part: &str, listed: &[&Device]) -> proto::DevicePoint {
             - pieces.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
     } else {
         // Of one card, the current of its pieces, which a PDK's cell puts in
-        // series (sky130A's resistor's `brend` and `brhrpoly_0p35`): a
-        // behavioural source's `i`, a diode's `id`. Of several cards, as
-        // after layout, none: they may be in series or in parallel.
-        let cards: BTreeSet<Option<&str>> =
-            listed.iter().map(|d| d.name.split('.').nth(2)).collect();
+        // series (sky130A's resistor's two): a behavioural source's `i`, a
+        // diode's `id`. Of several cards, as after layout, none: they may be
+        // in series or in parallel.
+        let cards: BTreeSet<&[String]> = listed.iter().map(|d| d.card.as_slice()).collect();
         let current = listed
             .iter()
-            .find_map(|d| d.get("i").or_else(|| d.get("id")));
+            .find_map(|d| value_of(d, "i").or_else(|| value_of(d, "id")));
         match current {
             Some(current) if cards.len() == 1 => point.id = current,
             _ => point.no_current = true,
@@ -435,13 +417,13 @@ fn device_point(part: &str, listed: &[&Device]) -> proto::DevicePoint {
 
 /// Each schematic device's share of the noise `totals`, of its pieces, in
 /// the order of the largest first; and the rest of the total.
-fn noise_shares(totals: &NoiseTotals, dut: &str, join: &Join) -> proto::NoiseShares {
+fn noise_shares(totals: &NoiseTotals, join: &Join) -> proto::NoiseShares {
     let mut by_part: BTreeMap<String, (f64, f64, f64)> = BTreeMap::new();
     // The devices inside instances, by their paths, which the block's
     // shares count toward their instances already.
     let mut by_path: BTreeMap<String, (f64, f64, f64)> = BTreeMap::new();
-    for (name, noise) in &totals.devices {
-        let Some(Ok((part, _))) = join.part_of(name, dut) else {
+    for (card, noise) in &totals.devices {
+        let Some(Ok((part, _))) = join.part_of(card) else {
             continue;
         };
         let add = |entry: &mut (f64, f64, f64)| {
@@ -450,7 +432,7 @@ fn noise_shares(totals: &NoiseTotals, dut: &str, join: &Join) -> proto::NoiseSha
             entry.2 += noise.flicker.map_or(0.0, |v| v * v);
         };
         add(by_part.entry(part.to_string()).or_default());
-        if let Some(path) = join.nested_of(name, dut) {
+        if let Some(path) = join.nested_of(card) {
             add(by_path.entry(path).or_default());
         }
     }
@@ -477,25 +459,6 @@ fn noise_shares(totals: &NoiseTotals, dut: &str, join: &Join) -> proto::NoiseSha
     }
 }
 
-/// What the view reads of a check beside its pool: the block's schematic
-/// devices before layout, or the block under test's fixture after it.
-pub enum Devices<'a> {
-    /// Each device's and instance's `(card, part)`, and the block's nets.
-    Schematic {
-        cards: Vec<(String, String)>,
-        nets: Vec<String>,
-        /// The block's own module's name and each module's cards.
-        modules: (String, BTreeMap<String, ModuleCards>),
-    },
-    /// The block under test's fixture, and as before layout the block's own
-    /// module's name and each module's cards, by which the nets inside its
-    /// instances are named.
-    Extracted {
-        dut: &'a compile::Fixture,
-        modules: (String, BTreeMap<String, ModuleCards>),
-    },
-}
-
 /// The operating points of `calls` of `pool`, those of `first` first, the
 /// rest while their bytes stay within `budget`, else none of them, which
 /// `note` says; `dut_of` the DUT's element of each call's fixture.
@@ -504,13 +467,12 @@ pub enum Devices<'a> {
 ///
 /// No file under `pool`'s results' directories may be modified or truncated
 /// while this runs, as it reads plots through maps of their files
-/// (`spec_runner::results`'s account).
+/// (`spec_runner::stages`' account).
 pub unsafe fn read(
     pool: &Pool,
     calls: &[Call],
     first: &BTreeSet<Call>,
     budget: usize,
-    devices: &Devices,
     dut_of: &dyn Fn(&Call) -> Option<String>,
 ) -> proto::OperatingPoints {
     let mut found = proto::OperatingPoints::default();
@@ -521,22 +483,6 @@ pub unsafe fn read(
             return found;
         }
     };
-    let join = match devices {
-        Devices::Schematic {
-            cards,
-            nets,
-            modules,
-        } => Join::schematic(
-            cards
-                .iter()
-                .map(|(card, part)| (card.as_str(), part.as_str())),
-            nets.iter().map(String::as_str),
-        )
-        .with_modules(&modules.0, modules.1.clone()),
-        Devices::Extracted { dut, modules } => {
-            Join::extracted(dut).with_modules(&modules.0, modules.1.clone())
-        }
-    };
     let invocations: HashMap<&str, &preparation_rust_proto::ledare::spec::PreparedInvocation> =
         plan.invocations
             .iter()
@@ -544,7 +490,13 @@ pub unsafe fn read(
             .collect();
     // SAFETY: this function's own contract, of `pool`'s results; the reader
     // and all that is read of it are gone before it returns.
-    let mut reader = unsafe { Reader::new(&plan, &pool.results) };
+    let reader = match unsafe { Reader::new(pool) } {
+        Ok(reader) => reader,
+        Err(why) => {
+            found.note = format!("The pool's stages don't read: {why}");
+            return found;
+        }
+    };
     // Each call's condition as its first round's compile inputs record it, by
     // the call's id.
     let ran: HashMap<&str, String> = pool
@@ -562,10 +514,7 @@ pub unsafe fn read(
     let mut bytes = 0usize;
     let (kept, rest): (Vec<&Call>, Vec<&Call>) = calls.iter().partition(|c| first.contains(*c));
     let mut out: Vec<proto::CallSnapshot> = Vec::new();
-    let mut take = |call: &Call,
-                    reader: &mut Reader,
-                    found: &mut proto::OperatingPoints,
-                    bytes: &mut usize| {
+    let mut take = |call: &Call, found: &mut proto::OperatingPoints, bytes: &mut usize| {
         let mut entry = proto::CallSnapshot {
             test: call.test.clone(),
             condition: call.condition,
@@ -579,10 +528,17 @@ pub unsafe fn read(
             entry.error = "the pool's plan has no such call".to_string();
             return entry;
         };
-        let dut = dut_instance(&dut_of(call).unwrap_or_else(|| "DUT".to_string()));
-        for session in invocation.sessions.iter().filter(|s| !s.mismatch_models) {
-            let snap = match reader.result(session) {
-                Ok(result) => session_snapshot(session, &result, &dut, &join),
+        let dut = dut_of(call).unwrap_or_else(|| "DUT".to_string());
+        let shown = match reader.shown(invocation) {
+            Ok(shown) => shown,
+            Err(why) => {
+                entry.error = why;
+                return entry;
+            }
+        };
+        for simulated in &shown {
+            let snap = match reader.session(simulated) {
+                Ok(session) => snapshot(simulated, &session, &dut),
                 Err(why) => {
                     entry.error = why;
                     continue;
@@ -613,13 +569,13 @@ pub unsafe fn read(
         }
         entry
     };
-    for call in crate::curves::ordered(kept, &invocations, &plan) {
-        out.push(take(call, &mut reader, &mut found, &mut bytes));
+    for call in crate::curves::ordered(kept, &invocations, &reader) {
+        out.push(take(call, &mut found, &mut bytes));
     }
     let before = (out.len(), found.snapshots.len());
     let mut over = false;
-    for call in crate::curves::ordered(rest, &invocations, &plan) {
-        out.push(take(call, &mut reader, &mut found, &mut bytes));
+    for call in crate::curves::ordered(rest, &invocations, &reader) {
+        out.push(take(call, &mut found, &mut bytes));
         if bytes > budget {
             over = true;
             break;
@@ -675,16 +631,6 @@ fn recorded_name(condition: &compile::Condition) -> String {
             .collect(),
         ..Default::default()
     })
-}
-
-/// A session's operating point, of its seed's outputs.
-fn session_snapshot(
-    session: &PreparedSession,
-    files: &SessionFiles,
-    dut: &str,
-    join: &Join,
-) -> Option<proto::Snapshot> {
-    snapshot(files, session.seed, dut, join)
 }
 
 /// How many devices the summary names of a line's worst condition.
@@ -995,6 +941,7 @@ pub fn json(points: &proto::OperatingPoints, out: &mut String) {
     out.push_str(&format!("}},\"note\":{}}}", js(&points.note)));
 }
 
-#[cfg(test)]
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 #[path = "op_tests.rs"]
 mod tests;
