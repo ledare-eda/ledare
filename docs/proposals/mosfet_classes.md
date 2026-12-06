@@ -563,8 +563,10 @@ Each run of rows of a class with markers gets one rectangle of each marker, its
 band. Native placement assembles it after the frame's wells, implants and rings,
 from the assembled shapes and their edge records, as it records a ring's taps
 today, since `stacking::edged` runs before a ring's tap shapes exist. The band's
-**contributors** are everything that the run draws on a layer that the class
-changes, each with what the band must reach past it:
+**contributors** are the run's shapes on the layers that a marker stands over,
+whether or not the class changes a figure of theirs, so that a class with a
+marker and no other figure has them too. Each has what the band must reach past
+it:
 
 - its diffusion, with butted taps (`Row::extent`), and its taps, by the marker's
   diffusion enclosure;
@@ -573,6 +575,10 @@ changes, each with what the band must reach past it:
   lengthens still has DV.8's 0.4 µm;
 - its wells as drawn, a guard ring's columns, a ring's taps and the well around
   a ring around a ring among them, by nothing more.
+
+The implants are not contributors. An implant's recorded edge can stand at the
+midpoint between two rows, which is the solve's conservative reading of it and
+not a shape's own edge.
 
 Across, the band reaches past every contributor: a frame's rows move across
 together, so that holds wherever the frame stands.
@@ -612,7 +618,19 @@ With a ring around a ring, whose well is grown outwards and has setters of its
 own, such a proof would be an argument about each PDK's figures.
 
 So nothing of the run straddles the band (DV.7, PL.9), at any place that the
-solve may give the rows, and the band is never narrower than its least width.
+solve may give the rows.
+
+**The band's least width** is held without reading the gaps. Across, a band
+narrower than its marker's least width is widened evenly about the frame's rows.
+Up and down, the two edges' constants are chosen so that the band spans the
+least width with its two outer rows at their least distance, each edge moved out
+about its own row; any wider gap only makes the band taller.
+
+**A marker is one class's.** `finish` sees flat shapes, which carry a layer, a
+rectangle and a net, and no class. So the descriptor's test requires each entry
+to have at least one marker, and no two entries of a descriptor the same set of
+marker layers: a shape under a marker is then of one known class, and a shape
+under none is `core`'s.
 
 **First, a frame is of one class.** In the first drawing step, every transistor
 row of a frame is of the same class, and the band covers the frame: its
@@ -670,9 +688,12 @@ largest need of all their facing pairs, and some figures can never be that one:
 a marked well's band already keeps a neighbour's tap 0.24 µm away, more than
 DF.17's 0.16. Two are also more than the deck asks, by Ledare's choice. The deck
 measures DF.16 and DF.17 only within a column, and PL.5 from a core gate to a 6
-V diffusion at 0.10 µm, where the larger view asks 0.30. Neither costs area that
-the band leaves: the band's own spaces hold thick-oxide poly 0.64 µm from the
-nearest diffusion outside it, so PL.5 never sets a gap between frames.
+V diffusion at 0.10 µm, where the larger view asks 0.30. PL.5's costs nothing:
+the band's own spaces hold thick-oxide poly 0.64 µm from the nearest diffusion
+outside it, so it never sets a gap between frames. DF.16's 0.60 µm from a
+thick-oxide well to a core frame's diffusion can set one, where the deck would
+have asked the core figure or none; what that costs is for step 4's frames to
+measure.
 
 **Cells at a seam.** The seam table's `space` already reads the layers that
 either side draws. Where one of them is a class's marker, it takes the larger of
@@ -697,11 +718,23 @@ by itself against every diffusion and tap near it at the poly's drawn space to
 them. At the base figures, 0.11 µm, the strip clears its own diffusion. At a
 thick-oxide view's 0.33 it never would, and no gate under a band could be
 lengthened. The foundry's PL.5 reads the poly as one polygon, of which the cap
-is a continuation. So a strip that continues a gate is held to the diffusion
-that its own gate crosses by the end cap's rule (PL.4, one column), and to every
-other diffusion and tap by the view's poly space, as field poly is. The same
-reading serves the growth and the check of a finished cap, so that a cap which
-may be grown is not then found at fault.
+is a continuation past the diffusion's edge.
+
+So, for a strip under a band, the pass keeps the channel that the candidate's
+crossing found (`relaxed_caps.rs`, `crossing`, which the candidate drops today),
+and holds the strip by the end cap's rule (PL.4, one column) to that channel and
+to the source and drain pieces that continue the channel's crossed edge in a
+straight line: the diffusion past whose one edge the cap extends. Every other
+piece keeps the view's poly space, as field poly does: a diffusion whose edge
+steps past that line, as a wider finger's does at a stepped region, where it
+faces the cap's side; another row's diffusion; a tap. The exception is the
+channel's edge, not the whole connected diffusion, which would hide a step.
+
+The same reading serves the growth and the check of a finished cap
+(`relaxed_caps.rs`), so that a cap which may be grown is not then found at
+fault. A strip under no band takes the path that it takes today, unchanged, so
+that no existing gate, and no downstream descriptor's with other figures, reads
+differently.
 
 **A band bounds the room that a pass may use**, from both sides:
 
@@ -735,8 +768,9 @@ two, as the rules except it.
   thick_oxide device, which sky130A's layout rules give no layout; its rows draw
   core". In steps 1 and 2 it is every class but `core`, one with an entry too,
   and the message says so: "... sky130A's rows draw core".
-- A row of two classes, and in the first step a frame of two: the message names
-  the devices, their classes, and that each class takes a frame of its own.
+- A row of two classes, and from step 3 until step 6 a frame of two: the message
+  names the devices, their classes, and that each class takes a frame of its
+  own.
 - A passive row or a row of cells in a frame of a class with markers.
 - A frame whose band a contributor would cross
   ([above](#a-row-is-of-one-class-and-a-band-stands-over-a-run)).
@@ -797,10 +831,12 @@ two, as the rules except it.
   - the rows' and the lowering's stored requests, and the recorded identities
     that bind the descriptor, the symmetry calibration's plan among them, which
     are regenerated;
-  - the rows' and the drawing's actions, extraction and LVS of every gf180mcuD
-    layout, and the sign-off reports that read the descriptor. The decks' runs
-    take the GDS and the decks, which are unchanged, so DRC comes from the
-    cache;
+  - the rows' and the drawing's actions, the fill, extraction and LVS of every
+    gf180mcuD layout, and the sign-off reports that read the descriptor. A
+    deck's run takes the filled GDS and the decks. The fill reads the
+    descriptor, so DRC comes from the cache only where the filled GDS comes out
+    byte-identical, which an unchanged drawing alone does not show; the step
+    measures it;
   - every gf180mcuD spec's planning and compilation, the symmetry calibration's
     planning with them. An ngspice session solves again only where its compiled
     request or its models changed, the calibration's sessions like any other;
@@ -851,12 +887,17 @@ layout drawing as it did.
      partial-overlap output beside DV.7's;
    - a poly bridge across a band (PL.9, with DV.8), and an n-well with a PMOS of
      each class (DV.9);
-   - PL.5 by its selector, in both directions. Poly under a band nearer than
-     0.30 µm to COMP outside it needs DV.8 or DV.3 broken, so the set holds
-     those with PL.5a_MV and PL.5b_MV, which are one operation under two names.
-     Poly outside a band 0.10 µm from 6 V COMP needs that COMP's DV.6 enclosure
-     short, so the passing case holds DV.6 alone, and one step nearer adds
-     PL.5a_LV and PL.5b_LV;
+   - PL.5 by its selector, in both directions, each with its set at the figure
+     and one grid step short:
+     - poly under a band beside COMP outside it. With the COMP at DV.3's 0.24 µm
+       from the band, the poly must stand 60 nm from the band's edge to be 0.30
+       µm from the COMP, which breaks DV.8. So the set at 0.30 µm is DV.8 alone,
+       and at 0.295 µm it is DV.8 with PL.5a_MV and PL.5b_MV, which are one
+       operation under two names;
+     - poly outside a band beside 6 V COMP. At 0.10 µm from the COMP the band
+       cannot enclose that COMP by DV.6's 0.24 µm and stay clear of the poly, so
+       the set at 0.10 µm is DV.6 alone, and one step nearer adds PL.5a_LV and
+       PL.5b_LV;
    - the wells: the package's existing NW.2 fixtures already straddle each
      column's figure for two wells of one column; added are one well under a
      band and one not, on one net and on two, with the band's edge at the well's
@@ -912,27 +953,37 @@ The placement by class (step 3), on the fixture descriptor:
 
 - **Each lookup, by placed shapes.** For each least space of the table under
   [Between frames](#between-frames-and-between-cells), two frames given as
-  placed shapes, one facing pair apiece, go through `facing`, through the
-  lowering's guard and solve, and through the seam table, and stand at exactly
-  that figure. These are not frames that the rows would draw: a drawn frame's
-  band keeps some pairs further apart than their own figure.
+  placed shapes, each with its class and one facing pair between them, go
+  through `facing` and through the lowering's guard and solve, and stand at
+  exactly that figure. These are not frames that the rows would draw: a drawn
+  frame's band keeps some pairs further apart than their own figure. The seam
+  table is tested apart, by `seams::space` with the layers present given
+  outright, as its test against the ledger gives them today: two bare wells
+  carry no marker for it to find, and a band beside them would bring the other
+  pairs back.
 - **Whole frames, by what sets their gap.** A marked frame beside a base frame,
   and beside another marked frame, drawn by the rows with no gap stated, stand
-  at the largest need of their facing pairs, which the test computes from the
-  lookup and names; by native placement and again after a lowering's solve.
+  at the largest need of their facing pairs as the rows finally stand, which the
+  test computes from the lookup and names, with the frames' envelopes' floor of
+  no gap and the grid's step counted; by native placement and again after a
+  lowering's solve, in a fixture whose routing leaves that least attainable.
 - Two base frames stand where they do today.
 - **The band.** A marked frame's band holds its contributors at their enclosures
   after a solve that moves each row in turn, for a plain frame, a frame with a
   guard ring, and a ring around a ring whose rows the solve moves unevenly; and
   native placement, run again on the solved gaps, gives the band that the solve
   read. Each bound's slack is recorded.
-- **The bounds, where one binds.** With the fixture descriptor's poly enclosure
-  made taller than its bottom tap row, a contributor of the second row would
-  cross the band's edge. Placement refuses the frame, naming the row and the
-  shape. The lowering's constraints for the same rows, built from a request as
-  its tests build one, hold the bound in a solve that is asked to narrow that
-  distance; with the bound left out of the request, the same solve narrows past
-  it. That shows the constraint, and not incidental room, to be what holds.
+- **The bounds, where one binds.** Two fixtures, on a fixture descriptor whose
+  poly enclosure is large enough for a second row's poly to reach past the
+  bottom row's band edge. In the first, the rows as stacked break the bound, and
+  placement refuses the frame, naming the row and the shape. In the second, a
+  request built by hand, as the lowering's tests build one, starts from a legal
+  placement with a free gap whose ordinary floor is below the bound and whose
+  distance is at or above it: a solve asked to narrow that distance stops at the
+  bound, and with the bound left out of the request the same solve narrows past
+  it. That shows the constraint, and not incidental room, to be what holds. The
+  bounds enter the lowering where its rows' gaps do (`row_places.rs`'s
+  `gap_rows`), which a single stack and frames side by side both reach.
 - A shape inside a band is held to no outside space: a marked frame's own poly
   and wells, nearer the band's edge than the outside figures, are placed and
   pass `finish`.
@@ -950,7 +1001,8 @@ stated:
   guidelines deck with no finding accepted, both as first placed and with the
   lowering's solve having placed them.
 - Thick-oxide frames with a stepped shared region, a matched group, a butted tap
-  and a guard ring each pass the three decks.
+  and a guard ring each pass the three decks, with G13 having lengthened their
+  gates' free end caps where there is room, a stepped region's among them.
 - Negative cases, each refused by `finish`'s check and by the foundry deck under
   the same rule, which shows that the two agree: a band moved so that diffusion
   crosses it, and so that its enclosure is one grid step short; a poly bridge
