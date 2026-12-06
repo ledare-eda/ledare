@@ -346,6 +346,21 @@ or missing analyses fail their action; no error becomes a successful sample.
 Post-layout spec planning requires verified extraction: for a layout that
 doesn't pass LVS it fails, and so does the check.
 
+A search's advances and each call's extraction read the pool's results in place:
+their requests name each analysis's plot, the Arrow file that the solver wrote,
+and each series its vector there, holding no simulated value, and each type's
+program reads the vectors that its type asks for from the pool's results'
+directories, which its action takes as inputs
+([measurement_types.md](measurement_types.md#the-program)). So no request copies
+a waveform, and a type's requests stay small however long a block's transients.
+The cost is in caching: a type's extraction, and its answer to a search's
+advances, is keyed on every session of its pool that its round reads, so a
+change to any of those sessions reruns each type's extraction and advances. A
+type whose own sessions didn't change gives the same responses, so that what
+follows its answers, its deck compilations, simulations, reports and tables,
+isn't run again on its account; a type whose responses changed reruns what reads
+them, as any change to its results does.
+
 Each block/PDK has one schematic check and, with a layout, one post-layout
 check. A check runs as a build action per shard, `<check>_report`, which holds
 the spec's expectations to the extracted figures and writes a `SpecReport`

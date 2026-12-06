@@ -168,9 +168,11 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   that holds them ([The program](#the-program)), and reads a vector only when
   the type first asks for it. Its length, its `repr` and its ground's zeros are
   the points that the result states, which open no file. Two `Result`s are equal
-  by how they are given, not by their values: one that names a plot never equals
-  one that holds the same values, nor one that names another file of the same
-  values.
+  where their values, ground, nets, sources, probes and noise spectra are,
+  whichever form each is in, the values compared bit for bit as protobuf
+  compares two messages that hold them: NaNs of the same bits are equal, and
+  `0.0` and `-0.0` are not. Comparing a `Result` that names its plot with one
+  that doesn't name the same plot reads its values.
 
 ## Ledare's library
 
@@ -518,8 +520,11 @@ maps a plot's file in place, so its caller promises that no file reached through
 those directories, whatever links lead to it, is modified or truncated until it
 exits: a Bazel action's inputs keep that; a caller that isn't an action gives
 directories that it made and keeps, or copies of them. A request whose results
-hold their values needs no directories. The runner still gives each result's
-values; no request of Ledare's names a plot yet.
+hold their values needs no directories. A spec check's extractions and a
+search's advances name their plots, and the actions that answer them give the
+program the pool's results' directories; a spec view's show calls and the
+framework's in-process callers (`framework/measured.py`,
+`data_run.answered_alone`) still give each result's values.
 
 A call that fails is answered with its error, and the others as they would be
 alone; the deck compiler passes type errors through unchanged and isolates any

@@ -466,11 +466,15 @@ class Result:
     result states, which its file is held to as it opens, so that `repr`
     and the ground's zeros trust them and open no file.
 
-    Two results are equal where they are alike as messages, and name their
-    plots, if they do, among equal directories: equality is of how a
-    result is given, not of its values, so that one that names a plot is
-    never equal to one that holds the same values, nor to one that names
-    another file of the same values.
+    Two results are equal where the messages that hold their values would
+    be, whichever form each is in, as two results that hold their values
+    are where their messages are (`_equal`): their ground, the presence of
+    each series, the names and order of their nets, sources and probes, and
+    their values, bit for bit, as protobuf compares doubles, so that NaNs of
+    the same bits are equal and zeros of other signs are not. Two that name
+    one plot of equal directories with alike messages are equal without
+    reading it; otherwise the values that a result names are read of its
+    plot, opening it, so that its errors are raised.
     """
 
     def __init__(
@@ -542,7 +546,21 @@ class Result:
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Result):
             return NotImplemented
-        return self._message == other._message and self._plots == other._plots
+        return _equal(self, other)
+
+    def _parts(self, series: protocol_pb2.Series) -> tuple[bytes, bytes]:
+        """`series`' values as its real and its imaginary parts' bytes, each
+        value a native-endian float64, held in it or of its vector of the
+        plot, which is opened where this is its first read."""
+        if self._plot is None:
+            return (
+                np.fromiter(series.real, np.float64, len(series.real)).tobytes(),
+                np.fromiter(
+                    series.imaginary, np.float64, len(series.imaginary)
+                ).tobytes(),
+            )
+        real, imaginary = self._plot.vector(series.vector)
+        return bytes(real), bytes(imaginary)
 
     def _array(
         self, series: protocol_pb2.Series
@@ -658,6 +676,70 @@ def _check_vector(series: protocol_pb2.Series, what: str) -> None:
         raise ValueError(f"{what} names no vector of its analysis result's plot")
     if series.real or series.imaginary:
         raise ValueError(f"{what} holds values and names a vector of its plot")
+
+
+def _series_of(message: protocol_pb2.AnalysisResult) -> list[protocol_pb2.Series]:
+    """Every series that `message` has, in its fields' order: its sweep, its
+    nets', its sources', its probes' and its noise spectra's."""
+    found = [message.sweep] if message.HasField("sweep") else []
+    found += [entry.values for entry in message.voltages if entry.HasField("values")]
+    found += [entry.values for entry in message.currents if entry.HasField("values")]
+    found += [probe.values for probe in message.probes if probe.HasField("values")]
+    for spectrum in ("output_noise", "input_noise"):
+        if message.HasField(spectrum):
+            found.append(getattr(message, spectrum))
+    return found
+
+
+def _without_values(
+    message: protocol_pb2.AnalysisResult,
+) -> protocol_pb2.AnalysisResult:
+    """`message` but its values, the vectors that its series name and the
+    plot that it names: each series that it has kept, empty, so that what
+    two results' messages compare but their values compares alike of
+    either form."""
+    found = protocol_pb2.AnalysisResult()
+    found.CopyFrom(message)
+    found.ClearField("plot")
+    for series in _series_of(found):
+        # Its values and its vector alone, so that the series stays present
+        # in its parent and keeps whatever else it holds, as fields that
+        # this program doesn't know, which protobuf compares too.
+        for held in ("real", "imaginary", "vector"):
+            series.ClearField(held)
+    return found
+
+
+def _equal(first: Result, second: Result) -> bool:
+    """Whether `first` and `second` are equal: where the messages that hold
+    their values would be, as protobuf compares them. A result and itself,
+    two that hold alike messages' values, and two that name one plot of
+    equal directories whose files are kept as they are (`Plots.in_place`),
+    with alike messages, are so without a read: of directories read by
+    copies, two results of one reference may have copied a file that
+    changed between them, so those are compared as any others; otherwise
+    what their messages compare but their values, then each series'
+    values' bytes, bit for bit, as protobuf compares doubles (plots_test
+    holds it to protobuf's), each read of its plot where it names one."""
+    if first is second:
+        return True
+    if first._message == second._message and first._plots == second._plots:
+        if first._plots is None or (
+            first._plots.in_place
+            and second._plots is not None
+            and second._plots.in_place
+        ):
+            return True
+    if first._plot is None and second._plot is None:
+        return False
+    if _without_values(first._message) != _without_values(second._message):
+        return False
+    return all(
+        first._parts(one) == second._parts(other)
+        for one, other in zip(
+            _series_of(first._message), _series_of(second._message), strict=True
+        )
+    )
 
 
 @dataclass(frozen=True)

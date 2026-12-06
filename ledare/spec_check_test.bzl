@@ -192,6 +192,82 @@ spec_simulations_test = analysistest.make(
     },
 )
 
+def _results_arguments(action):
+    """The arguments of `action` that name a pool's results' directories, in order."""
+    return [
+        argument
+        for argument in action.argv
+        if argument.startswith("--results=") or argument.startswith("--mismatch-results=")
+    ]
+
+def _results_inputs(action):
+    """The inputs of `action` that are a stage's results' directories, by path, sorted."""
+    return sorted([
+        file.path
+        for file in action.inputs.to_list()
+        if file.is_directory and "/sessions/solve/" in file.path
+    ])
+
+def _stale_inputs(action):
+    """The stamps of a removal of stale results that `action` takes, by path, sorted."""
+    return sorted([file.path for file in action.inputs.to_list() if file.basename.endswith(".stale_removed")])
+
+def _answers(env, target, actions):
+    """Asserts what each answering action of a pool reads of its results.
+
+    Each `LedareMeasurementCalls` answers a file of calls that the first
+    round's planning, an advance or the extraction wrote: one of the first
+    round's takes no results' directory, no `--results` or
+    `--mismatch-results` and no stamp of a removal of stale results, so
+    that its key is as it was; one of an advance's or the extraction's
+    takes the very arguments that name the results' directories that the
+    action that wrote its calls takes, in their order, those directories,
+    and the stamps of their stale results' removal: an advance's, and of
+    the extraction, which takes them through the last round's plan, every
+    stage's (decisions/specs.md, "A spec check's extractions and a search's
+    advances name each analysis's plot ...").
+
+    Returns:
+      How many answers it checked of each kind, a dict of `first`,
+      `advance` and `extraction`.
+    """
+    writers = {}
+    for action in actions:
+        if action.mnemonic in ("LedareRunnerPlan", "LedareRunnerAdvance", "LedareRunnerExtract"):
+            for output in action.outputs.to_list():
+                writers[output.path] = action
+    every_stamp = sorted({
+        output.path: None
+        for action in actions
+        for output in action.outputs.to_list()
+        if output.basename.endswith(".stale_removed")
+    }.keys())
+    counted = {"advance": 0, "extraction": 0, "first": 0}
+    for answer in [action for action in actions if action.mnemonic == "LedareMeasurementCalls"]:
+        requests = [argument.removeprefix("--requests=") for argument in answer.argv if argument.startswith("--requests=")]
+        asserts.equals(env, 1, len(requests), "%s's answer takes one file of calls" % target.label)
+        if len(requests) != 1:
+            continue
+        writer = writers.get(requests[0])
+        asserts.true(env, writer != None, "%s's answer of %s answers calls that its planning, an advance or its extraction wrote" % (target.label, requests[0]))
+        if writer == None:
+            continue
+        what = "%s's answer of %s" % (target.label, requests[0])
+        if writer.mnemonic == "LedareRunnerPlan":
+            counted["first"] += 1
+            asserts.equals(env, [], _results_arguments(answer), "%s names no results" % what)
+            asserts.equals(env, [], _results_inputs(answer), "%s reads no results" % what)
+            asserts.equals(env, [], _stale_inputs(answer), "%s waits for no removal of stale results" % what)
+            continue
+        counted["advance" if writer.mnemonic == "LedareRunnerAdvance" else "extraction"] += 1
+        asserts.equals(env, _results_arguments(writer), _results_arguments(answer), "%s names its writer's results in its order" % what)
+        asserts.true(env, len(_results_arguments(answer)) > 0, "%s names results" % what)
+        asserts.equals(env, _results_inputs(writer), _results_inputs(answer), "%s reads its writer's results" % what)
+        stamps = _stale_inputs(writer) if writer.mnemonic == "LedareRunnerAdvance" else every_stamp
+        asserts.equals(env, stamps, _stale_inputs(answer), "%s waits for the removal of its results' stale ones" % what)
+        asserts.true(env, len(stamps) > 0, "%s waits for a removal of stale results" % what)
+    return counted
+
 def _runner_simulations_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -260,6 +336,10 @@ def _runner_simulations_test_impl(ctx):
         asserts.equals(env, 1, len([argument for argument in plan.argv if argument.startswith("--checked=")]), "%s's planning writes the mark" % target.label)
     else:
         asserts.true(env, len(compiles) > 0, "%s compiles its types' plans" % target.label)
+        counted = _answers(env, target, actions)
+        types = counted["first"]
+        asserts.true(env, types > 0, "%s answers its first round's calls" % target.label)
+        asserts.equals(env, {"advance": types * ctx.attr.stages, "extraction": types, "first": types}, counted, "%s answers each type's calls of each round and its extractions" % target.label)
         for action in compiles:
             asserts.true(env, "--read-back=show" in action.argv, "%s's deck compiler names --read-back=show" % target.label)
             asserts.equals(env, 1, len([argument for argument in action.argv if argument.startswith("--inputs=")]), "%s's deck compiler takes --inputs" % target.label)
@@ -304,6 +384,29 @@ spec_runner_simulations_test = analysistest.make(
         "plan_arguments": attr.string_list(),
         "stages": attr.int(default = 1),
         "taken_estimates": attr.string_list(),
+    },
+)
+
+def _runner_answers_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    counted = _answers(env, target, all_actions(env))
+    types = ctx.attr.types
+    asserts.equals(env, {"advance": types * ctx.attr.stages, "extraction": types, "first": types}, counted, "%s's answers of each kind" % target.label)
+    return analysistest.end(env)
+
+# Tests what each answering action of `target_under_test`, the pool of a
+# spec check of a spec of data, of `types` measurement types and `stages`
+# stages, reads of the pool's results (`_answers`): its first round's
+# answers none, and each advance's and its extraction's the results'
+# directories of the action that wrote its calls, in its order, and the
+# stamps of their stale results' removal.
+spec_runner_answers_test = analysistest.make(
+    _runner_answers_test_impl,
+    extra_target_under_test_aspects = [pool_actions],
+    attrs = {
+        "stages": attr.int(mandatory = True),
+        "types": attr.int(mandatory = True),
     },
 )
 

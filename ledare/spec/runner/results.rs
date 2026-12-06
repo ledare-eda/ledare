@@ -8,7 +8,10 @@
 //! session of several simulated, its own of its session's (`member`); and a
 //! planned simulation's results, each analysis's plot read from its Arrow
 //! file with `waveforms_read`, decoded into `protocol::SimulationResult`
-//! (`simulation_result`), given the simulation's [`Lookup`]. A result that the
+//! (`simulation_result`, `simulation_result_in`), given the simulation's
+//! [`Lookup`], in the [`Form`] that its caller chooses: each series' values,
+//! or each analysis's plot by its names and each series' vector by its
+//! position there, which a type's program reads in place. A result that the
 //! data doesn't give is apart from one that the filesystem failed to read
 //! (`Unread`).
 //!
@@ -209,6 +212,25 @@ impl SessionFiles {
     /// The session's directory.
     pub fn directory(&self) -> &Path {
         &self.directory
+    }
+
+    /// The name of the session's directory, by which a result that names
+    /// its plot names its session (protocol.proto's `Plot.session`): of a
+    /// session that [`Results`] found, its digest, and of a member of a
+    /// session of several, its session's; refused, as the data's, in words
+    /// that name no path, where it isn't one directory entry's name in
+    /// UTF-8, as every digest's is.
+    pub fn session(&self) -> Result<&str, Unread> {
+        self.directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| component(name))
+            .ok_or_else(|| {
+                Unread::Data(format!(
+                    "the directory of {}'s result has no name that a result can name it by",
+                    self.digest
+                ))
+            })
     }
 
     /// Of a session that [`Results`] found, the position of the results
@@ -582,19 +604,85 @@ fn missing_vector_error(plot: &Waveforms, vector: &str, command: &str) -> String
     )
 }
 
+/// How a decoded analysis's result gives its series (protocol.proto's
+/// `AnalysisResult`), which its caller chooses: a spec check's extractions
+/// and advances name them, so that a type's request copies no value and its
+/// program reads the vectors that the type asks for alone, of the plot in
+/// place (the action's results' directories); a spec view's show calls and
+/// the in-process callers, through the framework's decode extension, still
+/// take their values (decisions/specs.md, "A measurement type is a program
+/// of its own, ...").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// Each series holds its values, read of the plot.
+    Values,
+    /// Each analysis names its plot (`AnalysisResult.plot`) and each series
+    /// its vector's position there (`Series.vector`), holding no value.
+    Named,
+}
+
+/// The series of the vector at `index` of `plot`, as `give` gives it: its
+/// values ([`series`]), or its position, which a request names.
+type Give<'a> = &'a dyn Fn(usize) -> Result<protocol::Series, String>;
+
+/// The series of the vector at `index`, named by its position in its
+/// analysis's plot (`Series.vector`), holding no value.
+fn named(index: usize) -> Result<protocol::Series, String> {
+    let vector = u32::try_from(index)
+        .map_err(|_| format!("vector {index} is past the vectors that a request can name"))?;
+    Ok(protocol::Series {
+        vector: Some(vector),
+        ..Default::default()
+    })
+}
+
 fn required_series(
     plot: &Waveforms,
     vector: &str,
     command: &str,
+    give: Give<'_>,
 ) -> Result<protocol::Series, String> {
     let Some(index) = last_index(plot, vector) else {
         return Err(missing_vector_error(plot, vector, command));
     };
-    series(plot, index)
+    give(index)
 }
 
 /// Decodes one analysis's plot `plot` (of `command` and expected
-/// `plot_prefix`) using `lookup`:
+/// `plot_prefix`) using `lookup`, each series its values ([`decoded`]).
+pub fn decode_analysis(
+    command: &str,
+    plot_prefix: &str,
+    plot: &Waveforms,
+    lookup: &Lookup,
+) -> Result<protocol::AnalysisResult, String> {
+    decoded(command, plot_prefix, plot, lookup, &|index| {
+        series(plot, index)
+    })
+}
+
+/// Decodes one analysis's plot `plot` (of `command` and expected
+/// `plot_prefix`) using `lookup` as [`decode_analysis`] does, but naming
+/// `place`, the plot's, and each series its vector's position there, the
+/// very vector whose values `decode_analysis` gives, holding no value
+/// ([`Form::Named`]): so that it refuses what `decode_analysis` refuses, in
+/// its words, as the plot's file was checked whole when it was opened, and
+/// a read of a vector of it fails on nothing of the file's.
+pub fn name_analysis(
+    command: &str,
+    plot_prefix: &str,
+    plot: &Waveforms,
+    lookup: &Lookup,
+    place: protocol::Plot,
+) -> Result<protocol::AnalysisResult, String> {
+    let mut found = decoded(command, plot_prefix, plot, lookup, &named)?;
+    found.plot = MessageField::some(place);
+    Ok(found)
+}
+
+/// Decodes one analysis's plot `plot` (of `command` and expected
+/// `plot_prefix`) using `lookup`, each series as `give` gives the vector at
+/// its position:
 ///
 /// - Checks that the plot's lowercased name starts with `plot_prefix`.
 /// - Takes `sweep` from the last vector sharing the first vector's name, as
@@ -614,12 +702,14 @@ fn required_series(
 ///   which are not decoded here), so every vector in `lookup` is required regardless of length and
 ///   refused if missing, while any extra vectors in the plot are omitted.
 ///
-/// It reads the vectors that it decodes alone.
-pub fn decode_analysis(
+/// It gives the vectors that it decodes alone, and of a `give` that names
+/// them reads no value: their positions are of the plot's metadata.
+fn decoded(
     command: &str,
     plot_prefix: &str,
     plot: &Waveforms,
     lookup: &Lookup,
+    give: Give<'_>,
 ) -> Result<protocol::AnalysisResult, String> {
     if !plot.plot().to_ascii_lowercase().starts_with(plot_prefix) {
         return Err(not_one_plot(command, plot_prefix));
@@ -631,10 +721,10 @@ pub fn decode_analysis(
         ));
     };
     let sweep_index = last_index(plot, &first.name).unwrap_or(0);
-    let sweep = series(plot, sweep_index)?;
+    let sweep = give(sweep_index)?;
     if plot_prefix == NOISE_PLOT_PREFIX {
-        let output_noise = required_series(plot, "onoise_spectrum", command)?;
-        let input_noise = required_series(plot, "inoise_spectrum", command)?;
+        let output_noise = required_series(plot, "onoise_spectrum", command, give)?;
+        let input_noise = required_series(plot, "inoise_spectrum", command, give)?;
         return Ok(protocol::AnalysisResult {
             sweep: MessageField::some(sweep),
             output_noise: MessageField::some(output_noise),
@@ -646,7 +736,7 @@ pub fn decode_analysis(
     let mut voltages = Vec::with_capacity(lookup.nets.len());
     for net in &lookup.nets {
         let vector_name = format!("v({net})");
-        let values = required_series(plot, &vector_name, command)?;
+        let values = required_series(plot, &vector_name, command, give)?;
         voltages.push(protocol::Named {
             name: net.clone(),
             values: MessageField::some(values),
@@ -656,7 +746,7 @@ pub fn decode_analysis(
     let mut currents = Vec::with_capacity(lookup.sources.len());
     for source in &lookup.sources {
         let vector_name = format!("i(v{source})");
-        let values = required_series(plot, &vector_name, command)?;
+        let values = required_series(plot, &vector_name, command, give)?;
         currents.push(protocol::Named {
             name: source.clone(),
             values: MessageField::some(values),
@@ -665,7 +755,7 @@ pub fn decode_analysis(
     }
     let mut probes = Vec::with_capacity(lookup.probes.len());
     for probe in &lookup.probes {
-        let values = required_series(plot, &probe.vector, command)?;
+        let values = required_series(plot, &probe.vector, command, give)?;
         probes.push(protocol::ProbedResult {
             inside: probe.inside.clone(),
             net: probe.net.clone(),
@@ -696,11 +786,35 @@ fn not_one_plot(command: &str, plot_prefix: &str) -> String {
 
 /// The decoded results of the simulation that `session` plans, from
 /// `files`, its request's, each analysis's plot read with `waveforms_read`
-/// and decoded using `lookup`.
+/// and decoded using `lookup`, each series its values
+/// ([`simulation_result_in`] of [`Form::Values`]).
 pub fn simulation_result(
     session: &PreparedSession,
     files: &SessionFiles,
     lookup: &Lookup,
+) -> Result<protocol::SimulationResult, Unread> {
+    simulation_result_in(session, files, lookup, Form::Values)
+}
+
+/// The decoded results of the simulation that `session` plans, from
+/// `files`, its request's, in `form`: each analysis's plot opened, its file
+/// mapped and checked whole but its values (`Waveforms::open_file`), and
+/// decoded using `lookup`, each series its values ([`decode_analysis`]) or
+/// its vector's position in the plot, which the result names
+/// ([`name_analysis`]): whether the session simulated with the models that
+/// deal mismatch, its session's directory's name ([`SessionFiles::session`],
+/// of a member of a session of several its session's), the plot's file's
+/// name there ([`SessionFiles::plot_file`]) and its points. A type's
+/// program finds the plot as [`Results`] found the session, in the first
+/// of its models' results' directories that holds the session, so that its
+/// caller gives it the directories that the runner read, in their order.
+/// Either form refuses what the other refuses, in the same words, before
+/// any type runs, and the named form reads no value.
+pub fn simulation_result_in(
+    session: &PreparedSession,
+    files: &SessionFiles,
+    lookup: &Lookup,
+    form: Form,
 ) -> Result<protocol::SimulationResult, Unread> {
     let mut found = protocol::SimulationResult::default();
     for analysis in analysis_outputs(session, files)? {
@@ -719,10 +833,33 @@ pub fn simulation_result(
                 )));
             }
         };
-        found.analyses.push(
-            decode_analysis(&analysis.command, &analysis.plot_prefix, &plot, lookup)
-                .map_err(Unread::Data)?,
-        );
+        let decoded = match form {
+            Form::Values => {
+                decode_analysis(&analysis.command, &analysis.plot_prefix, &plot, lookup)
+            }
+            Form::Named => {
+                let place = protocol::Plot {
+                    mismatch_models: session.mismatch_models,
+                    session: files.session()?.to_string(),
+                    file: files.plot_file(&analysis.name)?.ok_or_else(|| {
+                        Unread::Data(format!(
+                            "{} has no output {}",
+                            session.digest, analysis.name
+                        ))
+                    })?,
+                    points: plot.points() as u64,
+                    ..Default::default()
+                };
+                name_analysis(
+                    &analysis.command,
+                    &analysis.plot_prefix,
+                    &plot,
+                    lookup,
+                    place,
+                )
+            }
+        };
+        found.analyses.push(decoded.map_err(Unread::Data)?);
     }
     Ok(found)
 }

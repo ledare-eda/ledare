@@ -36,7 +36,10 @@
 //! writes each type's advances of a search's last stage, after the round
 //! that `--previous` merged, from the first round's calls (`--first`),
 //! compile inputs (`--first-inputs`), the stage's plans (`--plans`) and the
-//! pool's results, or an empty file where it has none.
+//! pool's results, or an empty file where it has none. Each analysis's
+//! result names its plot, and each series its vector there, holding no
+//! value: the type's program reads them of the same results' directories,
+//! given in the same order (ledare/spec/simulation.bzl, `_answered`).
 //!
 //!     spec_runner gather --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
@@ -56,8 +59,8 @@
 //!         --requests=<name>=<path>... --refused=<path>
 //!
 //! writes each type's extractions from the pool's last plan, each simulated
-//! stage's plans (`--plans`) and results, and the calls refused, with why,
-//! as `Responses`.
+//! stage's plans (`--plans`) and results, each result naming its plot as an
+//! advance's does, and the calls refused, with why, as `Responses`.
 //!
 //!     spec_runner collect --responses=<path>... --out=<path>
 //!
@@ -81,13 +84,15 @@
 //! (`Shard`), or of the whole check.
 //!
 //! A file that doesn't check, or a call that can't be made, fails it, each
-//! reason on a line of its own; Bazel caches no failed action.
+//! reason on a line of its own; Bazel caches no failed action. So does a
+//! file that would be more than one protobuf message holds, naming what and
+//! its size.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use buffa::Message;
+use buffa::{MAX_MESSAGE_BYTES, Message, SizeCache};
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_format::MeasurementType;
 use spec_runner::figures::Extracted;
@@ -96,7 +101,7 @@ use spec_runner::lookup::StagePlans;
 use spec_runner::plan::{Check, plan};
 use spec_runner::readback::coefficients as cells;
 use spec_runner::report::{Shard, report};
-use spec_runner::results::Results;
+use spec_runner::results::{Form, Results};
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
 use spec_runner::{BlockUnderTest, protocol};
 
@@ -326,8 +331,14 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
         defers_layout: flags.switch(DEFER_LAYOUT),
     })?;
     for (name, planned_type) in planned {
-        write(&requested[&name], &planned_type.requests.encode_to_vec()).map_err(one)?;
-        write(&inputs[&name], &planned_type.compile_inputs.encode_to_vec()).map_err(one)?;
+        let requests = calls_bytes(&name, &planned_type.requests).map_err(one)?;
+        write(&requested[&name], &requests).map_err(one)?;
+        let compile_inputs = encoded(
+            &format!("{name}'s compile inputs"),
+            &planned_type.compile_inputs,
+        )
+        .map_err(one)?;
+        write(&inputs[&name], &compile_inputs).map_err(one)?;
     }
     if let Some(path) = checked {
         write(path, &[]).map_err(one)?;
@@ -365,9 +376,96 @@ fn results(flags: &Flags, plan: &Preparation) -> Results {
     }
 }
 
+/// A message's encoded size: its bytes, or, where buffa's count of a part
+/// of it stopped at its most, `u32::MAX`, at least them.
+struct Size {
+    bytes: u64,
+    exact: bool,
+}
+
+impl Size {
+    /// The size that buffa counts of `message`, which is exact to 4 GiB
+    /// and stops there.
+    fn of<M: Message>(message: &M) -> Size {
+        let counted = message.compute_size(&mut SizeCache::new());
+        Size {
+            bytes: u64::from(counted),
+            exact: counted < u32::MAX,
+        }
+    }
+}
+
+/// Why `what`, of `size` encoded, can't be written: it is more than one
+/// protobuf message holds, which buffa refuses to write, as no reader would
+/// read it back.
+fn oversize(what: &str, size: &Size) -> String {
+    format!(
+        "{what}: {}{} bytes, more than one protobuf message holds ({MAX_MESSAGE_BYTES} bytes)",
+        if size.exact { "" } else { "at least " },
+        size.bytes
+    )
+}
+
+/// The bytes of `message`, `what`, or why it can't be one protobuf
+/// (`oversize`), its whole encoded size as buffa counts it: so that a
+/// message that the data makes too large fails the action, saying so,
+/// where `encode_to_vec` would panic.
+fn encoded<M: Message>(what: &str, message: &M) -> Result<Vec<u8>, String> {
+    message
+        .try_encode_to_vec()
+        .map_err(|_| oversize(what, &Size::of(message)))
+}
+
+/// The bytes of `value` as a varint.
+fn varint(value: u64) -> u64 {
+    u64::from((64 - (value | 1).leading_zeros()).div_ceil(7))
+}
+
+/// The bytes of a length-delimited field numbered `number` of `size` bytes:
+/// its tag's, its length's and its own.
+fn delimited(number: u64, size: u64) -> u64 {
+    varint((number << 3) | 2) + varint(size) + size
+}
+
+/// The size that `calls` encode to, counted past the 4 GiB at which
+/// buffa's count of a message stops: each request (`Requests.requests`, 1)
+/// and each view's map entry (`views`, 2: its key, 1, and its view, 2), the
+/// request's and the view's of buffa's count, which `encode_to_vec` is held
+/// to (`a_types_calls_are_counted_as_they_encode`).
+fn calls_size(calls: &protocol::Requests) -> Size {
+    let mut size = Size {
+        bytes: 0,
+        exact: true,
+    };
+    for request in &calls.requests {
+        let counted = Size::of(request);
+        size.bytes += delimited(1, counted.bytes);
+        size.exact &= counted.exact;
+    }
+    for (name, view) in &calls.views {
+        let counted = Size::of(view);
+        size.bytes += delimited(
+            2,
+            delimited(1, name.len() as u64) + delimited(2, counted.bytes),
+        );
+        size.exact &= counted.exact;
+    }
+    size
+}
+
+/// The bytes of `calls`, the calls of the type `name`, or why they can't
+/// be one protobuf (`oversize`), naming the type and their whole encoded
+/// size (`calls_size`).
+fn calls_bytes(name: &str, calls: &protocol::Requests) -> Result<Vec<u8>, String> {
+    calls
+        .try_encode_to_vec()
+        .map_err(|_| oversize(&format!("{name}'s calls"), &calls_size(calls)))
+}
+
 /// Each type's calls of `calls`, written to its path of `requested`, or an
 /// empty file where it has none, which the types' answering tool answers
-/// without starting the type's program.
+/// without starting the type's program; fails, naming the type and the
+/// size, where a type's calls are more than one protobuf holds.
 fn write_calls(
     requested: &BTreeMap<String, String>,
     mut calls: BTreeMap<String, protocol::Requests>,
@@ -376,10 +474,10 @@ fn write_calls(
         return Err(format!("--requests names no path of {name}'s calls"));
     }
     for (name, path) in requested {
-        let bytes = calls
-            .remove(name)
-            .map(|found| found.encode_to_vec())
-            .unwrap_or_default();
+        let bytes = match calls.remove(name) {
+            Some(found) => calls_bytes(name, &found)?,
+            None => Vec::new(),
+        };
         write(path, &bytes)?;
     }
     Ok(())
@@ -411,7 +509,17 @@ fn advance_command(flags: &Flags) -> Result<(), String> {
     let first = first(flags)?;
     let plans = stage_plans(flags)?;
     let mut results = results(flags, &previous);
-    let calls = advances(&previous, &first, &plans, &mut results, &cells(&block))?;
+    // Each result names its plot and each series its vector, which the
+    // type's program reads of the same results' directories, in their
+    // order, which its action is given as this one's.
+    let calls = advances(
+        &previous,
+        &first,
+        &plans,
+        &mut results,
+        &cells(&block),
+        Form::Named,
+    )?;
     write_calls(&flags.named("--requests")?, calls)
 }
 
@@ -452,7 +560,7 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
     }
     write(
         flags.one("--simulation-plan-out").map_err(one)?,
-        &round.plan.encode_to_vec(),
+        &encoded("the round's plan", &round.plan).map_err(one)?,
     )
     .map_err(one)
 }
@@ -464,9 +572,20 @@ fn extract_command(flags: &Flags) -> Result<(), String> {
     let first = first(flags)?;
     let plans = stage_plans(flags)?;
     let mut results = results(flags, &plan);
-    let (calls, refused) = extractions(&plan, &first, &plans, &mut results, &cells(&block))?;
+    // As `advance_command`'s: each result names its plot.
+    let (calls, refused) = extractions(
+        &plan,
+        &first,
+        &plans,
+        &mut results,
+        &cells(&block),
+        Form::Named,
+    )?;
     write_calls(&flags.named("--requests")?, calls)?;
-    write(flags.one("--refused")?, &refused.encode_to_vec())
+    write(
+        flags.one("--refused")?,
+        &encoded("the refused calls", &refused)?,
+    )
 }
 
 /// `report`: the check's report, in the text format.
@@ -519,7 +638,10 @@ fn collect_command(flags: &Flags) -> Result<(), String> {
     for path in flags.all("--responses") {
         answered.push(decoded::<protocol::Responses>(path)?);
     }
-    write(flags.one("--out")?, &collected(answered)?.encode_to_vec())
+    write(
+        flags.one("--out")?,
+        &encoded("the extractions", &collected(answered)?)?,
+    )
 }
 
 fn run(arguments: &[String]) -> Result<(), Vec<String>> {
@@ -634,5 +756,78 @@ fn main() -> ExitCode {
             }
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use buffa::Message;
+
+    use super::{MAX_MESSAGE_BYTES, Size, calls_size, oversize};
+    use spec_runner::protocol;
+
+    /// A type's calls are counted as buffa encodes them, its views' map
+    /// entries among them, an empty name's too, and requests of lengths
+    /// whose varints take one, two and three bytes.
+    #[test]
+    fn a_types_calls_are_counted_as_they_encode() {
+        let request = |id: &str, payload: usize| protocol::Request {
+            id: id.to_string(),
+            parameters: buffa::MessageField::some(protocol::Packed {
+                type_name: "test.parameters".to_string(),
+                payload: vec![7; payload],
+                ..Default::default()
+            }),
+            fixture: "bench".to_string(),
+            ..Default::default()
+        };
+        let view = |nets: usize| protocol::FixtureView {
+            nets: (0..nets).map(|net| format!("n{net}")).collect(),
+            ground: "gnd".to_string(),
+            ..Default::default()
+        };
+        let calls = protocol::Requests {
+            requests: vec![request("a", 3), request("b", 200), request("c", 20_000)],
+            views: [
+                ("bench".to_string(), view(3)),
+                (String::new(), view(0)),
+                ("wide".to_string(), view(5_000)),
+            ]
+            .into_iter()
+            .collect(),
+            ..Default::default()
+        };
+        let size = calls_size(&calls);
+        assert!(size.exact);
+        assert_eq!(size.bytes, calls.encode_to_vec().len() as u64);
+        assert_eq!(calls_size(&protocol::Requests::default()).bytes, 0);
+    }
+
+    /// The words of a refusal name the size, of a count that stopped as
+    /// at least it.
+    #[test]
+    fn an_oversize_message_is_named_with_its_size() {
+        let past = u64::from(MAX_MESSAGE_BYTES) + 1;
+        assert_eq!(
+            oversize(
+                "t's calls",
+                &Size {
+                    bytes: past,
+                    exact: true
+                }
+            ),
+            "t's calls: 2147483648 bytes, more than one protobuf message holds (2147483647 bytes)"
+        );
+        assert_eq!(
+            oversize(
+                "t's calls",
+                &Size {
+                    bytes: u64::from(u32::MAX),
+                    exact: false
+                }
+            ),
+            "t's calls: at least 4294967295 bytes, more than one protobuf message holds \
+             (2147483647 bytes)"
+        );
     }
 }

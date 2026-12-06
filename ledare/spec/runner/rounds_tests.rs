@@ -26,7 +26,7 @@ use spec_format::{FileDescriptorSet, MeasurementType};
 use crate::compile;
 use crate::lookup::{StagePlans, fixture_view};
 use crate::protocol::{self, request::Call, response::Outcome};
-use crate::results::{Results, Unread};
+use crate::results::{Form, Results, Unread};
 use crate::rounds::{EXCEEDED, First, advances, collected, extractions, gathered};
 
 fn kind(name: &str, search: bool) -> MeasurementType {
@@ -373,8 +373,15 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     let previous = merged(&round);
     let plans = stage_plans(1, &stage1_responses);
     let (directory, mut found) = results("advance", &previous);
-    let calls =
-        advances(&previous, &first, &plans, &mut found, &BTreeMap::new()).expect("advances");
+    let calls = advances(
+        &previous,
+        &first,
+        &plans,
+        &mut found,
+        &BTreeMap::new(),
+        Form::Values,
+    )
+    .expect("advances");
     assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
     let scan = &calls["scan"];
     assert_eq!(scan.views["bench_tt"].ground, "gnd");
@@ -555,8 +562,15 @@ fn each_call_is_extracted_or_refused_with_why() {
     // The second probe's result is missing.
     let mut missing = plan.clone();
     missing.invocations[2].sessions[0].digest = "f".repeat(64);
-    let (calls, refused) =
-        extractions(&missing, &first, &plans, &mut found, &BTreeMap::new()).expect("extractions");
+    let (calls, refused) = extractions(
+        &missing,
+        &first,
+        &plans,
+        &mut found,
+        &BTreeMap::new(),
+        Form::Values,
+    )
+    .expect("extractions");
     assert_eq!(calls["probe"].requests.len(), 1);
     assert_eq!(calls["probe"].views["bench_tt"].ground, "gnd");
     assert_eq!(calls["scan"].views["bench_tt"].ground, "gnd");
@@ -658,8 +672,15 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     assert!(matches!(found.result(&digest, false), Err(Unread::Io(_))));
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let mut found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-    let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
-        .expect_err("the action fails, refusing no call");
+    let why = extractions(
+        &plan,
+        &first,
+        &plans,
+        &mut found,
+        &BTreeMap::new(),
+        Form::Values,
+    )
+    .expect_err("the action fails, refusing no call");
     assert!(
         why.starts_with(&format!("t/0/a/0: {}: ", path.display())),
         "{why}"
@@ -676,8 +697,15 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         let mut found =
             unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-        let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
-            .expect_err("the action fails, refusing no call");
+        let why = extractions(
+            &plan,
+            &first,
+            &plans,
+            &mut found,
+            &BTreeMap::new(),
+            Form::Values,
+        )
+        .expect_err("the action fails, refusing no call");
         assert!(
             why.starts_with(&format!("t/0/s/0: {}: ", path.display())),
             "{why}"
@@ -920,4 +948,150 @@ fn first_refuses_inconsistent_call_pairing() {
         err.contains("names fixture bench_tt in requests but bench_ss in compile inputs"),
         "{err}"
     );
+}
+
+/// `calls` without their results: each call's extraction's or advance's.
+fn without_results(
+    mut calls: BTreeMap<String, protocol::Requests>,
+) -> BTreeMap<String, protocol::Requests> {
+    for requests in calls.values_mut() {
+        for request in &mut requests.requests {
+            match &mut request.call {
+                Some(Call::Extract(extract)) => extract.results.clear(),
+                Some(Call::Advance(advance)) => advance.results.clear(),
+                _ => {}
+            }
+        }
+    }
+    calls
+}
+
+/// The analysis of `calls`' type `name`'s first call, an extraction's or
+/// an advance's, of its first session.
+fn first_analysis(
+    calls: &BTreeMap<String, protocol::Requests>,
+    name: &str,
+) -> protocol::AnalysisResult {
+    let results = match &calls[name].requests[0].call {
+        Some(Call::Extract(extract)) => &extract.results,
+        Some(Call::Advance(advance)) => &advance.results,
+        other => panic!("{other:?}"),
+    };
+    results[0].analyses[0].clone()
+}
+
+/// A spec check's extractions name each analysis's plot and each series its
+/// vector there, holding no value, where the spec view's show calls take
+/// their values: the same calls otherwise, and refused alike, in the same
+/// words, of a result that is missing and of a session that says that it
+/// was read back otherwise than this run reads back each finger's stress.
+#[test]
+fn extractions_name_their_plots_and_refuse_as_their_values_do() {
+    let (first, plans, plan, directory) = complete("named_extract");
+    let mut given = plan.clone();
+    given.invocations[2].sessions[0].digest = "f".repeat(64);
+    given.invocations[1].sessions[0].read_back = "another".to_string();
+    let extracted = |form: Form| {
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        let mut found =
+            unsafe { Results::new(vec![directory.clone()], Vec::new(), &given.combined) };
+        extractions(&given, &first, &plans, &mut found, &BTreeMap::new(), form)
+            .expect("extractions")
+    };
+    let (values, refused_values) = extracted(Form::Values);
+    let (named, refused_named) = extracted(Form::Named);
+    assert_eq!(refused_named, refused_values);
+    let refused: Vec<(&str, &Option<Outcome>)> = refused_named
+        .responses
+        .iter()
+        .map(|response| (response.id.as_str(), &response.outcome))
+        .collect();
+    assert_eq!(refused.len(), 2);
+    assert_eq!(refused[0].0, "t/0/s/0");
+    assert!(
+        matches!(refused[0].1, Some(Outcome::Error(why)) if why.starts_with("the session was read back by 'another'")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        refused[1],
+        (
+            "t/1/a/0",
+            &Some(Outcome::Error(format!(
+                "missing simulation result {}",
+                "f".repeat(64)
+            )))
+        )
+    );
+    assert_eq!(
+        without_results(named.clone()),
+        without_results(values.clone())
+    );
+    let digest = &given.invocations[0].sessions[0].digest;
+    let analysis = first_analysis(&named, "probe");
+    let place = analysis.plot.as_option().expect("its plot");
+    assert_eq!(
+        (
+            place.session.as_str(),
+            place.file.as_str(),
+            place.points,
+            place.mismatch_models
+        ),
+        (digest.as_str(), "0_0.arrow", 1, false)
+    );
+    // `v(vdd)` and `i(vvdd)`, the plot's vectors 0 and 1, the sweep the
+    // first's.
+    assert_eq!(
+        (
+            analysis.sweep.vector,
+            analysis.voltages[0].values.vector,
+            analysis.currents[0].values.vector,
+        ),
+        (Some(0), Some(0), Some(1))
+    );
+    assert!(analysis.voltages[0].values.real.is_empty());
+    assert!(analysis.currents[0].values.real.is_empty());
+    assert_eq!(analysis.voltages[0].name, "vdd");
+    // The probes' shared session's, the last that `results` wrote of it.
+    assert_eq!(
+        first_analysis(&values, "probe").voltages[0].values.real,
+        vec![2.0]
+    );
+    std::fs::remove_dir_all(directory).expect("removed");
+}
+
+/// A search's advances name their plots as extractions do, and refuse what
+/// a session read back otherwise in the same words in either form, failing
+/// the round.
+#[test]
+fn advances_name_their_plots_and_refuse_as_their_values_do() {
+    let first = first();
+    let stage1_responses = responses();
+    let round = gathered(None, &first, &types(), &stage1_responses, false).expect("a round");
+    let previous = merged(&round);
+    let plans = stage_plans(1, &stage1_responses);
+    let (directory, _) = results("named_advance", &previous);
+    let advanced = |plan: &Preparation, form: Form| {
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        let mut found =
+            unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
+        advances(plan, &first, &plans, &mut found, &BTreeMap::new(), form)
+    };
+    let named = advanced(&previous, Form::Named).expect("advances");
+    let values = advanced(&previous, Form::Values).expect("advances");
+    assert_eq!(without_results(named.clone()), without_results(values));
+    let analysis = first_analysis(&named, "scan");
+    let place = analysis.plot.as_option().expect("its plot");
+    assert_eq!(place.session, previous.invocations[1].sessions[0].digest);
+    assert_eq!(place.file, "0_0.arrow");
+    assert_eq!(analysis.voltages[0].values.vector, Some(0));
+    assert!(analysis.voltages[0].values.real.is_empty());
+    let mut read_back = previous.clone();
+    read_back.invocations[1].sessions[0].read_back = "another".to_string();
+    let why = advanced(&read_back, Form::Named).expect_err("refused");
+    assert!(
+        why.starts_with("the session was read back by 'another'"),
+        "{why}"
+    );
+    assert_eq!(advanced(&read_back, Form::Values).err(), Some(why));
+    std::fs::remove_dir_all(directory).expect("removed");
 }

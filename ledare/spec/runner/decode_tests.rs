@@ -1228,3 +1228,378 @@ fn results_give_a_sessions_files_and_a_members_own() {
     std::fs::remove_dir_all(directory).expect("removed");
     std::fs::remove_dir_all(mismatch).expect("removed");
 }
+
+/// Every series of `analysis`, its sweep's, its nets', its sources', its
+/// probes' and its noise spectra's, where it has them.
+fn every_series(analysis: &mut protocol::AnalysisResult) -> Vec<&mut protocol::Series> {
+    let mut found: Vec<&mut protocol::Series> = Vec::new();
+    found.extend(analysis.sweep.as_option_mut());
+    for named in analysis
+        .voltages
+        .iter_mut()
+        .chain(analysis.currents.iter_mut())
+    {
+        found.extend(named.values.as_option_mut());
+    }
+    for probed in &mut analysis.probes {
+        found.extend(probed.values.as_option_mut());
+    }
+    found.extend(analysis.output_noise.as_option_mut());
+    found.extend(analysis.input_noise.as_option_mut());
+    found
+}
+
+/// `named`, each analysis's series read of the plot that it names, as a
+/// type's program finds it (ledare/spec/measurements/plots.rs): in the
+/// first of the directories of its session's models that holds the
+/// session's protobuf, the plot's file in that session's directory, of the
+/// points that it states; its values, each vector's, as the plot holds
+/// them, and its plot then unset.
+fn resolved(
+    named: &protocol::SimulationResult,
+    directories: &[std::path::PathBuf],
+    mismatch: &[std::path::PathBuf],
+) -> protocol::SimulationResult {
+    let mut found = named.clone();
+    for analysis in &mut found.analyses {
+        let place = analysis.plot.as_option().cloned().expect("a named plot");
+        let models = if place.mismatch_models {
+            mismatch
+        } else {
+            directories
+        };
+        let session = models
+            .iter()
+            .map(|directory| directory.join(&place.session))
+            .find(|session| session.join(crate::results::SESSION).exists())
+            .expect("the plot's session");
+        // SAFETY: the test's own directories, which nothing else writes while it reads them.
+        let plot = unsafe { waveforms_read::Waveforms::open(&session.join(&place.file)) }
+            .expect("the named plot");
+        assert_eq!(plot.points() as u64, place.points);
+        for series in every_series(analysis) {
+            assert!(
+                series.real.is_empty() && series.imaginary.is_empty(),
+                "a named series holds no value: {series:?}"
+            );
+            let index = series.vector.expect("its vector's position") as usize;
+            *series = match plot.vector(index).expect("its vector") {
+                waveforms_read::Values::Real(real) => protocol::Series {
+                    real: real.to_vec(),
+                    ..Default::default()
+                },
+                waveforms_read::Values::Complex { real, imaginary } => protocol::Series {
+                    real: real.to_vec(),
+                    imaginary: imaginary.to_vec(),
+                    ..Default::default()
+                },
+            };
+        }
+        analysis.plot = MessageField::none();
+    }
+    found
+}
+
+/// A named result is its values form's, to the byte, once each series is
+/// read of the plot that it names, as a type's program reads it: of a
+/// session's own plots, an operating point with a probe, an AC analysis
+/// whose plot is complex and repeats its sweep's and a net's names in
+/// capitals (the later of each, and of the sweep the last of the first
+/// vector's name), and a noise analysis's spectra; of a member of a session
+/// of several, its own plot, `m1_`, and one that its session's members
+/// share, by its session's name; and of a session with the models that deal
+/// mismatch, of their own directories, the session found in the second of
+/// its models' directories. It holds no value and names no path.
+#[test]
+fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
+    use buffa::Message;
+    use preparation_rust_proto::ledare::spec::CombinedSession;
+
+    use crate::results::{Form, Results, simulation_result_in};
+
+    let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
+    let lookup = Lookup::for_fixture(&fixture, &["DUT.R1.b".to_string()]).expect("lookup");
+    let op = |scale: f64| {
+        raw_plot_bytes(
+            "Operating Point",
+            "real",
+            &[
+                ("v(in)", "voltage"),
+                ("v(out)", "voltage"),
+                ("i(vin)", "current"),
+                ("v(xdut.r1.b)", "voltage"),
+                ("v(extra)", "voltage"),
+            ],
+            &[scale, 0.5 * scale, -1e-3 * scale, 0.25 * scale, 42.0],
+            1,
+        )
+    };
+    let ac = raw_plot_bytes(
+        "AC Analysis",
+        "complex",
+        &[
+            ("frequency", "frequency"),
+            ("v(in)", "voltage"),
+            ("v(out)", "voltage"),
+            ("i(vin)", "current"),
+            ("V(OUT)", "voltage"),
+            ("v(xdut.r1.b)", "voltage"),
+            ("FREQUENCY", "frequency"),
+        ],
+        &[
+            1.0,
+            0.0,
+            1.0,
+            0.0,
+            0.5,
+            -0.25,
+            -1e-3,
+            2e-4,
+            0.75,
+            -0.0,
+            0.1,
+            0.2,
+            100.0,
+            f64::NAN,
+            2.0,
+            0.0,
+            1.0,
+            -0.0,
+            0.125,
+            0.5,
+            -5e-4,
+            1e-4,
+            -0.0,
+            0.5,
+            0.3,
+            0.4,
+            200.0,
+            -1.0,
+        ],
+        2,
+    );
+    let noise = raw_plot_bytes(
+        "Noise Spectral Density Curves - (V^2 or A^2)/Hz",
+        "real",
+        &[
+            ("frequency", "frequency"),
+            ("inoise_spectrum", "voltage"),
+            ("onoise_spectrum", "voltage"),
+        ],
+        &[10.0, 1e-9, 2e-9, 100.0, 3e-9, 4e-9],
+        2,
+    );
+    let plain = scratch("decode_tests_named");
+    let other = scratch("decode_tests_named_other");
+    let dealt = scratch("decode_tests_named_dealt");
+    let dealt_other = scratch("decode_tests_named_dealt_other");
+    write_session(
+        &plain.join("t"),
+        "t",
+        &[("0_0.raw", &op(1.0)), ("0_1.raw", &ac), ("0_2.raw", &noise)],
+    );
+    write_session(
+        &plain.join("s"),
+        "s",
+        &[
+            ("m0_0_0.raw", &op(2.0)),
+            ("m1_0_0.raw", &op(3.0)),
+            ("0_1.raw", &ac),
+        ],
+    );
+    // The mismatch's result of `t`, in the second of its models' directories.
+    write_session(&dealt_other.join("t"), "t", &[("0_0.raw", &op(4.0))]);
+    let combined = [CombinedSession {
+        digest: "s".to_string(),
+        members: vec!["a".to_string(), "b".to_string()],
+        shared_outputs: vec!["0_1.raw".to_string()],
+        ..Default::default()
+    }];
+    let directories = vec![other.clone(), plain.clone()];
+    let mismatch = vec![dealt.clone(), dealt_other.clone()];
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { Results::new(directories.clone(), mismatch.clone(), &combined) };
+    let planned =
+        |digest: &str, mismatch_models: bool, analyses: &[(&str, &str)]| PreparedSession {
+            digest: digest.to_string(),
+            seed: 0,
+            mismatch_models,
+            commands: analyses.iter().map(|(c, _)| c.to_string()).collect(),
+            plot_prefixes: analyses.iter().map(|(_, p)| p.to_string()).collect(),
+            ..Default::default()
+        };
+    let cases = [
+        (
+            planned(
+                "t",
+                false,
+                &[
+                    ("op", "operating point"),
+                    ("ac dec 1 1 2", "ac analysis"),
+                    ("noise v(out) vin dec 1 10 100", NOISE_PLOT_PREFIX),
+                ],
+            ),
+            vec![
+                ("t", "0_0.arrow", 1),
+                ("t", "0_1.arrow", 2),
+                ("t", "0_2.arrow", 2),
+            ],
+        ),
+        (
+            planned(
+                "b",
+                false,
+                &[("op", "operating point"), ("ac dec 1 1 2", "ac analysis")],
+            ),
+            vec![("s", "m1_0_0.arrow", 1), ("s", "0_1.arrow", 2)],
+        ),
+        (
+            planned("t", true, &[("op", "operating point")]),
+            vec![("t", "0_0.arrow", 1)],
+        ),
+    ];
+    for (session, places) in cases {
+        let files = found
+            .result(&session.digest, session.mismatch_models)
+            .expect("its files");
+        let values =
+            simulation_result_in(&session, &files, &lookup, Form::Values).expect("its values");
+        let named =
+            simulation_result_in(&session, &files, &lookup, Form::Named).expect("its names");
+        let named_places: Vec<(String, String, u64, bool)> = named
+            .analyses
+            .iter()
+            .map(|analysis| {
+                let place = analysis.plot.as_option().expect("a named plot");
+                (
+                    place.session.clone(),
+                    place.file.clone(),
+                    place.points,
+                    place.mismatch_models,
+                )
+            })
+            .collect();
+        assert_eq!(
+            named_places,
+            places
+                .iter()
+                .map(|(s, f, p)| (s.to_string(), f.to_string(), *p, session.mismatch_models))
+                .collect::<Vec<_>>(),
+            "{}",
+            session.digest
+        );
+        // The values form names no plot, and its series hold the values.
+        assert!(values.analyses.iter().all(|a| !a.plot.is_set()));
+        assert!(
+            named.encoded_len() < values.encoded_len(),
+            "{}",
+            session.digest
+        );
+        assert_eq!(
+            resolved(&named, &directories, &mismatch).encode_to_vec(),
+            values.encode_to_vec(),
+            "{}",
+            session.digest
+        );
+    }
+    // The AC analysis's sweep and v(out) are the later of their names'.
+    let session = planned(
+        "t",
+        false,
+        &[("op", "operating point"), ("ac dec 1 1 2", "ac analysis")],
+    );
+    let files = found.result("t", false).expect("its files");
+    let named = simulation_result_in(&session, &files, &lookup, Form::Named).expect("named");
+    let ac = &named.analyses[1];
+    assert_eq!(ac.sweep.vector, Some(6));
+    assert_eq!(ac.voltages[1].name, "out");
+    assert_eq!(ac.voltages[1].values.vector, Some(4));
+    assert_eq!(ac.probes[0].values.vector, Some(5));
+    assert_eq!(ac.ground, "gnd");
+    for directory in [plain, other, dealt, dealt_other] {
+        std::fs::remove_dir_all(directory).expect("removed");
+    }
+}
+
+/// A named result refuses what the values form refuses, before any type
+/// runs, in the same words: a plot that isn't there, of no bytes, of
+/// another analysis, without a vector that the fixture needs, or that the
+/// reader refuses; and another request's result.
+#[test]
+fn a_named_result_refuses_what_its_values_refuse_in_their_words() {
+    use crate::results::{Form, simulation_result_in};
+
+    let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
+    let lookup = Lookup::for_fixture(&fixture, &[]).expect("lookup");
+    let without_out = raw_plot_bytes(
+        "Operating Point",
+        "real",
+        &[("v(in)", "voltage"), ("i(vin)", "current")],
+        &[1.0, -1e-3],
+        1,
+    );
+    let dc = raw_plot_bytes(
+        "DC transfer characteristic",
+        "real",
+        &[("v(v-sweep)", "voltage"), ("v(in)", "voltage")],
+        &[0.0, 1.0],
+        1,
+    );
+    let directory = scratch("decode_tests_named_refused").join("r");
+    write_session(
+        &directory,
+        "r",
+        &[
+            ("1_0.raw", b""),
+            ("2_0.raw", &dc),
+            ("3_0.raw", &without_out),
+            ("4_0.raw", b"not a plot"),
+        ],
+    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let files = unsafe { SessionFiles::open(&directory, "r") }.expect("its files");
+    let refusals = [
+        (
+            1,
+            "r",
+            "the result of 'op' isn't one plot of 'operating point'".to_string(),
+        ),
+        (
+            2,
+            "r",
+            "the result of 'op' isn't one plot of 'operating point'".to_string(),
+        ),
+        (
+            3,
+            "r",
+            "the result of 'op' has no vector 'v(out)' (it has: v(in), i(vin))".to_string(),
+        ),
+        (
+            4,
+            "r",
+            "0_0.raw of r doesn't read as a plot: the file is 10 bytes, too short for an Arrow \
+             file: cut short?"
+                .to_string(),
+        ),
+        (5, "r", "r has no output 5_0.raw".to_string()),
+        (1, "q", "the result of r, where q's is expected".to_string()),
+    ];
+    for (seed, digest, why) in refusals {
+        let session = PreparedSession {
+            digest: digest.to_string(),
+            seed,
+            commands: vec!["op".to_string()],
+            plot_prefixes: vec!["operating point".to_string()],
+            ..Default::default()
+        };
+        // A corrupt plot is named by its output, which is `<seed>_0.raw`.
+        let why = why.replace("0_0.raw of", &format!("{seed}_0.raw of"));
+        for form in [Form::Values, Form::Named] {
+            assert_eq!(
+                simulation_result_in(&session, &files, &lookup, form).map(|_| ()),
+                Err(Unread::Data(why.clone())),
+                "seed {seed} of {digest}, {form:?}"
+            );
+        }
+    }
+}
