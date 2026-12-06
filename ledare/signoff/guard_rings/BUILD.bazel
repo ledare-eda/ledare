@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff/judge:verdict_test.bzl", "signoff_verdict_test")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -159,24 +159,15 @@ rust_test(
     ],
 )
 
-# The sign-off test's verdict on the report of a ring with room within it,
-# a block's decline of the room, and a stale decline.
-py_test(
-    name = "guard_rings_test",
-    size = "small",
-    srcs = ["guard_rings_test.py"],
+# The sign-off judge's verdict, by gf180mcuD's list, on the report of a ring
+# with room within it, a block's decline of the room, and a stale decline.
+signoff_verdict_test(
+    name = "guard_rings_verdicts_test",
+    srcs = ["guard_rings_verdicts_test.rs"],
     data = ["fixtures/gap_gf180mcuD.report.binpb"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare:exceptions_py_pb2",
-        "//ledare:runfiles",
-        "//ledare/pdk:testing",
-        "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff/reading_tests:processes",
-        "//ledare/signoff/reading_tests:shortfalls_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_signoff",
-        "@rules_python//python/runfiles",
-    ],
+    pdks = ["gf180mcuD"],
+    # Which of the fixture's findings fall short, its widths' among them.
+    deps = ["//ledare/signoff:answers_reading_rust"],
 )
 
 license_check(name = "license_query")

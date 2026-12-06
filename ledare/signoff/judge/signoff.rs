@@ -354,7 +354,7 @@ pub(crate) fn judge_signoff_entry(
         &known,
         config.as_ref(),
         Some((key, &entry.source, is_guideline)),
-        Some(entry),
+        entry,
         out,
     )?;
     print_problems(out, &format!("The {key} check fails:"), &problems)?;

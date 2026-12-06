@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The sign-off test, as answers_reading.py's `check_signoff` judged its
-//! report: the report of the sign-off checks' action, by what the target
-//! lists for each hazard that the action's checks answer, and by what it
-//! takes of Ledare's estimates, with the sources of the report's PDK's
-//! answers, of the sign-off tool's configuration (`--config`, a
-//! `ledare.SignoffToolConfig`).
+//! What the sign-off judge (signoff/judge/signoff.rs) shares of the sign-off
+//! test, as answers_reading.py's `check_signoff` judged its report: the
+//! report of the sign-off checks' action read and written, its part of each
+//! hazard that the PDK's list names (`slice_report`), the sign-off tool's
+//! configuration (`--config`, a `ledare.SignoffToolConfig`), whose hazards'
+//! sources it prints, and the judgement of a hazard's part by what the
+//! target lists for it and takes of Ledare's estimates, by the list's entry
+//! of the hazard (`judge_report`). The answers program has no command of it
+//! (decisions/signoff.md, "The answers program judges no whole sign-off
+//! report, ...").
 
 use std::io::Write;
 use std::path::Path;
@@ -19,16 +23,9 @@ use list_rust_proto::ledare::CheckEntry;
 use listing::{Dict, Taken};
 use report_rust_proto::ledare::SignoffReport;
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
-use tests_program::command::Arguments;
-use tests_program::files::{
-    Raised, bytes_of, print, print_problems, read_report, runfile, taken, write_report,
-};
+use tests_program::files::{Raised, bytes_of, print, read_report, runfile, write_report};
 
-use crate::drc::{DESCRIPTORS, answers_raised, known_of};
-
-#[cfg(test)]
-#[path = "signoff_tests.rs"]
-mod tests;
+use crate::drc::{DESCRIPTORS, answers_raised};
 
 const REDUNDANT_CUTS: &str = "redundant_cuts";
 const MATCHED_CUTS: &str = "matched_cuts";
@@ -122,26 +119,22 @@ pub fn slice_report(report: &SignoffReport, hazard: &str) -> SignoffReport {
 /// and returns all sign-off problems (without printing the failure banner).
 ///
 /// When `config` is `Some`, the sign-off tool's configuration, prints
-/// `answers_reading::signoff_summary` (identical to `answers_reading
-/// signoff`). When `None` (a single hazard judged without it), prints that
-/// hazard's lines using `fallback_source` `(key, source, is_guideline)`.
+/// `answers_reading::signoff_summary`. When `None` (a hazard judged without
+/// it), prints that hazard's lines using `fallback_source`
+/// `(key, source, is_guideline)`.
 ///
 /// The problems name the part of the exceptions file that lists an item by
 /// the basis that the PDK's list gives it in `entry`, the judge's entry of
 /// the one check that `report` holds (`Section::listed`), as the exceptions'
 /// validation reads it, and end with the entry that declines what that
 /// check's guidelines don't list, to paste (`guideline_decline_entry`).
-/// Where it gives none, as the whole report's test, `answers_reading
-/// signoff`, which reads no list, a hazard's part is by whether the
-/// configuration states a guideline, which describes its source and may
-/// differ from the list's basis, and no entry to paste follows.
 pub fn judge_report(
     report: &mut SignoffReport,
     taken: &Taken,
     known: &Known,
     config: Option<&SignoffToolConfig>,
     fallback_source: Option<(&str, &str, bool)>,
-    entry: Option<&CheckEntry>,
+    entry: &CheckEntry,
     out: &mut dyn Write,
 ) -> Result<Vec<String>, Raised> {
     // Each estimate's unit, of its findings', the last's where several give
@@ -201,39 +194,9 @@ pub fn judge_report(
         let unit = units.get(&found.estimate).map_or("", String::as_str);
         print(out, &estimated(found, taken, unit))?;
     }
-    let section = |hazard: &str, item: &str| match entry {
-        Some(entry) => Section::listed(entry, item),
-        None => Section::of(
-            config
-                .and_then(|config| signoff_configs::signoff_answer(config, hazard))
-                .is_some_and(|answer| answer.guideline),
-        ),
-    };
+    let section = |_: &str, item: &str| Section::listed(entry, item);
     let mut problems = taking;
     problems.extend(signoff_problems(report, known, &section).map_err(answers_raised)?);
-    problems.extend(entry.and_then(|entry| guideline_decline_entry(report, known, entry)));
+    problems.extend(guideline_decline_entry(report, known, entry));
     Ok(problems)
-}
-
-/// The sign-off test (`check_signoff`): the report read; what the target
-/// takes of Ledare's estimates on its PDK; the sign-off tool's
-/// configuration; what the target lists for each of its hazards; the report
-/// written to the outputs
-/// as the action wrote it; its findings held as the target takes the
-/// estimates (`apply_taken`), what that raises raised after the report is
-/// written; the summary and each estimated figure printed; and what fails
-/// it, of what it takes and of what it lists.
-pub fn signoff(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
-    let mut report = read_signoff_report(args.one("--report"))?;
-    let taken = taken(args, &report.pdk)?;
-    let config = read_signoff_config(args.one("--config"))?;
-    let hazards: Vec<&str> = signoff_configs::signoff_hazards(&config)
-        .iter()
-        .map(|(hazard, _)| *hazard)
-        .collect();
-    let known = known_of(args, &hazards)?;
-    write_signoff_report(&report, &outputs.join("signoff_report.txtpb"), out)?;
-    let problems = judge_report(&mut report, &taken, &known, Some(&config), None, None, out)?;
-    print_problems(out, "The sign-off check fails:", &problems)?;
-    Ok(problems.is_empty())
 }

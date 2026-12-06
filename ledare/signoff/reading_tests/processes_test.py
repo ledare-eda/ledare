@@ -145,10 +145,7 @@ class ProcessesTest(unittest.TestCase):
         missing = str(_directory() / "no_such_report.binpb")
         for program, command in (
             (processes.READING, ["lvs", f"--report={missing}", "--netgen_report=x"]),
-            (
-                processes.ANSWERS,
-                ["signoff", f"--report={missing}", "--config=x"],
-            ),
+            (processes.ANSWERS, ["drc", f"--report={missing}", "--files=x"]),
         ):
             with self.assertRaises(FileNotFoundError) as raised:
                 processes.run(program, command, _directory())
@@ -190,7 +187,7 @@ class ProcessesTest(unittest.TestCase):
             with self.assertRaises(FileNotFoundError) as raised:
                 processes.run(
                     processes.ANSWERS,
-                    ["signoff", f"--report={missing}", "--config=x"],
+                    ["drc", f"--report={missing}", "--files=x"],
                     _directory(),
                 )
             self.assertIn(str(outputs / "no_such_report.binpb"), str(raised.exception))

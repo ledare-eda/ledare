@@ -24,8 +24,9 @@ use electromigration_report_rust_proto::ledare::{
 };
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedGuideline, ExtractedItem,
-    GuidelineDeclines, GuidelineOutput,
+    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
+    ExtractedEstimateOverride, ExtractedGuideline, ExtractedItem, GuidelineDeclines,
+    GuidelineOutput,
 };
 use holds_rust_proto::ledare::Holds;
 use judge_config_rust_proto::ledare::{DeckHazard, DrcJudgeConfig};
@@ -1960,6 +1961,139 @@ fn signoff_failure_names_each_item_s_part_by_the_list() {
              \"<why>\" item { name: \"M4\" } }"
         ],
         "{stdout}"
+    );
+}
+
+/// What a sign-off entry's target takes of Ledare's estimates is applied
+/// after the report is written to the outputs as the action wrote it: a
+/// declined estimate drops its hazard's findings, so a finding over its
+/// figure fails nothing, and its estimate is printed with the decline; an
+/// estimate that the target gives its own figure for holds its findings to
+/// that figure, printed in the unit of the estimate's findings; and an own
+/// figure of nought raises `apply_taken`'s ZeroDivisionError, an error of the
+/// entry, the report written before it with the action's limit and ratio.
+#[test]
+fn signoff_takes_estimates_after_writing_the_report() {
+    let mut ws = Workspace::new("signoff_taken");
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![tool_entry(
+                "tap_distance",
+                CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF,
+            )],
+            ..Default::default()
+        },
+    );
+    // A finding of the tap distance over its figure, which the estimate `e`
+    // that the check held gives.
+    let report_rloc = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "cell".into(),
+            pdk: "toy".into(),
+            checked: vec!["tap_distance".into()],
+            findings: vec![SignoffFinding {
+                hazard: "tap_distance".into(),
+                item: "M1".into(),
+                value: 7.0,
+                limit: 6.0,
+                ratio: 7.0 / 6.0,
+                unit: "um".into(),
+                estimate: "e".into(),
+                ..Default::default()
+            }],
+            estimated: vec![EstimatedFigure {
+                hazard: "tap_distance".into(),
+                figure: "6 um".into(),
+                estimate: "e".into(),
+                held: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let reasons = |ws: &mut Workspace, name: &str, reasons: EstimateReasons| {
+        ws.write_proto(&format!("_main/{name}.binpb"), &reasons)
+    };
+    let declined = reasons(
+        &mut ws,
+        "declined",
+        EstimateReasons {
+            declined: vec![ExtractedEstimateDecline {
+                estimate: "e".into(),
+                why: "the block's".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let overridden = |ws: &mut Workspace, name: &str, value: f64| {
+        reasons(
+            ws,
+            name,
+            EstimateReasons {
+                overridden: vec![ExtractedEstimateOverride {
+                    estimate: "e".into(),
+                    why: "ours".into(),
+                    figures: vec![ExtractedEstimateFigure {
+                        value,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        )
+    };
+    let own = overridden(&mut ws, "own", 8.0);
+    let nought = overridden(&mut ws, "nought", 0.0);
+    let run = |ws: &Workspace, estimates: Option<&str>| {
+        let mut argv = vec![
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:cell".into(),
+            "--entry=tap_distance".into(),
+            format!("--report={report_rloc}"),
+        ];
+        argv.extend(estimates.map(|rloc| format!("--estimates=toy|{rloc}")));
+        let xml = ws.dir.join("taken.xml");
+        let (status, stdout, _) = ws.run_judge(&argv, None, Some(&xml));
+        let written = std::fs::read_to_string(ws.dir.join("outputs/signoff_report.txtpb"))
+            .unwrap_or_else(|e| panic!("the report written: {e}\n{stdout}"));
+        (status, stdout, parse_xml_cases(&xml), written)
+    };
+
+    // Not declined, the finding fails.
+    let (status, stdout, _, _) = run(&ws, None);
+    assert_eq!(status, 1, "{stdout}");
+
+    let (status, stdout, _, written) = run(&ws, Some(&declined));
+    assert_eq!(status, 0, "{stdout}");
+    assert!(
+        stdout
+            .lines()
+            .any(|line| line == "  tap_distance: declined"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("; declined: the block's"), "{stdout}");
+    assert!(written.contains("item: \"M1\""), "{written}");
+
+    let (status, stdout, _, _) = run(&ws, Some(&own));
+    assert_eq!(status, 0, "{stdout}");
+    assert!(stdout.contains("; its own figure, 8 um: ours"), "{stdout}");
+
+    let (status, stdout, cases, written) = run(&ws, Some(&nought));
+    assert_eq!(status, 1, "{stdout}");
+    assert!(
+        matches!(&cases[..], [(name, "error", Some(message))]
+            if name == "tap_distance" && message.contains("float division by zero")),
+        "{cases:?}\n{stdout}"
+    );
+    assert!(written.contains("limit: 6"), "{written}");
+    assert!(
+        written.contains(&format!("ratio: {}", 7.0_f64 / 6.0)),
+        "{written}"
     );
 }
 

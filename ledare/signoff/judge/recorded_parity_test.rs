@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recorded parity tests comparing `signoff_judge` against today's
-//! `answers_program` (`answers_tests`) and `reading_program` (`reading_tests`)
-//! on recorded conformance/pool golden reports across all check families, using
-//! independently declared PDK lists, real PDK descriptors, DRC decks and
-//! the DRC and sign-off tools' configurations, and real
-//! exception inputs (estimate declines & overrides, inherited opt-outs,
-//! guideline declines, known violations on unfinished blocks, and circuit-only
-//! runs).
+//! Recorded tests of `signoff_judge` on recorded conformance/pool golden
+//! reports across all check families: its sign-off entries held to the
+//! verdicts that the answers program's whole-report mode gave the recorded
+//! reports before it was deleted (`RECORDED_SIGNOFF_FAILURES`), and its DRC
+//! and pool entries to today's `answers_program` (`answers_tests`) `drc` and
+//! `reading_program` (`reading_tests`), using independently declared PDK
+//! lists, real PDK descriptors, DRC decks and the DRC and sign-off tools'
+//! configurations, and real exception inputs (estimate declines & overrides,
+//! inherited opt-outs, guideline declines, known violations on unfinished
+//! blocks, and circuit-only runs).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -363,9 +365,11 @@ fn parse_outcomes(xml_path: &Path) -> BTreeMap<String, (&'static str, Option<Str
 }
 
 /// Independently recorded expected failing hazards for every one of the 32
-/// recorded `SignoffReport` goldens in `conformance_reports_golden.txtpb`,
-/// cross-checked directly against legacy `answers_reading signoff` output
-/// without calling `slice_report` or `judge_report`.
+/// recorded `SignoffReport` goldens in `conformance_reports_golden.txtpb`:
+/// exactly the hazards that the answers program's whole-report `signoff`
+/// mode failed of each, judged by the PDK's sign-off tool's configuration
+/// alone, which held them to this table until it was deleted (c46abda93);
+/// the judge printed every one of that mode's problems of them too.
 const RECORDED_SIGNOFF_FAILURES: &[(&str, &[&str])] = &[
     (
         "contact_coverage_gf180mcuD",
@@ -475,40 +479,18 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Parses the exact set of failing hazard keys reported under
-/// `"The sign-off check fails:"` in legacy `answers_reading signoff` stdout.
-fn parse_legacy_signoff_failing_hazards(stdout: &str) -> BTreeSet<String> {
-    let Some((_, tail)) = stdout.split_once("The sign-off check fails:") else {
-        return BTreeSet::new();
-    };
-    let mut found = BTreeSet::new();
-    for line in tail.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let hazard = if let Some((h, _)) = trimmed.split_once(" couldn't measure the cell:") {
-            h
-        } else if let Some((h, _)) = trimmed.split_once(": ") {
-            h
-        } else {
-            panic!("unrecognized legacy sign-off failure line: {trimmed:?}\n{stdout}");
-        };
-        found.insert(hazard.to_owned());
-    }
-    found
-}
-
-/// Runs one recorded `SignoffReport` through both legacy `answers_reading
-/// signoff` and `signoff_judge`, asserting exact failing-hazard parity on the
-/// legacy stdout and exact per-entry JUnit parity on the judge.
+/// Runs one recorded `SignoffReport` through `signoff_judge` on `pdk_list`,
+/// asserting that every hazard that the report holds is one of the list's,
+/// so that none of its verdicts goes unjudged, the run's status, one case of
+/// each of the list's entries, and each entry's outcome: `skipped` of an
+/// unimplemented one, `failure` of one of `expected_failing`, else `passed`.
 ///
-/// Called by `recorded_signoff_reports_match_answers_program_per_entry` for
+/// Called by `recorded_signoff_reports_keep_their_verdicts_per_entry` for
 /// every recorded report, and directly exercised by
-/// `legacy_signoff_stdout_exact_set_catches_extra_failing_hazard` so the
-/// production parity check itself is held to reject an extra failing hazard.
+/// `recorded_verdicts_catch_an_extra_failing_hazard` so the check itself is
+/// held to reject an extra failing hazard.
 #[allow(clippy::too_many_arguments)]
-fn verify_recorded_signoff_report_parity(
+fn verify_recorded_signoff_verdicts(
     h: &mut Harness,
     name: &str,
     tag: &str,
@@ -519,44 +501,39 @@ fn verify_recorded_signoff_report_parity(
     pdk_manifest: &str,
     signoff_config: &str,
 ) -> Result<(), String> {
+    let listed: BTreeSet<&str> = pdk_list.checks.iter().map(|c| c.key.as_str()).collect();
+    let held: BTreeSet<&str> = report
+        .checked
+        .iter()
+        .map(String::as_str)
+        .chain(report.findings.iter().map(|f| f.hazard.as_str()))
+        .chain(report.errors.iter().map(|e| e.hazard.as_str()))
+        .chain(report.estimated.iter().map(|e| e.hazard.as_str()))
+        .collect();
+    let unjudged: Vec<&&str> = held.difference(&listed).collect();
+    if !unjudged.is_empty() {
+        return Err(format!(
+            "{name} holds hazards that the declared list doesn't judge: {unjudged:?}"
+        ));
+    }
     let rep_rloc = h.write_proto(&format!("_main/rep_{tag}.binpb"), report);
-    let (old_status, old_stdout) = h.run_answers_full(&[
-        "signoff".into(),
-        format!("--report={rep_rloc}"),
-        format!("--config={signoff_config}"),
-    ]);
-    let expected_old_status = if expected_failing.is_empty() { 0 } else { 1 };
-    if old_status != expected_old_status {
-        return Err(format!(
-            "legacy status on {name}: got {old_status}, expected {expected_old_status}\n{old_stdout}"
-        ));
-    }
-    let actual_legacy_failing = parse_legacy_signoff_failing_hazards(&old_stdout);
-    let expected_legacy_failing: BTreeSet<String> =
-        expected_failing.iter().map(|&h| h.to_owned()).collect();
-    if actual_legacy_failing != expected_legacy_failing {
-        return Err(format!(
-            "legacy failing hazards mismatch on {name}: actual={actual_legacy_failing:?}, \
-             expected={expected_legacy_failing:?}\n{old_stdout}"
-        ));
-    }
-
-    let mut new_argv = vec![
+    let mut argv = vec![
         format!("--pdk-list={list_rloc}"),
         "--block=//test:block".into(),
         format!("--pdk-manifest={pdk_manifest}"),
     ];
     for c in &pdk_list.checks {
         if matches!(c.kind, Some(CheckKind::Tool(_))) {
-            new_argv.push(format!("--entry={}", c.key));
-            new_argv.push(format!("--report={rep_rloc}"));
-            new_argv.push(format!("--config={signoff_config}"));
+            argv.push(format!("--entry={}", c.key));
+            argv.push(format!("--report={rep_rloc}"));
+            argv.push(format!("--config={signoff_config}"));
         }
     }
-    let (new_status, outcomes) = h.run_judge(&new_argv);
-    if new_status != old_status {
+    let (status, outcomes) = h.run_judge(&argv);
+    let expected_status = if expected_failing.is_empty() { 0 } else { 1 };
+    if status != expected_status {
         return Err(format!(
-            "status mismatch on {name}: judge={new_status}, legacy={old_status}"
+            "status on {name}: got {status}, expected {expected_status}"
         ));
     }
     if outcomes.len() != pdk_list.checks.len() {
@@ -590,7 +567,7 @@ fn verify_recorded_signoff_report_parity(
 // =========================================================================
 
 #[test]
-fn recorded_signoff_reports_match_answers_program_per_entry() {
+fn recorded_signoff_reports_keep_their_verdicts_per_entry() {
     let goldens = load_goldens("CONFORMANCE_REPORTS");
     assert_eq!(
         goldens.reports.len(),
@@ -630,7 +607,7 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
                 SKY130_SIGNOFF_CONFIG,
             )
         };
-        verify_recorded_signoff_report_parity(
+        verify_recorded_signoff_verdicts(
             &mut h,
             &golden.name,
             &idx.to_string(),
@@ -681,12 +658,12 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
 }
 
 // =========================================================================
-// 2. Real exception parity: estimate declines/overrides, known violations,
-//    and circuit-only runs on recorded reports
+// 2. Real exceptions: estimate declines/overrides, known violations, and
+//    circuit-only runs on recorded reports
 // =========================================================================
 
 #[test]
-fn signoff_exceptions_estimates_and_circuit_only_parity() {
+fn signoff_exceptions_estimates_and_circuit_only_verdicts() {
     let goldens = load_goldens("CONFORMANCE_REPORTS");
     let report = goldens
         .reports
@@ -782,36 +759,24 @@ fn signoff_exceptions_estimates_and_circuit_only_parity() {
         ("override_pass", &est_override_pass, "passed", 0),
         ("override_fail", &est_override_fail, "failure", 1),
     ] {
-        let mut old_argv = vec![
-            "signoff".into(),
-            format!("--report={rep_rloc}"),
-            format!("--config={GF180_SIGNOFF_CONFIG}"),
-            format!("--estimates=gf180mcuD|{est_rloc}"),
-        ];
-        for (hz, rloc) in &listed_by_hazard {
-            old_argv.push(format!("--listed={hz}|{rloc}"));
-        }
-        let old_status = h.run_answers(&old_argv);
-
-        let mut new_argv = vec![
+        let mut argv = vec![
             format!("--pdk-list={list_rloc}"),
             "--block=//test:block".into(),
             format!("--pdk-manifest={GF180_MANIFEST}"),
         ];
         for c in &pdk_list.checks {
             if matches!(c.kind, Some(CheckKind::Tool(_))) {
-                new_argv.push(format!("--entry={}", c.key));
-                new_argv.push(format!("--report={rep_rloc}"));
-                new_argv.push(format!("--config={GF180_SIGNOFF_CONFIG}"));
-                new_argv.push(format!("--estimates=gf180mcuD|{est_rloc}"));
+                argv.push(format!("--entry={}", c.key));
+                argv.push(format!("--report={rep_rloc}"));
+                argv.push(format!("--config={GF180_SIGNOFF_CONFIG}"));
+                argv.push(format!("--estimates=gf180mcuD|{est_rloc}"));
                 if let Some(rloc) = listed_by_hazard.get(&c.key) {
-                    new_argv.push(format!("--listed={}|{rloc}", c.key));
+                    argv.push(format!("--listed={}|{rloc}", c.key));
                 }
             }
         }
-        let (new_status, outcomes) = h.run_judge(&new_argv);
-        assert_eq!(old_status, expected_status, "old {label}");
-        assert_eq!(new_status, old_status, "parity {label}");
+        let (status, outcomes) = h.run_judge(&argv);
+        assert_eq!(status, expected_status, "status {label}");
         assert_eq!(outcomes["contact_coverage"].0, expected_cc, "cc {label}");
         assert_eq!(outcomes["routing_over_resistors"].0, "skipped");
         assert_eq!(outcomes["tap_distance"].0, "passed");
@@ -1383,7 +1348,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
 }
 
 #[test]
-fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
+fn recorded_verdicts_catch_an_extra_failing_hazard() {
     let goldens = load_goldens("CONFORMANCE_REPORTS");
     let (base_name, base_expected) = RECORDED_SIGNOFF_FAILURES
         .iter()
@@ -1407,11 +1372,11 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
         .find(|h| !expected_set.contains(h))
         .expect("spare hazard not already failing");
 
-    let mut h = Harness::new("legacy_extra_hazard");
+    let mut h = Harness::new("extra_hazard");
     let pdk_list = declared_signoff_list(&base_report.pdk);
     let list_rloc = h.write_proto("_main/pdk_list.binpb", &pdk_list);
 
-    verify_recorded_signoff_report_parity(
+    verify_recorded_signoff_verdicts(
         &mut h,
         base_name,
         "base",
@@ -1422,18 +1387,17 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
         pdk_manifest,
         signoff_config,
     )
-    .expect("baseline recorded report must satisfy production parity check");
+    .expect("baseline recorded report must keep its verdicts");
 
     // Inject an unexpected extra failing hazard onto the already-failing report:
-    // exit status stays 1 and every expected substring stays present, yet the
-    // production parity check's legacy exact-set assertion rejects it.
+    // exit status stays 1, yet the per-entry check rejects it.
     let mut augmented = base_report;
     augmented.errors.push(SignoffError {
         hazard: extra_hazard.into(),
         reason: "unexpected injected failure".into(),
         ..Default::default()
     });
-    let err = verify_recorded_signoff_report_parity(
+    let err = verify_recorded_signoff_verdicts(
         &mut h,
         base_name,
         "aug_reject",
@@ -1444,17 +1408,16 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
         pdk_manifest,
         signoff_config,
     )
-    .expect_err("production parity check must reject an extra failing hazard");
+    .expect_err("the per-entry check must reject an extra failing hazard");
     assert!(
-        err.contains("legacy failing hazards mismatch") && err.contains(extra_hazard),
-        "expected legacy exact-set mismatch naming {extra_hazard}, got: {err}"
+        err.starts_with(&format!("{extra_hazard} on {base_name}: got \"failure\"")),
+        "expected the extra hazard {extra_hazard} rejected, got: {err}"
     );
 
-    // Adding the injected hazard to the expected set restores parity across
-    // both legacy answers_reading and signoff_judge.
+    // Adding the injected hazard to the expected set passes the check again.
     let mut expected_with_extra = expected_set;
     expected_with_extra.insert(extra_hazard);
-    verify_recorded_signoff_report_parity(
+    verify_recorded_signoff_verdicts(
         &mut h,
         base_name,
         "aug_accept",
@@ -1465,7 +1428,25 @@ fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
         pdk_manifest,
         signoff_config,
     )
-    .expect("augmented report must satisfy production parity check when extra hazard is expected");
+    .expect("augmented report must pass the check when the extra hazard is expected");
+
+    // A hazard that the declared list doesn't judge is refused before the
+    // judge runs, so that no recorded verdict goes unjudged.
+    let mut unlisted = augmented;
+    unlisted.checked.push("butted_taps".into());
+    let err = verify_recorded_signoff_verdicts(
+        &mut h,
+        base_name,
+        "unlisted",
+        &unlisted,
+        &expected_with_extra,
+        &pdk_list,
+        &list_rloc,
+        pdk_manifest,
+        signoff_config,
+    )
+    .expect_err("a hazard outside the declared list must be refused");
+    assert!(err.contains("butted_taps"), "{err}");
 }
 
 #[test]
