@@ -36,6 +36,7 @@ message PdkManifest {
   // proposals/pdk_packages.md deleted, each of its readers given a
   // configuration of its own.
   reserved 4;
+  reserved "signoff";
 
   // Compiled `ledare.CellDevices` `.binpb`, or empty if absent.
   string cell_devices = 5;

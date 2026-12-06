@@ -57,6 +57,7 @@ message Module {
   // simulator writes its own of the cards (decisions/netlists_and_simulation.md,
   // "Ledare writes the external SPICE that ngspice reads, ...").
   reserved 5;
+  reserved "external_spice";
 }
 
 message Port {
