@@ -7,16 +7,17 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-06, and to be built, as the user decided
 ([The user's decisions](#the-users-decisions)), after step 3 of
-[shared_via_any_offset.md](shared_via_any_offset.md) and the extraction's fix of
-a net's last resistor, on which its step 4 depends ([Steps](#steps)). Step 1,
-the experiments, is done ([Step 1's results](#step-1s-results)). Step 2 is
-built: the descriptor's two figures, a row drawing the regions that its plan
-names without a contact, its heads placed as one problem over the row, the
-cell's record of them and the contact coverage's skip, the regions named by
-Ledare's tests alone, so that no block's layout changed (decisions/rows.md, "A
-row draws the shared regions that its plan names without a contact, ..."). Steps
-3 and 4 are not built. The figures before step 1 are of main `3b05805b4`, the
-commit that merged #228 ([What was measured](#what-was-measured)).
+[shared_via_any_offset.md](shared_via_any_offset.md), on which its step 4
+depends ([Steps](#steps)); the extraction's fix of a net's last resistor, which
+steps 3 and 4 needed, merged as #259. Step 1, the experiments, is done
+([Step 1's results](#step-1s-results)). Step 2 is built: the descriptor's two
+figures, a row drawing the regions that its plan names without a contact, its
+heads placed as one problem over the row, the cell's record of them and the
+contact coverage's skip, the regions named by Ledare's tests alone, so that no
+block's layout changed (decisions/rows.md, "A row draws the shared regions that
+its plan names without a contact, ..."). Steps 3 and 4 are not built. The
+figures before step 1 are of main `3b05805b4`, the commit that merged #228
+([What was measured](#what-was-measured)).
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -154,7 +155,8 @@ proposal changes layouts only after that is built.
   under `minres`, 1 mΩ (signoff.md, "Extraction disables approximate resistor
   pruning and keeps small resistors"), but keeps a net's last resistor, and the
   grammar of its netlist refuses an R card under 1 mΩ
-  (netlists_and_simulation.md), which the extraction's fix of its own answers
+  (netlists_and_simulation.md); since #259 the extraction joins the two nodes of
+  a resistor that Magic leaves under it
   ([LVS, parasitics and estimates](#lvs-parasitics-and-estimates)).
 - **PL.3b is already checked.** gf180mcuD's package guideline deck checks the
   space between gates on straight and compound diffusion, 260 nm for 3.3 V
@@ -459,10 +461,12 @@ um of finger width on sky130A and 1.04 um on gf180mcuD. Magic's `ResScrunchNet`,
 which merges resistors under `minres`, stops when a net has one resistor left,
 whatever `minres` is, and Magic's reader of the extracted resistance records
 adds 0.5 mΩ to each, which `ext2spice` writes: that is why narrower regions
-pass. Its fix, of its own, has the extraction merge two nodes of one net's
-network that a card under 1 mΩ joins, and corrects the decisions that said no
-card falls under it. This proposal's regions rely on that fix; step 4 needs it
-merged.
+pass. #259 fixed it apart from this proposal: the extraction joins the two nodes
+of each resistor that Magic leaves under 1 mΩ, a pin keeping its name, and the
+decisions that said no card falls under it are corrected (signoff.md,
+"Extraction joins the two nodes of a resistor that Magic leaves under 1 mΩ").
+#261 then dropped the reader's half milliohm, so extracted resistors are Magic's
+own figures. This proposal's regions rely on #259.
 
 After layout, the extraction reads the drawing. The region's squares are, with
 no cut, half its length over the width for each terminal, where a contacted
@@ -567,20 +571,19 @@ no longer applied, which step 4 lists with each block's change.
 3. **The node's name, in fixtures.** The GDS writer's label on the diffusion's
    drawing layer; the names check's and the renaming's tests, a probe of the
    node after layout, a region cut in two refused, and the same node inside a
-   placed block. Its fixtures at wider fingers extract once the extraction's fix
-   of its own ([above](#lvs-parasitics-and-estimates)) has merged.
+   placed block. Its fixtures at wider fingers extract since #259
+   ([above](#lvs-parasitics-and-estimates)).
 4. **The rule, the mark and the refusals,** after shared_via_any_offset.md's
-   step 3 and the extraction's fix
-   ([LVS, parasitics and estimates](#lvs-parasitics-and-estimates)) have merged.
-   The rows decide by the rule above; `.` is read in a row's string; a join on
-   such a node is refused where it is resolved, in a diagram and in a script,
-   and at a parent's wire across a subcell's cut; the expansion's refusal of two
-   rows' gate straps that its rule doesn't take offers `.`; the matching test's
-   handling of a group contacted unalike is shown, or added. The rule, the mark,
-   the heads and the refusals are recorded as decisions in rows.md and, for
-   naming the extracted node, signoff.md. This is the step that changes layouts:
-   every block whose rows hold a region that qualifies is redrawn or marked, its
-   golden with it, and each is listed with its change.
+   step 3 has merged. The rows decide by the rule above; `.` is read in a row's
+   string; a join on such a node is refused where it is resolved, in a diagram
+   and in a script, and at a parent's wire across a subcell's cut; the
+   expansion's refusal of two rows' gate straps that its rule doesn't take
+   offers `.`; the matching test's handling of a group contacted unalike is
+   shown, or added. The rule, the mark, the heads and the refusals are recorded
+   as decisions in rows.md and, for naming the extracted node, signoff.md. This
+   is the step that changes layouts: every block whose rows hold a region that
+   qualifies is redrawn or marked, its golden with it, and each is listed with
+   its change.
 
 None of the steps changes the simulation pipeline (`ledare/toolbox/ngspice/`).
 Step 2's figures change both PDKs' descriptors, which every block's layout
