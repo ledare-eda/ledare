@@ -337,18 +337,14 @@ fn figure_kind(report: &Report, finding: &Finding) -> FigureKind {
 /// "and". A junction on the PDK's own figure that is covered beside others
 /// is told apart: no override changes its figure, so only its statement
 /// accepts it, and the others have the choice.
-fn ways_out(
-    report: &Report,
-    entries: &HashSet<String>,
-    findings: &[&Finding],
-    them: bool,
-) -> String {
+fn ways_out(entries: &HashSet<String>, findings: &[&Finding], them: bool) -> String {
+    // A finding with no estimate is on the PDK's own figure (`figure_kind`).
     let (pdk, others): (Vec<&Finding>, Vec<&Finding>) = findings
         .iter()
         .copied()
-        .partition(|f| matches!(figure_kind(report, f), FigureKind::Pdk));
+        .partition(|f| f.estimate.is_empty());
     let state = format!("state {}", if them { "them" } else { "it" });
-    let Some(way) = override_way(report, entries, &others) else {
+    let Some(way) = override_way(entries, &others) else {
         return state;
     };
     if pdk.is_empty() {
@@ -387,19 +383,13 @@ fn overridden_estimates(report: &Report) -> HashSet<String> {
 /// refused, so that the words tell neither a second entry nor a second
 /// figure of one class, both of which the exceptions file's validation
 /// refuses.
-fn override_way(
-    report: &Report,
-    entries: &HashSet<String>,
-    findings: &[&Finding],
-) -> Option<String> {
+fn override_way(entries: &HashSet<String>, findings: &[&Finding]) -> Option<String> {
     // By estimate, the figures to give and those to change.
     let mut steps: BTreeMap<&str, [Vec<String>; 2]> = BTreeMap::new();
     for finding in findings {
-        let kind = match figure_kind(report, finding) {
-            FigureKind::Estimate(_) => 0,
-            FigureKind::Own => 1,
-            FigureKind::Pdk => continue,
-        };
+        // The estimate's figure or the block's own in its place, as
+        // `figure_kind` tells them, without the firmness that it looks up.
+        let kind = usize::from(finding.own_figure);
         let figures = &mut steps.entry(&finding.estimate).or_default()[kind];
         let figure = figure_of(finding);
         if !figures.contains(&figure) {
@@ -737,7 +727,7 @@ pub fn known_issues(
                      it, and on {} no known_violations entry can accept it, so {}: {}",
                     finding.item,
                     report.pdk,
-                    ways_out(report, &overridden, &[finding], false),
+                    ways_out(&overridden, &[finding], false),
                     describe(finding)
                 ),
             ));
@@ -806,7 +796,7 @@ pub fn known_issues(
                             items.join(", "),
                             if stated.len() == 1 { "it" } else { "them" },
                             if stated.len() == 1 { "its" } else { "their" },
-                            ways_out(report, &overridden, &stated, stated.len() != 1)
+                            ways_out(&overridden, &stated, stated.len() != 1)
                         ),
                     ));
                 }
@@ -833,7 +823,7 @@ pub fn known_issues(
                     "known_violations lists {listed}, which can't accept it on {pdk}: it is \
                      forward-biased past its figure, and {latchup_source} asks a block to state \
                      such a junction (ForwardBiased): remove it from the list, and {}",
-                    ways_out(report, &overridden, &[finding], false)
+                    ways_out(&overridden, &[finding], false)
                 ),
             ));
             continue;
