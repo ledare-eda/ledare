@@ -1824,65 +1824,73 @@ test("a part's leader ends LEADER_GAP short of its stroke, toward its tag, or is
   assert.equal(leaderEnd([], [402, 648]), null);
 });
 
-test("a tag placed again for its leader's room moves no other tag that had one, in either order", async () => {
-  const { strokesOf, nearestOn, LEADER_GAP } = await import("./js/notes.mjs");
-  const between = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const text = "x".repeat(40);
-  for (const order of [
-    ["vccs", "switch"],
-    ["switch", "vccs"],
-  ]) {
-    const { window, root } = sceneView(
-      undefined,
-      KINDS.slice(KINDS.indexOf('<div id="kinds"')),
+// The boxes, [x, y, right, bottom], of the tags that `notes` place on the
+// fixture's view of every part kind, in their order.
+function placedBoxes(notes) {
+  const { window, root } = sceneView(
+    undefined,
+    KINDS.slice(KINDS.indexOf('<div id="kinds"')),
+  );
+  root._schematicView.annotate(notes);
+  const boxes = Array.from(
+    sr(root).querySelectorAll("svg.notes g.note rect"),
+  ).map((r) => {
+    const [x, y, w, h] = ["x", "y", "width", "height"].map((a) =>
+      Number(r.getAttribute(a)),
     );
-    const view = root._schematicView;
-    view.annotate(order.map((part) => ({ part, text, class: "value" })));
-    const notes = Array.from(sr(root).querySelectorAll("svg.notes g.note"));
-    const boxes = notes.map((g) => {
-      const r = g.querySelector("rect");
-      const [x, y, w, h] = ["x", "y", "width", "height"].map((a) =>
-        Number(r.getAttribute(a)),
-      );
-      return [x, y, x + w, y + h];
-    });
-    // The switch's tag where it stands with no other tag's move, its first
-    // place clear of all.
-    const switchBox = boxes[order.indexOf("switch")];
-    assert.deepEqual(switchBox.slice(0, 2), [398, 596], order.join(", "));
-    const [a, b] = boxes;
-    assert.ok(
-      a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1],
-      `${order}: the tags overlap: ${a} and ${b}`,
-    );
-    // Each with its leader, toward its part.
-    for (const [k, part] of order.entries()) {
-      const line = notes[k].querySelector("line");
-      assert.ok(line, `${order}: ${part} has no leader`);
-      const end = [
-        Number(line.getAttribute("x1")),
-        Number(line.getAttribute("y1")),
-      ];
-      const corner = [
-        Number(line.getAttribute("x2")),
-        Number(line.getAttribute("y2")),
-      ];
-      const segments = strokesOf([
-        sr(root).querySelector(`.part[data-part="${part}"]`),
-      ]);
-      const touch = nearestOn(segments, corner);
-      assert.ok(
-        Math.abs(between(touch, end) - LEADER_GAP) < 0.02,
-        `${order}: ${part}`,
-      );
-      assert.ok(
-        Math.abs(
-          between(touch, end) + between(end, corner) - between(touch, corner),
-        ) < 0.02,
-        `${order}: ${part}'s leader runs back along its tag`,
-      );
-    }
-    window.close();
+    return [x, y, x + w, y + h];
+  });
+  window.close();
+  return boxes;
+}
+
+const EXPECTED_FIVE = [
+  [958, 648, 1232, 664],
+  [468, 606, 742, 622],
+  [438, 546, 712, 562],
+  [578, 586, 786, 602],
+  [678, 648, 754, 664],
+];
+const EXPECTED_VCCS_SWITCH = [
+  [958, 648, 1232, 664],
+  [398, 596, 672, 612],
+];
+const EXPECTED_SWITCH_VCCS = [
+  [398, 596, 672, 612],
+  [958, 648, 1232, 664],
+];
+
+test("a batch's tags stand where main's placement puts them", () => {
+  const x = (n) => "x".repeat(n);
+  const cases = [
+    [
+      [
+        { part: "vccs", text: x(40) },
+        { point: [460, 650], text: x(40) },
+        { point: [430, 570], text: x(40) },
+        { point: [570, 670], text: x(30) },
+        { part: "vcvs", text: x(10) },
+      ],
+      EXPECTED_FIVE,
+    ],
+    [
+      [
+        { part: "vccs", text: x(40) },
+        { part: "switch", text: x(40) },
+      ],
+      EXPECTED_VCCS_SWITCH,
+    ],
+    [
+      [
+        { part: "switch", text: x(40) },
+        { part: "vccs", text: x(40) },
+      ],
+      EXPECTED_SWITCH_VCCS,
+    ],
+  ];
+  for (const [notes, expected] of cases) {
+    const boxes = placedBoxes(notes.map((n) => ({ ...n, class: "value" })));
+    assert.deepEqual(boxes, expected, JSON.stringify(notes));
   }
 });
 
@@ -1897,16 +1905,37 @@ test("a part's tag's leader ends on its drawn strokes, of every kind that the re
     const view = root._schematicView;
     const parts = view.data.parts;
     assert.ok(parts.length >= 3, parts);
+    const unled = [];
     for (const part of parts) {
       view.annotate([{ part, text: "10 µA · +200 mV", class: "value" }]);
+      const drawn = sr(root).querySelector(`.part[data-part="${part}"]`);
+      const segments = strokesOf([drawn]);
+      assert.ok(segments.length > 0, part);
       const line = sr(root).querySelector("svg.notes g.note line");
+      if (!line) {
+        // Without a leader only where the tag's corner, one of its rect's
+        // corners 4 in from its side, stands within LEADER_GAP of the part.
+        const r = sr(root).querySelector("svg.notes g.note rect");
+        const [x, y, w, h] = ["x", "y", "width", "height"].map((a) =>
+          Number(r.getAttribute(a)),
+        );
+        const corners = [
+          [x + 4, y],
+          [x + 4, y + h],
+          [x + w - 4, y],
+          [x + w - 4, y + h],
+        ];
+        assert.ok(
+          corners.some((c) => distanceTo(segments, c) <= LEADER_GAP),
+          `${part} has no leader, and room for one`,
+        );
+        unled.push(part);
+        continue;
+      }
       const end = [
         Number(line.getAttribute("x1")),
         Number(line.getAttribute("y1")),
       ];
-      const drawn = sr(root).querySelector(`.part[data-part="${part}"]`);
-      const segments = strokesOf([drawn]);
-      assert.ok(segments.length > 0, part);
       // LEADER_GAP short of a drawn stroke, not at the part's anchor on its
       // box.
       const gap = distanceTo(segments, end);
@@ -1931,6 +1960,14 @@ test("a part's tag's leader ends on its drawn strokes, of every kind that the re
         `${part} ends at its box's anchor`,
       );
     }
+    // The switch's and the vccs's tags, as main places them, stand 2 from
+    // their pin `a`'s and `p`'s strokes, within the gap: they have no
+    // leader. Every other part has one.
+    assert.deepEqual(
+      unled,
+      id === "kinds" ? ["switch", "vccs"] : [],
+      `${id}: ${unled}`,
+    );
     // A net's tag keeps its anchor.
     const net = view.data.nets[0];
     view.annotate([{ net, text: "1 V", class: "value" }]);

@@ -17,7 +17,7 @@ const TEXT_SIZE = 12;
 // each a tag of its `text`, of the classes `note` and its `class`, at its
 // anchor, `net`, `part`, `part` and `pin`, or `point` ([x, y] in the
 // drawing's user units), clear of the drawing's own texts and of each other
-// (`place`, `tag`). Where `mark` is set, the net's or the part's elements are marked
+// (`tag`). Where `mark` is set, the net's or the part's elements are marked
 // `is-note`. Each level keeps its own: they replace those that the level
 // shown had, and the other levels keep theirs, which show again with them.
 // A level without a layer of its own for tags shows none, but marks.
@@ -44,10 +44,7 @@ export function annotator(view) {
     // What a tag keeps clear of: the drawing's own texts, its labels and
     // names, and the tags placed before it.
     if (!texts.has(svg)) texts.set(svg, textBoxes(svg));
-    const own = texts.get(svg);
-    // Each tag to draw, in the notes' order: its anchor, text, class and
-    // its part's strokes.
-    const tags = [];
+    const taken = texts.get(svg).slice();
     for (const note of notes || []) {
       let at;
       if (Array.isArray(note.point)) {
@@ -79,26 +76,10 @@ export function annotator(view) {
         note.pin === undefined && note.part !== undefined
           ? strokesOf(index.parts.get(note.part) || [])
           : [];
-      tags.push({ at, text: String(note.text), cls: note.class, drawn });
+      layer.appendChild(
+        tag(doc, at, String(note.text), note.class, taken, drawn),
+      );
     }
-    // Each tag where the first place that overlaps least puts it, in the
-    // notes' order; a part's tag whose place there leaves no room for its
-    // leader is placed again, clear of the others' places, preferring room
-    // (`place`), so that the move moves no tag that had its leader.
-    const first = own.slice();
-    const placed = tags.map((t) => {
-      const found = place(t.at, t.text, first, t.drawn, false);
-      first.push(found.box);
-      return found;
-    });
-    const kept = own.concat(placed.filter((p) => p.room).map((p) => p.box));
-    for (const [k, t] of tags.entries())
-      if (!placed[k].room) {
-        placed[k] = place(t.at, t.text, kept, t.drawn, true);
-        kept.push(placed[k].box);
-      }
-    for (const [k, t] of tags.entries())
-      layer.appendChild(tag(doc, t.text, t.cls, placed[k]));
     // A fit that counts the annotations is taken anew (zoom.mjs).
     if (view.zoom && typeof view.zoom.notesChanged === "function")
       view.zoom.notesChanged();
@@ -384,7 +365,8 @@ export function nearestOn(segments, p) {
 // Where a part's leader from `corner` ends: LEADER_GAP short of the point
 // of `segments`, its strokes, nearest `corner`, on the line between them;
 // or null where the corner is no further than LEADER_GAP from a stroke,
-// which leaves no room for a leader that runs toward the part.
+// where the tag stands against its part and a leader would end on it or
+// run back along the tag.
 export function leaderEnd(segments, corner) {
   const touch = nearestOn(segments, corner);
   if (!touch) return null;
@@ -395,21 +377,23 @@ export function leaderEnd(segments, corner) {
   return [touch[0] + (dx / d) * LEADER_GAP, touch[1] + (dy / d) * LEADER_GAP];
 }
 
-// Where a tag of `text` for the point (x, y) stands: beside it on a
-// diagonal, above first, nearer first, the first place that overlaps
-// nothing of `taken`, else the one that overlaps least. Its leader runs
-// from the tag's corner nearest the point to the point, or where the tag
-// is a part's, `drawn` its strokes, to the point of them nearest that
-// corner, LEADER_GAP short of it (`leaderEnd`). Where `roomy`, room for
-// that leader breaks ties among the places that overlap least. The place's
-// box, its corner, its leader's end, null where it has no room for one,
-// and whether it has.
-function place([x, y], text, taken, drawn, roomy) {
+// A tag of `text` for the point (x, y): beside it on a diagonal, above
+// first, nearer first, the first place that overlaps nothing of `taken`,
+// else the one that overlaps least; its box added to `taken`. Its leader
+// runs from the tag's corner nearest the point to the point, or where the
+// tag is a part's, `drawn` its strokes, to the point of them nearest that
+// corner, LEADER_GAP short of it (`leaderEnd`), and none where the
+// corner stands within LEADER_GAP of them.
+function tag(doc, [x, y], text, cls, taken, drawn = []) {
+  const make = (name, attrs) => {
+    const node = doc.createElementNS(SVG_NS, name);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
   const width = 10 + text.length * 6.6;
   const height = 16;
   let best = null;
-  const done = () => best && best.score === 0 && (best.room || !roomy);
-  for (let k = 0; k < 4 && !done(); k++)
+  for (let k = 0; k < 4 && !(best && best.score === 0); k++)
     for (const [right, above] of [
       [true, true],
       [false, true],
@@ -420,34 +404,15 @@ function place([x, y], text, taken, drawn, roomy) {
       const ty = above ? y - 24 - k * 20 : y + 8 + k * 20;
       const box = [tx, ty, tx + width, ty + height];
       const score = taken.filter((b) => overlaps(box, b)).length;
-      const corner = [
-        right ? tx + 4 : tx + width - 4,
-        above ? ty + height : ty,
-      ];
-      const end = drawn.length ? leaderEnd(drawn, corner) : [x, y];
-      const room = end !== null;
-      if (
-        !best ||
-        score < best.score ||
-        (roomy && score === best.score && room && !best.room)
-      )
-        best = { box, corner, end, room, score, width, height };
-      if (done()) break;
+      if (!best || score < best.score)
+        best = { tx, ty, right, above, score, box };
+      if (score === 0) break;
     }
-  return best;
-}
-
-// A tag of `text` of the class `note` and `cls` at its place, `placed`
-// (`place`), with its leader where the place leaves room for one.
-function tag(doc, text, cls, placed) {
-  const make = (name, attrs) => {
-    const node = doc.createElementNS(SVG_NS, name);
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-    return node;
-  };
-  const { box, corner, end, width, height } = placed;
-  const [tx, ty] = box;
+  taken.push(best.box);
+  const { tx, ty, right, above } = best;
   const g = make("g", { class: cls ? "note " + cls : "note" });
+  const corner = [right ? tx + 4 : tx + width - 4, above ? ty + height : ty];
+  const end = drawn.length ? leaderEnd(drawn, corner) : [x, y];
   const r = (v) => Number(v.toFixed(2));
   if (end)
     g.appendChild(

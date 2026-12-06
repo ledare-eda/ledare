@@ -842,14 +842,11 @@ page's other views, with `choose({kind, name})`. A tag of the class `value` is
 quiet, on the drawing's ground; with `strong` it is drawn in `--sv-note`, and
 with `near` and `bad` in the destructive colour, dashed and filled. A tag at a
 part ends its leader on the part's drawn strokes, at the point of them nearest
-the tag, a little short of it; at a net or a pin, at its anchor. A tag takes the
-first place that overlaps fewest of the drawing's texts and the other tags;
-where that place leaves a part's tag no room for its leader, room breaks ties
-among the places that overlap fewest, clear of the tags that had theirs, and a
-tag whose place has no room is drawn without a leader. At its fit the view's
-frame hides its overflow, so that a wheel passes to the host page from its first
-gesture. A page that holds several such views holds the script once
-(`html::shared`) and places copies of them.
+the tag, a little short of it; at a net or a pin, at its anchor. A tag whose
+corner stands within that gap of its part is drawn without a leader. At its fit
+the view's frame hides its overflow, so that a wheel passes to the host page
+from its first gesture. A page that holds several such views holds the script
+once (`html::shared`) and places copies of them.
 
 A script, `.schi.star`, states no drawing, so its block has no view: its
 `<block>_<pdk>_schematic_view` fails analysis, saying so, and its
