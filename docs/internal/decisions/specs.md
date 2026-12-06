@@ -1945,66 +1945,61 @@ the models that deal mismatch, the session's directory's name, of a member of a
 session of several the session's, the plot's file's name there, as
 `SessionFiles::plot_file` resolves it, and its points), every series of the
 analysis alike, and no path (*rejected:* a path in the request, whose bytes
-would then depend on where the action ran); or, of a result that a test builds
-by hand, holds its values, until those tests name plots of their own and the
-values' fields go (that entry). The program reads `<dir>/<session>/<file>` of
-the first of its results' directories of the session's models (`--results`,
-`--mismatch-results`, each repeatable, as the runner's commands take them) that
-holds the session, its `session.binpb`, which it doesn't read, as
-`Results::session` finds a session: a directory that holds no session of the
-name, or isn't there, is passed over, as the runner passes it over, and a
-session whose directory there lacks the plot is refused, so that a plot that a
-stale result left without its session in an earlier directory is never read in
-place of the session's (*rejected:* the first directory that has the plot's
-file, which read such an orphan of the same points silently, where results'
-directories may hold stale entries, ledare/spec/stale_results). It opens the
-plot when the type first reads a value of the result, once for that result,
-holding its file to the points that the result states, which give the series'
-lengths until then, so that `repr` and the ground's zeros trust them and open no
-file, and reads the vectors that the type asks for alone, through the API's own
-extension, `_plots` (ledare/spec/measurements/plots_extension.rs, on the crate
-`measurement_plots`, plots.rs, and `waveforms_read`), each vector's values as
-bytes that `Result` makes the NumPy arrays of, a complex vector's
-`real + 1j * imag` as of values held, to the bit (`plots_test`); `Result`,
-`results_of` and `respond` take the reader as an interface,
-`measurement_type.PlotReader`, of which `_plots.Plots`, of files, is one, and
-`_plots.MemoryPlots`, of memory, which a caller in the type's own process gives,
-the other ("A request of a type's calls has one form of a result, ..."); two
-results that name one plot each open it (*rejected:* a cache of opened plots for
-the program's run, which would keep a map of every plot that its calls read,
-many thousands of a pool's, until it exits). A result is equal to another where
-the messages that hold their values would be, whichever form each is in, as two
-that hold their values are where their messages are: what the messages compare
-but the values, their ground, each series' presence and the names and order of
-their nets, sources and probes, then each series' values bit for bit, as
-protobuf (upb) compares doubles, NaNs of the same bits equal and zeros of other
-signs not, which `plots_test` holds to protobuf's own comparison
-(`measurement_type._equal`); two that name one plot of equal readers with alike
-messages are equal without a read where their plots keep their values
-(`in_place`: of directories whose files are kept as they are, as a program's
-are, or of one reader of memory, which never replaces what it holds; two results
-of directories read by copies may have copied a file that changed between them,
-and are compared by their values, as are two of other readers), and otherwise a
-named result's values are read of its plot, which raises what a read raises.
-*Rejected:* equality by how a result is given, its message and its directories
-(a type that compares results, or `Results`, whose dataclass compares them,
-would pick another extraction or plan another stage once the runner named plots,
-where two analyses' plots hold the same values in two files). A request whose
-results hold their values needs no directories, and the two forms stay until the
-tests that build results that hold their values by hand name plots of their own
-("A request of a type's calls has one form of a result, ..."), and such a
-result's length is its sweep's as it is when read, as before. A request holds a
-plot's name rather than its values because a request of a type's calls is one
-protobuf, which can't pass 2 GiB, and a downstream block's long transients
-passed it after every simulation had run; and its values, copied, were a second
-copy of the plots in the disk cache, where a series of numbers that a program
-reads a part of is an Arrow IPC file, which a protobuf names
-([decisions.md](../decisions.md#language-and-formats), "Protobuf for Ledare's
-own data formats."). A plot read through a map of its file in place is sound
-only while nothing modifies or truncates the file, and a name in a directory may
-be a link to a file elsewhere, as every input of a Bazel action is in its
-sandbox, so `_plots`' `Plots` reads each plot of a private copy of its file
-(`waveforms_read::private_copy`, which the runner's `SessionFiles::copying`
+would then depend on where the action ran), and holds no value, as a result has
+one form ("A request of a type's calls has one form of a result, ...", below).
+The program reads `<dir>/<session>/<file>` of the first of its results'
+directories of the session's models (`--results`, `--mismatch-results`, each
+repeatable, as the runner's commands take them) that holds the session, its
+`session.binpb`, which it doesn't read, as `Results::session` finds a session: a
+directory that holds no session of the name, or isn't there, is passed over, as
+the runner passes it over, and a session whose directory there lacks the plot is
+refused, so that a plot that a stale result left without its session in an
+earlier directory is never read in place of the session's (*rejected:* the first
+directory that has the plot's file, which read such an orphan of the same points
+silently, where results' directories may hold stale entries,
+ledare/spec/stale_results). It opens the plot when the type first reads a value
+of the result, once for that result, holding its file to the points that the
+result states, which give the series' lengths until then, so that `repr` and the
+ground's zeros trust them and open no file, and reads the vectors that the type
+asks for alone, through the API's own extension, `_plots`
+(ledare/spec/measurements/plots_extension.rs, on the crate `measurement_plots`,
+plots.rs, and `waveforms_read`), each vector's values as bytes that `Result`
+makes the NumPy arrays of, a complex vector's `real + 1j * imag`, to the bit of
+the tests' own reader of raw plots (`plots_test`); `Result`, `results_of` and
+`respond` take the reader as an interface, `measurement_type.PlotReader`, of
+which `_plots.Plots`, of files, is one, and `_plots.MemoryPlots`, of memory,
+which a caller in the type's own process gives, the other ("A request of a
+type's calls has one form of a result, ..."); two results that name one plot
+each open it (*rejected:* a cache of opened plots for the program's run, which
+would keep a map of every plot that its calls read, many thousands of a pool's,
+until it exits). A result is equal to another where their shapes and their
+values are: what their messages hold but their plots and their series' vectors,
+their ground, each series' presence, the names and order of their nets, sources
+and probes and a series' fields that this program doesn't know, as protobuf
+compares them, then each series' values bit for bit, NaNs of the same bits equal
+and zeros of other signs not, as protobuf (upb) compared the doubles of a result
+that held its values (`measurement_type._equal`, `plots_test`); two that name
+one plot of equal readers with alike messages are equal without a read where
+their plots keep their values (`in_place`: of directories whose files are kept
+as they are, as a program's are, or of one reader of memory, which never
+replaces what it holds; two results of directories read by copies may have
+copied a file that changed between them, and are compared by their values, as
+are two of other readers), and otherwise a result's values are read of its plot,
+which raises what a read raises. *Rejected:* equality by how a result is given,
+its message and its directories (a type that compares results, or `Results`,
+whose dataclass compares them, would pick another extraction or plan another
+stage once the runner named plots, where two analyses' plots hold the same
+values in two files). A request holds a plot's name rather than its values
+because a request of a type's calls is one protobuf, which can't pass 2 GiB, and
+a downstream block's long transients passed it after every simulation had run;
+and its values, copied, were a second copy of the plots in the disk cache, where
+a series of numbers that a program reads a part of is an Arrow IPC file, which a
+protobuf names ([decisions.md](../decisions.md#language-and-formats), "Protobuf
+for Ledare's own data formats."). A plot read through a map of its file in place
+is sound only while nothing modifies or truncates the file, and a name in a
+directory may be a link to a file elsewhere, as every input of a Bazel action is
+in its sandbox, so `_plots`' `Plots` reads each plot of a private copy of its
+file (`waveforms_read::private_copy`, which the runner's `SessionFiles::copying`
 makes too) but where its caller says, by `in_place`, that no file reached
 through its directories, whatever links lead to it, is modified or truncated
 while it reads them, and maps it in place; `serve` alone says it, of the
@@ -2068,8 +2063,8 @@ result (`Packed` holds the same, a type's name and its bytes, as a plan's
 analysis's plot and holds none of its values, whoever makes it: what a caller in
 the type's own process must hold of the values it holds behind the plots'
 reader, in memory, and a caller whose results cross into a program's request
-keeps their files where the program reads them.** `Result` reads a result that
-names its plot through a reader, `measurement_type.PlotReader`, a
+keeps their files where the program reads them.** `Result` reads the plot that a
+result names through a reader, `measurement_type.PlotReader`, a
 `typing.Protocol` of what it asks of one:
 `plot(mismatch_models, session, file, points)`, a plot of `points` whose
 `vector(index)` gives a vector's parts' bytes, `in_place`, whether two plots of
@@ -2085,63 +2080,62 @@ name as one that the plot doesn't read (the crate's `Memory`, plots.rs); what it
 holds is never replaced, a vector given twice of other bytes refused, so that
 two results that name one plot of one reader of memory are equal without a read,
 as two of directories read in place are and two of directories read by copies
-aren't, and no read of it fails of the machine. A result that names its plot
-reads a copy of its message taken as it is made, which holds no value, so that a
-change to the caller's message after changes neither what it reads, of the plot
-that it took, nor what it compares; one that holds its values reads its message
-as it is, as it did. Both are `_plots`', which a type's code may not name, but a
-type has no use for a reader of memory, which reads no file. The in-process
-callers, `data_run.answered_alone` and measured.py's `simulated` and `analysed`,
-and so the blocks' bench tests and characterization scripts, simulate each
-session into a directory of their own named by its request's digest, which the
-framework's decode extension decodes as `spec_runner extract` does, and of which
-it reads the vectors that the results name, of the very plot that the decoder
-opened and found their positions in, once, as a program reads a plot
-(`waveforms_read`), before the directory is removed as before (`_decode.held`,
-`results::simulation_result_reading`, decode.py's `held`, sessions.py's
-`simulated`); a stage's reader serves its advance, and each call's last stage's,
-joined, sharing their bytes (`MemoryPlots.joined`), the extractions, so that it
-holds what the values in the requests did, a stage's until its advance and each
-call's last until the extractions, and no more, and what a type reads in process
-is what its program would read of the files. The measurement API's test facade
-(`testing.simulate`, `simulate_plans`, `call`, `executed`, `measured` and
-`shown`), measured.py's `measured` and `shown`, and the library's tests, whose
-results cross into a program's request, simulate into directories that the
-framework keeps for as long as the process lives, the process's one, made once
-under a lock at its first use (decode.py's `Kept` and `kept_results`), each
-simulation's session in a directory of its own, named by its request's digest
-and apart from every other (`tempfile.mkdtemp` in its models' directory), beside
-its `session.binpb`, which the kernel writes once and nothing writes again, and
-which every call gives its program (`harness.run`'s `results` and
-`mismatch_results`): nothing that a program maps is modified or truncated while
-the process lives, the promise of `serve` that a caller that isn't an action
-keeps with directories that it made; and nothing is reused, so that every
-simulation runs, and is held to its read-back where its caller holds it, as
-before. The facade's `results_of` and `plot_reader` read them in the test's
-process, of private copies, and `results_directories` (`ResultDirectories`)
-exposes the kept directories as read-only paths for tests that call
-`harness.run` directly (the program maps their files in place, so callers must
-not modify or truncate them). For synthetic results built from arrays without
-simulating, the facade provides a single public helper,
+aren't, and no read of it fails of the machine. A result reads a copy of its
+message taken as it is made, which holds no value, so that a change to the
+caller's message after changes neither what it reads, of the plot that it took,
+nor what it compares. Both readers are `_plots`', which a type's code may not
+name, but a type has no use for a reader of memory, which reads no file. The
+in-process callers, `data_run.answered_alone` and measured.py's `simulated` and
+`analysed`, and so the blocks' bench tests and characterization scripts,
+simulate each session into a directory of their own named by its request's
+digest, which the framework's decode extension decodes as `spec_runner extract`
+does, and of which it reads the vectors that the results name, of the very plot
+that the decoder opened and found their positions in, once, as a program reads a
+plot (`waveforms_read`), before the directory is removed as before
+(`_decode.held`, `results::simulation_result_reading`, decode.py's `held`,
+sessions.py's `simulated`); a stage's reader serves its advance, and each call's
+last stage's, joined, sharing their bytes (`MemoryPlots.joined`), the
+extractions, so that it holds what the values in the requests did, a stage's
+until its advance and each call's last until the extractions, and no more, and
+what a type reads in process is what its program would read of the files. The
+measurement API's test facade (`testing.simulate`, `simulate_plans`, `call`,
+`executed`, `measured` and `shown`), measured.py's `measured` and `shown`, and
+the library's tests, whose results cross into a program's request, simulate into
+directories that the framework keeps for as long as the process lives, the
+process's one, made once under a lock at its first use (decode.py's `Kept` and
+`kept_results`), each simulation's session in a directory of its own, named by
+its request's digest and apart from every other (`tempfile.mkdtemp` in its
+models' directory), beside its `session.binpb`, which the kernel writes once and
+nothing writes again, and which every call gives its program (`harness.run`'s
+`results` and `mismatch_results`): nothing that a program maps is modified or
+truncated while the process lives, the promise of `serve` that a caller that
+isn't an action keeps with directories that it made; and nothing is reused, so
+that every simulation runs, and is held to its read-back where its caller holds
+it, as before. The facade's `results_of` and `plot_reader` read them in the
+test's process, of private copies, and `results_directories`
+(`ResultDirectories`) exposes the kept directories as read-only paths for tests
+that call `harness.run` directly (the program maps their files in place, so
+callers must not modify or truncate them). For synthetic results built from
+arrays without simulating, the facade provides a single public helper,
 `testing.analysis_result`, which writes an Arrow IPC plot and its
 `session.binpb` directly into the same `Kept` directories through a small
 `testonly` Rust PyO3 binding (`//ledare/sim/waveforms:writer_extension`,
 `ledare.sim.waveforms._writer`, wrapping `waveforms_write::write_columns` with
 `File::create_new` so it refuses existing destinations and can never truncate a
 mapped file) and returns the named `AnalysisResult` (naming `0_0.arrow` and
-`Series.vector` positions, with no inline values). The returned protobuf is
-constructed and validated (including UTF-8 serialization) before touching disk,
-and each synthetic session is staged in a directory outside `kept.results` and
-published into place atomically with `os.replace` once both `0_0.arrow` and
-`session.binpb` are written, so no reader can observe a half-written fixture and
-any failed call (including invalid UTF-8 strings such as lone surrogates or I/O
-errors) leaves nothing published or behind in the kept directories. Plot
-metadata follows ngspice's conventions for the plot's name, the sweep's vector
-at index 0, a net's `v(<net>)`, a source's `i(v<source>)` and a noise analysis's
-spectra, and no others: the vectors after the sweep are in the order that the
-test gives them, not the order in which ngspice would save the same circuit's,
-and a net named as one of ngspice's own vectors, as `time`, is `v(time)` too,
-which no reader minds, as the returned result names each vector by its position
+`Series.vector` positions). The returned protobuf is constructed and validated
+(including UTF-8 serialization) before touching disk, and each synthetic session
+is staged in a directory outside `kept.results` and published into place
+atomically with `os.replace` once both `0_0.arrow` and `session.binpb` are
+written, so no reader can observe a half-written fixture and any failed call
+(including invalid UTF-8 strings such as lone surrogates or I/O errors) leaves
+nothing published or behind in the kept directories. Plot metadata follows
+ngspice's conventions for the plot's name, the sweep's vector at index 0, a
+net's `v(<net>)`, a source's `i(v<source>)` and a noise analysis's spectra, and
+no others: the vectors after the sweep are in the order that the test gives
+them, not the order in which ngspice would save the same circuit's, and a net
+named as one of ngspice's own vectors, as `time`, is `v(time)` too, which no
+reader minds, as the returned result names each vector by its position
 (`testing_test` holds the names and kinds to real ngspice plots', and the
 sweep's place and the spectra's order alone of their order). By analysis kind:
 `DC transfer characteristic` with sweep `v(v-sweep)` of kind `voltage`, refusing
@@ -2164,13 +2158,13 @@ silently); and raw native float64 bytes are passed straight to
 Arrow file (real plots read back bit for bit through `Result`, while complex
 plots apply `Result`'s existing `real + 1j * imag` arithmetic identically in the
 test's process and in a program subprocess, matching ngspice plots).
-Deliberately, the helper cannot express malformed shapes that the inline form
-could — a sweep of a different length from its series (such as a sweep shorter
-than its series), mixed real and complex series in one analysis, or one noise
-spectrum without the other — because none of those corresponds to a valid solver
-plot. The returned `AnalysisResult` reads identically in the test's process
-(`testing.results_of`, `Result(..., plots=testing.plot_reader())`) and in a
-program subprocess (`testing.call`, `harness.run` with
+Deliberately, the helper cannot express malformed shapes that a result that held
+its values could — a sweep of a different length from its series (such as a
+sweep shorter than its series), mixed real and complex series in one analysis,
+or one noise spectrum without the other — because none of those corresponds to a
+valid solver plot. The returned `AnalysisResult` reads identically in the test's
+process (`testing.results_of`, `Result(..., plots=testing.plot_reader())`) and
+in a program subprocess (`testing.call`, `harness.run` with
 `testing.results_directories()`). Its limits: it lives until the process exits,
 every session simulated or built staying on disk until then; the process that
 made it alone removes it as it exits, so that a hard exit leaves it behind, and
@@ -2178,61 +2172,113 @@ a child forked of that process that outlives it loses it; and the results that
 `simulate`, `simulate_plans`, `executed` and `analysis_result` give are readable
 in that process alone, through the facade's `results_of`, `plot_reader`, `call`,
 or `harness.run` with `results_directories()`, so that they can't be saved and
-read in another process. Every test outside the measurement API's own
-inline-form tests now uses `testing.analysis_result`; what remains for step 3
-(deleting `Series.real`, `Series.imaginary`, and `Result`'s inline branch) is
-the `# Step 3:`-marked inline-form cases and helpers in
-`ledare/spec/measurements/plots_test.py`, `read_of` in
-`ledare/spec/runner/decode_tests.rs`, and the empty-field reads in
-`ledare/spec/runner/rounds_tests.rs`,
-`framework_tests/private/pool_requests_test.py`, and
-`ledare/spec/measurements/testing/testing_test.py`. The reading and plot-writing
-are Rust extensions, and the Python added is the reader's interface, the glue
-that gives a reader where values went, and the test-only facade. At the change,
-on one machine: the OTA's and the StrongARM's sky130A pools and verification
-views, reports, extraction, advance and show requests and responses and view
-outputs, 3,031 files, were the same bytes; the in-process responses of the
-StrongARM's systematic offset's search, the OTA's AC frequency response's two
-calls and the mirror bank's and the double tail's transients were the same
+read in another process. The fields that held a series' values, `Series.real`
+and `imaginary`, went once nothing filled them: every request that Ledare makes,
+its in-process callers' and the test facade's among them, named plots, and every
+test that built a result by hand built it with `analysis_result`; the message
+was a store for waveforms that nothing used, which every reader still handled
+and every test held alike. Their numbers and names are reserved
+(protocol.proto), never to be reused, and `Result`'s branch that read them went
+with them, its checks of a result that held its values and the parts of its
+equality that compared one form to the other, as did `results_of`'s and
+`respond`'s results that needed no reader: a result without a reader is an
+error, refused after what its message holds wrongly, and a request that gives no
+analysis result needs none. A result names its plot (`AnalysisResult.plot`,
+which `Result` requires) and each series its vector, whose explicit presence
+`Series.vector` keeps, so that a series that names none is told from one of the
+plot's first vector and the first vector is written, as every request has
+written it, so that no request's bytes moved. A message that an older Ledare
+wrote holding values reaches this one with them as fields of `Series` that it
+doesn't know: `Result` refuses a series that carries a field that `Series`
+reserves, whatever else it holds or names, a vector among it, as the older
+Ledare refused a series that held values and named a vector, so that such a
+message is never read as a result of no values or as its plot's; it names the
+first series that carries one, in the order in which it checks them, the sweep,
+the nets, the probes, the sources and the noise spectra, before any other of the
+faults that `Result` finds of the message itself before it asks its reader for
+anything, no ground, no plot, a series that names no vector, and then no reader,
+saying what it carries and that an older Ledare held a series' values there,
+which Ledare no longer reads (`plots_test`, packed and unpacked, in process and
+by a type's program); what only the reader refuses, as a plot's session's name
+that isn't one entry's, comes after those, so that a result without a reader
+says so first. Scanning every series costs a few hundred nanoseconds a series,
+about 230 ns measured on the pinned protobuf runtime (23 ms for 100,000 series),
+whatever the series' lengths, as it reads no value. What the tests of the form
+that held values protected, they hold of named results alone (`plots_test`):
+each reader's values, in place, of copies and of memory, bit for bit to the
+tests' own reader of raw plots (raw_testing.py), of a plot that repeats a name,
+a complex plot and a noise analysis's, signed zeros, infinities and NaNs among
+them; equality by shape and by bits, of pairs of results of two sessions of
+plots of the same values, the second's each a place on, so that their series
+name other vectors, and of two plots of one value at swapped positions, where a
+vector's position that reached the shape would make them unequal; a series'
+field that this program doesn't know; a program's reading of the mismatch
+models' sessions of their own directories; and a call answered in process
+through memory as its program answers through files. The runner's decode tests
+hold what a type reads to the plot's values through values of their own,
+compared by their bits. The reading and plot-writing are Rust extensions, and
+the Python added is the reader's interface, the glue that gives a reader where
+values went, and the test-only facade; the fields' removal took Python away. At
+the change, on one machine: the OTA's and the StrongARM's sky130A pools and
+verification views, reports, extraction, advance and show requests and responses
+and view outputs, 3,031 files, were the same bytes; the in-process responses of
+the StrongARM's systematic offset's search, the OTA's AC frequency response's
+two calls and the mirror bank's and the double tail's transients were the same
 bytes; and the in-process path's peak resident memory beyond its set-up, the
 median of three runs, went from 19.9 MiB to 8.4 MiB of the StrongARM's search,
 21.3 MiB to 7.3 MiB of the double tail's offset, 4.8 MiB to 2.8 MiB of the
-mirror bank's output step and stayed 2.5 MiB of the OTA's AC calls. *Rejected:*
-the value fields kept for the in-process callers (the message would stay a store
-for waveforms that no build uses, two forms that every reader handles and every
-test holds alike, and the runner a second decoder, `Form::Values`, for them
-alone); the callers' temporary directories kept until the extractions, for a
-reader of files (every session of a batch, a search's every stage's, on disk at
-once, where the vectors that the results name are what is read); a reader of
-memory for the test facade (its results cross a process boundary inside a
-request, which a program reads of files alone); a separate `MemoryPlots`-based
-synthetic helper alongside a file-based one for subprocess tests (two public
-APIs for a type's author to choose between, where the single Rust-writer-backed
-`analysis_result` serves both in-process and subprocess tests identically at
-negligible cost); writing synthetic plots via `session_testing.write_session`
-and `waveforms_from_raw` (spawns a subprocess per plot, adding avoidable wall
-time to tests that construct dozens of synthetic transients, and round-trips
-through ngspice raw format); dotted probe path strings on `analysis_result`
-(ambiguous between a nested instance `("DUT", "X1", "mid")` and a dotted net
-name `("DUT", "X1.mid")`); writing synthetic plot files directly into
-`<kept>/<session>/` without staging (leaves a window where a concurrent reader
-or failed write could expose an incomplete session); the reader of memory in
-Python (the same lines in the language that the repository moves away from, and
-the file reader's refusals' words a second time); one reader of memory for all
-of a call's stages (a search's earlier stages' vectors held until its
-extraction); a kept session reused by its request's digest (the digest that a
-plan records holds neither the models' root nor the deck as it is simulated: one
-deck simulated with two models' roots, of a source of 1 V and of 2 V, read 1 V
-of both, and a deck changed to text that ngspice refuses under its plan's digest
-read the old result, where each fails or reads its own simulated afresh; and the
-read-back was held only of the first), and so a session written in a directory
-of its own and moved into place, of which a second write of the request was
-dropped; the kept directories made once of each first use (`functools.cache`,
-which two first uses at once each run, so that one simulated into directories
-that the other's reader wasn't given); the vectors read of the plot opened again
-after the decoder had found their positions (of directories read by copies, a
-plot replaced between of the same points and reordered vectors gave another
-vector silently).
+mirror bank's output step and stayed 2.5 MiB of the OTA's AC calls. At the value
+fields' removal, on one machine: the same pools', reports' and views' outputs,
+before layout and after it, 3,089 files, were the same bytes, no simulation
+running again; and the in-process responses of the StrongARM's systematic
+offset's search and the OTA's frequency response's two AC calls were the same
+bytes. *Rejected:* the value fields kept for the in-process callers (the reader
+of memory serves them, holding the vectors that their results name as the values
+in the requests did; the fields would have kept the message a store for
+waveforms that no build uses, two forms that every reader handles and every test
+holds alike, and the runner a second decoder, `Form::Values`, for them alone);
+the value fields kept for tests that build results by hand (`analysis_result`
+serves them, of plots that a type's program reads as it reads a simulation's, in
+the test's process and in a program alike); the value fields deleted with their
+numbers free to reuse (a message that an older Ledare wrote would read its
+values as whatever field took their numbers); a series that carries a reserved
+field beside its vector accepted, the field refused only where the vector is
+missing, as no Ledare wrote both (it would read the plot's values in place of
+the ones that it carries, and compare unequal to a result of the same values
+that carries none); `Series.vector` of implicit presence (a request's bytes
+would lose the first vector's number, and a series that names none would read as
+one of the first vector); the callers' temporary directories kept until the
+extractions, for a reader of files (every session of a batch, a search's every
+stage's, on disk at once, where the vectors that the results name are what is
+read); a reader of memory for the test facade (its results cross a process
+boundary inside a request, which a program reads of files alone); a separate
+`MemoryPlots`-based synthetic helper alongside a file-based one for subprocess
+tests (two public APIs for a type's author to choose between, where the single
+Rust-writer-backed `analysis_result` serves both in-process and subprocess tests
+identically at negligible cost); writing synthetic plots via
+`session_testing.write_session` and `waveforms_from_raw` (spawns a subprocess
+per plot, adding avoidable wall time to tests that construct dozens of synthetic
+transients, and round-trips through ngspice raw format); dotted probe path
+strings on `analysis_result` (ambiguous between a nested instance
+`("DUT", "X1", "mid")` and a dotted net name `("DUT", "X1.mid")`); writing
+synthetic plot files directly into `<kept>/<session>/` without staging (leaves a
+window where a concurrent reader or failed write could expose an incomplete
+session); the reader of memory in Python (the same lines in the language that
+the repository moves away from, and the file reader's refusals' words a second
+time); one reader of memory for all of a call's stages (a search's earlier
+stages' vectors held until its extraction); a kept session reused by its
+request's digest (the digest that a plan records holds neither the models' root
+nor the deck as it is simulated: one deck simulated with two models' roots, of a
+source of 1 V and of 2 V, read 1 V of both, and a deck changed to text that
+ngspice refuses under its plan's digest read the old result, where each fails or
+reads its own simulated afresh; and the read-back was held only of the first),
+and so a session written in a directory of its own and moved into place, of
+which a second write of the request was dropped; the kept directories made once
+of each first use (`functools.cache`, which two first uses at once each run, so
+that one simulated into directories that the other's reader wasn't given); the
+vectors read of the plot opened again after the decoder had found their
+positions (of directories read by copies, a plot replaced between of the same
+points and reordered vectors gave another vector silently).
 
 **The measurement API is the package `ledare/spec/measurements`, self-contained
 and public: its Python uses nothing of Ledare's but generated messages, the

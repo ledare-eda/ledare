@@ -346,7 +346,6 @@ fn values_of(
     analysis: &protocol::AnalysisResult,
     series: &protocol::Series,
 ) -> Vec<f64> {
-    assert!(series.real.is_empty(), "a named series holds no value");
     let place = analysis.plot.as_option().expect("a named plot");
     let path = directory.join(&place.session).join(&place.file);
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
@@ -1020,8 +1019,6 @@ fn extractions_name_their_plots_and_refuse_in_their_words() {
         ),
         (Some(0), Some(0), Some(1))
     );
-    assert!(analysis.voltages[0].values.real.is_empty());
-    assert!(analysis.currents[0].values.real.is_empty());
     assert_eq!(analysis.voltages[0].name, "vdd");
     // The probes' shared session's, the last that `results` wrote of it.
     assert_eq!(
@@ -1054,7 +1051,6 @@ fn advances_name_their_plots_and_refuse_in_their_words() {
     assert_eq!(place.session, previous.invocations[1].sessions[0].digest);
     assert_eq!(place.file, "0_0.arrow");
     assert_eq!(analysis.voltages[0].values.vector, Some(0));
-    assert!(analysis.voltages[0].values.real.is_empty());
     assert_eq!(
         values_of(&directory, &analysis, &analysis.voltages[0].values),
         vec![1.75]

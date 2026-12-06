@@ -257,8 +257,8 @@ fn ground_has_no_voltage_series_and_lookup_names_ground() {
         vec![("IN", &[-1e-3][..])]
     );
     assert!(decoded.probes.is_empty());
-    assert!(!decoded.output_noise.is_set());
-    assert!(!decoded.input_noise.is_set());
+    assert!(decoded.output_noise.is_none());
+    assert!(decoded.input_noise.is_none());
 }
 
 #[test]
@@ -349,8 +349,18 @@ fn noise_analysis_decodes_spectra_without_expecting_fixture_vectors() {
         named_and_read("noise ...", NOISE_PLOT_PREFIX, &plot(&raw), &lookup).expect("noise");
     assert_eq!(decoded.sweep.real, vec![10.0, 100.0]);
     assert!(decoded.sweep.imaginary.is_empty());
-    assert_eq!(decoded.output_noise.real, vec![2e-9, 4e-9]);
-    assert_eq!(decoded.input_noise.real, vec![1e-9, 3e-9]);
+    assert_eq!(
+        decoded
+            .output_noise
+            .as_ref()
+            .expect("its output noise")
+            .real,
+        vec![2e-9, 4e-9]
+    );
+    assert_eq!(
+        decoded.input_noise.as_ref().expect("its input noise").real,
+        vec![1e-9, 3e-9]
+    );
     assert!(decoded.voltages.is_empty());
     assert!(decoded.currents.is_empty());
     assert!(decoded.probes.is_empty());
@@ -485,8 +495,8 @@ fn probes_inside_extracted_block_at_multiple_levels() {
         &[directory.parent().expect("its results").to_path_buf()],
         &[],
     );
-    assert_eq!(sim.analyses.len(), 1);
-    let analysis = &sim.analyses[0];
+    assert_eq!(sim.len(), 1);
+    let analysis = &sim[0];
     assert_eq!(
         analysis
             .probes
@@ -1237,50 +1247,91 @@ fn results_give_a_sessions_files_and_a_members_own() {
     std::fs::remove_dir_all(mismatch).expect("removed");
 }
 
-/// Every series of `analysis`, its sweep's, its nets', its sources', its
-/// probes' and its noise spectra's, where it has them.
-fn every_series(analysis: &mut protocol::AnalysisResult) -> Vec<&mut protocol::Series> {
-    let mut found: Vec<&mut protocol::Series> = Vec::new();
-    found.extend(analysis.sweep.as_option_mut());
-    for named in analysis
-        .voltages
-        .iter_mut()
-        .chain(analysis.currents.iter_mut())
-    {
-        found.extend(named.values.as_option_mut());
-    }
-    for probed in &mut analysis.probes {
-        found.extend(probed.values.as_option_mut());
-    }
-    found.extend(analysis.output_noise.as_option_mut());
-    found.extend(analysis.input_noise.as_option_mut());
-    found
+/// A series' values as a type's program reads them of the vector that it
+/// names: its real parts, and of a complex plot its imaginary parts too.
+/// Two are equal where their values' bits are, so that NaNs, infinities and
+/// signed zeros are held to the bit.
+#[derive(Debug, Clone, Default)]
+struct ReadSeries {
+    real: Vec<f64>,
+    imaginary: Vec<f64>,
 }
 
-/// `analysis`, which names `plot`, each series read of it at the position
-/// that it names, as a type's program reads it, its values as the plot
-/// holds them, and its plot then unset: what the runner's decoder gave
-/// before it named plots.
-fn read_of(analysis: &mut protocol::AnalysisResult, plot: &waveforms_read::Waveforms) {
-    for series in every_series(analysis) {
-        assert!(
-            series.real.is_empty() && series.imaginary.is_empty(),
-            "a named series holds no value: {series:?}"
-        );
+impl PartialEq for ReadSeries {
+    fn eq(&self, other: &Self) -> bool {
+        let bits = |values: &[f64]| values.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+        bits(&self.real) == bits(&other.real) && bits(&self.imaginary) == bits(&other.imaginary)
+    }
+}
+
+/// A net's or a voltage source's values, by its name.
+#[derive(Debug, Clone, PartialEq)]
+struct ReadNamed {
+    name: String,
+    values: ReadSeries,
+}
+
+/// A probe's values, by the instances that hold its net and the net's name
+/// inside the innermost.
+#[derive(Debug, Clone, PartialEq)]
+struct ReadProbe {
+    inside: Vec<String>,
+    net: String,
+    values: ReadSeries,
+}
+
+/// What a type is given of an analysis's result: its ground, and each
+/// series' values, read of the plot that the result names at the position
+/// that the series names, in the result's order.
+#[derive(Debug, Clone, PartialEq)]
+struct ReadAnalysis {
+    ground: String,
+    sweep: ReadSeries,
+    voltages: Vec<ReadNamed>,
+    currents: Vec<ReadNamed>,
+    probes: Vec<ReadProbe>,
+    output_noise: Option<ReadSeries>,
+    input_noise: Option<ReadSeries>,
+}
+
+/// What a type's program reads of `analysis`, which names `plot`: each
+/// series' values, read of `plot` at the position that it names, as the
+/// plot holds them.
+fn read_of(analysis: &protocol::AnalysisResult, plot: &waveforms_read::Waveforms) -> ReadAnalysis {
+    let read = |series: &protocol::Series| {
         let index = series.vector.expect("its vector's position") as usize;
-        *series = match plot.vector(index).expect("its vector") {
-            waveforms_read::Values::Real(real) => protocol::Series {
+        match plot.vector(index).expect("its vector") {
+            waveforms_read::Values::Real(real) => ReadSeries {
                 real: real.to_vec(),
-                ..Default::default()
+                imaginary: Vec::new(),
             },
-            waveforms_read::Values::Complex { real, imaginary } => protocol::Series {
+            waveforms_read::Values::Complex { real, imaginary } => ReadSeries {
                 real: real.to_vec(),
                 imaginary: imaginary.to_vec(),
-                ..Default::default()
             },
-        };
+        }
+    };
+    let named = |entry: &protocol::Named| ReadNamed {
+        name: entry.name.clone(),
+        values: read(entry.values.as_option().expect("its values")),
+    };
+    ReadAnalysis {
+        ground: analysis.ground.clone(),
+        sweep: read(analysis.sweep.as_option().expect("its sweep")),
+        voltages: analysis.voltages.iter().map(&named).collect(),
+        currents: analysis.currents.iter().map(&named).collect(),
+        probes: analysis
+            .probes
+            .iter()
+            .map(|probe| ReadProbe {
+                inside: probe.inside.clone(),
+                net: probe.net.clone(),
+                values: read(probe.values.as_option().expect("its values")),
+            })
+            .collect(),
+        output_noise: analysis.output_noise.as_option().map(&read),
+        input_noise: analysis.input_noise.as_option().map(&read),
     }
-    analysis.plot = MessageField::none();
 }
 
 /// One analysis's plot `plot` decoded as `simulation_result` decodes it,
@@ -1292,8 +1343,8 @@ fn named_and_read(
     plot_prefix: &str,
     plot: &waveforms_read::Waveforms,
     lookup: &Lookup,
-) -> Result<protocol::AnalysisResult, String> {
-    let mut found = name_analysis(
+) -> Result<ReadAnalysis, String> {
+    let found = name_analysis(
         command,
         plot_prefix,
         plot,
@@ -1301,41 +1352,42 @@ fn named_and_read(
         protocol::Plot::default(),
     )?;
     assert!(found.plot.is_set(), "a named analysis names its plot");
-    read_of(&mut found, plot);
-    Ok(found)
+    Ok(read_of(&found, plot))
 }
 
-/// `named`, each analysis's series read of the plot that it names, as a
-/// type's program finds it (ledare/spec/measurements/plots.rs): in the
-/// first of the directories of its session's models that holds the
-/// session's protobuf, the plot's file in that session's directory, of the
-/// points that it states; its values, each vector's, as the plot holds
-/// them (`read_of`).
+/// What a type is given of each analysis of `named`, read of the plot that
+/// it names, as a type's program finds it
+/// (ledare/spec/measurements/plots.rs): in the first of the directories of
+/// its session's models that holds the session's protobuf, the plot's file
+/// in that session's directory, of the points that it states; its values,
+/// each vector's, as the plot holds them (`read_of`).
 fn resolved(
     named: &protocol::SimulationResult,
     directories: &[std::path::PathBuf],
     mismatch: &[std::path::PathBuf],
-) -> protocol::SimulationResult {
-    let mut found = named.clone();
-    for analysis in &mut found.analyses {
-        let place = analysis.plot.as_option().cloned().expect("a named plot");
-        let models = if place.mismatch_models {
-            mismatch
-        } else {
-            directories
-        };
-        let session = models
-            .iter()
-            .map(|directory| directory.join(&place.session))
-            .find(|session| session.join(crate::results::SESSION).exists())
-            .expect("the plot's session");
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        let plot = unsafe { waveforms_read::Waveforms::open(&session.join(&place.file)) }
-            .expect("the named plot");
-        assert_eq!(plot.points() as u64, place.points);
-        read_of(analysis, &plot);
-    }
-    found
+) -> Vec<ReadAnalysis> {
+    named
+        .analyses
+        .iter()
+        .map(|analysis| {
+            let place = analysis.plot.as_option().expect("a named plot");
+            let models = if place.mismatch_models {
+                mismatch
+            } else {
+                directories
+            };
+            let session = models
+                .iter()
+                .map(|directory| directory.join(&place.session))
+                .find(|session| session.join(crate::results::SESSION).exists())
+                .expect("the plot's session");
+            // SAFETY: the test's own directories, which nothing else writes while it reads them.
+            let plot = unsafe { waveforms_read::Waveforms::open(&session.join(&place.file)) }
+                .expect("the named plot");
+            assert_eq!(plot.points() as u64, place.points);
+            read_of(analysis, &plot)
+        })
+        .collect()
 }
 
 /// A result names the plot of each analysis that its session's files
@@ -1348,10 +1400,9 @@ fn resolved(
 /// of several, its own plot, `m1_`, and one that its session's members
 /// share, by its session's name; and of a session with the models that deal
 /// mismatch, of their own directories, the session found in the second of
-/// its models' directories. It holds no value and names no path.
+/// its models' directories. It names no path.
 #[test]
 fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
-    use buffa::Message;
     use preparation_rust_proto::ledare::spec::CombinedSession;
 
     use crate::results::Results;
@@ -1506,18 +1557,15 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
             .expect("its files");
         let named = simulation_result(&session, &files, &lookup).expect("its names");
         // What each analysis's raw plot decodes as alone, of no file.
-        let values = protocol::SimulationResult {
-            analyses: session
-                .commands
-                .iter()
-                .zip(&session.plot_prefixes)
-                .zip(&raws)
-                .map(|((command, prefix), raw)| {
-                    named_and_read(command, prefix, &plot(raw), &lookup).expect("its values")
-                })
-                .collect(),
-            ..Default::default()
-        };
+        let values: Vec<ReadAnalysis> = session
+            .commands
+            .iter()
+            .zip(&session.plot_prefixes)
+            .zip(&raws)
+            .map(|((command, prefix), raw)| {
+                named_and_read(command, prefix, &plot(raw), &lookup).expect("its values")
+            })
+            .collect();
         let named_places: Vec<(String, String, u64, bool)> = named
             .analyses
             .iter()
@@ -1540,14 +1588,9 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
             "{}",
             session.digest
         );
-        assert!(
-            named.encoded_len() < values.encoded_len(),
-            "{}",
-            session.digest
-        );
         assert_eq!(
-            resolved(&named, &directories, &mismatch).encode_to_vec(),
-            values.encode_to_vec(),
+            resolved(&named, &directories, &mismatch),
+            values,
             "{}",
             session.digest
         );

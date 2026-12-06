@@ -430,7 +430,7 @@ class SimulationResultTest(unittest.TestCase):
         no_ground_msg.CopyFrom(found)
         no_ground_msg.analyses[0].ground = ""
         with self.assertRaisesRegex(ProtocolError, "names no ground"):
-            results_of([no_ground_msg], WorkflowState())
+            results_of([no_ground_msg], WorkflowState(), decoded.plots)
 
     def test_missing_lookup_vector_is_refused(self) -> None:
         fixture = self._bench()

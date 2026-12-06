@@ -500,19 +500,20 @@ py_test(
     ],
 )
 
-# What a type reads of analysis results that name their plots, as the
+# What a type reads of analysis results, which name their plots, as the
 # runner's decoder names them, through the plots' extension, which it imports
 # as `Result` does, in place, of private copies and of memory, held to the bit
-# to what it reads of the same results holding their values, as the tests' own
-# reader of the raw plots gives them; what the decoder holds in memory, the
-# vectors that the results name alone; a plot found in the first directory
-# that holds its session; what is refused, and as whose, a FIFO among it, of
-# files and of memory; the machine's failure failing the answer whatever a
-# type did with it; that a plot opens at a first read, once for each result,
-# and a bound on what reading a vector allocates, of a file and of memory; a
-# result that holds its values read as before; and the programs of a search
-# and of a library type answering alike of either form, and a call answered
-# in process alike of memory. About 3 s.
+# to the raw plots' values as the tests' own reader of them gives them; what
+# the decoder holds in memory, the vectors that the results name alone; a plot
+# found in the first directory that holds its session; what is refused, and
+# as whose, a FIFO among it, a series that carries a field that `Series`
+# reserves among it, of files and of memory; equality by shape and by value,
+# bit for bit, of values at the same or at other positions; the machine's
+# failure failing the answer whatever a type did with it; that a plot opens at
+# a first read, once for each result, and a bound on what reading a vector
+# allocates, of a file and of memory; and the programs of a search and of a
+# library type answering with the raw plots' values, and as calls answered in
+# process of memory. About 5 s.
 py_test(
     name = "plots_test",
     size = "small",
@@ -536,9 +537,12 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/library:low_pass_response_library",
         "//ledare/spec/measurements/library:low_pass_response_py_pb2",
+        "//ledare/spec/measurements/testdata:reading_library",
         "//ledare/spec/measurements/testdata:reading_py_pb2",
         "//ledare/spec/measurements/testing",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )

@@ -163,21 +163,23 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   computes it, leaves unset a figure that it can't find, as a unity-gain
   frequency where the gain never falls to 1, and raises for results that it
   can't read at all. It reads no condition: what it needs beside its results is
-  a parameter, or a role's value in the fixture. A `Result` reads the same
-  whether its result names the solver's plot that holds the analysis's values,
-  read of the plot's file or of memory, or, as a test may build one by hand,
-  holds the values ([The program](#the-program)), and reads a vector only when
-  the type first asks for it. Its length, its `repr` and its ground's zeros are
-  the points that the result states, which open no file. Two `Result`s are equal
-  where their values, ground, nets, sources, probes and noise spectra are,
-  whichever form each is in, the values compared bit for bit as protobuf
-  compares two messages that hold them: NaNs of the same bits are equal, and
-  `0.0` and `-0.0` are not. Two that name one plot through one reader whose
-  plots keep their values, the program's reader of files kept in place or one
-  reader of memory, are equal without reading it; otherwise, as of files read by
-  copies, comparing a `Result` that names its plot reads its values. A `Result`
-  that names its plot keeps a copy of its message as it was given, so changing
-  that message after makes no difference to it.
+  a parameter, or a role's value in the fixture. A `Result` reads the vectors of
+  the solver's plot that its result names, of the plot's file or of memory alike
+  ([The program](#the-program)), and reads a vector only when the type first
+  asks for it. Its length, its `repr` and its ground's zeros are the points that
+  the result states, which open no file. Two `Result`s are equal where their
+  values, ground, nets, sources, probes and noise spectra are, whichever
+  positions of their plots their values are at, the values compared bit for bit:
+  NaNs of the same bits are equal, and `0.0` and `-0.0` are not. Two whose
+  messages are alike, naming one plot and the same vector of it for each series,
+  through readers whose plots keep their values, the program's reader of files
+  kept in place, or another of the same directories kept in place, or one reader
+  of memory, are equal without reading it; otherwise, as of files read by
+  copies, or where their messages differ, as in their ground or in the vectors
+  that they name, two `Result`s are compared by their ground, nets, sources,
+  probes and spectra and then by their values, read of their plots. A `Result`
+  keeps a copy of its message as it was given, so changing that message after
+  makes no difference to it.
 
 ## Ledare's library
 
@@ -512,22 +514,24 @@ position among the plot's vectors) in the analysis's plot, the Arrow file that
 the solver wrote of it, which the result names (`AnalysisResult.plot`): whether
 its session simulated with the models that deal mismatch, its session's
 directory's name, the file's name there and the plot's points, and never a path.
-Every request that Ledare makes names plots so; tests build synthetic
-`AnalysisResult`s the same way through `testing.analysis_result`
-([Testing a type](#testing-a-type)), leaving `Series.real` and `imaginary` as a
-legacy form that is going away. The program reads `<dir>/<session>/<file>` of
-the first of the directories of the session's models, `--results` or
-`--mismatch-results`, each given as often as there are, that holds the session
-(`<dir>/<session>/session.binpb`), as the runner finds a session: it passes over
-a directory that holds no such session, or isn't there, and refuses a session
-whose directory lacks the file. It opens the plot when the type first reads a
-value of the result, once for that result (two results that name one plot each
-open it), and reads only the vectors that the type asks for, a complex plot's
-into the same complex values as values held in the request. It maps a plot's
-file in place, so its caller promises that no file reached through those
-directories, whatever links lead to it, is modified or truncated until it exits:
-a Bazel action's inputs keep that; a caller that isn't an action gives
-directories that it made and keeps, or copies of them, as the test facade does
+A result holds no values: every request names plots so, and tests build
+synthetic `AnalysisResult`s the same way through `testing.analysis_result`
+([Testing a type](#testing-a-type)). `Result` refuses a series that carries a
+field that `Series` reserves, in which an older Ledare held a series' values,
+whatever else it holds, a result that names no plot or a series that names no
+vector, and then a result that it is given no reader for. The program reads
+`<dir>/<session>/<file>` of the first of the directories of the session's
+models, `--results` or `--mismatch-results`, each given as often as there are,
+that holds the session (`<dir>/<session>/session.binpb`), as the runner finds a
+session: it passes over a directory that holds no such session, or isn't there,
+and refuses a session whose directory lacks the file. It opens the plot when the
+type first reads a value of the result, once for that result (two results that
+name one plot each open it), and reads only the vectors that the type asks for,
+a complex plot's as `real + 1j * imag` of its parts. It maps a plot's file in
+place, so its caller promises that no file reached through those directories,
+whatever links lead to it, is modified or truncated until it exits: a Bazel
+action's inputs keep that; a caller that isn't an action gives directories that
+it made and keeps, or copies of them, as the test facade does
 ([Testing a type](#testing-a-type)). A spec check's extractions, a search's
 advances and a spec view's show calls name their plots, and the actions that
 answer them give the program the pool's results' directories.
@@ -607,8 +611,7 @@ to read simulated or synthetic results in the test's own process,
 ngspice and PDK runfiles).
 
 To test `extract`, `advance`, or `show` on hand-crafted waveforms without
-running ngspice, build each analysis with `testing.analysis_result` rather than
-populating `Series.real` or `Series.imaginary` by hand:
+running ngspice, build each analysis with `testing.analysis_result`:
 
 ```python
 import os
