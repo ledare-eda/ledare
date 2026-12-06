@@ -68,6 +68,7 @@ fn it_passes_where_the_device_is_listed() {
     let verdict = judged("listed", "tied", &[("MP", "a test's")]);
     let words = verdict.words();
     assert_eq!(verdict.status, 0, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{words}");
     assert!(
         words.contains("well_bias: MP: breaks the rule; its body, an n-well"),
         "{words}"
@@ -84,6 +85,7 @@ fn an_unlisted_one_fails() {
     let verdict = judged("unlisted", "tied", &[]);
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(
         words.contains("which guideline_declines doesn't list on gf180mcuD"),
         "{words}"
@@ -95,6 +97,7 @@ fn a_check_that_finds_nothing_says_so() {
     let verdict = judged("nothing", "inverter", &[]);
     let words = verdict.words();
     assert_eq!(verdict.status, 0, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{words}");
     assert!(
         words.contains(
             "well_bias: none falls short (GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a \
@@ -109,6 +112,7 @@ fn an_entry_that_breaks_nothing_fails() {
     let verdict = judged("stale", "tied", &[("MP", "a test's"), ("MN", "misread")]);
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(
         words.contains("guideline_declines lists well_bias's MN on gf180mcuD"),
         "{words}"

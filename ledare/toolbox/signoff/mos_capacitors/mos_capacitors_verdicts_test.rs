@@ -52,6 +52,7 @@ fn an_unlisted_shortfall_fails() {
     let verdict = judged("unlisted", |_| Vec::new());
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(
         words.contains("mos_capacitor_area: MOS capacitors:"),
         "{words}"
@@ -69,6 +70,7 @@ fn a_listed_one_passes() {
     });
     let words = verdict.words();
     assert_eq!(verdict.status, 0, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{words}");
     assert!(words.contains("known, at most 1.2: a test's"), "{words}");
 }
 
@@ -79,6 +81,7 @@ fn a_decline_leaves_it_unjudged() {
     });
     let words = verdict.words();
     assert_eq!(verdict.status, 0, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{words}");
     assert!(words.contains("mos_capacitor_area: declined"), "{words}");
     assert!(words.contains("declined: a test's decline"), "{words}");
 }

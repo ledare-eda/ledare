@@ -48,8 +48,10 @@ fn a_decline_is_of_as_many_us_as_it_states() {
             let problems = verdict.problems(HAZARD);
             if pinned == count {
                 assert_eq!((verdict.status, problems), (0, Vec::<&str>::new()));
+                assert_eq!(verdict.outcome(HAZARD), "passed", "{}", verdict.said);
             } else {
                 assert_eq!(verdict.status, 1, "{problems:?}");
+                assert_eq!(verdict.outcome(HAZARD), "failure", "{problems:?}");
                 let [problem] = problems[..] else {
                     panic!("{fixture} pinned at {pinned}: {problems:?}");
                 };

@@ -58,6 +58,7 @@ fn an_undeclined_room_fails() {
     let verdict = judged("undeclined", &[]);
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(words.contains("guard_rings: nring: top room"), "{words}");
 }
 
@@ -65,6 +66,7 @@ fn an_undeclined_room_fails() {
 fn a_declined_room_passes() {
     let verdict = judged("declined", &[("nring: top room", None, "a test's")]);
     assert_eq!(verdict.status, 0, "{}", verdict.words());
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{}", verdict.words());
 }
 
 #[test]
@@ -78,6 +80,7 @@ fn a_stale_decline_is_refused() {
     );
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(words.contains("guard_rings's nring: left room"), "{words}");
     assert!(words.contains("doesn't fall short"), "{words}");
 }

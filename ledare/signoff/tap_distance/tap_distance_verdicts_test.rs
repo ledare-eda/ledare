@@ -66,6 +66,8 @@ fn it_passes_when_each_is_listed_within_its_at_most() {
     let verdict = judged("within", &[("MN", 0.01), ("MP", 0.01)], &[]);
     let words = verdict.words();
     assert_eq!(verdict.status, 0, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{words}");
+    assert_eq!(verdict.outcome("well_bias"), "passed", "{words}");
     assert!(words.contains("known, at most"), "{words}");
     assert!(words.contains("well_bias: none falls short"), "{words}");
     assert!(
@@ -93,6 +95,7 @@ fn one_beyond_its_at_most_fails() {
     let verdict = judged("beyond", &[("MN", -0.01), ("MP", 0.01)], &[]);
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(
         words.contains("that known_violations accepts on sky130A"),
         "{words}"
@@ -108,6 +111,7 @@ fn an_entry_that_falls_short_of_nothing_fails() {
     );
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(
         words.contains(
             "known_violations lists tap_distance's M9 on sky130A, which doesn't fall short"

@@ -45,6 +45,7 @@ fn an_undeclined_shortfall_fails() {
     let verdict = judged("undeclined", "gates_11", "gf180mcuD", |_| Vec::new());
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(
         words.contains("speed_critical_fanout: clk: 11.000 devices, 1.10 of 10"),
         "{words}"
@@ -61,6 +62,7 @@ fn a_decline_is_honoured_within_its_ratio() {
     });
     let words = verdict.words();
     assert_eq!(verdict.status, 0, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{words}");
     assert!(
         words.contains("known, at most 1.1: a test's decline"),
         "{words}"
@@ -70,6 +72,7 @@ fn a_decline_is_honoured_within_its_ratio() {
     });
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(words.contains("beyond the 1.05"), "{words}");
 }
 
@@ -81,5 +84,6 @@ fn a_declined_estimate_leaves_it_unjudged() {
     });
     let words = verdict.words();
     assert_eq!(verdict.status, 0, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{words}");
     assert!(words.contains("speed_critical_fanout: declined"), "{words}");
 }

@@ -85,6 +85,7 @@ fn a_statement_that_declines_nothing_fails() {
     let verdict = judged("nothing", &found);
     let problems = verdict.problems(HAZARD);
     assert_eq!(verdict.status, 1, "{problems:?}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{problems:?}");
     let [stale, empty] = problems[..] else {
         panic!("{problems:?}");
     };

@@ -69,6 +69,7 @@ fn it_passes_when_each_is_listed_within_its_at_most() {
     let verdict = judged("within", &[("n-well of MP", 0.01), ("substrate", 0.01)]);
     let words = verdict.words();
     assert_eq!(verdict.status, 0, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{words}");
     assert!(words.contains("of at least 99 %, the figure"), "{words}");
     assert!(
         words.contains("(GF180MCU design manual, 14.3.1 (LU.7), a guideline)"),
@@ -81,6 +82,7 @@ fn an_unlisted_shortfall_fails() {
     let verdict = judged("unlisted", &[("substrate", 0.01)]);
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(words.contains("tap_contacts: n-well of MP: "), "{words}");
     assert!(
         words.contains("which guideline_declines doesn't list on gf180mcuD"),
@@ -93,6 +95,7 @@ fn one_beyond_its_at_most_fails() {
     let verdict = judged("beyond", &[("substrate", -0.01), ("n-well of MP", 0.01)]);
     let words = verdict.words();
     assert_eq!(verdict.status, 1, "{words}");
+    assert_eq!(verdict.outcome(HAZARD), "failure", "{words}");
     assert!(
         words.contains("that guideline_declines accepts on gf180mcuD"),
         "{words}"

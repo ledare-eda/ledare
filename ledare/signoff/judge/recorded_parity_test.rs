@@ -522,10 +522,13 @@ fn verdict_hazards(report: &SignoffReport) -> BTreeSet<&str> {
 /// asserting first that every hazard that can carry a verdict of the report
 /// (`verdict_hazards`), and every one of `expected_failing`, is one of the
 /// list's sign-off tool entries, which the judge runs, so that none of its
-/// verdicts goes unjudged, or is skipped as an unimplemented entry is; then
-/// the run's status, one case of each of the list's entries, and each
-/// entry's outcome: `skipped` of an unimplemented one, `failure` of one of
-/// `expected_failing`, else `passed`.
+/// verdicts goes unjudged, or is skipped as an unimplemented entry is; that
+/// the report says that each of those entries ran, its hazard checked or an
+/// error of measuring it, so that an expected failure is a verdict of the
+/// check's and not the judge's of a check that never ran ("did not report
+/// it"); then the run's status, one case of each of the list's entries, and
+/// each entry's outcome: `skipped` of an unimplemented one, `failure` of one
+/// of `expected_failing`, else `passed`.
 ///
 /// Called by `recorded_signoff_reports_keep_their_verdicts_per_entry` for
 /// every recorded report, and directly exercised by
@@ -552,6 +555,19 @@ fn verify_recorded_signoff_verdicts(
         return Err(format!(
             "{name} holds hazards that no sign-off tool entry of the declared list judges: \
              {unjudged:?}"
+        ));
+    }
+    let unreported: Vec<&&str> = judged
+        .iter()
+        .filter(|key| {
+            !report.checked.iter().any(|c| c == **key)
+                && !report.errors.iter().any(|e| e.hazard == **key)
+        })
+        .collect();
+    if !unreported.is_empty() {
+        return Err(format!(
+            "{name} doesn't say that these judged checks ran, neither checked nor an error of \
+             measuring them: {unreported:?}"
         ));
     }
     let rep_rloc = h.write_proto(&format!("_main/rep_{tag}.binpb"), report);
@@ -602,32 +618,38 @@ fn verify_recorded_signoff_verdicts(
 // 1. Recorded SignoffReports against independently declared PDK lists
 // =========================================================================
 
-#[test]
-fn recorded_signoff_reports_keep_their_verdicts_per_entry() {
-    let goldens = load_goldens("CONFORMANCE_REPORTS");
-    assert_eq!(
-        goldens.reports.len(),
-        RECORDED_SIGNOFF_FAILURES.len(),
-        "every recorded signoff golden must have an independent per-hazard expectation"
-    );
-    let expected_by_name: BTreeMap<&str, BTreeSet<&str>> = RECORDED_SIGNOFF_FAILURES
+/// Runs every recorded `SignoffReport` of `goldens` through
+/// `verify_recorded_signoff_verdicts` on its PDK's declared list, each held
+/// to its own expectation of `RECORDED_SIGNOFF_FAILURES`, which it takes once:
+/// a report of a name that the table doesn't name, or that another report
+/// took already, is refused, and so is a name of the table that no report
+/// takes, so that two copies of one recorded case can't stand for another.
+fn verify_recorded_signoff_set(h: &mut Harness, goldens: &ReportGoldens) -> Result<(), String> {
+    let mut expected_by_name: BTreeMap<&str, BTreeSet<&str>> = RECORDED_SIGNOFF_FAILURES
         .iter()
         .map(|&(name, failing)| (name, failing.iter().copied().collect()))
         .collect();
-    let mut h = Harness::new("signoff_conformance");
+    if expected_by_name.len() != RECORDED_SIGNOFF_FAILURES.len() {
+        return Err("RECORDED_SIGNOFF_FAILURES names a report twice".to_owned());
+    }
     let gf_list = declared_signoff_list("gf180mcuD");
     let sky_list = declared_signoff_list("sky130A");
     let gf_list_rloc = h.write_proto("_main/gf_list.binpb", &gf_list);
     let sky_list_rloc = h.write_proto("_main/sky_list.binpb", &sky_list);
-    let mut compared = 0usize;
-
     for (idx, golden) in goldens.reports.iter().enumerate() {
-        let Some(report) = golden.report.as_option() else {
-            continue;
-        };
+        let report = golden
+            .report
+            .as_option()
+            .ok_or_else(|| format!("{} holds no SignoffReport", golden.name))?;
         let expected_failing = expected_by_name
-            .get(golden.name.as_str())
-            .unwrap_or_else(|| panic!("missing independent expectation for {}", golden.name));
+            .remove(golden.name.as_str())
+            .ok_or_else(|| {
+                format!(
+                    "{} has no expectation left: RECORDED_SIGNOFF_FAILURES doesn't name it, or \
+                 another recorded report took it",
+                    golden.name
+                )
+            })?;
         let (pdk_list, list_rloc, pdk_manifest, signoff_config) = if report.pdk == "gf180mcuD" {
             (
                 &gf_list,
@@ -644,20 +666,34 @@ fn recorded_signoff_reports_keep_their_verdicts_per_entry() {
             )
         };
         verify_recorded_signoff_verdicts(
-            &mut h,
+            h,
             &golden.name,
             &idx.to_string(),
             report,
-            expected_failing,
+            &expected_failing,
             pdk_list,
             list_rloc,
             pdk_manifest,
             signoff_config,
-        )
-        .unwrap_or_else(|err| panic!("{err}"));
-        compared += 1;
+        )?;
     }
-    assert_eq!(compared, 32, "expected all 32 recorded signoff reports");
+    if !expected_by_name.is_empty() {
+        return Err(format!(
+            "no recorded report took these expectations: {:?}",
+            expected_by_name.keys().collect::<Vec<_>>()
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn recorded_signoff_reports_keep_their_verdicts_per_entry() {
+    let goldens = load_goldens("CONFORMANCE_REPORTS");
+    assert_eq!(RECORDED_SIGNOFF_FAILURES.len(), 32);
+    let mut h = Harness::new("signoff_conformance");
+    verify_recorded_signoff_set(&mut h, &goldens).unwrap_or_else(|err| panic!("{err}"));
+    let sky_list = declared_signoff_list("sky130A");
+    let sky_list_rloc = h.write_proto("_main/sky_list.binpb", &sky_list);
 
     // Independent list catches a missing required hazard (`tap_distance`).
     let mut dropped = goldens
@@ -1383,6 +1419,40 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
     }
 }
 
+/// Each recorded case is tested once: a second copy of one recorded report
+/// in another's place is refused, as is a recorded report left out.
+#[test]
+fn recorded_reports_are_each_tested_once() {
+    let goldens = load_goldens("CONFORMANCE_REPORTS");
+    let at = |name: &str| {
+        goldens
+            .reports
+            .iter()
+            .position(|g| g.name == name)
+            .unwrap_or_else(|| panic!("recorded report {name}"))
+    };
+    let mut h = Harness::new("each_once");
+
+    let mut copied = goldens.clone();
+    copied.reports[at("contact_coverage_sky130A")] =
+        goldens.reports[at("contact_coverage_gf180mcuD")].clone();
+    let err = verify_recorded_signoff_set(&mut h, &copied)
+        .expect_err("a second copy of one recorded case must be refused");
+    assert!(
+        err.contains("contact_coverage_gf180mcuD has no expectation left"),
+        "{err}"
+    );
+
+    let mut short = goldens.clone();
+    short.reports.remove(at("tap_distance_sky130A"));
+    let err = verify_recorded_signoff_set(&mut h, &short)
+        .expect_err("a recorded case left out must be refused");
+    assert!(
+        err.contains("no recorded report took") && err.contains("tap_distance_sky130A"),
+        "{err}"
+    );
+}
+
 #[test]
 fn recorded_verdicts_catch_an_extra_failing_hazard() {
     let goldens = load_goldens("CONFORMANCE_REPORTS");
@@ -1542,6 +1612,34 @@ fn recorded_verdicts_catch_an_extra_failing_hazard() {
         &pdk_list,
         &list_rloc,
         unimplemented,
+    );
+
+    // An expected failure of a check that never ran: its findings, its
+    // estimates and its `checked` taken out of the report, so that the
+    // judge fails its entry as one that "did not report it", which the
+    // expectation alone would match; the check refuses the report instead.
+    let gone = *base_expected.first().expect("an expected failure");
+    let mut unreported = base_report.clone();
+    unreported.checked.retain(|c| c != gone);
+    unreported.findings.retain(|f| f.hazard != gone);
+    unreported.errors.retain(|e| e.hazard != gone);
+    unreported.estimated.retain(|e| e.hazard != gone);
+    let expected_base: BTreeSet<&str> = base_expected.iter().copied().collect();
+    let err = verify_recorded_signoff_verdicts(
+        &mut h,
+        base_name,
+        "unreported",
+        &unreported,
+        &expected_base,
+        &pdk_list,
+        &list_rloc,
+        pdk_manifest,
+        signoff_config,
+    )
+    .expect_err("an expected failure of a check that never ran must be refused");
+    assert!(
+        err.contains("doesn't say that these judged checks ran") && err.contains(gone),
+        "expected {gone} refused as unreported, got: {err}"
     );
 
     // The block's statements fail the redundant cuts and the matched cuts,
