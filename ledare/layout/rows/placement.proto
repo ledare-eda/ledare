@@ -204,7 +204,9 @@ message Metal {
 
 // A row of transistors as planned: its groups left to right, its left
 // half's if mirrored, with its right half's images; which way it is
-// turned; its dummies, its butted taps and its marks.
+// turned; its dummies, its butted taps and its marks; and the joins
+// between its groups whose shared regions it draws without a contact,
+// sorted (`MosRow.uncontacted`).
 message Plan {
   repeated PlannedGroup groups = 1;
   bool symmetric = 2;
@@ -213,6 +215,7 @@ message Plan {
   int64 dummies = 5;
   bool butted = 6;
   repeated string marks = 7;
+  repeated uint32 uncontacted = 8;
 }
 
 message PlannedGroup {

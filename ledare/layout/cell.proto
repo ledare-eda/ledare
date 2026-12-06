@@ -343,8 +343,13 @@ message AllowUnrelatedConductors {
 // placed, and its plan (`native.MosRow`): its groups, left to right, of
 // its left half where it is symmetric, with its right half's before
 // mirroring, its sources and drains up or down, its dummy fingers at each
-// outer end, whether taps butt its outer ends, and the marks between its
-// groups.
+// outer end, whether taps butt its outer ends, the marks between its
+// groups, and the joins between its groups, each by the left one's index,
+// with their images, whose shared regions it draws without a contact,
+// sorted: none where it draws every region contacted, as every cell
+// recorded before them does. Sign-off draws the row again from it, its
+// regions without a contact and its heads as the rows place them, and the
+// contact coverage reads its regions without a contact.
 message TransistorRow {
   Rect active = 1;
   repeated RowGroup groups = 2;
@@ -354,6 +359,7 @@ message TransistorRow {
   int32 dummies = 6;
   bool butted = 7;
   repeated string marks = 8;
+  repeated uint32 uncontacted = 9;
 }
 
 // A group of a transistor row's plan (`mos.Group`): fingers of a device,

@@ -14,7 +14,9 @@
 //! half is mirrored (x to -x): the halves' shapes are mirror images, with
 //! each half's own nets. Where the halves' diffusion doesn't meet at the
 //! axis, their straps nearest it keep [`axis_clearance`] from it. A row's
-//! dummies stand at its outer ends.
+//! dummies stand at its outer ends. A mirrored row's regions drawn without
+//! a contact and their images take one length, and its heads beside them
+//! are placed as one problem over both halves.
 //!
 //! Every answer is Python's: the shapes, terminals and fingers in the order
 //! that the Python building that this replaced made them, its divisions rounded down as Python's `//`
@@ -155,7 +157,12 @@ pub fn upright(
 /// A transistor row, centred on x = 0, sources and drains up, its heads on
 /// the nets of `single` one cut, the top straps of the regions on the nets
 /// of `untaken`, whose contacts nothing takes, at their least area where
-/// their regions hold it (`mos::mos_row`). A dummy group that it was given
+/// their regions hold it (`mos::mos_row`), and the regions of its plan's
+/// joins `uncontacted` without a contact, its heads beside them placed as
+/// one problem over the row, a mirrored row's over both halves, each
+/// half's in its own frame (`mos::placed_halves`): a region and its image
+/// both without a contact, of one length, where both share diffusion at one
+/// width, and both with one otherwise. A dummy group that it was given
 /// stands by its index among the row's groups and then its images.
 pub fn build_mos(
     tech: &Tech,
@@ -175,6 +182,8 @@ pub fn build_mos(
         butted: row.butted,
         widths: widths.to_vec(),
         untaken: untaken.to_vec(),
+        uncontacted: row.uncontacted.clone(),
+        placed: None,
     };
     if !row.symmetric {
         let built = mos::mos_row(tech, least, &row.groups, &options(&widths.groups))?;
@@ -204,13 +213,33 @@ pub fn build_mos(
     let join = last.g == image_last.g
         && head_run(&row.groups, &row.marks)? == head_run(&row.images, &row.marks)?;
     let clearance = axis_clearance(tech, least, last.matched || image_last.matched)?;
-    let mut halves = Vec::with_capacity(2);
-    for (groups, widths) in [(&row.groups, &widths.groups), (&row.images, &widths.images)] {
+    let asked = |widths: &[i64]| {
         let mut asked = options(widths);
         asked.axis = Some(axis.to_string());
         asked.join = join;
         asked.clearance = clearance;
-        let half = mos::mos_row(tech, least, groups, &asked)?;
+        asked
+    };
+    let mut asked = [asked(&widths.groups), asked(&widths.images)];
+    // The halves' heads beside their regions without a contact, placed as
+    // one problem over both, each half's in its own frame.
+    if let Some((left, right)) = mos::placed_halves(
+        tech,
+        least,
+        (&row.groups, &asked[0]),
+        (&row.images, &asked[1]),
+    )? {
+        for (asked, placed) in asked.iter_mut().zip([left, right]) {
+            asked.uncontacted = placed.lengths.iter().map(|&(join, _)| join).collect();
+            asked.placed = Some(placed);
+        }
+    } else {
+        asked[0].uncontacted.clear();
+        asked[1].uncontacted.clear();
+    }
+    let mut halves = Vec::with_capacity(2);
+    for (groups, asked) in [&row.groups, &row.images].into_iter().zip(&asked) {
+        let half = mos::mos_row(tech, least, groups, asked)?;
         let end = half.end;
         halves.push(shifted(&half, -end, 0));
     }

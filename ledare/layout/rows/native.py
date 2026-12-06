@@ -444,6 +444,10 @@ class MosRow:
     # groups, or none, which is no mark anywhere; a mirrored row's right
     # half's are the same, between its images.
     marks: tuple[str, ...] = ()
+    # The joins between the groups, each by the left one's index, with
+    # their images, whose shared regions the row draws without a contact
+    # (mos.rs's `RowOptions.uncontacted`), sorted.
+    uncontacted: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1040,6 +1044,7 @@ def _view(
                 dummies=p.dummies,
                 butted=p.butted,
                 marks=tuple(p.marks),
+                uncontacted=tuple(p.uncontacted),
             )
         distance = None
         if extra.HasField("tap_distance"):

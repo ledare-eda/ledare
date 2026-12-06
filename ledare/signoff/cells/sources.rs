@@ -332,6 +332,10 @@ impl<'c> Part<'c> {
             dummies: i64::from(row.dummies),
             butted: row.butted,
             marks: row.marks.clone(),
+            // Its regions drawn without a contact, which the rows draw
+            // again with their heads placed as they placed them; none in a
+            // record of none, every region contacted, as it was drawn.
+            uncontacted: row.uncontacted.iter().map(|&join| join as usize).collect(),
         };
         let built = rows::building::redrawn(
             tech,
@@ -892,6 +896,61 @@ impl Cells {
             placed,
         ));
         Ok((found.parts.len() - 1, back))
+    }
+
+    /// The regions of diffusion that the drawing's rows record as drawn
+    /// without a contact (cell.proto's `TransistorRow.uncontacted`), each
+    /// where it stands in the top: of each row that the cell, a block that
+    /// it places or a subcell that its drawing flattened records with such
+    /// regions, drawn again from its record as the source's distance to its
+    /// taps draws it and held to the cell's drawing so (`Part::row`), its
+    /// diffusion with a net that no contact reaches. None, and nothing read
+    /// of the circuit, where no record lists one. A row whose drawing again
+    /// isn't the cell's is the check's error, naming the row
+    /// (`Failure::Rebuild`).
+    pub(super) fn uncontacted_regions(&self) -> Result<HashSet<Rect>, Failure> {
+        let listed = |rows: &[TransistorRow]| rows.iter().any(|r| !r.uncontacted.is_empty());
+        let any = (0..self.tree.cells().len()).any(|at| {
+            let geometry = self.tree.geometry(at);
+            listed(&geometry.transistor_rows)
+                || geometry
+                    .subcells
+                    .iter()
+                    .any(|scope| listed(&scope.transistor_rows))
+        });
+        let mut found = HashSet::new();
+        if !any {
+            return Ok(found);
+        }
+        let package = self.package()?;
+        let mut rows = self.redrawing(package)?;
+        for part in 0..rows.parts.len() {
+            for record in 0..rows.parts[part].transistor_rows.len() {
+                if rows.parts[part].transistor_rows[record]
+                    .uncontacted
+                    .is_empty()
+                {
+                    continue;
+                }
+                let again = rows.parts[part].row(&self.tech, record)?;
+                let placed = again.placed(&rows.parts[part].transform)?;
+                let contacts: Vec<Rect> = placed
+                    .shapes
+                    .iter()
+                    .filter(|s| s.layer == "contact")
+                    .map(|s| s.rect)
+                    .collect();
+                for shape in &placed.shapes {
+                    if shape.layer == "diff"
+                        && !shape.net.is_empty()
+                        && !contacts.iter().any(|c| c.overlaps(&shape.rect))
+                    {
+                        found.insert(shape.rect);
+                    }
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// The source's distance to its taps' findings and how many devices it

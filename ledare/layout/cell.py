@@ -200,7 +200,8 @@ class RowGroupRecord:
 @dataclass(frozen=True)
 class TransistorRowRecord:
     """A transistor row of the rows as a cell records it (cell.proto's
-    `TransistorRow`): its diffusion as placed and its plan."""
+    `TransistorRow`): its diffusion as placed and its plan, with the joins
+    between its groups whose regions it draws without a contact."""
 
     active: Rect
     groups: tuple[RowGroupRecord, ...]
@@ -210,6 +211,7 @@ class TransistorRowRecord:
     dummies: int
     butted: bool
     marks: tuple[str, ...]
+    uncontacted: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -748,6 +750,7 @@ def _transistor_row_proto(placed: TransistorRowRecord) -> cell_pb2.TransistorRow
         dummies=placed.dummies,
         butted=placed.butted,
         marks=placed.marks,
+        uncontacted=placed.uncontacted,
     )
 
 
@@ -761,6 +764,7 @@ def _transistor_row_record(placed: cell_pb2.TransistorRow) -> TransistorRowRecor
         placed.dummies,
         placed.butted,
         tuple(placed.marks),
+        tuple(placed.uncontacted),
     )
 
 

@@ -53,6 +53,13 @@ pub struct MosRow {
     pub butted: bool,
     /// The marks between the groups, one fewer than the groups, or none.
     pub marks: Vec<String>,
+    /// The joins between neighbouring groups, each by the left one's index,
+    /// of its left half's where it is mirrored, with their images, whose
+    /// shared region the row draws without a contact, sorted
+    /// (`mos::RowOptions::uncontacted`): none where it draws every region
+    /// contacted, as planning leaves it; the placement sets them where its
+    /// declarations name them (native.rs, `uncontacted_of`).
+    pub uncontacted: Vec<usize>,
 }
 
 impl MosRow {
@@ -1021,6 +1028,7 @@ pub fn plan(rows: &[CellRow], given: &Given<'_>) -> Result<Vec<Row>> {
             dummies,
             butted,
             marks: marks.clone(),
+            uncontacted: Vec::new(),
         }));
     }
     parallel(&mut planned, &ways, given.current);

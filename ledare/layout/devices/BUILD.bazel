@@ -51,6 +51,8 @@ rust_library(
     srcs = [
         "devices.rs",
         "devices_tests.rs",
+        "heads.rs",
+        "heads_tests.rs",
         "mos.rs",
         "passives.rs",
         "primitives.rs",

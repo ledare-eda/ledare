@@ -109,6 +109,16 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let untaken: BTreeMap<String, Vec<String>> = (request.untaken.iter())
         .map(|u| (u.row.clone(), u.nets.clone()))
         .collect();
+    let uncontacted: BTreeMap<String, Vec<usize>> = request
+        .declarations
+        .as_option()
+        .map(|d| {
+            d.uncontacted
+                .iter()
+                .map(|u| (u.row.clone(), u.joins.iter().map(|&j| j as usize).collect()))
+                .collect()
+        })
+        .unwrap_or_default();
     let given = Given {
         tech: &tech,
         least,
@@ -128,6 +138,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         current: &current,
         single: &request.single,
         untaken: &untaken,
+        uncontacted: &uncontacted,
         script: request.script,
         rows,
         fill_groups: &fill_groups,
@@ -1354,6 +1365,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                             dummies: plan.dummies,
                             butted: plan.butted,
                             marks: plan.marks.clone(),
+                            uncontacted: plan.uncontacted.iter().map(|&join| join as u32).collect(),
                             ..Default::default()
                         })
                     }

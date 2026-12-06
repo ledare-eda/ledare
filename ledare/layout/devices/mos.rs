@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use tech::{LeastRows, Tech};
 
+use crate::heads;
 use crate::primitives::{self, cut, cut_between, first_via};
 use crate::{
     Error, Rect, Result, Shape, as_own, at, bounding, ceil, floor, grown, height_of,
@@ -739,10 +740,31 @@ pub struct RowOptions {
     /// their layer's least area where their regions hold it
     /// (`untaken_pads`).
     pub untaken: Vec<String>,
+    /// The joins between neighbouring groups that it was given, each by the
+    /// left one's index among them, whose shared region the row draws
+    /// without a contact, its straps or a terminal ([`uncontacted_joins`]
+    /// keeps those that share at one width; none where the PDK's
+    /// descriptor gives no length for such a region).
+    pub uncontacted: Vec<usize>,
+    /// Where its heads stand and how long its regions without a contact
+    /// are, as the rows placed a mirrored row's over both halves
+    /// ([`placed_halves`]); None for a row that places its own.
+    pub placed: Option<Placed>,
+}
+
+/// Where a row's heads stand and how long its regions drawn without a
+/// contact are ([`placed_halves`]): by join, as `RowOptions::uncontacted`
+/// numbers them, its region's length; and by head, left to right, its
+/// offset from the centre of its run of gates, 0 for a head beyond them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Placed {
+    pub lengths: Vec<(usize, i64)>,
+    pub offsets: Vec<i64>,
 }
 
 /// A head per run of groups: its gate net, its x span, its end where only
-/// dummies', and whether a matched group's.
+/// dummies', whether a matched group's, and how far it stands off the
+/// centre of its run of gates.
 #[derive(Clone, Debug)]
 struct Head {
     net: String,
@@ -750,6 +772,7 @@ struct Head {
     x1: i64,
     end: Option<usize>,
     matched: bool,
+    offset: i64,
 }
 
 /// The tuple per group that mos.py's `heads` kept.
@@ -819,12 +842,91 @@ fn tuple_repr(items: &[String]) -> String {
 /// other runs as they were. A row none of whose outer ends is on the bulk is a
 /// `Error::Mos`, Python's MosError. The row reports the taps (`Row.butts`)
 /// apart from its diffusion (`Row.active`).
+///
+/// The shared regions of `options.uncontacted`'s joins that
+/// [`uncontacted_joins`] keeps are drawn without a contact, straps or
+/// terminal, their diffusion of the net between their groups, as long as
+/// the descriptor's `source_drain.uncontacted_nm` or as the heads beside
+/// them need, its heads placed as one problem over the row ([`heads`]):
+/// where `options.placed` gives where, as a mirrored row's halves are, else
+/// placed here, which a half of a mirrored row isn't (an `Error::Mos`). A
+/// row of no such region places every head centred on its run of gates.
 pub fn mos_row(
     tech: &Tech,
     least: LeastRows,
     groups: &[Group],
     options: &RowOptions,
 ) -> Result<Row> {
+    let joins = uncontacted_joins(tech, groups, &options.marks, &options.uncontacted)?;
+    if joins.is_empty() {
+        return Ok(drawn(tech, least, groups, options, &[], None)?.0);
+    }
+    let placed = match &options.placed {
+        Some(placed) => placed.clone(),
+        None if options.axis.is_some() => {
+            return Err(Error::Mos(
+                "a mirrored row's heads beside its regions without a contact are placed over \
+                 both halves (`placed_halves`)"
+                    .to_string(),
+            ));
+        }
+        None => {
+            let sketch = sketched(tech, least, groups, options, &joins)?;
+            let mut found = placed_sketches(tech, least, &[&sketch], &joins)?;
+            found.remove(0)
+        }
+    };
+    Ok(drawn(tech, least, groups, options, &joins, Some(&placed))?.0)
+}
+
+/// Of `joins`, the joins between neighbouring `groups`, each by the left
+/// one's index, between which `marks` (`MARKS`, none for no mark anywhere)
+/// leave them sharing diffusion at one width, neither a dummy group: those
+/// whose region a row draws without a contact, sorted, each once; none
+/// where the PDK's descriptor gives no length for such a region
+/// (`uncontacted_nm`), so that a row of a descriptor without it draws every
+/// region contacted. A region that the groups step between two widths
+/// keeps its contact, a geometry of its own, as does one that a dummy
+/// shares; a join that no two groups make is an `Error::Mos`.
+pub fn uncontacted_joins(
+    tech: &Tech,
+    groups: &[Group],
+    marks: &[String],
+    joins: &[usize],
+) -> Result<Vec<usize>> {
+    if joins.is_empty() || tech.pdk().source_drain.uncontacted_nm <= 0 {
+        return Ok(Vec::new());
+    }
+    let mut found: Vec<usize> = Vec::new();
+    for &join in joins {
+        let (Some(a), Some(b)) = (groups.get(join), groups.get(join + 1)) else {
+            return Err(Error::Mos(format!(
+                "a row of {} groups has no join {join} to draw without a contact",
+                groups.len()
+            )));
+        };
+        let mark = marks.get(join).map_or("", String::as_str);
+        let alike = a.width == b.width && !a.dummy && !b.dummy;
+        if alike && shares(a, b, mark)? && !found.contains(&join) {
+            found.push(join);
+        }
+    }
+    found.sort_unstable();
+    Ok(found)
+}
+
+/// The row drawn as [`mos_row`] draws it, its regions of `joins` without a
+/// contact and its heads where `placed` says, or every region contacted
+/// and every head centred where `joins` are none; and what [`heads`]
+/// reads of it, its sketch.
+fn drawn(
+    tech: &Tech,
+    least: LeastRows,
+    groups: &[Group],
+    options: &RowOptions,
+    joins: &[usize],
+    placed: Option<&Placed>,
+) -> Result<(Row, Sketch)> {
     if groups.is_empty() {
         return Err(Error::Mos("a row needs transistors".to_string()));
     }
@@ -1051,6 +1153,16 @@ pub fn mos_row(
     let mut x: i64 = 0;
     let mut diff_start: i64 = 0;
     let mut active: Vec<Rect> = Vec::new();
+    // The join after each group, by the given groups' numbering, where both
+    // it and the next are given; and the regions drawn without a contact,
+    // each its x span and net.
+    let given_join = |index: usize| -> Option<usize> {
+        match (origins[index], origins.get(index + 1).copied().flatten()) {
+            (Some(a), Some(b)) if b == a + 1 => Some(a),
+            _ => None,
+        }
+    };
+    let mut bare: Vec<(i64, i64, String)> = Vec::new();
     for (index, group) in groups.iter().enumerate() {
         let previous = if index > 0 {
             Some(&groups[index - 1])
@@ -1153,7 +1265,26 @@ pub fn mos_row(
                 Some(following) if last => shares(group, following, &between[index])?,
                 _ => false,
             };
-            if !last || shared_next {
+            let without = if last && shared_next {
+                given_join(index).filter(|join| joins.contains(join))
+            } else {
+                None
+            };
+            if let Some(join) = without {
+                // A region without a contact: the diffusion between the
+                // gates alone, as long as the placement of its heads says.
+                let length = placed
+                    .and_then(|p| p.lengths.iter().find(|(j, _)| *j == join))
+                    .map(|(_, length)| *length)
+                    .ok_or_else(|| {
+                        Error::Mos(format!(
+                            "the region of join {join} is drawn without a contact, but its \
+                             heads' placement gives it no length"
+                        ))
+                    })?;
+                bare.push((x, plus(x, length)?, net.to_string()));
+                x = plus(x, length)?;
+            } else if !last || shared_next {
                 // A region between gates is as long as a matched strap
                 // needs where it is a matched group's, and as an unmatched
                 // one's elsewhere, an unmatched group's in the row too.
@@ -1325,11 +1456,12 @@ pub fn mos_row(
         }
     }
     // Shared regions' diffusion between gates.
-    let diffusion = regions_diff(&active, &shapes)?;
+    let diffusion = regions_diff(&active, &shapes, &bare)?;
     shapes.extend(diffusion);
     // The heads: one per run of neighbouring groups on the same gate net,
-    // each with its end if it is only dummies'.
+    // each with its end if it is only dummies'; and the head of each group.
     let mut merged: Vec<Head> = Vec::new();
+    let mut head_of: Vec<usize> = Vec::with_capacity(count);
     for head in &heads {
         match merged.last_mut() {
             Some(before) if head.joined && before.net == head.net => {
@@ -1345,20 +1477,59 @@ pub fn mos_row(
                 x1: head.x1,
                 end: head.end,
                 matched: head.matched,
+                offset: 0,
             }),
         }
+        head_of.push(merged.len() - 1);
     }
-    if axis == Some("shared") && options.join {
+    let joined_axis = axis == Some("shared") && options.join;
+    if joined_axis {
         // One head across the axis, joining the mirror image's: drawn whole
         // and symmetric about the axis, so that the mirror image draws the
         // same shapes.
         let last = merged.len() - 1;
         merged[last].x1 = minus(times(2, x)?, merged[last].x0)?;
     }
+    if let Some(placed) = placed {
+        for (head, offset) in merged.iter_mut().zip(&placed.offsets) {
+            head.offset = *offset;
+        }
+    }
+    let ends = [&groups[0], &groups[count - 1]];
+    let m1_width = d.strap_width("m1")?;
+    let mut sketch = Sketch {
+        heads: Vec::with_capacity(merged.len()),
+        head_of,
+        joins: (0..count.saturating_sub(1)).map(given_join).collect(),
+        contact_top: head_contact_top,
+        m1_width,
+        axis: None,
+    };
+    for (k, head) in merged.iter().enumerate() {
+        let tied = match head.end {
+            Some(end) => head.net == ends[end].first()?,
+            None => false,
+        };
+        sketch.heads.push(Sketched {
+            x0: head.x0,
+            x1: head.x1,
+            dims: dims(head.matched, None).clone(),
+            matched: head.matched,
+            cuts: if options.single.contains(&head.net) {
+                1
+            } else {
+                2
+            },
+            tied,
+            fixed: head.matched || (joined_axis && k + 1 == merged.len()),
+        });
+    }
+    if axis.is_some() && !joined_axis {
+        sketch.axis = Some(minus(x, merged[merged.len() - 1].x1)?);
+    }
     // The dummies' own regions joined to the region they share, across the
     // tops of their pads. Each end's dummies are on the net of their
     // group's regions.
-    let ends = [&groups[0], &groups[count - 1]];
     for (end, pads) in &own {
         let Some((_, joined_pad)) = shared.iter().find(|(e, _)| e == end) else {
             return Err(Error::KeyInt(*end as i64));
@@ -1382,15 +1553,16 @@ pub fn mos_row(
         } else {
             2
         };
-        let (head_shapes, pad) = draw_head(
+        let centre = plus(head_centre(tech, head.x0, head.x1)?, head.offset)?;
+        let (head_shapes, pad) = draw_head_at(
             tech,
             dims(head.matched, None),
             &head.net,
-            head.x0,
-            head.x1,
+            (head.x0, head.x1),
             head_contact_top,
             head.matched,
             cuts,
+            centre,
         )?;
         head_contacts.extend(
             head_shapes
@@ -1419,8 +1591,6 @@ pub fn mos_row(
             shapes.push(Shape::new("m1", across, &head.net));
             continue;
         }
-        let centre = tech.snap_down(floor(plus(head.x0, head.x1)?, 2)?)?;
-        let m1_width = d.strap_width("m1")?;
         let x0 = minus(centre, floor(m1_width, 2)?)?;
         let strap = Rect::checked(x0, bottom, plus(x0, m1_width)?, pad.y1)?;
         terminals.push(Terminal {
@@ -1472,7 +1642,7 @@ pub fn mos_row(
         Some(last) if last.x0 == x => last.x1,
         _ => x,
     };
-    Ok(Row {
+    let row = Row {
         shapes,
         terminals: reaching,
         bottom,
@@ -1486,7 +1656,354 @@ pub fn mos_row(
         dummies: row_dummies,
         end,
         butts,
-    })
+    };
+    Ok((row, sketch))
+}
+
+/// A head of a row as [`heads`] reads it ([`Sketch`]): its run of gates'
+/// span, the dimensions that it is drawn by, whether matched, its cuts,
+/// whether a dummies' head tied to its end region's pad, which has no
+/// terminal, and whether it may not move: a matched head, whose straps and
+/// surroundings stay alike, or one drawn across a mirrored row's axis.
+#[derive(Clone, Debug)]
+struct Sketched {
+    x0: i64,
+    x1: i64,
+    dims: Dimensions,
+    matched: bool,
+    cuts: i64,
+    tied: bool,
+    fixed: bool,
+}
+
+/// What [`heads`] reads of a row as drawn: its heads, left to right; the
+/// head of each group, its dummies among them; by join between two groups,
+/// its number among the given groups' joins, where both were given; the
+/// top of the heads' contacts and the width of a gate's terminal strap;
+/// and, of a mirrored row's half whose last head isn't drawn across the
+/// axis, how far its last head's run stands from the axis.
+#[derive(Clone, Debug)]
+struct Sketch {
+    heads: Vec<Sketched>,
+    head_of: Vec<usize>,
+    joins: Vec<Option<usize>>,
+    contact_top: i64,
+    m1_width: i64,
+    axis: Option<i64>,
+}
+
+/// The row of `groups` as [`mos_row`] draws it with its regions of `joins`
+/// without a contact, each at the descriptor's length on the grid, as every
+/// length that [`heads`] gives them is, so that each head stands a whole
+/// number of grid steps from where the row draws it at last and reaches
+/// there as it does here, and every head centred, sketched for [`heads`].
+fn sketched(
+    tech: &Tech,
+    least: LeastRows,
+    groups: &[Group],
+    options: &RowOptions,
+    joins: &[usize],
+) -> Result<Sketch> {
+    let figure = tech.snap_up(tech.pdk().source_drain.uncontacted_nm)?;
+    let provisional = Placed {
+        lengths: joins.iter().map(|&j| (j, figure)).collect(),
+        offsets: Vec::new(),
+    };
+    Ok(drawn(tech, least, groups, options, joins, Some(&provisional))?.1)
+}
+
+/// Where the heads of a mirrored row's two halves stand, and how long
+/// their regions without a contact are, placed as one problem over both
+/// ([`heads`]): `left` and `right`, each a half's groups and options, as
+/// [`mos_row`] draws them, of one set of joins drawn without a contact,
+/// which [`uncontacted_joins`] keeps of either half's options where it
+/// keeps them of both. None where they draw no region without a contact,
+/// each half's heads centred as today.
+pub fn placed_halves(
+    tech: &Tech,
+    least: LeastRows,
+    left: (&[Group], &RowOptions),
+    right: (&[Group], &RowOptions),
+) -> Result<Option<(Placed, Placed)>> {
+    let of_left = uncontacted_joins(tech, left.0, &left.1.marks, &left.1.uncontacted)?;
+    let of_right = uncontacted_joins(tech, right.0, &right.1.marks, &right.1.uncontacted)?;
+    let joins: Vec<usize> = of_left
+        .iter()
+        .copied()
+        .filter(|j| of_right.contains(j))
+        .collect();
+    if joins.is_empty() {
+        return Ok(None);
+    }
+    let sketches = [
+        sketched(tech, least, left.0, left.1, &joins)?,
+        sketched(tech, least, right.0, right.1, &joins)?,
+    ];
+    let mut found = placed_sketches(tech, least, &[&sketches[0], &sketches[1]], &joins)?;
+    let right_placed = found.pop();
+    let left_placed = found.pop();
+    match (left_placed, right_placed) {
+        (Some(l), Some(r)) => Ok(Some((l, r))),
+        _ => Err(Error::Mos(
+            "a mirrored row's heads placed as no two halves".to_string(),
+        )),
+    }
+}
+
+/// The places of a head of `sketch` on the grid, its run `span` long, by
+/// [`heads`]'s order: its centre, then a grid step left and right, two,
+/// and so on, by no more than it reaches past its run when centred on
+/// either side, so that it still covers its gates; its centre alone where
+/// it may not move.
+fn head_offsets(tech: &Tech, head: &Sketched, span: i64) -> Result<Vec<i64>> {
+    let mut offsets = vec![0];
+    if head.fixed {
+        return Ok(offsets);
+    }
+    let reach = span_overhang(tech, &head.dims, span)?;
+    let grid = tech.grid();
+    let mut step = grid;
+    while step <= reach {
+        offsets.push(-step);
+        offsets.push(step);
+        step = plus(step, grid)?;
+    }
+    Ok(offsets)
+}
+
+/// How far the shapes of `head` of `sketch`, its run from `x0` to `x1`,
+/// drawn `offset` off its run's centre, reach past its run on the left and
+/// on the right on each of `layers`, None on a layer that it draws nothing
+/// on: its poly, its contacts' straps and, but for a tied dummies' head,
+/// its terminal's strap on "m1". Poly reaches no less than 0, as its gates
+/// stand at its run's ends.
+fn head_reaches(
+    tech: &Tech,
+    sketch: &Sketch,
+    head: &Sketched,
+    (x0, x1): (i64, i64),
+    offset: i64,
+    layers: &[String],
+) -> Result<Vec<Option<(i64, i64)>>> {
+    let centre = plus(head_centre(tech, x0, x1)?, offset)?;
+    let (mut shapes, _) = draw_head_at(
+        tech,
+        &head.dims,
+        "",
+        (x0, x1),
+        sketch.contact_top,
+        head.matched,
+        head.cuts,
+        centre,
+    )?;
+    if !head.tied {
+        let left = minus(centre, floor(sketch.m1_width, 2)?)?;
+        shapes.push(Shape::new(
+            "m1",
+            Rect::checked(left, 0, plus(left, sketch.m1_width)?, 1)?,
+            "",
+        ));
+    }
+    layers
+        .iter()
+        .map(|layer| {
+            let on: Vec<&Rect> = shapes
+                .iter()
+                .filter(|s| &s.layer == layer)
+                .map(|s| &s.rect)
+                .collect();
+            if on.is_empty() {
+                return Ok(None);
+            }
+            let mut before = minus(x0, fewest(on.iter().map(|r| r.x0))?)?;
+            let mut past = minus(most(on.iter().map(|r| r.x1))?, x1)?;
+            if layer == "poly" {
+                (before, past) = (before.max(0), past.max(0));
+            }
+            Ok(Some((before, past)))
+        })
+        .collect()
+}
+
+/// The placements of the heads of `sketches`, a row's, or a mirrored row's
+/// two halves', each half's in its own frame, of the regions of `joins`
+/// without a contact, placed as one problem ([`heads`]): each half's
+/// placement, its regions' lengths, the same in both halves, and its heads'
+/// offsets. A head whose run spans one of the regions where the other
+/// half's heads stand on either side of it may not move, its span longer
+/// than its contacts need (an `Error::Mos` where it isn't), and is held to
+/// the most that it reaches at any length of the region up to what the
+/// other half's heads could need of it, so that whatever length they take
+/// its reach is within what was held.
+fn placed_sketches(
+    tech: &Tech,
+    least: LeastRows,
+    sketches: &[&Sketch],
+    joins: &[usize],
+) -> Result<Vec<Placed>> {
+    let figure = tech.pdk().source_drain.uncontacted_nm;
+    let grid = tech.grid();
+    let Some(first) = sketches.first() else {
+        return Ok(Vec::new());
+    };
+    let places = first.head_of.len();
+    if sketches
+        .iter()
+        .any(|s| s.head_of.len() != places || s.joins != first.joins)
+    {
+        return Err(Error::Mos(
+            "a mirrored row's halves have their groups at unlike places".to_string(),
+        ));
+    }
+    let straps = &first
+        .heads
+        .first()
+        .ok_or_else(|| Error::Mos("a row of no head".to_string()))?
+        .dims
+        .straps;
+    let mut layers = vec!["poly".to_string()];
+    layers.extend(straps.iter().cloned());
+    let mut spaces = vec![tech.space("poly", None)?];
+    for layer in straps {
+        spaces.push(tech.drawn_space(layer, None, least)?);
+    }
+    let region = |place: usize| -> Option<usize> {
+        first.joins[place].and_then(|join| joins.iter().position(|&j| j == join))
+    };
+    let free: Vec<Option<usize>> = (0..places.saturating_sub(1)).map(region).collect();
+    // By half, by head, whether its span holds a region whose length the
+    // other half's heads may set, and how many such regions.
+    let coupled = |half: usize, head: usize| -> usize {
+        (0..places.saturating_sub(1))
+            .filter(|&p| {
+                free[p].is_some()
+                    && sketches[half].head_of[p] == head
+                    && sketches[half].head_of[p + 1] == head
+                    && sketches
+                        .iter()
+                        .enumerate()
+                        .any(|(other, s)| other != half && s.head_of[p] != s.head_of[p + 1])
+            })
+            .count()
+    };
+    // The most that any head that isn't coupled reaches on any layer at any
+    // of its places, which bounds what a region's length may grow past the
+    // figure by.
+    let mut widest: i64 = 0;
+    let mut halves: Vec<heads::Half> = Vec::with_capacity(sketches.len());
+    let mut pending: Vec<(usize, usize, usize)> = Vec::new();
+    for (k, sketch) in sketches.iter().enumerate() {
+        let mut found: Vec<heads::Head> = Vec::with_capacity(sketch.heads.len());
+        for (h, head) in sketch.heads.iter().enumerate() {
+            let span = minus(head.x1, head.x0)?;
+            let many = coupled(k, h);
+            if many > 0 {
+                if span_overhang(tech, &head.dims, span)? > 0 {
+                    return Err(Error::Mos(format!(
+                        "a head whose gates stand on both sides of a region without a contact \
+                         is {span} nm long, shorter than its contacts need on {}",
+                        tech.name()
+                    )));
+                }
+                pending.push((k, h, many));
+                found.push(heads::Head {
+                    offsets: vec![0],
+                    reaches: vec![Vec::new()],
+                    matched: head.matched,
+                });
+                continue;
+            }
+            let offsets = head_offsets(tech, head, span)?;
+            let mut reaches = Vec::with_capacity(offsets.len());
+            for &offset in &offsets {
+                let reached =
+                    head_reaches(tech, sketch, head, (head.x0, head.x1), offset, &layers)?;
+                for (before, past) in reached.iter().flatten() {
+                    widest = widest.max(*before).max(*past);
+                }
+                reaches.push(reached);
+            }
+            found.push(heads::Head {
+                offsets,
+                reaches,
+                matched: head.matched,
+            });
+        }
+        halves.push(heads::Half {
+            heads: found,
+            head_of: sketch.head_of.clone(),
+            joins: (0..places.saturating_sub(1))
+                .map(|p| {
+                    let (a, b) = (sketch.head_of[p], sketch.head_of[p + 1]);
+                    if a == b {
+                        Ok(heads::Join::Within)
+                    } else if free[p].is_some() {
+                        Ok(heads::Join::Between(None))
+                    } else {
+                        Ok(heads::Join::Between(Some(minus(
+                            sketch.heads[b].x0,
+                            sketch.heads[a].x1,
+                        )?)))
+                    }
+                })
+                .collect::<Result<_>>()?,
+            axis: sketch.axis,
+        });
+    }
+    // A coupled head's reach: the most at any span that its regions may
+    // give it, each up to what two heads that reach the most could need.
+    let most_space = spaces.iter().copied().max().unwrap_or(0);
+    let growth = plus(most_space, times(2, plus(widest, times(2, grid)?)?)?)?;
+    for &(k, h, many) in &pending {
+        let head = &sketches[k].heads[h];
+        let mut reached: Vec<Option<(i64, i64)>> = vec![None; layers.len()];
+        let longest = plus(minus(head.x1, head.x0)?, times(many as i64, growth)?)?;
+        let mut x1 = head.x1;
+        while minus(x1, head.x0)? <= longest {
+            let at = head_reaches(tech, sketches[k], head, (head.x0, x1), 0, &layers)?;
+            for (slot, found) in reached.iter_mut().zip(at) {
+                *slot = match (*slot, found) {
+                    (Some((a, b)), Some((c, e))) => Some((a.max(c), b.max(e))),
+                    (known, None) => known,
+                    (None, found) => found,
+                };
+            }
+            x1 = plus(x1, grid)?;
+        }
+        halves[k].heads[h].reaches = vec![reached];
+    }
+    let problem = heads::Problem {
+        halves,
+        free,
+        spaces,
+        figure,
+        grid,
+    };
+    let placement = heads::placed(&problem).map_err(|heads::Unplaced(words)| Error::Mos(words))?;
+    // Each coupled head's regions within what its reach was held over.
+    if !pending.is_empty()
+        && placement
+            .lengths
+            .iter()
+            .any(|&l| minus(l, figure).is_ok_and(|g| g > growth))
+    {
+        return Err(Error::Mos(format!(
+            "a region without a contact grew past the {growth} nm over {figure} nm that a head \
+             across its image was held over"
+        )));
+    }
+    Ok(placement
+        .offsets
+        .into_iter()
+        .map(|offsets| Placed {
+            lengths: joins
+                .iter()
+                .copied()
+                .zip(placement.lengths.iter().copied())
+                .collect(),
+            offsets,
+        })
+        .collect())
 }
 
 /// The top straps of the sources' and drains' regions on the nets of
@@ -1893,10 +2410,16 @@ fn head_spacing(
 
 /// How far a group's head reaches past its outer gates.
 fn overhang(tech: &Tech, d: &Dimensions, group: &Group) -> Result<i64> {
+    span_overhang(tech, d, span(group, d)?)
+}
+
+/// How far a head over a run of gates `span` long reaches past its outer
+/// gates, centred on them, on either side.
+fn span_overhang(tech: &Tech, d: &Dimensions, span: i64) -> Result<i64> {
     let enclosure = tech.enclosure("poly", "contact")?;
     let head = plus(d.contact, times(2, enclosure.ends)?)?;
     Ok(tech
-        .snap_up(floor(plus(minus(head, span(group, d)?)?, 1)?, 2)?)?
+        .snap_up(floor(plus(minus(head, span)?, 1)?, 2)?)?
         .max(0))
 }
 
@@ -1958,8 +2481,14 @@ fn set_repr(items: &BTreeSet<&str>) -> String {
 }
 
 /// The diffusion of source and drain regions: each diffusion rectangle
-/// minus the gates' channels, with the net of the contacts in it.
-fn regions_diff(active: &[Rect], shapes: &[Shape]) -> Result<Vec<Shape>> {
+/// minus the gates' channels, with the net of the contacts in it, or of a
+/// region of `bare`, drawn without a contact, the net that it carries,
+/// where it spans that region's x span and holds no contact.
+fn regions_diff(
+    active: &[Rect],
+    shapes: &[Shape],
+    bare: &[(i64, i64, String)],
+) -> Result<Vec<Shape>> {
     let channels: Vec<Rect> = shapes
         .iter()
         .filter(|s| s.layer == "diff")
@@ -1979,11 +2508,18 @@ fn regions_diff(active: &[Rect], shapes: &[Shape]) -> Result<Vec<Shape>> {
         for channel in &cuts {
             if channel.x0 > x {
                 let region = Rect::checked(x, rect.y0, channel.x0, rect.y1)?;
-                let nets: BTreeSet<&str> = contacts
+                let mut nets: BTreeSet<&str> = contacts
                     .iter()
                     .filter(|c| region.overlaps(&c.rect))
                     .map(|c| c.net.as_str())
                     .collect();
+                if nets.is_empty()
+                    && let Some((_, _, net)) = bare
+                        .iter()
+                        .find(|(x0, x1, _)| *x0 == region.x0 && *x1 == region.x1)
+                {
+                    nets.insert(net.as_str());
+                }
                 if nets.len() != 1 {
                     return Err(Error::Mos(format!(
                         "diffusion region {} has nets {}",
@@ -2014,9 +2550,33 @@ fn draw_head(
     matched: bool,
     cuts: i64,
 ) -> Result<(Vec<Shape>, Rect)> {
+    let centre = head_centre(tech, x0, x1)?;
+    draw_head_at(tech, d, net, (x0, x1), contact_top, matched, cuts, centre)
+}
+
+/// The centre of a head over gates from x0 to x1, on the grid, where its
+/// contacts stand centred on its gates.
+fn head_centre(tech: &Tech, x0: i64, x1: i64) -> Result<i64> {
+    Ok(tech.snap_down(floor(plus(x0, x1)?, 2)?)?)
+}
+
+/// [`draw_head`]'s head with its contacts centred on `centre`, which the
+/// rows move off its gates' centre beside a region without a contact
+/// ([`heads`]): its poly reaches over its gates from x0 to x1 whichever way
+/// it stands.
+#[allow(clippy::too_many_arguments)]
+fn draw_head_at(
+    tech: &Tech,
+    d: &Dimensions,
+    net: &str,
+    (x0, x1): (i64, i64),
+    contact_top: i64,
+    matched: bool,
+    cuts: i64,
+    centre: i64,
+) -> Result<(Vec<Shape>, Rect)> {
     let enclosure = tech.enclosure("poly", "contact")?;
     let contact = d.contact;
-    let centre = tech.snap_down(floor(plus(x0, x1)?, 2)?)?;
     let length = minus(minus(x1, x0)?, times(2, enclosure.ends)?)?.max(contact);
     let left = minus(centre, floor(length, 2)?)?;
     let mut region = Rect::checked(

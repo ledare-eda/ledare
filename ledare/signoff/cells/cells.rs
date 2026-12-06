@@ -943,11 +943,17 @@ impl Cells {
     /// The contact coverage's findings (the contact coverage's Python's `findings`)
     /// by `hazard`, on the descriptor's cuts: of the sources and drains,
     /// then of each conductor that the figures name; of every item with
-    /// `every`.
+    /// `every`. With `recorded`, where the sources' and drains' figure is
+    /// Ledare's estimate, whose subject is how a contacted region is fed
+    /// along its width, the regions that the rows record as drawn without
+    /// a contact are left out before the shapes are read by net
+    /// (`uncontacted_regions`), as no contact feeds them: a region drawn
+    /// without a contact that no record lists is read as any other.
     pub fn contact_coverage(
         &self,
         hazard: &ContactCoverage,
         every: bool,
+        recorded: bool,
     ) -> Result<Vec<SignoffFinding>, Failure> {
         use signoff_rust_proto::ledare::contact_coverage::Answer;
         let Some(Answer::Limits(rules)) = &hazard.answer else {
@@ -966,11 +972,20 @@ impl Cells {
             }
         }
         layers.extend(rules.conductors.iter().map(|c| c.layer.as_str()));
+        let skipped = if recorded {
+            self.uncontacted_regions()?
+        } else {
+            HashSet::new()
+        };
         let reading = self.reading(Some(&layers))?;
         let mut found = Vec::new();
         let diff = reading.on("diff");
         let net_of = |k: usize| reading.shape(k).message(&self.tree).net.is_empty();
-        let sources: Vec<usize> = diff.iter().copied().filter(|&k| !net_of(k)).collect();
+        let sources: Vec<usize> = diff
+            .iter()
+            .copied()
+            .filter(|&k| !net_of(k) && !skipped.contains(&reading.shape(k).rect))
+            .collect();
         if !sources.is_empty() {
             let channels: Vec<Rect> = diff
                 .iter()

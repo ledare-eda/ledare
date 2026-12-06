@@ -60,7 +60,7 @@ fn estimated() -> ContactCoverage {
 
 fn found(fixture: &str, hazard: &ContactCoverage, every: bool) -> Vec<SignoffFinding> {
     cells(PACKAGE, fixture)
-        .contact_coverage(hazard, every)
+        .contact_coverage(hazard, every, every)
         .unwrap_or_else(|e| panic!("{fixture}: {e:?}"))
 }
 
