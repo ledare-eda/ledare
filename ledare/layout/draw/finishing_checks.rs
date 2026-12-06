@@ -1379,7 +1379,12 @@ impl Finishing<'_, '_> {
         if found.small.is_empty() {
             return Ok(problems);
         }
-        let crossing: &[String] = self.part().map_or(&[], |part| &part.ports);
+        // The nets that cross a subcell's cut, looked up once for every
+        // small piece.
+        let crossing: HashSet<&str> = self
+            .part()
+            .map(|part| part.ports.iter().map(String::as_str).collect())
+            .unwrap_or_default();
         let script = matches!(self.inputs.source, draw_inputs::Source::Script(_));
         let view = RowsView::of(self)?;
         let none = placed_rust_proto::ledare::rows::Rows::default();
@@ -1438,7 +1443,7 @@ impl Finishing<'_, '_> {
                 .collect(),
         );
         for piece in &found.small {
-            if crossing.iter().any(|net| net == piece.net) {
+            if crossing.contains(piece.net) {
                 continue;
             }
             if elsewhere.holding(piece, &shapes, false).is_some() {

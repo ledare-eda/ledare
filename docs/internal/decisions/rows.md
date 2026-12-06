@@ -1728,8 +1728,13 @@ search a step's whole region, nor beyond the box. The first that it finds is the
 first in that order: the centre is preferred within each size that it tries, not
 across them, so the pad grown along stands off its centre where its region
 allows that and a centred pad grown across would keep its space too. A mirrored
-row draws its halves alike and mirrors the right one, so its pads are mirror
-images wherever each half's stands. Each pad is held to the pads that grew
+row draws each half of its own nets by the same search and mirrors the right
+one, so where the nets that nothing takes in one half are the images of those in
+the other, the pads are mirror images wherever each half's stands, off its
+centre too; where a join takes a net in one half and nothing takes its image,
+only the image's pad grows, and the two differ (below; untaken_one_side.stk
+draws 0.26 by 0.34 um beside 0.43 by 0.34 um on gf180mcuD, 0.26 by 0.29 um
+beside 0.26 by 0.32 um on sky130A). Each pad is held to the pads that grew
 before it as they grew, found through the index of the row's metal as first
 drawn by a query that reaches as much further as any pad has grown; so where one
 pad grows far, each after it reads more of the row, and the growth is quadratic
@@ -1779,19 +1784,24 @@ differs anyway. A net of a row whose contacts some join takes keeps its pads: an
 untaken one in another region of diffusion is an open, which `finish` refuses.
 Taps', resistors' and cells' contacts are no sources or drains, so none of them
 grows. A subcell's own drawing reads its own graph and grows the pads of its
-untaken contacts on the nets that cross its cut too, as the subcell is drawn and
-checked before any cell places it, and its own `finish` refuses a piece under
-the least. The cell that places it can't land a via on a pad of one contact: its
-window, 0.34 um tall on gf180mcuD and 0.29 um on sky130A, is shorter than a
-via's pad, which the lowering refuses. It can run m1 from it, a segment from the
-pin along the layer to a via or an edge, which joins the pad as one piece; that
-piece, grown pad or not, is the placing cell's to hold, and its `finish`
-measures the merged piece as the decks do. A subcell's net that one of its
-contacts' routing takes keeps its other pads, of one contact's metal; a placing
-cell that runs m1 from such a pad passes where the merged piece holds the least
-(the review's case joined it on m1 to a via up to m3 and on to the other drain's
-column, which passed `finish` and DRC on both PDKs), and one that lands a via on
-it is refused.
+untaken contacts on the nets that cross its cut too, as the subcell is drawn
+before any cell places it. Its own `finish` measures the nets within its cut
+alone: a piece under the least on a net that crosses the cut it leaves to the
+cell that places it, which may join it with metal of its own and measures it
+merged (layout_library.md, "Every piece of a finished cell's merged routing
+metal holds its layer's least area, ..."). The cell that places it can't land a
+via on a pad of one contact: its window, 0.34 um tall on gf180mcuD and 0.29 um
+on sky130A, is shorter than a via's pad, which the lowering refuses. It can run
+m1 from it, a segment from the pin along the layer to a via or an edge, which
+joins the pad as one piece; that piece, grown pad or not, is the placing cell's
+to hold, and its `finish` measures the merged piece as the decks do. A subcell's
+net that one of its contacts' routing takes keeps its other pads, of one
+contact's metal, under the least (0.0884 um^2 on gf180mcuD and 0.0754 um^2 on
+sky130A in the review's case), which the subcell's `finish` passes as its net
+crosses the cut; a placing cell that runs m1 from such a pad passes where the
+merged piece holds the least (the review's case joined it on m1 to a via up to
+m3 and on to the other drain's column, which passed `finish` and DRC on both
+PDKs), and one that lands a via on it is refused.
 
 The tests: untaken_check_test\_<pdk> draws the series pair of
 untaken_series.stk, its sources and drains down and up, with its gap pinned

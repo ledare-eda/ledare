@@ -1531,16 +1531,20 @@ join to its rightmost. The joins:
 A source or drain contact that no wire, rail or strap takes, such as the region
 that two transistors in series share in `row("MNA MNB")`, needs nothing routed:
 it is drawn on its own. Where a routing join takes a contact, its metal 1 pad
-runs on into the routing's metal, which gives it the PDK's least area. Where
-nothing takes it, a pad of one contact is under that area on narrow fingers
-(below 0.83 um on gf180mcuD and 0.63 um on sky130A), so the row draws that pad
-larger within its own region of diffusion, between the gates and never over one,
-until it holds the area: taller first, along the fingers at its own width, then
-wider, nearest its centre within each size, where that keeps the space at which
-the rows draw their metal from the row's other metal, and the layer's space from
-its own net's, which it never touches. A pad grown wider can narrow the lane
-beside it where a neighbour's via would stand, and the routing then spreads the
-rows. A contact that a join takes is drawn as before. Where no such pad keeps
+runs on into the routing's metal, which gives it the PDK's least area. Where no
+join takes any of a row's source and drain contacts of a net, a pad of one
+contact is under that area on narrow fingers (below 0.83 um on gf180mcuD and
+0.63 um on sky130A), so the row draws each such pad of that net larger, within
+the box of the pad as drawn and the rectangle of diffusion under its middle,
+between the gates and never over one, until it holds the area: taller first,
+along the fingers at its own width, then wider, nearest its centre within each
+size, where that keeps the space at which the rows draw their metal from the
+row's other metal, and the layer's space from its own net's, which it never
+touches. A pad grown wider can narrow the lane beside it where a neighbour's via
+would stand, and the routing then spreads the rows. A contact that a join takes
+is drawn as before, and so is every other contact of its net in its row: where a
+join takes one of a row's contacts of a net, the row grows none of that net's
+pads, and one of them that nothing joins is an open. Where no such pad keeps
 those spaces, within its half of the row or across a mirrored row's axis, the
 layout is refused at the row's line:
 `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, ...`.

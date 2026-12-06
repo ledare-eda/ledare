@@ -23,11 +23,11 @@ A segment's terminals must be on the same schematic net, which must be a module
 port if exported. An export may name a terminal: its placed window is then the
 port's pin, and it needs no wire of its own; a transistor row's source or drain
 contact so exported is one that no routing takes, whose pad the row draws at its
-least area where it is under it
-([stick_format.md](stick_format.md#wires-and-joins)). Metal that reaches no
-terminal takes the net of the exports on it, as a column that passes a net
-through the cell from edge to edge, its pin; metal that reaches neither is
-refused.
+least area where it is under it and no routing takes another of the row's
+contacts of its net ([stick_format.md](stick_format.md#wires-and-joins)). Metal
+that reaches no terminal takes the net of the exports on it, as a column that
+passes a net through the cell from edge to edge, its pin; metal that reaches
+neither is refused.
 
 ## The graph's things
 

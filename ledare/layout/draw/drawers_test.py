@@ -621,6 +621,11 @@ def _union_area(rects: Sequence[Rect]) -> int:
     )
 
 
+# The area of the m1 pad of one contact of the cut fixtures' fingers, as the
+# rows draw it where nothing grows it, in nm^2.
+_BARE_PAD = {"gf180mcuD": 88_400, "sky130A": 75_400}
+
+
 class UntakenScriptTest(unittest.TestCase):
     """A script's contacts that no routing takes: their pads drawn at the
     least area of m1 within their regions, whose placement, the drawing's
@@ -692,12 +697,17 @@ class UntakenScriptTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 pdk = pdk_testing.load(name)
                 drawn = layout.drawn(Stated(), pdk)
+                least = Tech(pdk).area("m1")
                 metal = [
                     s.rect
                     for s in drawn.cell.shapes
                     if s.layer == "m1" and s.net == "e"
                 ]
-                self.assertGreaterEqual(_union_area(metal), Tech(pdk).area("m1"), metal)
+                self.assertGreaterEqual(_union_area(metal), least, metal)
+                # The subcell grew the pad before the block ran on from it:
+                # none of e's m1 is a pad of one contact's metal, as drawn
+                # without the growth.
+                self.assertNotIn(_BARE_PAD[name], [r.area for r in metal], metal)
 
     def test_a_cell_lands_no_via_on_a_subcells_other_pad_of_a_taken_net(
         self,
@@ -736,6 +746,13 @@ class UntakenScriptTest(unittest.TestCase):
                 for piece in regions(metal):
                     rects = [metal[k] for k in piece]
                     self.assertGreaterEqual(_union_area(rects), least, rects)
+                # The subcell grew neither of d's pads, as its routing takes
+                # one of them: both are of one contact's metal, under the
+                # least, which only the block's run brings the other to.
+                self.assertLess(_BARE_PAD[name], least)
+                self.assertEqual(
+                    [r.area for r in metal].count(_BARE_PAD[name]), 2, metal
+                )
 
     def test_a_scripts_refusal_says_how_a_script_takes_the_contact(self) -> None:
         # m1's least area raised past what d's region holds on gf180mcuD.

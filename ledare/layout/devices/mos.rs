@@ -1512,8 +1512,10 @@ pub fn mos_row(
 /// drawn, which the rows refuse at the row, as they refuse a pad that stands
 /// nearer the whole row's other metal, across its axis among it, than those
 /// spaces (rows/native.rs, `untaken_room`). The growth reads the pad, its
-/// region and the half row's shapes, so a mirrored row's halves grow alike
-/// and a turned row as its own.
+/// region, the half row's shapes and the half's untaken nets, so a mirrored
+/// row's halves grow alike where the same nets of both are untaken, and
+/// differ where a join takes a net in one half alone; a turned row grows as
+/// its own.
 fn untaken_pads(
     tech: &Tech,
     least: LeastRows,

@@ -2764,10 +2764,13 @@ a `LayoutError` with its traceback.
   `` <file>:<line>: row("MN", sd="down", name="nmos"): no `tap("vss")` row reaches these NMOS transistors' bulk without crossing a well; ... ``,
   for rows whose only `tap("vss")` is left out, then the rows as `place_rows`
   took them. A string that isn't a row fails at once, after its line.
-- Raised by the rows, where a source's or drain's contact that no routing takes
-  has a pad under its layer's least area that no rectangle of its region of
-  diffusion grows to it within the drawn space of the row's other metal, after
-  the row's line:
+- Raised by the rows, where a net none of whose source and drain contacts in the
+  row any routing takes has a contact's pad under its layer's least area that no
+  rectangle grows to it within the drawn space of the row's other metal, after
+  the row's line. The rows search the box of the pad and the rectangle of
+  diffusion that holds the pad's middle: at a `~` step, the side that the pad
+  stands on, not the step's whole region, so a row may be refused that a pad
+  across the step would have fitted:
   `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, ..., and its region of diffusion holds none that keeps its space from the row's other m1: give it room, with wider fingers, or take it by a wire of its own, ...`;
   or where the pad stands nearer another net's metal of the row, across a
   mirrored row's axis among it, than the space at which the rows draw their
@@ -2775,12 +2778,15 @@ a `LayoutError` with its traceback.
   (`... has m1 that stands 0.2 um from y's, under the space at which the rows draw it, 0.255 um, ...`).
   A procedural layout's words say to take it by routing of its own, a segment or
   an access from `contacts("m1", "x")`. The rows draw such a pad at the least
-  area wherever its region holds one that keeps those spaces (see
+  area wherever that box holds one that keeps those spaces (see
   [stick_format.md](stick_format.md#wires-and-joins)). A subcell grows its own
-  such pads, on the nets that cross its cut too; the cell that places it can run
-  `m1` on from such a pin, which its own `finish` measures with the pad as one
-  piece, but can't land a via on a pad of one contact, whose window is shorter
-  than a via's pad.
+  such pads, on the nets that cross its cut too, but none of a net one of whose
+  contacts in the row its own routing takes: such a pad stays of one contact's
+  metal, and a piece under the least area on a net that crosses the cut is not
+  the subcell's `finish` to refuse but that of the cell that places it. That
+  cell can run `m1` on from such a pin, which its `finish` measures with the pad
+  as one piece, but can't land a via on a pad of one contact, whose window is
+  shorter than a via's pad.
 - Raised by `finish`, it lists every problem: ports without pins, devices with
   the wrong number of fingers, unplaced instances, pins off their net's shapes;
   once those are fixed, shorts

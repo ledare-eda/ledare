@@ -2051,7 +2051,8 @@ fn an_untaken_nets_pad_holds_its_area_and_the_rest_is_drawn_alike() {
 /// untaken: the regions that are only the dummies' keep their pads, which
 /// the strap across their tops joins to the end regions', and an end
 /// region's pad, whose piece that strap brings to the least, stays as it
-/// was drawn, or grows within its own place where the piece were short.
+/// was drawn: every shape of the two nets' metal is the one drawn without
+/// the growth.
 #[test]
 fn a_dummys_pads_and_a_pad_joined_to_them_stay_as_drawn() {
     for name in PDKS {
@@ -2084,26 +2085,8 @@ fn a_dummys_pads_and_a_pad_joined_to_them_stay_as_drawn() {
         let least = t.area("m1").unwrap();
         for net in ["x", "y"] {
             let (before, after) = (m1_of(&plain, net), m1_of(&drawn, net));
-            assert_eq!(before.len(), after.len(), "{name} {net}");
-            // Every shape but the end region's terminal pad stays.
-            let pads: Vec<Rect> = plain
-                .terminals
-                .iter()
-                .filter(|t| t.side == "sd" && t.net == net)
-                .map(|t| Rect::new(t.strap.x0, t.strap.y0, t.strap.x1, t.strap.y0))
-                .collect();
-            let changed: Vec<(Rect, Rect)> = before
-                .iter()
-                .zip(&after)
-                .filter(|(b, a)| b != a)
-                .map(|(b, a)| (*b, *a))
-                .collect();
-            assert!(changed.len() <= 1, "{name} {net}: {changed:?}");
-            for (b, a) in &changed {
-                assert!(pads.iter().any(|p| p.x0 == b.x0 && p.y0 == b.y0), "{name}");
-                assert!(a.contains(b), "{name}");
-            }
-            // The piece of the net's metal holds the least either way.
+            assert_eq!(before, after, "{name} {net}");
+            // The piece of the net's metal holds the least as drawn.
             let piece = geometry::union_area(&after).unwrap();
             assert!(piece >= i128::from(least), "{name} {net}: {piece}");
         }
