@@ -69,11 +69,11 @@ impl Names {
     pub fn alloc(&mut self, base: &str) -> String {
         let mut name = base.to_string();
         let mut suffix: usize = 0;
-        while self.used.contains(&name.to_lowercase()) {
+        while self.used.contains(&name.to_ascii_lowercase()) {
             suffix += 1;
             name = format!("{base}_{suffix}");
         }
-        self.used.insert(name.to_lowercase());
+        self.used.insert(name.to_ascii_lowercase());
         name
     }
 }
@@ -949,7 +949,7 @@ pub(crate) fn check_case_insensitive<'a>(
 ) -> Result<(), String> {
     let mut seen: HashMap<String, &'a str> = HashMap::new();
     for name in names {
-        let other = *seen.entry(name.to_lowercase()).or_insert(name);
+        let other = *seen.entry(name.to_ascii_lowercase()).or_insert(name);
         if other != name {
             return Err(format!(
                 "{where_}: {} and {} differ only in case, which SPICE does not distinguish",
@@ -976,7 +976,9 @@ pub fn subckt_names(package: &Package) -> Result<HashMap<String, String>, String
     let mut seen: HashMap<String, &str> = HashMap::new();
     for module_name in order {
         let subckt = &subckts[module_name];
-        let other = *seen.entry(subckt.to_lowercase()).or_insert(module_name);
+        let other = *seen
+            .entry(subckt.to_ascii_lowercase())
+            .or_insert(module_name);
         if other != module_name {
             return Err(format!(
                 "modules {other} and {module_name} are both subcircuit {}, or \
@@ -1012,7 +1014,7 @@ pub fn check_nets<'a>(
         if (line.starts_with('X') || line.starts_with('x'))
             && let Some(first) = line.split_whitespace().next()
         {
-            calls.insert(first.to_lowercase(), first);
+            calls.insert(first.to_ascii_lowercase(), first);
         }
     }
     for name in nets {
@@ -1024,7 +1026,7 @@ pub fn check_nets<'a>(
             ));
         }
         if let Some((first, _)) = name.split_once('.')
-            && let Some(call) = calls.get(&first.to_lowercase())
+            && let Some(call) = calls.get(&first.to_ascii_lowercase())
         {
             return Err(format!(
                 "{module}: the net {} is named as a node inside {call}, \
@@ -1323,7 +1325,7 @@ pub fn module_lines(
         .map(|p| p.name.as_str())
         .collect();
     for name in &netlist.nets {
-        let lower = name.to_lowercase();
+        let lower = name.to_ascii_lowercase();
         if (lower == "gnd" || lower == "0") && !(top && grounds.contains(&name.as_str())) {
             return Err(format!(
                 "{}: SPICE treats a net named {} as global ground; rename it (e.g. vss)",

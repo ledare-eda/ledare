@@ -413,6 +413,16 @@ fn each_control_line_that_a_formatter_writes_is_recognized() {
         assert!(is_startup(line), "{line:?}");
     }
     assert_eq!(behaviour_of("set ngbehavior = hsa"), Some("hsa"));
+    // Horizontal whitespace at a line's edges, which ngspice reads past.
+    for line in [
+        "  set ngbehavior = hsa\t",
+        "\tset ngbehavior=hsa",
+        "set ngbehavior=hsa ",
+        " set sqrnoise\t",
+    ] {
+        assert!(is_startup(line), "{line:?}");
+    }
+    assert_eq!(behaviour_of("  set ngbehavior = hsa\t"), Some("hsa"));
 }
 
 #[test]
@@ -457,14 +467,14 @@ fn a_control_line_that_no_formatter_writes_is_refused() {
         assert!(!is_control_line(line), "{line:?}");
     }
     for line in [
-        " set ngbehavior=hsa",
-        "set ngbehavior=hsa ",
         "set ngbehavior = HSA",
+        "\nset ngbehavior=hsa",
+        "set ngbehavior=hsa\r",
         "setngbehavior=hsa",
         "set ngbehaviour=hsa",
         "set ngbehavior==hsa",
         "set ngbehavior\n=hsa",
-        "set sqrnoise ",
+        "set sqrnoise x",
         "set ngbehavior=HSA",
         "set ngbehavior=",
         "set sqrnoise=1",

@@ -1989,21 +1989,22 @@ the top module's sources alone, so that the noise analysis's source has a pair
 of its own (`noise_source`), which a source inside instances isn't. Each
 recognizer takes each case of a name in which the compiler writes it: the
 circuit's names in any, a swept source inside instances in any of its ASCII
-letters, as ngspice folds their case and no other's (the circuit's names are
-ASCII, so that a Kelvin sign, which Unicode folds to `k`, is none), by its lower
-case's flat form, as ngspice folds case, and the compiler's own words and the
-flat names of noise totals, which it writes lower-case, in theirs. The capture's
-`op >& ledare_capture.log` must be followed, past its options, by
+letters, as ngspice folds their case and no other's, as the compiler folds each
+name that it matches as ngspice would, a PDK's cells' among them (the circuit's
+names are ASCII, so that a Kelvin sign, which Unicode folds to `k`, is none), by
+its lower case's flat form, as ngspice folds case, and the compiler's own words
+and the flat names of noise totals, which it writes lower-case, in theirs. The
+capture's `op >& ledare_capture.log` must be followed, past its options, by
 `if $sim_status = 0`, as the compiler writes it. `set plainwrite` and
 `unset plainwrite` are the lines between which a deck that holds a switch writes
 each of its plots. Each startup line must be `set ngbehavior=<word>`, its word
 of lower-case letters and digits, or `set sqrnoise`, which each noise analysis
 unsets ("A `Noise` analysis's output is its spectra plot, ..."), the forms of a
 PDK's `.spiceinit` that Ledare supports, each of horizontal whitespace or none
-around its `=` and after `set` (`set ngbehavior = hsa`), as ngspice reads one
-assignment: the compiler writes a PDK's line as the PDK gives it, to the byte,
-as main wrote it, and refuses a PDK of any other line, naming it
-(compile/stored.rs, `startup_line`; compile/deck.rs, `startup`), and the
+around its `=`, after `set` and at its edges (`set ngbehavior = hsa`), as
+ngspice reads one assignment: the compiler writes a PDK's line as the PDK gives
+it, to the byte, as main wrote it, and refuses a PDK of any other line, naming
+it (compile/stored.rs, `startup_line`; compile/deck.rs, `startup`), and the
 compiler and the kernel hold it to one parser (`deck_words::is_startup`), so
 that what the compiler writes the kernel runs; a transient under a line of
 whitespace around `=`, or under `set sqrnoise`, is stored whole, as under any

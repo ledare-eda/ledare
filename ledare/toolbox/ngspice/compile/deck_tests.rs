@@ -731,6 +731,19 @@ fn section_files_corners_passives_diodes_and_soacheck() {
     assert_eq!(verbatim.spiceinit, ["set ngbehavior = hsa"]);
     assert!(verbatim.deck.contains("\ntran 1e-09 1e-06\n"));
     assert_eq!(refused_by_kernel(&verbatim), None);
+    // Horizontal whitespace at its edges too, which main wrote and ngspice
+    // reads past: written as it is, and its transient stored as main stored
+    // it, whole, as a line but `set ngbehavior=<word>` as it stands.
+    spaced.simulation.spiceinit = vec!["  set ngbehavior = hsa\t".to_string()];
+    let edged = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(edged.spiceinit, ["  set ngbehavior = hsa\t"]);
+    assert!(edged.deck.contains("\ntran 1e-09 1e-06\n"));
+    assert_eq!(refused_by_kernel(&edged), None);
+    spaced.simulation.spiceinit = vec![" set ngbehavior=hsa".to_string()];
+    let leading = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(leading.spiceinit, [" set ngbehavior=hsa"]);
+    assert!(leading.deck.contains("\ntran 1e-09 1e-06\n"));
+    assert_eq!(refused_by_kernel(&leading), None);
     spaced.simulation.spiceinit = vec!["set ngbehavior=hsa".to_string()];
     spaced
         .simulation
@@ -748,8 +761,6 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         "set num_threads=1",
         "set ngbehavior=HSA",
         "set ngbehavior=hsa extra",
-        "  set ngbehavior=hsa",
-        "set ngbehavior=hsa ",
         "setngbehavior=hsa",
         "unset ngbehavior",
         "set sqrnoise=1",

@@ -535,12 +535,21 @@ fn after_set(line: &str) -> Option<&str> {
         .map(|rest| rest.trim_start_matches(is_blank))
 }
 
+/// `line` without the horizontal whitespace at its edges, which ngspice
+/// reads a line past: the line that a startup line's recognizers read
+/// ([`behaviour_of`], [`is_startup`]), where the compiler writes it as it
+/// is, to the byte, and decides what ngspice stores by it as it is.
+fn trimmed(line: &str) -> &str {
+    line.trim_matches(is_blank)
+}
+
 /// The word to which `line`, a session's startup line, sets
-/// [`STARTUP_VARIABLE`], where it does: `set`, horizontal whitespace, the
-/// variable, `=` with horizontal whitespace or none around it, and the word
-/// ([`is_behaviour`]), whole (`set ngbehavior=hsa`, `set ngbehavior = hsa`).
+/// [`STARTUP_VARIABLE`], where it does: past horizontal whitespace at its
+/// edges ([`trimmed`]), `set`, horizontal whitespace, the variable, `=` with
+/// horizontal whitespace or none around it, and the word ([`is_behaviour`])
+/// (`set ngbehavior=hsa`, `set ngbehavior = hsa`, `  set ngbehavior = hsa\t`).
 pub fn behaviour_of(line: &str) -> Option<&str> {
-    let rest = after_set(line)?
+    let rest = after_set(trimmed(line))?
         .strip_prefix(STARTUP_VARIABLE)?
         .trim_start_matches(is_blank);
     let word = rest.strip_prefix(ASSIGN)?.trim_start_matches(is_blank);
@@ -549,8 +558,9 @@ pub fn behaviour_of(line: &str) -> Option<&str> {
 
 /// Whether `line` is a session's startup line of the forms that Ledare
 /// supports, which the compiler writes as a PDK gives it and the kernel
-/// runs: one of [`behaviour_of`], or `set`, horizontal whitespace and
-/// [`SQUARED_NOISE`] ([`startup_squared_noise`]), whole.
+/// runs: past horizontal whitespace at its edges ([`trimmed`]), one of
+/// [`behaviour_of`], or `set`, horizontal whitespace and [`SQUARED_NOISE`]
+/// ([`startup_squared_noise`]).
 pub fn is_startup(line: &str) -> bool {
-    after_set(line) == Some(SQUARED_NOISE) || behaviour_of(line).is_some()
+    after_set(trimmed(line)) == Some(SQUARED_NOISE) || behaviour_of(line).is_some()
 }

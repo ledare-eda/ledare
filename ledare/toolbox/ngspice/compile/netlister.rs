@@ -56,7 +56,7 @@ impl<'a> Mismatch<'a> {
         let mut form_by_cell: HashMap<String, (String, String)> = HashMap::new();
 
         for c in &pdk.simulation.mismatch_cells {
-            let cell = c.cell.to_lowercase();
+            let cell = c.cell.to_ascii_lowercase();
             parameters.insert(cell.clone(), c.parameters.clone());
             match &c.form {
                 Some(mismatch_cell::Form::Added(a)) => {
@@ -77,7 +77,7 @@ impl<'a> Mismatch<'a> {
         let mut est_map: HashMap<String, Estimated> = HashMap::new();
         let mut declined_map: HashMap<String, Estimated> = HashMap::new();
         for estimate in estimated {
-            let cell = estimate.cell.to_lowercase();
+            let cell = estimate.cell.to_ascii_lowercase();
             if parameters.contains_key(&cell)
                 || est_map.contains_key(&cell)
                 || declined_map.contains_key(&cell)
@@ -100,7 +100,12 @@ impl<'a> Mismatch<'a> {
             .capacitor_classes
             .iter()
             .filter(|c| !c.extracted_cell.is_empty())
-            .map(|c| (c.extracted_cell.to_lowercase(), c.cell.to_lowercase()))
+            .map(|c| {
+                (
+                    c.extracted_cell.to_ascii_lowercase(),
+                    c.cell.to_ascii_lowercase(),
+                )
+            })
             .collect();
 
         Ok(Self {
@@ -116,12 +121,12 @@ impl<'a> Mismatch<'a> {
     }
 
     pub fn varies(&self, cell: &str) -> bool {
-        self.parameters.contains_key(&cell.to_lowercase())
+        self.parameters.contains_key(&cell.to_ascii_lowercase())
     }
 
     /// Whether a device that an extracted netlist names `cell` varies.
     pub fn varies_extracted(&self, cell: &str) -> bool {
-        let lower = cell.to_lowercase();
+        let lower = cell.to_ascii_lowercase();
         let mapped = self
             .extracted
             .get(&lower)
@@ -172,7 +177,7 @@ impl<'a> Mismatch<'a> {
     /// Whether `cell` is of an estimate that the block declines, which the
     /// dealer then keeps that the circuit has a unit of (`declined_unit`).
     pub fn declined_unit(&mut self, cell: &str) -> bool {
-        if let Some(estimate) = self.declined.get(&cell.to_lowercase()) {
+        if let Some(estimate) = self.declined.get(&cell.to_ascii_lowercase()) {
             self.dealer.estimates.insert(estimate.name.clone());
             true
         } else {
@@ -183,7 +188,7 @@ impl<'a> Mismatch<'a> {
 
 impl Sample for Mismatch<'_> {
     fn params(&mut self, cell: &str, device: &str, indices: &[i32]) -> Result<String, String> {
-        let cell_lower = cell.to_lowercase();
+        let cell_lower = cell.to_ascii_lowercase();
         let estimate = self.estimated.get(&cell_lower);
         let scale = estimate.and_then(|e| e.scale);
         let mut dealt = String::new();
@@ -250,13 +255,13 @@ impl Sample for Mismatch<'_> {
                 continue;
             };
             let card_cell = card.cell().unwrap_or("");
-            let cell_lower = card_cell.to_lowercase();
+            let cell_lower = card_cell.to_ascii_lowercase();
             let mapped = self
                 .extracted
                 .get(&cell_lower)
                 .map(String::as_str)
                 .unwrap_or(&cell_lower);
-            if !card_name.starts_with('X') || mapped != unit.cell.to_lowercase() {
+            if !card_name.starts_with('X') || mapped != unit.cell.to_ascii_lowercase() {
                 return Err(format!(
                     "{module}: {card_name} is {card_cell}, but its unit is of {}, {}",
                     unit.device, unit.cell,
@@ -658,7 +663,7 @@ pub fn load_cell_devices(proto: &CellDevices) -> HashMap<String, Vec<String>> {
     proto
         .cells
         .iter()
-        .map(|entry| (entry.cell.to_lowercase(), entry.devices.clone()))
+        .map(|entry| (entry.cell.to_ascii_lowercase(), entry.devices.clone()))
         .collect()
 }
 
@@ -726,7 +731,7 @@ pub fn flattened(
     let subckts = spice_writer::subckt_names(package)?;
     let placed: HashMap<String, String> = subckts
         .into_iter()
-        .map(|(module, subckt)| (subckt.to_lowercase(), module))
+        .map(|(module, subckt)| (subckt.to_ascii_lowercase(), module))
         .collect();
     let mut found: Vec<String> = Vec::new();
 
@@ -743,7 +748,7 @@ pub fn flattened(
         };
         for (spice, cell) in entries {
             let is_x = spice.starts_with('X') || spice.starts_with('x');
-            if is_x && let Some(sub_mod) = placed.get(&cell.to_lowercase()) {
+            if is_x && let Some(sub_mod) = placed.get(&cell.to_ascii_lowercase()) {
                 path.push(spice.to_ascii_lowercase());
                 walk(sub_mod, path, written, placed, cell_devices, found);
                 path.pop();
@@ -752,7 +757,7 @@ pub fn flattened(
                 // cell's own, by ngspice's flat names (`deck_words::flat`).
                 let mut within = path.clone();
                 within.push(spice.to_ascii_lowercase());
-                if let Some(devs) = cell_devices.get(&cell.to_lowercase()) {
+                if let Some(devs) = cell_devices.get(&cell.to_ascii_lowercase()) {
                     for d in devs.iter().filter(|d| !d.is_empty()) {
                         found.push(deck_words::flat(d, &within));
                     }

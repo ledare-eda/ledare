@@ -101,6 +101,8 @@ pub const OPTRAN_OFF: &str = deck_words::OPTRAN_OFF;
 /// The file that holds `section` of `library` in Ledare's model copies
 /// (`ledare/pdk/section_files.py`'s `section_file`).
 pub fn section_file(library: &str, section: &str) -> String {
+    // Python's lower case, as the model copy names the file
+    // (ledare/toolbox/ngspice/models/sections.py), not a name of ngspice's.
     format!("{library}.{}.section", section.to_lowercase())
 }
 
@@ -119,7 +121,7 @@ pub fn cell_devices_map(message: &CellDevices) -> HashMap<String, Vec<String>> {
     message
         .cells
         .iter()
-        .map(|c| (c.cell.to_lowercase(), c.devices.clone()))
+        .map(|c| (c.cell.to_ascii_lowercase(), c.devices.clone()))
         .collect()
 }
 
@@ -557,7 +559,7 @@ pub fn check_noise_resistors(
 ) -> Result<(), String> {
     let mut by_cell: HashMap<String, &ResistorClass> = HashMap::new();
     for rc in &pdk.resistor_classes {
-        by_cell.insert(rc.cell.to_lowercase(), rc);
+        by_cell.insert(rc.cell.to_ascii_lowercase(), rc);
     }
     let modules: HashMap<&str, &Module> = package
         .modules
@@ -581,7 +583,7 @@ pub fn check_noise_resistors(
                         continue;
                     }
                     if let Some(cell) = card.cell()
-                        && let Some(&rc) = by_cell.get(&cell.to_lowercase())
+                        && let Some(&rc) = by_cell.get(&cell.to_ascii_lowercase())
                         && !rc.noise.thermal.unwrap_or(false)
                     {
                         let card_name = card.name().unwrap_or("");
@@ -605,7 +607,7 @@ pub fn check_noise_resistors(
                     let Some(device::Kind::PdkResistor(resistor)) = &device.kind else {
                         continue;
                     };
-                    match by_cell.get(&resistor.cell.to_lowercase()) {
+                    match by_cell.get(&resistor.cell.to_ascii_lowercase()) {
                         None => {
                             let label = if resistor.device_class.is_empty() {
                                 resistor.cell.as_str()
@@ -1401,10 +1403,11 @@ pub struct Lowered {
     pub fingers: usize,
 }
 
-/// `pdk`'s startup lines as a request of its holds them, each canonical
+/// `pdk`'s startup lines as a request of its holds them, each written as
+/// the PDK gives it, to the byte, where it is one that Ledare supports
 /// (`stored::startup_line`); or why it has none of them: one that sets
 /// `soacheck`, which a deck that includes its library sections' files
-/// doesn't honour, or one but the startup line that Ledare supports.
+/// doesn't honour, or one but the startup lines that Ledare supports.
 pub fn startup(pdk: &Process) -> Result<Vec<String>, String> {
     let lines = &pdk.simulation.spiceinit;
     if lines.iter().any(|line| contains_soacheck_ignorecase(line)) {
