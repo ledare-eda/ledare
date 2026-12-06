@@ -245,6 +245,21 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# The built answering tool forwards a type's program's results' directories
+# and answers an empty file of calls without it: of the binary, so that its
+# code, in every answering action's key, needn't change to be tested.
+# Milliseconds.
+rust_test(
+    name = "answer_forwarding_test",
+    size = "small",
+    srcs = ["answer_forwarding_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":answer"],
+    edition = RUST_EDITION,
+    env = {"ANSWER": "$(rlocationpath :answer)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
 # A spec of data's file, which `hooks_spec` reads and writes.
 buffa_rust_library(
     name = "data_spec_rust_proto",

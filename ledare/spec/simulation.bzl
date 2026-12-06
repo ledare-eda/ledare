@@ -56,6 +56,10 @@ RunnerPoolInfo = provider(
 SimulationsInfo: what the block's Python wrote of it and each call's
 extraction.""",
     fields = {
+        "advances": """Each later round's advances of a search's last stage,
+a dict of each type's File of binary `Requests` by its name, in the rounds'
+order, from round 1, whose results name their plots in the pool's results
+(`framework_tests/private`'s requests' test reads them).""",
         "block_under_test": """The File of what the block's Python wrote of
 it, a binary `BlockUnderTest` (ledare/spec/dut).""",
         "defers_layout": """Whether the pool left the tests that need the
@@ -63,6 +67,9 @@ block's drawn layout to the check after layout, which its reports leave too
 (the runner's `--defer-layout`, `defers_layout`).""",
         "extracted": """The File of every call's extraction, a binary
 `Responses`, by its id.""",
+        "extractions": """Each type's File of its calls' extractions, binary
+`Requests` by its name, whose results name their plots in the pool's
+results.""",
         "first": """The first round's calls, each type's File of binary
 `Requests` by its name, which a spec view's show calls read
 (ledare/view/spec/figure_requests.rs).""",
@@ -1046,17 +1053,34 @@ POOL_ATTRS = {
     "_plan": attr.label(default = "//ledare/spec/merge:preparation_plan", executable = True, cfg = "exec"),
 }
 
-def _answered(ctx, found, requests, path):
+def _answered(ctx, found, requests, path, results = [], mismatch_results = [], stale = []):
     """A type's program's responses to a round's calls.
 
     The answering tool writes them without starting the program where the
     file of calls is empty, a round's of a type that has no calls.
+
+    A search's advances and the extractions name each analysis's plot in
+    the pool's results rather than hold its values (results.rs, `Form`),
+    so their program reads the plots of the results' directories that the
+    runner's action that wrote them read, in the same order, as the program
+    finds a session as the runner does: in the first of its models'
+    directories that holds it. They are the action's inputs, which no build
+    changes while it runs, the promise that the program maps its plots on
+    (program.py, `serve`), and it is ordered after the removal of their
+    stale results, as that action is (`stale`). The first round's plans
+    read no results and are given none, so that their keys are as they
+    were.
 
     Args:
       ctx: The pool's rule's context, with `_answer`.
       found: The type's LedareMeasurementInfo.
       requests: The File of its calls.
       path: The responses' path in the rule's outputs.
+      results: The directories of the results of the sessions with the
+        PDK's models that the calls' writer read, in its order.
+      mismatch_results: Those of the sessions with the models that deal
+        mismatch, in its order.
+      stale: The stamps of the removal of their stale results.
 
     Returns:
       The File of the responses.
@@ -1069,8 +1093,8 @@ def _answered(ctx, found, requests, path):
             found.program.executable.path,
             "--requests=" + requests.path,
             "--responses=" + answered.path,
-        ],
-        inputs = [requests],
+        ] + _read_args(results, mismatch_results),
+        inputs = [requests] + results + mismatch_results + stale,
         outputs = [answered],
         tools = [found.program],
         mnemonic = "LedareMeasurementCalls",
@@ -1354,9 +1378,11 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     if stage == 0:
         first = _runner_first(ctx, info, of_data, pdk, cells, name)
         stage_plans = []
+        advanced = []
     else:
         first = round.runner
         stage_plans = round.runner.plans
+        advanced = round.runner.advances
     block = first.block
     requests = first.requests
     compile_inputs = first.compile_inputs
@@ -1406,12 +1432,19 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             mnemonic = "LedareRunnerAdvance",
             progress_message = "Advancing round %d of %%{label}" % stage,
         )
+        advanced = advanced + [calls]
+
+    # The first round's plans read no results; a later round's advances read
+    # those that their advance read.
     plans = {
         found.name: _answered(
             ctx,
             found,
             calls[found.name],
             "%s/round_%d/%s_plans.binpb" % (name, stage, found.name),
+            results = results,
+            mismatch_results = mismatch_results,
+            stale = round.stale,
         )
         for found in types
     }
@@ -1474,6 +1507,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             compile_inputs = compile_inputs,
             checked = checked,
             plans = stage_plans,
+            advances = advanced,
         ),
     )
     if stage < stages:
@@ -1509,8 +1543,20 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         mnemonic = "LedareRunnerExtract",
         progress_message = "Extracting %{label}",
     )
+
+    # The extractions' programs read the results that the extraction read,
+    # after the removal of their stale results, which the extraction is
+    # after through the last round's plan.
     answered = [
-        _answered(ctx, found, extraction[found.name], "%s/extract/%s_responses.binpb" % (name, found.name))
+        _answered(
+            ctx,
+            found,
+            extraction[found.name],
+            "%s/extract/%s_responses.binpb" % (name, found.name),
+            results = results,
+            mismatch_results = mismatch_results,
+            stale = round.stale,
+        )
         for found in types
     ]
     extracted = ctx.actions.declare_file(name + "/extracted.binpb")
@@ -1528,8 +1574,10 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     )
     return planned.providers + [
         RunnerPoolInfo(
+            advances = advanced,
             block_under_test = block,
             extracted = extracted,
+            extractions = extraction,
             first = requests,
             first_inputs = compile_inputs,
             plans = stage_plans,

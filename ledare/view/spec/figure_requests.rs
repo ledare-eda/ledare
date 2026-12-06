@@ -34,7 +34,7 @@ use spec_runner::protocol::request::Call;
 use spec_runner::protocol::response::Outcome;
 use spec_runner::protocol::{CompileInputs, Requests, Responses, Show};
 use spec_runner::readback::coefficients;
-use spec_runner::results::Results;
+use spec_runner::results::{Form, Results};
 use spec_runner::rounds::{First, extractions};
 
 fn read(path: &str) -> Result<Vec<u8>, String> {
@@ -140,8 +140,17 @@ fn run() -> Result<(), String> {
             &plan.combined,
         )
     };
-    let (extracted_calls, _) =
-        extractions(&own, &first, &plans, &mut results, &coefficients(&block))?;
+    // Each show call is given its extraction's results' values, as the
+    // view's rule gives its programs no results' directories
+    // (ledare/ledare.bzl, `_view_figures`).
+    let (extracted_calls, _) = extractions(
+        &own,
+        &first,
+        &plans,
+        &mut results,
+        &coefficients(&block),
+        Form::Values,
+    )?;
     let extracted: Responses = decoded(one("--extracted")?)?;
     let results_of: BTreeMap<&str, &Outcome> = extracted
         .responses
