@@ -27,6 +27,7 @@ proto_library(
     deps = [
         "//ledare/circuit:circuit_proto",
         "//ledare/quantity:quantity_proto",
+        "//ledare/sim:kept_proto",
     ],
 )
 
@@ -47,6 +48,7 @@ buffa_rust_library(
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:kept_rust_proto",
     ],
 )
 

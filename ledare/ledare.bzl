@@ -17,7 +17,7 @@ load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "listed_pool", "pool_reading_files", "pool_readings_arguments", "read_results_args", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -2450,8 +2450,17 @@ def _view_checks(ctx):
         for compile_inputs in pool[RunnerPoolInfo].first_inputs.values():
             args.append("--first=%s=%s" % (check, compile_inputs.path))
             inputs.append(compile_inputs)
-        for results in simulations.results:
-            args.append("--results=%s=%s" % (check, results.path))
+        # Each stage's index and simulations, of which the view takes each
+        # simulation's fixture, condition, analyses and bindings, and each
+        # set's results directories, in the simulator's order.
+        for index in simulations.compiled:
+            args.append("--compiled=%s=%s" % (check, index.path))
+            inputs.append(index)
+        for stage_simulations in simulations.simulations:
+            args.append("--simulations=%s=%s" % (check, stage_simulations.path))
+            inputs.append(stage_simulations)
+        for name, results in result_directories(simulations.results):
+            args.append("--results=%s=%s=%s" % (check, name, results.path))
             inputs.append(results)
         figures = _view_figures(ctx, check, pool)
         show_requests.extend(figures.requests)
@@ -2493,12 +2502,7 @@ def _view_figures(ctx, check, pool):
         found.name: ctx.actions.declare_file(prefix + found.name + "_requests.binpb")
         for found in data.types
     }
-    plan_args = [
-        "--plans=%d=%s" % (s + 1, file.path)
-        for s, files in enumerate(runner.plans)
-        for file in files
-    ]
-    plan_files = [file for files in runner.plans for file in files]
+    read = pool_files(simulations)
     single_cpu_action(
         ctx,
         runner = ctx.attr._figure_requests[DefaultInfo].files_to_run,
@@ -2512,16 +2516,12 @@ def _view_figures(ctx, check, pool):
         ] + [
             "--first-inputs=%s=%s" % (name, file.path)
             for name, file in runner.first_inputs.items()
-        ] + plan_args + read_results_args(
-            simulations.results,
-            simulations.mismatch_results,
-        ) + [
+        ] + read.args + [
             "--type=%s=%s" % (found.name, found.description.path)
             for found in data.types
         ] + ["--requests=%s=%s" % (name, file.path) for name, file in requests.items()],
         inputs = [simulations.manifest, runner.block_under_test, runner.extracted] +
-                 runner.first.values() + runner.first_inputs.values() + plan_files +
-                 simulations.results + simulations.mismatch_results +
+                 runner.first.values() + runner.first_inputs.values() + read.files +
                  [found.description for found in data.types],
         outputs = requests.values(),
         mnemonic = "LedareFigureRequests",
@@ -2538,8 +2538,7 @@ def _view_figures(ctx, check, pool):
             found,
             requests[found.name],
             prefix + found.name + "_responses.binpb",
-            results = simulations.results,
-            mismatch_results = simulations.mismatch_results,
+            results = read.results,
             mnemonic = "LedareMeasurementShow",
             progress_message = "Showing %s for %%{label}" % found.name,
         )
@@ -8861,7 +8860,6 @@ def _pool_readings_impl(ctx):
             files = files,
             results = struct(
                 pool = simulations.results,
-                mismatch = simulations.mismatch_results,
                 channels = channels.results if channels else [],
             ),
         ),
@@ -8922,7 +8920,7 @@ _pool_readings = rule(
 def _resolved_readings_impl(ctx):
     given = ctx.attr.readings[LedareReadingsInfo]
     resolver = ctx.attr._resolver[DefaultInfo].files_to_run
-    simulations = struct(results = given.results.pool, mismatch_results = given.results.mismatch)
+    simulations = struct(results = given.results.pool)
     channels = struct(results = given.results.channels)
     files = []
     for check, stored in given.files.items():

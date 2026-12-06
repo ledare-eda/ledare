@@ -5,16 +5,17 @@
 //! (plan_rust.rs) and its readings' writer (read_rust.rs), read of their
 //! command lines and of their files, each as plan.py and read.py read
 //! theirs, a file named by its path: the block's target, the PDK by its
-//! name, its descriptor and its simulator's configuration, the circuit that
-//! the layout action drew, the
+//! name, its descriptor and what Ledare's planning reads of its simulator
+//! (`SimulatorFacts`), the circuit that the layout action drew, the
 //! extraction's typed result (`extracted`), the block's parameters, its spec
 //! of data's hooks and
 //! its use's requirements, together; Ledare's estimates of a mismatch on
 //! the process, each the part that programs read, and the block's
 //! extraction's file of what it takes of them (`TakenEstimates`), the names
 //! of those that it declines and its own figures; the coefficients of the PDK's
-//! estimates of each finger's stress, each its estimate's part; and the
-//! pool's results.
+//! estimates of each finger's stress, each its estimate's part; and of the
+//! pool's stages so far, each index and file of simulations and each set's
+//! results.
 
 use std::path::PathBuf;
 
@@ -27,7 +28,7 @@ use preparation_rust_proto::ledare::spec::CombinedSession;
 use signoff_command::{Arguments, Option_};
 use signoff_pool_program as program;
 use signoff_prepared::{Cells, Fault, Process, cells, decoded};
-use simulation_rust_proto::ledare::Simulation;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_decode::results::Results;
 use symmetry_measure::symmetry_plan::Given;
 
@@ -39,7 +40,7 @@ pub fn block_options() -> Vec<Option_> {
         Option_::stored("--block", true).nonempty(),
         Option_::stored("--pdk", true).nonempty(),
         path("--descriptor", true),
-        path("--simulation", true),
+        path("--facts", true),
         path("--extraction", true),
         path("--circuit", true),
         path("--parameters-file", true),
@@ -48,8 +49,9 @@ pub fn block_options() -> Vec<Option_> {
         Option_::appended("--estimate").path(),
         Option_::appended("--taken-estimates").path(),
         Option_::appended("--stress-coefficients").path(),
-        Option_::appended("--simulation-results").path(),
-        Option_::appended("--simulation-mismatch-results").path(),
+        Option_::appended("--simulation-compiled").path(),
+        Option_::appended("--simulation-simulations").path(),
+        Option_::appended("--simulation-results").nonempty(),
     ]
 }
 
@@ -59,7 +61,7 @@ pub struct Files {
     pub block: String,
     pub pdk: String,
     pub descriptor: PathBuf,
-    pub simulation: PathBuf,
+    pub facts: PathBuf,
     /// The extraction's typed result, a block's or a fixture's.
     pub extraction: PathBuf,
     pub circuit: PathBuf,
@@ -69,8 +71,12 @@ pub struct Files {
     pub estimates: Vec<PathBuf>,
     pub taken: Vec<PathBuf>,
     pub stress: Vec<PathBuf>,
-    pub results: Vec<PathBuf>,
-    pub mismatch_results: Vec<PathBuf>,
+    /// Of the pool's stages so far, each index and file of simulations, in
+    /// order, and each set's results directories, `<set>=<directory>`, the
+    /// sets in the simulator's order, each set's in the stages'.
+    pub compiled: Vec<PathBuf>,
+    pub simulations: Vec<PathBuf>,
+    pub results: Vec<String>,
 }
 
 /// The files of `given`, a command line of `block_options`.
@@ -81,7 +87,7 @@ pub fn files(given: &Arguments) -> Files {
         block: given.one("--block").to_string(),
         pdk: given.one("--pdk").to_string(),
         descriptor: path("--descriptor").unwrap_or_default(),
-        simulation: path("--simulation").unwrap_or_default(),
+        facts: path("--facts").unwrap_or_default(),
         extraction: path("--extraction").unwrap_or_default(),
         circuit: path("--circuit").unwrap_or_default(),
         parameters: path("--parameters-file").unwrap_or_default(),
@@ -90,8 +96,13 @@ pub fn files(given: &Arguments) -> Files {
         estimates: paths("--estimate"),
         taken: paths("--taken-estimates"),
         stress: paths("--stress-coefficients"),
-        results: paths("--simulation-results"),
-        mismatch_results: paths("--simulation-mismatch-results"),
+        compiled: paths("--simulation-compiled"),
+        simulations: paths("--simulation-simulations"),
+        results: given
+            .paths("--simulation-results")
+            .into_iter()
+            .map(|found| found.to_string_lossy().into_owned())
+            .collect(),
     }
 }
 
@@ -101,9 +112,9 @@ pub fn read(path: &std::path::Path) -> Result<Vec<u8>, Fault> {
     program::read(path).map_err(Fault::Raised)
 }
 
-/// The PDK of `files`, its descriptor with its simulator's configuration,
-/// and the bytes of each, as read: of the PDK that it names, else the
-/// FileNotFoundError of pdk.py's `load`.
+/// The PDK of `files`, its descriptor with what Ledare's planning reads of
+/// its simulator, and the bytes of each, as read: of the PDK that it names,
+/// else the FileNotFoundError of pdk.py's `load`.
 pub fn pdk(files: &Files) -> Result<(Process, Vec<u8>, Vec<u8>), Fault> {
     let found: Pdk = program::descriptor(&program::Arguments {
         pdk: files.pdk.clone(),
@@ -111,12 +122,12 @@ pub fn pdk(files: &Files) -> Result<(Process, Vec<u8>, Vec<u8>), Fault> {
         ..Default::default()
     })
     .map_err(Fault::Raised)?;
-    let simulation_bytes = read(&files.simulation)?;
-    let simulation: Simulation = decoded(&simulation_bytes)?;
+    let facts_bytes = read(&files.facts)?;
+    let facts: SimulatorFacts = decoded(&facts_bytes)?;
     Ok((
-        Process::new(found, simulation),
+        Process::new(found, facts),
         read(&files.descriptor)?,
-        simulation_bytes,
+        facts_bytes,
     ))
 }
 
@@ -129,16 +140,14 @@ pub fn circuit(files: &Files) -> Result<(Package, Vec<u8>), Fault> {
 /// The netlist extracted from the layout of `files`, as the programs read
 /// it: why it doesn't name its nets as the schematic does, where it doesn't,
 /// the message's `naming_problem`, its lines as the marks' reader read them,
-/// and the extraction's typed result, of which the calibration renders the
-/// card writer's text that the pool's identity binds, as it bound the text
-/// that the extraction wrote before step 6 of proposals/pdk_packages.md, so
-/// that a pool's identity keeps its bytes (symmetry_plan.rs's
-/// `validated_cards`).
-pub fn extracted(files: &Files) -> Result<(Option<String>, Extraction), Fault> {
-    let message: Extraction = decoded(&read(&files.extraction)?)?;
+/// the extraction's typed result, and its bytes, which the pool's identity
+/// binds (symmetry_plan.rs's `identity_digest`).
+pub fn extracted(files: &Files) -> Result<(Option<String>, Extraction, Vec<u8>), Fault> {
+    let bytes = read(&files.extraction)?;
+    let message: Extraction = decoded(&bytes)?;
     let lines = python_format::splitlines(&message.naming_problem);
     let problem = (!lines.is_empty()).then(|| lines.join("\n"));
-    Ok((problem, message))
+    Ok((problem, message, bytes))
 }
 
 /// What the block takes of Ledare's estimates, of the extraction's files
@@ -161,23 +170,24 @@ pub fn taken(paths: &[PathBuf]) -> Result<(Vec<String>, Vec<String>), Fault> {
     Ok((declined, overrides))
 }
 
-/// What the pool is of, of `files`, whose descriptor, simulator's
-/// configuration, circuit and extraction are `pdk`, `simulation`, `circuit`
-/// and `extraction`.
+/// What the pool is of, of `files`, whose descriptor, simulator's facts,
+/// circuit and extraction are `pdk`, `facts`, `circuit` and `extraction`,
+/// the last with its bytes.
 pub fn given(
     files: &Files,
     pdk: Vec<u8>,
-    simulation: Vec<u8>,
+    facts: Vec<u8>,
     circuit: Vec<u8>,
-    extraction: Extraction,
+    extraction: (Extraction, Vec<u8>),
 ) -> Result<Given, Fault> {
     let (declined, overrides) = taken(&files.taken)?;
     Ok(Given {
         block: files.block.clone(),
         pdk,
-        simulation,
+        facts,
         circuit,
-        extraction,
+        extraction: extraction.0,
+        extraction_bytes: extraction.1,
         spec: files.spec.as_deref().map(read).transpose()?,
         parameters: read(&files.parameters)?,
         requirements: files.requirements.as_deref().map(read).transpose()?,
@@ -208,20 +218,34 @@ pub fn coefficients(files: &Files, pdk: &Pdk) -> Result<Cells, Fault> {
 }
 
 /// The pool's results of `files`, whose plan names its sessions of several
-/// `combined`.
+/// `combined`, as the readers of sessions by request read them, the first
+/// set's directories and the other sets', until they read each stage's
+/// index; refused where a directory isn't `<set>=<directory>`.
 ///
 /// # Safety
 ///
 /// As `Results::new`'s: no file under `files`' results' directories may be
 /// modified or truncated while what this returns, or anything read of it,
 /// lives.
-pub unsafe fn results(files: &Files, combined: &[CombinedSession]) -> Results {
+pub unsafe fn results(files: &Files, combined: &[CombinedSession]) -> Result<Results, Fault> {
+    let mut named: Vec<(String, PathBuf)> = Vec::new();
+    for value in &files.results {
+        let (set, directory) = value.split_once('=').ok_or_else(|| {
+            signoff_prepared::value_error(format!(
+                "--simulation-results={value} isn't <set>=<directory>"
+            ))
+        })?;
+        named.push((set.to_string(), PathBuf::from(directory)));
+    }
+    let first = named.first().map(|(set, _)| set.clone());
+    let (ordinary, others): (Vec<_>, Vec<_>) =
+        named.into_iter().partition(|(set, _)| Some(set) == first.as_ref());
     // SAFETY: this function's own contract.
-    unsafe {
+    Ok(unsafe {
         Results::new(
-            files.results.clone(),
-            files.mismatch_results.clone(),
+            ordinary.into_iter().map(|(_, directory)| directory).collect(),
+            others.into_iter().map(|(_, directory)| directory).collect(),
             combined,
         )
-    }
+    })
 }

@@ -128,6 +128,18 @@ message PreparedInvocation {
   // sessions simulated (the runner's `record_netlisted_stress`,
   // ledare/spec/runner/report.rs), which every stage keeps.
   repeated StressedSession stressed = 6;
+  // Each stage that it simulated, earliest first, with its simulations'
+  // positions in that stage's file of simulations (`StageSimulations`), in
+  // order (proposals/pdk_packages.md, "The index"): its last entry is the
+  // stage whose results its measurement reads, which an advance appends.
+  repeated Simulated history = 7;
+}
+
+// A stage that an invocation simulated, and its simulations' positions in
+// the stage's file of simulations, in order.
+message Simulated {
+  uint32 stage = 1;
+  repeated uint32 simulations = 2;
 }
 
 message Preparation {

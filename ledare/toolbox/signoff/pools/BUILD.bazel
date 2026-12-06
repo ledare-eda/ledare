@@ -68,12 +68,14 @@ rust_library(
         ":dc_terminals_rust_proto",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:descriptor_answers_rust_proto",
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:simulation_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/schematic/procedural:declarations_rust_proto",
@@ -83,6 +85,7 @@ rust_library(
         "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
         "//ledare/signoff/measure:measure_rust",
         "//ledare/signoff/measure:prepared_rust",
+        "//ledare/sim:kept_rust_proto",
         "//ledare/sim:raw_plot",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/waveforms:reader",
@@ -157,6 +160,7 @@ pool_program(
 
 _LAYOUT_POOLS_TEST_DATA = {
     "GF180MCUD_DESCRIPTOR": "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    "GF180MCUD_FACTS": "//pdks/gf180mcuD:ngspice_facts",
     "GF180MCUD_POOL_ANSWERS": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
     "GF180MCUD_SIMULATION": "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
 }

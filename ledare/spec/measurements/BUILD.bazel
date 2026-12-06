@@ -58,6 +58,7 @@ proto_library(
         "//ledare/circuit:circuit_proto",
         "//ledare/pdk:pdk_proto",
         "//ledare/sim:session_proto",
+        "//ledare/sim:simulations_proto",
         "//ledare/sim/compile:compile_proto",
         "//ledare/spec:preparation_proto",
     ],

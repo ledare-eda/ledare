@@ -26,6 +26,7 @@ use signoff_measure::hooks::{DeclaredSpec, HooksSource, Period, State};
 
 use signoff_prepared::{Fault, Measurement, Next, Process, Start};
 use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 use crate::symmetry_plan::Given;
 
@@ -37,22 +38,29 @@ pub fn runfile(variable: &str) -> Vec<u8> {
     std::fs::read(found).expect("the runfile's bytes")
 }
 
-/// The PDK `name`, "gf180mcuD" or "sky130A": its descriptor with its
-/// simulator's configuration.
+/// The PDK `name`, "gf180mcuD" or "sky130A": its descriptor with what
+/// Ledare's planning reads of its simulator.
 pub fn pdk(name: &str) -> Process {
     let descriptor = format!("{}_DESCRIPTOR", name.to_uppercase());
-    let simulation = format!("{}_SIMULATION", name.to_uppercase());
+    let facts = format!("{}_FACTS", name.to_uppercase());
     Process::new(
         Pdk::decode_from_slice(&runfile(&descriptor)).expect("the descriptor"),
-        SimulatorConfig::decode_from_slice(&runfile(&simulation)).expect("the configuration"),
+        SimulatorFacts::decode_from_slice(&runfile(&facts)).expect("the facts"),
     )
 }
 
+/// The ngspice simulator's configuration of the PDK `name`, of which the
+/// tests' extractions read the vocabulary of its cards.
+pub fn config(name: &str) -> SimulatorConfig {
+    let simulation = format!("{}_SIMULATION", name.to_uppercase());
+    SimulatorConfig::decode_from_slice(&runfile(&simulation)).expect("the configuration")
+}
+
 /// `pdk` with each Monte Carlo sample in a session of its own, as a
-/// simulator's configuration that sets no `monte_carlo_session` has them.
+/// simulator that batches none has them (`SimulatorFacts.samples`, 1).
 pub fn a_sample_a_session(pdk: &Process) -> Process {
     let mut found = pdk.clone();
-    found.simulation.monte_carlo_session = 0;
+    found.facts.samples = 1;
     found
 }
 
@@ -336,11 +344,10 @@ pub fn chain(pdk: &Pdk) -> (Package, String) {
 /// (extraction_testing.rs); of no text, an extraction of the module's ports
 /// and no card.
 pub fn extraction(pdk: &Process, package: &Package, spice: &str) -> Extraction {
-    let vocabulary = magic_netlist::vocabulary(Some((
-        &pdk.descriptor,
-        &pdk.simulation.mosfet_parameters[..],
-    )))
-    .expect("the PDK's vocabulary");
+    let simulation = config(&pdk.descriptor.name);
+    let vocabulary =
+        magic_netlist::vocabulary(Some((&pdk.descriptor, &simulation.mosfet_parameters[..])))
+            .expect("the PDK's vocabulary");
     let ports: Vec<String> = (package.modules.iter())
         .find(|module| module.name == package.top)
         .map(|module| module.ports.iter().map(|port| port.name.clone()).collect())
@@ -351,24 +358,26 @@ pub fn extraction(pdk: &Process, package: &Package, spice: &str) -> Extraction {
         .expect("a netlist of the grammar")
 }
 
-/// The card writer's text of the extraction of `spice` (`extraction`), which
-/// a calibration of it binds into its pool's identity (symmetry_plan.rs's
-/// `validated_cards`).
-pub fn bound_text(pdk: &Process, package: &Package, spice: &str) -> String {
-    extraction_cards::text(&extraction(pdk, package, spice)).expect("the card writer's text")
+/// The bytes of the extraction of `spice` (`extraction`), which a
+/// calibration of it binds into its pool's identity (symmetry_plan.rs's
+/// `identity_digest`), as `given` gives them.
+pub fn bound_extraction(pdk: &Process, package: &Package, spice: &str) -> Vec<u8> {
+    extraction(pdk, package, spice).encode_to_vec()
 }
 
 /// What a pool of `package`, extracted as `spice`, on the PDK `pdk` is of,
 /// without a spec, and of Ledare's estimates `estimates`, each a part's
-/// bytes: the extraction's typed result of `spice`, whose card writer's
-/// text the pool's identity binds.
+/// bytes: the extraction's typed result of `spice`, whose bytes the pool's
+/// identity binds.
 pub fn given(pdk: &Process, package: &Package, spice: &str, estimates: Vec<Vec<u8>>) -> Given {
+    let found = extraction(pdk, package, spice);
     Given {
         block: format!("//tests:{}", package.top),
         pdk: pdk.descriptor.encode_to_vec(),
-        simulation: pdk.simulation.encode_to_vec(),
+        facts: pdk.facts.encode_to_vec(),
         circuit: package.encode_to_vec(),
-        extraction: extraction(pdk, package, spice),
+        extraction_bytes: found.encode_to_vec(),
+        extraction: found,
         estimates,
         ..Default::default()
     }

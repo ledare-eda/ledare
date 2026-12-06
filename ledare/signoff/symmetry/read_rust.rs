@@ -9,13 +9,14 @@
 //! and its pool:
 //!
 //!     read_rust --block=<target> --pdk=<name> --descriptor=<path>
-//!         --extraction=<path> --circuit=<path>
+//!         --facts=<path> --extraction=<path> --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
 //!         [--stress-coefficients=<path> ...]
-//!         --simulation-manifest=<path> [--simulation-results=<path> ...]
-//!         [--simulation-mismatch-results=<path> ...] --readings=<path>
+//!         --simulation-manifest=<path> [--simulation-compiled=<path> ...]
+//!         [--simulation-simulations=<path> ...]
+//!         [--simulation-results=<set>=<path> ...] --readings=<path>
 //!
 //! The netlist extracted from the layout is the extraction's typed result
 //! (`--extraction`), a block's or a test's fixture's. It
@@ -92,19 +93,25 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
 /// its catalog, the pool's plan, then the readings (`written`).
 fn read(given: &Given) -> Result<(), Fault> {
     let files = &given.files;
-    let (pdk, pdk_bytes, simulation_bytes) = calibration_files::pdk(files)?;
-    let (unnamed, extraction) = calibration_files::extracted(files)?;
+    let (pdk, pdk_bytes, facts_bytes) = calibration_files::pdk(files)?;
+    let (unnamed, extraction, extraction_bytes) = calibration_files::extracted(files)?;
     if let Some(problem) = unnamed {
         return Err(value_error(format!("{UNNAMED}{problem}")));
     }
     let (package, circuit) = calibration_files::circuit(files)?;
-    let found = calibration_files::given(files, pdk_bytes, simulation_bytes, circuit, extraction)?;
+    let found = calibration_files::given(
+        files,
+        pdk_bytes,
+        facts_bytes,
+        circuit,
+        (extraction, extraction_bytes),
+    )?;
     let calibration = Calibration::new(&found, pdk.clone(), package)?;
     let planned: Preparation = decoded(&calibration_files::read(&given.manifest)?)?;
     // SAFETY: the results' directories that the command line names are the
     // action's inputs, the solver target's outputs, which no build modifies
     // or truncates while the action runs.
-    let mut results = unsafe { calibration_files::results(files, &planned.combined) };
+    let mut results = unsafe { calibration_files::results(files, &planned.combined)? };
     let cells = calibration_files::coefficients(files, &pdk)?;
     let readings = written(&calibration, &found, &planned, &mut results, &cells)?;
     std::fs::write(&given.readings, readings.encode_to_vec())

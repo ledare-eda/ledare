@@ -54,10 +54,8 @@ use signoff_measure::transform::{
 use signoff_prepared::Process;
 use signoff_symmetry::calibration::Request;
 use signoff_symmetry::{Sizes, groups, report, sizes};
-use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
-use simulation_rust_proto::ledare::mismatch_cell::Form;
+use simulations_rust_proto::ledare::sim::TakenEstimate;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
-use simulator_facts_rust_proto::ledare::simulator_facts::Added;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{
     Card, Item, Netlist, Terminals as Recorded, item,
@@ -129,61 +127,38 @@ pub fn nominal() -> compile::Condition {
     }
 }
 
-/// The number of seeds in a calibration's session on the PDK whose
-/// simulator's configuration is `simulation`: at least `CHUNK` where the
-/// PDK batches Monte Carlo, its own number where it's larger, and 1 where
-/// it doesn't batch (operating_point.py's
-/// `_CalibrationCondition._session_size`).
-pub fn session_size(simulation: &SimulatorConfig) -> u32 {
-    let size = u32::try_from(simulation.monte_carlo_session)
-        .unwrap_or(0)
-        .max(1);
+/// The number of seeds in a calibration's session on a PDK whose simulator
+/// simulates `facts.samples` Monte Carlo samples in a session
+/// (`SimulatorFacts.samples`): at least `CHUNK` where it batches, its own
+/// number where it's larger, and 1 where it doesn't batch
+/// (operating_point.py's `_CalibrationCondition._session_size`).
+pub fn session_size(facts: &SimulatorFacts) -> u32 {
+    let size = facts.samples.max(1);
     if size > 1 { size.max(CHUNK) } else { 1 }
 }
 
 /// The seeds of the session that simulates the Monte Carlo sample `sample`,
-/// from 1, on the PDK whose simulator's configuration is `simulation`: its
-/// chunk of `session_size`, complete, so that a later population of fewer
-/// samples reuses its sessions.
-pub fn session_seeds(simulation: &SimulatorConfig, sample: u32) -> Vec<u32> {
-    let size = session_size(simulation);
+/// from 1, on a PDK whose simulator's facts are `facts`: its chunk of
+/// `session_size`, complete, so that a later population of fewer samples
+/// reuses its sessions.
+pub fn session_seeds(facts: &SimulatorFacts, sample: u32) -> Vec<u32> {
+    let size = session_size(facts);
     let first = (sample - 1) / size * size + 1;
     (first..first + size).collect()
 }
 
-/// What the passive units' words read of the simulator (`resting_of_cell`
-/// in the crate `estimates`), the cells whose mismatch its models add, of
-/// `simulation`, its configuration, which the calibration reads in place of
-/// the PDK's `SimulatorFacts` until step 6 of proposals/pdk_packages.md gives
-/// it the PDK's compile program: as the facts' program writes them
-/// (ledare/toolbox/ngspice/facts), each with its coefficient.
-fn added_mismatch(simulation: &SimulatorConfig) -> SimulatorFacts {
-    SimulatorFacts {
-        added: (simulation.mismatch_cells.iter())
-            .filter_map(|cell| match &cell.form {
-                Some(Form::Added(added)) => Some(Added {
-                    cell: cell.cell.clone(),
-                    coefficient: added.coefficient.clone(),
-                    ..Default::default()
-                }),
-                Some(Form::Restored(_)) | None => None,
-            })
-            .collect(),
-        ..Default::default()
-    }
-}
-
-/// What binds a calibration's plan to the PDK, its descriptor and its
-/// simulator's configuration, the laid-out circuit and the extracted
-/// netlist: the SHA-256 of each one's bytes, each after its length, 8 bytes
-/// big-endian (calibration.py's `identity`).
-pub fn identity_digest(pdk: &Process, package: &Package, spice: &str) -> Vec<u8> {
+/// What binds a calibration's plan to the PDK, its descriptor and what
+/// Ledare's planning reads of its simulator, the laid-out circuit and the
+/// extraction's typed result, `extraction` its bytes: the SHA-256 of each
+/// one's bytes, each after its length, 8 bytes big-endian (calibration.py's
+/// `identity`).
+pub fn identity_digest(pdk: &Process, package: &Package, extraction: &[u8]) -> Vec<u8> {
     let mut hasher = Sha256::new();
     for data in [
         pdk.descriptor.encode_to_vec(),
-        pdk.simulation.encode_to_vec(),
+        pdk.facts.encode_to_vec(),
         package.encode_to_vec(),
-        spice.as_bytes().to_vec(),
+        extraction.to_vec(),
     ] {
         hasher.update((data.len() as u64).to_be_bytes());
         hasher.update(&data);
@@ -297,10 +272,10 @@ pub(crate) fn estimate_error(error: estimates::Error) -> Fault {
 }
 
 /// What a block's symmetry pool is of, as its planner and its readings'
-/// writer are given it: the block's target; the PDK's descriptor and the
-/// circuit that the layout action drew, each as read; the extraction's typed
-/// result, of which the calibration renders the text that the pool's
-/// identity binds (`validated_cards`); the spec of data's
+/// writer are given it: the block's target; the PDK's descriptor, what
+/// Ledare's planning reads of its simulator and the circuit that the layout
+/// action drew, each as read; the extraction's typed result, and its bytes,
+/// which the pool's identity binds; the spec of data's
 /// hooks, the block's parameters and its use's requirements, the first and
 /// last of a block with a spec; Ledare's estimates of a mismatch on the
 /// process, each the part that programs read, in order; the names of those
@@ -310,9 +285,10 @@ pub(crate) fn estimate_error(error: estimates::Error) -> Fault {
 pub struct Given {
     pub block: String,
     pub pdk: Vec<u8>,
-    pub simulation: Vec<u8>,
+    pub facts: Vec<u8>,
     pub circuit: Vec<u8>,
     pub extraction: Extraction,
+    pub extraction_bytes: Vec<u8>,
     pub spec: Option<Vec<u8>>,
     pub parameters: Vec<u8>,
     pub requirements: Option<Vec<u8>>,
@@ -333,13 +309,13 @@ pub enum Catalog {
 /// The symmetry test's calibration of a block (calibration.py's
 /// `_CalibrationBench`, as plan.py builds it).
 pub struct Calibration {
-    /// The PDK's descriptor with its simulator's configuration.
+    /// The PDK's descriptor with what Ledare's planning reads of its
+    /// simulator.
     pub pdk: Process,
     pub package: Package,
-    /// The card writer's text of the extraction, which the pool's identity
-    /// binds (`PoolIdentity.extracted` and `identity_digest`), as rendered
-    /// and held to the cards once (`validated_cards`).
-    pub spice: String,
+    /// The extraction's typed result's bytes, which the pool's identity
+    /// binds (`PoolIdentity.extraction` and `identity_digest`).
+    pub extraction: Vec<u8>,
     /// The extraction's cards, as the card writer gives them
     /// (`validated_cards`), which the readings record.
     pub cards: Spice,
@@ -369,21 +345,14 @@ pub struct Calibration {
 }
 
 /// The cards of a block's extraction, `extraction`, of `package`'s top
-/// module on `pdk`, as the card writer gives them (`extraction_cards::spice`):
+/// module, as the card writer gives them (`extraction_cards::spice`):
 /// refused where its ports or its `.subckt` card's pins aren't the
 /// schematic's ports, so that the readings record none of a pin that the
-/// schematic hasn't; and where they aren't the cards that the grammar parses
-/// of the card writer's text of them (`extraction_cards::text`), which a
-/// block's pool's identity binds (calibration_files.rs's `extracted`). A
-/// comment line of a card's words writes the card's line, so that two
-/// extractions, one of the card and one of the comment, would share a pool
-/// whose readings record the cards of one of them. Returns the cards and
-/// their text, rendered once, the text that the pool's identity binds.
-fn validated_cards(
-    pdk: &Process,
-    package: &Package,
-    extraction: &Extraction,
-) -> Result<(Spice, String), Fault> {
+/// schematic hasn't. What the PDK's simulator makes of the cards, their
+/// cells' and parameters' vocabulary among it, its compile program holds
+/// where it compiles them; the pool's identity binds the extraction's bytes
+/// whole (`identity_digest`), so that two extractions share no pool.
+fn validated_cards(package: &Package, extraction: &Extraction) -> Result<Spice, Fault> {
     let top = (package.modules.iter())
         .find(|module| module.name == package.top)
         .ok_or_else(|| value_error(format!("the circuit has no module {}", package.top)))?;
@@ -407,23 +376,7 @@ fn validated_cards(
     if let Some(text) = extraction.text.as_option() {
         given(".subckt card's pins", &text.pins)?;
     }
-    let cards = extraction_cards::spice(extraction).map_err(|found| value_error(found.0))?;
-    // The card writer's text (`extraction_cards::text`), of the cards as given.
-    let text = cards.text();
-    let vocabulary = magic_netlist::vocabulary(Some((
-        &pdk.descriptor,
-        &pdk.simulation.mosfet_parameters[..],
-    )))
-    .map_err(value_error)?;
-    let parsed = magic_netlist::parse(&package.top, &text, &vocabulary, false)
-        .map_err(|error| raised(Class::SpiceError, error.0))?;
-    if cards != parsed {
-        return Err(value_error(format!(
-            "{}: its extraction's cards aren't the cards that the grammar parses of its text",
-            package.top
-        )));
-    }
-    Ok((cards, text))
+    extraction_cards::spice(extraction).map_err(|found| value_error(found.0))
 }
 
 /// Whether the comparison asks anything of `package`'s groups: the drops,
@@ -455,6 +408,38 @@ pub fn data_spec_hooks(
 }
 
 impl Calibration {
+    /// The block's choices of the simulator's estimates of a mismatch, in
+    /// physical units, which a passive unit's samples deal: each estimate
+    /// that the calibration loaded, in their names' order, declined where
+    /// the block declines it, with its own figure where it gives one
+    /// (`estimate_override`, in % µm), which the PDK's compile program
+    /// converts to its netlists' units; none where no group of resistors or
+    /// capacitors may need its units (proposals/pdk_packages.md, "The
+    /// simulations' format").
+    pub fn taken(&self) -> Result<Vec<TakenEstimate>, Fault> {
+        let mut found: Vec<TakenEstimate> = self
+            .estimated
+            .iter()
+            .map(|part| TakenEstimate {
+                name: part.name.clone(),
+                declined: self.declined.contains(&part.name),
+                figure: self.overrides.get(&part.name).map_or_else(
+                    MessageField::none,
+                    |&figure| {
+                        MessageField::some(Quantity {
+                            value: Some(figure),
+                            unit: Some(estimates::OWN_MISMATCH_UNIT.to_string()),
+                            ..Default::default()
+                        })
+                    },
+                ),
+                ..Default::default()
+            })
+            .collect();
+        found.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(found)
+    }
+
     /// The calibration of `given`, whose descriptor and circuit `pdk` and
     /// `package` are, as plan.py builds it after
     /// it holds the netlist's naming: the spec's hooks, of a block whose
@@ -490,7 +475,7 @@ impl Calibration {
         hooks: Option<Box<dyn HooksSource>>,
         samples: u32,
     ) -> Result<Calibration, Fault> {
-        let (cards, spice) = validated_cards(&pdk, &package, &given.extraction)?;
+        let cards = validated_cards(&package, &given.extraction)?;
         let sizes = sizes(&given.extraction);
         let needs_operating_point = groups::needs_operating_point(&package).map_err(of_symmetry)?;
         let hooks = if compared(&package)? { hooks } else { None };
@@ -516,7 +501,7 @@ impl Calibration {
             kind: EnumValue::from(pool_identity::Kind::SYMMETRY),
             block: given.block.clone(),
             pdk: given.pdk.clone(),
-            simulation: given.simulation.clone(),
+            facts: Some(given.facts.clone()),
             circuit: given.circuit.clone(),
             spec: given.spec.clone(),
             parameters: given.parameters.clone(),
@@ -531,13 +516,13 @@ impl Calibration {
                     ..Default::default()
                 })
                 .collect(),
-            extracted: Some(spice.clone()),
+            extraction: Some(given.extraction_bytes.clone()),
             ..Default::default()
         });
         let mut found = Calibration {
             pdk,
             package,
-            spice,
+            extraction: given.extraction_bytes.clone(),
             cards,
             sizes,
             hooks,
@@ -629,7 +614,7 @@ impl Calibration {
         operating: Option<(&Terminals<f64>, &Terminals<f64>)>,
     ) -> Result<CalibrationPlan, Fault> {
         let mut found = CalibrationPlan {
-            identity_digest: identity_digest(&self.pdk, &self.package, &self.spice),
+            identity_digest: identity_digest(&self.pdk, &self.package, &self.extraction),
             samples: self.samples,
             ..Default::default()
         };
@@ -703,7 +688,7 @@ impl Calibration {
                     };
                     let resting = estimates::resting_of_cell(
                         &self.pdk,
-                        &added_mismatch(&self.pdk.simulation),
+                        &self.pdk.facts,
                         &cell,
                         &self.estimated,
                         &self.declined,
@@ -737,35 +722,20 @@ impl Calibration {
     /// The samples of the units of `plan`, the phase that measures them, or
     /// done at once where it has none (`planned`'s).
     pub fn samples_of(&self, plan: CalibrationPlan) -> Result<Next, Fault> {
-        let dealing: Vec<compile::Estimate> = estimates::dealt(
-            self.pdk.simulation.length_unit_m,
-            &self.estimated,
-            &self.declined,
-            &self.overrides,
-        )
-        .map_err(estimate_error)?
-        .into_iter()
-        .map(|dealt| compile::Estimate {
-            name: dealt.name,
-            cell: dealt.cell,
-            parameter: dealt.parameter,
-            parallel: dealt.parallel,
-            scale: dealt.scale,
-            ..Default::default()
-        })
-        .collect();
         let mut simulations = Vec::new();
         for item in &plan.calibrations {
-            let (testbench, analyses, estimated) = match item.passive.as_option() {
+            // A passive unit's samples deal the block's choices of the
+            // simulator's estimates (`taken`), and a MOSFET unit's none.
+            let (testbench, analyses, deals) = match item.passive.as_option() {
                 Some(passive) => (
                     passive_bench(passive).map_err(Fault::Raised)?,
                     passive_analyses(passive).map_err(Fault::Raised)?,
-                    dealing.clone(),
+                    true,
                 ),
                 None => (
                     unit_bench(&item.unit, item.amperes).map_err(Fault::Raised)?,
                     vec![op()],
-                    Vec::new(),
+                    false,
                 ),
             };
             let fixture = compile::Fixture {
@@ -778,11 +748,11 @@ impl Calibration {
                     condition: compile::Condition {
                         sample,
                         mismatch: true,
-                        estimated: estimated.clone(),
-                        session_seeds: session_seeds(&self.pdk.simulation, sample),
+                        session_seeds: session_seeds(&self.pdk.facts, sample),
                         ..nominal()
                     },
                     plan: analysed(analyses.clone(), Vec::new()),
+                    deals,
                 });
             }
         }
@@ -962,6 +932,7 @@ impl Measurement for Calibration {
                         vec![op()],
                         current_probes(&bench.testbench, &self.package).map_err(Fault::Raised)?,
                     ),
+                    deals: false,
                 }],
                 state: state_bytes(&CalibrationState::default()),
             }),
@@ -997,6 +968,7 @@ impl Measurement for Calibration {
                         },
                         condition: nominal(),
                         plan: analysed(vec![op()], Vec::new()),
+                        deals: false,
                     }],
                     state: state_bytes(&CalibrationState {
                         phase: 1,
