@@ -598,31 +598,40 @@ of a check that never ran, whose error of measuring the judge would take for a
 run. It takes each case's expectation once; refuses a report whose payload
 repeats another's byte for byte, one of another PDK than its name's suffix, and
 one whose errors of measuring aren't exactly those that its expectation pins
-(`RECORDED_ERRORS`, none today); and holds how many problems each failing
-entry's failure names and the redundant cuts' stated single cuts, each item with
-its count (`RECORDED_STATED_CUTS`), so that a failing entry's findings can't
-shrink or grow unseen, nor an error stand for a finding. Two cases whose
-expectations are all alike may still swap payloads under their names, a
-near-copy that changes no verdict, count, stated cut or error passes, as does a
-failing finding swapped for another of its entry, and a passing entry's findings
-may still change within their figures: holding those would pin the reports'
-words and places, which the conformance golden rewrites with the sign-off
-program's output. `judge_report` requires the list's entry, so an item's part of
-the exceptions file is the list's alone ("A sign-off check's failure names the
-part of the exceptions file that the PDK's list gives its item"). *Why:* the
-mode was the one judge that guessed an item's part of the exceptions file from
-the configuration's `guideline`, which says how a source is worded, and that
-judged hazards that a PDK's list may not name, so its tests held a verdict that
-no block's test gives; a test of the judge holds the block's own. Its Python
-tests ran it as a process, where Rust tests read the same fixtures through
-`signoff_fixtures`. *Rejected:* keeping the mode for tests (two judgements of
-one report, one of which no block runs); the mode reading a PDK list (a second
-judge of the same entries); the Python tests running the judge as a process
-(Python kept in the check's tests to drive a Rust judge); the recorded reports
-held to the mode's words, recorded as text (the judge printed each of them, and
-its entries' outcomes hold the verdicts); a test of a check judging the report's
-every hazard, as the mode did (each check's test then lists the other checks'
-shortfalls, as the guard rings' did, and breaks when one of them changes).
+(`RECORDED_ERRORS`, none today); and holds how many problems of each kind each
+failing entry's failure names, and the redundant cuts' stated single cuts, each
+item with its count (`RECORDED_STATED_CUTS`). A problem's kind (`Kind`) is one
+of a closed set of the lines that the judge's sign-off entry can print: an
+unlisted finding, one beyond its pin, a count's pin, a stale listing, a stated
+single cut and its pin, a stale matched-cuts statement, an error of measuring,
+an estimate's stale decline or override and an override of its own figure, the
+entry to paste, and the judge's own lines of a check that the report doesn't
+hold, marks unchecked, has no report of or ran though the target opted out. Each
+line is of one kind alone, and a line of none, or of several, fails the test, so
+that a failing entry's problems can't shrink or grow, nor one kind stand for
+another (an error for a finding, a stated cut for a shortfall, a stale statement
+for a finding), unseen. Two cases whose expectations are all alike may still
+swap payloads under their names, a near-copy that changes no verdict, count of a
+kind, stated cut or error passes, as does a failing finding swapped for another
+of its kind in its entry, and a passing entry's findings may still change within
+their figures: holding those would pin the reports' words and places, which the
+conformance golden rewrites with the sign-off program's output. `judge_report`
+requires the list's entry, so an item's part of the exceptions file is the
+list's alone ("A sign-off check's failure names the part of the exceptions file
+that the PDK's list gives its item"). *Why:* the mode was the one judge that
+guessed an item's part of the exceptions file from the configuration's
+`guideline`, which says how a source is worded, and that judged hazards that a
+PDK's list may not name, so its tests held a verdict that no block's test gives;
+a test of the judge holds the block's own. Its Python tests ran it as a process,
+where Rust tests read the same fixtures through `signoff_fixtures`. *Rejected:*
+keeping the mode for tests (two judgements of one report, one of which no block
+runs); the mode reading a PDK list (a second judge of the same entries); the
+Python tests running the judge as a process (Python kept in the check's tests to
+drive a Rust judge); the recorded reports held to the mode's words, recorded as
+text (the judge printed each of them, and its entries' outcomes hold the
+verdicts); a test of a check judging the report's every hazard, as the mode did
+(each check's test then lists the other checks' shortfalls, as the guard rings'
+did, and breaks when one of them changes).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
 environment.** As a pool's actions and a spec check's report actions have none
