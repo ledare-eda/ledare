@@ -2,13 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests the runner's Rust decoder of a session's files
-(`decode.simulation_result`), its plots the Arrow files that the kernel
-writes of ngspice's raw plots, and probe walk (`decode.probed`), against the
-test's own reading of ngspice's plots (`_Want`: a binary raw file's vectors,
-by ngspice's own names of them, of the very plots that the kernel converted:
-`session_testing.simulated` replays them through it),
-and the answers that ledare/sim/simulator.py's walk gave, recorded before
-step 8 of proposals/done/measurement_api.md deleted it:
+(`decode.held`, `decode.named`), its plots the Arrow files that the kernel
+writes of ngspice's raw plots, each result naming its plot, read through
+each reader that a type reads one through (`_read`: of memory, the vectors
+that the decoder held of the files, `_plots.MemoryPlots`; and of the files,
+as a type's program finds them, `_plots.Plots`), and probe walk
+(`decode.probed`), against the test's own reading of ngspice's plots
+(`_Want`: a binary raw file's vectors, by ngspice's own names of them, of
+the very plots that the kernel converted: `session_testing.simulated`
+replays them through it), and the answers that ledare/sim/simulator.py's
+walk gave, recorded before step 8 of proposals/done/measurement_api.md
+deleted it:
 
 - ngspice's own plots across `Op`, `Dc`, `Ac`, `Tran` and `Noise` (real and
   complex), compared to the bit against `_Want`;
@@ -23,12 +27,17 @@ step 8 of proposals/done/measurement_api.md deleted it:
   `DUT.X1.X2.tail`, `DUT.X1.R1.b`) simulated in ngspice and compared to the
   bit;
 - multi-stage search `advance` and `extract` receiving bit-identical values to
-  `_Want` on the same solver sessions.
+  `_Want` on the same solver sessions, read of memory;
+- the directories that the framework keeps for a type's program (`Kept`): a
+  session written once, moved into place whole, kept against a write that
+  races it, named where a program finds it, and removed by the process that
+  made them alone.
 """
 
 from __future__ import annotations
 
 import math
+import os
 import shutil
 import struct
 import tempfile
@@ -46,14 +55,18 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import kernel, raw_testing, session_pb2, session_testing
+from ledare.sim.compile import compile_pb2
 from ledare.spec import data_run
 from ledare.spec.conditions import Condition, nominal
-from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements import _plots, protocol_pb2
 from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import (
+    Kept,
     Probed,
+    _removed_by,
     fixture_view,
-    simulation_result,
+    held,
+    named,
 )
 from ledare.spec.measurements.framework.decode import probed as rust_probed
 from ledare.spec.measurements.framework.protocol import (
@@ -71,6 +84,7 @@ from ledare.spec.measurements.measurement_type import (
     Fixture,
     Noise,
     Op,
+    PlotReader,
     Result,
     Results,
     Simulation,
@@ -265,10 +279,13 @@ class _Want:
         return np.real(self._vectors["inoise_spectrum"]).astype(np.float64)
 
 
-def _directory(test: unittest.TestCase) -> Path:
-    """A directory of `test`'s own, removed after it."""
-    directory = Path(tempfile.mkdtemp(prefix="decode-test-"))
-    test.addCleanup(shutil.rmtree, directory)
+def _directory(test: unittest.TestCase, name: str = "session") -> Path:
+    """A session's directory `name` in a results' directory of `test`'s own,
+    removed after it."""
+    results = Path(tempfile.mkdtemp(prefix="decode-test-"))
+    test.addCleanup(shutil.rmtree, results)
+    directory = results / name
+    directory.mkdir()
     return directory
 
 
@@ -289,9 +306,42 @@ def _simulated(
 def _written(test: unittest.TestCase, digest: str, outputs: dict[str, bytes]) -> Path:
     """A session's files of `outputs`, raw plots made by hand, as the kernel
     writes them, of the request `digest`."""
-    directory = _directory(test)
+    directory = _directory(test, digest)
     session_testing.write_session(directory, digest, outputs)
     return directory
+
+
+def _readers(
+    session: PreparedSession,
+    directory: Path,
+    fixture: compile_pb2.Fixture,
+    probes: Sequence[str] = (),
+) -> tuple[protocol_pb2.SimulationResult, dict[str, PlotReader]]:
+    """The session's files in `directory` decoded, each analysis naming its
+    plot, and each reader that a type reads them through, by its kind: of
+    memory, the vectors that the decoder held of the files (`decode.held`),
+    and of the files, as a type's program finds them, `directory`'s parent
+    its results' directory, read of private copies of them."""
+    found = held(session, directory, fixture, probes)
+    alone = named(session, directory, fixture, probes)
+    assert alone == found.result, "held and named decode alike"
+    files = _plots.Plots([directory.parent], [directory.parent])
+    return found.result, {"memory": found.plots, "files": files}
+
+
+def _read(
+    session: PreparedSession,
+    directory: Path,
+    fixture: compile_pb2.Fixture,
+    probes: Sequence[str] = (),
+) -> dict[str, tuple[Result, ...]]:
+    """The analyses of the session's files in `directory` as a type reads
+    them, through each reader, by its kind (`_readers`)."""
+    result, readers = _readers(session, directory, fixture, probes)
+    return {
+        kind: results_of([result], WorkflowState(), plots).sessions[0]
+        for kind, plots in readers.items()
+    }
 
 
 def _bits(values: Sequence[float]) -> bytes:
@@ -354,15 +404,22 @@ class DecoderParityTest(unittest.TestCase):
         )
         self.assertEqual(list(compiled.probes), list(probes))
         raw_session, waveforms = _simulated(self, compiled.request)
-        decoded_sim = simulation_result(
-            compiled.session,
-            raw_session,
-            fixture,
-            _PDK,
-            compiled.probes,
-        )
-        decoded_results = results_of([decoded_sim], WorkflowState()).sessions[0]
+        read = _read(compiled.session, raw_session, fixture, compiled.probes)
+        for reader, decoded_results in read.items():
+            with self.subTest(reader=reader):
+                self._holds_each_analysis(
+                    analyses, decoded_results, waveforms, compiled
+                )
 
+    def _holds_each_analysis(
+        self,
+        analyses: Sequence[Op | Dc | Ac | Tran | Noise],
+        decoded_results: tuple[Result, ...],
+        waveforms: dict[str, bytes],
+        compiled: protocol_pb2.PlannedSimulation,
+    ) -> None:
+        """Each of `analyses`' results, as a reader gives it, is `_Want`'s of
+        its raw plot, to the bit."""
         self.assertEqual(len(decoded_results), len(analyses))
         for index, (analysis, got) in enumerate(
             zip(analyses, decoded_results, strict=True)
@@ -414,13 +471,18 @@ class DecoderParityTest(unittest.TestCase):
             Simulation(analyses=(Tran(50e-9, 1e-6),)),
         )
         raw_session, waveforms = _simulated(self, compiled.request)
-        decoded_sim = simulation_result(compiled.session, raw_session, fixture, _PDK)
+        decoded_sim, readers = _readers(compiled.session, raw_session, fixture)
         (analysis_msg,) = decoded_sim.analyses
         self.assertEqual(analysis_msg.ground, "vss")
         self.assertNotIn("vss", [n.name for n in analysis_msg.voltages])
+        for reader, plots in readers.items():
+            with self.subTest(reader=reader):
+                (tran,) = results_of([decoded_sim], WorkflowState(), plots).sessions[0]
+                self._converts_lazily(tran)
 
-        (tran,) = results_of([decoded_sim], WorkflowState()).sessions[0]
-        assert isinstance(tran, Result)
+    def _converts_lazily(self, tran: Result) -> None:
+        """`tran`, of a fixture whose ground is `vss`, converts each series
+        at its first read alone, and gives `vss`' zeros."""
         # Nothing converted until read.
         self.assertIsNone(tran._x)
         self.assertEqual(tran._voltage_arrays, {})
@@ -467,28 +529,21 @@ class DecoderParityTest(unittest.TestCase):
             Simulation(analyses=analyses, probes=probes),
         )
         raw_session, waveforms = _simulated(self, compiled.request)
-        decoded_sim = simulation_result(
-            compiled.session,
-            raw_session,
-            fixture,
-            _PDK,
-            compiled.probes,
-        )
-        decoded_results = results_of([decoded_sim], WorkflowState()).sessions[0]
-
-        for index, (analysis, got) in enumerate(
-            zip(analyses, decoded_results, strict=True)
-        ):
-            want = _Want(waveforms[f"{compiled.session.seed}_{index}.raw"])
-            for path, expected in resolved.items():
-                found = rust_probed(bench.package, path, _PDK)
-                self.assertEqual(found, expected)
-                _assert_same_array(
-                    self,
-                    got.v(found.net, inside=found.inside),
-                    want.v(found.net, inside=found.inside),
-                    f"{type(analysis).__name__}.{path}",
-                )
+        read = _read(compiled.session, raw_session, fixture, compiled.probes)
+        for reader, decoded_results in read.items():
+            for index, (analysis, got) in enumerate(
+                zip(analyses, decoded_results, strict=True)
+            ):
+                want = _Want(waveforms[f"{compiled.session.seed}_{index}.raw"])
+                for path, expected in resolved.items():
+                    found = rust_probed(bench.package, path, _PDK)
+                    self.assertEqual(found, expected)
+                    _assert_same_array(
+                        self,
+                        got.v(found.net, inside=found.inside),
+                        want.v(found.net, inside=found.inside),
+                        f"{reader}: {type(analysis).__name__}.{path}",
+                    )
 
     def test_probed_on_unit_cases(self) -> None:
         """The probe walk resolves schematic, nested, dotted and extracted
@@ -762,22 +817,25 @@ class DecoderParityTest(unittest.TestCase):
         # does not require the unprobed >500-char inner net, and raises
         # `KeyError` when reading that unprobed net.
         saved_session, saved_raw = _simulated(self, compiled.request)
-        decoded_saved = simulation_result(
-            compiled.session, saved_session, fixture, _PDK
-        )
-        (got_saved,) = results_of([decoded_saved], WorkflowState()).sessions[0]
         raw_saved = saved_raw["0_0.raw"]
         want_saved = _Want(raw_saved)
-
-        _assert_same_array(self, got_saved.v("out"), want_saved.v("out"), "saved.out")
-        _assert_same_array(
-            self, got_saved.v(long_net), want_saved.v(long_net), "saved.long_net"
-        )
-        self.assertAlmostEqual(got_saved.scalar_v(long_net), 0.5, places=12)
         with self.assertRaises(KeyError):
             want_saved.v(long_inner, inside=("DUT",))
-        with self.assertRaises(KeyError):
-            got_saved.v(long_inner, inside=("DUT",))
+        for reader, (got_saved,) in _read(
+            compiled.session, saved_session, fixture
+        ).items():
+            _assert_same_array(
+                self, got_saved.v("out"), want_saved.v("out"), f"{reader}: saved.out"
+            )
+            _assert_same_array(
+                self,
+                got_saved.v(long_net),
+                want_saved.v(long_net),
+                f"{reader}: saved.long_net",
+            )
+            self.assertAlmostEqual(got_saved.scalar_v(long_net), 0.5, places=12)
+            with self.assertRaises(KeyError):
+                got_saved.v(long_inner, inside=("DUT",))
 
         # 2. If the >500-char main-line vector is missing from the raw plot,
         # the decoder refuses the plot rather than silently omitting it.
@@ -799,7 +857,7 @@ class DecoderParityTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ProtocolError, f"has no vector 'v\\({long_net}\\)'"
         ):
-            simulation_result(compiled.session, missing_session, fixture, _PDK)
+            held(compiled.session, missing_session, fixture)
 
     def test_case_insensitive_reads_and_probe_boundary(self) -> None:
         """`_DecodedResult` reads nets, sources and probes case-insensitively,
@@ -815,43 +873,37 @@ class DecoderParityTest(unittest.TestCase):
             Simulation(analyses=(Op(),), probes=probes),
         )
         raw_session, waveforms = _simulated(self, compiled.request)
-        decoded_sim = simulation_result(
-            compiled.session,
-            raw_session,
-            fixture,
-            _PDK,
-            compiled.probes,
-        )
-        (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
         raw_bytes = waveforms["0_0.raw"]
         want = _Want(raw_bytes)
-
-        # Case-insensitive reads match ngspice's own names.
-        _assert_same_array(self, got.v("OUT"), want.v("OUT"), "v(OUT)")
-        _assert_same_array(self, got.i("vin"), want.i("vin"), "i(vin)")
-        _assert_same_array(
-            self,
-            got.v("MID", inside=("dut", "x1")),
-            want.v("MID", inside=("dut", "x1")),
-            "v(MID, inside=(dut, x1))",
-        )
-        _assert_same_array(
-            self,
-            got.v("r1.B", inside=("dut", "x1")),
-            want.v("r1.B", inside=("dut", "x1")),
-            "v(r1.B, inside=(dut, x1))",
-        )
-        # Boundary between `inside` and `net` is preserved:
-        # `DUT.X1.mid` is `inside=("DUT", "X1"), net="mid"`, NOT `inside=("DUT",), net="X1.mid"`.
-        with self.assertRaises(KeyError):
-            want.v("X1.mid", inside=("DUT",))
-        with self.assertRaises(KeyError):
-            got.v("X1.mid", inside=("DUT",))
-        # `DUT.X1.R1.b` is `inside=("DUT", "X1"), net="R1.b"`, NOT `inside=("DUT", "X1", "R1"), net="b"`.
-        with self.assertRaises(KeyError):
-            want.v("b", inside=("DUT", "X1", "R1"))
-        with self.assertRaises(KeyError):
-            got.v("b", inside=("DUT", "X1", "R1"))
+        read = _read(compiled.session, raw_session, fixture, compiled.probes)
+        for reader, (got,) in read.items():
+            with self.subTest(reader=reader):
+                # Case-insensitive reads match ngspice's own names.
+                _assert_same_array(self, got.v("OUT"), want.v("OUT"), "v(OUT)")
+                _assert_same_array(self, got.i("vin"), want.i("vin"), "i(vin)")
+                _assert_same_array(
+                    self,
+                    got.v("MID", inside=("dut", "x1")),
+                    want.v("MID", inside=("dut", "x1")),
+                    "v(MID, inside=(dut, x1))",
+                )
+                _assert_same_array(
+                    self,
+                    got.v("r1.B", inside=("dut", "x1")),
+                    want.v("r1.B", inside=("dut", "x1")),
+                    "v(r1.B, inside=(dut, x1))",
+                )
+                # Boundary between `inside` and `net` is preserved:
+                # `DUT.X1.mid` is `inside=("DUT", "X1"), net="mid"`, NOT `inside=("DUT",), net="X1.mid"`.
+                with self.assertRaises(KeyError):
+                    want.v("X1.mid", inside=("DUT",))
+                with self.assertRaises(KeyError):
+                    got.v("X1.mid", inside=("DUT",))
+                # `DUT.X1.R1.b` is `inside=("DUT", "X1"), net="R1.b"`, NOT `inside=("DUT", "X1", "R1"), net="b"`.
+                with self.assertRaises(KeyError):
+                    want.v("b", inside=("DUT", "X1", "R1"))
+                with self.assertRaises(KeyError):
+                    got.v("b", inside=("DUT", "X1", "R1"))
 
     def test_duplicate_raw_vector_names_and_sweep_pick_last_column(self) -> None:
         """Duplicate lowercased variable names in a raw plot (including the
@@ -903,24 +955,25 @@ class DecoderParityTest(unittest.TestCase):
             plot_prefixes=["ac analysis"],
         )
         raw_session = _written(self, "dup", {"0_0.raw": raw_bytes})
-        decoded_sim = simulation_result(session, raw_session, fixture)
-        (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
         want = _Want(raw_bytes)
-
-        _assert_same_array(self, got.x, want.x, "dup.x")
-        _assert_same_array(self, got.v("out"), want.v("out"), "dup.v(out)")
-        self.assertEqual(got.x.tolist(), [100.0, 200.0])
-        self.assertEqual(got.v("out").tolist(), [20.0, 21.0])
+        for reader, (got,) in _read(session, raw_session, fixture).items():
+            _assert_same_array(self, got.x, want.x, f"{reader}: dup.x")
+            _assert_same_array(
+                self, got.v("out"), want.v("out"), f"{reader}: dup.v(out)"
+            )
+            self.assertEqual(got.x.tolist(), [100.0, 200.0])
+            self.assertEqual(got.v("out").tolist(), [20.0, 21.0])
 
     def test_a_path_of_the_callers_is_decoded_of_a_copy_of_what_it_reads(
         self,
     ) -> None:
         """A result at a path that the framework didn't make is decoded of a
         private copy of the files that the decoder reads, the session's
-        protobuf and its analyses' plots: an entry beside them that the
-        decoder doesn't read, a broken link or a directory that can't be
-        read, changes nothing; and a protobuf that isn't there is refused in
-        the words that the decoder gave of it read in place."""
+        protobuf and its analyses' plots, and of the vectors that it holds
+        of them: an entry beside them that the decoder doesn't read, a
+        broken link or a directory that can't be read, changes nothing; and
+        a protobuf that isn't there is refused in the words that the decoder
+        gave of it read in place."""
         fixture = fixture_proto(_rc_bench(_halves()))
         header = (
             "Title: t\nPlotname: Operating Point\nFlags: real\n"
@@ -933,26 +986,32 @@ class DecoderParityTest(unittest.TestCase):
             digest="own", seed=0, commands=["op"], plot_prefixes=["operating point"]
         )
         result = _written(self, "own", {"0_0.raw": raw_bytes})
-        clean = simulation_result(session, result, fixture)
+        clean = held(session, result, fixture)
         (result / "broken").symlink_to(result / "nowhere")
         closed = result / "closed"
         closed.mkdir()
         (closed / "inside").write_bytes(b"x")
         closed.chmod(0o000)
         self.addCleanup(closed.chmod, 0o700)
-        self.assertEqual(simulation_result(session, result, fixture), clean)
+        again = held(session, result, fixture)
+        self.assertEqual(again.result, clean.result)
+        self.assertEqual(named(session, result, fixture), clean.result)
+        self.assertEqual(
+            results_of([again.result], WorkflowState(), again.plots),
+            results_of([clean.result], WorkflowState(), clean.plots),
+        )
         # Another request's result is refused for that, before any plot is
         # copied, though its plot couldn't be.
         other = _written(self, "other", {"0_0.raw": raw_bytes})
         (other / kernel.plot_file("0_0.raw")).chmod(0o000)
         with self.assertRaises(ProtocolError) as raised:
-            simulation_result(session, other, fixture)
+            held(session, other, fixture)
         self.assertEqual(
             str(raised.exception), "the result of other, where own's is expected"
         )
         (result / kernel.SESSION).unlink()
         with self.assertRaises(ProtocolError) as raised:
-            simulation_result(session, result, fixture)
+            held(session, result, fixture)
         self.assertEqual(
             str(raised.exception),
             f"{result / kernel.SESSION}: No such file or directory (os error 2)",
@@ -960,8 +1019,8 @@ class DecoderParityTest(unittest.TestCase):
 
     def test_complex_sweep_bits_on_edge_cases(self) -> None:
         """A complex plot's parts, signed zeros, infinities and NaNs among
-        them, reach the decoded series as the file holds them, to the bit of
-        `_Want`'s. And `Result` makes of them what rawfile.py's reader and
+        them, reach each reader's vectors as the file holds them, to the bit
+        of `_Want`'s. And `Result` makes of them what rawfile.py's reader and
         simulator.py's `Result` made of the same plot on main (`716cb8b5c`),
         using its conversion, `real + 1j * imag`, whose
         real part is NaN where the imaginary part is infinite or NaN, and
@@ -1001,22 +1060,8 @@ class DecoderParityTest(unittest.TestCase):
             plot_prefixes=["ac analysis"],
         )
         raw_session = _written(self, "cx", {"0_0.raw": raw_bytes})
-        decoded_sim = simulation_result(session, raw_session, fixture)
+        decoded_sim, readers = _readers(session, raw_session, fixture)
         want = _Want(raw_bytes)
-
-        # The decoder: each part as the file holds it.
-        (analysis,) = decoded_sim.analyses
-        (out,) = [named for named in analysis.voltages if named.name == "out"]
-        for label, series, wanted in (
-            ("sweep", analysis.sweep, want.vector("frequency")),
-            ("v(out)", out.values, want.v("out")),
-        ):
-            self.assertEqual(
-                _bits(series.real), wanted.real.astype("<f8").tobytes(), label
-            )
-            self.assertEqual(
-                _bits(series.imaginary), wanted.imag.astype("<f8").tobytes(), label
-            )
         # `(-0.0, +0.0)` and `(42.0, NaN)` themselves, to the bit; selected
         # with `math.copysign`, as `-0.0 == 0.0`.
         neg_zero_idx = next(
@@ -1031,26 +1076,12 @@ class DecoderParityTest(unittest.TestCase):
         nan_imag_idx = next(
             i for i, (r, im) in enumerate(pairs) if r == 42.0 and np.isnan(im)
         )
-        self.assertEqual(
-            _bits(
-                [analysis.sweep.real[neg_zero_idx], analysis.sweep.real[nan_imag_idx]]
-            ),
-            struct.pack("<2d", -0.0, 42.0),
-        )
-
         # Apply the legacy conversion to the independent raw-file reader's
         # vectors on this host: arithmetic NaNs can have different sign bits
         # on ARM64 and x86-64, so their recorded hashes aren't portable.
         vector = want.vector("frequency")
         with np.errstate(invalid="ignore"):
             legacy = vector.real + 1j * vector.imag
-        (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
-        _assert_same_array(self, got.x, legacy.real, "legacy sweep")
-        _assert_same_array(self, got.v("out"), legacy, "legacy v(out)")
-        self.assertEqual(
-            got.x[neg_zero_idx : neg_zero_idx + 1].tobytes(), struct.pack("<d", 0.0)
-        )
-        self.assertTrue(np.isnan(got.x[nan_imag_idx]))
         # Of finite non-zero parts, `Result` holds what the file does.
         plain = [
             i
@@ -1058,8 +1089,54 @@ class DecoderParityTest(unittest.TestCase):
             if r in (1.0, -1.0, 42.0) and im in (1.0, -1.0, 42.0)
         ]
         self.assertEqual(len(plain), 9)
-        self.assertEqual(got.x[plain].tobytes(), want.x[plain].tobytes())
-        self.assertEqual(got.v("out")[plain].tobytes(), want.v("out")[plain].tobytes())
+
+        (analysis,) = decoded_sim.analyses
+        (out,) = [found for found in analysis.voltages if found.name == "out"]
+        place = analysis.plot
+        for reader, plots in readers.items():
+            # The reader: each part as the file holds it.
+            plot = plots.plot(
+                place.mismatch_models, place.session, place.file, place.points
+            )
+            for label, series, wanted in (
+                ("sweep", analysis.sweep, want.vector("frequency")),
+                ("v(out)", out.values, want.v("out")),
+            ):
+                real, imaginary = plot.vector(series.vector)
+                self.assertEqual(
+                    np.frombuffer(real, dtype=np.float64).astype("<f8").tobytes(),
+                    wanted.real.astype("<f8").tobytes(),
+                    f"{reader}: {label}",
+                )
+                self.assertEqual(
+                    np.frombuffer(imaginary, dtype=np.float64).astype("<f8").tobytes(),
+                    wanted.imag.astype("<f8").tobytes(),
+                    f"{reader}: {label}",
+                )
+            sweep, _ = plot.vector(analysis.sweep.vector)
+            self.assertEqual(
+                _bits(
+                    np.frombuffer(sweep, dtype=np.float64)[
+                        [neg_zero_idx, nan_imag_idx]
+                    ].tolist()
+                ),
+                struct.pack("<2d", -0.0, 42.0),
+                reader,
+            )
+            # And `Result` makes of them what rawfile.py's reader did.
+            (got,) = results_of([decoded_sim], WorkflowState(), plots).sessions[0]
+            _assert_same_array(self, got.x, legacy.real, f"{reader}: legacy sweep")
+            _assert_same_array(self, got.v("out"), legacy, f"{reader}: legacy v(out)")
+            self.assertEqual(
+                got.x[neg_zero_idx : neg_zero_idx + 1].tobytes(),
+                struct.pack("<d", 0.0),
+                reader,
+            )
+            self.assertTrue(np.isnan(got.x[nan_imag_idx]), reader)
+            self.assertEqual(got.x[plain].tobytes(), want.x[plain].tobytes(), reader)
+            self.assertEqual(
+                got.v("out")[plain].tobytes(), want.v("out")[plain].tobytes(), reader
+            )
 
     def test_fixture_view_matches_testbench_and_resolves_probes(self) -> None:
         """`decode.fixture_view` exposes top-module nets, ground, voltage
@@ -1092,6 +1169,140 @@ class DecoderParityTest(unittest.TestCase):
             fixture_view(fixture, _PDK, ("DUT.no_such_net",))
         with self.assertRaisesRegex(ProtocolError, "is a port"):
             fixture_view(fixture, _PDK, ("DUT.a",))
+
+
+def _single() -> compile_pb2.Fixture:
+    """A testbench of one net, `in`, a resistor from it to its ground."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("R1", parts.resistor(1e3), a="in", b="gnd")
+    return fixture_proto(netlist.build("single", [ground("gnd")]))
+
+
+def _op_raw(value: float) -> bytes:
+    """An operating point's raw plot of `v(in)` at `value`."""
+    header = (
+        "Title: t\nPlotname: Operating Point\nFlags: real\n"
+        "No. Variables: 1\nNo. Points: 1\nVariables:\n\t0\tv(in)\tvoltage\n"
+        "Binary:\n"
+    ).encode("ascii")
+    return header + struct.pack("<d", value)
+
+
+class KeptTest(unittest.TestCase):
+    """The directories that the framework keeps for a type's program, which
+    maps their plots in place, so that nothing modifies a session of them
+    once it is there."""
+
+    def _kept(self) -> Kept:
+        kept = Kept(prefix="decode-test-kept-")
+        self.addCleanup(shutil.rmtree, kept.results.parent, ignore_errors=True)
+        return kept
+
+    def test_a_session_is_written_once_and_moved_into_place_whole(self) -> None:
+        """A session is written beside the directories and moved into
+        place, by its request's digest among its models' directory; one of
+        a request that is there already is the one there, never written
+        again; and a write that fails leaves nothing in place."""
+        kept = self._kept()
+        written: list[Path] = []
+
+        def write(directory: Path) -> None:
+            self.assertNotEqual(directory.parent, kept.results)
+            written.append(directory)
+            session_testing.write_session(directory, "k1", {"0_0.raw": _op_raw(1.0)})
+
+        session = PreparedSession(digest="k1", seed=0)
+        place = kept.session(session, write).path
+        self.assertEqual(place, kept.results / "k1")
+        self.assertTrue((place / kernel.SESSION).is_file())
+        before = {
+            found.name: (found.stat().st_ino, found.read_bytes())
+            for found in place.iterdir()
+        }
+
+        def again(directory: Path) -> None:
+            raise AssertionError("a session that is there is written again")
+
+        self.assertEqual(kept.session(session, again).path, place)
+        self.assertEqual(
+            {
+                found.name: (found.stat().st_ino, found.read_bytes())
+                for found in place.iterdir()
+            },
+            before,
+        )
+        self.assertEqual(len(written), 1)
+        dealt = PreparedSession(digest="k1", seed=0, mismatch_models=True)
+        self.assertEqual(kept.session(dealt, write).path, kept.mismatch / "k1")
+
+        def fails(directory: Path) -> None:
+            session_testing.write_session(directory, "k2", {"0_0.raw": _op_raw(2.0)})
+            raise RuntimeError("the simulation failed")
+
+        with self.assertRaisesRegex(RuntimeError, "the simulation failed"):
+            kept.session(PreparedSession(digest="k2", seed=0), fails)
+        self.assertFalse((kept.results / "k2").exists())
+        # Nothing is left of the writes beside the directories.
+        self.assertEqual(
+            sorted(found.name for found in kept.results.parent.iterdir()),
+            ["mismatch_results", "results"],
+        )
+
+    def test_a_session_placed_first_by_another_write_is_kept(self) -> None:
+        """Of two writes of one request, the one moved into place first is
+        kept, and the other's is dropped, never replacing it."""
+        kept = self._kept()
+        session = PreparedSession(digest="k3", seed=0)
+
+        def raced(directory: Path) -> None:
+            # Another write of the request moves its session into place
+            # while this one writes.
+            other = kept.results.parent / "other"
+            session_testing.write_session(other, "k3", {"0_0.raw": _op_raw(3.0)})
+            other.rename(kept.results / "k3")
+            session_testing.write_session(directory, "k3", {"0_0.raw": _op_raw(4.0)})
+
+        place = kept.session(session, raced).path
+        found = held(
+            PreparedSession(
+                digest="k3", seed=0, commands=["op"], plot_prefixes=["operating point"]
+            ),
+            place,
+            _single(),
+        )
+        (op,) = results_of([found.result], WorkflowState(), found.plots).sessions[0]
+        self.assertEqual(op.scalar_v("in"), 3.0)
+
+    def test_a_session_is_named_where_a_program_finds_it(self) -> None:
+        """A result of a kept session names it by its digest, which its
+        reader finds among the directories."""
+        kept = self._kept()
+        session = PreparedSession(
+            digest="k4", seed=0, commands=["op"], plot_prefixes=["operating point"]
+        )
+        place = kept.session(
+            session,
+            lambda directory: session_testing.write_session(
+                directory, "k4", {"0_0.raw": _op_raw(5.0)}
+            ),
+        )
+        result = named(session, place, _single())
+        (analysis,) = result.analyses
+        self.assertEqual(
+            (analysis.plot.session, analysis.plot.file), ("k4", "0_0.arrow")
+        )
+        (op,) = results_of([result], WorkflowState(), kept.reader()).sessions[0]
+        self.assertEqual(op.scalar_v("in"), 5.0)
+
+    def test_only_the_process_that_made_them_removes_them(self) -> None:
+        """At exit, the directories are removed by the process that made
+        them, and not by one forked of it."""
+        root = Path(tempfile.mkdtemp(prefix="decode-test-removed-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        _removed_by(os.getpid() + 1, root)
+        self.assertTrue(root.is_dir())
+        _removed_by(os.getpid(), root)
+        self.assertFalse(root.exists())
 
 
 if __name__ == "__main__":

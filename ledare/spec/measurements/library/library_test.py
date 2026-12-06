@@ -45,7 +45,6 @@ of the swing over tau ln(0.9 / 0.8).
 from __future__ import annotations
 
 import math
-import tempfile
 import unittest
 from collections.abc import Mapping
 from pathlib import Path
@@ -63,20 +62,21 @@ from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import kernel
 from ledare.sim.compile import compile_pb2
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements import analysis, protocol_pb2
+from ledare.spec.measurements import analysis, harness, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure, Side
 from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import (
+    Kept,
     bound_probes,
     fixture_view,
-    simulation_result,
+    named,
 )
 from ledare.spec.measurements.framework.measured import divider, planned
 from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
 )
-from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.harness import program
 from ledare.spec.measurements.library.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
@@ -1704,29 +1704,40 @@ class LibraryTest(unittest.TestCase):
         )
 
 
+# The directories of the sessions that the tests simulate, which the
+# process keeps until it exits, and which `run` gives each program
+# (decode.Kept).
+_KEPT = Kept(prefix="library-test-")
+
+
+def run(path: Path, requests: protocol_pb2.Requests) -> protocol_pb2.Responses:
+    """The responses of the type's program `path` to `requests`, whose
+    results name their plots among `_KEPT`'s directories."""
+    return harness.run(
+        path, requests, results=[_KEPT.results], mismatch_results=[_KEPT.mismatch]
+    )
+
+
 def _decoded(
     simulation: protocol_pb2.PlannedSimulation, fixture: compile_pb2.Fixture
 ) -> protocol_pb2.SimulationResult:
     """`simulation` simulated by the kernel on `_PDK`'s models, its
-    session's files in a directory of its own, which nothing else writes,
-    kept until they are decoded."""
+    session's files kept among `_KEPT`'s directories, which its results
+    name their plots in."""
     ngspice, environment = kernel.ngspice()
-    with tempfile.TemporaryDirectory(prefix="library-test-") as directory:
+
+    def write(directory: Path) -> None:
         kernel.execute(
             simulation.request,
             pdk_lib.models_root(_PDK),
             ngspice,
             environment,
             timeout=60,
-            directory=Path(directory),
+            directory=directory,
         )
-        return simulation_result(
-            simulation.session,
-            Path(directory),
-            fixture,
-            _PDK,
-            simulation.probes,
-        )
+
+    place = _KEPT.session(simulation.session, write)
+    return named(simulation.session, place, fixture, simulation.probes)
 
 
 if __name__ == "__main__":

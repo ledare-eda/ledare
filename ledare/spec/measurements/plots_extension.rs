@@ -19,17 +19,40 @@
 //! tests of their own). A data's error is a `ValueError`, which is the
 //! call's; a machine's an `OSError`, which `Plots` keeps (`failure`), so
 //! that the program fails of it whatever the type did with it.
+//!
+//! `MemoryPlots` is the other reader behind the same interface
+//! (measurement_type.py's `PlotReader`), for a caller in the type's own
+//! process (the framework's in-process callers, which read a session's
+//! files before they remove them): it holds the vectors that their results
+//! name, as bytes that `Plot.vector` would give, reads no file, and refuses
+//! what it doesn't hold in `Plots`' words (`measurement_plots::Memory`).
 
 #[pyo3::pymodule]
 mod _plots {
     use std::path::PathBuf;
     use std::sync::Arc;
 
-    use measurement_plots::{Directories, Reference, Unread, copy_values};
+    use measurement_plots::{Directories, Memory, Reference, Unread, copy_values};
     use pyo3::exceptions::{PyOSError, PyValueError};
     use pyo3::prelude::*;
     use pyo3::types::PyBytes;
     use waveforms_read::{Series, Values};
+
+    /// A vector's real and imaginary parts' bytes, as `Plot.vector` gives
+    /// them, which `MemoryPlots` holds.
+    type Parts = (Py<PyBytes>, Py<PyBytes>);
+
+    /// A plot that `MemoryPlots` is made of: whether its session simulated
+    /// with the models that deal mismatch, its session's and its file's
+    /// names, its points, and its vectors that results name, each its
+    /// position and its parts' bytes.
+    type HeldPlot = (
+        bool,
+        String,
+        String,
+        u64,
+        Vec<(usize, Py<PyBytes>, Py<PyBytes>)>,
+    );
 
     fn raised(why: Unread) -> PyErr {
         match why {
@@ -158,6 +181,139 @@ mod _plots {
                 Values::Real(real) => (bytes(py, &real)?, PyBytes::new(py, b"")),
                 Values::Complex { real, imaginary } => (bytes(py, &real)?, bytes(py, &imaginary)?),
             })
+        }
+    }
+
+    /// Whether `one` and `other` are a vector's parts of the same bytes.
+    fn same(py: Python<'_>, one: &Parts, other: &Parts) -> bool {
+        one.0.bind(py).as_bytes() == other.0.bind(py).as_bytes()
+            && one.1.bind(py).as_bytes() == other.1.bind(py).as_bytes()
+    }
+
+    /// Plots held in memory, for a caller in the type's own process, which
+    /// reads a session's files before it removes them: of each plot that its
+    /// results name, by the names that they give it, its points and the
+    /// vectors that they name, each its real and imaginary parts' bytes, as
+    /// `Plot.vector` gives them, which it gives as they are, copying none.
+    /// Made of `held`, each such plot, or of readers `joined`; what it
+    /// holds is never replaced, so that `in_place` says, as of directories
+    /// read in place, that two results that name one plot of it hold the
+    /// same values, and no read of it fails of the machine (`failure`). It
+    /// refuses what it doesn't hold in `Plots`' words, a session, a plot, a
+    /// plot of other points, and a vector that its results didn't name as
+    /// one that the plot doesn't read. Equal to itself alone.
+    #[pyclass(frozen)]
+    struct MemoryPlots {
+        held: Arc<Memory<Parts>>,
+    }
+
+    #[pymethods]
+    impl MemoryPlots {
+        #[new]
+        #[pyo3(signature = (held = Vec::new()))]
+        fn new(py: Python<'_>, held: Vec<HeldPlot>) -> PyResult<MemoryPlots> {
+            let mut memory = Memory::default();
+            for (mismatch_models, session, file, points, vectors) in held {
+                let reference = Reference {
+                    mismatch_models,
+                    session,
+                    file,
+                    points,
+                };
+                for (index, real, imaginary) in vectors {
+                    memory
+                        .hold(&reference, index, (real, imaginary), |one, other| {
+                            same(py, one, other)
+                        })
+                        .map_err(PyValueError::new_err)?;
+                }
+            }
+            Ok(MemoryPlots {
+                held: Arc::new(memory),
+            })
+        }
+
+        /// What every one of `readers` holds, held by one, sharing their
+        /// values' bytes; refused where two hold a vector of one plot of
+        /// other values, or a plot of other points.
+        #[staticmethod]
+        fn joined(py: Python<'_>, readers: Vec<Bound<'_, MemoryPlots>>) -> PyResult<MemoryPlots> {
+            let mut memory = Memory::default();
+            for reader in &readers {
+                for (reference, index, parts) in reader.get().held.vectors() {
+                    let shared = (parts.0.clone_ref(py), parts.1.clone_ref(py));
+                    memory
+                        .hold(&reference, index, shared, |one, other| same(py, one, other))
+                        .map_err(PyValueError::new_err)?;
+                }
+            }
+            Ok(MemoryPlots {
+                held: Arc::new(memory),
+            })
+        }
+
+        /// Always: what it holds never changes, so that two plots of one
+        /// reference hold the same values.
+        #[getter]
+        fn in_place(&self) -> bool {
+            true
+        }
+
+        /// The plot that an analysis's result names, which a read looks up:
+        /// its file `file` of the session `session`, of `points` points, of
+        /// the session's models. Raises a `ValueError` where a name isn't
+        /// one entry's, as `Plots.plot` does.
+        fn plot(
+            &self,
+            mismatch_models: bool,
+            session: String,
+            file: String,
+            points: u64,
+        ) -> PyResult<MemoryPlot> {
+            let reference = Reference {
+                mismatch_models,
+                session,
+                file,
+                points,
+            };
+            reference.checked().map_err(raised)?;
+            Ok(MemoryPlot {
+                held: Arc::clone(&self.held),
+                reference,
+            })
+        }
+
+        /// None: nothing of the machine's fails a read of memory.
+        fn failure(&self) -> Option<String> {
+            None
+        }
+    }
+
+    /// An analysis's plot of `MemoryPlots`.
+    #[pyclass(frozen)]
+    struct MemoryPlot {
+        held: Arc<Memory<Parts>>,
+        reference: Reference,
+    }
+
+    #[pymethods]
+    impl MemoryPlot {
+        /// The points that its result states, each vector's length.
+        #[getter]
+        fn points(&self) -> u64 {
+            self.reference.points
+        }
+
+        /// The values of its vector at `index`, as `Plot.vector` gives them,
+        /// the bytes that its reader holds. Raises a `ValueError` where its
+        /// reader doesn't hold them.
+        fn vector<'py>(
+            &self,
+            py: Python<'py>,
+            index: usize,
+        ) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
+            let (real, imaginary) = self.held.vector(&self.reference, index).map_err(raised)?;
+            Ok((real.bind(py).clone(), imaginary.bind(py).clone()))
         }
     }
 }

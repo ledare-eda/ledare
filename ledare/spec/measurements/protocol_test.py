@@ -5,7 +5,8 @@
 types' programs need: `condition_proto`, `fixture_proto` and `simulation_proto`
 encode every field of a condition, testbench fixture and planned simulation
 into their protobuf messages, `pack`/`unpack` check types, and `results_of` /
-`decode.simulation_result` decode solver plots into read-only results."""
+`decode.held` decode solver plots into read-only results, read of the
+vectors that they name, held in memory."""
 
 from __future__ import annotations
 
@@ -38,7 +39,7 @@ from ledare.spec.conditions import (
     temperatures,
 )
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.framework.decode import simulation_result
+from ledare.spec.measurements.framework.decode import held
 from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
@@ -332,9 +333,10 @@ class SimulationResultTest(unittest.TestCase):
                 "readback_3": b"ok",
             },
         )
-        found = simulation_result(session, result, fixture)
+        decoded = held(session, result, fixture)
+        found = decoded.result
         self.assertEqual(len(found.analyses), 2)
-        op, ac = results_of([found], WorkflowState()).sessions[0]
+        op, ac = results_of([found], WorkflowState(), decoded.plots).sessions[0]
         self.assertEqual(op.scalar_v("vdd"), 1.8)
         self.assertEqual(op.scalar_i("DD"), -1e-3)
         # Ground has no voltage vector and returns read-only zeros of sweep length.
@@ -361,10 +363,10 @@ class SimulationResultTest(unittest.TestCase):
 
         # Wrong digest and missing waveform refused.
         with self.assertRaisesRegex(ProtocolError, "where abc's is expected"):
-            simulation_result(session, self._session("x", {}), fixture)
+            held(session, self._session("x", {}), fixture)
         (result / "3_1.arrow").unlink()
         with self.assertRaisesRegex(ProtocolError, "has no output 3_1.raw"):
-            simulation_result(session, result, fixture)
+            held(session, result, fixture)
 
     def test_noise_analysis_decodes_spectra_and_refuses_voltages(self) -> None:
         fixture = self._bench()
@@ -386,13 +388,14 @@ class SimulationResultTest(unittest.TestCase):
             plot_prefixes=["noise spectral density curves"],
         )
         result = self._session("n1", {"0_0.raw": noise_raw})
-        found = simulation_result(session, result, fixture)
+        decoded = held(session, result, fixture)
+        found = decoded.result
         (analysis,) = found.analyses
         self.assertEqual(list(analysis.voltages), [])
         self.assertEqual(list(analysis.currents), [])
         self.assertEqual(list(analysis.probes), [])
         self.assertEqual(analysis.ground, "gnd")
-        (noise,) = results_of([found], WorkflowState()).sessions[0]
+        (noise,) = results_of([found], WorkflowState(), decoded.plots).sessions[0]
         self.assertEqual(noise.x.tolist(), [10.0, 100.0])
         self.assertEqual(noise.onoise.tolist(), [2e-9, 4e-9])
         self.assertEqual(noise.inoise.tolist(), [1e-9, 3e-9])
@@ -412,9 +415,11 @@ class SimulationResultTest(unittest.TestCase):
             noise.i("DD")
 
         # Custom ground name works on Noise results; an unset ground is refused.
-        vss_found = simulation_result(session, result, self._bench("vss"))
-        self.assertEqual(vss_found.analyses[0].ground, "vss")
-        (vss_noise,) = results_of([vss_found], WorkflowState()).sessions[0]
+        vss_found = held(session, result, self._bench("vss"))
+        self.assertEqual(vss_found.result.analyses[0].ground, "vss")
+        (vss_noise,) = results_of(
+            [vss_found.result], WorkflowState(), vss_found.plots
+        ).sessions[0]
         self.assertEqual(vss_noise.v("vss").tolist(), [0.0, 0.0])
         self.assertEqual(vss_noise.v("VSS").tolist(), [0.0, 0.0])
         with self.assertRaises(KeyError):
@@ -440,7 +445,7 @@ class SimulationResultTest(unittest.TestCase):
         )
         result = self._session("m1", {"0_0.raw": incomplete})
         with self.assertRaisesRegex(ProtocolError, "has no vector 'i\\(vDD\\)'"):
-            simulation_result(session, result, fixture)
+            held(session, result, fixture)
 
     def test_decoded_result_case_insensitive_and_probe_boundary(self) -> None:
         analysis = protocol_pb2.AnalysisResult(

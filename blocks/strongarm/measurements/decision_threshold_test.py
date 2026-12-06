@@ -34,7 +34,6 @@ from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.protocol import (
     pack,
-    results_of,
     state_proto,
     unpack,
 )
@@ -47,6 +46,7 @@ from ledare.spec.measurements.testing.testing import (
     ground,
     parts,
     planned,
+    results_of,
     simulate,
 )
 

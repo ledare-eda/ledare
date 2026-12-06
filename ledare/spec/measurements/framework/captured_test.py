@@ -55,7 +55,7 @@ from ledare.spec.measurements.measurement_type import (
     Tran,
     drive,
 )
-from ledare.spec.measurements.protocol import results_of, simulation_proto
+from ledare.spec.measurements.protocol import simulation_proto
 from ledare.toolbox.ngspice.compile import netlister_testing
 
 _PDKS = ("sky130A", "gf180mcuD")
@@ -578,9 +578,11 @@ class CaptureTest(unittest.TestCase):
                     [simulation_proto(Simulation((Op(),), probes=tuple(probes)))],
                     Condition(pdk),
                 )
-                ((probed,),) = results_of(
+                ((probed,),) = (
                     measured.simulated(planned, fixture, pdk, timeout=300)
-                ).sessions
+                    .read()
+                    .sessions
+                )
                 for vector, probe in zip(inner, probes, strict=True):
                     *inside, net = probe.split(".")
                     self.assertAlmostEqual(

@@ -2,17 +2,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests what a type reads of an analysis result that names its plot
-(protocol.proto's `Plot`, `Series.vector`) against what it reads of the same
-result holding its values, as the runner's decoder gives them
-(framework/decode.py), of the same Arrow files, which the kernel's writer
-made of raw plots that the test writes:
+(protocol.proto's `Plot`, `Series.vector`), as the runner's decoder names it
+(framework/decode.py), through each reader (`PlotReader`), against what it
+reads of the same result holding its values, the raw plots' as the tests'
+own reader of them gives them (ledare/sim/raw_testing.py), of the same Arrow
+files, which the kernel's writer made of raw plots that the test writes:
 
 - every series of a real plot, a complex one and a noise analysis's, a name
   that a plot repeats, signed zeros, infinities and NaNs with payloads among
   their values, to the bit, through `Result` and through a type's program,
   on an extraction, an advance and a show;
 - a plot read of a private copy of its file alike, as `Plots` reads one
-  but where its caller says that it keeps the directories' files;
+  but where its caller says that it keeps the directories' files; and of
+  memory alike (`MemoryPlots`), the vectors that the decoder held of the
+  files, which holds the vectors that the results name and no others, reads
+  no file, and refuses what it doesn't hold in the files' words;
 - a plot found in the first directory that holds its session, as the runner
   finds a session, never an orphan of the same points in an earlier one;
 - what is refused, and as whose: a name that isn't one entry's, a vector
@@ -25,7 +29,8 @@ made of raw plots that the test writes:
   them, and that two that name one plot of equal directories alike are so
   without reading it;
 - that a plot is opened at the first read of a value alone, once for each
-  result that names it, and a bound on what reading one vector allocates;
+  result that names it, and a bound on what reading one vector allocates,
+  of a file and of memory;
 - that a result that holds its values reads its sweep's length as it is.
 """
 
@@ -47,9 +52,9 @@ from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.sim import session_testing
+from ledare.sim import raw_testing, session_testing
 from ledare.spec.measurements import _plots, harness, program, protocol_pb2
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.decode import fixture_view, held
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.library.low_pass_response_pb2 import (
     LowPassResponseParameters,
@@ -58,6 +63,7 @@ from ledare.spec.measurements.library.low_pass_response_pb2 import (
 from ledare.spec.measurements.measurement_type import (
     Fixture,
     Op,
+    PlotReader,
     Result,
     Results,
     Simulation,
@@ -292,7 +298,9 @@ class _Results:
     PDK's models, which holds what a test puts there alone, and `ordinary`
     after it; and `mismatch`, of those with the models that deal mismatch;
     which the test alone writes, and removes after it. `plots` reads them in
-    place, as the test keeps them, and `copying` of private copies."""
+    place, as the test keeps them, and `copying` of private copies; and
+    `memory()` gives the vectors that the decoder held of the sessions that
+    `_inline_and_referenced` decoded, which name them."""
 
     def __init__(self, test: unittest.TestCase) -> None:
         root = Path(tempfile.mkdtemp(prefix="plots-test-"))
@@ -303,6 +311,7 @@ class _Results:
         ordinary = [self.earlier, self.ordinary]
         self.plots = _plots.Plots(ordinary, [self.mismatch], in_place=True)
         self.copying = _plots.Plots(ordinary, [self.mismatch])
+        self.held: list[_plots.MemoryPlots] = []
 
     def session(
         self, digest: str, outputs: dict[str, bytes], *, mismatch: bool = False
@@ -310,6 +319,73 @@ class _Results:
         directory = (self.mismatch if mismatch else self.ordinary) / digest
         session_testing.write_session(directory, digest, outputs)
         return directory
+
+    def memory(self) -> _plots.MemoryPlots:
+        """What the decoder held of every session decoded so far, by one
+        reader."""
+        return _plots.MemoryPlots.joined(self.held)
+
+    def readers(self) -> dict[str, PlotReader]:
+        """Each reader of the decoded sessions, by its kind."""
+        return {"in place": self.plots, "copy": self.copying, "memory": self.memory()}
+
+
+def _every_series(analysis: protocol_pb2.AnalysisResult) -> list[protocol_pb2.Series]:
+    """Every series that `analysis` has: its sweep, its nets', its
+    sources', its probes' and its noise spectra's."""
+    found = [analysis.sweep] if analysis.HasField("sweep") else []
+    found += [named.values for named in analysis.voltages]
+    found += [named.values for named in analysis.currents]
+    found += [probe.values for probe in analysis.probes]
+    for spectrum in ("output_noise", "input_noise"):
+        if analysis.HasField(spectrum):
+            found.append(getattr(analysis, spectrum))
+    return found
+
+
+def _held_values(
+    analysis: protocol_pb2.AnalysisResult, raw: bytes
+) -> protocol_pb2.AnalysisResult:
+    """`analysis`, which names its plot, `raw`'s, holding instead each
+    vector's values that it names, as the tests' own reader of raw plots
+    reads them (raw_testing.py), a complex vector's parts as the file holds
+    them: as the runner's decoder gave them before it named plots."""
+    (plot,) = raw_testing.plots(raw)
+    found = protocol_pb2.AnalysisResult()
+    found.CopyFrom(analysis)
+    found.ClearField("plot")
+    for series in _every_series(found):
+        values = plot.in_order[series.vector]
+        series.ClearField("vector")
+        series.real.extend(np.real(values).tolist())
+        if plot.complex:
+            series.imaginary.extend(np.imag(values).tolist())
+    return found
+
+
+def _memory_of(
+    plots: PlotReader, analyses: Sequence[protocol_pb2.AnalysisResult]
+) -> _plots.MemoryPlots:
+    """The vectors that `analyses` name, read through `plots` and held in
+    memory, as the framework's decoder holds what a type's program reads of
+    the files."""
+    held = []
+    for analysis in analyses:
+        place = analysis.plot
+        plot = plots.plot(
+            place.mismatch_models, place.session, place.file, place.points
+        )
+        vectors = sorted({series.vector for series in _every_series(analysis)})
+        held.append(
+            (
+                place.mismatch_models,
+                place.session,
+                place.file,
+                place.points,
+                [(index, *plot.vector(index)) for index in vectors],
+            )
+        )
+    return _plots.MemoryPlots(held)
 
 
 def _inline_and_referenced(
@@ -321,8 +397,11 @@ def _inline_and_referenced(
     mismatch: bool = False,
 ) -> tuple[protocol_pb2.SimulationResult, protocol_pb2.SimulationResult]:
     """A session `digest` of `raws`, an analysis each, decoded as the
-    runner's decoder decodes it, holding its values, and the same naming
-    each analysis's plot."""
+    runner's decoder decodes it, naming each analysis's plot, each series
+    the vector of its name, the later of two (`_referenced`); and the same
+    holding its values, as the tests' own reader of the raw plots gives them
+    (`_held_values`). What the decoder held of the files in memory is kept
+    in `results` (`_Results.memory`)."""
     directory = results.session(
         digest,
         {f"0_{index}.raw": raw for index, raw in enumerate(raws)},
@@ -331,27 +410,34 @@ def _inline_and_referenced(
     session = PreparedSession(
         digest=digest,
         seed=0,
+        mismatch_models=mismatch,
         commands=[command for command, _, _ in analyses],
         plot_prefixes=[prefix for _, prefix, _ in analyses],
     )
-    inline = simulation_result(session, directory, _FIXTURE, probes=(_PROBE,))
-    referenced = protocol_pb2.SimulationResult()
+    decoded = held(session, directory, _FIXTURE, probes=(_PROBE,))
+    results.held.append(decoded.plots)
+    referenced = decoded.result
+    inline = protocol_pb2.SimulationResult(
+        analyses=[
+            _held_values(analysis, raw)
+            for analysis, raw in zip(referenced.analyses, raws, strict=True)
+        ]
+    )
     for index, (analysis, (_, _, variables)) in enumerate(
         zip(inline.analyses, analyses, strict=True)
     ):
-        points = len(analysis.sweep.real)
-        referenced.analyses.append(
-            _referenced(
-                analysis,
-                variables,
-                protocol_pb2.Plot(
-                    mismatch_models=mismatch,
-                    session=digest,
-                    file=f"0_{index}.arrow",
-                    points=points,
-                ),
-            )
-        )
+        # Each series names the vector of its name in its plot, the later
+        # of two, of the points that it holds.
+        assert referenced.analyses[index] == _referenced(
+            analysis,
+            variables,
+            protocol_pb2.Plot(
+                mismatch_models=mismatch,
+                session=digest,
+                file=f"0_{index}.arrow",
+                points=len(analysis.sweep.real),
+            ),
+        ), index
     return inline, referenced
 
 
@@ -367,12 +453,17 @@ class ReferencedParityTest(unittest.TestCase):
             results, "s1", (_real_raw(), _complex_raw(), _noise_raw()), _ANALYSES
         )
         (wanted,) = results_of([inline], WorkflowState()).sessions
-        (got,) = results_of([referenced], WorkflowState(), results.plots).sessions
-        (copied,) = results_of([referenced], WorkflowState(), results.copying).sessions
+        for kind, plots in results.readers().items():
+            with self.subTest(reader=kind):
+                (got,) = results_of([referenced], WorkflowState(), plots).sessions
+                self._reads_as_held(got, wanted)
+
+    def _reads_as_held(
+        self, got: tuple[Result, ...], wanted: tuple[Result, ...]
+    ) -> None:
+        """Each of `got`, of `_ANALYSES`, reads as `wanted`'s does."""
         for index, (have, want) in enumerate(zip(got, wanted, strict=True)):
             tag = _ANALYSES[index][1]
-            # Of a private copy, as of the file in place.
-            _same(self, copied[index].x, want.x, f"{tag} x of a copy")
             self.assertEqual(repr(have), repr(want), tag)
             _same(self, have.x, want.x, f"{tag} x")
             for net in ("gnd", "GND"):
@@ -410,6 +501,49 @@ class ReferencedParityTest(unittest.TestCase):
         real = got[0]
         self.assertEqual(real.v("out").tobytes(), _special_column(30, 5).tobytes())
         self.assertEqual(real.x.tobytes(), _special_column(30, 6).tobytes())
+
+    def test_memory_holds_the_vectors_that_the_results_name_alone(self) -> None:
+        """The decoder holds, of each plot that a session's results name, the
+        vectors that they name and no other, the later of a repeated name's
+        among them but not the earlier, as many bytes as their values; and
+        reads them of the files before it returns, so that the session's
+        files may go: its results read alike of the files that remain no
+        more."""
+        results = _Results(self)
+        inline, referenced = _inline_and_referenced(
+            results, "h1", (_real_raw(), _complex_raw()), _ANALYSES[:2]
+        )
+        memory = results.memory()
+        real, complex_ = referenced.analyses
+        named = sorted({series.vector for series in _every_series(real)})
+        # time, v(in), v(out), i(vvin), v(xDUT.R1.b), V(OUT), TIME: of the
+        # repeated names, the later.
+        self.assertEqual(named, [1, 3, 4, 5, 6])
+        plot = memory.plot(False, "h1", "0_0.arrow", 30)
+        for index in named:
+            real_part, imaginary = plot.vector(index)
+            self.assertEqual(len(real_part), 30 * 8, index)
+            self.assertEqual(imaginary, b"", index)
+        for index in (0, 2):
+            with self.assertRaisesRegex(
+                ValueError,
+                f"^'0_0.arrow' of 'h1' doesn't read as a plot: its vector {index} "
+                "isn't held$",
+            ):
+                plot.vector(index)
+        points = complex_.plot.points
+        complex_plot = memory.plot(False, "h1", "0_1.arrow", points)
+        for index in sorted({series.vector for series in _every_series(complex_)}):
+            real_part, imaginary = complex_plot.vector(index)
+            self.assertEqual((len(real_part), len(imaginary)), (points * 8,) * 2)
+        shutil.rmtree(results.ordinary / "h1")
+        (wanted,) = results_of([inline], WorkflowState()).sessions
+        (got,) = results_of([referenced], WorkflowState(), memory).sessions
+        for have, want in zip(got, wanted, strict=True):
+            _same(self, have.v("out"), want.v("out"), "v(out) of memory")
+            _same(self, have.x, want.x, "x of memory")
+        self.assertIsNone(memory.failure())
+        self.assertTrue(memory.in_place)
 
     def test_a_plot_is_read_of_the_first_directory_that_holds_its_session(
         self,
@@ -499,8 +633,9 @@ class EqualityTest(unittest.TestCase):
         """Of a real plot that repeats names, a complex plot and a noise
         analysis's, signed zeros and NaNs among their values, each result
         that names its plot equals the one that holds its values, both ways,
-        read in place or of a copy; and two that name two files of the same
-        bytes are equal, as are `Results` of them."""
+        read in place, of a copy or of memory, and one read through another
+        reader; and two that name two files of the same bytes are equal, as
+        are `Results` of them."""
         results = _Results(self)
         inline, referenced = _inline_and_referenced(
             results,
@@ -509,7 +644,16 @@ class EqualityTest(unittest.TestCase):
             (*_ANALYSES, _ANALYSES[0]),
         )
         held = [Result(analysis) for analysis in inline.analyses]
-        for plots in (results.plots, results.copying):
+        readers = results.readers()
+        for one_kind, one_plots in readers.items():
+            for other_kind, other_plots in readers.items():
+                for analysis in referenced.analyses:
+                    self.assertEqual(
+                        Result(analysis, plots=one_plots),
+                        Result(analysis, plots=other_plots),
+                        f"{one_kind} and {other_kind}",
+                    )
+        for plots in readers.values():
             named = [Result(analysis, plots=plots) for analysis in referenced.analyses]
             for index, (one, other) in enumerate(zip(named, held, strict=True)):
                 self.assertEqual(one, other, str(index))
@@ -542,9 +686,13 @@ class EqualityTest(unittest.TestCase):
         )
         named = [Result(a, plots=results.plots) for a in referenced.analyses]
         held = [Result(a) for a in inline.analyses]
+        memory = [Result(a, plots=results.memory()) for a in referenced.analyses]
         self.assertNotEqual(named[0], named[1])
         self.assertNotEqual(named[0], held[1])
         self.assertNotEqual(held[1], named[0])
+        self.assertNotEqual(memory[0], memory[1])
+        self.assertNotEqual(memory[0], named[1])
+        self.assertNotEqual(memory[0], held[1])
         self.assertNotEqual(
             Results(sessions=((named[0],),)), Results(sessions=((named[1],),))
         )
@@ -579,15 +727,15 @@ class EqualityTest(unittest.TestCase):
 
     def test_values_compare_bit_for_bit_as_protobuf_compares_them(self) -> None:
         """Each pair of `_BITS`' values compares, of results that name their
-        plots and of results that hold them, in either order and mixed, as
-        protobuf compares the messages that hold them: here, bit for bit, so
-        that NaNs of the same bits are equal, of another payload not, and
-        zeros of other signs not."""
+        plots, of files or of memory, and of results that hold them, in
+        either order and mixed, as protobuf compares the messages that hold
+        them: here, bit for bit, so that NaNs of the same bits are equal, of
+        another payload not, and zeros of other signs not."""
         results = _Results(self)
-        named = [
-            Result(analysis, plots=results.plots)
-            for analysis in _bits_session(results, "bits")
-        ]
+        analyses = _bits_session(results, "bits")
+        named = [Result(analysis, plots=results.plots) for analysis in analyses]
+        memory = _memory_of(results.plots, analyses)
+        of_memory = [Result(analysis, plots=memory) for analysis in analyses]
         messages = [_held([value, value]) for value in _BITS]
         held = [Result(message) for message in messages]
         protobufs = {
@@ -610,13 +758,17 @@ class EqualityTest(unittest.TestCase):
             self.assertEqual(named[i] == held[j], wanted, pair)
             self.assertEqual(held[i] == named[j], wanted, pair)
             self.assertEqual(held[i] == held[j], wanted, pair)
+            self.assertEqual(of_memory[i] == of_memory[j], wanted, pair)
+            self.assertEqual(of_memory[i] == named[j], wanted, pair)
+            self.assertEqual(held[i] == of_memory[j], wanted, pair)
 
     def test_one_plot_of_equal_directories_compares_unread(self) -> None:
         """Two results that name one plot of equal directories read in place,
-        with alike messages, are equal though the plot isn't there, and so is
-        a result and itself; one of directories read by copies, one that
-        names another vector of it, or one that holds values, is compared by
-        reading it, which raises what a read raises."""
+        or of one memory reader, with alike messages, are equal though the
+        plot isn't there, and so is a result and itself; one of directories
+        read by copies, of another memory reader, one that names another
+        vector of it, or one that holds values, is compared by reading it,
+        which raises what a read raises."""
         results = _Results(self)
         absent = protocol_pb2.AnalysisResult(
             sweep=protocol_pb2.Series(vector=0),
@@ -640,6 +792,16 @@ class EqualityTest(unittest.TestCase):
             _ = result == Result(other, plots=results.plots)
         with self.assertRaisesRegex(ValueError, "absent"):
             _ = result == Result(_held([1.0, 1.0]))
+        memory = _plots.MemoryPlots()
+        of_memory = Result(absent, plots=memory)
+        self.assertEqual(of_memory, Result(absent, plots=memory))
+        for others in (_plots.MemoryPlots(), results.plots):
+            with self.assertRaisesRegex(
+                ValueError, "missing simulation result 'absent'"
+            ):
+                _ = of_memory == Result(absent, plots=others)
+        with self.assertRaisesRegex(ValueError, "absent"):
+            _ = of_memory == Result(other, plots=memory)
 
     def test_copies_of_a_plot_rewritten_between_them_are_unequal(self) -> None:
         """Of directories read by copies, each result reads the copy made as
@@ -679,13 +841,17 @@ class EqualityTest(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertNotEqual(second, first)
         self.assertNotEqual(first, Result(_held([2.0, 2.0])))
+        # Of memory, what was held of the file before it was rewritten.
+        memory = _memory_of(results.copying, [named])
+        write(3.0)
+        self.assertEqual(Result(named, plots=memory), Result(_held([2.0, 2.0])))
 
     def test_what_a_series_holds_besides_its_values_is_compared(self) -> None:
         """A field of a series that this program doesn't know, which protobuf
         compares, makes a result that holds it unequal to one without it, of
         either form, as it makes the messages."""
         results = _Results(self)
-        named = Result(_bits_session(results, "unknown")[4], plots=results.plots)
+        analysis = _bits_session(results, "unknown")[4]
         held = _held([1.0, 1.0])
         other = protocol_pb2.AnalysisResult()
         other.CopyFrom(held)
@@ -693,9 +859,11 @@ class EqualityTest(unittest.TestCase):
         other.sweep.MergeFromString(b"\xa0\x06\x01")
         self.assertNotEqual(held, other)
         self.assertNotEqual(Result(held), Result(other))
-        self.assertEqual(named, Result(held))
-        self.assertNotEqual(named, Result(other))
-        self.assertNotEqual(Result(other), named)
+        for plots in (results.plots, _memory_of(results.plots, [analysis])):
+            named = Result(analysis, plots=plots)
+            self.assertEqual(named, Result(held))
+            self.assertNotEqual(named, Result(other))
+            self.assertNotEqual(Result(other), named)
 
 
 class RefusalTest(unittest.TestCase):
@@ -706,7 +874,7 @@ class RefusalTest(unittest.TestCase):
         return referenced.analyses[0]
 
     def _refused(
-        self, analysis: protocol_pb2.AnalysisResult, plots: _plots.Plots | None
+        self, analysis: protocol_pb2.AnalysisResult, plots: PlotReader | None
     ) -> str:
         with self.assertRaises(ProtocolError) as raised:
             results_of(
@@ -718,9 +886,11 @@ class RefusalTest(unittest.TestCase):
 
     def test_names_that_are_not_one_entrys(self) -> None:
         """A session's or a file's name that would lead out of its
-        directory is the call's error, before anything is read."""
+        directory is the call's error, before anything is read, of files and
+        of memory alike."""
         results = _Results(self)
         analysis = self._referenced(results)
+        memory = results.memory()
         for session, file, words in (
             ("..", "0_0.arrow", "'..' isn't the name of a session's directory"),
             ("r1/..", "0_0.arrow", "'r1/..' isn't the name of a session's directory"),
@@ -737,6 +907,7 @@ class RefusalTest(unittest.TestCase):
             named.plot.session = session
             named.plot.file = file
             self.assertEqual(self._refused(named, results.plots), words)
+            self.assertEqual(self._refused(named, memory), words)
 
     def test_series_of_both_forms_and_no_directories(self) -> None:
         """A result that names its plot names a vector of every series and
@@ -842,6 +1013,24 @@ class RefusalTest(unittest.TestCase):
             self.assertEqual(str(raised.exception), words)
             self.assertNotIn(str(results.ordinary), str(raised.exception))
         self.assertIsNone(results.plots.failure())
+        # Of memory, in the same words, but a vector that it doesn't hold,
+        # and a file whose plot it holds not, of no bytes or none.
+        memory = results.memory()
+        memory_words = [words for _, words in cases]
+        memory_words[0] = (
+            "'0_0.arrow' of 'r1' doesn't read as a plot: its vector 7 isn't held"
+        )
+        memory_words[-1] = "the session 'r1' has no plot 'empty.arrow'"
+        for (given, _), words in zip(cases, memory_words, strict=True):
+            (result,) = results_of(
+                [protocol_pb2.SimulationResult(analyses=[given])],
+                WorkflowState(),
+                memory,
+            ).sessions[0]
+            with self.assertRaises(ValueError) as raised:
+                result.v("out")
+            self.assertEqual(str(raised.exception), words)
+        self.assertIsNone(memory.failure())
 
     def test_what_the_filesystem_fails_to_give_is_the_machines(self) -> None:
         """A file where a session's directory is, a directory where a plot's
@@ -876,6 +1065,28 @@ class RefusalTest(unittest.TestCase):
         self.assertIsNotNone(failure)
         self.assertIn("Not a directory", str(failure))
 
+    def test_memory_reads_no_file(self) -> None:
+        """Of memory, a session whose directory is a file now, or is gone,
+        reads what was held of it, and no read fails of the machine."""
+        results = _Results(self)
+        analysis = self._referenced(results)
+        memory = results.memory()
+        (want,) = results_of(
+            [protocol_pb2.SimulationResult(analyses=[analysis])],
+            WorkflowState(),
+            results.plots,
+        ).sessions[0]
+        wanted = want.v("out").tobytes()
+        shutil.rmtree(results.ordinary / "r1")
+        (results.ordinary / "r1").write_bytes(b"a file")
+        (result,) = results_of(
+            [protocol_pb2.SimulationResult(analyses=[analysis])],
+            WorkflowState(),
+            memory,
+        ).sessions[0]
+        self.assertEqual(result.v("out").tobytes(), wanted)
+        self.assertIsNone(memory.failure())
+
 
 class LazinessTest(unittest.TestCase):
     def test_a_plot_opens_at_its_first_read_once_for_its_result(self) -> None:
@@ -906,6 +1117,29 @@ class LazinessTest(unittest.TestCase):
         self.assertIs(result.v("out"), out)
         with self.assertRaisesRegex(ValueError, "has no plot '0_0.arrow'"):
             Result(later, plots=results.plots).v("in")
+
+    def test_memory_is_looked_up_at_the_first_read_of_a_value(self) -> None:
+        """Of memory, a result that names a plot that it doesn't hold gives
+        its repr, its ground's zeros and its equality with one of the same
+        reader without looking it up, and is refused at the first read of a
+        value; one that it holds reads each vector once."""
+        results = _Results(self)
+        _, referenced = _inline_and_referenced(
+            results, "lazy", (_real_raw(),), _ANALYSES[:1]
+        )
+        memory = results.memory()
+        (analysis,) = referenced.analyses
+        later = protocol_pb2.AnalysisResult()
+        later.CopyFrom(analysis)
+        later.plot.session = "later"
+        result = Result(later, plots=memory)
+        self.assertEqual(repr(result), "Result(points=30)")
+        self.assertEqual(result.v("gnd").tobytes(), np.zeros(30).tobytes())
+        self.assertEqual(result, Result(later, plots=memory))
+        with self.assertRaisesRegex(ValueError, "^missing simulation result 'later'$"):
+            result.v("out")
+        held = Result(analysis, plots=memory)
+        self.assertIs(held.v("out"), held.v("out"))
 
     def test_reading_a_vector_allocates_about_one_vector(self) -> None:
         """Of a plot of 65 vectors of 20,000 points, reading one allocates,
@@ -945,6 +1179,19 @@ class LazinessTest(unittest.TestCase):
         vector_bytes = points * 8
         self.assertGreaterEqual(peak, vector_bytes)
         self.assertLess(peak, vector_bytes * 3 // 2, "more than one vector read")
+        # Of memory, which holds that vector's bytes already, a read copies
+        # none of them: its array is a view of what the reader holds.
+        memory = _memory_of(results.plots, [analysis])
+        of_memory = Result(analysis, plots=memory)
+        gc.collect()
+        tracemalloc.start()
+        try:
+            again = of_memory.v("n7")
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(again.tobytes(), read.tobytes())
+        self.assertLess(peak, vector_bytes // 10, "a vector copied of memory")
 
 
 def _requests(
@@ -1070,6 +1317,36 @@ class ProgramTest(unittest.TestCase):
             inline_responses.SerializeToString(deterministic=True),
         )
 
+    def test_a_call_in_process_reads_memory_as_its_program_reads_files(
+        self,
+    ) -> None:
+        """A call answered in process (`program.respond`) of results that
+        name their plots, read of memory, as the framework's in-process
+        callers give them, is answered to the byte as of the same results
+        read of the files, or holding their values."""
+        results = _Results(self)
+        inline, referenced = _inline_and_referenced(
+            results, "m1", (_low_pass_raw(1e5),), _ANALYSES[1:2]
+        )
+        parameters = pack(ReadingParameters(inp=Net(name="out"), held=Net(name="in")))
+        answered = []
+        for given, plots in (
+            (inline, None),
+            (referenced, results.plots),
+            (referenced, results.memory()),
+        ):
+            calls = [
+                protocol_pb2.Request(
+                    id="x", extract=protocol_pb2.Extract(results=[given])
+                )
+            ]
+            responses = program.respond(_LastOut(), _requests(parameters, calls), plots)
+            (response,) = responses.responses
+            self.assertEqual(response.WhichOneof("outcome"), "result", response)
+            answered.append(responses.SerializeToString(deterministic=True))
+        self.assertEqual(answered[1], answered[0])
+        self.assertEqual(answered[2], answered[0])
+
     def test_refusals_are_the_calls_and_the_machines_fail_it(self) -> None:
         """A plot that no directory has is the call's error, in words that
         name no path; a file where a session's directory is fails the
@@ -1151,6 +1428,18 @@ class _Reads:
         except OSError as error:
             self.handled(error)
         return ReadingResult(offset=Quantity(value=0.0, unit="V"))
+
+
+class _LastOut(_Reads):
+    """Extracts the real part of `out`'s last value of its first result as
+    its offset."""
+
+    def extract(
+        self, parameters: ReadingParameters, fixture: Fixture, results: Results
+    ) -> ReadingResult:
+        (result,) = results.sessions[0]
+        last = float(np.real(result.v("out"))[-1])
+        return ReadingResult(offset=Quantity(value=last, unit="V"))
 
 
 class _Wraps(_Reads):

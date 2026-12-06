@@ -78,7 +78,7 @@ from ledare.spec.measurements.measurement_type import (
     Tran,
     drive,
 )
-from ledare.spec.measurements.protocol import results_of, simulation_proto
+from ledare.spec.measurements.protocol import simulation_proto
 
 _GF = pdk_testing.load("gf180mcuD")
 _SKY = pdk_testing.load("sky130A")
@@ -234,7 +234,7 @@ def _run(
         session_seeds=session_seeds,
     )
     found = measured.simulated(planned, fixture, condition.pdk, timeout=300)
-    (session,) = results_of(found).sessions
+    (session,) = found.read().sessions
     return session
 
 
@@ -843,7 +843,7 @@ class SolverTest(unittest.TestCase):
                 plan.analyses[0].tran.solver = compile_pb2.Tran.SPARSE
             planned = measured.compiled(fixture, [plan], _NOMINAL)
             found = measured.simulated(planned, fixture, _GF, timeout=300)
-            (results,) = results_of(found).sessions
+            (results,) = found.read().sessions
             return tuple(results)
 
         on_klu, on_sparse = run(False), run(True)
@@ -945,7 +945,7 @@ def _read_from(transient: Tran, read_from_s: float | None) -> Result:
         plan.analyses[0].tran.read_from.CopyFrom(Quantity(value=read_from_s, unit="s"))
     planned = measured.compiled(fixture, [plan], _NOMINAL)
     found = measured.simulated(planned, fixture, _GF, timeout=300)
-    ((result,),) = results_of(found).sessions
+    ((result,),) = found.read().sessions
     return result
 
 

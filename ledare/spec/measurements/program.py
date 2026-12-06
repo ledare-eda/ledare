@@ -16,11 +16,11 @@ a file of requests (protocol.proto's `Requests`) and writes their responses
         [--results=<dir> ...] [--mismatch-results=<dir> ...]
 
 One run serves every instance of its type in an action. An advance's,
-extraction's or show's analysis result holds its values, or names its plot,
-the solver's Arrow file of its session's directory, which the program finds
-among the results' directories that it is given and reads the vectors of
-that the type asks for alone (`serve`, which states what its caller
-promises of those directories). A `plan` or
+extraction's or show's analysis result names its plot, the solver's Arrow
+file of its session's directory, which the program finds among the results'
+directories that it is given and reads the vectors of that the type asks
+for alone (`serve`, which states what its caller promises of those
+directories); a result built by hand may hold its values instead. A `plan` or
 `advance` response writes what the type planned as data (`Planned.plans`,
 with `Planned.state` for a search's stage) and compiles nothing; the
 framework's Rust deck compiler (`//ledare/spec/measurements/framework:compile_rust`)
@@ -62,6 +62,7 @@ from ledare.spec.measurements.measurement_type import (
     Fixture,
     MeasurementType,
     Plan,
+    PlotReader,
     Search,
     Step,
     bound_roles,
@@ -151,11 +152,11 @@ class _Given:
     """What a file's requests give their calls: each call's type a `Fixture`
     of its own from `requests.views`, made fresh from the requests' message,
     so that nothing that a type does to a view reaches any other request;
-    and the results' directories in which an analysis result that names its
-    plot finds it."""
+    and the reader through which an analysis result that names its plot
+    finds it."""
 
     def __init__(
-        self, requests: protocol_pb2.Requests, plots: _plots.Plots | None
+        self, requests: protocol_pb2.Requests, plots: PlotReader | None
     ) -> None:
         self.views = requests.views
         self.plots = plots
@@ -170,15 +171,17 @@ class _Given:
 def respond(
     measurement_type: MeasurementType[Any, Any],
     requests: protocol_pb2.Requests,
-    plots: _plots.Plots | None = None,
+    plots: PlotReader | None = None,
 ) -> protocol_pb2.Responses:
     """The responses to `requests`, calls on instances of `measurement_type`,
     one a request in their order: what each call gives, or its error. Each
     call's type is given a fixture view of its own (`_Given`), and the
-    results that name their plots are read of `plots`, the results'
-    directories, which requests that name none need not give. Raises
-    OSError where a call raised one, or where a read of a plot met the
-    machine's failure, however the call ended."""
+    results that name their plots are read through `plots`: of the results'
+    directories, as `serve` gives them, or of the vectors that a caller in
+    this process holds in memory (`_plots.MemoryPlots`), as the framework's
+    in-process callers give them; requests that name none need not give one.
+    Raises OSError where a call raised one, or where a read of a plot met
+    the machine's failure, however the call ended."""
     given = _Given(requests, plots)
     return protocol_pb2.Responses(
         responses=[

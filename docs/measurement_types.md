@@ -164,8 +164,9 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   frequency where the gain never falls to 1, and raises for results that it
   can't read at all. It reads no condition: what it needs beside its results is
   a parameter, or a role's value in the fixture. A `Result` reads the same
-  whether its request holds the analysis's values or names the solver's plot
-  that holds them ([The program](#the-program)), and reads a vector only when
+  whether its result names the solver's plot that holds the analysis's values,
+  read of the plot's file or of memory, or, as a test may build one by hand,
+  holds the values ([The program](#the-program)), and reads a vector only when
   the type first asks for it. Its length, its `repr` and its ground's zeros are
   the points that the result states, which open no file. Two `Result`s are equal
   where their values, ground, nets, sources, probes and noise spectra are,
@@ -502,29 +503,40 @@ amplifier_swing --requests=<file> --responses=<file> \
 - A **show**, which a spec view's actions alone call, gives what the extraction
   was given and the result that it gave, and its response the figure.
 
-Each series of an `AnalysisResult` either holds its values (`Series.real` and
-`imaginary`), or names its vector (`Series.vector`, its position among the
-plot's vectors) in the analysis's plot, the Arrow file that the solver wrote of
-it, which the result names (`AnalysisResult.plot`): whether its session
-simulated with the models that deal mismatch, its session's directory's name,
-the file's name there and the plot's points, and never a path. The program reads
-`<dir>/<session>/<file>` of the first of the directories of the session's
-models, `--results` or `--mismatch-results`, each given as often as there are,
-that holds the session (`<dir>/<session>/session.binpb`), as the runner finds a
-session: it passes over a directory that holds no such session, or isn't there,
-and refuses a session whose directory lacks the file. It opens the plot when the
-type first reads a value of the result, once for that result (two results that
-name one plot each open it), and reads only the vectors that the type asks for,
-a complex plot's into the same complex values as values held in the request. It
-maps a plot's file in place, so its caller promises that no file reached through
-those directories, whatever links lead to it, is modified or truncated until it
-exits: a Bazel action's inputs keep that; a caller that isn't an action gives
-directories that it made and keeps, or copies of them. A request whose results
-hold their values needs no directories. A spec check's extractions, a search's
-advances and a spec view's show calls name their plots, and the actions that
-answer them give the program the pool's results' directories; the framework's
-in-process callers (`framework/measured.py`, `data_run.answered_alone`) still
-give each result's values.
+Each series of an `AnalysisResult` names its vector (`Series.vector`, its
+position among the plot's vectors) in the analysis's plot, the Arrow file that
+the solver wrote of it, which the result names (`AnalysisResult.plot`): whether
+its session simulated with the models that deal mismatch, its session's
+directory's name, the file's name there and the plot's points, and never a path.
+Every request that Ledare makes names plots so; only a result that a test builds
+by hand may hold its values instead (`Series.real` and `imaginary`), a form that
+is going away. The program reads `<dir>/<session>/<file>` of the first of the
+directories of the session's models, `--results` or `--mismatch-results`, each
+given as often as there are, that holds the session
+(`<dir>/<session>/session.binpb`), as the runner finds a session: it passes over
+a directory that holds no such session, or isn't there, and refuses a session
+whose directory lacks the file. It opens the plot when the type first reads a
+value of the result, once for that result (two results that name one plot each
+open it), and reads only the vectors that the type asks for, a complex plot's
+into the same complex values as values held in the request. It maps a plot's
+file in place, so its caller promises that no file reached through those
+directories, whatever links lead to it, is modified or truncated until it exits:
+a Bazel action's inputs keep that; a caller that isn't an action gives
+directories that it made and keeps, or copies of them, as the test facade does
+([Testing a type](#testing-a-type)). A request whose results hold their values
+needs no directories. A spec check's extractions, a search's advances and a spec
+view's show calls name their plots, and the actions that answer them give the
+program the pool's results' directories.
+
+`Result` reads a result that names its plot through a reader, any object with
+the interface `measurement_type.PlotReader`: the program's reader of files, of
+its `--results` and `--mismatch-results`, or, where a caller answers a type's
+calls in its own process (`program.respond`), as `data_run.answered_alone` does,
+a reader of memory that holds the vectors that the results name, read of the
+session's files before they were removed, and gives them as they are. Both
+refuse a plot or a vector that they can't give in the same words, and of either,
+two results that name one plot with the same reader are equal without reading
+it.
 
 A call that fails is answered with its error, and the others as they would be
 alone; the deck compiler passes type errors through unchanged and isolates any
@@ -542,9 +554,11 @@ the framework's request messages from Python (`fixture_proto(testbench)`,
 `condition_proto(condition)`), `protocol.py` handles the API's (`pack`,
 `unpack`, `simulation_proto`, `results_of`), and `framework/decode.py` (binding
 the runner's Rust decoder) builds `FixtureView`s (`fixture_view`) and decodes a
-planned simulation's raw solver results into a decoded `SimulationResult`
-(`simulation_result`) for standalone callers (`framework/measured.py`,
-`data_run.answered_alone` and Ledare's internal tests).
+planned simulation's solver results into a `SimulationResult` that names its
+plots, for standalone callers (`framework/measured.py`,
+`data_run.answered_alone`, the test facade and Ledare's internal tests): with
+the vectors that it names held in memory for a caller that reads them in its own
+process (`held`), or of files that the caller keeps for a program (`named`).
 
 ## Testing a type
 
@@ -576,12 +590,19 @@ packed = testing.measured(os.environ["MEASUREMENT_PROGRAM_RLOCATION"], parameter
 
 `testing` provides `Block`, `Netlist`, `ground`, and `parts` for ideal synthetic
 testbenches, `fixture`/`fixture_view` for pure `plan`/`extract` unit tests,
-`call`/`planned`/`simulate`/`simulate_plans` for stage-level protocol tests, and
+`call`/`planned`/`simulate`/`simulate_plans` for stage-level protocol tests,
+`results_of` to read what `simulate` gives in the test itself, and
 `Executed`/`executed`/`measured`/`shown` for end-to-end ngspice runs (bundling
-ngspice and PDK runfiles). Because it is a `testonly` subpackage, no production
-measurement or block target can depend on it, and
-`@ledare//ledare/spec/measurements` stays strictly decoupled from Ledare's
-simulator, PDK, and schematic packages.
+ngspice and PDK runfiles). The results that it simulates name their plots in
+directories that it keeps for as long as the test's process lives, and `call`
+gives the program those directories: each session is written whole and moved
+into place, and one of a request that it simulated before is the one there,
+never written again, so nothing that a program maps changes while it reads it;
+the directories go when the process exits. Read them in the test with
+`testing.results_of`, not `protocol.results_of`, which has no reader of those
+directories. Because it is a `testonly` subpackage, no production measurement or
+block target can depend on it, and `@ledare//ledare/spec/measurements` stays
+strictly decoupled from Ledare's simulator, PDK, and schematic packages.
 
 For low-level request/response testing without simulation, run the program
 directly through `harness.py`

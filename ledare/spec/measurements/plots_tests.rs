@@ -5,7 +5,8 @@
 //! directory of its models that holds its session, names that aren't one
 //! entry's, what is missing or wrong in the data, what the filesystem fails
 //! to give, which the directories keep, a plot opened once for a result,
-//! and a plot read of a private copy.
+//! and a plot read of a private copy; and what plots held in memory give,
+//! refuse in the directories' words, and never replace.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -379,4 +380,101 @@ fn values_are_copied_as_their_bytes() {
         Err("31 bytes for 4 values".to_string())
     );
     let _ = std::fs::remove_dir_all(results);
+}
+
+/// Whether two vectors that a store of memory holds are of the same values,
+/// bit for bit.
+fn same() -> impl Fn(&Vec<f64>, &Vec<f64>) -> bool {
+    |one, other| {
+        one.iter()
+            .map(|v| v.to_bits())
+            .eq(other.iter().map(|v| v.to_bits()))
+    }
+}
+
+#[test]
+fn memory_gives_what_it_holds_and_refuses_the_rest_in_the_directories_words() {
+    let mut held = Memory::default();
+    let plot = reference("s", "0_0.arrow", 3);
+    held.hold(&plot, 1, vec![4.0, 5.0, 6.0], same())
+        .expect("held");
+    let mut dealt = reference("s", "0_0.arrow", 3);
+    dealt.mismatch_models = true;
+    held.hold(&dealt, 0, vec![7.0, 8.0, 9.0], same())
+        .expect("held");
+    assert_eq!(held.vector(&plot, 1), Ok(&vec![4.0, 5.0, 6.0]));
+    assert_eq!(held.vector(&dealt, 0), Ok(&vec![7.0, 8.0, 9.0]));
+    // What a directory of the same plot's file refuses, in its words.
+    let results = scratch("memory");
+    written(
+        &results.join("s").join("0_0.arrow"),
+        &[&[1.0, 2.0, 3.0], &[4.0, 5.0, 6.0]],
+    );
+    let plots = directories(vec![results.clone()], vec![]);
+    for (session, file, points) in [
+        ("s2", "0_0.arrow", 3),
+        ("s", "0_2.arrow", 3),
+        ("s", "0_0.arrow", 4),
+        ("..", "0_0.arrow", 3),
+        ("s", "a/b", 3),
+    ] {
+        let wanted = reference(session, file, points);
+        let from_files = plots
+            .plot(wanted.clone())
+            .and_then(|found| found.vector(1).map(real));
+        assert_eq!(
+            held.vector(&wanted, 1).cloned(),
+            from_files,
+            "{session} {file} {points}"
+        );
+    }
+    // Of the mismatch's models, the session that their directories don't hold.
+    let mut other_models = reference("s", "0_1.arrow", 3);
+    other_models.mismatch_models = true;
+    assert_eq!(
+        held.vector(&other_models, 0),
+        Err(Unread::Data(
+            "the session 's' has no plot '0_1.arrow'".to_string()
+        ))
+    );
+    other_models.session = "t".to_string();
+    assert_eq!(
+        held.vector(&other_models, 0),
+        Err(Unread::Data(
+            "missing simulation result 't' with the models that deal mismatch".to_string()
+        ))
+    );
+    // A vector of a plot that it holds, which its results didn't name.
+    assert_eq!(
+        held.vector(&plot, 0),
+        Err(Unread::Data(
+            "'0_0.arrow' of 's' doesn't read as a plot: its vector 0 isn't held".to_string()
+        ))
+    );
+    let _ = std::fs::remove_dir_all(results);
+}
+
+#[test]
+fn memory_never_replaces_what_it_holds() {
+    let mut held = Memory::default();
+    let plot = reference("s", "0_0.arrow", 2);
+    held.hold(&plot, 0, vec![1.0, -0.0], same()).expect("held");
+    // The same values again, as of another call of the same request.
+    held.hold(&plot, 0, vec![1.0, -0.0], same())
+        .expect("held once");
+    assert_eq!(
+        held.hold(&plot, 0, vec![1.0, 0.0], same()),
+        Err("vector 0 of '0_0.arrow' of 's' is held of other values than given".to_string())
+    );
+    assert_eq!(
+        held.hold(&reference("s", "0_0.arrow", 3), 1, vec![0.0; 3], same()),
+        Err("'0_0.arrow' of 's' is held of 2 points, and given of 3".to_string())
+    );
+    assert_eq!(held.vector(&plot, 0), Ok(&vec![1.0, -0.0]));
+    assert_eq!(
+        held.vectors()
+            .map(|(reference, index, values)| (reference, index, values.clone()))
+            .collect::<Vec<_>>(),
+        vec![(plot, 0, vec![1.0, -0.0])]
+    );
 }
