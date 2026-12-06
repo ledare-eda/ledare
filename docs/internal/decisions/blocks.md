@@ -1145,12 +1145,13 @@ variants are as useful); the layout's targets for it, passing trivially (a DRC
 of nothing that passes misleads); the block's known failures for the variant
 (reasons about other sizes); the package compared in the macro (a flag that the
 action would trust, where the rule's labels say it); the package of the target
-that the variant names (a variant, in another package, of a variant or an alias
-in the block's would set any field); the owner found by comparing modules (exact
-only by the label); `owner` as the `block` string, `//<package>:<name>`, made a
-Label in ledare.bzl, which resolves it in Ledare's repository, so that in a
-project that uses Ledare every variant was taken for another package's, also in
-its block's own (reported from a downstream converter, 2026-12).
+that the variant names (a variant of a variant or of an alias in its own
+package, outside the block's, would set any field); the owner found by comparing
+modules (exact only by the label); `owner` as the `block` string,
+`//<package>:<name>`, made a Label in ledare.bzl, which resolves it in Ledare's
+repository, so that in a project that uses Ledare every variant was taken for
+another package's, also in its block's own (reported from a downstream
+converter, 2026-12).
 
 **A sweep's targets are `testonly`, which Bazel refuses to every target that
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked
