@@ -504,6 +504,65 @@ fn a_third_join_beside_a_shared_via_takes_its_own_and_is_neither_refused_nor_rec
 }
 
 #[test]
+fn a_keeping_join_with_a_third_of_the_reaching_ones_row_is_neither_refused_nor_recorded() {
+    // The third strap on the reaching strap's row: two of the row above,
+    // one 300 nm left of the lower strap and one 3300 nm left of it, past
+    // what two vias need. The lower strap, the wire's last stop, keeps its
+    // via, which the nearer upper one reaches; the keeping strap's pair with
+    // the farther, which takes a via of its own, is neither refused nor
+    // recorded, as a pair of a join whose via another shares, which a
+    // filter of the reaching joins alone would record.
+    let text = layout(
+        COLUMN,
+        &track("wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias\"))"),
+    );
+    let (found, _) = expanded_on_edited_rows(&text, |rows| {
+        copies(
+            rows,
+            &[("upper", 0, -2000), ("upper", 1, 1000), ("lower", 0, 1300)],
+        );
+    })
+    .unwrap();
+    assert_reaches(
+        &found,
+        "t_bias.bias",
+        "lower.bias.gate.0",
+        "upper.bias.gate.1",
+        false,
+        true,
+    );
+    assert_eq!(
+        landings(graph(&found)),
+        [
+            (
+                "lower.bias.gate.0".into(),
+                "t_bias.bias/lower.bias.gate.0.via".into()
+            ),
+            (
+                "upper.bias.gate.0".into(),
+                "t_bias.bias/upper.bias.gate.0.via".into()
+            ),
+        ]
+    );
+    // The farther upper strap, the wire's stop beyond the reach, stands
+    // beyond its turn.
+    let turn = "t_bias.bias/upper.bias.gate.1.turn";
+    let ordered: Vec<&[String]> = graph(&found)
+        .orders
+        .iter()
+        .filter(|o| o.items.iter().any(|i| i == turn))
+        .map(|o| &o.items[..])
+        .collect();
+    assert_eq!(
+        ordered,
+        [&[
+            "t_bias.bias/upper.bias.gate.0.via".to_string(),
+            turn.to_string()
+        ][..]]
+    );
+}
+
+#[test]
 fn a_column_between_the_joins_or_in_their_brackets_keeps_todays_rule() {
     // Between the two: two groups, which nothing judges as a pair, each
     // with a via of its own, as today.

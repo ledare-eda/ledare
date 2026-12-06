@@ -274,6 +274,60 @@ fn a_lower_strap_reaches_the_nearer_of_two_upper_ones() {
 }
 
 #[test]
+fn an_upper_strap_reaches_the_lower_ones_via_beside_a_third_of_its_own_row() {
+    // The third strap on the reaching strap's row: MG1 250 nm right of the
+    // lower row's MG0, and MG2 two devices' pitch right of MG1, the column
+    // after them all. MG0, the wire's first stop, keeps its via, which MG1
+    // reaches; MG2 takes a via of its own, and the keeping strap's pair with
+    // it is neither refused nor recorded.
+    let wire = "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), c)";
+    for pdk in PDKS {
+        let label = format!("{pdk} a third of the reaching row");
+        let text = diagram(
+            "MSA MG1 MSE MG2",
+            "MSB MG0 MSC MSF",
+            COLUMN,
+            &track(wire),
+            "",
+            "",
+        );
+        let devices = [
+            ("MSA", "bias", 1000),
+            ("MSB", "bias", 500),
+            ("MSC", "bias", 500),
+            ("MSE", "bias", 500),
+            ("MSF", "bias", 500),
+            ("MG1", "g", 500),
+            ("MG2", "g", 500),
+            ("MG0", "g", 500),
+        ];
+        let placed = place("third_reaching_row", pdk, &text, &devices, &[]);
+        let upper = straps(&placed.rows, "upper");
+        let lower = straps(&placed.rows, "lower");
+        let (mg1, mg2, mg0) = (&upper[0], &upper[1], &lower[0]);
+        assert_eq!(left(&mg1.1) - left(&mg0.1), 250, "{label}");
+        let joint = joint("t.g", &mg0.0, &mg1.0);
+        let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+        assert_eq!(
+            turns(&expanded),
+            std::slice::from_ref(&joint.turn),
+            "{label}"
+        );
+        assert!(expanded.apart.is_empty(), "{label}: {:?}", expanded.apart);
+        let (keeping, reach) = (mg0.1.clone(), mg1.1.clone());
+        let other = format!("t.g/{}.via", mg2.0);
+        let lowered = reaching::lowered(placed, expanded)
+            .unwrap_or_else(|e| panic!("{label}: refused: {}", e.refusal.failure.said()));
+        let stacks = assert_joint(&label, &lowered, &joint, &keeping, &reach, true, false);
+        assert_eq!(
+            stacks.keys().collect::<Vec<_>>(),
+            [&joint.via, &other],
+            "{label}: the vias of g"
+        );
+    }
+}
+
+#[test]
 fn a_third_strap_beside_an_aligned_pair_takes_its_own_via() {
     // MG1 over MG0, aligned, share MG1's via, and MG2 beyond MG1 takes
     // its own: no reach, and no pair recorded, as today.
@@ -389,10 +443,10 @@ fn a_wire_two_metals_above_its_straps_keeps_todays_rule() {
 #[test]
 fn one_stack_draws_under_what_two_vias_need_and_two_from_it_on() {
     // Under what two vias need by the descriptor, the pair reaches, one
-    // stack; at it, a via each, as today, where two draw today: at 730 nm
-    // with both gf180mcuD straps marked, at 400 nm on sky130A, and on
-    // gf180mcuD unmarked at 530 nm, as 520 nm fails in the lowering today
-    // (the proposal's step 5).
+    // stack; from it on, a via each, as today, two stacks where two draw
+    // today: at 730 nm with both gf180mcuD straps marked, at 400 nm on
+    // sky130A, and on gf180mcuD unmarked at 530 nm, as 520 and 525 nm fail
+    // in the lowering today (the proposal's step 5).
     for (pdk, critical, under, from) in [
         ("gf180mcuD", &["MG0", "MG1"][..], 725, 730),
         ("gf180mcuD", &[][..], 515, 530),
@@ -418,6 +472,29 @@ fn one_stack_draws_under_what_two_vias_need_and_two_from_it_on() {
             found.stacks.keys().cloned().collect::<Vec<_>>(),
             [format!("t.g/{}.via", l.0), format!("t.g/{}.via", u.0)],
             "{label}"
+        );
+    }
+    // At what two vias need on gf180mcuD unmarked, 520 nm, and a grid point
+    // past it, the rule takes nothing: a via each, no turn, and the pair
+    // recorded, which the lowering refuses, as before, on the metal 1
+    // between one strap's via and the other row's strap, which no figure of
+    // the vias gives.
+    for from in [520, 525] {
+        let label = format!("gf180mcuD {from} nm, unmarked");
+        let text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(LATCH), "", "");
+        let placed = place(
+            "at_the_figure",
+            "gf180mcuD",
+            &text,
+            &two_rows(from, true),
+            &[],
+        );
+        let expanded = reaching::expanded(&placed).unwrap();
+        assert!(turns(&expanded).is_empty(), "{label}");
+        assert_eq!(expanded.apart.len(), 1, "{label}");
+        assert!(
+            reaching::lowered(placed, expanded).is_err(),
+            "{label}: drawn, where it failed before"
         );
     }
 }
