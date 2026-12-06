@@ -8,11 +8,11 @@
 //!
 //! Each current request's session is a directory of its own, named by the
 //! request's digest, its name less `.binpb`, of its result and its plots
-//! (ledare/sim/solver). It keeps such a directory of each current request and
-//! removes every other entry directly in the directory: a file or a
-//! symlink, never what a symlink points to, and a directory of no current
-//! request with what it holds, following no symlink in it; but not an entry
-//! whose name differs from a current one only in case, as on a
+//! (ledare/toolbox/ngspice/solver). It keeps such a directory of each
+//! current request and removes every other entry directly in the directory:
+//! a file or a symlink, never what a symlink points to, and a directory of
+//! no current request with what it holds, following no symlink in it; but
+//! not an entry whose name differs from a current one only in case, as on a
 //! case-insensitive filesystem it is the current session's own, nor one
 //! whose name has the form of the directory that a kernel writes a session
 //! in beside the session's ([`is_staging`]), which a kernel running outside
@@ -56,7 +56,7 @@ fn folded(name: &OsStr) -> Vec<u8> {
 
 /// Whether `name` has the form of the name of the directory that the
 /// kernel writes a session in, beside the session's, before it renames it
-/// to the session's (ledare/sim/solver, `Session::numbered`):
+/// to the session's (ledare/toolbox/ngspice/solver, `Session::numbered`):
 /// `.<pid>-<n>.writing`, a dot, the process's number, a hyphen, a count,
 /// `.writing`, both numbers decimal digits without a leading zero, as the
 /// kernel spells them. It is the spelling that this recognizes, not the

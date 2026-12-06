@@ -50,7 +50,7 @@ message PdkManifest {
 
   // Were the directories of Ledare's copy of the PDK's models and of its
   // mismatch copy, which step 6 of proposals/pdk_packages.md gives as the
-  // simulator's sets of models (`sets`).
+  // simulator's sets of models (`model_sets`).
   reserved 8, 9;
   reserved "models_root", "mismatch_models_root";
 
@@ -83,11 +83,11 @@ message PdkManifest {
   // or empty if it names none.
   string spice_card_format = 15;
 
-  // The simulator's sets of models, in its order (`PdkInfo.simulator.sets`):
+  // The simulator's sets of models, in its order (`PdkInfo.simulator.model_sets`):
   // of the ngspice simulator, `ordinary`, the PDK's own models, and
   // `mismatch`, the copy that deals each device's mismatch; none where the
   // PDK names no simulator.
-  repeated ModelSet sets = 16;
+  repeated ModelSet model_sets = 16;
 }
 
 // A simulator's set of models: its name, lower-case letters and digits

@@ -5716,7 +5716,7 @@ ledare_simulator(
     ],
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    sets = {
+    model_sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
     },
@@ -5731,7 +5731,7 @@ ledare_simulator(
     config = "simulation.txtpb",
     facts = "simulator_facts.txtpb",
     kind = "ngspice",
-    sets = {
+    model_sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
     },
@@ -5971,14 +5971,14 @@ ledare_simulator(
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    sets = {},
+    model_sets = {},
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
 
 fails_to_build_test(
     name = "simulator_missing_models_refused_test",
-    message = "a simulator has at least one set of models (`sets`)",
+    message = "a simulator has at least one set of models (`model_sets`)",
     target_under_test = ":simulator_missing_models",
 )
 
@@ -5992,7 +5992,7 @@ ledare_simulator(
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    sets = {
+    model_sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch_models": "//pdks/sky130A:sky130A_mismatch_models",
     },
@@ -6006,13 +6006,36 @@ fails_to_build_test(
     target_under_test = ":simulator_misnamed_set",
 )
 
+# A set is a directory of models: a regular file is refused at analysis,
+# where it would be forwarded to the solve program as its models' root.
+ledare_simulator(
+    name = "simulator_file_set",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    compile = ":fixture_compile_bin",
+    config = "//pdks/sky130A:sky130A_simulation_binpb",
+    facts = "//pdks/sky130A:ngspice_facts",
+    kind = "ngspice",
+    model_sets = {
+        "ordinary": "simulation.txtpb",
+        "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
+    },
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "simulator_file_set_refused_test",
+    message = 'gives the file ledare/tests/pdk_packages_test/simulation.txtpb, where a set is one directory of models',
+    target_under_test = ":simulator_file_set",
+)
+
 ledare_simulator(
     name = "simulator_missing_cell_devices",
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    sets = {
+    model_sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
     },
@@ -6032,7 +6055,7 @@ ledare_simulator(
     compile = ":fixture_compile_bin",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    sets = {
+    model_sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
     },
@@ -6052,7 +6075,7 @@ ledare_simulator(
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     kind = "ngspice",
-    sets = {
+    model_sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
     },
@@ -6074,7 +6097,7 @@ ledare_simulator(
     estimates = ["//pdks/sky130A:estimated_well_bias"],
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    sets = {
+    model_sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
     },
@@ -6109,7 +6132,7 @@ ledare_simulator(
     ],
     facts = "//pdks/gf180mcuD:ngspice_facts",
     kind = "ngspice",
-    sets = {
+    model_sets = {
         "ordinary": "//pdks/gf180mcuD:gf180mcuD_models",
         "mismatch": "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
     },

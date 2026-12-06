@@ -80,8 +80,15 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   PDK descriptor lost the field, into the manifest's identity, while the plan
 #   without its identity, every simulation request, the planned operating_point
 #   requests and the hooks' spec kept their bytes.
+# - `_EXPECTED_MANIFEST_SHA256` was recorded again when each stage's plan
+#   came to place each invocation's simulations by their stage and their
+#   positions in its file of simulations (`Simulated`), in place of its
+#   sessions' requests, and `CompileInputs` lost the PDK's descriptor, which
+#   the PDK's compile program reads of its own (pdk_packages step 6.6): the
+#   manifest is the pool's last plan, while the planned operating_point
+#   requests and the hooks' spec kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "68fd5372ba59324661d837019fd3dd2b52b6ea8a07b9765a9bc38a1b59de8d98"
+    "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
@@ -258,8 +265,9 @@ def _test_pinned_requests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> 
         f"expected {_EXPECTED_OPERATING_POINT_REQUESTS_SHA256}, got {actual_req_sha}"
     )
     # Verify both `op` (on `operating`) and `driven_op` (on `driven`) are
-    # present in the pinned requests, while the PDK and full `driver(dut())`
-    # chain (`XDRV`) live in compile inputs rather than in `Requests`.
+    # present in the pinned requests, while the full `driver(dut())` chain
+    # (`XDRV`) lives in compile inputs rather than in `Requests`, and the PDK
+    # in neither: its compile program reads its descriptor of its own.
     assert b"op/0/op/0" in geom_req and b"VIN" in geom_req, (
         "planned requests did not include operating-fixture call"
     )
@@ -268,9 +276,10 @@ def _test_pinned_requests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> 
     )
     assert b"XDRV" not in geom_req, "planned requests leaked full fixture instance XDRV"
     assert b"sky130A" not in geom_req, "planned requests leaked PDK descriptor"
-    assert b"XDRV" in geom_inputs and b"sky130A" in geom_inputs, (
-        "planned compile inputs did not include PDK and driver(dut()) chain XDRV"
+    assert b"XDRV" in geom_inputs, (
+        "planned compile inputs did not include the driver(dut()) chain XDRV"
     )
+    assert b"sky130A" not in geom_inputs, "planned compile inputs leaked PDK descriptor"
 
 
 def _test_hooks_invariance(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:

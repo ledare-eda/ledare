@@ -41,7 +41,7 @@ and each of its estimates' files, by name (`--estimate`).""",
         "facts": "Compiled `ledare.SimulatorFacts` `.binpb` File, what Ledare's planning reads of the simulator (ledare/pdk/simulator_facts.proto), or None.",
         "kind": "Closed simulator kind: `\"ngspice\"`.",
         "label": "Canonical Label of the `ledare_simulator` target.",
-        "sets": """The simulator's sets of models, in its order, each a
+        "model_sets": """The simulator's sets of models, in its order, each a
 `struct(name, models, models_label)`: the set's name, lower-case letters and
 digits beginning with a letter; the Directory File of its models; and the
 canonical Label of the target that gives them. The ngspice simulator's are
@@ -91,15 +91,17 @@ def _canonical_label(label):
 
 def _sets(ctx):
     """The simulator's sets of models, in the order given, each checked."""
-    if not ctx.attr.sets:
-        fail("%s: a simulator has at least one set of models (`sets`)" % ctx.label)
+    if not ctx.attr.model_sets:
+        fail("%s: a simulator has at least one set of models (`model_sets`)" % ctx.label)
     found = []
-    for name, target in ctx.attr.sets.items():
+    for name, target in ctx.attr.model_sets.items():
         if not valid_set_name(name):
             fail("%s: the set of models %r isn't named by lower-case letters and digits beginning with a letter" % (ctx.label, name))
         files = target[DefaultInfo].files.to_list()
         if len(files) != 1:
             fail("%s: the set of models %r (%s) gives %d files, where a set is one directory of models" % (ctx.label, name, target.label, len(files)))
+        if not files[0].is_directory:
+            fail("%s: the set of models %r (%s) gives the file %s, where a set is one directory of models" % (ctx.label, name, target.label, files[0].short_path))
         found.append(struct(name = name, models = files[0], models_label = _canonical_label(target.label)))
     return found
 
@@ -202,7 +204,7 @@ def _ledare_simulator_impl(ctx):
             facts = facts,
             kind = kind,
             label = ctx.label,
-            sets = sets,
+            model_sets = sets,
             solve = ctx.attr.solve[DefaultInfo].files_to_run,
             spice_card_format = spice_card_format,
         ),
@@ -215,7 +217,7 @@ ledare_simulator = rule(
 The interface is closed by `kind` (`ngspice`), carrying the simulator's two
 programs (in exec configuration), its compile program (`compile`), which a
 pool's round runs once a stage, and its solve program (`solve`), which a
-solver action runs on each session; its sets of models (`sets`), each by its
+solver action runs on each session; its sets of models (`model_sets`), each by its
 name, in the simulator's order; its compiled cell devices (`cell_devices`);
 its configuration (`config`, a `ledare.Simulation`, which the descriptor held
 until step 4 of proposals/pdk_packages.md); what Ledare's planning reads of it
@@ -252,7 +254,7 @@ mismatch/stress `ledare_estimate` targets (`estimates`).
             values = SIMULATOR_KINDS,
             doc = "Closed simulator kind: `ngspice`.",
         ),
-        "sets": attr.string_keyed_label_dict(
+        "model_sets": attr.string_keyed_label_dict(
             allow_files = True,
             mandatory = True,
             doc = "The simulator's sets of models, each by its name, lower-case letters and digits beginning with a letter, to the directory of its models, in the simulator's order, which a reader's list of a pool's results follows: of `ngspice_simulator`, `ordinary`, the PDK's own models, and `mismatch`, the copy that deals each device's mismatch. A set that a simulator adds later comes after its others.",

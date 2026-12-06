@@ -23,9 +23,10 @@ https://github.com/bazelbuild/bazel/issues/33084.
 The workaround: an action per results' directory, `LedareRemoveStaleResults`,
 runs `remove_stale` (lib.rs), which removes each entry of the directory that
 is no current request's session's directory, but a kernel's own (below).
-It reads the solver target's links to the requests (`solve/requests` and
-`solve/mismatch_requests`), the same artifacts that the solver's template
-reads, rather than the pool's own `requests_<n>` directories directly, so that
+It reads the solver target's links to each set's requests
+(`solve/<set>_requests`, as `solve/ordinary_requests`), the same artifacts
+that the solver's template reads, rather than the pool's own
+`<set>_requests_<n>` directories directly, so that
 the two read one declared artifact (a transient remote cache error with Build
 without the Bytes was put down to their two names, unconfirmed:
 docs/internal/decisions/netlists_and_simulation.md says more), and not the

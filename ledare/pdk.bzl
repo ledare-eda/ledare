@@ -181,7 +181,7 @@ def _write_manifest(
     # The simulator's sets of models, in its order, each by its name and
     # the directory of its models.
     for found in sets:
-        lines.append("sets {")
+        lines.append("model_sets {")
         lines.append("  name: " + _textproto_str(found.name))
         lines.append("  root: " + _textproto_str(path_of(found.models)))
         lines.append("}")
@@ -258,7 +258,7 @@ def _ledare_pdk_impl(ctx):
     )
     simulator = ctx.attr.simulator[_PdkSimulatorInfo] if ctx.attr.simulator != None else None
     cell_devices = simulator.cell_devices if simulator != None else None
-    sets = simulator.sets if simulator != None else []
+    sets = simulator.model_sets if simulator != None else []
     simulation = simulator.config if simulator != None else None
     simulator_facts = simulator.facts if simulator != None else None
     spice_card_format = simulator.spice_card_format if simulator != None else None

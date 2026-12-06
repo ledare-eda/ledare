@@ -693,9 +693,11 @@ spec_runner_report_test(
         "--block=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/block_under_test.binpb",
         "--descriptors=ledare/tests/known_failure_test/mismatched_verification_descriptors.binpb",
         "--extracted=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/extracted.binpb",
-        "--mismatch-results=ledare/sim/sessions/solve/mismatch_results",
-        "--plan=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/stage_1.binpb",
-        "--results=ledare/sim/sessions/solve/results",
+        "--results=mismatch=|ledare/sim/sessions/solve/mismatch_results",
+        "--plan=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/stage_1_plan.binpb",
+        "--compiled=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/compiled_0.binpb",
+        "--simulations=ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/simulations_0.binpb",
+        "--results=ordinary=|ledare/sim/sessions/solve/ordinary_results",
         "--spec=ledare/tests/known_failure_test/mismatched.spec",
     ],
     target_under_test = ":mismatched_gf180mcuD_report",
@@ -713,9 +715,11 @@ spec_runner_report_test(
         "--block=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/block_under_test.binpb",
         "--descriptors=ledare/tests/known_failure_test/unfinished_verification_descriptors.binpb",
         "--extracted=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/extracted.binpb",
-        "--mismatch-results=ledare/sim/sessions/solve/mismatch_results",
-        "--plan=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/stage_1.binpb",
-        "--results=ledare/sim/sessions/solve/results",
+        "--results=mismatch=|ledare/sim/sessions/solve/mismatch_results",
+        "--plan=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/stage_1_plan.binpb",
+        "--compiled=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/compiled_0.binpb",
+        "--simulations=ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/simulations_0.binpb",
+        "--results=ordinary=|ledare/sim/sessions/solve/ordinary_results",
         "--spec=ledare/tests/known_failure_test/unfinished.spec",
     ],
     target_under_test = ":unfinished_gf180mcuD_postlayout_report",
@@ -1441,7 +1445,6 @@ spec_simulations_test(
     file_targets = {
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
         "--estimate": pdk_estimate("gf180mcuD", "estimated_resistor_mismatch", "read_binpb"),
-        "--stress-coefficients": pdk_estimate("gf180mcuD", "estimated_diffusion_stress", "coefficients_binpb"),
     },
     files = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
@@ -1515,8 +1518,8 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/symmetry/read_rust",
     files = [
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#3",
-        "--simulation-results=ledare/sim/sessions/solve/results#3",
+        "--simulation-results=mismatch=|ledare/sim/sessions/solve/mismatch_results#3",
+        "--simulation-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#3",
     ],
     # The pool's planning's own files, the same: the PDK's descriptor, its
     # estimate of a mismatch and the coefficients of its estimate of each
@@ -1524,14 +1527,13 @@ layout_action_test(
     input_targets = {
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
         "--estimate": pdk_estimate("gf180mcuD", "estimated_resistor_mismatch", "read_binpb"),
-        "--stress-coefficients": pdk_estimate("gf180mcuD", "estimated_diffusion_stress", "coefficients_binpb"),
     },
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--extraction": "ledare/tests/known_failure_test/mismatched_gf180mcuD_extraction.binpb",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb",
-        "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/stage_3.binpb",
+        "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/stage_3_plan.binpb",
         "--spec-file": "ledare/tests/known_failure_test/mismatched_verification_hooks_spec.binpb",
     },
     mnemonic = "LedareSymmetryReadings",
@@ -1669,7 +1671,6 @@ spec_simulations_test(
     ],
     file_targets = {
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
-        "--stress-coefficients": pdk_estimate("gf180mcuD", "estimated_diffusion_stress", "coefficients_binpb"),
     },
     files = {
         "--answers": "ledare/tests/known_failure_test/mismatched_gf180mcuD_pool_answers.binpb",
@@ -1706,8 +1707,8 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/toolbox/signoff/electromigration/electromigration_report",
     files = [
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--simulation-results=ledare/sim/sessions/solve/results#2",
+        "--simulation-results=mismatch=|ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#2",
     ],
     input_targets = {
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
@@ -1763,8 +1764,8 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/toolbox/signoff/voltages/voltages_report",
     files = [
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--simulation-results=ledare/sim/sessions/solve/results#2",
+        "--simulation-results=mismatch=|ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#2",
     ],
     input_targets = {
         "--config": PDK_TARGETS["gf180mcuD"].voltages_config,
@@ -1810,8 +1811,8 @@ layout_action_test(
     files = [
         "--config=pdks/gf180mcuD/gf180mcuD_diode_bias.binpb",
         "--config=pdks/gf180mcuD/gf180mcuD_voltages_config.binpb",
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--simulation-results=ledare/sim/sessions/solve/results#2",
+        "--simulation-results=mismatch=|ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#2",
     ],
     input_targets = {
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
@@ -2114,8 +2115,8 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/toolbox/signoff/resistor_currents/resistor_currents_report",
     files = [
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--simulation-results=ledare/sim/sessions/solve/results#2",
+        "--simulation-results=mismatch=|ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#2",
     ],
     input_targets = {
         "--config": PDK_TARGETS["gf180mcuD"].resistor_currents_config,
@@ -2155,7 +2156,7 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/toolbox/signoff/hot_carriers/hot_carriers_report",
-    files = ["--channel-results=ledare/sim/sessions/solve/results#1"],
+    files = ["--channel-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#1"],
     input_targets = {
         "--config": PDK_TARGETS["gf180mcuD"].hot_carriers_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
@@ -2418,8 +2419,8 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/toolbox/signoff/electromigration/electromigration_report",
     files = [
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--simulation-results=ledare/sim/sessions/solve/results#2",
+        "--simulation-results=mismatch=|ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#2",
     ],
     input_targets = {
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
@@ -2595,8 +2596,8 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/toolbox/signoff/electromigration/electromigration_report",
     files = [
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--simulation-results=ledare/sim/sessions/solve/results#2",
+        "--simulation-results=mismatch=|ledare/sim/sessions/solve/mismatch_results#2",
+        "--simulation-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#2",
     ],
     input_targets = {
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,

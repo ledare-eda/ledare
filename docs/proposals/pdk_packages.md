@@ -3351,7 +3351,7 @@ of models; the ngspice simulator's are `ordinary` and `mismatch`, in that order.
 
 | Place | Today | At step 6 |
 | -- | -- | -- |
-| `PdkInfo` (`ledare/pdk.bzl`) | `models`, `mismatch_models` | `simulator.sets`, a list of `struct(name, models)` |
+| `PdkInfo` (`ledare/pdk.bzl`) | `models`, `mismatch_models` | `simulator.model_sets`, a list of `struct(name, models)` |
 | The merge's command line (`ledare/spec/merge/main.rs`) | `--requests-output`, `--mismatch-requests-output` | the compile program's `--requests=<set>=<directory>`, a set's each |
 | A round's requests (`_merged_stage`) | `<pool>/requests_<n>`, `<pool>/mismatch_requests_<n>` | `<pool>/<set>_requests_<n>` |
 | `_SessionsInfo` | `models`, `mismatch_models`, `requests`, `mismatch_requests` | `sets`, a list of `struct(name, models, requests)` |
@@ -3715,7 +3715,7 @@ two roles of models (`mismatch_results`, `mismatch_requests` or
 | The Arrow format | `ledare/sim/waveforms` | Version 2: labels, Ledare's kinds and units |
 | The labels | A crate of Ledare's beside `probed` | The label of an identity, a card's component, and the probe walk's node by its path, reading no PDK's vocabulary |
 | The pool rules | `ledare/spec/simulation.bzl`, `ledare/sim/sessions` and its `sharing_test`, `ledare/spec/stale_results` | `LedareCompile` in place of `_compiled` and `_merged_stage`; the providers by set; the template's checks of requests and of markers that name files; the removal by set, of the solver target's links, its stamps on what reads results |
-| `PdkInfo` | `ledare/pdk.bzl` | `simulator.sets`, their names checked; the compile program's files; `SimulatorFacts` |
+| `PdkInfo` | `ledare/pdk.bzl` | `simulator.model_sets`, their names checked; the compile program's files; `SimulatorFacts` |
 | The ngspice simulator | Its compile program, from the deck compiler, the measurement framework's compile tool (`compile_main.rs`, `compile_protocol.rs`, `prepared_session.rs`) and the merge (`ledare/spec/merge/lib.rs`), wherever step 4 puts them; its solve program, from the kernel | The batch interface, the members, the state, the bindings; the tables, the listed devices and the read-back's expectations; the renaming, the listing and the records |
 | The runner | `ledare/spec/runner` (`results.rs`, `lookup.rs`, `readback.rs`, `report.rs`, `rounds.rs`, `plan.rs`, `main.rs`), `ledare/spec/runner_extension.rs` | `Results` by set and index; labels; the decoders' words; the check of each sample; the report's members in the plans' history and `SimulatorFacts.added` |
 | Sign-off | `ledare/signoff/measure` (`prepared.rs`, `extract.rs`, `layout_pool.rs`, `pool_readings.rs`, `channels_plan.rs`, `symmetry_plan.rs`, `symmetry_readings.rs`), `ledare/signoff` (`plots.rs`, `pool_program.rs`, `resolved_readings.rs`), the reports that read a pool's results, `ledare/signoff/symmetry` (`plan_rust.rs`, `read_rust.rs`, `calibration_files.rs`) | Simulations, not requests, with the choices of estimates by simulation; Ledare's identities; results by set |

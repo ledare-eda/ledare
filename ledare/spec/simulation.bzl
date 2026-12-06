@@ -591,34 +591,68 @@ stale results both read; and the directory of their results,
 # "The solver's contract").
 _HEX = "0123456789abcdef"
 
-def _request_session(round, request):
-    """The session that `request`, a child of a set's requests, names."""
-    name = request.tree_relative_path
+def _request_session(round, name):
+    """The session that a request, `name` in its set's directory, names, and
+    the problem of a name of another form, or None."""
     session = name.removesuffix(".binpb")
     if session == name or len(session) != 64 or [c for c in session.elems() if c not in _HEX]:
-        fail("%s: the request %s isn't named <64 lower-case hexadecimal digits>.binpb, directly in its set's directory" % (round, name))
-    return session
+        return None, "%s: the request %s isn't named <64 lower-case hexadecimal digits>.binpb, directly in its set's directory" % (round, name)
+    return session, None
 
-def _marked_plots(round, markers):
-    """Each session's plots' files, by session, of the compile program's
-    markers; refused where a marker isn't `<session>/<name>.arrow` with
-    `<name>` one component, or where two of a session's differ only in the
-    case of ASCII letters."""
+def round_sessions(round, requests, markers):
+    """The round's sessions by set and each session's plots, checked across
+    every set before the template declares any solve.
+
+    Args:
+      round: The pool and the stage, as the solver names them.
+      requests: A list of `(set, names)`, in the simulator's order: each set's
+        requests' names in its directory.
+      markers: The compile program's markers' names in the markers'
+        directory, `<session>/<name>.arrow`.
+
+    Returns:
+      `struct(problem, sessions, plots)`: the first problem, or None; a list
+      of `(set, [(index, session)])`, each request's position in `names` and
+      its session; and each session's plots' files, sorted, by session. A
+      request isn't `<64 lower-case hexadecimal digits>.binpb`, a marker isn't
+      `<session>/<name>.arrow` with `<name>` one component, two of a session's
+      differ only in the case of ASCII letters, or a marker names a session
+      that no set's requests hold (proposals/pdk_packages.md, "The solver's
+      contract").
+    """
+    sessions = []
+    held = {}
+    for set, names in requests:
+        found = []
+        for index, name in enumerate(names):
+            session, problem = _request_session(round, name)
+            if problem != None:
+                return struct(problem = problem, sessions = [], plots = {})
+            found.append((index, session))
+            held[session] = True
+        sessions.append((set, found))
     plots = {}
-    for marker in markers:
-        name = marker.tree_relative_path
+    for name in markers:
         parts = name.split("/")
         if len(parts) != 2 or not parts[0] or not parts[1].endswith(".arrow") or parts[1] == ".arrow" or parts[1] in (".", ".."):
-            fail("%s: the plot's marker %s isn't <session>/<name>.arrow" % (round, name))
+            return struct(problem = "%s: the plot's marker %s isn't <session>/<name>.arrow" % (round, name), sessions = [], plots = {})
+        if parts[0] not in held:
+            return struct(problem = "%s: the plot's marker %s names a session that no set's requests hold" % (round, name), sessions = [], plots = {})
         plots.setdefault(parts[0], []).append(parts[1])
     for session, files in plots.items():
         folded = {}
         for file in files:
             other = folded.get(file.lower())
             if other != None:
-                fail("%s: the plots %s and %s of session %s differ only in case" % (round, other, file, session))
+                return struct(problem = "%s: the plots %s and %s of session %s differ only in case" % (round, other, file, session), sessions = [], plots = {})
             folded[file.lower()] = file
-    return plots
+    return struct(problem = None, sessions = sessions, plots = {session: sorted(files) for session, files in plots.items()})
+
+# The prefixes of the solver template's directories and models of each set,
+# `<prefix><set>`.
+_REQUESTS = "requests_"
+_RESULTS = "results_"
+_MODELS = "models_"
 
 # A solver action runs the PDK's solve program alone
 # (ledare/toolbox/ngspice/docs/decisions.md, "A solver action runs the
@@ -632,34 +666,45 @@ def _marked_plots(round, markers):
 # program marked (`plots/<session>/<file>.arrow`) its Arrow file,
 # `<session>/<file>.arrow`, in the markers' names' order. Each path is a File
 # of its arguments, which path mapping maps; a spawn's inputs are its request
-# and its set's models alone, not the markers, so that a request that changes
-# reruns its own action alone. The template checks every request's and
-# marker's name before it runs anything or makes a path of one
-# (`_request_session`, `_marked_plots`).
+# and its set's models alone, not the markers or the other requests, so that
+# a request that changes reruns its own action alone. One template expands
+# every set's sessions, and checks every set's requests' and every marker's
+# name before it declares any solve or makes a path of one
+# (`round_sessions`), so that a malformed request of one set solves no
+# session of another.
 def _solve(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
-    models = additional_inputs["models"]
-    results = output_directories["results"]
     round = additional_params["round"]
-    plots = _marked_plots(round, input_directories["plots"].children)
-    sessions = [(request, _request_session(round, request)) for request in input_directories["requests"].children]
-    for request, session in sessions:
-        output = template_ctx.declare_file(session + "/session.binpb", directory = results)
-        files = [
-            template_ctx.declare_file("%s/%s" % (session, name), directory = results)
-            for name in sorted(plots.get(session, []))
-        ]
-        args = template_ctx.args()
-        args.add(request, format = "--request=%s")
-        args.add(output, format = "--output=%s")
-        args.add_all(files, format_each = "--plot=%s")
-        args.add_all([models], expand_directories = False, format_each = "--model-root=%s")
-        template_ctx.run(
-            executable = tools["solve"],
-            inputs = [request, models],
-            outputs = [output] + files,
-            arguments = [args],
-            progress_message = "Simulating %s: %s" % (round, request.basename),
-        )
+    names = sorted([key.removeprefix(_REQUESTS) for key in input_directories if key.startswith(_REQUESTS)])
+    children = {name: input_directories[_REQUESTS + name].children for name in names}
+    checked = round_sessions(
+        round,
+        [(name, [request.tree_relative_path for request in children[name]]) for name in names],
+        [marker.tree_relative_path for marker in input_directories["plots"].children],
+    )
+    if checked.problem != None:
+        fail(checked.problem)
+    for name, sessions in checked.sessions:
+        results = output_directories[_RESULTS + name]
+        models = additional_inputs[_MODELS + name]
+        for index, session in sessions:
+            request = children[name][index]
+            output = template_ctx.declare_file(session + "/session.binpb", directory = results)
+            files = [
+                template_ctx.declare_file("%s/%s" % (session, file), directory = results)
+                for file in checked.plots.get(session, [])
+            ]
+            args = template_ctx.args()
+            args.add(request, format = "--request=%s")
+            args.add(output, format = "--output=%s")
+            args.add_all(files, format_each = "--plot=%s")
+            args.add_all([models], expand_directories = False, format_each = "--model-root=%s")
+            template_ctx.run(
+                executable = tools["solve"],
+                inputs = [request, models],
+                outputs = [output] + files,
+                arguments = [args],
+                progress_message = "Simulating %s: %s" % (round, request.basename),
+            )
 
 def _sessions_solve_impl(ctx):
     if _SessionsInfo not in ctx.attr.round:
@@ -676,6 +721,9 @@ def _sessions_solve_impl(ctx):
     plots = ctx.actions.declare_directory(ctx.label.name + "/plots")
     ctx.actions.symlink(output = plots, target_file = sessions.plots)
     solved = []
+    requests = {}
+    results = {}
+    models = {}
     for found in sessions.sets:
         # The round's requests under the solver target's own path, which
         # names no pool and no stage: a link, not a copy, as an action's
@@ -684,21 +732,26 @@ def _sessions_solve_impl(ctx):
         linked = ctx.actions.declare_directory("%s/%s_requests" % (ctx.label.name, found.name))
         ctx.actions.symlink(output = linked, target_file = found.requests)
         result = ctx.actions.declare_directory("%s/%s_results" % (ctx.label.name, found.name))
-        ctx.actions.map_directory(
-            input_directories = {"plots": plots, "requests": linked},
-            output_directories = {"results": result},
-            tools = {"solve": sessions.solve},
-            additional_inputs = {"models": found.models},
-            additional_params = {"round": sessions.label},
-            env = SINGLE_CPU_ENV,
-            resource_set = _resources,
-            # Path mapping, where the build turns it on, for the solver
-            # alone (project_template/.bazelrc).
-            execution_requirements = {"supports-path-mapping": "1"},
-            mnemonic = "LedareSimulate",
-            implementation = _solve,
-        )
+        requests[_REQUESTS + found.name] = linked
+        results[_RESULTS + found.name] = result
+        models[_MODELS + found.name] = found.models
         solved.append(struct(set = found.name, requests = linked, results = result))
+    inputs = {"plots": plots}
+    inputs.update(requests)
+    ctx.actions.map_directory(
+        input_directories = inputs,
+        output_directories = results,
+        tools = {"solve": sessions.solve},
+        additional_inputs = models,
+        additional_params = {"round": sessions.label},
+        env = SINGLE_CPU_ENV,
+        resource_set = _resources,
+        # Path mapping, where the build turns it on, for the solver
+        # alone (project_template/.bazelrc).
+        execution_requirements = {"supports-path-mapping": "1"},
+        mnemonic = "LedareSimulate",
+        implementation = _solve,
+    )
     return [
         DefaultInfo(files = depset([found.results for found in solved])),
         _SolvedInfo(sets = solved),
@@ -973,7 +1026,7 @@ def _compiled_stage(ctx, round, simulations, pdk_info):
     state = ctx.actions.declare_file(round.name + "/compile_state_%d.binpb" % round.stage)
     requests = [
         struct(set = found.name, directory = ctx.actions.declare_directory("%s/%s_requests_%d" % (round.name, found.name, round.stage)))
-        for found in simulator.sets
+        for found in simulator.model_sets
     ]
     plots = ctx.actions.declare_directory(round.name + "/plots_%d" % round.stage)
     given = file_arguments([("--descriptor", pdk_info.descriptor)] + simulator.compile_files)
@@ -1060,7 +1113,7 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
             plots = stage.plots,
             sets = [
                 struct(name = found.name, models = found.models, requests = requests.directory)
-                for found, requests in zip(simulator.sets, stage.requests)
+                for found, requests in zip(simulator.model_sets, stage.requests)
             ],
         ),
     ])

@@ -87,7 +87,7 @@ def ngspice_simulator(
         kind = "ngspice",
         compile = compile,
         solve = solve,
-        sets = {
+        model_sets = {
             "ordinary": models,
             "mismatch": mismatch_models,
         },

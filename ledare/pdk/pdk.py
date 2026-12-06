@@ -438,7 +438,7 @@ def root(pdk: Pdk) -> Path:
 
 def model_set(pdk: Pdk, name: str) -> Path:
     """The directory of the models of the simulator's set `name`
-    (`PdkManifest.sets`), laid out as `root`: the PDK's model files, with
+    (`PdkManifest.model_sets`), laid out as `root`: the PDK's model files, with
     each section of their libraries in a file of its own
     (ledare/toolbox/ngspice/models/sections.py), of a copy of the models
     that the set's sessions simulate with. Raises ValueError where the
@@ -447,14 +447,14 @@ def model_set(pdk: Pdk, name: str) -> Path:
     For framework code only: block code must not read files.
     """
     manifest = manifest_of(pdk)
-    for found in manifest.sets:
+    for found in manifest.model_sets:
         if found.name == name:
             return _resolve_manifest_path(
-                manifest, found.root, f"sets[{name}]", is_models_dir=True
+                manifest, found.root, f"model_sets[{name}]", is_models_dir=True
             )
     raise ValueError(
         f"{manifest.name}'s simulator has no set of models {name!r}: its sets "
-        f"are {', '.join(found.name for found in manifest.sets) or 'none'}"
+        f"are {', '.join(found.name for found in manifest.model_sets) or 'none'}"
     )
 
 

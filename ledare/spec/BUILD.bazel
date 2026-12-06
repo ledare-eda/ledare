@@ -17,6 +17,7 @@ load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":gradient_cases.bzl", "gradient_cases_rust")
+load(":simulation_bzl_test.bzl", "simulation_bzl_test_suite")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -28,6 +29,10 @@ exports_files([
     "report.bzl",
     "simulation.bzl",
 ])
+
+# What the solver's template checks of a round's requests and markers,
+# across every set, before it declares any solve (simulation_bzl_test.bzl).
+simulation_bzl_test_suite(name = "simulation_bzl")
 
 # The gradients' cases in their one order, by which the runner plans a
 # population and the expectation core reduces it (gradients.rs).

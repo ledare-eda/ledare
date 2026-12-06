@@ -216,7 +216,7 @@ def _pdk_render_runfiles_impl(ctx):
         info.cell_devices,
         info.model_bins,
         info.root,
-    ] + ([found.models for found in info.simulator.sets] if info.simulator else []):
+    ] + ([found.models for found in info.simulator.model_sets] if info.simulator else []):
         if f != None:
             forbidden.append(f)
     for entries in (info.estimate_read_files, info.stress_coefficients):
@@ -1306,9 +1306,9 @@ def _pdk_simulator_agreement_impl(ctx):
         # first, which a dict sorted by name would put second.
         _check_eq(
             errors,
-            "simulator.sets",
+            "simulator.model_sets",
             [("ordinary", ctx.file.expected_models.short_path), ("mismatch", ctx.file.expected_mismatch_models.short_path)],
-            [(found.name, found.models.short_path) for found in sim.sets],
+            [(found.name, found.models.short_path) for found in sim.model_sets],
         )
         _check_eq(errors, "simulator.cell_devices", ctx.file.expected_cell_devices.short_path, sim.cell_devices.short_path if sim.cell_devices else None)
         _check_eq(errors, "PdkInfo.cell_devices", sim.cell_devices, info.cell_devices)
