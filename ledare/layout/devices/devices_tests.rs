@@ -2143,7 +2143,7 @@ fn a_pad_between_a_rows_dummies_grows_and_theirs_stay() {
             mos::mos_row(&t, least_rows(), &groups, &options).unwrap()
         };
         let (plain, drawn) = (draw(&[]), draw(&["x"]));
-        let least = i64::from(t.area("m1").unwrap());
+        let least = t.area("m1").unwrap();
         let (before, after) = (m1_of(&plain, "x"), m1_of(&drawn, "x"));
         assert_eq!((before.len(), after.len()), (1, 1), "{name}");
         assert!(before[0].area() < least, "{name}: {before:?}");
