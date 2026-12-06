@@ -468,6 +468,7 @@ py_test(
         "//ledare/spec/measurements/library:operating_point_py_pb2",
         "//ledare/spec/measurements/library:propagation_delay_py_pb2",
         "//ledare/spec/measurements/library:swept_offset_py_pb2",
+        "//ledare/spec/measurements/testing",
     ],
 )
 
@@ -493,6 +494,7 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "@pypi//numpy",
     ],
@@ -536,6 +538,7 @@ py_test(
         "//ledare/spec/measurements/framework:protocol",
         "//ledare/spec/measurements/library:low_pass_response_py_pb2",
         "//ledare/spec/measurements/testdata:reading_py_pb2",
+        "//ledare/spec/measurements/testing",
         "@pypi//numpy",
     ],
 )
@@ -573,6 +576,7 @@ py_test(
         "//ledare/spec/measurements/framework:protocol",
         "//ledare/spec/measurements/library:amplifier_offset_library",
         "//ledare/spec/measurements/library:operating_point_library",
+        "//ledare/spec/measurements/testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//third_party/python:protobuf",
         "@pypi//numpy",

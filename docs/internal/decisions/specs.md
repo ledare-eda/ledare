@@ -2117,45 +2117,77 @@ which every call gives its program (`harness.run`'s `results` and
 the process lives, the promise of `serve` that a caller that isn't an action
 keeps with directories that it made; and nothing is reused, so that every
 simulation runs, and is held to its read-back where its caller holds it, as
-before. The facade's `results_of` reads them in the test's process, of private
-copies. Its limits: it lives until the process exits, every session simulated
+before. The facade's `results_of` and `plot_reader` read them in the test's
+process, of private copies, and `results_directories` (`ResultDirectories`)
+exposes the kept directories for tests that call `harness.run` directly. For
+synthetic results built from arrays without simulating, the facade provides a
+single public helper, `testing.analysis_result`, which writes an Arrow IPC plot
+and its `session.binpb` directly into the same `Kept` directories through a
+small `testonly` Rust PyO3 binding (`//ledare/sim/waveforms:writer_extension`,
+`ledare.sim.waveforms._writer`, wrapping `waveforms_write::write_columns`) and
+returns the named `AnalysisResult` (naming `0_0.arrow` and `Series.vector`
+positions, with no inline values). Each synthetic session is staged in a
+directory outside `kept.results` and published into place atomically with
+`os.replace` once both `0_0.arrow` and `session.binpb` are written, so no reader
+can observe a half-written fixture and a failed write leaves nothing behind in
+the kept directories. A synthetic plot is real or complex as a whole (an AC plot
+stores every vector complex, the sweep included, with `+0.0` imaginary parts for
+real inputs, as ngspice writes it), probe keys are `(*inside, net)` tuples of at
+least two strings so dotted net names are unambiguous, case-insensitive
+duplicate names and ground/voltage/probe collisions are refused, and raw native
+float64 bytes are passed straight to `waveforms_write::write_columns` so signed
+zeros, infinities, and NaN payloads survive bit for bit; the returned
+`AnalysisResult` reads identically in the test's process (`testing.results_of`,
+`Result(..., plots=testing.plot_reader())`) and in a program subprocess
+(`testing.call`, `harness.run` with `testing.results_directories()`). Its
+limits: it lives until the process exits, every session simulated or built
 staying on disk until then; the process that made it alone removes it as it
 exits, so that a hard exit leaves it behind, and a child forked of that process
-that outlives it loses it; and the results that `simulate`, `simulate_plans` and
-`executed` give are readable in that process alone, through the facade's
-`results_of` or by a program that its `call` runs, so that they can't be saved,
-or given to `harness.run` without its directories, as results that held their
-values could. So no request that Ledare makes holds a value, and a test that
-builds a result by hand is the value fields' last user, until a helper builds
-its results as plots, a reader of memory for a test that reads them in its
-process and files of a `Kept` for one that sends them to a program, and the
-fields and `Result`'s reading of them go. The reading is the extension's, in
-Rust, and the Python that the change added is the reader's interface, the glue
-that gives a reader where values went, and the facade's directories. At the
-change, on one machine: the OTA's and the StrongARM's sky130A pools and
-verification views, reports, extraction, advance and show requests and responses
-and view outputs, 3,031 files, were the same bytes; the in-process responses of
-the StrongARM's systematic offset's search, the OTA's AC frequency response's
-two calls and the mirror bank's and the double tail's transients were the same
-bytes; and the in-process path's peak resident memory beyond its set-up, the
-median of three runs, went from 19.9 MiB to 8.4 MiB of the StrongARM's search,
-21.3 MiB to 7.3 MiB of the double tail's offset, 4.8 MiB to 2.8 MiB of the
-mirror bank's output step and stayed 2.5 MiB of the OTA's AC calls. *Rejected:*
-the value fields kept for the in-process callers (the message would stay a store
-for waveforms that no build uses, two forms that every reader handles and every
-test holds alike, and the runner a second decoder, `Form::Values`, for them
-alone); the callers' temporary directories kept until the extractions, for a
-reader of files (every session of a batch, a search's every stage's, on disk at
-once, where the vectors that the results name are what is read); a reader of
-memory for the test facade (its results cross a process boundary inside a
-request, which a program reads of files alone); the reader of memory in Python
-(the same lines in the language that the repository moves away from, and the
-file reader's refusals' words a second time); one reader of memory for all of a
-call's stages (a search's earlier stages' vectors held until its extraction); a
-kept session reused by its request's digest (the digest that a plan records
-holds neither the models' root nor the deck as it is simulated: one deck
-simulated with two models' roots, of a source of 1 V and of 2 V, read 1 V of
-both, and a deck changed to text that ngspice refuses under its plan's digest
+that outlives it loses it; and the results that `simulate`, `simulate_plans`,
+`executed` and `analysis_result` give are readable in that process alone,
+through the facade's `results_of`, `plot_reader`, `call`, or `harness.run` with
+`results_directories()`, so that they can't be saved and read in another
+process. Every test outside the measurement API's own inline-form tests
+(`plots_test.py`) now uses `testing.analysis_result`, leaving only those marked
+inline-form cases before step 3 deletes `Series.real`, `Series.imaginary`, and
+`Result`'s inline branch. The reading and plot-writing are Rust extensions, and
+the Python added is the reader's interface, the glue that gives a reader where
+values went, and the test-only facade. At the change, on one machine: the OTA's
+and the StrongARM's sky130A pools and verification views, reports, extraction,
+advance and show requests and responses and view outputs, 3,031 files, were the
+same bytes; the in-process responses of the StrongARM's systematic offset's
+search, the OTA's AC frequency response's two calls and the mirror bank's and
+the double tail's transients were the same bytes; and the in-process path's peak
+resident memory beyond its set-up, the median of three runs, went from 19.9 MiB
+to 8.4 MiB of the StrongARM's search, 21.3 MiB to 7.3 MiB of the double tail's
+offset, 4.8 MiB to 2.8 MiB of the mirror bank's output step and stayed 2.5 MiB
+of the OTA's AC calls. *Rejected:* the value fields kept for the in-process
+callers (the message would stay a store for waveforms that no build uses, two
+forms that every reader handles and every test holds alike, and the runner a
+second decoder, `Form::Values`, for them alone); the callers' temporary
+directories kept until the extractions, for a reader of files (every session of
+a batch, a search's every stage's, on disk at once, where the vectors that the
+results name are what is read); a reader of memory for the test facade (its
+results cross a process boundary inside a request, which a program reads of
+files alone); a separate `MemoryPlots`-based synthetic helper alongside a
+file-based one for subprocess tests (two public APIs for a type's author to
+choose between, where the single Rust-writer-backed `analysis_result` serves
+both in-process and subprocess tests identically at negligible cost); writing
+synthetic plots via `session_testing.write_session` and `waveforms_from_raw`
+(spawns a subprocess per plot, adding avoidable wall time to tests that
+construct dozens of synthetic transients, and round-trips through ngspice raw
+format); dotted probe path strings on `analysis_result` (ambiguous between a
+nested instance `("DUT", "X1", "mid")` and a dotted net name
+`("DUT", "X1.mid")`); writing synthetic plot files directly into
+`<kept>/<session>/` without staging (leaves a window where a concurrent reader
+or failed write could expose an incomplete session); the reader of memory in
+Python (the same lines in the language that the repository moves away from, and
+the file reader's refusals' words a second time); one reader of memory for all
+of a call's stages (a search's earlier stages' vectors held until its
+extraction); a kept session reused by its request's digest (the digest that a
+plan records holds neither the models' root nor the deck as it is simulated: one
+deck simulated with two models' roots, of a source of 1 V and of 2 V, read 1 V
+of both, and a deck changed to text that ngspice refuses under its plan's digest
 read the old result, where each fails or reads its own simulated afresh; and the
 read-back was held only of the first), and so a session written in a directory
 of its own and moved into place, of which a second write of the request was

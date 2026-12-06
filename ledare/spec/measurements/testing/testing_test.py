@@ -1,25 +1,72 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The facade's simulations: each simulated every time into a session of its
-own among the directories that the process keeps, readable in the test's
-process (`results_of`), and a plan's deck changed under its session's digest
-simulated, and refused, rather than another's result reused."""
+"""Tests for the public measurement-testing facade (`testing.py`):
+
+- `SimulateTest`: each simulation runs afresh into a session of its own among
+  the kept directories, readable in process (`results_of`), and a deck changed
+  under its digest is simulated and refused rather than reused.
+- `AnalysisResultTest`: `analysis_result`, `plot_reader`, and
+  `results_directories` for real, complex (AC), and noise analyses; dotted
+  probe nets; duplicate and invalid input refusals; bit-for-bit survival of
+  signed zeros, infinities, and NaN payloads; identical in-process and
+  subprocess program responses; independent multiple results in one test; and
+  clean failure with atomic staging-directory publish.
+"""
 
 from __future__ import annotations
 
+import math
+import struct
 import unittest
+from typing import Any
+from unittest import mock
+
+import numpy as np
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import testing as pdk_testing
-from ledare.sim import kernel
+from ledare.quantity.quantity import Quantity, value_in
+from ledare.runfiles import own_path
+from ledare.sim import kernel, session_pb2, session_testing
+from ledare.spec import preparation_pb2
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements import (
+    harness,
+    program,
+    protocol,
+    protocol_pb2,
+    roles_pb2,
+)
 from ledare.spec.measurements.framework.measured import compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
-from ledare.spec.measurements.measurement_type import Op, Simulation
+from ledare.spec.measurements.library.low_pass_response import LowPassResponse
+from ledare.spec.measurements.library.low_pass_response_pb2 import (
+    LowPassResponseParameters,
+    LowPassResponseResult,
+)
+from ledare.spec.measurements.library.output_noise import OutputNoise
+from ledare.spec.measurements.library.output_noise_pb2 import (
+    OutputNoiseParameters,
+    OutputNoiseResult,
+)
+from ledare.spec.measurements.measurement_type import Op, Result, Simulation
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.spec.measurements.testdata.reading import Reading
+from ledare.spec.measurements.testdata.reading_pb2 import (
+    ReadingParameters,
+    ReadingResult,
+    ReadingState,
+)
 from ledare.spec.measurements.testing import testing
+
+_READING_PROGRAM = own_path("ledare/spec/measurements/testdata/reading_program")
+_LOW_PASS_PROGRAM = own_path(
+    "ledare/spec/measurements/library/low_pass_response_program"
+)
+_OUTPUT_NOISE_PROGRAM = own_path(
+    "ledare/spec/measurements/library/output_noise_program"
+)
 
 
 def _divider() -> testing.Block:
@@ -41,6 +88,14 @@ def _planned(bench: testing.Block) -> protocol_pb2.PlannedSimulation:
         condition,
     )
     return planned
+
+
+def _float_bits(value: float) -> int:
+    return int(struct.unpack("=Q", struct.pack("=d", value))[0])
+
+
+def _float_from_bits(word: int) -> float:
+    return float(struct.unpack("=d", struct.pack("=Q", word))[0])
 
 
 class SimulateTest(unittest.TestCase):
@@ -70,6 +125,677 @@ class SimulateTest(unittest.TestCase):
         changed.request.deck = "not a deck\n"
         with self.assertRaises(kernel.SimulationError):
             testing.simulate([changed], bench)
+
+
+class AnalysisResultTest(unittest.TestCase):
+    def test_real_analyses_and_plot_layout(self) -> None:
+        """Real operating point, DC, transient, and empty analyses write valid
+        plot-backed sessions with no inline series values."""
+        op = testing.analysis_result(
+            ground="gnd",
+            sweep=[0.0],
+            voltages={"Out": [1.25]},
+            currents={"VIN": [-2.5e-3]},
+        )
+        self.assertTrue(op.HasField("plot"))
+        self.assertFalse(op.plot.mismatch_models)
+        self.assertEqual(op.plot.points, 1)
+        # Step 3: remove these empty-inline assertions when Series.real/imaginary go.
+        self.assertEqual(list(op.sweep.real), [])
+        self.assertEqual(list(op.sweep.imaginary), [])
+        self.assertEqual(op.sweep.vector, 0)
+        self.assertEqual(op.voltages[0].name, "Out")
+        self.assertEqual(list(op.voltages[0].values.real), [])
+        self.assertEqual(op.currents[0].name, "VIN")
+        self.assertEqual(list(op.currents[0].values.real), [])
+
+        dirs = testing.results_directories()
+        session_dir = dirs.results[0] / op.plot.session
+        session_proto = session_pb2.SessionResult.FromString(
+            (session_dir / kernel.SESSION).read_bytes()
+        )
+        self.assertEqual(session_proto.request_digest, op.plot.session)
+
+        raw_op = session_testing.plot(session_dir / op.plot.file)
+        self.assertEqual(raw_op.name, "Operating Point")
+        self.assertFalse(raw_op.complex)
+        self.assertEqual(raw_op.variables, ["v-sweep", "v(out)", "i(vvin)"])
+        self.assertEqual(raw_op.kinds, ["voltage", "voltage", "current"])
+
+        read_op = Result(op, plots=testing.plot_reader())
+        self.assertEqual(read_op.scalar_v("out"), 1.25)
+        self.assertEqual(read_op.scalar_v("OUT"), 1.25)
+        self.assertEqual(read_op.scalar_i("vin"), -2.5e-3)
+        np.testing.assert_array_equal(read_op.v("gnd"), np.array([0.0]))
+        self.assertFalse(read_op.v("gnd").flags.writeable)
+
+        dc = testing.analysis_result(
+            ground="gnd",
+            sweep=np.array([0.0, 0.5, 1.0]),
+            voltages={"out": np.array([0.0, 0.25, 0.5])},
+            kind="dc",
+        )
+        raw_dc = session_testing.plot(dirs.results[0] / dc.plot.session / dc.plot.file)
+        self.assertEqual(raw_dc.name, "DC transfer characteristic")
+        self.assertEqual(raw_dc.variables, ["v-sweep", "v(out)"])
+        self.assertEqual(raw_dc.kinds, ["voltage", "voltage"])
+
+        tran = testing.analysis_result(
+            ground="gnd",
+            sweep=[0.0, 1e-9, 2e-9],
+            voltages={"out": [0.0, 0.9, 1.8]},
+        )
+        raw_tran = session_testing.plot(
+            dirs.results[0] / tran.plot.session / tran.plot.file
+        )
+        self.assertEqual(raw_tran.name, "Transient Analysis")
+        self.assertEqual(raw_tran.variables, ["time", "v(out)"])
+        self.assertEqual(raw_tran.kinds, ["time", "voltage"])
+
+        empty = testing.analysis_result(
+            ground="gnd",
+            sweep=[],
+            voltages={"out": []},
+        )
+        self.assertEqual(empty.plot.points, 0)
+        read_empty = Result(empty, plots=testing.plot_reader())
+        self.assertEqual(len(read_empty.x), 0)
+        self.assertEqual(len(read_empty.v("out")), 0)
+
+    def test_complex_ac_analysis_makes_whole_plot_complex(self) -> None:
+        """An AC analysis stores every vector as complex (real inputs receive
+        +0.0 imaginary parts), matching ngspice."""
+        freqs = np.array([1e3, 1e4, 1e5], dtype=np.float64)
+        out = np.array([1.0 + 0.0j, 0.5 - 0.5j, 0.1 - 0.3j], dtype=np.complex128)
+        ac = testing.analysis_result(
+            ground="gnd",
+            sweep=freqs,
+            voltages={"in": [1.0, 1.0, 1.0], "out": out},
+            currents={"VIN": [1e-3, 1e-3 - 2e-4j, 5e-4 - 5e-4j]},
+        )
+        dirs = testing.results_directories()
+        raw_ac = session_testing.plot(dirs.results[0] / ac.plot.session / ac.plot.file)
+        self.assertEqual(raw_ac.name, "AC Analysis")
+        self.assertTrue(raw_ac.complex)
+        self.assertEqual(raw_ac.variables, ["frequency", "v(in)", "v(out)", "i(vvin)"])
+        self.assertEqual(raw_ac.kinds, ["frequency", "voltage", "voltage", "current"])
+        np.testing.assert_array_equal(raw_ac.vectors["frequency"], freqs + 0.0j)
+        np.testing.assert_array_equal(
+            raw_ac.vectors["v(in)"], np.array([1.0 + 0.0j, 1.0 + 0.0j, 1.0 + 0.0j])
+        )
+
+        read_ac = Result(ac, plots=testing.plot_reader())
+        self.assertEqual(read_ac.x.dtype, np.float64)
+        np.testing.assert_array_equal(read_ac.x, freqs)
+        self.assertEqual(read_ac.v("in").dtype, np.complex128)
+        np.testing.assert_array_equal(
+            read_ac.v("in"), np.array([1.0 + 0.0j, 1.0 + 0.0j, 1.0 + 0.0j])
+        )
+        self.assertEqual(read_ac.v("out").dtype, np.complex128)
+        np.testing.assert_array_equal(read_ac.v("out"), out)
+
+        # Explicit kind="ac" with all-real inputs still produces a complex plot.
+        ac_real_inputs = testing.analysis_result(
+            ground="gnd",
+            sweep=[10.0, 100.0],
+            voltages={"out": [1.0, 0.5]},
+            kind="ac",
+        )
+        raw_explicit = session_testing.plot(
+            dirs.results[0] / ac_real_inputs.plot.session / ac_real_inputs.plot.file
+        )
+        self.assertEqual(raw_explicit.name, "AC Analysis")
+        self.assertTrue(raw_explicit.complex)
+        read_explicit = Result(ac_real_inputs, plots=testing.plot_reader())
+        self.assertEqual(read_explicit.v("out").dtype, np.complex128)
+        np.testing.assert_array_equal(
+            read_explicit.v("out"), np.array([1.0 + 0.0j, 0.5 + 0.0j])
+        )
+
+    def test_noise_analysis(self) -> None:
+        """A noise analysis writes Noise Spectral Density Curves with both
+        spectra and reads them back identically in process and subprocess."""
+        freqs = np.array([1e3, 1e4, 1e5], dtype=np.float64)
+        onoise = np.array([1e-8, 2e-8, 1e-8], dtype=np.float64)
+        inoise = np.array([2e-8, 4e-8, 2e-8], dtype=np.float64)
+        noise = testing.analysis_result(
+            ground="gnd",
+            sweep=freqs,
+            output_noise=onoise,
+            input_noise=inoise,
+        )
+        dirs = testing.results_directories()
+        raw_noise = session_testing.plot(
+            dirs.results[0] / noise.plot.session / noise.plot.file
+        )
+        self.assertEqual(raw_noise.name, "Noise Spectral Density Curves")
+        self.assertFalse(raw_noise.complex)
+        self.assertEqual(
+            raw_noise.variables, ["frequency", "onoise_spectrum", "inoise_spectrum"]
+        )
+        self.assertEqual(raw_noise.kinds, ["frequency", "voltage", "voltage"])
+
+        read_noise = Result(noise, plots=testing.plot_reader())
+        np.testing.assert_array_equal(read_noise.x, freqs)
+        np.testing.assert_array_equal(read_noise.onoise, onoise)
+        np.testing.assert_array_equal(read_noise.inoise, inoise)
+
+        bench = _divider()
+        params = OutputNoiseParameters(
+            output=roles_pb2.Net(name="out"),
+            source=roles_pb2.Source(name="VIN"),
+            start=Quantity(value=1e3, unit="Hz"),
+            stop=Quantity(value=1e5, unit="Hz"),
+            per_decade=10,
+        )
+        sim = protocol_pb2.SimulationResult(analyses=[noise])
+        in_process = OutputNoise().extract(
+            params, testing.fixture(bench), testing.results_of([sim])
+        )
+        sub_resp = testing.call(
+            _OUTPUT_NOISE_PROGRAM,
+            bench,
+            protocol_pb2.Request(
+                id="extract",
+                parameters=protocol.pack(params),
+                extract=protocol_pb2.Extract(results=[sim]),
+            ),
+        )
+        self.assertEqual(sub_resp.WhichOneof("outcome"), "result", sub_resp)
+        from_subprocess = protocol.unpack(sub_resp.result, OutputNoiseResult)
+        self.assertEqual(
+            value_in(in_process.output_noise, "V"),
+            value_in(from_subprocess.output_noise, "V"),
+        )
+        self.assertEqual(
+            value_in(in_process.input_noise, "V"),
+            value_in(from_subprocess.input_noise, "V"),
+        )
+
+    def test_probe_with_dotted_net_name_is_unambiguous(self) -> None:
+        """A probe key `(*inside, net)` keeps a dotted net name apart from a
+        nested instance path of the same dotted spelling."""
+        analysis = testing.analysis_result(
+            ground="gnd",
+            sweep=[0.0, 1.0],
+            probes={
+                ("DUT", "R1.b"): [0.4, 0.5],
+                ("DUT", "X1", "mid"): [0.8, 0.9],
+                ("DUT", "X1.mid"): [1.2, 1.3],
+            },
+        )
+        read = Result(analysis, plots=testing.plot_reader())
+        np.testing.assert_array_equal(read.v("R1.b", inside=("DUT",)), [0.4, 0.5])
+        np.testing.assert_array_equal(read.v("mid", inside=("DUT", "X1")), [0.8, 0.9])
+        np.testing.assert_array_equal(read.v("X1.mid", inside=("DUT",)), [1.2, 1.3])
+
+        dirs = testing.results_directories()
+        raw = session_testing.plot(
+            dirs.results[0] / analysis.plot.session / analysis.plot.file
+        )
+        self.assertEqual(
+            raw.variables,
+            ["time", "v(xdut.r1.b)", "v(xdut.xx1.mid)", "v(xdut.x1.mid)"],
+        )
+
+    def test_invalid_inputs_and_duplicate_names_refused_without_residue(self) -> None:
+        """Repeated names, ambiguous probe keys, mismatched lengths, invalid
+        types, and invalid analysis combinations raise ValueError and leave no
+        session directory behind."""
+        dirs = testing.results_directories()
+        before = set(dirs.results[0].iterdir())
+
+        cases: list[tuple[str, dict[str, Any]]] = [
+            ("empty_ground", {"ground": "", "sweep": [0.0]}),
+            (
+                "net_duplicates_ground",
+                {"ground": "gnd", "sweep": [0.0], "voltages": {"GND": [0.0]}},
+            ),
+            (
+                "duplicate_voltage_case_insensitive",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0],
+                    "voltages": {"out": [1.0], "OUT": [2.0]},
+                },
+            ),
+            (
+                "duplicate_current_case_insensitive",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0],
+                    "currents": {"VIN": [1.0], "vin": [2.0]},
+                },
+            ),
+            (
+                "duplicate_probe_case_insensitive",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0],
+                    "probes": {("DUT", "mid"): [1.0], ("dut", "MID"): [2.0]},
+                },
+            ),
+            (
+                "voltage_probe_key_collision",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0],
+                    "voltages": {"xDUT.mid": [1.0]},
+                    "probes": {("DUT", "mid"): [2.0]},
+                },
+            ),
+            (
+                "dotted_string_probe_key",
+                {"ground": "gnd", "sweep": [0.0], "probes": {"DUT.R1.b": [1.0]}},
+            ),
+            (
+                "short_probe_tuple",
+                {"ground": "gnd", "sweep": [0.0], "probes": {("mid",): [1.0]}},
+            ),
+            (
+                "empty_probe_part",
+                {"ground": "gnd", "sweep": [0.0], "probes": {("DUT", ""): [1.0]}},
+            ),
+            (
+                "mismatched_voltage_length",
+                {"ground": "gnd", "sweep": [0.0, 1.0], "voltages": {"out": [1.0]}},
+            ),
+            (
+                "mismatched_noise_length",
+                {
+                    "ground": "gnd",
+                    "sweep": [1.0, 2.0],
+                    "output_noise": [1e-9, 2e-9],
+                    "input_noise": [1e-9],
+                },
+            ),
+            (
+                "partial_noise_output_only",
+                {"ground": "gnd", "sweep": [1.0], "output_noise": [1e-9]},
+            ),
+            (
+                "partial_noise_input_only",
+                {"ground": "gnd", "sweep": [1.0], "input_noise": [1e-9]},
+            ),
+            (
+                "noise_with_voltages",
+                {
+                    "ground": "gnd",
+                    "sweep": [1.0],
+                    "voltages": {"out": [1.0]},
+                    "output_noise": [1e-9],
+                    "input_noise": [1e-9],
+                },
+            ),
+            (
+                "noise_with_complex",
+                {
+                    "ground": "gnd",
+                    "sweep": [1.0],
+                    "output_noise": [1e-9 + 0j],
+                    "input_noise": [1e-9],
+                },
+            ),
+            (
+                "complex_with_tran_kind",
+                {
+                    "ground": "gnd",
+                    "sweep": [0.0, 1.0],
+                    "voltages": {"out": [1.0 + 1j, 2.0 + 0j]},
+                    "kind": "tran",
+                },
+            ),
+            (
+                "op_with_two_points",
+                {"ground": "gnd", "sweep": [0.0, 1.0], "kind": "op"},
+            ),
+            (
+                "unknown_kind",
+                {"ground": "gnd", "sweep": [0.0], "kind": "pss"},
+            ),
+            (
+                "two_dimensional_array",
+                {"ground": "gnd", "sweep": np.zeros((2, 2))},
+            ),
+            (
+                "boolean_array",
+                {"ground": "gnd", "sweep": np.array([True, False])},
+            ),
+            (
+                "boolean_list",
+                {"ground": "gnd", "sweep": [True, False]},
+            ),
+            (
+                "string_as_series",
+                {"ground": "gnd", "sweep": "123"},
+            ),
+        ]
+        for label, kwargs in cases:
+            with self.subTest(label):
+                with self.assertRaises(ValueError):
+                    testing.analysis_result(**kwargs)
+
+        self.assertEqual(set(dirs.results[0].iterdir()), before)
+
+    def test_special_float_values_survive_bit_for_bit(self) -> None:
+        """Signed zeros, infinities, quiet NaNs with payloads, signaling NaNs
+        with payloads, and subnormals survive bit-for-bit in real and complex
+        analyses."""
+        words = np.array(
+            [
+                _float_bits(0.0),
+                _float_bits(-0.0),
+                _float_bits(math.inf),
+                _float_bits(-math.inf),
+                0x7FF8_0000_0000_1234,  # quiet NaN with payload
+                0xFFF8_0000_0000_5678,  # negative quiet NaN with payload
+                0x7FF0_0000_0000_0042,  # signaling NaN with payload
+                0x0000_0000_0000_0001,  # smallest positive subnormal
+            ],
+            dtype=np.uint64,
+        )
+        real_values = words.view(np.float64)
+        sweep = np.arange(len(words), dtype=np.float64)
+
+        real_analysis = testing.analysis_result(
+            ground="gnd",
+            sweep=sweep,
+            voltages={"out": real_values},
+        )
+        read_real = Result(real_analysis, plots=testing.plot_reader())
+        got_real_words = np.ascontiguousarray(read_real.v("out")).view(np.uint64)
+        np.testing.assert_array_equal(got_real_words, words)
+
+        # Complex numpy array with distinct special bit patterns in real & imag.
+        imag_words = words[::-1].copy()
+        packed_complex = np.empty(len(words) * 2, dtype=np.uint64)
+        packed_complex[0::2] = words
+        packed_complex[1::2] = imag_words
+        complex_values = packed_complex.view(np.complex128)
+
+        complex_analysis = testing.analysis_result(
+            ground="gnd",
+            sweep=sweep,
+            voltages={"out": complex_values},
+        )
+        # Verify raw vector bytes through PlotReader preserve every bit of both
+        # real and imaginary parts (including infinities and signaling NaNs).
+        plot_vectors = testing.plot_reader().plot(
+            complex_analysis.plot.mismatch_models,
+            complex_analysis.plot.session,
+            complex_analysis.plot.file,
+            complex_analysis.plot.points,
+        )
+        raw_re, raw_im = plot_vectors.vector(complex_analysis.voltages[0].values.vector)
+        np.testing.assert_array_equal(np.frombuffer(raw_re, dtype=np.uint64), words)
+        np.testing.assert_array_equal(
+            np.frombuffer(raw_im, dtype=np.uint64), imag_words
+        )
+        # And Result.v matches NumPy's `real + 1j * imag` bit-for-bit on signed
+        # zeros, infinities, and quiet NaNs.
+        finite_imag_complex = np.array(
+            [
+                complex(0.0, -0.0),
+                complex(-0.0, 0.0),
+                complex(math.inf, 1.5),
+                complex(-math.inf, -2.5),
+                complex(_float_from_bits(0x7FF8_0000_0000_1234), 3.0),
+            ],
+            dtype=np.complex128,
+        )
+        ac_special = testing.analysis_result(
+            ground="gnd",
+            sweep=np.arange(len(finite_imag_complex), dtype=np.float64),
+            voltages={"out": finite_imag_complex},
+        )
+        read_ac_special = Result(ac_special, plots=testing.plot_reader())
+        expected_ac = np.real(finite_imag_complex) + 1j * np.imag(finite_imag_complex)
+        np.testing.assert_array_equal(
+            np.ascontiguousarray(read_ac_special.v("out")).view(np.uint64),
+            np.ascontiguousarray(expected_ac).view(np.uint64),
+        )
+
+        # Python list inputs preserve -0.0, +/-inf, and quiet NaN payloads.
+        qnan = _float_from_bits(0x7FF8_0000_0000_CAFE)
+        py_reals = [0.0, -0.0, math.inf, -math.inf, qnan]
+        py_analysis = testing.analysis_result(
+            ground="gnd",
+            sweep=[0.0, 1.0, 2.0, 3.0, 4.0],
+            voltages={"out": py_reals},
+        )
+        read_py = Result(py_analysis, plots=testing.plot_reader())
+        np.testing.assert_array_equal(
+            np.ascontiguousarray(read_py.v("out")).view(np.uint64),
+            np.array([_float_bits(v) for v in py_reals], dtype=np.uint64),
+        )
+
+    def test_same_result_gives_identical_responses_in_process_and_subprocess(
+        self,
+    ) -> None:
+        """The exact same synthetic AnalysisResult (both real with special
+        floats and complex AC) produces identical responses in process
+        (`testing.results_of`, `program.respond` with `testing.plot_reader()`)
+        and in a program subprocess (`testing.call`, `harness.run` with
+        `testing.results_directories()`)."""
+        bench = _divider()
+        params = ReadingParameters(
+            inp=roles_pb2.Net(name="in"),
+            held=roles_pb2.Net(name="out"),
+        )
+        qnan = _float_from_bits(0x7FF8_0000_0000_BEEF)
+        real_analysis = testing.analysis_result(
+            ground="gnd",
+            sweep=[-0.0, 1.0, 2.0, 3.0],
+            voltages={
+                "in": [0.0, -0.0, math.inf, qnan],
+                "out": [0.1, 0.2, 0.3, 0.4],
+            },
+        )
+        complex_analysis = testing.analysis_result(
+            ground="gnd",
+            sweep=[1e3, 1e4, 1e5],
+            voltages={
+                "in": [1.0 + 0.0j, 0.5 - 0.5j, complex(-0.0, -2.0)],
+                "out": [0.25, 0.25, 0.25],
+            },
+        )
+
+        dirs = testing.results_directories()
+        view = testing.fixture_view(bench)
+        packed_state = protocol.pack(ReadingState())
+        empty_state = preparation_pb2.WorkflowState(
+            type_name=packed_state.type_name,
+            payload=packed_state.payload,
+        )
+        for label, analysis in (("real", real_analysis), ("complex", complex_analysis)):
+            with self.subTest(label):
+                sim = protocol_pb2.SimulationResult(analyses=[analysis])
+                req = protocol_pb2.Request(
+                    id=f"advance-{label}",
+                    parameters=protocol.pack(params),
+                    fixture="fixture",
+                    advance=protocol_pb2.Advance(
+                        state=empty_state,
+                        results=[sim],
+                        stage=1,
+                    ),
+                )
+                in_process_done = Reading().advance(
+                    params, testing.fixture(bench), testing.results_of([sim])
+                )
+                in_process_resp = program.respond(
+                    Reading(),
+                    protocol_pb2.Requests(views={"fixture": view}, requests=[req]),
+                    plots=testing.plot_reader(),
+                ).responses[0]
+                call_resp = testing.call(_READING_PROGRAM, bench, req)
+                harness_resp = harness.run(
+                    harness.program(_READING_PROGRAM),
+                    protocol_pb2.Requests(views={"fixture": view}, requests=[req]),
+                    results=dirs.results,
+                    mismatch_results=dirs.mismatch_results,
+                ).responses[0]
+
+                self.assertEqual(in_process_resp.WhichOneof("outcome"), "done")
+                self.assertEqual(call_resp, in_process_resp)
+                self.assertEqual(harness_resp, in_process_resp)
+
+                got_state = ReadingState.FromString(call_resp.done.payload)
+                expected_state = in_process_done.state
+                assert isinstance(expected_state, ReadingState)
+                self.assertEqual(
+                    [_float_bits(v) for v in got_state.values],
+                    [_float_bits(v) for v in expected_state.values],
+                )
+
+        # Also check extract & show of a real library AC type (`LowPassResponse`).
+        ac_netlist = testing.Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        ac_netlist.add("VIN", testing.parts.vsource(1.5, ac=1.0), p="in", n="gnd")
+        ac_netlist.add("R1", testing.parts.resistor(1e3), a="in", b="out")
+        ac_netlist.add("R2", testing.parts.resistor(1e3), a="out", b="gnd")
+        ac_bench = ac_netlist.build("ac_divider", [testing.ground("gnd")])
+
+        freqs = np.geomspace(1e3, 1e9, 61)
+        f_3db = 1e6
+        h = 1.0 / (1.0 + 1j * freqs / f_3db)
+        ac_analysis = testing.analysis_result(
+            ground="gnd",
+            sweep=freqs,
+            voltages={"in": np.ones_like(freqs), "out": h},
+        )
+        ac_sim = protocol_pb2.SimulationResult(analyses=[ac_analysis])
+        lp_params = LowPassResponseParameters(
+            output=roles_pb2.Net(name="out"),
+            source=roles_pb2.Source(name="VIN"),
+            start=Quantity(value=1e3, unit="Hz"),
+            stop=Quantity(value=1e9, unit="Hz"),
+            per_decade=10,
+        )
+        lp_type = LowPassResponse()
+        lp_fixture = testing.fixture(ac_bench)
+        lp_results = testing.results_of([ac_sim])
+        in_proc_result = lp_type.extract(lp_params, lp_fixture, lp_results)
+        in_proc_figure = lp_type.show(lp_params, lp_fixture, lp_results, in_proc_result)
+
+        ext_resp = testing.call(
+            _LOW_PASS_PROGRAM,
+            ac_bench,
+            protocol_pb2.Request(
+                id="extract",
+                parameters=protocol.pack(lp_params),
+                extract=protocol_pb2.Extract(results=[ac_sim]),
+            ),
+        )
+        self.assertEqual(ext_resp.WhichOneof("outcome"), "result", ext_resp)
+        sub_result = protocol.unpack(ext_resp.result, LowPassResponseResult)
+        self.assertEqual(sub_result, in_proc_result)
+
+        show_resp = testing.call(
+            _LOW_PASS_PROGRAM,
+            ac_bench,
+            protocol_pb2.Request(
+                id="show",
+                parameters=protocol.pack(lp_params),
+                show=protocol_pb2.Show(results=[ac_sim], result=ext_resp.result),
+            ),
+        )
+        self.assertEqual(show_resp.WhichOneof("outcome"), "figure", show_resp)
+        self.assertEqual(show_resp.figure, in_proc_figure)
+
+    def test_two_results_in_one_test_do_not_disturb_each_other(self) -> None:
+        """Building two synthetic results with the same net names gives two
+        independent sessions whose values never overwrite or disturb each
+        other."""
+        first = testing.analysis_result(
+            ground="gnd",
+            sweep=[0.0, 1.0],
+            voltages={"in": [1.0, 2.0], "out": [0.25, 0.5]},
+        )
+        second = testing.analysis_result(
+            ground="gnd",
+            sweep=[0.0, 1.0],
+            voltages={"in": [3.0, 4.0], "out": [0.75, 1.5]},
+        )
+        self.assertNotEqual(first.plot.session, second.plot.session)
+
+        r1, r2 = testing.results_of(
+            [protocol_pb2.SimulationResult(analyses=[first, second])]
+        ).sessions[0]
+        np.testing.assert_array_equal(r1.v("in"), [1.0, 2.0])
+        np.testing.assert_array_equal(r2.v("in"), [3.0, 4.0])
+        np.testing.assert_array_equal(r1.v("out"), [0.25, 0.5])
+        np.testing.assert_array_equal(r2.v("out"), [0.75, 1.5])
+
+        bench = _divider()
+        params = ReadingParameters(
+            inp=roles_pb2.Net(name="in"),
+            held=roles_pb2.Net(name="out"),
+        )
+        resp1 = testing.call(
+            _READING_PROGRAM,
+            bench,
+            protocol_pb2.Request(
+                id="first",
+                parameters=protocol.pack(params),
+                extract=protocol_pb2.Extract(
+                    results=[protocol_pb2.SimulationResult(analyses=[first])]
+                ),
+            ),
+        )
+        resp2 = testing.call(
+            _READING_PROGRAM,
+            bench,
+            protocol_pb2.Request(
+                id="second",
+                parameters=protocol.pack(params),
+                extract=protocol_pb2.Extract(
+                    results=[protocol_pb2.SimulationResult(analyses=[second])]
+                ),
+            ),
+        )
+        self.assertAlmostEqual(
+            value_in(protocol.unpack(resp1.result, ReadingResult).offset, "V"), 1.5
+        )
+        self.assertAlmostEqual(
+            value_in(protocol.unpack(resp2.result, ReadingResult).offset, "V"), 2.5
+        )
+
+    def test_write_failure_leaves_nothing_in_kept_directories(self) -> None:
+        """If writing the plot or publishing the staged directory fails,
+        nothing is left behind in the kept results directory or its root."""
+        dirs = testing.results_directories()
+        results_dir = dirs.results[0]
+        kept_root = results_dir.parent
+        before_results = set(results_dir.iterdir())
+        before_root = set(kept_root.iterdir())
+
+        with (
+            mock.patch.object(
+                testing._writer, "write_plot", side_effect=OSError("simulated failure")
+            ),
+            self.assertRaisesRegex(OSError, "simulated failure"),
+        ):
+            testing.analysis_result(
+                ground="gnd",
+                sweep=[0.0],
+                voltages={"out": [1.0]},
+            )
+        self.assertEqual(set(results_dir.iterdir()), before_results)
+        self.assertEqual(set(kept_root.iterdir()), before_root)
+
+        with (
+            mock.patch.object(
+                testing.os, "replace", side_effect=OSError("publish failed")
+            ),
+            self.assertRaisesRegex(OSError, "publish failed"),
+        ):
+            testing.analysis_result(
+                ground="gnd",
+                sweep=[0.0],
+                voltages={"out": [1.0]},
+            )
+        self.assertEqual(set(results_dir.iterdir()), before_results)
+        self.assertEqual(set(kept_root.iterdir()), before_root)
 
 
 if __name__ == "__main__":

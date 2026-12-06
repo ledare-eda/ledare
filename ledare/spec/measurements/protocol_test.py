@@ -60,6 +60,7 @@ from ledare.spec.measurements.protocol import (
     simulation_proto,
     unpack,
 )
+from ledare.spec.measurements.testing import testing
 from ledare.spec.preparation_pb2 import PreparedSession, WorkflowState
 
 
@@ -448,30 +449,20 @@ class SimulationResultTest(unittest.TestCase):
             held(session, result, fixture)
 
     def test_decoded_result_case_insensitive_and_probe_boundary(self) -> None:
-        analysis = protocol_pb2.AnalysisResult(
-            sweep=protocol_pb2.Series(real=[0.0]),
-            voltages=[
-                protocol_pb2.Named(name="out", values=protocol_pb2.Series(real=[1.25]))
-            ],
-            currents=[
-                protocol_pb2.Named(name="VDD", values=protocol_pb2.Series(real=[-2e-3]))
-            ],
-            probes=[
-                protocol_pb2.ProbedResult(
-                    inside=["DUT", "X1"],
-                    net="mid",
-                    values=protocol_pb2.Series(real=[0.6]),
-                ),
-                protocol_pb2.ProbedResult(
-                    inside=["DUT"],
-                    net="R1.b",
-                    values=protocol_pb2.Series(real=[0.9]),
-                ),
-            ],
+        analysis = testing.analysis_result(
             ground="vss",
+            sweep=[0.0],
+            voltages={"out": [1.25]},
+            currents={"VDD": [-2e-3]},
+            probes={
+                ("DUT", "X1", "mid"): [0.6],
+                ("DUT", "R1.b"): [0.9],
+            },
         )
         (result,) = results_of(
-            [protocol_pb2.SimulationResult(analyses=[analysis])], WorkflowState()
+            [protocol_pb2.SimulationResult(analyses=[analysis])],
+            WorkflowState(),
+            testing.plot_reader(),
         ).sessions[0]
         self.assertEqual(result.v("OUT").tolist(), [1.25])
         self.assertEqual(result.i("vdd").tolist(), [-2e-3])
