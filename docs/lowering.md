@@ -1151,8 +1151,9 @@ constraints, with each choice's option that the point stands in
 order. The metric solver, CP-SAT on one worker with presolve but without its
 dual reductions, behind a native boundary (`routing/lowering/solve/cpsat.h`),
 runs a solve's levels in one call, each solve after the first from the point
-before it, within 10 of its deterministic units for each level of a solve and
-each query, 100,000 conflicts for each search of a solve and 110 units a
+before it, within 50 of its deterministic units for each level of a solve and
+each query (10 for each solve of a conflict's narrowing, or less where the work
+limit is less), 100,000 conflicts for each search of a solve and 200 units a
 metric's solves in all, a build's limits, which only a tool that a designer runs
 raises, and its point is checked with exact integer arithmetic before Ledare
 accepts geometry. Every metric solve and query ranges over a box: coordinates
@@ -1168,43 +1169,46 @@ proves nothing, so a work limit in a minimum, or the decks' 32 bits at a shape
 where it would stand it, is no failure of a lowering's, and the pass that draws
 meets one of the request's own values, as a layer's least width past the decks'
 32 bits; a room's request proves nothing either. Narrowing an infeasible solve's
-rows to a conflict shares the budget, and checks the sum that a conflict without
-binaries reports in exact arithmetic. A solve that meets a limit raises
-`metric.WorkLimit`, an `OutOfBudget` where the limit is the budget, which holds
-what spent the work: the pass whose metric met it (`pass_`, `"single_cut"`,
-`"decide"`, `"draw"` or `"room"`), the level or the query whose solve met a
-solve's limit (`what`), the limit at its value (`limit`, `failures.Limit`) and
-what each kind of the metric's calls of CP-SAT spent, the work that the metric
-carried in from those before it among it (`spent`, `failures.Spent`: solves,
-clearance queries, points within half the box and conflicts' narrowings, each
-with its calls and units). Where the pass's solve or its proof met it, it holds
-too what the pass left its solve to choose (`open_`, `failures.OpenChoices`,
-None where something else met it, as a room's search of its gaps), by the
-graph's names: the choices of vias' cuts that the solve keeps more than one
-option of, and how many are heuristic; each pair whose order the solve chooses,
-by its two items, with how many relations it had, in the graph's order, and the
-pairs grouped by the IR's kinds of their items, either way round (a node's kind,
-`"segment"`, or an object's role, `"bound"`, `"rail"`, `"metal"`, `"support"`,
-`"object"` for one of no row), the most pairs first; the gaps between rows and
-between frames that the solve widens; and the choices of its own: the pads'
-sides, the frame clearances (two frames' shapes' sides and a pinned gap's larger
-of the stated gap and the rules'), the places by a matched group's gates (a side
-of a gate kept off, or a place over the gates under equal coverage) and the
-latch-up step choices, which several rows may share. Its words give the advice
-that applies, in a fixed order, then the same, the three largest groups of pairs
-and the others' count, as the current DAC's diagram with every track freed
-(`stick_draw_report --free='*'`) says on gf180mcuD: "the decide pass's metric
-solve of the wire length reached its work limit, 10 of CP-SAT's deterministic
-units, which applies to each level of a solve and to each query separately, so
-that what the one that stopped there would need to finish is unknown (in all,
-its 1 solve spent 15.03 of them): it proves nothing of the layouts that the
-routing states; to shrink the solve, state each via's cuts and each gap between
-rows as a drawing that finished chose them, use `cut_choices("heuristic")`, draw
-a large layout as subcells or state an order between two items; the pass left
-open 213 order choices (160 between a via and a segment, 20 between two
-segments, 16 between a via and a row's metal and 17 between other items), 81
-choices of vias' cuts, 15 gaps between rows, 848 pads' sides of shapes and 8
-places by matched groups' gates".
+rows to a conflict shares the budget, each of its solves held to 10 units at
+most, as a search that finds no more conflicts can grow its memory with its
+work; one that stops there gives the rows that it has so far, saying so. It
+checks the sum that a conflict without binaries reports in exact arithmetic. A
+solve that meets a limit raises `metric.WorkLimit`, an `OutOfBudget` where the
+limit is the budget, which holds what spent the work: the pass whose metric met
+it (`pass_`, `"single_cut"`, `"decide"`, `"draw"` or `"room"`), the level or the
+query whose solve met a solve's limit (`what`), the limit at its value (`limit`,
+`failures.Limit`) and what each kind of the metric's calls of CP-SAT spent, the
+work that the metric carried in from those before it among it (`spent`,
+`failures.Spent`: solves, clearance queries, points within half the box and
+conflicts' narrowings, each with its calls and units). Where the pass's solve or
+its proof met it, it holds too what the pass left its solve to choose (`open_`,
+`failures.OpenChoices`, None where something else met it, as a room's search of
+its gaps), by the graph's names: the choices of vias' cuts that the solve keeps
+more than one option of, and how many are heuristic; each pair whose order the
+solve chooses, by its two items, with how many relations it had, in the graph's
+order, and the pairs grouped by the IR's kinds of their items, either way round
+(a node's kind, `"segment"`, or an object's role, `"bound"`, `"rail"`,
+`"metal"`, `"support"`, `"object"` for one of no row), the most pairs first; the
+gaps between rows and between frames that the solve widens; and the choices of
+its own: the pads' sides, the frame clearances (two frames' shapes' sides and a
+pinned gap's larger of the stated gap and the rules'), the places by a matched
+group's gates (a side of a gate kept off, or a place over the gates under equal
+coverage) and the latch-up step choices, which several rows may share. Its words
+give the advice that applies, in a fixed order, then the same, the three largest
+groups of pairs and the others' count, as the current DAC's diagram with every
+track freed, held to a work limit of 10
+(`stick_draw_report --free='*' --limits=10,100000,110`), says on gf180mcuD: "the
+decide pass's metric solve of the lengths reached its work limit, 10 of CP-SAT's
+deterministic units, which applies to each level of a solve and to each query
+separately, so that what the one that stopped there would need to finish is
+unknown (in all, its 1 solve spent 18.7 of them): it proves nothing of the
+layouts that the routing states; to shrink the solve, state each via's cuts and
+each gap between rows as a drawing that finished chose them, use
+`cut_choices("heuristic")`, draw a large layout as subcells or state an order
+between two items; the pass left open 379 order choices (204 between a via and a
+segment, 131 between two vias, 20 between two segments and 24 between other
+items), 81 choices of vias' cuts, 15 gaps between rows, 780 pads' sides of
+shapes and 12 places by matched groups' gates".
 
 A work limit applies to each level of a solve and to each query separately. A
 solve runs the objective's levels in one call, so the units that it spent are

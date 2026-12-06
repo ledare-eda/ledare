@@ -301,12 +301,12 @@ class VoltageDividerTest(unittest.TestCase):
         # build's, which the lowering meets, its failure naming the limits.
         source = Path(_located(ARGS.diagram))
         build = _draw(source)
-        raised = _draw(source, limits=Limits(20.0, 200_000, 220.0))
+        raised = _draw(source, limits=Limits(100.0, 200_000, 400.0))
         self.assertEqual(
-            build.limits, pb.Limits(work=10.0, conflicts=100_000, budget=110.0)
+            build.limits, pb.Limits(work=50.0, conflicts=100_000, budget=200.0)
         )
         self.assertEqual(
-            raised.limits, pb.Limits(work=20.0, conflicts=200_000, budget=220.0)
+            raised.limits, pb.Limits(work=100.0, conflicts=200_000, budget=400.0)
         )
         self.assertTrue(raised.outcome.passed, raised.outcome.message)
         self.assertEqual(raised.cell, build.cell)

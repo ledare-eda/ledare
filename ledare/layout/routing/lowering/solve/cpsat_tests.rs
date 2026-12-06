@@ -319,7 +319,7 @@ fn each_call_stops_at_its_own_work_limit() {
     // than loading any model takes: CP-SAT stops at its first check of the
     // limit. With 20 units of the budget left, the call's own limit bounds
     // the solve, so it met its work limit, not the budget; a solve that
-    // read a build's work limit, 10, in place of the call's would find the
+    // read a build's work limit, 50, in place of the call's would find the
     // rows infeasible.
     let tiny = SolveLimits {
         work: 1e-9,
@@ -339,9 +339,9 @@ fn each_call_stops_at_its_own_work_limit() {
 fn the_budget_left_stops_a_solve_only_below_the_work_limit() {
     // The same stop at 1e-9 units (`each_call_stops_at_its_own_work_limit`)
     // is the budget's where the budget left, 1e-9, bounds the solve below
-    // the call's work limit, a build's 10, and the work limit's where the
+    // the call's work limit, a build's 50, and the work limit's where the
     // two are equal: the budget bounds a solve only below its limit, so a
-    // comparison of the two by `<=`, or with a build's 10 in place of the
+    // comparison of the two by `<=`, or with a build's 50 in place of the
     // call's limit, calls the last the budget's.
     let at = |work: f64| {
         let limits = SolveLimits {
@@ -359,19 +359,19 @@ fn the_budget_left_stops_a_solve_only_below_the_work_limit() {
 #[test]
 fn a_calls_limits_are_cpsats_parameters_above_a_builds_too() {
     // What CP-SAT's parameters give a solve, read back from them: at a
-    // tool's limits above a build's, 20 units, 200,000 conflicts and 4
-    // workers, with 220 units of the budget left, those, where a bound by a
-    // build's, 10, 100,000 and 1, would give those; with 5 left, the
-    // budget's 5, below the call's 20; at limits below a build's, 0.5 and 7,
-    // those; and with the budget gone, none, as no solve runs.
+    // tool's limits above a build's, 100 units, 200,000 conflicts and 4
+    // workers, with 400 units of the budget left, those, where a bound by a
+    // build's, 50, 100,000 and 1, would give those; with 5 left, the
+    // budget's 5, below the call's 100; at limits below a build's, 0.5 and
+    // 7, those; and with the budget gone, none, as no solve runs.
     let raised = SolveLimits {
-        work: 20.0,
+        work: 100.0,
         conflicts: 200_000,
         workers: 4,
     };
-    assert_eq!(solve_parameters_of(220.0, 0.0, raised), Ok(Some(raised)));
+    assert_eq!(solve_parameters_of(400.0, 0.0, raised), Ok(Some(raised)));
     assert_eq!(
-        solve_parameters_of(220.0, 215.0, raised),
+        solve_parameters_of(400.0, 395.0, raised),
         Ok(Some(SolveLimits {
             work: 5.0,
             conflicts: 200_000,
@@ -383,8 +383,8 @@ fn a_calls_limits_are_cpsats_parameters_above_a_builds_too() {
         conflicts: 7,
         workers: WORKERS,
     };
-    assert_eq!(solve_parameters_of(220.0, 0.0, lowered), Ok(Some(lowered)));
-    assert_eq!(solve_parameters_of(220.0, 220.0, raised), Ok(None));
+    assert_eq!(solve_parameters_of(400.0, 0.0, lowered), Ok(Some(lowered)));
+    assert_eq!(solve_parameters_of(400.0, 400.0, raised), Ok(None));
 }
 
 #[test]
@@ -1020,6 +1020,14 @@ fn assumptions_hold_where_the_lp_solution_is_integral() {
     assert_eq!(conflict.rows, [0, 1]);
 }
 
+/// The limits of every call on the corpus, as metric_expectations_update
+/// makes them (its `CORPUS_LIMITS`): the work limit of 10 that it was
+/// recorded at, with a build's conflicts and workers.
+const CORPUS_LIMITS: SolveLimits = SolveLimits {
+    work: 10.0,
+    ..SolveLimits::DEFAULT
+};
+
 /// metric_corpus.binpb's solves.
 fn corpus() -> MetricCorpus {
     MetricCorpus::decode_from_slice(include_bytes!(env!("METRIC_CORPUS")))
@@ -1061,8 +1069,7 @@ fn every_solve_of_the_corpus_is_solved_as_recorded() {
             columns: &model.objective,
             costs: &model.costs,
         };
-        let solution =
-            minimize(&rows, &objective, &model.hint, 20.0, SolveLimits::DEFAULT).unwrap();
+        let solution = minimize(&rows, &objective, &model.hint, 20.0, CORPUS_LIMITS).unwrap();
         let verdict = model.verdict.as_known().expect("a known verdict");
         let outcome = match verdict {
             Verdict::OPTIMAL | Verdict::UNBOUNDED => Outcome::Optimal,
@@ -1075,7 +1082,7 @@ fn every_solve_of_the_corpus_is_solved_as_recorded() {
             // box is near its edge, which fails any space.
             Verdict::UNBOUNDED => assert!(solution.objective < -BOX / 2, "{at}"),
             Verdict::INFEASIBLE => {
-                let conflict = narrow(&rows, 20.0, SolveLimits::DEFAULT).unwrap();
+                let conflict = narrow(&rows, 20.0, CORPUS_LIMITS).unwrap();
                 assert_eq!(conflict.outcome, Outcome::Infeasible, "{at}");
                 assert_eq!(conflict.rows, model.conflict, "{at}");
             }
@@ -1119,7 +1126,7 @@ fn outcome_value(outcome: Outcome) -> i32 {
 #[test]
 fn every_call_on_the_corpus_gives_what_was_recorded() {
     // Each model minimized from its hint and narrowed, each with a budget of
-    // 20, as metric_expectations_update calls them: the same outcome,
+    // 20 at the corpus's limits, as metric_expectations_update calls them: the same outcome,
     // optimum, point, work to its bits, conflicts, rows and solves. Where
     // OR-Tools or cpsat.h moves what they give, the update records it again.
     let corpus = corpus();
@@ -1131,9 +1138,8 @@ fn every_call_on_the_corpus_gives_what_was_recorded() {
             columns: &model.objective,
             costs: &model.costs,
         };
-        let solution =
-            minimize(&rows, &objective, &model.hint, 20.0, SolveLimits::DEFAULT).unwrap();
-        let conflict = narrow(&rows, 20.0, SolveLimits::DEFAULT).unwrap();
+        let solution = minimize(&rows, &objective, &model.hint, 20.0, CORPUS_LIMITS).unwrap();
+        let conflict = narrow(&rows, 20.0, CORPUS_LIMITS).unwrap();
         let found = [
             MetricExpectation {
                 layout: model.layout.clone(),

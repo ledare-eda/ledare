@@ -146,7 +146,11 @@ fn a_metric_is_built_again_at_its_traced_limits() {
     // A model event holds its metric's limits, each double as its bits
     // (traces.rs's `model`): the replay builds the metric at them, which
     // its calls' budget and limits follow from, and one of a trace written
-    // before a model held them at a build's, the only limits there were.
+    // before a model held them at a build's of then, the only limits there
+    // were: 10 units, 100,000 conflicts, 110 units and 1 worker, whatever a
+    // build's are now, its narrowings at its work limit; and one whose limits
+    // hold no narrowing's limit, written before a model held it, narrows at
+    // its own work limit, as it was solved.
     let mut model = trace::Model {
         variables: vec!["a".into()],
         grid: 1,
@@ -154,8 +158,38 @@ fn a_metric_is_built_again_at_its_traced_limits() {
     };
     assert_eq!(
         metric_of(&model).expect("valid model").limits,
-        Limits::DEFAULT
+        Limits {
+            work: 10.0,
+            conflicts: 100_000,
+            budget: 110.0,
+            workers: 1,
+            narrow: 10.0,
+        }
     );
+    assert_ne!(UNRECORDED_LIMITS, Limits::DEFAULT);
+    // So such a metric that carried in 110 units has none left, as when it
+    // was traced, though a build's budget now would leave it some; one whose
+    // trace names those limits replays the same.
+    let mut carried = model.clone();
+    carried.work = 110.0_f64.to_bits();
+    let a = [("a".to_string(), 1)];
+    for limits in [
+        buffa::MessageField::none(),
+        buffa::MessageField::some(trace::Limits {
+            work: 10.0_f64.to_bits(),
+            conflicts: 100_000,
+            budget: 110.0_f64.to_bits(),
+            ..Default::default()
+        }),
+    ] {
+        carried.limits = limits;
+        let mut metric = metric_of(&carried).expect("valid model");
+        assert!(
+            matches!(metric.minimum(&a), Err(Error::OutOfBudget(_))),
+            "{:?}",
+            carried.limits
+        );
+    }
     model.limits = buffa::MessageField::some(trace::Limits {
         work: 20.0_f64.to_bits(),
         conflicts: 5_000,
@@ -169,6 +203,7 @@ fn a_metric_is_built_again_at_its_traced_limits() {
             conflicts: 5_000,
             budget: 30.0,
             workers: 1,
+            narrow: 20.0,
         }
     );
     model.limits = buffa::MessageField::some(trace::Limits {
@@ -185,8 +220,24 @@ fn a_metric_is_built_again_at_its_traced_limits() {
             conflicts: 5_000,
             budget: 30.0,
             workers: 4,
+            narrow: 20.0,
         }
     );
+    // A legacy trace of a tool's raised limits narrowed at its 40 units, past
+    // a build's narrowing's 10; one that records the narrowing's limit
+    // narrows at it.
+    for (narrow, held) in [(0, 40.0), (10.0_f64.to_bits(), 10.0)] {
+        model.limits = buffa::MessageField::some(trace::Limits {
+            work: 40.0_f64.to_bits(),
+            conflicts: 100_000,
+            budget: 440.0_f64.to_bits(),
+            narrow,
+            ..Default::default()
+        });
+        let built = metric_of(&model).expect("valid model");
+        assert_eq!(built.limits.narrow, held);
+        assert_eq!(built.limits.narrowing().work, held);
+    }
     model.limits = buffa::MessageField::some(trace::Limits {
         work: 20.0_f64.to_bits(),
         conflicts: 5_000,

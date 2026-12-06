@@ -493,9 +493,9 @@ fn a_limit_met_is_named_at_its_value_strict_freed_and_raised() {
             ..Default::default()
         };
     let build = Limits {
-        work: 10.0,
+        work: 50.0,
         conflicts: 100_000,
-        budget: 110.0,
+        budget: 200.0,
         ..Default::default()
     };
     let solve = "(the `decide` pass's solve of the wire length)";
@@ -505,12 +505,12 @@ fn a_limit_met_is_named_at_its_value_strict_freed_and_raised() {
         (
             at(
                 FailureKind::WORK_LIMIT,
-                Some(Limit::Work(10.0)),
+                Some(Limit::Work(50.0)),
                 Some(build.clone()),
                 false,
             ),
             false,
-            format!("lowering fails at work=10 {solve}"),
+            format!("lowering fails at work=50 {solve}"),
         ),
         (
             at(
@@ -525,12 +525,12 @@ fn a_limit_met_is_named_at_its_value_strict_freed_and_raised() {
         (
             at(
                 FailureKind::OUT_OF_BUDGET,
-                Some(Limit::Budget(110.0)),
+                Some(Limit::Budget(200.0)),
                 Some(build.clone()),
                 false,
             ),
             false,
-            "lowering fails at budget=110 (the `decide` pass's metric)".to_string(),
+            "lowering fails at budget=200 (the `decide` pass's metric)".to_string(),
         ),
         // A freed one at the build's needs raised limits.
         (

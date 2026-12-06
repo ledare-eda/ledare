@@ -109,11 +109,11 @@ options:
   -h, --help                  show this help message and exit
   --trace=TRACE               a directory for each request's trace
   --work-limit=UNITS          the deterministic time, in CP-SAT's units, that
-                              one solve may take (a build's: 10)
+                              one solve may take (a build's: 50)
   --conflict-limit=CONFLICTS  the conflicts that one solve may take (a build's:
                               100000)
   --budget=UNITS              the deterministic time, in CP-SAT's units, that a
-                              metric's solves may take in all (a build's: 110)
+                              metric's solves may take in all (a build's: 200)
   --workers=WORKERS           the CP-SAT workers for branching metric solves
                               (a build's: 1)
 ";

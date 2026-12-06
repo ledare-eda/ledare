@@ -481,11 +481,12 @@ fn row_object(name: &str, r: Rect) -> Object {
     }
 }
 
+/// A build's limits, as a result of the lowering's names them.
 fn default_limits() -> Limits {
     Limits {
-        work: 10.0,
+        work: 50.0,
         conflicts: 100_000,
-        budget: 110.0,
+        budget: 200.0,
         workers: 1,
         ..Default::default()
     }

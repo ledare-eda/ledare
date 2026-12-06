@@ -473,7 +473,7 @@ _ADVICE = (
 
 class WorkLimitTest(unittest.TestCase):
     def test_the_budget_says_what_each_kind_of_call_spent(self) -> None:
-        # The decide pass's metric out of a build's budget, 110 units, after
+        # The decide pass's metric out of a budget of 110 units, after
         # two solves of 3.8 units and 515 clearance queries of 106.2, 110 in
         # all: the budget at its value, then each kind's calls and units, in
         # the record's order, the first naming the units, which are the
@@ -532,7 +532,7 @@ class WorkLimitTest(unittest.TestCase):
         )
 
     def test_a_solves_limit_says_what_it_solved_and_to_state_choices(self) -> None:
-        # A solve's work limit, a build's 10 units, of the draw pass's
+        # A solve's work limit of 10 units, of the draw pass's
         # tie-break for a, its one solve's 10 units said between the limit
         # and the advice; its conflict limit, a build's 100,000, which is
         # in no units, so that the calls' units are named as CP-SAT's; and
@@ -589,13 +589,13 @@ class WorkLimitTest(unittest.TestCase):
 
     def test_a_limit_is_named_at_its_value(self) -> None:
         # The shortest decimal that reads back as it, without an exponent: a
-        # build's 10 and 110 as whole numbers, not Python's 10.0; a tool's
+        # build's 50 and 200 as whole numbers, not Python's 50.0; a tool's
         # 1e-9 as 0.000000001, not Python's 1e-09; 0.1 as written, not as
         # the double's exact 0.1000000000000000055511151231257827; and 2.5e20
         # in full.
         for units, said in (
-            (10.0, "10"),
-            (110.0, "110"),
+            (50.0, "50"),
+            (200.0, "200"),
             (1e-9, "0.000000001"),
             (0.1, "0.1"),
             (2.5e20, "250000000000000000000"),

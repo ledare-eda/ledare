@@ -363,6 +363,20 @@ fn solve_matches_parallel(
     true
 }
 
+/// The limits of a trace that holds none, written before a model held them:
+/// a build's then, 10 units and 100,000 conflicts a solve, 110 units a
+/// metric and 1 worker, its narrowings at the work limit, which it was
+/// solved at, whatever a build's are now (decisions/routing.md, "Budget the
+/// metric solve's work in CP-SAT's deterministic time and its conflicts,
+/// ...").
+const UNRECORDED_LIMITS: Limits = Limits {
+    work: 10.0,
+    conflicts: 100_000,
+    budget: 110.0,
+    workers: 1,
+    narrow: 10.0,
+};
+
 fn metric_of(model: &trace::Model) -> Result<Metric, String> {
     let mut built = IntegerMetric::new(
         &model.variables,
@@ -382,20 +396,30 @@ fn metric_of(model: &trace::Model) -> Result<Metric, String> {
     // The work that it carries in, which `Constraints::settle` set before
     // its first call.
     built.work = f64::from_bits(model.work);
-    // The limits that it was held to, the request's; a build's where the
-    // trace holds none, as one written before a model held them.
+    // The limits that it was held to, the request's; those of a build of
+    // then where the trace holds none, as one written before a model held
+    // them (`UNRECORDED_LIMITS`).
+    built.limits = UNRECORDED_LIMITS;
     if let Some(limits) = model.limits.as_option() {
         if limits.workers < 0 {
             return Err(format!("limits.workers: {} is negative", limits.workers));
         }
+        let work = f64::from_bits(limits.work);
         built.limits = Limits {
-            work: f64::from_bits(limits.work),
+            work,
             conflicts: limits.conflicts,
             budget: f64::from_bits(limits.budget),
             workers: if limits.workers > 0 {
                 limits.workers
             } else {
                 cpsat::WORKERS
+            },
+            // A trace written before the narrowing's own limit was held
+            // narrowed at the work limit, as it replays.
+            narrow: if limits.narrow == 0 {
+                work
+            } else {
+                f64::from_bits(limits.narrow)
             },
         };
     }

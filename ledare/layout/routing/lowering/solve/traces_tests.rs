@@ -366,11 +366,17 @@ fn a_recorder_keeps_metric_identity_calls_and_native_events() {
             Kind::Model(m) => {
                 assert_eq!(m.grid, if models == 2 || models == 3 { 5 } else { 1 });
                 let limits = m.limits.as_option().expect("limits");
-                // Build limits: 10 work, 100000 conflicts, 110 budget. Work
-                // is stored as the IEEE bits, not an integer cast of units.
+                // Build limits: 50 work, 100000 conflicts, 200 budget and a
+                // narrowing's 10. Work is stored as the IEEE bits, not an
+                // integer cast of units.
                 assert_eq!(
-                    (limits.work, limits.conflicts, limits.budget),
-                    (10.0f64.to_bits(), 100_000, 110.0f64.to_bits())
+                    (limits.work, limits.conflicts, limits.budget, limits.narrow),
+                    (
+                        50.0f64.to_bits(),
+                        100_000,
+                        200.0f64.to_bits(),
+                        10.0f64.to_bits()
+                    )
                 );
                 assert!(m.determined.is_empty());
                 let rows = if models == 0 || models == 4 {
@@ -485,9 +491,9 @@ fn a_recorder_keeps_metric_identity_calls_and_native_events() {
             }
             Kind::Native(n) => {
                 let id = n.metric.expect("metric") as usize;
-                assert_eq!(f64::from_bits(n.budget), 110.0 - work[id]);
+                assert_eq!(f64::from_bits(n.budget), 200.0 - work[id]);
                 let units = f64::from_bits(n.work);
-                assert!(units.is_finite() && (0.0..10.0).contains(&units));
+                assert!(units.is_finite() && (0.0..50.0).contains(&units));
                 work[id] += units;
                 assert!(n.error.is_empty());
                 // solve: seven row arrays and eight level arrays; minimize:

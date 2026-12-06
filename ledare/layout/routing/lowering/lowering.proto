@@ -1241,7 +1241,7 @@ message Result {
 // time, in CP-SAT's units, and the conflicts that one solve may take, the
 // deterministic time that a metric's solves may take in all, and the CP-SAT
 // workers for branching solves (unset or 1 means one worker). A build's are
-// 10, 100,000, 110 and 1; only a tool that a designer runs gives others, by
+// 50, 100,000, 200 and 1; only a tool that a designer runs gives others, by
 // the program's flags (lower.rs), never a request.
 message Limits {
   double work = 1;
