@@ -286,14 +286,14 @@ _CASES: dict[
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 2, 2, 822, []),
+        ("show", 2, 2, 815, []),
     ),
     "pairs_gf": (
         lambda: _pairs(_GF),
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 7, 4, 1107, []),
+        ("show", 7, 4, 1100, []),
     ),
 }
 

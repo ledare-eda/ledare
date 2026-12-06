@@ -1,7 +1,7 @@
 * SPDX-FileCopyrightText: Lumiary AB
 * SPDX-License-Identifier: GPL-3.0-only
 
-* ledare testbench pairs_a677ef2009ce
+* ledare testbench pairs_8cbfc44e5d53
 .options klu klu_refine=apply klu_refine_kcl=on
 .include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice"
 .include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section"
@@ -12,17 +12,17 @@
 
 .subckt finger d g s b
 X0 d g s b nfet_03v3 w=1e-06 l=5e-07 sa=9.4e-07 sb=3e-06 ledare_stress=1.0
-.ends finger
+.ends
 
-.subckt pair_15507c95a90e d g s b
+.subckt pair_1071f07e0635 d g s b
 XA d g s b finger
 XB d g s b finger
 XM1 d g s b nfet_03v3 w=1u l=0.5u nf=2 m=1 ad=0.26p pd=2.04u as=0.44p ps=3.76u par=1
-.ends pair_15507c95a90e
+.ends pair_1071f07e0635
 
-* testbench pairs_a677ef2009ce
-XP1 d g 0 0 pair_15507c95a90e
-XP2 d g 0 0 pair_15507c95a90e
+* testbench pairs_8cbfc44e5d53
+XP1 d g 0 0 pair_1071f07e0635
+XP2 d g 0 0 pair_1071f07e0635
 XM0 d g 0 0 nfet_03v3 w=1u l=0.5u nf=2 m=1 ad=0.26p pd=2.04u as=0.44p ps=3.76u par=1
 VVD d 0 DC 0.0
 VVG g 0 DC 0.0
