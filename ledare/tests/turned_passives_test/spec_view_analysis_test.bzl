@@ -22,8 +22,11 @@ Verifies that:
 - On `_verification_view` targets with measurement types (`expect_figures = True`),
   each `LedareFigureRequests` and `LedareMeasurementShow` action passes the
   exact `--results=` and `--mismatch-results=` directories of the check pool's
-  `SimulationsInfo` in the same order, and its results directory inputs are
-  that exact set of directories (no missing stage, no extra unflagged tree);
+  `SimulationsInfo` in the same order, and the solver targets' results
+  directories among its inputs (those under `/sessions/solve/`) are that exact
+  set: no stage is missing and no other solver target's results are given
+  unflagged. It doesn't look at a directory of another kind among the inputs,
+  as a tool's;
 - `LedareBenchView`, `LedareBenchViewFragment`, `LedareBenchViewSavedCurves`,
   and `LedareBenchViewAllCurves` receive `--unsimulated=<kind>|<why>` flags in
   sorted kind order matching `expected_unsimulated_kinds` (and none when empty),
