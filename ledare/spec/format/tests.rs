@@ -2041,6 +2041,10 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
             "bench:5:20: driver takes one argument by position, not 0",
         ),
         (
+            "driver(dut(\"\"), at = (16, 10))",
+            "bench:5:31: dut() is the block under test and names no child: a driver of the block itself is driver(dut())",
+        ),
+        (
             "driver(dut(1), at = (16, 10))",
             "bench:5:31: dut() is the block under test and takes no argument",
         ),

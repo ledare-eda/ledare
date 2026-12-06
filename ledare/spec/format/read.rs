@@ -1570,6 +1570,10 @@ impl<'t> Reader<'t> {
             return true;
         };
         let why = match named {
+            // `dut("")` named the block itself, as `dut()` does.
+            Py::StringLiteral(literal) if literal.value.to_str().is_empty() => {
+                "dut() is the block under test and names no child: a driver of the block itself is driver(dut())".to_string()
+            }
             Py::StringLiteral(literal) => format!(
                 "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {:?})",
                 literal.value.to_str()

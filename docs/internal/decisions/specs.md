@@ -3684,11 +3684,12 @@ child stands beside `input`, `driver(dut(), child = "X1", input = "a")`, an AND2
 of a NAND2 and an inverter chaining its first stage's copies; the model holds it
 on the driver, `Driver.child`, a reference with its place, so that a child that
 the block doesn't place is refused there, and an empty one too, by the reader,
-the checker, the runner and a picture alike (`spec_format::driver_child`), which
-would otherwise read as the block itself and chain its copies in the child's
-place; `dut(1)` is refused as an argument, with no child's name to suggest; and
-`Dut` holds nothing, its field 1 reserved, so that no model states a child where
-no driver reads one. `driver(dut())`, every driver of the block itself, the
+the checker and a picture there, and by the runner, whose errors name the file,
+the fixture and the element, alike (`spec_format::driver_child`), which would
+otherwise read as the block itself and chain its copies in the child's place;
+`dut(1)` is refused as an argument, with no child's name to suggest; and `Dut`
+holds nothing, its field 1 reserved, so that no model states a child where no
+driver reads one. `driver(dut())`, every driver of the block itself, the
 inverter's and the downstream library's, reads as it did; the buffer's bench and
 the runner's fixture of a child, `//ledare/tests/data_spec_test`, are the two
 that chained a child, and their chains and testbenches are unchanged, as the
