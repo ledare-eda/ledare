@@ -145,13 +145,36 @@ _FIXTURE = fixture_proto(_bench())
 _PROBE = "DUT.R1.b"
 
 
+# A vector that no fixture's net names, which a plot `moved` holds second.
+_UNNAMED = ("v(unnamed)", "voltage")
+
+
+def _moved(variables: Sequence[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+    """`variables` with `_UNNAMED` second, so that every vector after the
+    first is one place further on."""
+    return (variables[0], _UNNAMED, *variables[1:])
+
+
 def _raw(
-    name: str, complex_: bool, variables: Sequence[tuple[str, str]], values: np.ndarray
+    name: str,
+    complex_: bool,
+    variables: Sequence[tuple[str, str]],
+    values: np.ndarray,
+    *,
+    moved: bool = False,
 ) -> bytes:
     """A binary raw plot of `variables`, each its name and kind, whose
     values are `values`' rows, a point each: of a complex plot, its
-    variables' real and imaginary parts in turn."""
+    variables' real and imaginary parts in turn. Where `moved`, it holds
+    `_UNNAMED` second, of values of its own, so that it holds the same
+    values of every other vector, each one place further on."""
     points = values.shape[0]
+    if moved:
+        width = 2 if complex_ else 1
+        variables = _moved(variables)
+        values = np.concatenate(
+            [values[:, :width], np.full((points, width), 3.25), values[:, width:]], 1
+        )
     header = (
         "Title: plots_test\n"
         f"Plotname: {name}\n"
@@ -188,12 +211,14 @@ _REAL_VARIABLES = (
 )
 
 
-def _real_raw() -> bytes:
+def _real_raw(*, moved: bool = False) -> bytes:
     points = 30
     columns = [np.linspace(0.0, 1e-6, points)] + [
         _special_column(points, shift) for shift in range(1, len(_REAL_VARIABLES))
     ]
-    return _raw("Transient Analysis", False, _REAL_VARIABLES, np.stack(columns, 1))
+    return _raw(
+        "Transient Analysis", False, _REAL_VARIABLES, np.stack(columns, 1), moved=moved
+    )
 
 
 # An AC analysis's complex plot, each of its vectors' every pair of
@@ -207,14 +232,20 @@ _COMPLEX_VARIABLES = (
 )
 
 
-def _complex_raw() -> bytes:
+def _complex_raw(*, moved: bool = False) -> bytes:
     pairs = [(re, im) for re in _SPECIAL for im in _SPECIAL]
     bits = np.array(pairs, dtype="<f8")
     # The frequency's imaginary parts zeros of either sign.
     signed_zeros = np.where(np.arange(len(pairs)) % 2 == 0, 0.0, -0.0)
     frequency = np.stack([np.geomspace(1e3, 1e8, len(pairs)), signed_zeros], 1)
     columns = [frequency] + [np.roll(bits, shift, 0) for shift in range(4)]
-    return _raw("AC Analysis", True, _COMPLEX_VARIABLES, np.concatenate(columns, 1))
+    return _raw(
+        "AC Analysis",
+        True,
+        _COMPLEX_VARIABLES,
+        np.concatenate(columns, 1),
+        moved=moved,
+    )
 
 
 _NOISE_VARIABLES = (
@@ -224,7 +255,7 @@ _NOISE_VARIABLES = (
 )
 
 
-def _noise_raw() -> bytes:
+def _noise_raw(*, moved: bool = False) -> bytes:
     points = 20
     columns = [
         np.geomspace(1e3, 1e8, points),
@@ -232,13 +263,17 @@ def _noise_raw() -> bytes:
         _special_column(points, 5),
     ]
     return _raw(
-        "Noise Spectral Density Curves", False, _NOISE_VARIABLES, np.stack(columns, 1)
+        "Noise Spectral Density Curves",
+        False,
+        _NOISE_VARIABLES,
+        np.stack(columns, 1),
+        moved=moved,
     )
 
 
-def _low_pass_raw(cutoff_hz: float) -> bytes:
+def _low_pass_raw(cutoff_hz: float, *, moved: bool = False) -> bytes:
     """A low-pass response of one pole at `cutoff_hz` from 1 kHz to 100 MHz,
-    5 points a decade, and VIN's current."""
+    5 points a decade, and VIN's current; `moved` as `_raw` takes it."""
     frequency = np.geomspace(1e3, 1e8, 26)
     response = 1.0 / (1.0 + 1j * frequency / cutoff_hz)
     columns = [
@@ -253,7 +288,9 @@ def _low_pass_raw(cutoff_hz: float) -> bytes:
         (response.real + 2.0) / 3.0,
         response.imag / 3.0,
     ]
-    return _raw("AC Analysis", True, _COMPLEX_VARIABLES, np.stack(columns, 1))
+    return _raw(
+        "AC Analysis", True, _COMPLEX_VARIABLES, np.stack(columns, 1), moved=moved
+    )
 
 
 # The session of each kind of plot, its analyses' commands and prefixes.
@@ -265,6 +302,11 @@ _ANALYSES = (
         "noise spectral density curves",
         _NOISE_VARIABLES,
     ),
+)
+
+# The same of plots `moved`, whose vectors after the first are one place on.
+_MOVED_ANALYSES = tuple(
+    (command, prefix, _moved(variables)) for command, prefix, variables in _ANALYSES
 )
 
 
@@ -641,15 +683,43 @@ class EqualityTest(unittest.TestCase):
     def test_results_of_the_same_values_are_equal(self) -> None:
         """Of a real plot that repeats names, a complex plot and a noise
         analysis's, signed zeros and NaNs among their values, each result
-        equals itself and the result of another session of the same plots,
-        both ways, read in place, of a copy or of memory, and through
-        another reader; and two that name two files of the same bytes are
-        equal, as are `Results` of them."""
+        equals itself and the result of another session of plots that hold
+        the same values, each vector but the first one place on, so that
+        every series names another vector than the first's, the sweep of a
+        repeated name among them: both ways, read in place, of a copy or of
+        memory, and through another reader; and two that name two files of
+        the same bytes are equal, as are `Results` of them."""
         results = _Results(self)
-        raws = (_real_raw(), _complex_raw(), _noise_raw(), _real_raw())
-        analyses = (*_ANALYSES, _ANALYSES[0])
-        referenced = _decoded_session(results, "eq", raws, analyses)
-        again = _decoded_session(results, "eq_again", raws, analyses)
+        referenced = _decoded_session(
+            results,
+            "eq",
+            (_real_raw(), _complex_raw(), _noise_raw(), _real_raw()),
+            (*_ANALYSES, _ANALYSES[0]),
+        )
+        again = _decoded_session(
+            results,
+            "eq_again",
+            (
+                _real_raw(moved=True),
+                _complex_raw(moved=True),
+                _noise_raw(moved=True),
+                _real_raw(moved=True),
+            ),
+            (*_MOVED_ANALYSES, _MOVED_ANALYSES[0]),
+        )
+        for analysis, other in zip(referenced.analyses, again.analyses, strict=True):
+            # Every series but a sweep of the plot's first vector names
+            # another position than the first session's.
+            for one, moved in zip(
+                _every_series(analysis), _every_series(other), strict=True
+            ):
+                self.assertEqual(
+                    moved.vector, one.vector + (1 if one.vector else 0), analysis
+                )
+        self.assertEqual(
+            (referenced.analyses[0].sweep.vector, again.analyses[0].sweep.vector),
+            (6, 7),
+        )
         readers = results.readers()
         for one_kind, one_plots in readers.items():
             for other_kind, other_plots in readers.items():
@@ -677,18 +747,71 @@ class EqualityTest(unittest.TestCase):
                 Results(sessions=((named[3],),)), Results(sessions=((named[0],),))
             )
 
+    def test_the_same_values_at_other_positions_are_equal(self) -> None:
+        """Two results whose series name other vectors of their plots, the
+        sweep the first of one and the second of the other, each holding the
+        same values, are equal, of files or of memory, in either order; and
+        unequal where a value differs."""
+        results = _Results(self)
+        variables = (("time", "time"), ("v(in)", "voltage"))
+        swapped = (("v(in)", "voltage"), ("time", "time"))
+        results.session(
+            "positions",
+            {
+                "0_0.raw": _raw(
+                    "Transient Analysis", False, variables, np.array([[7.0, 1.5]])
+                ),
+                "0_1.raw": _raw(
+                    "Transient Analysis", False, swapped, np.array([[1.5, 7.0]])
+                ),
+                "0_2.raw": _raw(
+                    "Transient Analysis", False, swapped, np.array([[1.5, 8.0]])
+                ),
+            },
+        )
+
+        def named(file: str, sweep: int, voltage: int) -> protocol_pb2.AnalysisResult:
+            return protocol_pb2.AnalysisResult(
+                sweep=protocol_pb2.Series(vector=sweep),
+                voltages=[
+                    protocol_pb2.Named(
+                        name="in", values=protocol_pb2.Series(vector=voltage)
+                    )
+                ],
+                ground="gnd",
+                plot=protocol_pb2.Plot(session="positions", file=file, points=1),
+            )
+
+        first, second, other = (
+            named("0_0.arrow", 0, 1),
+            named("0_1.arrow", 1, 0),
+            named("0_2.arrow", 1, 0),
+        )
+        for plots in (
+            results.plots,
+            results.copying,
+            _memory_of(results.plots, [first, second, other]),
+        ):
+            one, two = Result(first, plots=plots), Result(second, plots=plots)
+            self.assertEqual(one.x.tolist(), [7.0])
+            self.assertEqual(two.x.tolist(), [7.0])
+            self.assertEqual(one, two)
+            self.assertEqual(two, one)
+            self.assertNotEqual(one, Result(other, plots=plots))
+
     def test_results_of_other_values_or_of_another_shape_are_unequal(self) -> None:
         """Two low-pass responses of other cut-offs differ in their values
         alone, of files or of memory; and a result of the very values that
-        another's plot holds, of another file, differs from it where their
-        shapes do: a net renamed, a current dropped, the nets reordered, a
-        probe moved, another ground, a noise spectrum given."""
+        another's plot holds, of another file and at other positions, differs
+        from it where their shapes do: a net renamed, a current dropped, the
+        nets reordered, a probe moved, another ground, a noise spectrum
+        given."""
         results = _Results(self)
         referenced = _decoded_session(
             results,
             "lp",
-            (_low_pass_raw(1e5), _low_pass_raw(1e6), _low_pass_raw(1e5)),
-            (_ANALYSES[1],) * 3,
+            (_low_pass_raw(1e5), _low_pass_raw(1e6), _low_pass_raw(1e5, moved=True)),
+            (_ANALYSES[1], _ANALYSES[1], _MOVED_ANALYSES[1]),
         )
         named = [Result(a, plots=results.plots) for a in referenced.analyses]
         memory = [Result(a, plots=results.memory()) for a in referenced.analyses]
@@ -697,7 +820,8 @@ class EqualityTest(unittest.TestCase):
         self.assertNotEqual(memory[0], memory[1])
         self.assertNotEqual(memory[0], named[1])
         self.assertNotEqual(named[1], memory[0])
-        # The third, of the first's values in another file, is equal to it.
+        # The third, of the first's values in another file and at other
+        # positions, is equal to it.
         self.assertEqual(named[0], named[2])
         self.assertEqual(memory[0], named[2])
         self.assertNotEqual(
@@ -930,18 +1054,38 @@ def _varint(value: int) -> bytes:
 
 
 def _held_by_an_older_ledare(
-    real_parts: Sequence[float], imaginary_parts: Sequence[float] = ()
+    real_parts: Sequence[float],
+    imaginary_parts: Sequence[float] = (),
+    *,
+    packed: bool = True,
 ) -> bytes:
-    """A `Series` as an older Ledare wrote one that held its values, of
-    protobuf's wire format: its real parts as field 1 and its imaginary
-    parts as field 2, each packed doubles, as protobuf wrote proto3's
-    repeated doubles."""
+    """A `Series` as an older Ledare held its values, of protobuf's wire
+    format: its real parts as field 1 and its imaginary parts as field 2,
+    each packed doubles, as protobuf wrote proto3's repeated doubles, or,
+    not `packed`, each value a field of its own, which its parser read
+    alike."""
     found = b""
     for number, values in ((1, real_parts), (2, imaginary_parts)):
-        if values:
+        if not values:
+            continue
+        if packed:
             payload = struct.pack(f"<{len(values)}d", *values)
             found += _varint(number << 3 | 2) + _varint(len(payload)) + payload
+        else:
+            for value in values:
+                found += _varint(number << 3 | 1) + struct.pack("<d", value)
     return found
+
+
+def _reserved_words(what: str, numbers: str) -> str:
+    """What `Result` says of the series `what` that carries `Series`'
+    reserved fields `numbers`, "1", "2" or "1 and 2"."""
+    fields = "fields" if " and " in numbers else "field"
+    return (
+        f"{what} carries {fields} {numbers} of Series, which it reserves: an older "
+        "Ledare held a series' values there, which Ledare no longer reads; a "
+        "result names its plot, and each series its vector there"
+    )
 
 
 def _reserved(message: type[Message]) -> set[int]:
@@ -1000,7 +1144,8 @@ class RefusalTest(unittest.TestCase):
 
     def test_a_result_names_its_plot_and_each_series_its_vector(self) -> None:
         """A result names its plot, and a vector of every series, and needs
-        a reader of plots."""
+        a reader of plots, whose lack is refused after what the message
+        holds wrongly."""
         results = _Results(self)
         analysis = self._referenced(results)
         unnamed = protocol_pb2.AnalysisResult()
@@ -1023,9 +1168,23 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual(
             self._refused(plotless, results.plots), "an analysis result names no plot"
         )
+        unread = (
+            "an analysis result names its plot, and no reader of plots was given "
+            "to read it"
+        )
+        self.assertEqual(self._refused(analysis, None), unread)
+        for made in (
+            lambda: Result(analysis),
+            lambda: Result(analysis, plots=None),
+        ):
+            with self.assertRaises(ValueError) as raised:
+                made()
+            self.assertEqual(str(raised.exception), unread)
+        ungrounded = protocol_pb2.AnalysisResult()
+        ungrounded.CopyFrom(analysis)
+        ungrounded.ground = ""
         self.assertEqual(
-            self._refused(analysis, None),
-            "an analysis result was given, and no reader of plots to read it",
+            self._refused(ungrounded, None), "an analysis result names no ground"
         )
 
     def test_a_result_that_an_older_ledare_wrote_holding_values_is_refused(
@@ -1036,8 +1195,7 @@ class RefusalTest(unittest.TestCase):
         protocol.proto reserves now, reaches this one with those values as
         fields that it doesn't know: it is refused, in words that say so,
         rather than read as a result of no values, in process and by a
-        type's program; and a series of that form in a result that names its
-        plot is refused alike."""
+        type's program."""
         self.assertEqual(_reserved(protocol_pb2.Series), {1, 2})
         results = _Results(self)
         older = protocol_pb2.AnalysisResult(
@@ -1051,13 +1209,9 @@ class RefusalTest(unittest.TestCase):
         self.assertFalse(given.HasField("plot"))
         self.assertTrue(given.sweep.ByteSize())
         self.assertFalse(given.sweep.HasField("vector"))
-        words = (
-            "an analysis result names no plot: it holds its series' values, as "
-            "an older Ledare wrote a result, in fields of Series that Ledare no "
-            "longer reads; a result names its plot, and each series its vector "
-            "there"
-        )
+        words = _reserved_words("sweep", "1")
         self.assertEqual(self._refused(given, results.plots), words)
+        self.assertEqual(self._refused(given, None), words)
         with self.assertRaises(ValueError) as raised:
             Result(given, plots=results.plots)
         self.assertEqual(str(raised.exception), words)
@@ -1075,17 +1229,102 @@ class RefusalTest(unittest.TestCase):
         ).responses
         self.assertEqual(response.WhichOneof("outcome"), "error", response)
         self.assertIn(f"ProtocolError: {words}", response.error)
-        # A series of that form among series that name their vectors.
-        mixed = protocol_pb2.AnalysisResult()
-        mixed.CopyFrom(self._referenced(results))
-        mixed.voltages[0].values.Clear()
-        mixed.voltages[0].values.MergeFromString(_held_by_an_older_ledare([1.0]))
+
+    def test_a_series_that_carries_a_reserved_field_is_refused(self) -> None:
+        """A series that carries a field that `Series` reserves is refused,
+        whatever else it holds: though it names its vector of a plot that
+        the result names, or of a plot of no points; of packed values or
+        unpacked, or of a varint; in field 1, field 2 or both; of the sweep
+        or of a later series; through files, memory or no reader, in
+        process and through `program.respond`, as an older Ledare refused a
+        series that held values and named a vector. The first series that
+        carries one is named, before any other fault of the message: a
+        series before it that names no vector, no ground, no plot, no
+        reader."""
+        results = _Results(self)
+        analysis = self._referenced(results)
+        memory = results.memory()
+        parameters = pack(ReadingParameters(inp=Net(name="out"), held=Net(name="in")))
+        cases = [
+            (packed, what, real_parts, imaginary_parts, numbers)
+            for packed in (True, False)
+            for what in ("sweep", "voltage 'in'")
+            for real_parts, imaginary_parts, numbers in (
+                ([99.0], [], "1"),
+                ([], [-2.0], "2"),
+                ([99.0, 98.0], [-2.0, -3.0], "1 and 2"),
+            )
+        ]
+        for packed, what, real_parts, imaginary_parts, numbers in cases:
+            with self.subTest(packed=packed, what=what, numbers=numbers):
+                given = protocol_pb2.AnalysisResult()
+                given.CopyFrom(analysis)
+                series = given.sweep if what == "sweep" else given.voltages[0].values
+                self.assertTrue(series.HasField("vector"))
+                series.MergeFromString(
+                    _held_by_an_older_ledare(real_parts, imaginary_parts, packed=packed)
+                )
+                given = protocol_pb2.AnalysisResult.FromString(
+                    given.SerializeToString()
+                )
+                words = _reserved_words(what, numbers)
+                for plots in (results.plots, memory, None):
+                    self.assertEqual(self._refused(given, plots), words)
+                with self.assertRaises(ValueError) as raised:
+                    Result(given, plots=results.plots)
+                self.assertEqual(str(raised.exception), words)
+                (response,) = program.respond(
+                    _Reads(),
+                    _requests(
+                        parameters,
+                        [
+                            protocol_pb2.Request(
+                                id="x",
+                                extract=protocol_pb2.Extract(
+                                    results=[
+                                        protocol_pb2.SimulationResult(analyses=[given])
+                                    ]
+                                ),
+                            )
+                        ],
+                    ),
+                    results.plots,
+                ).responses
+                self.assertEqual(response.WhichOneof("outcome"), "error", response)
+                self.assertIn(f"ProtocolError: {words}", response.error)
+        # Of a varint, which no older Ledare wrote there, and of a plot of no
+        # points, whose reads would give no value.
+        varint = protocol_pb2.AnalysisResult()
+        varint.CopyFrom(analysis)
+        varint.currents[0].values.MergeFromString(_varint(2 << 3 | 0) + _varint(5))
         self.assertEqual(
-            self._refused(mixed, results.plots),
-            "voltage 'in' names no vector of its analysis result's plot: it holds "
-            "its values, as an older Ledare wrote a series, in fields of Series "
-            "that Ledare no longer reads",
+            self._refused(varint, results.plots),
+            _reserved_words("current 'VIN'", "2"),
         )
+        empty = protocol_pb2.AnalysisResult()
+        empty.CopyFrom(analysis)
+        empty.plot.points = 0
+        empty.sweep.MergeFromString(_held_by_an_older_ledare([99.0]))
+        self.assertEqual(
+            self._refused(empty, results.plots), _reserved_words("sweep", "1")
+        )
+        # The first series that carries one is named before any other fault.
+        later = _reserved_words("current 'VIN'", "1")
+        for fault in ("vector", "ground", "plot", "reader"):
+            with self.subTest(fault=fault):
+                faulty = protocol_pb2.AnalysisResult()
+                faulty.CopyFrom(analysis)
+                faulty.currents[0].values.MergeFromString(
+                    _held_by_an_older_ledare([99.0])
+                )
+                if fault == "vector":
+                    faulty.sweep.ClearField("vector")
+                elif fault == "ground":
+                    faulty.ground = ""
+                elif fault == "plot":
+                    faulty.ClearField("plot")
+                plots = None if fault == "reader" else results.plots
+                self.assertEqual(self._refused(faulty, plots), later)
 
     def test_what_the_data_holds_wrongly_is_the_calls_error(self) -> None:
         """A vector past the plot's, a file of other points, and a session

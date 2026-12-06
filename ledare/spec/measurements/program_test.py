@@ -127,8 +127,7 @@ def _answers(
     compile_plans: bool = False,
 ) -> list[protocol_pb2.Response]:
     """The responses to `requests`, together in one file, with the
-    divider's fixture view, and the test facade's reader of plots, as a
-    program is always given one. With `compile_plans`, passes the responses
+    divider's fixture view. With `compile_plans`, passes the responses
     through the deck compiler with `CompileInputs` (including PDK unless
     `pdk` is false)."""
     fixture = fixture_proto(bench or _testbench())
@@ -136,7 +135,7 @@ def _answers(
         requests=requests,
         views={"divider": fixture_view(fixture, _PDK)},
     )
-    responses = program.respond(measurement_type, given, testing.plot_reader())
+    responses = program.respond(measurement_type, given)
     if compile_plans:
         compile_inputs = protocol_pb2.CompileInputs(
             fixtures={"divider": fixture},

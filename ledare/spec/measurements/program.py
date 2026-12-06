@@ -179,7 +179,9 @@ def respond(
     plots that its results name are read through `plots`: of the results'
     directories, as `serve` gives them, or of the vectors that a caller in
     this process holds in memory (`_plots.MemoryPlots`), as the framework's
-    in-process callers give them; requests of plans alone need none.
+    in-process callers give them; requests that give no analysis result, as
+    plans or an advance, extraction or show of no analyses, need none, and
+    a call that is given one without a reader is answered with its error.
     Raises OSError where a call raised one, or where a read of a plot met
     the machine's failure, however the call ended."""
     given = _Given(requests, plots)
@@ -344,8 +346,8 @@ def serve(
     the program has exited: a Bazel action's inputs, which no build changes
     while the action runs, links and all, keep it; a caller that isn't an
     action gives directories that it made and keeps as they are, or copies,
-    never directories that another process may write. Requests of plans
-    alone need none."""
+    never directories that another process may write. Requests that give no
+    analysis result need none."""
     parser = argparse.ArgumentParser(
         description=f"The measurement type {type(measurement_type).__name__}."
     )

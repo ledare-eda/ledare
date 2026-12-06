@@ -503,14 +503,16 @@ class Result:
     directories of the program, the plot is opened when a value is first
     read, once for this result (another result that names the same plot
     opens it on its own), and read a vector at a time; of memory, each
-    vector is given as its reader holds it. A result that names no plot, or
-    a series that names no vector, is refused, a message of an older Ledare
-    that held its values among them (`_refusal`). Its length is the points
-    that the result states, which its plot is held to as it is read, so
-    that `repr` and the ground's zeros trust them and read nothing. It reads
-    a copy of the message taken as it is made, so that a change to the
-    caller's message after changes neither what it reads nor what it
-    compares.
+    vector is given as its reader holds it. It refuses, in this order: a
+    series that carries a field that `Series` reserves, the first such of
+    the message, whatever else it holds, as a message of an older Ledare
+    that held its values there does (`_refuse_reserved`); a result that
+    names no ground or no plot; a series that names no vector; and then no
+    reader, `plots` None. Its length is the points that the result states,
+    which its plot is held to as it is read, so that `repr` and the ground's
+    zeros trust them and read nothing. It reads a copy of the message taken
+    as it is made, so that a change to the caller's message after changes
+    neither what it reads nor what it compares.
 
     Two results are equal where their shapes and their values are
     (`_equal`): their ground, the presence of each series, the names and
@@ -526,35 +528,42 @@ class Result:
     """
 
     def __init__(
-        self, message: protocol_pb2.AnalysisResult, *, plots: PlotReader
+        self,
+        message: protocol_pb2.AnalysisResult,
+        *,
+        plots: PlotReader | None = None,
     ) -> None:
-        if not message.ground:
-            raise ValueError("an analysis result names no ground")
-        if not message.HasField("plot"):
-            raise ValueError(_refusal(message, "an analysis result names no plot"))
         # The message as it is now, which holds no value and so is small:
         # its plot is taken now, so that a change to the caller's message
         # after can't make what it compares disagree with what it reads.
         taken = protocol_pb2.AnalysisResult()
         taken.CopyFrom(message)
         message = taken
-        _check_vector(message.sweep, "sweep")
-        voltages: dict[str, protocol_pb2.Series] = {}
-        for entry in message.voltages:
-            _check_vector(entry.values, f"voltage {entry.name!r}")
-            voltages[_voltage_key(entry.name)] = entry.values
+        named = _named_series(message)
+        for what, series in named:
+            _refuse_reserved(series, what)
+        if not message.ground:
+            raise ValueError("an analysis result names no ground")
+        if not message.HasField("plot"):
+            raise ValueError("an analysis result names no plot")
+        for what, series in named:
+            if not series.HasField("vector"):
+                raise ValueError(
+                    f"{what} names no vector of its analysis result's plot"
+                )
+        if plots is None:
+            raise ValueError(
+                "an analysis result names its plot, and no reader of plots was "
+                "given to read it"
+            )
+        voltages: dict[str, protocol_pb2.Series] = {
+            _voltage_key(entry.name): entry.values for entry in message.voltages
+        }
         for probe in message.probes:
-            key = _voltage_key(probe.net, probe.inside)
-            _check_vector(probe.values, f"probe {key!r}")
-            voltages[key] = probe.values
-        currents: dict[str, protocol_pb2.Series] = {}
-        for entry in message.currents:
-            _check_vector(entry.values, f"current {entry.name!r}")
-            currents[entry.name.lower()] = entry.values
-        if message.HasField("output_noise"):
-            _check_vector(message.output_noise, "output_noise")
-        if message.HasField("input_noise"):
-            _check_vector(message.input_noise, "input_noise")
+            voltages[_voltage_key(probe.net, probe.inside)] = probe.values
+        currents: dict[str, protocol_pb2.Series] = {
+            entry.name.lower(): entry.values for entry in message.currents
+        }
         place = message.plot
         self._plots = plots
         self._plot = plots.plot(
@@ -687,45 +696,46 @@ class Result:
         return self._inoise
 
 
-# The numbers of the fields in which an older Ledare's `Series` held its
-# values, which protocol.proto's `Series` reserves now, so that they reach
-# this one as fields that it doesn't know.
-_HELD_VALUES = frozenset((1, 2))
+# The numbers of the fields that protocol.proto's `Series` reserves, in which
+# an older Ledare held a series' values, so that they reach this one as
+# fields that it doesn't know.
+_RESERVED = frozenset((1, 2))
 
 
-def _holds_values(series: protocol_pb2.Series) -> bool:
-    """Whether `series` holds values in the fields in which an older
-    Ledare's did."""
-    return any(
-        found.field_number in _HELD_VALUES
-        for found in unknown_fields.UnknownFieldSet(series)
+def _named_series(
+    message: protocol_pb2.AnalysisResult,
+) -> list[tuple[str, protocol_pb2.Series]]:
+    """Every series that `message` names, each by what it is of, in the
+    order in which `Result` checks them: its sweep, set or not, its nets',
+    its probes', its sources' and its noise spectra's where it has them."""
+    found = [("sweep", message.sweep)]
+    found += [(f"voltage {entry.name!r}", entry.values) for entry in message.voltages]
+    found += [
+        (f"probe {_voltage_key(probe.net, probe.inside)!r}", probe.values)
+        for probe in message.probes
+    ]
+    found += [(f"current {entry.name!r}", entry.values) for entry in message.currents]
+    for spectrum in ("output_noise", "input_noise"):
+        if message.HasField(spectrum):
+            found.append((spectrum, getattr(message, spectrum)))
+    return found
+
+
+def _refuse_reserved(series: protocol_pb2.Series, what: str) -> None:
+    """Raises ValueError where `series` carries a field that `Series`
+    reserves, whatever else it holds or names."""
+    found = sorted(
+        {field.field_number for field in unknown_fields.UnknownFieldSet(series)}
+        & _RESERVED
     )
-
-
-def _refusal(message: protocol_pb2.AnalysisResult, words: str) -> str:
-    """`words`, which refuse `message`, and where any series of it holds
-    values as an older Ledare's did, that it is of that form, which Ledare
-    no longer reads."""
-    if not any(_holds_values(series) for series in _series_of(message)):
-        return words
-    return (
-        f"{words}: it holds its series' values, as an older Ledare wrote a "
-        "result, in fields of Series that Ledare no longer reads; a result "
-        "names its plot, and each series its vector there"
-    )
-
-
-def _check_vector(series: protocol_pb2.Series, what: str) -> None:
-    """Raises ValueError unless `series` names its vector of its analysis's
-    plot."""
-    if not series.HasField("vector"):
-        words = f"{what} names no vector of its analysis result's plot"
-        if _holds_values(series):
-            words += (
-                ": it holds its values, as an older Ledare wrote a series, in "
-                "fields of Series that Ledare no longer reads"
-            )
-        raise ValueError(words)
+    if found:
+        numbers = " and ".join(str(number) for number in found)
+        raise ValueError(
+            f"{what} carries field{'s' if len(found) > 1 else ''} {numbers} of "
+            "Series, which it reserves: an older Ledare held a series' values "
+            "there, which Ledare no longer reads; a result names its plot, and "
+            "each series its vector there"
+        )
 
 
 def _series_of(message: protocol_pb2.AnalysisResult) -> list[protocol_pb2.Series]:

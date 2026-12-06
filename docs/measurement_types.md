@@ -168,13 +168,17 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   ([The program](#the-program)), and reads a vector only when the type first
   asks for it. Its length, its `repr` and its ground's zeros are the points that
   the result states, which open no file. Two `Result`s are equal where their
-  values, ground, nets, sources, probes and noise spectra are, the values
-  compared bit for bit: NaNs of the same bits are equal, and `0.0` and `-0.0`
-  are not. Two that name one plot through one reader whose plots keep their
-  values, the program's reader of files kept in place or one reader of memory,
-  are equal without reading it; otherwise, as of files read by copies, comparing
-  two `Result`s reads their values. A `Result` keeps a copy of its message as it
-  was given, so changing that message after makes no difference to it.
+  values, ground, nets, sources, probes and noise spectra are, whichever
+  positions of their plots their values are at, the values compared bit for bit:
+  NaNs of the same bits are equal, and `0.0` and `-0.0` are not. Two whose
+  messages are alike, naming one plot and the same vector of it for each series,
+  through one reader whose plots keep their values, the program's reader of
+  files kept in place or one reader of memory, are equal without reading it;
+  otherwise, as of files read by copies, or where their messages differ, as in
+  their ground or in the vectors that they name, two `Result`s are compared by
+  their ground, nets, sources, probes and spectra and then by their values, read
+  of their plots. A `Result` keeps a copy of its message as it was given, so
+  changing that message after makes no difference to it.
 
 ## Ledare's library
 
@@ -511,21 +515,22 @@ its session simulated with the models that deal mismatch, its session's
 directory's name, the file's name there and the plot's points, and never a path.
 A result holds no values: every request names plots so, and tests build
 synthetic `AnalysisResult`s the same way through `testing.analysis_result`
-([Testing a type](#testing-a-type)). `Result` refuses a result that names no
-plot, or a series that names no vector, among them a result that an older Ledare
-wrote holding its series' values, whose fields Ledare no longer reads. The
-program reads `<dir>/<session>/<file>` of the first of the directories of the
-session's models, `--results` or `--mismatch-results`, each given as often as
-there are, that holds the session (`<dir>/<session>/session.binpb`), as the
-runner finds a session: it passes over a directory that holds no such session,
-or isn't there, and refuses a session whose directory lacks the file. It opens
-the plot when the type first reads a value of the result, once for that result
-(two results that name one plot each open it), and reads only the vectors that
-the type asks for, a complex plot's as `real + 1j * imag` of its parts. It maps
-a plot's file in place, so its caller promises that no file reached through
-those directories, whatever links lead to it, is modified or truncated until it
-exits: a Bazel action's inputs keep that; a caller that isn't an action gives
-directories that it made and keeps, or copies of them, as the test facade does
+([Testing a type](#testing-a-type)). `Result` refuses a series that carries a
+field that `Series` reserves, in which an older Ledare held a series' values,
+whatever else it holds, a result that names no plot or a series that names no
+vector, and then a result that it is given no reader for. The program reads
+`<dir>/<session>/<file>` of the first of the directories of the session's
+models, `--results` or `--mismatch-results`, each given as often as there are,
+that holds the session (`<dir>/<session>/session.binpb`), as the runner finds a
+session: it passes over a directory that holds no such session, or isn't there,
+and refuses a session whose directory lacks the file. It opens the plot when the
+type first reads a value of the result, once for that result (two results that
+name one plot each open it), and reads only the vectors that the type asks for,
+a complex plot's as `real + 1j * imag` of its parts. It maps a plot's file in
+place, so its caller promises that no file reached through those directories,
+whatever links lead to it, is modified or truncated until it exits: a Bazel
+action's inputs keep that; a caller that isn't an action gives directories that
+it made and keeps, or copies of them, as the test facade does
 ([Testing a type](#testing-a-type)). A spec check's extractions, a search's
 advances and a spec view's show calls name their plots, and the actions that
 answer them give the program the pool's results' directories.

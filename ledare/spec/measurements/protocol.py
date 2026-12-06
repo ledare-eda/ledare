@@ -315,11 +315,7 @@ def _decoded_result(
     analysis: protocol_pb2.AnalysisResult, plots: PlotReader | None
 ) -> Result:
     """Wraps a decoded `AnalysisResult` in `Result`, translating validation
-    errors, and a missing reader, into `ProtocolError`."""
-    if plots is None:
-        raise ProtocolError(
-            "an analysis result was given, and no reader of plots to read it"
-        )
+    errors, a missing reader among them, into `ProtocolError`."""
     try:
         return Result(analysis, plots=plots)
     except ValueError as error:
@@ -335,9 +331,10 @@ def results_of(
     `SimulationResult`s and search state; every `AnalysisResult` must carry
     its `ground` and name its plot, which `plots` finds, the program's
     results' directories or the vectors that an in-process caller holds in
-    memory (`PlotReader`), and each series its vector there. Raises
-    ProtocolError otherwise, and where an analysis is given and `plots`
-    isn't."""
+    memory (`PlotReader`), and each series its vector there, carrying no
+    field that `Series` reserves. Raises ProtocolError otherwise (`Result`),
+    and where an analysis is given and `plots` isn't; simulations of no
+    analysis need no reader."""
     sessions = tuple(
         tuple(_decoded_result(analysis, plots) for analysis in simulation.analyses)
         for simulation in simulations
