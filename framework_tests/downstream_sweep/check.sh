@@ -32,6 +32,12 @@
 #   that its table, read from the build's event file by `widths_table`, has
 #   each of its variants with a size and the spec's columns;
 # - that the module's `//...` builds;
+# - that a variant of the block in the block's own package may set a field
+#   that the block doesn't expose, and that the same variant in another
+#   package of the module is refused it (`same_package_variant.bazel`,
+#   `other_package_variant.bazel`, which no package of the module holds, so
+#   that `//...` builds, each made part of its package's BUILD file for its
+#   own build);
 # - each way in which a sweep of the module, at the package path and name of
 #   a sweep of Ledare's repository, could place that sweep's child variant,
 #   refused: each case's `<case>.bazel` here, which no package of the
@@ -284,6 +290,38 @@ if bazel_in_module build "$@" //...; then
 else
   fail "//..."
 fi
+
+# variant <case> <package> <words that its failure must hold, or "" to build>:
+# <case>.bazel's loads put before the module's <package>/BUILD.bazel and its
+# other lines after it, `:inverter_long_gf180mcuD_parameters` of that package
+# built, and the BUILD file put back.
+variant() {
+  case=$1
+  package=$2
+  words=$3
+  shift 3
+  build_file=$module/$package/BUILD.bazel
+  cp "$build_file" "$copy/BUILD.bazel.kept"
+  {
+    grep '^load(' "$here/$case.bazel"
+    cat "$copy/BUILD.bazel.kept"
+    grep -v '^load(' "$here/$case.bazel"
+  } > "$build_file"
+  said=$(bazel_in_module build --keep_going "$@" "//$package:inverter_long_gf180mcuD_parameters" 2>&1)
+  built=$?
+  mv "$copy/BUILD.bazel.kept" "$build_file"
+  if [ -z "$words" ] && [ "$built" -eq 0 ]; then
+    echo "ok   $case built"
+  elif [ -n "$words" ] && [ "$built" -ne 0 ] && printf '%s\n' "$said" | grep -qF -- "$words"; then
+    echo "ok   $case refused: $words"
+  else
+    fail "$case:"
+    printf '%s\n' "$said" | grep -E 'ERROR|Error|expose' | head -5
+  fi
+}
+
+variant same_package_variant gates "" "$@"
+variant other_package_variant explore "l: //gates:inverter doesn't expose it to variants in other packages" "$@"
 
 # expect <case> <words that its failure must hold>
 expect() {
