@@ -2645,12 +2645,13 @@ where the pinned text draws the same cell and the file still holds the bytes
 that it read, and replaces the file whole, through the diagram's directory,
 opened once: it writes a new file beside it there, reads the diagram's bytes
 again, and renames the new file onto it, where the diagram's path still names
-that directory beneath the workspace. A save, or a move of the directory, in the
-instant between those checks and the rename is still not seen, as nothing
-serializes an editor's writes with a run's. Each run of Stick's front end, its
-expansion, the drawing program and the run's own steps on the text, a child's
-drawing too, is stopped at a deadline, an hour by default, which `--deadline`
-sets in seconds, as no build's timeout bounds a tool that `bazel run` runs.
+that directory beneath the workspace. A save, the diagram's deletion, which the
+rename then undoes, or a move of the directory, in the instant between those
+checks and the rename is still not seen, as nothing serializes an editor's
+writes with a run's. Each run of Stick's front end, its expansion, the drawing
+program and the run's own steps on the text, a child's drawing too, is stopped
+at a deadline, an hour by default, which `--deadline` sets in seconds, as no
+build's timeout bounds a tool that `bazel run` runs.
 
 A pin is one of two forms, by which a run knows its own:
 

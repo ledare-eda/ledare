@@ -1197,13 +1197,13 @@ coverage) and the latch-up step choices, which several rows may share. Its words
 give the advice that applies, in a fixed order, then the same, the three largest
 groups of pairs and the others' count, as the current DAC's diagram with every
 track freed, held to a work limit of 10
-(`stick_draw_report --free='*' --limits=10,100000,110`), says on gf180mcuD: "the
-decide pass's metric solve of the lengths reached its work limit, 10 of CP-SAT's
-deterministic units, which applies to each level of a solve and to each query
-separately, so that what the one that stopped there would need to finish is
-unknown (in all, its 1 solve spent 18.7 of them): it proves nothing of the
-layouts that the routing states; to shrink the solve, state each via's cuts and
-each gap between rows as a drawing that finished chose them, use
+(`stick_draw_report --block=current_dac --pdk=gf180mcuD --diagram=blocks/current_dac/current_dac.stk --free='*' --limits=10,100000,110`),
+says: "the decide pass's metric solve of the lengths reached its work limit, 10
+of CP-SAT's deterministic units, which applies to each level of a solve and to
+each query separately, so that what the one that stopped there would need to
+finish is unknown (in all, its 1 solve spent 18.7 of them): it proves nothing of
+the layouts that the routing states; to shrink the solve, state each via's cuts
+and each gap between rows as a drawing that finished chose them, use
 `cut_choices("heuristic")`, draw a large layout as subcells or state an order
 between two items; the pass left open 379 order choices (204 between a via and a
 segment, 131 between two vias, 20 between two segments and 24 between other

@@ -3862,11 +3862,11 @@ conflict limit stays: no logged layout solve took more than 636 conflicts (a
 level of the preamp's `logic` subcell, drawn at raised limits), where the
 narrowing probes below reached 100,000, and the hard levels are CP-SAT's
 presolve and linear relaxation, not search, at about none a unit, while the
-searches of the probes below took 1,800 to 8,700 a unit. Five rows that can't
-hold, in the narrowing's form, in four constructions, each stopped at a work
-limit of 10, after 30,816 to 87,549 conflicts; at a work limit of 40, three of
-the four stopped at the conflict limit, at 16 to 22 units, and the fourth at the
-work limit, at 40 units and 70,912 conflicts. So in those three the conflict
+searches of the probes below took about 1,800 to 8,800 a unit. Five rows that
+can't hold, in the narrowing's form, in four constructions, each stopped at a
+work limit of 10, after 30,816 to 87,549 conflicts; at a work limit of 40, three
+of the four stopped at the conflict limit, at 16 to 22 units, and the fourth at
+the work limit, at 40 units and 70,912 conflicts. So in those three the conflict
 limit, not the work limit, bounded the search, and raising it with the work
 limit would let such a search run longer for no solve that needs it. A
 narrowing's solves keep 10 units (metric.rs's `NARROW_WORK_LIMIT`, a field of

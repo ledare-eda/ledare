@@ -1157,8 +1157,8 @@ py_test(
 
 # The block's `drawn_stick_pin` (ledare/layout/stick/pin/pin.py), its main
 # run with the arguments that `ledare_block` gives it, on a copy of the
-# diagram (drawn_stick_pin_test.py). Small: it draws the one-transistor
-# block five times, in under 15 s.
+# diagram (drawn_stick_pin_test.py). Small: it pins the one-transistor
+# block seven times, in under 15 s.
 py_test(
     name = "drawn_stick_pin_test",
     size = "small",

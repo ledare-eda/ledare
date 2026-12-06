@@ -298,6 +298,25 @@ class Source:
         with os.fdopen(descriptor, "rb") as file:
             return file.read()
 
+    def holds(self, original: bytes) -> bool:
+        """Whether `given` still names this file of the opened directory
+        (`here`) and it still holds `original`: False where it is gone,
+        which is a change too."""
+        if not self.here():
+            return False
+        try:
+            return self.read() == original
+        except FileNotFoundError:
+            return False
+
+    def mode(self) -> int | None:
+        """The diagram's permission bits, None where it is gone."""
+        try:
+            found = os.stat(self.name, dir_fd=self.directory)
+        except FileNotFoundError:
+            return None
+        return stat.S_IMODE(found.st_mode)
+
     def replaced(self, data: bytes, original: bytes) -> bool:
         """`data` written as the diagram where it still holds `original`:
         through a new file beside it in the opened directory,
@@ -310,14 +329,16 @@ class Source:
         still be `original`; then that file renamed onto the diagram in the
         opened directory, so that it holds its old bytes or the new ones
         whole, never a part. False, the new file removed, and the diagram
-        left as it is, where `given` names another place or the diagram's
-        bytes changed, before the new file is made too. The new file is
+        left as it is, where `given` names another place, or the diagram's
+        bytes changed or it is gone (`holds`); and False before the new
+        file is made where `given` names another place already. The new file is
         removed, in the opened directory, where anything fails between its
         creation and the rename, its close included. A save, or a move of
         the directory, in the instant between those last checks and the
         rename, or between the first check and the new file's creation,
-        is still not seen: nothing serializes an editor's writes, or a
-        move, with a run's."""
+        is still not seen, nor the diagram's deletion in the first of
+        those, which the rename then undoes: nothing serializes an
+        editor's writes, or a move, with a run's."""
         if not self.here():
             return False
         staged = f".{self.name}.stick_pin.{os.getpid()}"
@@ -331,10 +352,11 @@ class Source:
             with os.fdopen(descriptor, "wb") as file:
                 file.write(data)
                 file.flush()
-                mode = os.stat(self.name, dir_fd=self.directory).st_mode
-                os.fchmod(file.fileno(), stat.S_IMODE(mode))
-                os.fsync(file.fileno())
-            if not self.here() or self.read() != original:
+                mode = self.mode()
+                if mode is not None:
+                    os.fchmod(file.fileno(), mode)
+                    os.fsync(file.fileno())
+            if mode is None or not self.holds(original):
                 os.unlink(staged, dir_fd=self.directory)
                 return False
             os.replace(
@@ -645,7 +667,7 @@ def _pinned(
         # The declared path must still name the diagram that the run read,
         # in its directory beneath the workspace, before any success, the
         # run's that has nothing to write among them.
-        if not source.here() or source.read() != original:
+        if not source.holds(original):
             print(
                 f"{args.source} changed or moved since the run read it, so the pins, of "
                 "the text that it read, aren't written: run again.",
