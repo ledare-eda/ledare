@@ -219,7 +219,7 @@ pub fn without_pins(document: &Document, switch: &str) -> (Document, u32, Vec<Ga
     let mut gaps = Vec::new();
     for (scope, layout) in scopes_mut(&mut found) {
         for mut slot in slots(layout) {
-            if slot.cuts().is_some_and(|c| pinned_way(c, switch).is_some()) {
+            if slot.pinnable() && slot.cuts().is_some_and(|c| pinned_way(c, switch).is_some()) {
                 slot.set_cuts(None);
                 removed += 1;
             }
@@ -511,9 +511,18 @@ pub fn pin(
             .filter(|(_, slot)| slot.cuts().is_some())
             .map(|(k, _)| k)
             .collect();
+        // The one rule of which joins a run pins, which `without_pins` takes
+        // its pins out of by too (`Slot::pinnable`).
+        let parts: BTreeSet<usize> = slots(layout)
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| !slot.pinnable())
+            .map(|(k, _)| k)
+            .collect();
         let joins = Joins {
             slots: &ranges,
             own_cuts: &own_cuts,
+            unpinnable: &parts,
         };
         let decided = choose::decided(
             &scope.choices,

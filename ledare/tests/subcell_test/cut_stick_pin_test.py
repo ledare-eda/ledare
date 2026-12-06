@@ -8,7 +8,8 @@ subcells and a child, whose drawings' places are of derived sources. It
 pins the gap that the subcell `ringed`'s own lowering chose in `ringed`,
 leaves the one that its `least_gap` states, pins the gap between the
 block's two rows of cells in its own layout, draws the same cell, and a
-run again writes the same text."""
+run again writes the same text; and its child's drawing holds to the run's
+deadline."""
 
 from __future__ import annotations
 
@@ -38,9 +39,9 @@ def _diagram() -> str:
     return Path(located).read_text()
 
 
-def _pinned(text: str) -> tuple[int, str, str]:
+def _pinned(text: str, *words: str) -> tuple[int, str, str]:
     """The exit status, the run's output, and the diagram's copy's text
-    after a run on `text`."""
+    after a run on `text` with the user's `words`."""
     with tempfile.TemporaryDirectory() as workspace:
         copy = Path(workspace, _SOURCE)
         copy.parent.mkdir(parents=True)
@@ -51,11 +52,21 @@ def _pinned(text: str) -> tuple[int, str, str]:
             contextlib.redirect_stdout(said),
             contextlib.redirect_stderr(said),
         ):
-            code = pin.main([*ARGUMENTS, "--pdk=gf180mcuD"])
+            code = pin.main([*ARGUMENTS, "--pdk=gf180mcuD", *words])
         return code, said.getvalue(), copy.read_text()
 
 
 class PinTest(unittest.TestCase):
+    def test_a_childs_drawing_past_the_deadline_is_stopped(self) -> None:
+        # The block's child, drawn first at the build's limits, holds to the
+        # run's deadline as the block's own drawings do.
+        text = _diagram()
+        code, said, after = _pinned(text, "--deadline=0.001")
+        self.assertEqual(code, 1, said)
+        self.assertIn("A child's drawing was stopped, so nothing is pinned", said)
+        self.assertIn("was stopped at its deadline, 0.001 s of wall-clock time", said)
+        self.assertEqual(after, text)
+
     def test_each_scope_is_pinned_by_its_own_lowering(self) -> None:
         code, said, pinned = _pinned(_diagram())
         self.assertEqual(code, 0, said)

@@ -296,8 +296,9 @@ class LocatedTest(unittest.TestCase):
         self.assertIn(
             "\nWhat a version of the diagram that drew chose is in `bazel build "
             ":<block>_<pdk>_choices`, with the statement that states each as "
-            'chosen where it has one: a via\'s cuts as `cuts = "two_y"` on its join.\n'
-            "The pairs whose order it left open",
+            'chosen where it has one: a via\'s cuts as `cuts = "two_y"` on its join. '
+            + diagram.STICK_PIN
+            + "\nThe pairs whose order it left open",
             said,
         )
         self.assertIn(
@@ -343,7 +344,7 @@ class LocatedTest(unittest.TestCase):
             + "\nWhat a version of the diagram that drew chose is in `bazel build "
             ":<block>_<pdk>_choices`, with the statement that states each as "
             "chosen where it has one: a gap as `exact_gap(ground, m1, 515)` where "
-            "its bands or frames are labelled.",
+            "its bands or frames are labelled. " + diagram.STICK_PIN,
         )
         script = dataclasses.replace(self.fixture, script=True)
         self.assertIs(diagram.located(error, script, self.expanded), error)

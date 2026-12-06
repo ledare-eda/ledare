@@ -186,7 +186,9 @@ fn a_work_limit_that_names_nothing_placed_still_says_where_the_choices_are() {
             "{plain}\nWhat a version of the diagram that drew chose is in `bazel build \
              :<block>_<pdk>_choices`, with the statement that states each as chosen where it \
              has one: a gap as `exact_gap(ground, m1, 515)` where its bands or frames are \
-             labelled."
+             labelled. `bazel run :<block>_stick_pin -- --pdk=<pdk>` draws the diagram at \
+             raised limits and writes those statements into it, under a switch, where they \
+             draw the same cell."
         )
     );
     assert_eq!(said(Pass::Decide, "script"), plain);

@@ -1225,7 +1225,10 @@ every via with room for one cut, frees every gap and opens no choice among
 ambiguous orders, so its advice is subcells alone. For a stick diagram the
 `<block>_<pdk>_choices` target holds what a drawing chose, from a version of the
 diagram that drew, with the statement that states each where it has one
-([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)).
+([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)),
+and the block's `<block>_stick_pin` writes those statements into the diagram
+from a drawing at raised limits, as the failure's note says too
+([Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
 
 The drawing program locates lowering failures at the diagram's or script's
 places through `draw/failure_words.rs`'s `located_with` (and `located`), which

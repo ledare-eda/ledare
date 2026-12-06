@@ -125,6 +125,7 @@ py_library(
         "//ledare/layout:child_cells",
         "//ledare/layout:references",
         "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick:edit",

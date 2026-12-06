@@ -253,12 +253,14 @@ count what the pass left open. A stick diagram's notes then say, where the pass,
 not the single-cut pass, left a via's cuts or a gap open, where what a drawing
 chose is (`:<block>_<pdk>_choices`, "What the lowering chose" above), with the
 statement that states each as chosen where it has one (a gap's needs its bands
-or frames labelled), whether or not the failure names an item to place; and they
-list each pair whose order the pass left open by the diagram's tracks and
-columns that hold its two items, the most pairs first, each item at its place,
-and each choice of vias' cuts by its group's first via, which stands for the
-vias that choose with it. A subcell's own drawing names its def's derived
-source, `ringed:25:17`, as its steps do.
+or frames labelled), and that the block's `<block>_stick_pin` writes those
+statements into the diagram from a drawing at raised limits
+([stick_format.md](stick_format.md#pinning-the-lowerings-choices)), whether or
+not the failure names an item to place; and they list each pair whose order the
+pass left open by the diagram's tracks and columns that hold its two items, the
+most pairs first, each item at its place, and each choice of vias' cuts by its
+group's first via, which stands for the vias that choose with it. A subcell's
+own drawing names its def's derived source, `ringed:25:17`, as its steps do.
 
 **Track edits.** One diagram covers every variant of its block on every PDK, by
 its formulas and `when`. `<block>_stick_edit` makes a track edit

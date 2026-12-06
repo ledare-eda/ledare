@@ -53,6 +53,32 @@ impl Slot<'_> {
         }
     }
 
+    /// Whether a run pins it, or takes a pin of its form out of it: a join
+    /// that makes vias, but a part of a set (`inner`, `outer`), whose own
+    /// `cuts` states its part's vias alone, which the choices report gives no
+    /// text for, so that a run never writes one there and a `cuts` there under
+    /// the switch is the designer's; and no end, which makes no via.
+    pub fn pinnable(&self) -> bool {
+        match self {
+            Slot::Wire(join) => match join {
+                Join::Contacts(contacts) => contacts.parts.is_empty(),
+                Join::Gate(gate) => gate.parts.is_empty(),
+                Join::End(_) => false,
+                Join::Column(_) | Join::Via(_) => true,
+            },
+            Slot::Rail(join) => match join {
+                RailJoin::Contacts(contacts) => contacts.parts.is_empty(),
+                RailJoin::Gate(gate) => gate.parts.is_empty(),
+                RailJoin::Column(_) | RailJoin::Via(_) => true,
+            },
+            Slot::Strap(join) => match join {
+                StrapJoin::Contacts(contacts) => contacts.parts.is_empty(),
+                StrapJoin::Gate(gate) => gate.parts.is_empty(),
+                StrapJoin::Name(_) | StrapJoin::Via(_) => true,
+            },
+        }
+    }
+
     /// Its own `cuts`, where it writes one.
     pub fn cuts(&self) -> Option<&Cuts> {
         match self {

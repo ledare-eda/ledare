@@ -133,6 +133,9 @@ pub struct Joins<'a> {
     pub slots: &'a HashMap<Range, usize>,
     /// The slots of the joins that write a `cuts` of their own.
     pub own_cuts: &'a BTreeSet<usize>,
+    /// The slots of the joins that a run never pins, parts of sets
+    /// (`joins::Slot::pinnable`).
+    pub unpinnable: &'a BTreeSet<usize>,
 }
 
 /// The `cuts` word of a room's way, two cuts' room along an axis; `None`
@@ -157,7 +160,7 @@ fn join_refusal(slot: Option<usize>, written: &str, joins: &Joins<'_>) -> Option
     if joins.own_cuts.contains(&slot) {
         return Some("it writes a `cuts` of its own".to_string());
     }
-    if written.is_empty() {
+    if written.is_empty() || joins.unpinnable.contains(&slot) {
         return Some(
             "the choices report gives no join with a `cuts` for it, as of a part of a set \
              (`inner`, `outer`), which states the cuts of a part's vias alone"

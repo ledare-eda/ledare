@@ -1668,7 +1668,9 @@ fn pairs<'o>(
 /// Where the statements that shrink a stick diagram's solve are found,
 /// which only a diagram has (diagram.py's `_choices_note`): the cuts and the
 /// gaps that a drawing chose, with the statement that states each as chosen
-/// where it has one: a gap's needs its bands or frames labelled. None where
+/// where it has one: a gap's needs its bands or frames labelled; and the
+/// block's `<block>_stick_pin`, which draws the diagram at raised limits and
+/// writes them into it (stick_format.md, "Pinning the lowering's choices"). None where
 /// the pass left no room or gap open, for the single-cut pass, whose solve
 /// they don't shrink (`shrinks`), or for a script, whose drawings write no
 /// such record.
@@ -1689,7 +1691,9 @@ fn choices_note(pass: Pass, open: &OpenChoices, writer: &str) -> Option<String> 
     Some(format!(
         "What a version of the diagram that drew chose is in `bazel build \
          :<block>_<pdk>_choices`, with the statement that states each as chosen where it \
-         has one: {}.",
+         has one: {}. `bazel run :<block>_stick_pin -- --pdk=<pdk>` draws the diagram at raised \
+         limits and writes those statements into it, under a switch, where they draw the same \
+         cell.",
         states.join(" and ")
     ))
 }

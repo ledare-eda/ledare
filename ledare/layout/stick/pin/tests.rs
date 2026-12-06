@@ -712,3 +712,34 @@ fn a_frames_label_that_only_a_gap_pin_names_stays() {
     let refused = pin(&stripped, "fixture.stk", &schema, "pinned", &nothing()).unwrap_err();
     assert!(refused.words().contains("the diagram is left as it is"));
 }
+
+#[test]
+fn a_cuts_on_a_part_of_a_set_under_the_switch_is_the_designers() {
+    // A run pins no part of a set (`inner`, `outer`), whose `cuts` the
+    // choices report gives no text for: so a `cuts` of a pin's form there,
+    // on a track that the variant drawn leaves out too, is the designer's,
+    // and a run neither takes it out nor writes one.
+    let formulas = "pinned = True\nflag = p().flag\n";
+    let tracks = "                t1 := track(wire(\"a\", c1, c2)),\n\
+                  r := row(\"M1 M2\", sd = \"up\"),\n\
+                  t2 := track(\n\
+                      wire(\n\
+                          \"a\",\n\
+                          inner(contacts(left(r), \"a\", cuts = \"two_x\" if pinned else None)),\n\
+                          c2,\n\
+                      ),\n\
+                      when = flag,\n\
+                  ),\n";
+    let text = canonical(&diagram(formulas, tracks, ""));
+    let schema = schema();
+    let found = strip(&text, "fixture.stk", &schema, "pinned").unwrap();
+    assert_eq!(found.removed, 0);
+    assert_eq!(stick_frontend::print(&found.document), text);
+    let written = pin(&found, "fixture.stk", &schema, "pinned", &nothing()).unwrap();
+    assert_eq!(written.text, text);
+    assert!(
+        written
+            .text
+            .contains("inner(contacts(left(r), \"a\", cuts = \"two_x\" if pinned else None))")
+    );
+}

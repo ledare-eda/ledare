@@ -34,8 +34,11 @@ writes anything, and of a block of another module's repository, whose
 sources aren't in the workspace that `bazel run` runs in, or a source that
 isn't a file of the workspace's.
 
-Its own arguments, which the macro gives it in a file of arguments before
-the user's, each file by its path in the runfiles:
+Its own arguments, which the macro gives it in a file of arguments, `@`
+and its path in the runfiles, which `bazel run` puts first, each file by
+its path in the runfiles, and which the user's arguments after it can't
+give again or change, the diagram's path above all, which is the macro's
+alone (`declared`, `user`):
 
     --layout=<stick:...>        the diagram's reference, which draws it
                                 in this process (references.py)
@@ -63,13 +66,14 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 from python.runfiles import runfiles
 
 from ledare import arguments, parameters
 from ledare.layout import cell_pb2, child_cells, references
 from ledare.layout.child_cells import ChildCells
-from ledare.layout.drawers import diagram_drawer
+from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.routing.lowering.results import Limits, Work
 from ledare.layout.stick import diagram as stick_diagram
 from ledare.layout.stick.edit import Repository
@@ -120,21 +124,44 @@ def _deadline(given: str) -> float:
     return found
 
 
-def parser() -> argparse.ArgumentParser:
-    """The arguments, the macro's and the user's."""
+class _Once(argparse.Action):
+    """A flag of the macro's that is given once, as the macro gives it."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[Any] | None,
+        option_string: str | None = None,
+    ) -> None:
+        if getattr(namespace, self.dest) is not None:
+            parser.error(f"{option_string} is given twice")
+        setattr(namespace, self.dest, values)
+
+
+def declared() -> argparse.ArgumentParser:
+    """The macro's arguments, its file's: what the block's target declares,
+    the diagram's path among them, which a user's argument never gives."""
+    found = argparse.ArgumentParser(prog="stick_pin", allow_abbrev=False)
+    for flag in ("--layout", "--source", "--stick-pin"):
+        found.add_argument(flag, action=_Once, required=True)
+    found.add_argument("--parameters-file", action="append", default=[])
+    found.add_argument("--pdk-manifest", action="append", default=[])
+    found.add_argument("--child-layout", action="append", default=[])
+    found.add_argument("--repository", action=Repository, default="")
+    return found
+
+
+def user() -> argparse.ArgumentParser:
+    """The user's arguments, after the macro's file: what the run does, and
+    nothing of what the block's target declares, which is refused as an
+    argument that this doesn't take."""
     found = argparse.ArgumentParser(
         prog="stick_pin",
         description="Pins the rooms of vias' cuts and the gaps that a free "
         "lowering of the block's stick diagram chose, under a switch.",
         allow_abbrev=False,
     )
-    found.add_argument("--layout", required=True)
-    found.add_argument("--parameters-file", action="append", default=[])
-    found.add_argument("--pdk-manifest", action="append", default=[])
-    found.add_argument("--child-layout", action="append", default=[])
-    found.add_argument("--source", required=True)
-    found.add_argument("--repository", action=Repository, default="")
-    found.add_argument("--stick-pin", required=True)
     found.add_argument(
         "--pdk", help="the PDK whose variant draws; the block's one where it has one"
     )
@@ -154,8 +181,8 @@ def parser() -> argparse.ArgumentParser:
         "--deadline",
         type=_deadline,
         default=DEADLINE,
-        help="the wall-clock seconds at which each run of the drawing program is "
-        f"stopped (default: {DEADLINE:g})",
+        help="the wall-clock seconds at which each run of Stick's programs and the "
+        f"drawing program is stopped, a child's too (default: {DEADLINE:g})",
     )
     return found
 
@@ -217,8 +244,10 @@ def replaced(
 ) -> bool:
     """`data` written as the file `path` where it still holds `original`:
     through a new file beside it, `.<name>.stick_pin.<pid>`, created
-    exclusively, written whole, flushed to the disk, closed and given
-    `path`'s mode; then the source found again, `again()`, which must still
+    exclusively, readable and writable by its owner alone, written whole,
+    given `path`'s mode, which may only narrow it, flushed to the disk and
+    closed, so that it is never readable wider than `path` is; then the
+    source found again, `again()`, which must still
     be `path`, and `path`'s bytes read again, which must still be
     `original`; then that file renamed onto `path` (`os.replace`), so that
     `path` holds its old bytes or the new ones whole, never a part. False,
@@ -228,15 +257,13 @@ def replaced(
     between that last read and the rename is still overwritten: nothing
     serializes an editor's writes with a run's."""
     staged = path.with_name(f".{path.name}.stick_pin.{os.getpid()}")
-    file = staged.open("xb")
+    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        try:
+        with os.fdopen(descriptor, "wb") as file:
             file.write(data)
             file.flush()
+            os.fchmod(file.fileno(), stat.S_IMODE(path.stat().st_mode))
             os.fsync(file.fileno())
-        finally:
-            file.close()
-        os.chmod(staged, stat.S_IMODE(path.stat().st_mode))
         if again() != path or path.read_bytes() != original:
             staged.unlink()
             return False
@@ -252,11 +279,44 @@ def _ran(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(list(argv), capture_output=True, text=True, check=False)
 
 
+def bounded_children(
+    children: Sequence[child_cells.ChildLayout], deadline: float
+) -> tuple[child_cells.ChildLayout, ...]:
+    """The layouts of a parent's `children`, at any depth, each held to the
+    run's `deadline`, which their drawings, at the build's limits, hold to
+    as the parent's do, each with a cache of cells of its own, so that none
+    is taken from a drawing that held to none."""
+    found = []
+    for child in children:
+        layout = child.layout
+        if isinstance(
+            layout, diagram_drawer.DiagramLayout | script_drawer.ScriptLayout
+        ):
+            layout = replace(layout, deadline=deadline, _cache={})
+        found.append(
+            replace(
+                child,
+                layout=layout,
+                children=bounded_children(child.children, deadline),
+            )
+        )
+    return tuple(found)
+
+
 def main(argv: Sequence[str]) -> int:
+    if not argv or not argv[0].startswith("@"):
+        print(
+            "stick_pin reads the macro's arguments first, from a file of them "
+            "(@<its path in the runfiles>), as the block's target gives them",
+            file=sys.stderr,
+        )
+        return 2
     try:
-        args = arguments.parse(parser(), argv)
+        macro = declared().parse_args(arguments.expanded(argv[:1]))
+        given = user().parse_args(argv[1:])
     except SystemExit as exit:
         return 2 if exit.code else 0
+    args = argparse.Namespace(**vars(macro), **vars(given))
     if args.repository:
         print(
             f"stick_pin writes {args.source} in the workspace that `bazel run` runs "
@@ -310,11 +370,25 @@ def main(argv: Sequence[str]) -> int:
     block = layout.schematic(params, pdk)
     children: ChildCells | None = None
     if args.child_layout:
-        children = child_cells.drawn(
-            block,
-            pdk,
-            child_cells.child_layouts(args.child_layout, references.resolver(_runfile)),
+        declared_children = child_cells.child_layouts(
+            args.child_layout, references.resolver(_runfile)
         )
+        try:
+            children = child_cells.drawn(
+                block, pdk, bounded_children(declared_children, args.deadline)
+            )
+        except stick_diagram.Stopped as stopped:
+            print(
+                f"A child's drawing was stopped, so nothing is pinned: {stopped}",
+                file=sys.stderr,
+            )
+            return 1
+        except ValueError as error:
+            print(
+                f"A child's drawing fails, so nothing is pinned:\n{error}",
+                file=sys.stderr,
+            )
+            return 1
     program = str(_runfile(args.stick_pin))
     switch = f"--switch={args.when}"
     with tempfile.TemporaryDirectory() as directory:

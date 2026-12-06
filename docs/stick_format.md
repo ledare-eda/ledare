@@ -2638,7 +2638,8 @@ exact_gap(ground, m1, 515, when = pinned)
 
 Anything else that names the switch is the designer's, and no run touches it: a
 `cuts = "one" if pinned else None` among it, a single cut that the block
-accepts, which no run writes.
+accepts, which no run writes, and a `cuts` on a part of a set (`inner`,
+`outer`), which no run pins.
 
 A room is pinned whole or not at all, as the lowering refuses a statement of two
 cuts that names some of a group's vias. A run leaves to the lowering, and lists:

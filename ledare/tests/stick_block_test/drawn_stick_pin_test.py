@@ -124,16 +124,29 @@ class PinTest(unittest.TestCase):
         code, said, _ = _pinned(text, "--pdk=gf180mcuD", "--deadline=0")
         self.assertEqual(code, 2, said)
 
-    def test_a_source_out_of_the_workspace_is_refused(self) -> None:
+    def test_a_users_source_or_other_declared_flag_is_refused(self) -> None:
+        # The diagram's path, and all that the block's target declares, are
+        # the macro's alone: a user's `--source=` would redirect the write.
         text = _diagram()
-        for given in ("/drawn.stk", "../drawn.stk"):
+        for given in (
+            "--source=ledare/tests/stick_block_test/other.stk",
+            "--layout=stick:x",
+            "--stick-pin=x",
+            "--parameters-file=gf180mcuD=x",
+            "--child-layout=x",
+            "--repository=",
+        ):
             with self.subTest(given=given):
-                code, said, after = _pinned(
-                    text, "--pdk=gf180mcuD", f"--source={given}"
-                )
+                code, said, after = _pinned(text, "--pdk=gf180mcuD", given)
                 self.assertEqual(code, 2, said)
-                self.assertIn("is no file of the workspace", said)
+                self.assertIn("unrecognized arguments", said)
                 self.assertEqual(after, text)
+
+    def test_a_source_out_of_the_workspace_is_none_of_its(self) -> None:
+        with tempfile.TemporaryDirectory() as workspace:
+            for given in ("/drawn.stk", "../drawn.stk"):
+                with self.subTest(given=given):
+                    self.assertIsNone(pin.source_of(workspace, given))
 
     def test_a_diagram_of_the_root_package_is_the_workspaces(self) -> None:
         with tempfile.TemporaryDirectory() as workspace:
@@ -150,6 +163,43 @@ class PinTest(unittest.TestCase):
             self.assertEqual(path.read_bytes(), b"new\n")
             self.assertEqual(path.stat().st_mode & 0o777, 0o640)
             self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
+
+    def test_its_new_file_is_never_readable_wider_than_the_diagram(self) -> None:
+        # Created for its owner alone, whatever the umask, and given the
+        # diagram's mode before it is flushed to the disk.
+        for mode in (0o600, 0o640):
+            with (
+                self.subTest(mode=oct(mode)),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                path = Path(directory, "d.stk")
+                path.write_bytes(b"old\n")
+                path.chmod(mode)
+                staged = path.with_name(f".d.stk.stick_pin.{os.getpid()}")
+                modes: list[int] = []
+                opened = os.open
+
+                def opening(name: Path, flags: int, made: int = 0o777) -> int:
+                    found = opened(name, flags, made)
+                    modes.append(staged.stat().st_mode & 0o777)
+                    return found
+
+                fsync = os.fsync
+
+                def syncing(descriptor: int) -> None:
+                    modes.append(staged.stat().st_mode & 0o777)
+                    fsync(descriptor)
+
+                umask = os.umask(0o022)
+                try:
+                    with (
+                        mock.patch.object(pin.os, "open", opening),
+                        mock.patch.object(pin.os, "fsync", syncing),
+                    ):
+                        pin.replaced(path, b"new\n", b"old\n", lambda: path)
+                finally:
+                    os.umask(umask)
+                self.assertEqual(modes, [0o600, mode])
 
     def test_a_save_while_it_stages_its_write_keeps_the_save(self) -> None:
         # An editor's save, written whole and renamed onto the file, while
@@ -188,15 +238,12 @@ class PinTest(unittest.TestCase):
             self.assertEqual(path.read_bytes(), b"old\n")
             self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
 
-    def test_an_empty_or_second_repository_is_refused(self) -> None:
-        # The macro gives none of a block of the main repository; a user's
-        # empty one would clear another module's block's.
-        text = _diagram()
-        for given in (["--repository="], ["--repository=x", "--repository="]):
-            with self.subTest(given=given):
-                code, said, after = _pinned(text, "--pdk=gf180mcuD", *given)
-                self.assertEqual(code, 2, said)
-                self.assertEqual(after, text)
+    def test_the_macros_arguments_come_first_from_their_file(self) -> None:
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            code = pin.main(["--pdk=gf180mcuD"])
+        self.assertEqual(code, 2)
+        self.assertIn("reads the macro's arguments first", said.getvalue())
 
     def test_it_runs_only_under_bazel_run(self) -> None:
         environment = {

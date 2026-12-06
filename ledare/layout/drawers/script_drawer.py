@@ -55,6 +55,7 @@ def drawn_by_program(
     parameters: Message,
     work: Path,
     subcell_depth: int = 1,
+    deadline: float | None = None,
 ) -> diagram_drawer.DrawnLayout:
     """The cells' Library of the variant drawn from `script` in `variant`,
     given `children`, in `work`, by the build's steps: the host's plan
@@ -67,11 +68,20 @@ def drawn_by_program(
     `_script_actions`), read back from what it wrote
     (`diagram_drawer.read_drawn`), the rules that the host placed the rows
     by of its statements (`diagram_drawer.drawn_tech`): no rows are placed
-    or drawn on a Python `Layout`."""
+    or drawn on a Python `Layout`. Each run of the host and of the drawing
+    program stops at `deadline`, a tool's, in seconds of wall-clock time,
+    where given (`diagram.bounded`)."""
     plan = work / "subcells"
     parts_of_level_one = work / "parts"
     script_layout.planned(
-        host, script, variant, work, plan, subcell_depth, parts_of_level_one
+        host,
+        script,
+        variant,
+        work,
+        plan,
+        subcell_depth,
+        parts_of_level_one,
+        deadline=deadline,
     )
     depth = f"--subcell-depth={subcell_depth}"
     written = diagram.levels(plan, subcell_depth)
@@ -105,6 +115,7 @@ def drawn_by_program(
                 out,
                 children,
                 [f"--part={at / 'part.binpb'}", *callees, depth],
+                deadline=deadline,
             )
             drawn_cells = cells / part.name / "cells.binpb"
             drawn_cells.parent.mkdir(parents=True)
@@ -123,6 +134,7 @@ def drawn_by_program(
                     f"--drawing={out / 'drawing.binpb'}",
                     *callees,
                 ],
+                deadline,
             )
     level_one = work / "level_1_cells"
     level_one.mkdir(exist_ok=True)
@@ -137,6 +149,7 @@ def drawn_by_program(
             f"--subcell-cells={level_one}",
             depth,
         ],
+        deadline=deadline,
     )
     drawn = work / "drawn"
     drawn.mkdir()
@@ -154,6 +167,7 @@ def drawn_by_program(
             *diagram_drawer.block_outputs(drawn, choices=False),
             *child_words,
         ],
+        deadline,
     )
     return diagram_drawer.read_drawn(
         drawn,
@@ -210,6 +224,11 @@ class ScriptLayout:
     # runs as the build's drawing actions do; None where only `draw`,
     # `drawn` and `written` are called.
     draw_program: Path | None = None
+    # A tool's deadline, in seconds of wall-clock time, of each run of the
+    # host and of the drawing program, which every drawing holds to, so that
+    # a tool that draws a parent bounds its children's drawings too
+    # (ledare/layout/stick/pin/pin.py); None, unbounded, as a test's.
+    deadline: float | None = None
     _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -353,6 +372,7 @@ class ScriptLayout:
                 parameters,
                 work,
                 self.subcell_depth,
+                self.deadline,
             )
 
     def _check(self, block: Block, children: ChildCells | None) -> None:

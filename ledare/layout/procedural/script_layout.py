@@ -29,7 +29,6 @@ drawer runs (`evaluated`, `planned`), the outputs it reads (`Outputs`,
 
 from __future__ import annotations
 
-import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,11 +106,13 @@ def _hosted(
     work: Path,
     children: ChildCells | None,
     flags: Sequence[str],
+    deadline: float | None = None,
 ) -> None:
     """`host` run on `script` in `variant`, as `evaluated` runs it, with
     `flags` after the inputs: the parameters as text and each child's cells
     written into `work`, a ScriptError at exit 1 and a RuntimeError at
-    exit 2."""
+    exit 2; stopped at `deadline`, a tool's, in seconds of wall-clock time,
+    where given, a `diagram.Stopped` (`diagram.bounded`)."""
     parameters_text = work / "parameters.txtpb"
     message = diagram.parameters_of(
         script.descriptors, variant.message, variant.parameters.read_bytes()
@@ -127,7 +128,7 @@ def _hosted(
         path = work / f"child_{k}_cells.binpb"
         path.write_bytes(child.library.SerializeToString(deterministic=True))
         cells.append(f"--cells={path}")
-    ran = subprocess.run(
+    ran = diagram.bounded(
         [
             str(host),
             f"--script={script.path}",
@@ -140,9 +141,8 @@ def _hosted(
             *flags,
             *cells,
         ],
-        capture_output=True,
-        text=True,
-        check=False,
+        deadline,
+        f"`{host.name}` on {script.path.name}",
     )
     if ran.returncode == 1:
         raise ScriptError(script.block, ran.stdout)
@@ -157,6 +157,7 @@ def evaluated(
     work: Path,
     children: ChildCells | None = None,
     cut: Sequence[str] = (),
+    deadline: float | None = None,
 ) -> Outputs:
     """`script`, a procedural layout's (`script.script`), evaluated in
     `variant` by `host`, the host's program, `script_layout`, as the build's
@@ -167,7 +168,8 @@ def evaluated(
     don't read (exit 2). `cut` are the host's flags of the cut that the run
     draws, of a script with subcells: a subcell's `--part` and its
     `--callee`s, or the block's `--subcells` and `--subcell-cells`, with the
-    block's `--subcell-depth` (script_layout.rs)."""
+    block's `--subcell-depth` (script_layout.rs). A tool's `deadline` stops
+    the host there (`_hosted`)."""
     outputs = Outputs(
         work / "declarations.binpb",
         work / "rows_statements.binpb",
@@ -188,6 +190,7 @@ def evaluated(
             f"--text={work / 'outputs.txt'}",
             *cut,
         ],
+        deadline,
     )
     return outputs
 
@@ -200,6 +203,7 @@ def planned(
     directory: Path,
     subcell_depth: int,
     parts: Path | None = None,
+    deadline: float | None = None,
 ) -> None:
     """The plan of `script`'s subcells in `variant` written into
     `directory` by `host` (`--plan`), at the block's `subcell_depth`, as
@@ -208,7 +212,8 @@ def planned(
     without subcells (procedural_layouts.md, "Subcells"); and level 1's
     parts apart into `parts`, where given (`--parts`), as the build's plan
     writes them for the block's own steps. A ScriptError where the host
-    refuses its call tree, as `evaluated`."""
+    refuses its call tree, as `evaluated`, and a tool's `deadline` stops the
+    host there (`_hosted`)."""
     _hosted(
         host,
         script,
@@ -220,4 +225,5 @@ def planned(
             f"--subcell-depth={subcell_depth}",
             *([f"--parts={parts}"] if parts is not None else []),
         ],
+        deadline,
     )

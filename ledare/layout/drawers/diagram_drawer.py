@@ -1003,6 +1003,12 @@ class DiagramLayout:
     # action alone runs: then this refuses to draw it, as it would draw
     # another layout (`edited_refusal`).
     edited: bool = False
+    # A tool's deadline, in seconds of wall-clock time, of each run of
+    # Stick's front end, its expansion and the drawing program, which every
+    # drawing holds to where `drawn` is given none, so that a tool that
+    # draws a parent bounds its children's drawings too
+    # (ledare/layout/stick/pin/pin.py); None, unbounded, as a test's.
+    deadline: float | None = None
     _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -1118,8 +1124,9 @@ class DiagramLayout:
         test's, a build's where None, and each run of Stick's front end,
         its expansion and the drawing program stopped at `deadline`, a
         tool's, in seconds of wall-clock time, a `stick_diagram.Stopped`
-        (of the drawing program a `DrawingStopped`), where given, as no
-        Bazel timeout bounds a tool that a designer runs."""
+        (of the drawing program a `DrawingStopped`), where given, else at
+        the layout's own (`deadline`), as no Bazel timeout bounds a tool
+        that a designer runs."""
         self._refuse_edited(pdk)
         # The schematic's block, whose instances' blocks the rows of cells
         # flatten (`Block.instance`), as the draw step's `Block.of_package`.
@@ -1141,7 +1148,7 @@ class DiagramLayout:
                 work,
                 self.subcell_depth,
                 limits,
-                deadline,
+                self.deadline if deadline is None else deadline,
             )
 
     def _refuse_edited(self, pdk: Pdk) -> None:
