@@ -493,7 +493,19 @@ cycle's charge at six. That is not the spec's verdict: its types' own figures,
 its offset searches, its Monte Carlo and its gradient tests weren't run, nor its
 other conditions, and they are step 4's gate.
 
-Not measured anywhere: a switch in a Monte Carlo deck.
+Not measured here: a switch in a Monte Carlo deck.
+
+**Adopted** on 2026-12-06: the double tail's bench holds switches `SDP` and
+`SDN`, of 1 kΩ and 1 TΩ, which a source opens a quarter of a period into the
+first reset. Its gate, every check of its spec before and after layout on both
+PDKs, with its Monte Carlo, its offset searches and its gradient test, and the
+sign-off checks over its six activities, passes as the resistor's did, and no
+limit moves: the largest change of any evaluation is 4.1e-4 of its limit, the
+energy's floor, and each activity's stored period is as periodic as the
+resistor's. Its first runs, on step 2's card, aborted 18 of the extracted
+netlists' transients and stalled one, which the switch's cards since hold. The
+values, the figures beside the resistor's and the periods are in
+[the double tail's README](../../blocks/double_tail/README.md#the-dacs-switches).
 
 ## Steps
 
