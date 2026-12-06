@@ -697,9 +697,7 @@ class UntakenScriptTest(unittest.TestCase):
                     for s in drawn.cell.shapes
                     if s.layer == "m1" and s.net == "e"
                 ]
-                self.assertGreaterEqual(
-                    _union_area(metal), Tech(pdk).area("m1"), metal
-                )
+                self.assertGreaterEqual(_union_area(metal), Tech(pdk).area("m1"), metal)
 
     def test_a_cell_lands_no_via_on_a_subcells_other_pad_of_a_taken_net(
         self,

@@ -1550,7 +1550,8 @@ fn untaken_pads(
     let mut pads: std::collections::HashMap<(String, Rect), usize> =
         std::collections::HashMap::new();
     for (j, &k) in on.iter().enumerate() {
-        pads.entry((shapes[k].net.clone(), shapes[k].rect)).or_insert(j);
+        pads.entry((shapes[k].net.clone(), shapes[k].rect))
+            .or_insert(j);
     }
     let mut diffusion: std::collections::HashMap<String, Vec<Rect>> =
         std::collections::HashMap::new();

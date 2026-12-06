@@ -1673,15 +1673,14 @@ the parent's metal beside it, 0.135 um^2 merged, pass `finish` where the deck
 reports M1.3: draw_layout_finish_test.rs,
 `a_piece_that_holds_a_pin_of_a_cell_drawn_elsewhere_is_left_to_the_decks`); and
 sky130A's li inside `areaid.ce`, which the decks exempt from li.6. That one it
-measures anyway: the check reads no marker, and the descriptor names no layer
-of it (rules_steps: "The die-ring, areaid.ce, areaid.zr and UHVI contexts are
-outside Ledare's drawing"), so every li is held to li.6. No Ledare layout
-draws the marker, but a cell drawn elsewhere may, and a parent's li under such
-a cell's `areaid.ce` is then refused where the decks pass it (the review's
-case: a 0.2 by 0.2 um piece of li under a placed GDS's marker, which DRC
-passed and `finish` refused). Ledare has no such cell yet; reading the
-markers of cells drawn elsewhere is to be settled when a generator first
-places one.
+measures anyway: the check reads no marker, and the descriptor names no layer of
+it (rules_steps: "The die-ring, areaid.ce, areaid.zr and UHVI contexts are
+outside Ledare's drawing"), so every li is held to li.6. No Ledare layout draws
+the marker, but a cell drawn elsewhere may, and a parent's li under such a
+cell's `areaid.ce` is then refused where the decks pass it (the review's case: a
+0.2 by 0.2 um piece of li under a placed GDS's marker, which DRC passed and
+`finish` refused). Ledare has no such cell yet; reading the markers of cells
+drawn elsewhere is to be settled when a generator first places one.
 
 A piece that holds a row's source or drain contact on its own layer, of its net,
 is said at the row's line, after the code that declares it, as the rows' errors

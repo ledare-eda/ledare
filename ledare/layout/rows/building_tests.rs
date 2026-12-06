@@ -1285,7 +1285,11 @@ fn a_mirrored_rows_pads_grown_off_their_centres_are_mirror_images() {
         ) else {
             continue;
         };
-        let (before, after, image) = (pad_of(&plain, "x"), pad_of(&drawn, "x"), pad_of(&drawn, "xi"));
+        let (before, after, image) = (
+            pad_of(&plain, "x"),
+            pad_of(&drawn, "x"),
+            pad_of(&drawn, "xi"),
+        );
         assert_eq!(
             (image.x0, image.y0, image.x1, image.y1),
             (-after.x1, after.y0, -after.x0, after.y1),

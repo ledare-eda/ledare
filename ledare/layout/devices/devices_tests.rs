@@ -2147,9 +2147,16 @@ fn a_pad_between_a_rows_dummies_grows_and_theirs_stay() {
         let (before, after) = (m1_of(&plain, "x"), m1_of(&drawn, "x"));
         assert_eq!((before.len(), after.len()), (1, 1), "{name}");
         assert!(before[0].area() < least, "{name}: {before:?}");
-        assert!(after[0].area() >= least && after[0].contains(&before[0]), "{name}: {after:?}");
+        assert!(
+            after[0].area() >= least && after[0].contains(&before[0]),
+            "{name}: {after:?}"
+        );
         let others = |row: &mos::Row| -> Vec<_> {
-            row.shapes.iter().filter(|s| s.net != "x").cloned().collect()
+            row.shapes
+                .iter()
+                .filter(|s| s.net != "x")
+                .cloned()
+                .collect()
         };
         assert_eq!(others(&drawn), others(&plain), "{name}");
     }
@@ -2320,14 +2327,19 @@ fn a_pad_keeps_its_space_from_one_grown_past_its_indexed_square() {
             mos::mos_row(&t, least_rows(), &groups, &options).unwrap()
         };
         let (plain, row) = (draw(&[]), draw(&["x1", "x2"]));
-        let (indexed, first, second) = (m1_of(&plain, "x1")[0], m1_of(&row, "x1")[0], m1_of(&row, "x2")[0]);
+        let (indexed, first, second) = (
+            m1_of(&plain, "x1")[0],
+            m1_of(&row, "x1")[0],
+            m1_of(&row, "x2")[0],
+        );
         let square = |v: i64| v.div_euclid(cut_connections::BUCKET_NM);
         if square(indexed.x1) < square(first.x1) {
             straddled += 1;
         }
         let (gx, gy) = first.gaps(&second);
         assert!(
-            u128::from(gx).pow(2) + u128::from(gy).pow(2) >= u128::from(drawn.unsigned_abs()).pow(2),
+            u128::from(gx).pow(2) + u128::from(gy).pow(2)
+                >= u128::from(drawn.unsigned_abs()).pow(2),
             "MA {length} nm: x1 {first:?} and x2 {second:?} stand {gx}, {gy} nm apart"
         );
     }

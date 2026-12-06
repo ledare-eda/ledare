@@ -2777,10 +2777,10 @@ a `LayoutError` with its traceback.
   an access from `contacts("m1", "x")`. The rows draw such a pad at the least
   area wherever its region holds one that keeps those spaces (see
   [stick_format.md](stick_format.md#wires-and-joins)). A subcell grows its own
-  such pads, on the nets that cross its cut too; the cell that places it can
-  run `m1` on from such a pin, which its own `finish` measures with the pad as
-  one piece, but can't land a via on a pad of one contact, whose window is
-  shorter than a via's pad.
+  such pads, on the nets that cross its cut too; the cell that places it can run
+  `m1` on from such a pin, which its own `finish` measures with the pad as one
+  piece, but can't land a via on a pad of one contact, whose window is shorter
+  than a via's pad.
 - Raised by `finish`, it lists every problem: ports without pins, devices with
   the wrong number of fingers, unplaced instances, pins off their net's shapes;
   once those are fixed, shorts

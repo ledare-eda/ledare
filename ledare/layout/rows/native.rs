@@ -1112,7 +1112,10 @@ fn untaken_room(
         by_net.entry(shape.net.as_str()).or_default().push(k);
     }
     for net in nets {
-        let own = by_net.get(net.as_str()).map(Vec::as_slice).unwrap_or_default();
+        let own = by_net
+            .get(net.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
         for &k in own {
             let shape = metal[k];
             let near = index.near(&shape.rect.grown(reach, reach).map_err(Failure::from)?);
