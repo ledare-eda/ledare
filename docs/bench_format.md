@@ -700,11 +700,13 @@ parameters by keyword, each a field of its parameters message:
   a repeated one a list of them, `codes = [0, 2047]`, or a list of numbers of
   the parameters or requirements whole, `codes = r().codes`, an integer's each
   whole and in its type's range (of a 64-bit field, within ±(2^53 - 1), which a
-  double writes exactly), held so element by element where the run binds it,
-  `[]` a list of none, a bool `True` or `False`, a string a string; an instance
-  sets no other kind of field, a message, a map, an enum, or a list of bools,
-  strings or messages, which the checker refuses, so a type that takes one from
-  a bench takes it in a kind above;
+  double writes exactly), a `float`'s one that rounds to a finite float, held so
+  element by element where the run binds it, and a 64-bit integer that the
+  parameters or requirements hold, set or at its default, read within ±(2^53 -
+  1\) alone, `[]` a list of none, a bool `True` or `False`, a string a string; an
+  instance sets no other kind of field, a message, a map, an enum, or a list of
+  bools, strings or messages, which the checker refuses, so a type that takes
+  one from a bench takes it in a kind above;
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the
@@ -833,8 +835,9 @@ spec(
   (`@ledare//ledare/pdk:pdk_proto`): its fields by name; a list of named
   messages, as its classes, by an element's name,
   `pdk().resistor_classes["poly_high"]`; its quantities in their dimensions; its
-  integers named `*_nm` lengths in nm, as `min_width_nm`; and any other integer
-  a number.
+  integers named `*_nm` lengths in nm, as `min_width_nm`, and any other integer
+  a number; and a list of numbers by an element's position, `widths_nm[0]`, a
+  length or a number as its kind's singular field is.
 - The block's source schematic is `schematic()`, which every expression reads, a
   bench's, a spec's and a hook's: the circuit that its generator makes of its
   parameters on the PDK, the same before and after layout, never the extracted

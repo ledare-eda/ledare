@@ -316,18 +316,31 @@ fn a_list_of_numbers_read_whole_is_held_to_its_field() {
         (
             "weights",
             "[1e40]",
-            "each of weights is a float, of a magnitude of at most 3.4028235e38, not 10000000000000000000000000000000000000000",
+            "each of weights is a float, and 10000000000000000000000000000000000000000 overflows it, rounding to infinity",
         ),
         (
             "count",
             "r().fractions[0]",
             "count is a uint32, a whole number, not 0.5",
         ),
+        // The first that the planner refuses, an element that it can't
+        // read before one that it can't bind.
+        (
+            "codes",
+            "[r().counts[2], r().fractions[0]]",
+            "r().counts has no element [2]: it has 2",
+        ),
     ] {
         let found = unavailable(&unread_argument(argument, given));
         assert!(found.ends_with(why), "{given}: {found}");
         assert!(found.starts_with("test.bench:"), "{given}: {found}");
     }
+    // One that reads the condition, which the planner binds at each
+    // instance's own, isn't held at the nominal one: the view says that it
+    // varies.
+    let varying = unread_argument("count", "condition().supply_scale - 0.5");
+    let found = unavailable(&varying);
+    assert!(found.starts_with("varies with the condition"), "{found}");
 }
 
 #[test]

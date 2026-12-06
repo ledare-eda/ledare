@@ -2418,12 +2418,12 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
         (
             "weights = p().fractions,",
             vec![1.0, 1e40],
-            "p().fractions[1]: each of weights is a float, of a magnitude of at most 3.4028235e38, not 10000000000000000000000000000000000000000",
+            "p().fractions[1]: each of weights is a float, and 10000000000000000000000000000000000000000 overflows it, rounding to infinity",
         ),
         (
             "weights = [1e40],",
             vec![0.5],
-            "each of weights is a float, of a magnitude of at most 3.4028235e38, not 10000000000000000000000000000000000000000",
+            "each of weights is a float, and 10000000000000000000000000000000000000000 overflows it, rounding to infinity",
         ),
     ] {
         let errors = planned_given(
@@ -2440,6 +2440,12 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
             "{given}: {errors:?}"
         );
     }
+    // One past a float's largest that rounds to it, a finite float, binds.
+    let found = parameters(&with("weights = [3.40282355e38],"), &halves);
+    assert_eq!(
+        get(&found, "weights"),
+        Some(Field::List(vec![Field::F32(f32::MAX)]))
+    );
 }
 
 #[test]

@@ -1563,9 +1563,10 @@ impl Filler<'_> {
     /// `valued`, the value of a parameter of `described` given as
     /// `expressions`, one or a list's, held to the parameter's field where
     /// it is a number or a list of them, as the planner binds it
-    /// (`number_of`): an integer whole and in its range, a float finite,
-    /// each at the nominal condition; the first that the planner refuses
-    /// makes it unavailable, with the planner's reason at its place.
+    /// (`number_of`): an integer whole and in its range, a float finite;
+    /// where none reads the condition, each evaluated and bound in its
+    /// order, the first that the planner refuses, in either, makes it
+    /// unavailable, with the planner's reason at its place.
     fn hold_numbers(
         &self,
         valued: &mut proto::Valued,
@@ -1585,13 +1586,29 @@ impl Filler<'_> {
             FieldType::RealList | FieldType::IntegerList(_) => format!("each of {}", valued.name),
             _ => return,
         };
+        // Of one that reads the condition the view shows that it varies, as
+        // the planner binds it at each instance's own: none is held at the
+        // nominal one, which may not be the instance's.
+        let formulas = self.formulas(Of::Bench);
+        if expressions
+            .iter()
+            .any(|expression| Reads::of(expression, formulas).condition)
+        {
+            return;
+        }
+        // Each element evaluated and bound before the next, the first that
+        // either refuses refused, as the planner does.
         let nominal = Condition::default();
+        let file = self.file(Of::Bench);
         let refused = expressions.iter().find_map(|expression| {
-            let value = self.at(expression, Of::Bench, &nominal).ok()?;
+            let value = match self.at(expression, Of::Bench, &nominal) {
+                Ok(value) => value,
+                Err(why) => return Some(why),
+            };
             let why = number_of(field, &field_type, &value, &name).err()?;
             Some(match spec_format::At::of(&expression.place) {
-                Some(at) => format!("{}:{}:{}: {why}", self.file(Of::Bench), at.line, at.column),
-                None => format!("{}: {why}", self.file(Of::Bench)),
+                Some(at) => format!("{file}:{}:{}: {why}", at.line, at.column),
+                None => format!("{file}: {why}"),
             })
         });
         if let Some(why) = refused

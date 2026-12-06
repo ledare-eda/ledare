@@ -1103,8 +1103,7 @@ pub fn number_of(
                 let narrowed = number as f32;
                 if !narrowed.is_finite() {
                     return Err(format!(
-                        "{name} is a float, of a magnitude of at most {:e}, not {number}",
-                        f32::MAX
+                        "{name} is a float, and {number} overflows it, rounding to infinity"
                     ));
                 }
                 Field::F32(narrowed)
