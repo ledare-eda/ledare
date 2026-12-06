@@ -333,76 +333,131 @@ fn figure_kind(report: &Report, finding: &Finding) -> FigureKind {
 /// where no `known_violations` entry can accept it: its statement, or, where
 /// its figure is an estimate, a figure of the block's own for it
 /// (`ways_out`). `them` says whether the ways out are of several junctions.
-/// Where junctions of both kinds are covered (a node's entry over a device
-/// class on the estimate and another on the block's own figure), the override
-/// way needs every step, so it is one way out, its steps joined with "and".
-/// The steps are grouped by estimate, since a block has one
-/// `estimate_override` entry for each, and name the figures (class and
-/// polarity) to give and to change in it.
-fn ways_out(report: &Report, findings: &[&Finding], them: bool) -> String {
-    let mut given: Vec<&str> = Vec::new();
-    let mut own: Vec<&str> = Vec::new();
+/// The override way (`override_way`) is one way out, its steps joined with
+/// "and". A junction on the PDK's own figure that is covered beside others
+/// is told apart: no override changes its figure, so only its statement
+/// accepts it, and the others have the choice.
+fn ways_out(
+    report: &Report,
+    entries: &HashSet<String>,
+    findings: &[&Finding],
+    them: bool,
+) -> String {
+    let (pdk, others): (Vec<&Finding>, Vec<&Finding>) = findings
+        .iter()
+        .copied()
+        .partition(|f| matches!(figure_kind(report, f), FigureKind::Pdk));
+    let state = format!("state {}", if them { "them" } else { "it" });
+    let Some(way) = override_way(report, entries, &others) else {
+        return state;
+    };
+    if pdk.is_empty() {
+        return format!("{state}, or {way}");
+    }
+    let items: Vec<&str> = pdk.iter().map(|f| f.item.as_str()).collect();
+    let other = if others.len() == 1 { "other" } else { "others" };
+    format!(
+        "state {}, which the PDK's own figure holds, and either state the {other} or {way}",
+        items.join(", ")
+    )
+}
+
+/// The estimates that `report` shows the block to override: those of a
+/// finding that the block's own figure holds (`overridden_estimates`), found
+/// once for a report's words. An override that held no finding with a figure
+/// of the block's own, the reader having refused its figures or their holding
+/// only junction diodes, shows none.
+fn overridden_estimates(report: &Report) -> HashSet<String> {
+    each(report, &ALL)
+        .into_iter()
+        .map(|k| at(report, k))
+        .filter(|f| f.own_figure && !f.estimate.is_empty())
+        .map(|f| f.estimate.clone())
+        .collect()
+}
+
+/// The override way out of `findings` (none on the PDK's own figure), or
+/// None where there are none. The steps are grouped by estimate, since a
+/// block has one `estimate_override` entry for each, and name the figures
+/// (class and polarity) to give and to change in it. A single estimate with
+/// a single kind of figure names no class, except one on the estimate's
+/// figure where the block is known to override the estimate already
+/// (`entries`): its figure goes in that entry, "its estimate_override",
+/// whether the entry has none for the class yet or one that the reader
+/// refused, so that the words tell neither a second entry nor a second
+/// figure of one class, both of which the exceptions file's validation
+/// refuses.
+fn override_way(
+    report: &Report,
+    entries: &HashSet<String>,
+    findings: &[&Finding],
+) -> Option<String> {
     // By estimate, the figures to give and those to change.
     let mut steps: BTreeMap<&str, [Vec<String>; 2]> = BTreeMap::new();
     for finding in findings {
-        let (names, kind) = match figure_kind(report, finding) {
-            FigureKind::Estimate(_) => (&mut given, 0),
-            FigureKind::Own => (&mut own, 1),
+        let kind = match figure_kind(report, finding) {
+            FigureKind::Estimate(_) => 0,
+            FigureKind::Own => 1,
             FigureKind::Pdk => continue,
         };
-        if !names.contains(&finding.estimate.as_str()) {
-            names.push(&finding.estimate);
-        }
         let figures = &mut steps.entry(&finding.estimate).or_default()[kind];
         let figure = figure_of(finding);
         if !figures.contains(&figure) {
             figures.push(figure);
         }
     }
-    given.sort_unstable();
-    own.sort_unstable();
-    let mut text = format!("state {}", if them { "them" } else { "it" });
-    if !given.is_empty() && !own.is_empty() {
-        let each = if steps.len() == 1 { "" } else { "each " };
-        let steps: Vec<String> = steps
-            .into_iter()
-            .map(|(estimate, [mut new, mut changed])| {
-                new.sort_unstable();
-                changed.sort_unstable();
-                let (new, changed) = (new.join(" and "), changed.join(" and "));
-                if changed.is_empty() {
-                    format!(
-                        "give the block's own figure for {new} in an estimate_override of \
-                         {estimate}"
-                    )
-                } else if new.is_empty() {
-                    format!(
-                        "change the block's own figure for {changed} in its estimate_override of \
-                         {estimate}"
-                    )
+    if let Some((estimate, [new, changed])) = steps.iter().next()
+        && steps.len() == 1
+    {
+        if changed.is_empty() && !entries.contains(*estimate) {
+            return Some(format!(
+                "give the block's own figure in an estimate_override of {estimate}, with why"
+            ));
+        }
+        if new.is_empty() {
+            return Some(format!(
+                "change the block's own figure in its estimate_override of {estimate}, with why"
+            ));
+        }
+    }
+    let each_step = match steps.len() {
+        0 => return None,
+        1 => "",
+        _ => "each ",
+    };
+    let figures = |keys: &[String]| if keys.len() == 1 { "figure" } else { "figures" };
+    let steps: Vec<String> = steps
+        .into_iter()
+        .map(|(estimate, [mut new, mut changed])| {
+            new.sort_unstable();
+            changed.sort_unstable();
+            let (a_new, a_changed) = (figures(&new), figures(&changed));
+            let that = if changed.len() == 1 { "that" } else { "those" };
+            let (new, changed) = (new.join(" and "), changed.join(" and "));
+            if changed.is_empty() {
+                let entry = if entries.contains(estimate) {
+                    "its"
                 } else {
-                    format!(
-                        "in the block's estimate_override of {estimate} give its own figure for \
-                         {new} and change that for {changed}"
-                    )
-                }
-            })
-            .collect();
-        return text + &format!(", or {}, {each}with why", steps.join(", and "));
-    }
-    if !given.is_empty() {
-        text += &format!(
-            ", or give the block's own figure in an estimate_override of {}, with why",
-            or(&given.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
-        );
-    }
-    if !own.is_empty() {
-        text += &format!(
-            ", or change the block's own figure in its estimate_override of {}, with why",
-            or(&own.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
-        );
-    }
-    text
+                    "an"
+                };
+                format!(
+                    "give the block's own {a_new} for {new} in {entry} estimate_override of \
+                     {estimate}"
+                )
+            } else if new.is_empty() {
+                format!(
+                    "change the block's own {a_changed} for {changed} in its estimate_override \
+                     of {estimate}"
+                )
+            } else {
+                format!(
+                    "in the block's estimate_override of {estimate} give its own {a_new} for \
+                     {new} and change {that} for {changed}"
+                )
+            }
+        })
+        .collect();
+    Some(format!("{}, {each_step}with why", steps.join(", and ")))
 }
 
 /// The node and the cause that an entry names, "fn: overshoot", or None of
@@ -654,6 +709,7 @@ pub fn known_issues(
             }
         }
     }
+    let overridden = overridden_estimates(report);
     let mut by_name: Vec<At> = over.clone();
     by_name.sort_by(|&a, &b| at(report, a).item.cmp(&at(report, b).item));
     let latchup_source = if report.latchup_mark_source.is_empty() {
@@ -681,7 +737,7 @@ pub fn known_issues(
                      it, and on {} no known_violations entry can accept it, so {}: {}",
                     finding.item,
                     report.pdk,
-                    ways_out(report, &[finding], false),
+                    ways_out(report, &overridden, &[finding], false),
                     describe(finding)
                 ),
             ));
@@ -750,7 +806,7 @@ pub fn known_issues(
                             items.join(", "),
                             if stated.len() == 1 { "it" } else { "them" },
                             if stated.len() == 1 { "its" } else { "their" },
-                            ways_out(report, &stated, stated.len() != 1)
+                            ways_out(report, &overridden, &stated, stated.len() != 1)
                         ),
                     ));
                 }
@@ -777,7 +833,7 @@ pub fn known_issues(
                     "known_violations lists {listed}, which can't accept it on {pdk}: it is \
                      forward-biased past its figure, and {latchup_source} asks a block to state \
                      such a junction (ForwardBiased): remove it from the list, and {}",
-                    ways_out(report, &[finding], false)
+                    ways_out(report, &overridden, &[finding], false)
                 ),
             ));
             continue;
