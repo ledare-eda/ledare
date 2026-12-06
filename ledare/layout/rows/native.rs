@@ -1107,9 +1107,13 @@ fn untaken_room(
     let index = cut_connections::Index::new(&rects);
     let reach = drawn.max(space);
     let um = |nm: i64| format_g(true_divide(nm, 1000));
+    let mut by_net: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (k, shape) in metal.iter().enumerate() {
+        by_net.entry(shape.net.as_str()).or_default().push(k);
+    }
     for net in nets {
-        let own: Vec<usize> = (0..metal.len()).filter(|&k| metal[k].net == *net).collect();
-        for &k in &own {
+        let own = by_net.get(net.as_str()).map(Vec::as_slice).unwrap_or_default();
+        for &k in own {
             let shape = metal[k];
             let near = index.near(&shape.rect.grown(reach, reach).map_err(Failure::from)?);
             for j in near {

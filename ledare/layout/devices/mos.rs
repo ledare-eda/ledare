@@ -1557,11 +1557,12 @@ fn untaken_pads(
     for s in shapes.iter().filter(|s| s.layer == "diff") {
         diffusion.entry(s.net.clone()).or_default().push(s.rect);
     }
+    let named: std::collections::HashSet<&str> = untaken.iter().map(String::as_str).collect();
     let mut current: Vec<Rect> = rects.clone();
     let mut slack: i64 = 0;
     let reach = drawn.max(space);
     for (k, t) in terminals.iter().enumerate() {
-        if t.side != "sd" || dropped.contains(&k) || !untaken.contains(&t.net) {
+        if t.side != "sd" || dropped.contains(&k) || !named.contains(t.net.as_str()) {
             continue;
         }
         let pad = t.strap;
@@ -1653,9 +1654,9 @@ pub(crate) fn keeps(candidate: &Rect, other: &Rect, by: i64) -> bool {
 /// within each size that it tries, not across them, so that the pad grown
 /// along may be found where a centred pad grown across would keep its space
 /// too. A mirrored row draws its halves alike and mirrors the right one, so
-/// its pads are mirror images whichever place each half finds. Where `clear` holds of every rectangle within one that it
-/// holds of, as it does where a rectangle need only stand apart from other
-/// shapes, every rectangle of the box that holds the pad and the area and
+/// its pads are mirror images whichever place each half finds. Where `clear`
+/// holds of every rectangle within one that it holds of, as it does where a
+/// rectangle need only stand apart from other shapes, every rectangle of the box that holds the pad and the area and
 /// that `clear` holds of holds one that it tries, so that it finds one
 /// wherever the box holds one.
 pub(crate) fn untaken_pad(
