@@ -173,6 +173,6 @@ e2_test!(
     run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said
 );
 e2_test!(
-    a_wire_that_shares_one_via_and_takes_another_says_the_pair_that_fails,
-    run_a_wire_that_shares_one_via_and_takes_another_says_the_pair_that_fails
+    a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each,
+    run_a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each
 );

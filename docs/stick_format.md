@@ -1577,6 +1577,12 @@ t_p := track(wire("a", gate(pmos, "a"), a_col)),
 t_n := track(wire("a", gate(nmos, "a"), a_col)),
 ```
 
+That is of two joins that each take a via of their own. Where one of the two
+vias is one that two facing joins share, it serves both rows, so the two vias
+are one row's, as near on that row's own track: neither the refusal nor those
+words are said of them, and a failure there is the lowering's own, of two of one
+row's joins.
+
 A join lands on its contact, terminal or pin by one via, or one stack of vias at
 one place, whose `cuts` is its room; two joins of different things on one
 terminal land by a via each, as a passive row's terminal that a strap to a

@@ -1251,54 +1251,54 @@ pub fn run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said() {
     }
 }
 
-pub fn run_a_wire_that_shares_one_via_and_takes_another_says_the_pair_that_fails() {
-    // MG1 over MG0, which share MG1's via, and MG2 1820 nm left of them,
-    // with a via of its own: the pair of MG1, whose via MG0 shares, and
-    // MG2 is judged by the vias that the two use, and recorded.
+pub fn run_a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each() {
+    // MG1 over MG0, which share MG1's via, and MG2 1820 nm left of MG0 in
+    // its row, with a via of its own: MG1's via serves both rows, so it
+    // and MG2's both serve the lower row, and no record says a track for
+    // each row of them.
     let spacers = [("MSA", 280), ("MSH", 500), ("MSJ", 280)];
-    let placed = gates_placed("gates_shared_and_apart_wide", &spacers, false);
-    let expanded = placed.expand();
-    assert_eq!(expanded.apart.len(), 1, "{:?}", expanded.apart);
-    assert_eq!(
-        expanded.apart[0].upper,
-        ["t.g/upper.g.gate.1.via", "t.g/upper.g.gate.1.escape"]
-    );
-    assert_eq!(
-        expanded.apart[0].lower,
-        ["t.g/lower.g.gate.1.via", "t.g/lower.g.gate.1.escape"]
-    );
-    assert_eq!(expanded.apart[0].layers, ["m1", "via1", "m2", "via2"]);
-    // "g" 2000 nm wide: the two vias' arrays, which the lowering can't
-    // keep apart on via2, under the m3 wire.
-    let failed =
-        LoweredFixture::lower_expanded(placed, "gates_shared_and_apart_wide.stk", expanded, true)
+    let refused = |name: &str| -> String {
+        let placed = gates_placed(name, &spacers, false);
+        let expanded = placed.expand();
+        assert!(expanded.apart.is_empty(), "{name}: {:?}", expanded.apart);
+        let failed = LoweredFixture::lower_expanded(placed, &format!("{name}.stk"), expanded, true)
             .err()
-            .expect("the two vias' arrays must be refused");
-    let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
-        panic!(
-            "expected Failure::Refused, got {:?}",
-            failed.refusal.failure
-        );
+            .unwrap_or_else(|| panic!("{name}: the two vias' arrays must be refused"));
+        let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
+            panic!(
+                "expected Failure::Refused, got {:?}",
+                failed.refusal.failure
+            );
+        };
+        words.clone()
     };
-    let head = "t.g/upper.g.gate.1.via (gates_shared_and_apart_wide.stk:20:38) (via2, g) and \
-                t.g/lower.g.gate.1.via (gates_shared_and_apart_wide.stk:20:56) (via2, g) lack a \
-                proven separation of 0.36 um, as cuts of an array, as shapes of one net that the \
-                routing doesn't join on via2;";
-    assert!(words.starts_with(head), "{words}");
-    let note = "\nOne of `upper`'s gate straps of \"g\" and one of `lower`'s gate straps of \
-                \"g\", which the wire of \"g\" on `t` takes, stand too near across for a via \
-                each, as the lowering can't keep their vias and escapes apart, and not aligned \
-                for one via that both share: their vias can stand at most 1820 nm apart across, \
-                and one via that both share needs their windows to overlap across by 230 nm, \
-                the width of its escapes on m1, and they don't overlap: put each row's gate \
-                straps on a track of its own, and join the two tracks' wires of \"g\" by the \
-                net's column.\nWhere the diagram writes them:\n";
-    assert_eq!(words.matches(note).count(), 1, "{words}");
+    // "g" 2000 nm wide: the two vias' arrays, which the lowering can't
+    // keep apart on via2, under the m3 wire; it says its own words alone.
+    let lack = "lack a proven separation of 0.36 um, as cuts of an array, as shapes of one net \
+                that the routing doesn't join on via2;";
+    let words = refused("gates_shared_and_apart_wide");
+    assert!(
+        words.starts_with("t.g/upper.g.gate.1.via (")
+            && words.contains(") (via2, g) and t.g/lower.g.gate.1.via (")
+            && words.contains(lack),
+        "{words}"
+    );
+    assert!(!words.contains("on a track of its own"), "{words}");
+    // A track for each row, joined by a column, leaves the lower row's two
+    // vias as near on its track, where they fail alike: the remedy of two
+    // rows' joins isn't theirs.
+    let words = refused("gates_shared_and_apart_split");
+    assert!(
+        words.starts_with("tn.g/lower.g.gate.1.via (")
+            && words.contains(") (via2, g) and tn.g/lower.g.gate.2.via (")
+            && words.contains(lack),
+        "{words}"
+    );
     // At the net's own width, single cuts: the same three joins draw, MG0
     // on MG1's via and MG2 on its own.
     let placed = gates_placed("gates_shared_and_apart", &spacers, false);
     let expanded = placed.expand();
-    assert_eq!(expanded.apart.len(), 1, "{:?}", expanded.apart);
+    assert!(expanded.apart.is_empty(), "{:?}", expanded.apart);
     let lowered =
         LoweredFixture::lower_expanded(placed, "gates_shared_and_apart.stk", expanded, true)
             .unwrap_or_else(|e| panic!("refused:\n{}", e.refusal.failure.said()));

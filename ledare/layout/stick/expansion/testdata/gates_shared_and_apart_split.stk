@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    gates_shared_and_apart_wide.stk with each row's gate straps of "g" on an m3 track of its own,
+    the two joined by an m4 column: the lower row's MG2 and MG0 stand as near on their own track,
+    and "g" 2000 nm wide fails on their two vias' arrays as before.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                c := column("g", layer = "m4"),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row("MSA MSH MG1", sd = "up"),
+                tp := track(wire("g", gate(upper, "g"), c, layer = "m3")),
+                tn := track(wire("g", gate(lower, "g"), c, layer = "m3")),
+                lower := row("MG2 MSJ MG0", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        width(["g"], 2000),
+    ],
+)

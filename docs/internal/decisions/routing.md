@@ -10104,29 +10104,33 @@ nm apart gf180mcuD's matched gate straps fail where unmatched ones draw
 (`gates_offset.stk` again). So the expansion records each pair that takes a via
 each (`Expanded.apart`): the upper join's via and escape, the lower's, the
 layers below the wire's metal where they stand apart (the escapes' metal, each
-cut up to the wire's and each metal between), and the words. Every pair of an
-upper and a lower join of a wire is judged by the vias that the two use, but a
-lower join and the upper one whose via it shares, which are one via's: a lower
-join that shares an upper one's via lists that via and its own escape, and an
-upper join keeps its own via however many lower ones share it. Each via stands
-within its own join's window, and a shared one within both of its joins', so the
-farthest apart that two joins' points can stand bounds their two vias' distance
-however each is shared, and the refusal stays a subset of what the lowering
-fails. A pair that skipped every join with a shared via left a wire of both
-unjudged: MG1 over MG0 on MG1's via and MG2 1820 nm beside them on its own,
-under an m3 wire 2000 nm wide, failed in the lowering on the two vias' via2
-arrays with no word of the joins (`gates_shared_and_apart_wide.stk`), where the
-same joins at the net's own width draw. A lowering's failure says them after its
-own (failure_words.rs and diagram.py's `located`, alike), each record once in
-the expansion's order however many of its shapes' pairs lack, where the proof
-lacks a separation between one shape of each join on those layers: two shapes of
-one join are joined, and on the wire's own metal the two vias' pads are the
-wire's. A separation is the first pair's where its lacking is one
-(`Unproven.lacking`), and each pair listed after it that the proof marks so
-(lowering.proto's `Lack.unseparated`, which `proofs::lacked` sets from each
-pair's lacking where it makes the pair, so that the solve's proof and the
-drawing's check of its final geometry mark it alike), never a corner's width or
-an unfilled gap. The listed pairs count because a block's second wire in the
+cut up to the wire's and each metal between), and the words. The refusal and the
+record are of two joins that each take a via of their own, as their remedy is a
+track for each row. A pair one of whose vias a third join shares is neither
+refused nor recorded: the shared via serves both rows, so both vias serve the
+row of the join that takes its own, and a track for each row leaves those two as
+near on that row's track. MG1 over MG0 on MG1's via and MG2 1820 nm beside MG0
+in its row on its own, under an m3 wire 2000 nm wide, fail in the lowering on
+the two vias' via2 arrays (`gates_shared_and_apart_wide.stk`), and with each
+row's gate straps on a track of its own fail alike on MG2's and MG0's
+(`gates_shared_and_apart_split.stk`), where the same joins at the net's own
+width draw: what the lowering finds there is one row's joins' own, two landings
+too near for the wire's vias with or without the row across, and it says its own
+words alone. *Rejected* for such a pair: judging it by the vias that its two
+joins use, and saying the two rows' remedy of it (tried: the note then advised a
+split that left the same failure); a note of its own naming the row's two
+landings (a row's two joins too near for a wide wire's vias fail so on a wire of
+that row alone, which is no matter of two rows' joins on one wire). A lowering's
+failure says a record's words after its own (failure_words.rs and diagram.py's
+`located`, alike), each record once in the expansion's order however many of its
+shapes' pairs lack, where the proof lacks a separation between one shape of each
+join on those layers: two shapes of one join are joined, and on the wire's own
+metal the two vias' pads are the wire's. A separation is the first pair's where
+its lacking is one (`Unproven.lacking`), and each pair listed after it that the
+proof marks so (lowering.proto's `Lack.unseparated`, which `proofs::lacked` sets
+from each pair's lacking where it makes the pair, so that the solve's proof and
+the drawing's check of its final geometry mark it alike), never a corner's width
+or an unfilled gap. The listed pairs count because a block's second wire in the
 band is listed behind its first: the downstream latch's `op` and `on` wires both
 failed, and `gates_offset_twice.stk` holds a note for each of its two. The
 lowering's own words don't change; the field only marks what it had already
