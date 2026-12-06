@@ -61,6 +61,9 @@ rust_library(
         "//ledare:build_decode_rust",
         "//ledare:exceptions_rust_proto",
         "//ledare:listing_rust",
+        # The judge's entry of a check (`judge_report`), whose bases name
+        # the part of the exceptions file that lists an item.
+        "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",

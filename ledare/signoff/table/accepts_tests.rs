@@ -238,6 +238,64 @@ fn two_nan_bounds_are_two_clauses() {
     );
 }
 
+/// Each item's acceptance is of the statement of the entry that lists it: a
+/// sentence a statement and a reason, in the order that they first come in
+/// the items' order, so that one reason of two statements is two sentences
+/// and one statement of two reasons is two; `accepts` names every entry a
+/// known violation's, as the families other than the sign-off checks' do.
+#[test]
+fn an_acceptance_is_of_its_entries_statement() {
+    let listed = listed(
+        &[
+            "well_bias|M1||tied",
+            "well_bias|M2||tied",
+            "well_bias|M3||tied",
+            "well_bias|M4||apart",
+        ],
+        &[],
+    );
+    let statement = |item: &str| {
+        if item == "M2" {
+            KNOWN_VIOLATION
+        } else {
+            GUIDELINE_DECLINE
+        }
+    };
+    let found = listing_as("well_bias", &listed, &HashMap::new(), false, &statement).unwrap();
+    let said: Vec<(&str, &str, Vec<&str>)> = found
+        .iter()
+        .map(|sentence| {
+            let Some(Of::Acceptance(acceptance)) = &sentence.of else {
+                panic!("an acceptance")
+            };
+            (
+                acceptance.statement.as_str(),
+                sentence.words.as_str(),
+                acceptance.items.iter().map(|i| i.item.as_str()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                GUIDELINE_DECLINE,
+                "Accepts `M1` and `M3`: tied",
+                vec!["M1", "M3"]
+            ),
+            (KNOWN_VIOLATION, "Accepts `M2`: tied", vec!["M2"]),
+            (GUIDELINE_DECLINE, "Accepts `M4`: apart", vec!["M4"]),
+        ]
+    );
+    let alike = listing("well_bias", &listed, &HashMap::new(), false).unwrap();
+    assert_eq!(
+        words(&alike),
+        ["Accepts `M1`, `M2` and `M3`: tied", "Accepts `M4`: apart"]
+    );
+    assert!(alike.iter().all(|sentence| matches!(&sentence.of,
+        Some(Of::Acceptance(a)) if a.statement == KNOWN_VIOLATION)));
+}
+
 /// An item's structure says that its bound is of a least where its words
 /// read "at least", not where its bound is a count.
 #[test]

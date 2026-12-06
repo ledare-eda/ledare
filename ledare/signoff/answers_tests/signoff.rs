@@ -12,9 +12,10 @@ use std::io::Write;
 use std::path::Path;
 
 use answers_reading::{
-    ItemSection, Known, Section, apply_taken, describe_finding, estimated, signoff_problems,
-    signoff_summary, source_line,
+    Known, Section, apply_taken, describe_finding, estimated, guideline_decline_entry,
+    signoff_problems, signoff_summary, source_line,
 };
+use list_rust_proto::ledare::CheckEntry;
 use listing::{Dict, Taken};
 use report_rust_proto::ledare::SignoffReport;
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
@@ -125,20 +126,22 @@ pub fn slice_report(report: &SignoffReport, hazard: &str) -> SignoffReport {
 /// signoff`). When `None` (a single hazard judged without it), prints that
 /// hazard's lines using `fallback_source` `(key, source, is_guideline)`.
 ///
-/// The problems name the part of the exceptions file that lists an item as
-/// `listed` gives it of its hazard and its name, which the judge gives by the
-/// basis that the PDK's list gives the item (`Section::listed`), as the
-/// exceptions' validation reads it. Where it gives none, as the whole
-/// report's test, `answers_reading signoff`, which reads no list, a hazard's
-/// part is by whether the configuration states a guideline, which describes
-/// its source and may differ from the list's basis.
+/// The problems name the part of the exceptions file that lists an item by
+/// the basis that the PDK's list gives it in `entry`, the judge's entry of
+/// the one check that `report` holds (`Section::listed`), as the exceptions'
+/// validation reads it, and end with the entry that declines what that
+/// check's guidelines don't list, to paste (`guideline_decline_entry`).
+/// Where it gives none, as the whole report's test, `answers_reading
+/// signoff`, which reads no list, a hazard's part is by whether the
+/// configuration states a guideline, which describes its source and may
+/// differ from the list's basis, and no entry to paste follows.
 pub fn judge_report(
     report: &mut SignoffReport,
     taken: &Taken,
     known: &Known,
     config: Option<&SignoffToolConfig>,
     fallback_source: Option<(&str, &str, bool)>,
-    listed: Option<&ItemSection<'_>>,
+    entry: Option<&CheckEntry>,
     out: &mut dyn Write,
 ) -> Result<Vec<String>, Raised> {
     // Each estimate's unit, of its findings', the last's where several give
@@ -198,16 +201,17 @@ pub fn judge_report(
         let unit = units.get(&found.estimate).map_or("", String::as_str);
         print(out, &estimated(found, taken, unit))?;
     }
-    let stated = |hazard: &str, _: &str| {
-        Section::of(
+    let section = |hazard: &str, item: &str| match entry {
+        Some(entry) => Section::listed(entry, item),
+        None => Section::of(
             config
                 .and_then(|config| signoff_configs::signoff_answer(config, hazard))
                 .is_some_and(|answer| answer.guideline),
-        )
+        ),
     };
-    let section = listed.unwrap_or(&stated);
     let mut problems = taking;
     problems.extend(signoff_problems(report, known, &section).map_err(answers_raised)?);
+    problems.extend(entry.and_then(|entry| guideline_decline_entry(report, known, entry)));
     Ok(problems)
 }
 

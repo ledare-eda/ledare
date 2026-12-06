@@ -69,7 +69,7 @@
 //! - `relaxed`: G13's lines, the rows' and the gaps held equal.
 //!
 //! Its fifth MR, the lines of the hazards that the sign-off checks' action
-//! answers, and of those that the PDK answers unchecked (`signoff`).
+//! answers (`signoff`).
 //!
 //! Its sixth MR, the matching test's lines, the Matching line and its
 //! guidance's, on the matching report as the block takes Ledare's

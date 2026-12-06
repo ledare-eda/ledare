@@ -1952,6 +1952,152 @@ fn signoff_failure_names_each_item_s_part_by_the_list() {
             .contains("well_bias: M5: breaks the rule, which known_violations doesn't list on toy"),
         "{stdout}"
     );
+    // The entry to paste declines the guideline's item alone.
+    assert_eq!(
+        entries_to_paste(&stdout),
+        [
+            "guideline_decline { check: \"well_bias\" pdk: \"toy\" target: \"<target>\" why: \
+             \"<why>\" item { name: \"M4\" } }"
+        ],
+        "{stdout}"
+    );
+}
+
+/// The real gf180mcuD list's bytes and its message, read from the test's
+/// runfiles before a run of the judge replaces their manifest.
+fn gf180mcud_list() -> (Vec<u8>, PdkList) {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let rlocation = std::env::var("GF180MCUD_LIST").expect("the test names the list");
+    let path = runfiles
+        .rlocation(&rlocation)
+        .unwrap_or_else(|| panic!("runfile {rlocation} not found"));
+    let bytes = std::fs::read(&path).unwrap();
+    let list = PdkList::decode_from_slice(&bytes).unwrap();
+    assert_eq!(list.name, "gf180mcuD");
+    (bytes, list)
+}
+
+/// The entries to paste that a run of the judge printed, each from
+/// `guideline_decline {` to the end of its problem's line.
+fn entries_to_paste(stdout: &str) -> Vec<&str> {
+    stdout
+        .lines()
+        .filter_map(|line| line.find("guideline_decline { ").map(|at| &line[at..]))
+        .collect()
+}
+
+/// A failing sign-off entry's entry to paste is one that the exceptions'
+/// validation accepts on gf180mcuD's real list, whose extraction the judge
+/// then passes: of a check that holds a figure (the tap contacts), with
+/// each ratio rounded up; of a guideline without one (the well bias), with
+/// no bound; and of a counted check (the U-shaped diffusion), with its
+/// exact count.
+#[test]
+fn signoff_entry_to_paste_is_valid_and_accepted() {
+    use ledare_exceptions::{PdkChecks, TargetSpec, ValidationContext};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const CHECKS: [&str; 3] = ["tap_contacts", "well_bias", "u_shaped_diffusion"];
+    let (bytes, list) = gf180mcud_list();
+    let mut ws = Workspace::new("signoff_entry_to_paste");
+    let list_rloc = ws.write_bytes("_main/list.binpb", &bytes);
+    let found = |hazard: &str, item: &str, value: f64, limit: f64, ratio: f64| SignoffFinding {
+        hazard: hazard.into(),
+        item: item.into(),
+        value,
+        limit,
+        ratio,
+        ..Default::default()
+    };
+    let signoff_rloc = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "gf180mcuD".into(),
+            checked: CHECKS.iter().map(|c| (*c).into()).collect(),
+            findings: vec![
+                found("tap_contacts", "n-well of MP", 30.4, 40.0, 1.315),
+                found("tap_contacts", "substrate", 50.0, 60.0, 1.2000000000000002),
+                found("well_bias", "M4", 0.0, 0.0, 0.0),
+                found("well_bias", "X1:M5", 0.0, 0.0, 0.0),
+                found("u_shaped_diffusion", "M7/MD7", 2.0, 0.0, 0.0),
+            ],
+            ..Default::default()
+        },
+    );
+    let run = |ws: &Workspace, listed: &[(&str, String)]| {
+        let mut argv = vec![format!("--pdk-list={list_rloc}"), "--block=//b:inv".into()];
+        for check in CHECKS {
+            argv.push(format!("--entry={check}"));
+            argv.push(format!("--report={signoff_rloc}"));
+            if let Some((_, rloc)) = listed.iter().find(|(c, _)| *c == check) {
+                argv.push(format!("--listed={check}|{rloc}"));
+            }
+        }
+        ws.run_judge(&argv, Some(CHECKS.join(",").as_str()), None)
+    };
+
+    let (status, stdout, _) = run(&ws, &[]);
+    assert_eq!(status, 1, "{stdout}");
+    // In the list's order of the checks.
+    let pasted = entries_to_paste(&stdout);
+    assert_eq!(
+        pasted,
+        [
+            "guideline_decline { check: \"well_bias\" pdk: \"gf180mcuD\" target: \"<target>\" \
+             why: \"<why>\" item { name: \"M4\" } item { name: \"X1:M5\" } }",
+            "guideline_decline { check: \"tap_contacts\" pdk: \"gf180mcuD\" target: \
+             \"<target>\" why: \"<why>\" item { name: \"n-well of MP\" at_most: 1.32 } item { \
+             name: \"substrate\" at_most: 1.21 } }",
+            "guideline_decline { check: \"u_shaped_diffusion\" pdk: \"gf180mcuD\" target: \
+             \"<target>\" why: \"<why>\" item { name: \"M7/MD7\" at_most: 2 } }",
+        ],
+        "{stdout}"
+    );
+
+    // The file that a block's author makes of them, its target and its
+    // reason in place of theirs, validated as its extraction validates it.
+    let text = std::iter::once("target: \"t\"".to_string())
+        .chain(pasted.iter().map(|entry| {
+            entry
+                .replace("\"<target>\"", "\"t\"")
+                .replace("\"<why>\"", "\"a test of the entry to paste\"")
+        }))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let pdk_checks = BTreeMap::from([(
+        "gf180mcuD".to_string(),
+        PdkChecks::from_pdk_list(&list).expect("gf180mcuD's checks"),
+    )]);
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(["gf180mcuD"]))]);
+    let known_pdks = BTreeSet::from(["gf180mcuD".to_string()]);
+    let ctx = ValidationContext {
+        source: "pasted_exceptions.txtpb",
+        target: "t",
+        readers: &readers,
+        pdk_checks: &pdk_checks,
+        known_pdks: Some(&known_pdks),
+        unfinished_pdks: &BTreeSet::new(),
+        item_checks: None,
+        estimates: None,
+    };
+    let extracted = ledare_exceptions::parse_and_extract(&text, &ctx)
+        .unwrap_or_else(|refused| panic!("{text}\n{refused}"));
+
+    // The judge passes each check with its extraction.
+    let listed: Vec<(&str, String)> = CHECKS
+        .iter()
+        .map(|check| {
+            let file = &extracted.checks[&("gf180mcuD".to_string(), (*check).to_string())];
+            (
+                *check,
+                ws.write_proto(&format!("_main/{check}_exceptions.binpb"), file),
+            )
+        })
+        .collect();
+    let (status, stdout, _) = run(&ws, &listed);
+    assert_eq!(status, 0, "{stdout}");
+    assert!(entries_to_paste(&stdout).is_empty(), "{stdout}");
 }
 
 #[test]

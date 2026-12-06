@@ -141,6 +141,14 @@ fn block() -> Block {
     }
 }
 
+/// The part of the exceptions file that lists each item of `hazard` on
+/// `pdk`, by the basis that the PDK's list gives it, as the dispatcher
+/// reads it (`lines::slots`).
+fn sections(pdk: &str, hazard: &str) -> impl Fn(&str) -> Section {
+    let listed = entry(pdk, hazard);
+    move |item| Section::listed(&listed, item)
+}
+
 /// `hazard`'s line on `pdk` of `found`, by what `known` lists.
 fn line_of(pdk: &str, hazard: &str, found: &SignoffReport, listed: &Listed) -> Line {
     let (_, source, guideline, _) = answer(pdk, hazard);
@@ -148,7 +156,7 @@ fn line_of(pdk: &str, hazard: &str, found: &SignoffReport, listed: &Listed) -> L
         hazard,
         &source,
         guideline,
-        &|_| Section::of(guideline),
+        &sections(pdk, hazard),
         found,
         listed,
         &block(),
@@ -656,53 +664,6 @@ fn a_least_reads_as_the_value_s_ratio_to_it() {
         &listed(&[], false, Taken::default()),
     );
     assert_eq!(two.result, "Worst 1.1 of their figures, `a` and `b`");
-}
-
-/// A hazard that the PDK answers unchecked says its test's verdict, so
-/// that a listing can't hide behind the PDK's reason
-/// (`test_a_listing_of_what_the_pdk_leaves_unchecked_fails`); unlisted,
-/// it is its reason alone, Unlisted, though a check of Ledare's reports on
-/// it (`test_a_hazard_that_the_pdk_leaves_unchecked_isn_t_listed`); and a
-/// check's own failing line is kept.
-#[test]
-fn a_listing_of_what_the_pdk_leaves_unchecked_fails() {
-    let reason = "SkyWater's latch-up rules are under NDA";
-    let known = listed(
-        &["well_bias|M1||a source-tied pair"],
-        false,
-        Taken::default(),
-    );
-    let found = unanswered_line("well_bias", reason, None, &known, "sky130A").expect("a line");
-    assert!(
-        found.result.starts_with(
-            "Fails: known_violations lists M1 for well_bias, which sky130A answers unchecked"
-        ),
-        "{}",
-        found.result
-    );
-    assert_eq!(found.rating.as_known(), Some(Rating::NOT_OK));
-    assert_eq!(
-        (found.family.as_known(), found.key.as_str()),
-        (Some(Family::UNANSWERED), "well_bias")
-    );
-    let (how, _, _, reason) = answer("gf180mcuD", "high_voltage_wells");
-    assert_eq!(how, "unchecked");
-    let none = listed(&[], false, Taken::default());
-    let ok = single("High-voltage wells", "", note("No well"), Rating::OK);
-    let unlisted = unanswered_line("high_voltage_wells", &reason, Some(ok), &none, "gf180mcuD")
-        .expect("a line");
-    assert_eq!(unlisted.rating, UNLISTED);
-    assert_eq!(unlisted.result, reason);
-    let own = failing("High-voltage wells", "", &["it fails".to_string()]);
-    let kept = unanswered_line(
-        "high_voltage_wells",
-        &reason,
-        Some(own.clone()),
-        &none,
-        "gf180mcuD",
-    )
-    .expect("a line");
-    assert_eq!(kept, own);
 }
 
 /// The toy block's sign-off report on sky130A where Ledare's estimates fill
@@ -1793,6 +1754,100 @@ fn an_estimate_s_structure_is_its_words() {
     });
 }
 
+/// A guideline's item that the exceptions file declines with a bound is
+/// accepted by its `guideline_decline` entry, which an acceptance of that
+/// statement names with its reason and bound, apart from an item of the
+/// same reason that the list gives a rule's basis (`item_basis`), which its
+/// `known_violation` entry accepts; the family's and the table's gates pass
+/// both, and refuse either acceptance under the other's statement.
+#[test]
+fn a_guideline_s_declined_item_is_accepted_by_its_decline() {
+    let mut found = report("gf180mcuD", &["tap_contacts"]);
+    found.findings = vec![
+        finding("tap_contacts", "n-well of MP", 39.0, 30.0, "%"),
+        finding("tap_contacts", "substrate", 72.0, 60.0, "%"),
+    ];
+    let known = listed(
+        &[
+            "tap_contacts|n-well of MP|1.32|few taps fit",
+            "tap_contacts|substrate|1.25|few taps fit",
+        ],
+        false,
+        Taken::default(),
+    );
+    let mut listed_entry = entry("gf180mcuD", "tap_contacts");
+    listed_entry.item_basis.insert(
+        "substrate".into(),
+        list_rust_proto::ledare::CheckBasis::CHECK_BASIS_RULE.into(),
+    );
+    let (_, source, guideline, _) = answer("gf180mcuD", "tap_contacts");
+    let line = signoff_line(
+        "tap_contacts",
+        &source,
+        guideline,
+        &|item| Section::listed(&listed_entry, item),
+        &found,
+        &known,
+        &block(),
+    )
+    .expect("a line");
+    let accepted: Vec<(&str, &str, Option<f64>)> = line
+        .items
+        .iter()
+        .map(|i| (i.item.as_str(), i.accepted_by.as_str(), i.at_most))
+        .collect();
+    assert_eq!(
+        accepted,
+        [
+            ("n-well of MP", GUIDELINE_DECLINE, Some(1.32)),
+            ("substrate", KNOWN_VIOLATION, Some(1.25)),
+        ]
+    );
+    let acceptances: Vec<(&str, &str, Vec<&str>)> = line
+        .sentences
+        .iter()
+        .filter_map(|s| match &s.of {
+            Some(Says::Acceptance(a)) => Some((
+                a.statement.as_str(),
+                s.words.as_str(),
+                a.items.iter().map(|i| i.item.as_str()).collect(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        acceptances,
+        [
+            (
+                GUIDELINE_DECLINE,
+                "Accepts `n-well of MP` (at most 1.32): few taps fit",
+                vec!["n-well of MP"]
+            ),
+            (
+                KNOWN_VIOLATION,
+                "Accepts `substrate` (at most 1.25): few taps fit",
+                vec!["substrate"]
+            ),
+        ]
+    );
+    let linked = crate::accepts::link(line.clone());
+    assert_eq!(crate::gate::consistent_line(&linked), Vec::<String>::new());
+    let swapped = "an accepted item doesn't carry its acceptance's reason and bound";
+    let at = |statement: &str| {
+        line.sentences
+            .iter()
+            .position(|s| matches!(&s.of, Some(Says::Acceptance(a)) if a.statement == statement))
+            .expect("its acceptance")
+    };
+    let (declined, violated) = (at(GUIDELINE_DECLINE), at(KNOWN_VIOLATION));
+    caught(&line, swapped, |l| {
+        acceptance_of(l, declined).statement = KNOWN_VIOLATION.into()
+    });
+    caught(&line, swapped, |l| {
+        acceptance_of(l, violated).statement = GUIDELINE_DECLINE.into()
+    });
+}
+
 /// The items' contract of a sign-off hazard's line, from a known report:
 /// each item a finding or a statement (`role`); a statement a shortfall
 /// that the block states and accepts by it (`accepted_by`), but a matched
@@ -1800,8 +1855,9 @@ fn an_estimate_s_structure_is_its_words() {
 /// fails the line; a matched
 /// cuts' statement named by its cell, "the block" of the block's own,
 /// which the acceptance names it by too; a finding accepted by the entry
-/// that names it. Each mutation of the structure, the words left alone, is
-/// refused.
+/// that names it, a guideline's decline of sky130A's matched cuts, which
+/// its list gives a guideline's basis. Each mutation of the structure, the
+/// words left alone, is refused.
 #[test]
 fn the_items_contract() {
     let mut found = report("sky130A", &["matched_cuts"]);
@@ -1842,7 +1898,7 @@ fn the_items_contract() {
     assert_eq!(
         shown,
         [
-            ("M3: mcon", FINDING, true, KNOWN_VIOLATION, "thin"),
+            ("M3: mcon", FINDING, true, GUIDELINE_DECLINE, "thin"),
             (
                 "the block",
                 STATEMENT,
@@ -1892,6 +1948,12 @@ fn the_items_contract() {
         &line,
         "an accepted item doesn't carry its acceptance's reason and bound",
         |l| l.items[0].accepted_by.clear(),
+    );
+    // Accepted by the other part's entry than the acceptance that names it.
+    caught(
+        &line,
+        "an accepted item doesn't carry its acceptance's reason and bound",
+        |l| l.items[0].accepted_by = KNOWN_VIOLATION.into(),
     );
     // A statement that waives no cut, which fails the line, falls short of
     // nothing and is accepted by nothing.
@@ -2347,7 +2409,7 @@ fn what_a_bound_bounds() {
                 hazard,
                 &answer(pdk, hazard).1,
                 answer(pdk, hazard).2,
-                &|_| Section::of(answer(pdk, hazard).2),
+                &sections(pdk, hazard),
                 found,
                 &listed(&[entry.as_str()], false, Taken::default()),
                 &block(),
@@ -2461,7 +2523,7 @@ fn the_lines_of_every_double() {
                 hazard,
                 &answer(pdk, hazard).1,
                 answer(pdk, hazard).2,
-                &|_| Section::of(answer(pdk, hazard).2),
+                &sections(pdk, hazard),
                 report,
                 &listed(&known, false, Taken::default()),
                 &block(),

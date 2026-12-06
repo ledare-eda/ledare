@@ -287,8 +287,11 @@ message Worst {
 
 message Acceptance {
   // What the block states it with: "known_violation" (its exceptions file),
-  // "guideline_decline", "redundant_cuts" (single cuts that its cells or its
-  // parameters state), "no_matched_enclosures", "least_widths",
+  // "guideline_decline" (its exceptions file's decline of a guideline: of a
+  // sign-off check's items by item, as "known_violation" names them, and of
+  // G13's and a guideline deck's findings by their count), "redundant_cuts"
+  // (single cuts that its cells or its parameters state),
+  // "no_matched_enclosures", "least_widths",
   // "least_end_caps", "least_enclosures", "least_spaces", "no_end_pads",
   // "no_notch_fill", "waiver" (a matching keep-off's), "forward_bias" (a
   // stated junction's); or what a finishing pass recorded, which accepts
@@ -352,8 +355,9 @@ enum Bound {
 
 message AcceptedItem {
   string item = 1;
-  // The bound of a known_violation, as listed (`listing.Entry.at_most`); unset
-  // where it states none.
+  // The bound of a known_violation, or of a sign-off check's item's
+  // guideline_decline, as listed (`listing.Entry.at_most`); unset where it
+  // states none.
   optional double at_most = 2;
   // Whether the bound is of a figure that is a least, so that it reads "at
   // least <1/at_most> of the figure" (`_bound`).
@@ -664,7 +668,9 @@ message Item {
   // (`Acceptance.statement`), one word in every family:
   // - "known_violation", an entry of the block's exceptions file, whose
   //   reason (`accepted`) and bound (`at_most`) the item carries: its own
-  //   name's entry, or another's (`accepted_as`);
+  //   name's entry, or another's (`accepted_as`); of a sign-off check's
+  //   item, an entry in its `known_violations`, and of every other family's,
+  //   one in either part;
   // - a statement of the block's: "redundant_cuts" (single cuts that its
   //   cells or its parameters state), "no_matched_enclosures",
   //   "least_widths", "least_end_caps", "least_enclosures", "least_spaces"
@@ -672,7 +678,10 @@ message Item {
   //   "forward_bias" (a junction that the schematic states
   //   forward-biased), "waiver" (a drawing's waiver of a matched group's
   //   keep-off, of that drawing's conductors over the group);
-  // - "guideline_decline", the block's decline of the guideline;
+  // - "guideline_decline", the block's decline of the guideline: of a
+  //   sign-off check's item that the PDK's list gives a guideline's basis,
+  //   its entry in the exceptions file's `guideline_declines`, whose reason
+  //   and bound the item carries, as of "known_violation";
   // - "transient_figure", the block's own figure for a voltage finding's
   //   class's transients, which it meets (`transient_figure` in its exceptions
   //   file);
@@ -723,9 +732,10 @@ message Item {
   string accepted = 13;
   // The bound of the entry that accepts it, as the block lists it
   // (`listing.Entry.at_most`), the same double to the bit as its
-  // acceptance's (`AcceptedItem.at_most`): of "known_violation", and of
-  // "redundant_cuts", whose entry pins a count of single cuts, alone; unset
-  // where the entry states none, or nothing accepts it.
+  // acceptance's (`AcceptedItem.at_most`): of "known_violation", of a
+  // sign-off check's item's "guideline_decline", and of "redundant_cuts",
+  // whose entry pins a count of single cuts, alone; unset where the entry
+  // states none, or nothing accepts it.
   optional double at_most = 14;
   // What `at_most` bounds, of its line's check (`Bound`): unspecified
   // exactly where `at_most` is unset. Of a ratio, `at_most` is the share

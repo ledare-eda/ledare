@@ -6,8 +6,9 @@
 //! `_NONE_HELD`): the tap distance, the well bias, the tap contacts, the
 //! contact coverage, the redundant and matched cuts, the device sizes and
 //! every other hazard that the PDK answers by its figures or rules, not a
-//! deck, whose check the sign-off report holds; and the line of a hazard
-//! that the PDK answers unchecked (`_unanswered_line`).
+//! deck, whose check the sign-off report holds. A check that the PDK's list
+//! leaves unimplemented, or that its descriptor doesn't answer, has its line
+//! from the dispatcher (lines.rs, `slots`).
 //!
 //! A hazard's line is its test's verdict: the report of its hazard alone,
 //! as the block takes Ledare's estimates there (`answers_reading`'s
@@ -27,19 +28,18 @@ use pool_reading::first_upper;
 use python_format::format_g;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, Box as BoxNm, CheckedBy, Family, Figure, Item, LeftOut, Line, Place,
-    Rating, Resting, Sentence, estimate_note, held_estimate, left_out::Whose, resting,
-    sentence::Of as Says,
+    Acceptance, AcceptedItem, Box as BoxNm, CheckedBy, Family, Figure, Item, Line, Place, Rating,
+    Resting, Sentence, estimate_note, held_estimate, resting, sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, listing, same_bound};
+use crate::accepts::{ENTRIES, GUIDELINE_DECLINE, KNOWN_VIOLATION, listing_as, same_bound};
 use crate::arguments::Block;
 use crate::estimates::{declined, estimate, figure_of, given, held, rests_on, taken};
 use crate::inputs::Listed;
 use crate::relaxed::statement_name;
 use crate::words::{
-    UNLISTED, and, code, failing, fails, line, natural, natural_set, note, python_min, qualified,
-    ratio, sentence, single, title, unit,
+    and, code, failing, fails, line, natural, natural_set, note, python_min, qualified, ratio,
+    sentence, single, title, unit,
 };
 use crate::worst::{Of, Worst, at_worst, limit_holds, worst};
 
@@ -200,12 +200,15 @@ pub fn stated_enclosures(report: &SignoffReport) -> Vec<Sentence> {
 }
 
 /// Each item of a hazard's line: its findings, as the block takes the
-/// estimates, with what the block lists of each; and its statements.
+/// estimates, with what the block lists of each, accepted by the entry of
+/// the part of the exceptions file that `section` gives of its name; and its
+/// statements.
 fn items(
     hazard: &str,
     findings: &[SignoffFinding],
     report: &SignoffReport,
     listed: &Listed,
+    section: &dyn Fn(&str) -> Section,
 ) -> Vec<Item> {
     let entries = listed.entries(hazard);
     let mut found: Vec<Item> = findings
@@ -241,7 +244,8 @@ fn items(
                 state: f.state.clone(),
                 condition: f.condition.clone(),
                 accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
-                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
+                accepted_by: entry
+                    .map_or(String::new(), |_| section(&f.item).statement().to_string()),
                 at_most: entry.and_then(|e| e.at_most),
                 estimate: f.estimate.clone(),
                 places,
@@ -432,7 +436,8 @@ fn worst_part(found: &[Held<'_>]) -> Result<(Option<Sentence>, bool), String> {
 /// figures or rules, of `source`, a guideline where `guideline`, from the cell
 /// and the circuit (`signoff_line`), each of whose items the exceptions file
 /// lists in the part that `section` gives of its name, as the PDK's list gives
-/// its basis (`Section::listed`): its worst item against its figure, or what
+/// its basis (`Section::listed`), whose entry, `known_violation` or
+/// `guideline_decline`, accepts it: its worst item against its figure, or what
 /// breaks its rule, as the sign-off test holds them. Where the figure or the
 /// rule is Ledare's estimate, which the report names, the rating is against it,
 /// what checked the block is the estimate, and the block's decline or its own
@@ -560,7 +565,7 @@ pub fn signoff_line(
         resting: resting.0,
         rests_on: resting.1,
         checked_by: checked_by.clone().into(),
-        items: items(hazard, &findings, report, listed),
+        items: items(hazard, &findings, report, listed, section),
         ..line
     };
     let none = (String::new(), Vec::new());
@@ -616,7 +621,13 @@ pub fn signoff_line(
     let held: Vec<Held<'_>> = findings.iter().map(Held::of_finding).collect();
     let (at, least) = worst_part(&held)?;
     parts.extend(at);
-    parts.extend(listing(hazard, listed, &HashMap::new(), least)?);
+    parts.extend(listing_as(
+        hazard,
+        listed,
+        &HashMap::new(),
+        least,
+        &|item| section(item).statement(),
+    )?);
     let any_stated = !stated.is_empty();
     parts.extend(stated);
     parts.extend(given_sentence);
@@ -627,74 +638,6 @@ pub fn signoff_line(
         Rating::OK
     };
     Ok(made(line(&name, &by, parts, rating), rests(rating)))
-}
-
-/// A hazard that the PDK answers as unchecked, for `reason`
-/// (`_unanswered_line`): its reason alone, Unlisted, whatever the block
-/// lists in `unchecked`, unless the test that reads the hazard fails, so
-/// that a listing can't hide behind it: the line of its report's own,
-/// `own`, where it has one (a check of the electromigration check's pool,
-/// whose family's line the dispatcher gives), by its test's verdict; else
-/// an entry that the block lists for it, which every test refuses where
-/// nothing measures it. Refused where its title is (`title`).
-pub fn unanswered_line(
-    hazard: &str,
-    reason: &str,
-    own: Option<Line>,
-    listed: &Listed,
-    pdk: &str,
-) -> Result<Line, String> {
-    if let Some(own) = own
-        && own.result.starts_with("Fails: ")
-    {
-        return Ok(own);
-    }
-    let entries = listed.entries(hazard);
-    let name = title(hazard)?;
-    let made = |line: Line| Line {
-        family: Family::UNANSWERED.into(),
-        key: hazard.to_string(),
-        ..line
-    };
-    if !entries.is_empty() {
-        let mut items: Vec<&str> = entries
-            .items
-            .iter()
-            .map(|(item, _)| item.as_str())
-            .collect();
-        items.sort();
-        let problem = format!(
-            "known_violations lists {} for {hazard}, which {pdk} answers unchecked: {reason}",
-            items.join(", ")
-        );
-        return Ok(Line {
-            items: entries
-                .items
-                .iter()
-                .map(|(item, entry)| Item {
-                    item: item.clone(),
-                    accepted: entry.why.clone(),
-                    accepted_by: KNOWN_VIOLATION.to_string(),
-                    at_most: entry.at_most,
-                    unchecked: reason.to_string(),
-                    ..Item::default()
-                })
-                .collect(),
-            ..made(failing(&name, "", &[problem]))
-        });
-    }
-    let left_out = LeftOut {
-        what: vec![hazard.to_string()],
-        why: reason.to_string(),
-        whose: Whose::PDK.into(),
-        ..LeftOut::default()
-    };
-    Ok(made(single(
-        &name,
-        "",
-        sentence(reason.to_string(), left_out),
-        UNLISTED,
-    )))
 }
 
 /// Whether two figures are alike, a NaN alike with a NaN.
@@ -859,7 +802,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             say("an item's role isn't a finding's or a statement's");
         }
         if !item.accepted_by.is_empty()
-            && item.accepted_by != KNOWN_VIOLATION
+            && !ENTRIES.contains(&item.accepted_by.as_str())
             && item.accepted_by != item.quantity
         {
             say("an item is accepted by what its line doesn't state");
@@ -976,7 +919,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             continue;
         };
         match acceptance.statement.as_str() {
-            KNOWN_VIOLATION => {
+            entry @ (KNOWN_VIOLATION | GUIDELINE_DECLINE) => {
                 for accepted in &acceptance.items {
                     named.insert(&accepted.item);
                     let of: Vec<&Item> = line
@@ -990,7 +933,7 @@ pub fn problems(line: &Line) -> Vec<String> {
                     let carried = of.iter().all(|i| {
                         same_bound(i.at_most, accepted.at_most)
                             && (!i.quantity.is_empty()
-                                || i.accepted == acceptance.why && i.accepted_by == KNOWN_VIOLATION)
+                                || i.accepted == acceptance.why && i.accepted_by == entry)
                     });
                     if !carried {
                         say("an accepted item doesn't carry its acceptance's reason and bound");

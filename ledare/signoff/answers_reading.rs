@@ -555,6 +555,140 @@ impl Section {
 /// its name.
 pub type ItemSection<'a> = dyn Fn(&str, &str) -> Section + 'a;
 
+/// The findings of `report` that fall short, one an item of a hazard, the
+/// last of its item's where several are, at its first's place, as the
+/// sign-off test judges them.
+fn short_findings(report: &SignoffReport) -> Dict<&SignoffFinding> {
+    let mut short: Dict<&SignoffFinding> = Dict::new();
+    for f in report.findings.iter().filter(|f| falls_short(f)) {
+        short.set(&pair(&f.hazard, &f.item), f);
+    }
+    short
+}
+
+/// What an entry to paste writes for a bound that the sign-off test can't
+/// give, for the block's author to fill in, as `<target>` and `<why>`.
+pub const AT_MOST_PLACEHOLDER: &str = "<at_most>";
+
+/// The `at_most` of an entry that accepts a finding of a check that holds a
+/// figure, of its `ratio`, as the exceptions file writes it: the ratio
+/// rounded up to two decimals, the least number of hundredths whose double
+/// is the ratio or above, so that the entry that a block pastes accepts the
+/// finding; a ratio of 10^13 or above, whose hundredths a u64 may not count
+/// exactly, rounded up to a whole number. None of a ratio that isn't a
+/// finite number above 1, which the exceptions' validation refuses as a
+/// bound (ledare/exceptions/validate.rs, `check_at_most`).
+pub fn ratio_bound(ratio: f64) -> Option<String> {
+    if !ratio.is_finite() || ratio <= 1.0 {
+        return None;
+    }
+    if ratio >= 1e13 {
+        // Every double from 2^53 is whole, and ceil is exact below it: its
+        // digits are the double's own.
+        return Some(format!("{:.0}", ratio.ceil()));
+    }
+    // From a hundredth below the product, which rounding may have lifted
+    // over the least that holds, up to the first whose quotient, the double
+    // nearest k/100, as the decimal parses, is the ratio or above.
+    let mut hundredths = ((ratio * 100.0).floor() as u64).saturating_sub(1);
+    while (hundredths as f64) / 100.0 < ratio {
+        hundredths += 1;
+    }
+    Some(format!("{}.{:02}", hundredths / 100, hundredths % 100))
+}
+
+/// The `at_most` of an entry that pins a counted check's exact count, of
+/// its finding's `value`, as the exceptions' validation takes one: its
+/// decimal digits, of a whole number from 1 up to 2^53. None of any other
+/// value, which the validation refuses.
+pub fn count_bound(value: f64) -> Option<String> {
+    let whole = value.is_finite() && value.fract() == 0.0;
+    (whole && (1.0..=9_007_199_254_740_992.0).contains(&value)).then(|| format!("{value:.0}"))
+}
+
+/// `text` as a textproto string, quoted: its `"` and `\` escaped, and each
+/// control character by its escape, as the exceptions file reads it.
+pub fn textproto_string(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            c if c.is_ascii_control() => quoted.push_str(&format!("\\{:03o}", u32::from(c))),
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+/// The entry that declines each finding of the PDK's list's `entry`'s check
+/// that falls short and that the target doesn't list, `known`, of those
+/// that the list gives a guideline's basis (`Section::listed`), as one
+/// problem of its check's failure, whole, for the block's author to paste
+/// into the target's exceptions file with its target and its reason:
+/// `guideline_decline { check: … pdk: … target: "<target>" why: "<why>"
+/// item { name: … at_most: … } … }`. Each item's `at_most` is as the
+/// exceptions' validation takes it: of a check that holds a figure
+/// (`shortfall_uses_figure`), its ratio rounded up (`ratio_bound`); of a
+/// counted check (`COUNTED`), its exact count (`count_bound`); `<at_most>`
+/// where either is none; and of any other check, none. None where it
+/// declines nothing: a rule's items are listed as they are named, apart.
+/// The redundant cuts' findings, single cuts that the block doesn't state,
+/// have none: a block accepts a single cut only by stating that its net
+/// keeps it, whose stated count its own entry to paste pins
+/// (`signoff_problems`).
+pub fn guideline_decline_entry(
+    report: &SignoffReport,
+    known: &Known,
+    entry: &CheckEntry,
+) -> Option<String> {
+    let check = entry.key.as_str();
+    if check == REDUNDANT_CUTS {
+        return None;
+    }
+    let listed = known.get(check);
+    let counted = COUNTED.iter().any(|(hazard, _)| *hazard == check);
+    let items: Vec<String> = short_findings(report)
+        .items
+        .iter()
+        .map(|(_, f)| *f)
+        .filter(|f| f.hazard == check)
+        .filter(|f| listed.is_none_or(|items| !items.contains(&f.item)))
+        .filter(|f| Section::listed(entry, &f.item) == Section::GuidelineDeclines)
+        .map(|f| {
+            let at_most = if entry.shortfall_uses_figure {
+                Some(ratio_bound(f.ratio))
+            } else if counted {
+                Some(count_bound(f.value))
+            } else {
+                None
+            };
+            let bound = at_most.map_or(String::new(), |at_most| {
+                format!(
+                    " at_most: {}",
+                    at_most.as_deref().unwrap_or(AT_MOST_PLACEHOLDER)
+                )
+            });
+            format!("item {{ name: {}{bound} }}", textproto_string(&f.item))
+        })
+        .collect();
+    if items.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{check}: decline what guideline_declines doesn't list in the target's exceptions file: \
+         guideline_decline {{ check: {} pdk: {} target: \"<target>\" why: \"<why>\" {} }}",
+        textproto_string(check),
+        textproto_string(&report.pdk),
+        items.join(" ")
+    ))
+}
+
 /// Why the sign-off report fails, by what the target lists for each
 /// hazard, `known` (`signoff_problems`), naming the part of the exceptions
 /// file that lists each item as `section` gives it of its hazard and its
@@ -572,10 +706,7 @@ pub fn signoff_problems(
             error.hazard, error.reason
         ));
     }
-    let mut short: Dict<&SignoffFinding> = Dict::new();
-    for f in report.findings.iter().filter(|f| falls_short(f)) {
-        short.set(&pair(&f.hazard, &f.item), f);
-    }
+    let short = short_findings(report);
     let mut stated: Dict<(String, i64)> = Dict::new();
     for found in &report.stated {
         let entry = stated.entry(&pair(REDUNDANT_CUTS, &found.item), || {

@@ -92,9 +92,17 @@ rust_test(
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":judge_rust",
+    # gf180mcuD's list, against which the exceptions' validation holds the
+    # sign-off entries that the judge prints to paste
+    # (`signoff_entry_to_paste_is_valid_and_accepted`).
+    data = ["//pdks/gf180mcuD:list"],
     edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_LIST": "$(rlocationpath //pdks/gf180mcuD:list)",
+    },
     deps = [
         "//ledare:exceptions_rust_proto",
+        "//ledare/exceptions",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:manifest_rust_proto",
         "//ledare/pdk:signoff_tool_rust_proto",
@@ -104,6 +112,7 @@ rust_test(
         "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
         "@crates//:roxmltree",
+        "@rules_rust//rust/runfiles",
     ],
 )
 

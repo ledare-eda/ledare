@@ -445,6 +445,189 @@ fn an_item_s_part_is_its_own_basis_or_its_check_s() {
     );
 }
 
+/// The PDK's list's entry of `check`, a guideline's, with a figure where
+/// `figure`.
+fn guideline_entry(check: &str, figure: bool) -> CheckEntry {
+    CheckEntry {
+        key: check.into(),
+        basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+        shortfall_uses_figure: figure,
+        ..Default::default()
+    }
+}
+
+fn of(check: &str, item: &str, value: f64, limit: f64, ratio: f64) -> SignoffFinding {
+    SignoffFinding {
+        hazard: check.into(),
+        item: item.into(),
+        value,
+        limit,
+        ratio,
+        ..Default::default()
+    }
+}
+
+fn report_of(findings: Vec<SignoffFinding>) -> SignoffReport {
+    SignoffReport {
+        pdk: "gf180mcuD".into(),
+        findings,
+        ..Default::default()
+    }
+}
+
+/// A figure's bound is its ratio rounded up to two decimals, whose parsed
+/// double is the ratio or above, so that pasting it can't fail: of a ratio
+/// on a hundredth, that hundredth, of one whose product rounding lifts, the
+/// least, and of one a hair above a hundredth, the next; none of a ratio
+/// that the exceptions' validation refuses as a bound, finite and above 1.
+#[test]
+fn a_figure_s_bound_is_its_ratio_rounded_up() {
+    for (ratio, bound) in [
+        (1.315, "1.32"),
+        (1.1, "1.10"),
+        (1.0000001, "1.01"),
+        (2.0, "2.00"),
+        (1.29, "1.29"),
+        (1.2900000000000003, "1.30"),
+        (12.345_678, "12.35"),
+        (99.999, "100.00"),
+        (123_456_789.001, "123456789.01"),
+        (2e13 + 0.5, "20000000000001"),
+        (1e300, &format!("{:.0}", 1e300)),
+    ] {
+        let given = ratio_bound(ratio).expect("a bound");
+        assert_eq!(given, bound, "{ratio}");
+        let parsed: f64 = given.parse().expect("a number");
+        assert!(parsed >= ratio && parsed > 1.0, "{ratio}: {given}");
+    }
+    // Every hundredth from 1.01 to 20, and a ratio a ULP either side of it.
+    for hundredths in 101..2000u32 {
+        let at = f64::from(hundredths) / 100.0;
+        let below = f64::from_bits(at.to_bits() - 1);
+        let above = f64::from_bits(at.to_bits() + 1);
+        for ratio in [below, at, above] {
+            let parsed: f64 = ratio_bound(ratio).expect("a bound").parse().unwrap();
+            assert!(parsed >= ratio, "{ratio}");
+            assert!(parsed - ratio < 0.01 + 1e-12, "{ratio}: {parsed}");
+        }
+    }
+    for refused in [1.0, 0.5, 0.0, -2.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(ratio_bound(refused), None, "{refused}");
+    }
+}
+
+/// A count's bound is its decimal digits, of a whole number from 1 up to
+/// 2^53, as the exceptions' validation takes an exact count.
+#[test]
+fn a_count_s_bound_is_its_digits() {
+    assert_eq!(count_bound(2.0).as_deref(), Some("2"));
+    assert_eq!(count_bound(1.0).as_deref(), Some("1"));
+    assert_eq!(
+        count_bound(9_007_199_254_740_992.0).as_deref(),
+        Some("9007199254740992")
+    );
+    for refused in [0.0, 2.5, -1.0, 1.8e16, f64::NAN, f64::INFINITY] {
+        assert_eq!(count_bound(refused), None, "{refused}");
+    }
+}
+
+#[test]
+fn a_textproto_string_escapes_its_quotes_and_backslashes() {
+    assert_eq!(textproto_string("n-well of MP"), "\"n-well of MP\"");
+    assert_eq!(textproto_string("a \"b\" \\c"), r#""a \"b\" \\c""#);
+    assert_eq!(textproto_string("a\nb\u{1}é"), r#""a\nb\001é""#);
+}
+
+/// The entry to paste declines each of a guideline's findings that falls
+/// short and that the target doesn't list, in one entry of its check, with
+/// a bound as the exceptions' validation takes one: of a check that holds a
+/// figure, its ratio rounded up, or a placeholder where that would be no
+/// bound; of a counted check, its count; of any other, none. A rule's item,
+/// one that the target lists and one that doesn't fall short aren't in it.
+#[test]
+fn the_entry_to_paste_declines_a_guideline_s_unlisted_findings() {
+    let mut figure = guideline_entry("tap_contacts", true);
+    figure
+        .item_basis
+        .insert("n-well of M9".into(), CheckBasis::CHECK_BASIS_RULE.into());
+    let report = report_of(vec![
+        of("tap_contacts", "n-well of MP", 30.0, 60.0, 2.0),
+        of("tap_contacts", "substrate", 50.0, 60.0, 1.2000000000000002),
+        of("tap_contacts", "n-well of M7", 59.0, 60.0, 1.017),
+        of("tap_contacts", "n-well of M8", 61.0, 60.0, 0.98),
+        of("tap_contacts", "n-well of M9", 30.0, 60.0, 2.0),
+        of(
+            "tap_contacts",
+            "n-well of X1:M\"2",
+            30.0,
+            60.0,
+            f64::INFINITY,
+        ),
+    ]);
+    let listed = known(&[("tap_contacts", &[("n-well of M7", "w", Some(1.1))])]);
+    assert_eq!(
+        guideline_decline_entry(&report, &listed, &figure).as_deref(),
+        Some(
+            "tap_contacts: decline what guideline_declines doesn't list in the target's \
+             exceptions file: guideline_decline { check: \"tap_contacts\" pdk: \"gf180mcuD\" \
+             target: \"<target>\" why: \"<why>\" item { name: \"n-well of MP\" at_most: 2.00 } \
+             item { name: \"substrate\" at_most: 1.21 } item { name: \"n-well of X1:M\\\"2\" \
+             at_most: <at_most> } }"
+        )
+    );
+    let report = report_of(vec![of("well_bias", "M4", 0.0, 0.0, 0.0)]);
+    assert_eq!(
+        guideline_decline_entry(&report, &Known::new(), &guideline_entry("well_bias", false))
+            .as_deref(),
+        Some(
+            "well_bias: decline what guideline_declines doesn't list in the target's exceptions \
+             file: guideline_decline { check: \"well_bias\" pdk: \"gf180mcuD\" target: \
+             \"<target>\" why: \"<why>\" item { name: \"M4\" } }"
+        )
+    );
+    let us = guideline_entry("u_shaped_diffusion", false);
+    let report = report_of(vec![
+        of("u_shaped_diffusion", "M7/MD7", 2.0, 0.0, 0.0),
+        of("u_shaped_diffusion", "vss", 2.5, 0.0, 0.0),
+    ]);
+    assert_eq!(
+        guideline_decline_entry(&report, &Known::new(), &us).as_deref(),
+        Some(
+            "u_shaped_diffusion: decline what guideline_declines doesn't list in the target's \
+             exceptions file: guideline_decline { check: \"u_shaped_diffusion\" pdk: \
+             \"gf180mcuD\" target: \"<target>\" why: \"<why>\" item { name: \"M7/MD7\" at_most: \
+             2 } item { name: \"vss\" at_most: <at_most> } }"
+        )
+    );
+}
+
+/// Nothing to paste where nothing is declined: a rule's check, a guideline
+/// whose findings the target lists or that fall short of nothing, and the
+/// redundant cuts' unstated single cuts, which a block accepts only by
+/// stating them.
+#[test]
+fn no_entry_to_paste_of_what_isn_t_declined() {
+    let mut rule = guideline_entry("tap_distance", true);
+    rule.basis = CheckBasis::CHECK_BASIS_RULE.into();
+    let far = report_of(vec![of("tap_distance", "M3", 7.0, 6.0, 1.2)]);
+    assert_eq!(guideline_decline_entry(&far, &Known::new(), &rule), None);
+    let few = guideline_entry("tap_contacts", true);
+    let report = report_of(vec![of("tap_contacts", "substrate", 50.0, 60.0, 1.2)]);
+    let listed = known(&[("tap_contacts", &[("substrate", "w", Some(1.1))])]);
+    assert_eq!(guideline_decline_entry(&report, &listed, &few), None);
+    let none = report_of(vec![of("tap_contacts", "substrate", 70.0, 60.0, 0.9)]);
+    assert_eq!(guideline_decline_entry(&none, &Known::new(), &few), None);
+    let single = report_of(vec![of("redundant_cuts", "vdd: via1", 0.0, 0.0, 0.0)]);
+    assert_eq!(
+        guideline_decline_entry(
+            &single,
+            &Known::new(),
+            &guideline_entry("redundant_cuts", false)
+        ),
+        None
+    );
+}
+
 #[test]
 fn a_counted_hazard_s_pin() {
     let mut f = finding(2.5, 0.0, 0.0);
