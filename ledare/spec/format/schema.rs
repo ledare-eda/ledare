@@ -659,9 +659,10 @@ pub enum Across {
     /// It is a measure's result's, in the value of `each(...)` or
     /// `every(...)`.
     Allowed,
-    /// It is a type's repeated quantity parameter's value, a list of the
-    /// block's quantities or exact lengths read whole, its every element in
-    /// its order (`read_list`): it crosses that list alone, at its end.
+    /// It is a type's repeated quantity or number parameter's value, a list
+    /// of the block's quantities, exact lengths or numbers read whole, its
+    /// every element in its order (`read_list`): it crosses that list alone,
+    /// at its end.
     Whole,
 }
 
@@ -671,7 +672,7 @@ pub enum Across {
 fn read_one(named: &str, what: &str, example: &str, across: Across) -> String {
     if across == Across::Whole {
         return format!(
-            "{named} is {what}, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions"
+            "{named} is {what}, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions"
         );
     }
     let every = if across == Across::Never {
@@ -732,9 +733,10 @@ pub fn read_path(
 }
 
 /// The unit of the elements of the list that `path` of `message`, which `of`
-/// names, ends at, read whole, as a type's repeated quantity parameter takes
-/// it, `plates = r().plates`: a list of quantities in its field's
-/// dimension, or of exact lengths in `m`'s, walked to as `read_path` walks a
+/// names, ends at, read whole, as a type's repeated quantity or number
+/// parameter takes it, `plates = r().plates`: a list of quantities in its
+/// field's dimension, of exact lengths in `m`'s, or of numbers in `1`, as
+/// an element of one reads (`walk_fields`), walked to as `read_path` walks a
 /// path, through its maps' and its named lists' elements by their keys and
 /// its lists' by their positions, with whether it is a list; where it ends
 /// at one figure, the figure's unit, and not; or why it reads neither, a map
@@ -1074,10 +1076,53 @@ fn walk_fields(
             FieldType::Role { .. } => {
                 return Err(format!("{named} is a role, which an expression can't read"));
             }
-            FieldType::RealList | FieldType::IntegerList(_) => {
-                return Err(format!(
-                    "{named} is a list of numbers, which an expression can't read"
-                ));
+            list @ (FieldType::RealList | FieldType::IntegerList(_)) => {
+                // Of the block's parameters, requirements and the PDK's
+                // descriptor alone: a measure's result's numbers are of no
+                // unit that an expression knows, as a step's samples in V
+                // are, which its type reads.
+                let roots = [
+                    crate::expression::PARAMETERS,
+                    crate::expression::REQUIREMENTS,
+                    crate::expression::PDK,
+                ];
+                if !roots.contains(&of) {
+                    return Err(format!(
+                        "{named} is a list of numbers, which an expression can't read of a measure's result, whose unit it doesn't know"
+                    ));
+                }
+                if key.is_some() {
+                    return Err(format!(
+                        "{named} is a list, which is read by its position, an integer, as {named}[0], not by a key"
+                    ));
+                }
+                // Of integers of the PDK's descriptor named `*_nm`, each a
+                // length in whole nanometres, as its singular figure is.
+                let length = matches!(list, FieldType::IntegerList(_)) && is_nanometres(of, first);
+                let element = |crossed: Option<Crossed>| {
+                    if length {
+                        figure(Ok("m".to_string()), crossed)
+                    } else {
+                        Ok(Reading {
+                            unit: "1".to_string(),
+                            keyed: None,
+                            number: true,
+                            crossed,
+                            condition: false,
+                        })
+                    }
+                };
+                if cross == Across::Whole && index.is_none() {
+                    return whole(&named, slice.is_some(), after, at).and_then(element);
+                }
+                let Some(index) = index else {
+                    return Err(format!(
+                        "{named} is a list of numbers, of which an expression reads one by its position, as {named}[0]"
+                    ));
+                };
+                let what = if length { "a length" } else { "a number" };
+                ends(&format!("{named}[{index}]"), what, &after[1..])?;
+                return element(crossed);
             }
             FieldType::Other(what) => {
                 return Err(format!("{named} is {what}, which an expression can't read"));
@@ -1086,7 +1131,7 @@ fn walk_fields(
     }
 }
 
-/// The list `named`, of quantities or of exact lengths, whose field's part
+/// The list `named`, of quantities, exact lengths or numbers, whose field's part
 /// is at `at` of its path, read whole as a type's repeated quantity
 /// parameter takes it (`Across::Whole`), where its path ends at it: not a
 /// range of it, where `slice` says that the path reads one, nor anything
@@ -1094,12 +1139,12 @@ fn walk_fields(
 fn whole(named: &str, slice: bool, rest: &[String], at: usize) -> Result<Option<Crossed>, String> {
     if slice {
         return Err(format!(
-            "{named} is a list, of which a list parameter takes no range: it takes a list of quantities or of exact lengths whole, its path alone, or a list of expressions"
+            "{named} is a list, of which a list parameter takes no range: it takes a list of quantities, exact lengths or numbers whole, its path alone, or a list of expressions"
         ));
     }
     if !rest.is_empty() {
         return Err(format!(
-            "{named} is a list of figures, which has no fields: a list parameter takes a list of quantities or of exact lengths whole, its path alone, or a list of expressions"
+            "{named} is a list of figures, which has no fields: a list parameter takes a list of quantities, exact lengths or numbers whole, its path alone, or a list of expressions"
         ));
     }
     Ok(Some(Crossed {

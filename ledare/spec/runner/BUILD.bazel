@@ -93,6 +93,7 @@ rust_library(
         ":dut_rust_proto",
         ":protocol_rust_proto",
         "//ledare:build_decode_rust",
+        "//ledare:literals_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",

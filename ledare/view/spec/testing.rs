@@ -350,6 +350,11 @@ pub(crate) fn made_of_bench(
                     Field::Message(unvalued)
                 }]),
             ),
+            ("counts", Field::List(vec![Field::U32(3), Field::U32(2)])),
+            (
+                "fractions",
+                Field::List(vec![Field::F64(0.5), Field::F64(1.0)]),
+            ),
             (
                 "load_groups",
                 Field::Map(MapValue::from_entries(vec![(

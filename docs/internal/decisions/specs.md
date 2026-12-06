@@ -2942,10 +2942,10 @@ own map of messages to none, which the run then refused).
 **A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
 repeated role is a list of names, `currents = ["VDD"]`, and a type's singular
-quantity one expression; a repeated quantity is also a list of the block's
-quantities or exact lengths read whole, `plates = r().plates`.** The current
-DAC's CodeTransition reads its error at the times that its parameters list, one
-in its spec and three in its characterization
+quantity one expression; a repeated quantity or number is also a list of the
+block's figures read whole, `plates = r().plates`, `codes = r().codes`.** The
+current DAC's CodeTransition reads its error at the times that its parameters
+list, one in its spec and three in its characterization
 (blocks/current_dac/characterize.py), and the mirror bank's step reads its
 settling in two bands. A list of strings is a role's, a list of other
 expressions a repeated quantity's, and a list of both is refused, as a list's
@@ -2973,63 +2973,69 @@ leaves the field at its default); lists of bools and strings, which no type has
 asked for, and a list of strings is a repeated role's.
 
 A list of the block's read whole is a path of `p()` or `r()` alone, written as
-the argument's one expression, which ends at a list of quantities or of exact
-lengths of the parameters or requirements, through their messages' fields, their
-maps' and named lists' elements by their keys and their lists' by their
+the argument's one expression, which ends at a list of quantities, exact lengths
+or numbers of the parameters or requirements, through their messages' fields,
+their maps' and named lists' elements by their keys and their lists' by their
 positions, `r().windows["fast"].times`; the type takes every element in its
-order, each as `r().plates[0]` reads it, an exact length in nm. The ADC's DAC
-driver gives its thirteen plates' figures to seven calls, each a list of the
-requirements' plates, which it wrote element by element,
+order, each as `r().plates[0]` reads it, an exact length in nm and a number in
+`1`, which a repeated number's binding holds as it holds a list of expressions'
+elements, an integer's whole and in its range and a float's finite once rounded
+to one, as a singular number's and a list of expressions' are, `1e40`
+overflowing a float, refusing one by its position; the DAC driver's conversions
+take their codes as `repeated int32`, which a block's requirements may hold too.
+The ADC's DAC driver gives its thirteen plates' figures to seven calls, each a
+list of the requirements' plates, which it wrote element by element,
 `[r().plates[0], ..., r().plates[12]]`, thirteen positions written at each call
 that nothing held to the list's length. The model has no form of its own for it:
 the reader can't tell `r().plates` from `r().load` without the schema, and an
-argument's `Expression` given to a repeated quantity is one nowhere else, so the
-checker, which knows the field, reads it as the list (`read_list`,
+argument's `Expression` given to a repeated quantity or number is one nowhere
+else, so the checker, which knows the field, reads it as the list (`read_list`,
 `Across::Whole`), and the runner (`evaluated_list`) and the bench's view alike;
 a singular quantity's expression reads one element, as every other expression
-does ("Every expression reads an element of a list or a map of quantities or
-exact lengths ..."). The checker types the list's elements in the field's
-dimension, of length where they are exact lengths, and refuses a figure (a list
-of one is `[r().load]`, which it suggests where the figure is of the list's
-dimension, so that a one-element list is written as one and nothing turns a
-figure into a list), a map (which has no order of its own that a type's
-positions would read), a range of a list, a list of numbers (an expression reads
-none of their elements yet), any other expression, arithmetic of a list among
-them (an expression is of figures), and a path of another word's, `condition()`
-or a formula, which hold no lists; the runner refuses the forms that the checker
-does, as a model it hasn't checked may hold one, by the list's field, so an
-empty list of numbers too, and holds each element in a unit and finite, as it
-holds `r().plates[0]`, refusing it by its position, but leaves its dimension to
-the checker, as it leaves every quantity argument's, a singular one's and a list
-of expressions' (a planner called without the check packs the quantities that it
-is given, as the CLI never does; a number's, which it binds in `1`, it refuses
-there); and a list of quantities that the file leaves empty is none, as `[]` is;
-the bench's view reads each element by its path's parts, never by its text
-written again, which a key's escapes would change, and holds the list as the
-planner does, showing the planner's reason where it refuses an element. The
-checker reads no file, so the list's length is the type's to hold, at run, as it
-holds a list of expressions'. *Rejected:* a spread, `[*r().plates]`, a form of
-the reader, the model and the printer of its own, whose use is to join lists
-with figures, `[r().first, *r().plates]`, which no type has asked for (it is a
-feature of its own, beside a list read whole); a list's arithmetic, element by
-element, `r().plates * 1.1` (an expression's value is one figure, and a list's
-would be typed and printed apart); the list of a formula (a formula is a figure,
-a table's or a dict's, read where an expression reads it).
+does ("Every expression reads an element of a list of quantities, exact lengths
+or numbers, or of a map of quantities or exact lengths, ..."). The checker types
+the list's elements in the field's dimension, of length where they are exact
+lengths, and refuses a figure (a list of one is `[r().load]`, which it suggests
+where the figure is of the list's dimension, so that a one-element list is
+written as one and nothing turns a figure into a list), a map (which has no
+order of its own that a type's positions would read), a range of a list, any
+other expression, arithmetic of a list among them (an expression is of figures),
+and a path of another word's, `condition()` or a formula, which hold no lists;
+the runner refuses the forms that the checker does, as a model it hasn't checked
+may hold one, by the list's field, so an empty one too, and holds each element
+in a unit and finite, as it holds `r().plates[0]`, refusing it by its position,
+but leaves its dimension to the checker, as it leaves every quantity argument's,
+a singular one's and a list of expressions' (a planner called without the check
+packs the quantities that it is given, as the CLI never does; a number's, which
+it binds in `1`, it refuses there); and a list that the file leaves empty is
+none, as `[]` is; the bench's view reads each element by its path's parts, never
+by its text written again, which a key's escapes would change, and holds the
+list as the planner does, showing the planner's reason where it refuses an
+element. The checker reads no file, so the list's length is the type's to hold,
+at run, as it holds a list of expressions'. *Rejected:* a spread,
+`[*r().plates]`, a form of the reader, the model and the printer of its own,
+whose use is to join lists with figures, `[r().first, *r().plates]`, which no
+type has asked for (it is a feature of its own, beside a list read whole); a
+list's arithmetic, element by element, `r().plates * 1.1` (an expression's value
+is one figure, and a list's would be typed and printed apart); the list of a
+formula (a formula is a figure, a table's or a dict's, read where an expression
+reads it).
 
-**Every expression reads an element of a list or a map of quantities or exact
-lengths of the block's parameters or requirements, `r().plates[0]`,
-`r().plates[-1]`, `p().levels["low"]`, wherever it reads `p()` and `r()`, a
-bench's values, a formula and a hook's as a spec's expectation does; one element
-alone, as the list or the map whole, or a range of a list, is refused in every
-expression, an expectation's value of several too, which reads across a
-measure's collections and the layout's coupling alone, but a type's repeated
-quantity parameter's, which takes a list whole ("A type's repeated quantity or
-number parameter is a list of expressions, ...").** The ADC's DAC driver drives
-an array of thirteen plates, each with its own capacitance, bottom-plate
-parasitic and series resistance, which its bench's fixtures wire plate by plate
-and its children's requirements read from one list each: held as requirements,
-the parent's bench reads each plate's figure from them, where it had restated
-the thirteen literals in two fixtures and seven calls, which nothing held to the
+**Every expression reads an element of a list of quantities, exact lengths or
+numbers, or of a map of quantities or exact lengths, of the block's parameters
+or requirements, `r().plates[0]`, `r().plates[-1]`, `r().codes[0]`,
+`p().levels["low"]`, wherever it reads `p()` and `r()`, a bench's values, a
+formula and a hook's as a spec's expectation does; one element alone, as the
+list or the map whole, or a range of a list, is refused in every expression, an
+expectation's value of several too, which reads across a measure's collections
+and the layout's coupling alone, but a type's repeated quantity or number
+parameter's, which takes a list whole ("A type's repeated quantity or number
+parameter is a list of expressions, ...").** The ADC's DAC driver drives an
+array of thirteen plates, each with its own capacitance, bottom-plate parasitic
+and series resistance, which its bench's fixtures wire plate by plate and its
+children's requirements read from one list each: held as requirements, the
+parent's bench reads each plate's figure from them, where it had restated the
+thirteen literals in two fixtures and seven calls, which nothing held to the
 children's. The checker typed such a path of quantities (`read_path`), though
 not yet one of exact lengths, the runner walked both (`walk`), and the checker's
 own word for a list read whole was to read `p().steps[0]`, but the expression's
@@ -3042,10 +3048,26 @@ list lacks, and a key that its map lacks, as it refuses a measure's
 (`//ledare/spec/runner:runner_test`). An element of exact lengths reads as a
 singular one does ("An exact length, a field of `ledare.Length`, reads as a
 quantity of length in nm, ..."), in the checker and the runner alike, and its
-fields are refused. Since a key is any string, the values and units that an
-expression's evaluation reads are keyed by their paths' parts, not by their
-parts joined with dots, which two paths whose keys hold `].` and `.[` would join
-alike, `r().groups["a"].levels["b].levels.[c"]` and
+fields are refused. An element of numbers reads as a singular number does, in
+`1`, and of the PDK's descriptor's integers named `*_nm` as a length in nm (a
+double so named is a number, as a singular one is); the checker read no element
+of a list of numbers, though the runner walked one, which a block's requirements
+of codes, as the DAC driver's conversions take theirs (`repeated int32`), would
+hold. A 64-bit integer is read within ±(2^53 - 1) alone, as an expression's
+value is a double, which beyond it reads two neighbours as one and their
+difference as none, and the runner refuses one beyond where it reads it, set or
+at its declared default. An element of a list of numbers is read of the block's
+parameters and requirements, and of the PDK's descriptor where an expression
+reads `pdk()`, a spec's; a list of them whole, as a type's repeated parameter's
+value, of the parameters and requirements alone, as every list read whole is; a
+measure's result's numbers are of no unit that an expression knows, as a step's
+samples in V are, which its type reads, and none of them is read; an
+expectation's value of several reads no list of numbers across, `each(...)`,
+which no spec has asked for; and no expression reads an element of a map of
+numbers, which no type or block has. Since a key is any string, the values and
+units that an expression's evaluation reads are keyed by their paths' parts, not
+by their parts joined with dots, which two paths whose keys hold `].` and `.[`
+would join alike, `r().groups["a"].levels["b].levels.[c"]` and
 `r().groups["a].levels.[b"].levels["c"]`, each reading the other's value (the
 quantity crate's `Units` and `Values` of a map by `Vec<String>`; the checker,
 the formulas, the runner and the results view). A measure's map's key stays an

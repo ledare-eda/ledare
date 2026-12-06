@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use buffa::MessageField;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
-use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
+use buffa_descriptor::{DescriptorPool, FieldDescriptor};
 use quantity::evaluator::Value;
 use spec_format::model::{Bench, Expression, Fixture, Instance, Spec, Test, argument, measure};
 use spec_format::{At, Binds, FieldType, Formulas, MeasurementType, Values, field_type};
@@ -28,7 +28,7 @@ use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
 use crate::hooks::fixture_of;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
 use crate::protocol;
-use crate::scope::{Messages, Scope, evaluated, evaluated_list, value_in};
+use crate::scope::{Messages, Scope, evaluated, evaluated_list, number_of};
 use crate::testbench::built;
 
 /// The kinds of simulation that a target's checks may leave out
@@ -479,11 +479,9 @@ fn parameters(
             }
             // A list of the block's read whole, `plates = r().plates`.
             (FieldType::QuantityList(_), Some(argument::Value::Expression(expression))) => {
-                let mut quantities = Vec::new();
-                for found in evaluated_list(expression, scope, file)? {
-                    quantities.push(Field::Message(quantity(pool, &found)?));
-                }
-                Field::List(quantities)
+                Field::List(evaluated_list(expression, scope, file, |found| {
+                    quantity(pool, &found).map(Field::Message)
+                })?)
             }
             (FieldType::QuantityList(_), Some(argument::Value::Expressions(expressions))) => {
                 let mut quantities = Vec::new();
@@ -492,6 +490,17 @@ fn parameters(
                     quantities.push(Field::Message(quantity(pool, &found)?));
                 }
                 Field::List(quantities)
+            }
+            // A list of the block's numbers read whole, `codes = r().codes`,
+            // each held to its field as an element of a list of them is.
+            (
+                field_type @ (FieldType::RealList | FieldType::IntegerList(_)),
+                Some(argument::Value::Expression(expression)),
+            ) => {
+                let each = format!("each of {name}");
+                Field::List(evaluated_list(expression, scope, file, |found| {
+                    number_of(field, &field_type, &found, &each)
+                })?)
             }
             // An empty list, which reads as one of names, of none.
             (
@@ -577,15 +586,6 @@ pub(crate) fn set(message: &mut DynamicMessage, name: &str, value: Field) -> Res
         .map_err(|error| format!("{name}: {error}"))
 }
 
-/// A scalar field's type, a repeated one's elements'.
-fn scalar(field: &FieldDescriptor) -> Option<ScalarType> {
-    match field.kind() {
-        FieldKind::Singular(SingularKind::Scalar(scalar))
-        | FieldKind::List(SingularKind::Scalar(scalar)) => Some(scalar),
-        _ => None,
-    }
-}
-
 /// `expression`, evaluated in `scope`, as the value of `name`, of `field`,
 /// a number (`Real`) or an integer, or of an element of a list of them
 /// (`RealList`, `IntegerList`): of no dimension, and an integer whole and
@@ -604,23 +604,5 @@ fn number(
         None => format!("{file}: {why}"),
     };
     let found = evaluated(expression, scope, file)?;
-    let number = value_in(&found, "1", name).map_err(placed)?;
-    let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
-        return Ok(match scalar(field) {
-            // A float field holds the double's nearest float, as Python's
-            // protobuf stores it.
-            Some(ScalarType::Float) => Field::F32(number as f32),
-            _ => Field::F64(number),
-        });
-    };
-    if let Some(why) = integer.refusal(number) {
-        return Err(placed(format!("{name} is {}, {why}", integer.name())));
-    }
-    // Whole and within its field's range, which `refusal` holds it to.
-    Ok(match (integer.signed, integer.bits) {
-        (true, 32) => Field::I32(number as i32),
-        (true, _) => Field::I64(number as i64),
-        (false, 32) => Field::U32(number as u32),
-        (false, _) => Field::U64(number as u64),
-    })
+    number_of(field, field_type, &found, name).map_err(placed)
 }

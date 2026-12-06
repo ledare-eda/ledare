@@ -1278,7 +1278,7 @@ fn every_name_exists_and_reads_a_figure() {
     assert_eq!(
         bench_with("r().load", "r().load_capacitance"),
         [
-            "bench:7:25: r() has no field load_capacitance: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times and windows"
+            "bench:7:25: r() has no field load_capacitance: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times, windows, codes and fractions"
         ]
     );
     assert_eq!(
@@ -2851,11 +2851,11 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
     for (written, why) in [
         (
             "samples = p().steps",
-            "bench:66:64: samples is a list of dimension s, and p().steps is of V",
+            "bench:66:64: samples is a list of quantities of dimension s, and p().steps is of V",
         ),
         (
             "samples = r().sample_times, widths = r().sample_times",
-            "bench:66:91: widths is a list of dimension m, and r().sample_times is of s",
+            "bench:66:91: widths is a list of quantities of dimension m, and r().sample_times is of s",
         ),
         // A figure of another dimension isn't suggested as a list of one,
         // which would be refused too.
@@ -2869,29 +2869,29 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
         ),
         (
             "samples = r().sample_times[1:]",
-            "bench:66:64: r().sample_times is a list, of which a list parameter takes no range: it takes a list of quantities or of exact lengths whole, its path alone, or a list of expressions",
+            "bench:66:64: r().sample_times is a list, of which a list parameter takes no range: it takes a list of quantities, exact lengths or numbers whole, its path alone, or a list of expressions",
         ),
         // A map read by a position, or a range, is no list either, and no
         // element of it is suggested, which may be of another dimension.
         (
             "samples = p().levels[0]",
-            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
+            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().windows[0].times",
-            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
+            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = p().levels",
-            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
+            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().windows",
-            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
+            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().windows.times",
-            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
+            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().sample_times * 2",
@@ -2909,7 +2909,7 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
         ),
         (
             "samples = r().missing",
-            "bench:66:64: r() has no field missing: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times and windows",
+            "bench:66:64: r() has no field missing: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times, windows, codes and fractions",
         ),
     ] {
         assert_eq!(with(written), [why], "{written}");
@@ -2956,6 +2956,95 @@ fn a_repeated_quantity_is_a_list_of_expressions() {
 }
 
 #[test]
+fn an_expression_reads_an_element_of_a_list_of_numbers_and_a_list_takes_one_whole() {
+    let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
+    let with = |new: &str| bench_with(samples, new);
+    // An element by its position, a number, from the end where negative;
+    // a list of them whole, of numbers, into a list of numbers or of
+    // integers, whose range the runner holds each to where it binds it.
+    for written in [
+        "codes = [r().codes[0], 2], samples = [r().fractions[-1] * q(\"1 ns\")]",
+        "codes = r().codes",
+        "weights = r().fractions",
+        "weights = r().codes",
+        "codes = r().fractions",
+        "samples = r().sample_times, weights = []",
+    ] {
+        assert_eq!(with(written), Vec::<String>::new(), "{written}");
+    }
+    for (written, why) in [
+        (
+            "samples = [r().codes[\"a\"] * q(\"1 ns\")]",
+            "bench:66:65: r().codes is a list, which is read by its position, an integer, as r().codes[0], not by a key",
+        ),
+        (
+            "samples = [r().codes * q(\"1 ns\")]",
+            "bench:66:65: r().codes is a list of numbers, of which an expression reads one by its position, as r().codes[0]",
+        ),
+        (
+            "samples = [r().codes[1:] * q(\"1 ns\")]",
+            "bench:66:65: r().codes is a list of numbers, of which an expression reads one by its position, as r().codes[0]",
+        ),
+        (
+            "samples = [r().codes[0].x * q(\"1 ns\")]",
+            "bench:66:65: r().codes[0] is a number, which has no fields",
+        ),
+        (
+            "codes = r().sample_times",
+            "bench:66:62: codes is a list of uint32s, whole numbers, and r().sample_times is of s",
+        ),
+        (
+            "samples = r().codes",
+            "bench:66:64: samples is a list of quantities of dimension s, and r().codes is of 1",
+        ),
+        (
+            "codes = r().codes[0]",
+            "bench:66:62: r().codes[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().codes[0]]",
+        ),
+        (
+            "codes = r().max_offset",
+            "bench:66:62: r().max_offset is one figure, in V, no list: codes is a list of uint32s, whole numbers, a list of the block's whole, as r().codes, or a list of expressions, as [20]",
+        ),
+        (
+            "codes = r().codes[1:]",
+            "bench:66:62: r().codes is a list, of which a list parameter takes no range: it takes a list of quantities, exact lengths or numbers whole, its path alone, or a list of expressions",
+        ),
+    ] {
+        assert_eq!(with(written), [why], "{written}");
+    }
+}
+
+#[test]
+fn a_list_of_numbers_is_read_of_the_block_alone_and_in_nm_where_integers_say() {
+    use crate::schema::{Across, read_path};
+    let schema = schema();
+    let read = |message: &str, of: &str, path: &[&str]| {
+        let path: Vec<String> = path.iter().map(|part| part.to_string()).collect();
+        read_path(&schema.pool, message, of, &path, Across::Never)
+            .map(|reading| (reading.unit, reading.number))
+    };
+    // Of the PDK's descriptor, an integer named `*_nm` is a length, a
+    // double so named a number.
+    let lists = "ledare.format_test.PdkLists";
+    assert_eq!(
+        read(lists, crate::expression::PDK, &["widths_nm", "#0"]),
+        Ok(("m".to_string(), false))
+    );
+    assert_eq!(
+        read(lists, crate::expression::PDK, &["offsets_nm", "#-1"]),
+        Ok(("1".to_string(), true))
+    );
+    // Of a measure's result, whose numbers' unit no expression knows, none.
+    assert_eq!(
+        read("ledare.format_test.SwingResult", "swing", &["output", "#0"]),
+        Err(
+            "swing.output is a list of numbers, which an expression can't read of a measure's result, whose unit it doesn't know"
+                .to_string()
+        )
+    );
+}
+
+#[test]
 fn a_repeated_number_is_a_list_of_expressions() {
     let samples = "samples = [q(\"1 ns\"), q(\"2 ns\")]";
     let with = |new: &str| bench_with(samples, new);
@@ -2982,7 +3071,7 @@ fn a_repeated_number_is_a_list_of_expressions() {
         ),
         (
             "codes = 3",
-            "bench:66:62: codes is a list of uint32s, whole numbers, as codes = [20]",
+            "bench:66:62: codes is a list of uint32s, whole numbers: write it as a list of expressions, as codes = [20], or as a list of the block's whole, its path alone, as codes = r().codes",
         ),
         (
             "weights = [q(\"1 ns\")]",
@@ -2990,7 +3079,7 @@ fn a_repeated_number_is_a_list_of_expressions() {
         ),
         (
             "weights = 0.5",
-            "bench:66:64: weights is a list of numbers, as weights = [0.5]",
+            "bench:66:64: weights is a list of numbers: write it as a list of expressions, as weights = [0.5], or as a list of the block's whole, its path alone, as weights = r().codes",
         ),
         (
             "flags = []",

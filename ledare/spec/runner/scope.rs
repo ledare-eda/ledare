@@ -34,9 +34,9 @@ use quantity::evaluator::{Value, check, evaluate};
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::Expression;
 use spec_format::{
-    CONDITION, COUPLING, ELEMENT_NAME, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE, PROCESS,
-    REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres, key_part, named_elements,
-    slice_of, sliced,
+    CONDITION, COUPLING, ELEMENT_NAME, FieldType, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE,
+    PROCESS, REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres, key_part,
+    named_elements, slice_of, sliced,
 };
 
 use crate::conditions::Condition;
@@ -200,9 +200,10 @@ pub struct Crossing {
     pub at: usize,
     pub slice: bool,
     pub keys: Vec<(String, String)>,
-    /// Whether it is a list of quantities or of exact lengths, which a type's
-    /// repeated quantity parameter takes whole (`list`): not a map, named
-    /// elements, nor a list of numbers or of other messages.
+    /// Whether it is a list of quantities, exact lengths or numbers, which a
+    /// type's repeated quantity or number parameter takes whole (`list`):
+    /// not a map, named elements, nor a list of bools, strings or other
+    /// messages.
     pub figures: bool,
 }
 
@@ -221,10 +222,10 @@ impl Crossing {
 
 /// The paths of the elements of the list that `path` of `message`, which
 /// `root` names, ends at, read whole, in its order, as a type's repeated
-/// quantity parameter takes it, `plates = r().plates`: a list of quantities
-/// or of exact lengths, each element's path the one that reads it alone,
-/// `plates[0]`, whatever it holds; or why it is none, where the path ends at
-/// no such list, a map, a list of numbers or a range of a list among them,
+/// quantity or number parameter takes it, `plates = r().plates`: a list of
+/// quantities, exact lengths or numbers, each element's path the one that
+/// reads it alone, `plates[0]`, whatever it holds; or why it is none, where
+/// the path ends at no such list, a map or a range of a list among them,
 /// which the checker refuses, an empty one too, by its field.
 pub fn list(
     pool: &DescriptorPool,
@@ -239,7 +240,7 @@ pub fn list(
     );
     let none = || {
         format!(
-            "{named} is no list of quantities or of exact lengths, which a list parameter takes whole"
+            "{named} is no list of quantities, exact lengths or numbers, which a list parameter takes whole"
         )
     };
     let crossing = match walk(pool, message, root, path)? {
@@ -463,11 +464,16 @@ fn walk(
                             (position.to_string(), index_part(index))
                         })
                         .collect();
-                    let figures = matches!(
-                        kind,
-                        SingularKind::Message(inner)
-                            if [QUANTITY, LENGTH].contains(&pool.message(inner).full_name())
-                    );
+                    let figures = match kind {
+                        SingularKind::Message(inner) => {
+                            [QUANTITY, LENGTH].contains(&pool.message(inner).full_name())
+                        }
+                        SingularKind::Scalar(scalar) => !matches!(
+                            scalar,
+                            ScalarType::Bool | ScalarType::String | ScalarType::Bytes
+                        ),
+                        SingularKind::Enum(_) => false,
+                    };
                     return Ok(Walked::Crossed(
                         Crossing {
                             at,
@@ -534,9 +540,7 @@ fn walk(
                             | ScalarType::Sfixed64
                     );
                 let unit = if length { "nm" } else { "1" };
-                let Some(value) = number(found, scalar, || default_of(pool, &owner, field)) else {
-                    return Err(format!("{named} is no number, which an expression reads"));
-                };
+                let value = number(found, scalar, || default_of(pool, &owner, field), &named)?;
                 return Ok(Walked::Figure(Value::new(value, unit), !length));
             }
             _ => {
@@ -602,32 +606,58 @@ fn length_of(found: &DynamicMessage, named: &str) -> Result<Value, String> {
 }
 
 /// A scalar field's value as a double, `set` or its declared default, of
-/// a number's types; none of another.
+/// a number's types, a 64-bit integer's within ±(2^53 - 1), its default's
+/// too; else why `named` has none.
 fn number(
     set: Option<&Field>,
     scalar: ScalarType,
     default: impl FnOnce() -> Option<String>,
-) -> Option<f64> {
+    named: &str,
+) -> Result<f64, String> {
+    // A 64-bit integer within ±(2^53 - 1), whose neighbours a double holds
+    // exactly too, as an expression's value is a double: beyond, two
+    // integers would read as one, and their difference as none.
+    let exact = |value: i128| {
+        const EXACT: i128 = (1 << 53) - 1;
+        if (-EXACT..=EXACT).contains(&value) {
+            Ok(value as f64)
+        } else {
+            Err(format!(
+                "{named} is {value}, beyond the integers that an expression reads exactly, of at most 2^53 - 1 either way"
+            ))
+        }
+    };
+    let none = || format!("{named} is no number, which an expression reads");
     match set {
-        Some(Field::F64(value)) => Some(*value),
-        Some(Field::F32(value)) => Some(f64::from(*value)),
-        Some(Field::I32(value)) => Some(f64::from(*value)),
-        Some(Field::U32(value)) => Some(f64::from(*value)),
-        // A figure is within 2^53, where a double holds an integer exactly.
-        Some(Field::I64(value)) => Some(*value as f64),
-        Some(Field::U64(value)) => Some(*value as f64),
-        Some(_) => None,
+        Some(Field::F64(value)) => Ok(*value),
+        Some(Field::F32(value)) => Ok(f64::from(*value)),
+        Some(Field::I32(value)) => Ok(f64::from(*value)),
+        Some(Field::U32(value)) => Ok(f64::from(*value)),
+        Some(Field::I64(value)) => exact(i128::from(*value)),
+        Some(Field::U64(value)) => exact(i128::from(*value)),
+        Some(_) => Err(none()),
         None => {
             let numeric = !matches!(
                 scalar,
                 ScalarType::Bool | ScalarType::String | ScalarType::Bytes
             );
             if !numeric {
-                return None;
+                return Err(none());
             }
+            let wide = matches!(
+                scalar,
+                ScalarType::Int64
+                    | ScalarType::Sint64
+                    | ScalarType::Sfixed64
+                    | ScalarType::Uint64
+                    | ScalarType::Fixed64
+            );
             match default() {
-                None => Some(0.0),
-                Some(text) => parsed_default(&text),
+                None => Ok(0.0),
+                // A 64-bit integer's default, as its type declares it,
+                // held as a set one is.
+                Some(text) if wide => text.parse::<i128>().map_err(|_| none()).and_then(exact),
+                Some(text) => parsed_default(&text).ok_or_else(none),
             }
         }
     }
@@ -981,16 +1011,20 @@ pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<V
 }
 
 /// The elements of the list that `expression`, of `file`, names whole, a
-/// type's repeated quantity parameter's value, `plates = r().plates`: a
-/// path of `p()` or `r()` alone, read as `list` reads one, which `scope`'s
-/// block's messages hold, each element typed and evaluated as the name
-/// `r().plates[0]` is, in a unit and of a finite value; or why it names
-/// none, at its place in the file.
-pub fn evaluated_list(
+/// type's repeated quantity or number parameter's value, `plates =
+/// r().plates`: a path of `p()` or `r()` alone, read as `list` reads one,
+/// which `scope`'s block's messages hold, each element typed and evaluated
+/// as the name `r().plates[0]` is, in a unit and of a finite value, and
+/// taken by `each`, which a parameter's binding holds it to, before the next
+/// is read, so that the first that is refused is, as of a list of them; or
+/// why it names none, at its place in the file, an element's refusal by its
+/// path.
+pub fn evaluated_list<T>(
     expression: &Expression,
     scope: &Scope,
     file: &str,
-) -> Result<Vec<Value>, String> {
+    mut each: impl FnMut(Value) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
     let converted = spec_format::tree(expression, false).map_err(|errors| {
         errors
             .into_iter()
@@ -1010,8 +1044,6 @@ pub fn evaluated_list(
                 .messages
                 .list(&path[0], &path[1..])
                 .map_err(|why| placed(file, at, &why))?;
-            // Each element read, typed and evaluated before the next, so
-            // that the first that is refused is, as of a list of them.
             elements
                 .into_iter()
                 .map(|rest| {
@@ -1037,9 +1069,10 @@ pub fn evaluated_list(
                             .collect::<Vec<_>>()
                             .join("\n")
                     })?;
-                    evaluate(&checked, &values).map_err(|error| {
+                    let value = evaluate(&checked, &values).map_err(|error| {
                         placed(file, &error.at, &format!("{named}: {}", error.message))
-                    })
+                    })?;
+                    each(value).map_err(|why| placed(file, at, &format!("{named}: {why}")))
                 })
                 .collect()
         }
@@ -1048,6 +1081,63 @@ pub fn evaluated_list(
             at,
             "a list parameter is a list of expressions, or a list of the block's parameters or requirements whole, as r().plates",
         )),
+    }
+}
+
+/// `found` as the value of `field`, of `field_type`, which `name` names: a
+/// number in `1`, a float's nearest float, an integer's whole and in its
+/// range, a float's finite; or why it is none: the planner's binding of a
+/// number, and the bench view's of a list's elements.
+pub fn number_of(
+    field: &FieldDescriptor,
+    field_type: &FieldType,
+    found: &Value,
+    name: &str,
+) -> Result<Field, String> {
+    let number = value_in(found, "1", name)?;
+    // Finite in `1` too, which a value finite in its own unit may not be,
+    // `1e308 1/%`: no field holds an infinity that a bench didn't write.
+    if !number.is_finite() {
+        return Err(format!(
+            "{name} is a number, and this is {} in 1, which isn't finite",
+            ledare_literals::float(number)
+        ));
+    }
+    let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
+        return Ok(match scalar(field) {
+            // A float field holds the double's nearest float, as Python's
+            // protobuf stores it.
+            Some(ScalarType::Float) => {
+                let narrowed = number as f32;
+                if !narrowed.is_finite() {
+                    return Err(format!(
+                        "{name} is a float, and {} overflows it, rounding to infinity",
+                        ledare_literals::float(number)
+                    ));
+                }
+                Field::F32(narrowed)
+            }
+            _ => Field::F64(number),
+        });
+    };
+    if let Some(why) = integer.refusal(number) {
+        return Err(format!("{name} is {}, {why}", integer.name()));
+    }
+    // Whole and within its field's range, which `refusal` holds it to.
+    Ok(match (integer.signed, integer.bits) {
+        (true, 32) => Field::I32(number as i32),
+        (true, _) => Field::I64(number as i64),
+        (false, 32) => Field::U32(number as u32),
+        (false, _) => Field::U64(number as u64),
+    })
+}
+
+/// A scalar field's type, a repeated one's elements'.
+pub fn scalar(field: &FieldDescriptor) -> Option<ScalarType> {
+    match field.kind() {
+        FieldKind::Singular(SingularKind::Scalar(scalar))
+        | FieldKind::List(SingularKind::Scalar(scalar)) => Some(scalar),
+        _ => None,
     }
 }
 

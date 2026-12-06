@@ -21,8 +21,19 @@ message TestParameters {
   double fraction = 3;
   // An exact length, which an expression reads as a quantity of length.
   ledare.Length length = 4;
-  // A list of numbers, which no list parameter takes whole, even empty.
+  // Lists of numbers, of which an expression reads one by its position,
+  // `p().codes[0]`, and which a type's repeated number parameter takes
+  // whole, `codes = p().codes`.
   repeated uint32 codes = 5;
+  repeated double fractions = 6;
+  // Integers beyond 2^53, which a double, an expression's value, doesn't
+  // hold exactly.
+  repeated uint64 big_codes = 7;
+  // Defaults at the edge of the integers that a double holds exactly, and
+  // beyond it, read where the file leaves them out.
+  int64 edge_default = 8 [default = 9007199254740991];
+  uint64 large_default = 9 [default = 9007199254740993];
+  int64 negative_default = 10 [default = -9007199254740993];
 }
 
 message TestRequirements {
@@ -38,6 +49,8 @@ message TestRequirements {
   // Exact lengths, each of which an expression reads whole as a quantity
   // of length, `r().lengths[0]`.
   repeated ledare.Length lengths = 5;
+  // Figures of no dimension, which a list of numbers takes whole in `1`.
+  repeated ledare.Quantity ratios = 6 [(ledare.dimension) = "1"];
 }
 
 message LoadGroup {
@@ -59,6 +72,8 @@ message ProbeParameters {
   // read whole, `loads = r().loads`, of quantities or of exact lengths.
   repeated ledare.Quantity loads = 11 [(ledare.dimension) = "F"];
   repeated ledare.Quantity widths = 12 [(ledare.dimension) = "m"];
+  // A list of doubles, which no infinity is packed into.
+  repeated double levels = 13;
 }
 
 message ProbeResult {
