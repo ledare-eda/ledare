@@ -82,11 +82,12 @@ The drawing is the one part missing.
 
 **What it does not buy the sampler.** gf180mcuD's `thick_oxide` figures are 6.0
 V for V_GS, V_GD and V_GB. A gate at 7.26 V over a body at ground is still past
-them, by about 1.2 where a `core` device is past its 3.63 V by about 1.9, and
-the turn-on V_GD of a full-range step likewise. That block still needs a
-`transient_figure`, a listed shortfall or a smaller input range; only a body
-that follows the source (deep n-well) removes the V_GB finding. This proposal is
-justified by the classes, not by that block's sign-off.
+them, at 1.21 times the figure where a `core` device is at 2.0 times its 3.63 V,
+and the turn-on V_GD of a full-range step likewise. That block still needs a
+`transient_figure`, a listed shortfall or a smaller input range. At its full
+range, only a body that follows the source (deep n-well) removes the V_GB
+finding. This proposal is justified by the classes, not by that block's
+sign-off.
 
 ## Scope
 
@@ -395,9 +396,10 @@ implementation:
 // proposals/mosfet_classes.md), the classes that have an entry.
 message MosClassLayout {
   string device_class = 1;
-  // At least one. The first is the class's identifying marker: no other
-  // entry names it among its markers, no other layer of the descriptor
-  // has its GDS layer and datatype, and nothing else draws it.
+  // At least one, each a layer with a least space above 0 that no other
+  // entry names, that shares its GDS layer and datatype with no other
+  // layer of the descriptor, and that nothing else draws. The first is
+  // the class's identifying marker.
   repeated ClassMarker markers = 2;
   // A layer's width and space under the markers, where they differ.
   repeated ClassLayer layers = 3;
@@ -614,7 +616,12 @@ assembled, and they are held in three places:
   objective levels. The lowering adds each as a constraint between the two rows'
   variables (`$row.*`), for a single stack and for frames side by side alike, so
   no solve narrows a bound.
-- **`finish` checks the outcome** on the finished shapes.
+- **`finish` checks the marker's geometry** on the finished shapes: enclosure,
+  crossing and the spaces outside. That is not membership. A contributor
+  displaced wholly beyond a band's outside space would read there as ordinary
+  `core` geometry, and a substrate tap is excepted from the crossing check. That
+  every contributor is inside its band is placement's check and the lowering's
+  constraints to hold.
 
 This does not rest on a proof that the outer rows' shapes always reach furthest.
 With a ring around a ring, whose well is grown outwards and has setters of its
@@ -631,31 +638,37 @@ outer rows at their least distance, each edge moved out about its own row and
 rounded outwards to the grid; any wider gap only makes the band taller.
 
 **A shape's class is its identifying marker's.** `finish` sees flat shapes,
-which carry a layer, a rectangle and a net, and no class. So each entry has an
-identifying marker, its first, and the descriptor's test holds three things of
-it:
+which carry a layer, a rectangle and a net, and no class. So a marker layer is
+one entry's alone, and the descriptor's test holds four things of each marker of
+an entry, its first and any further one:
 
-- no other entry names it among its markers. A set of markers that only differs
-  from another's would not do: with entries of markers A, and of A and B, a
-  shape in the fringe of the second's band, where A reaches and B does not,
-  would read as the first's;
+- no other entry names it. Shared markers would not do even with distinct sets:
+  with entries of markers A, and of A and B, a shape in the fringe of the
+  second's band, where A reaches and B does not, would read as the first's. A
+  class that needs another class's marker beside its own is
+  [left for later](#left-for-later);
 - no other layer of the descriptor's layout has its GDS layer and datatype. The
   descriptors do name one GDS layer twice elsewhere, which the seam table folds,
   and two names for one marker would be one marker to every deck;
 - nothing else of the descriptor draws it: no passive's marker, no fill, no
-  statement of a layout's.
+  statement of a layout's;
+- its layer's least space is above 0.
 
-A shape under a class's identifying marker is that class's, and a shape under
-none is `core`'s.
+An entry's first marker is its identifying one. A shape under a class's
+identifying marker is that class's, and a shape under none is `core`'s.
 
-**Two classes' bands keep apart**, by the larger of their two marker layers' own
-spaces. That is a figure of Ledare's, as no rule spaces two different markers,
-and it is positive on purpose: `facing` has a path for layers that no rule
-spaces and that must not overlap, the implants', but the seam table passes over
-a pair with no space. So one figure serves frames side by side and cells at a
-seam alike, through the same lookup as a marker's other spaces. `finish` checks
-the bands themselves, not what lies under them: two classes' identifying markers
-nearer than that figure are refused, where they overlap over nothing at all too.
+**Two markers keep apart by one rule of two layers.** A marker layer keeps its
+own least space from itself, as any layer does; it is one class's, so that is
+two bands of one class (DV.2). Two different marker layers keep the larger of
+their two least spaces, whichever entries they belong to. That figure is
+Ledare's, as no rule spaces two different markers, and it is above 0 because
+each layer's is: `facing` has a path for layers that no rule spaces and that
+must not overlap, the implants', but the seam table passes over a pair with no
+space. The rule reads two layer names and nothing else, so `facing`, the seam
+table and `finish` take it from the same lookup as a marker's other spaces.
+`finish` checks the bands themselves, not what lies under them: two different
+markers nearer than the figure are refused, where they overlap over nothing at
+all too.
 
 **First, a frame is of one class.** In the first drawing step, every transistor
 row of a frame is of the same class, and the band covers the frame: its
@@ -689,8 +702,8 @@ space between a shape of one frame and a shape of another, where
 - between two layers, the larger of the two frames' views' `layer_space`;
 - between a marker and a shape of the other frame, the marker's space to that
   shape's layer outside it (`Tech::marker_space`);
-- between two markers, the layer's own space where both are one class's, and the
-  larger of the two layers' own spaces where they are two classes'
+- between two markers, the layer's own space where they are one layer, and the
+  larger of the two layers' own spaces where they are two
   ([above](#a-row-is-of-one-class-and-a-band-stands-over-a-run)).
 
 Native placement's `clearance`, its `checked_apart`, the lowering's
@@ -801,8 +814,7 @@ milliseconds and in the layout's words. It tells apart:
   band's to some of the deck's rules and not to others, which is what Ledare's
   space from a band to a well outside it is there to prevent;
 - a shape outside a band that is nearer it than the marker's space to its layer;
-- two classes' identifying markers nearer each other than their bands' space,
-  whatever they cover;
+- two different markers nearer each other than their space, whatever they cover;
 - a connected n-well that holds a PMOS gate under a marker of a class with
   `own_wells` and a PMOS gate outside it (DV.9).
 
@@ -1027,7 +1039,9 @@ The placement by class (step 3), on the fixture descriptor:
 - **The bounds, where one binds.** Two fixtures, on a fixture descriptor whose
   poly enclosure is large enough for a second row's poly to reach past the
   bottom row's band edge. In the first, the rows as stacked break the bound, and
-  placement refuses the frame, naming the row and the shape. In the second, a
+  placement refuses the frame, naming the row and the shape. If step 3 comes to
+  raise a row in the stacking instead, that fixture shows the row raised, and
+  the refusal is shown on placed shapes that break the bound. In the second, a
   request built by hand, as the lowering's tests build one, starts from a legal
   placement with a free gap whose ordinary floor is below the bound and whose
   distance is at or above it: a solve asked to narrow that distance stops at the
@@ -1049,9 +1063,15 @@ The placement by class (step 3), on the fixture descriptor:
   band is left short of it. None is then found at fault by `finish`'s check.
 - **The marker's check.** Each refused by `finish`: a band shifted so that it
   crosses a well's edge; and two classes' bands that overlap over no diffusion,
-  poly or well. The descriptor's test refuses an identifying marker that another
-  entry names, that shares its GDS layer with another layer, or that a passive's
-  layout draws.
+  poly or well.
+- **Two different markers.** On a fixture descriptor with two marked classes,
+  the same pair of bands is held at the larger of their two layers' spaces by
+  `facing`, by the seam table and by `finish`: at the figure each passes, and
+  one grid step short, still apart, `finish` refuses and the two placements move
+  them out.
+- **The descriptor's test** refuses a marker that another entry names, that
+  shares its GDS layer with another layer, that a passive's layout draws, or
+  whose layer has no least space.
 
 Drawing on gf180mcuD (step 4), every fixture drawn by the rows with no gap
 stated:
@@ -1249,5 +1269,8 @@ Decided on 2026-12-06, each as the proposal recommended:
   and the layout is a cell of fixed geometry rather than a row.
 - **GF180MCU's 5 V devices** (V5_XTOR, 0.6 and 0.5 µm gates), native devices and
   bent gates.
+- **A marker shared by two classes**, as SKY130's `lvtn` is by its low-threshold
+  devices and, under `hvi`, by its native ones: it needs a class told by a set
+  of markers and the fringes that this brings, a design of its own.
 - **Passive rows and rows of cells in a frame with a marker**, and **merging two
   bands** nearer than the marker's space.
