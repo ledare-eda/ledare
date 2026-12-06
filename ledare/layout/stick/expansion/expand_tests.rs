@@ -111,7 +111,7 @@ fn layout(bands: &str, rows: &str) -> String {
 
 /// Every name that the graph's segments and accesses name is one of its
 /// nodes, each name is one thing's, and each has its provenance.
-fn closed(expanded: &Expanded) {
+pub(super) fn closed(expanded: &Expanded) {
     assert_eq!(expanded_text::problems(expanded), Vec::<String>::new());
 }
 
@@ -2404,7 +2404,7 @@ fn a_whole_capacitors_row_counts_its_units() {
 
 /// The diagram `text` expanded as [`expanded_on_rows`] expands it, on its
 /// rows as placed and then edited by `edit`, with those rows.
-fn expanded_on_edited_rows(
+pub(super) fn expanded_on_edited_rows(
     text: &str,
     edit: impl FnOnce(&mut Rows),
 ) -> Result<(Expanded, Rows), Vec<String>> {
@@ -2446,7 +2446,7 @@ const GATES_FACING: &str = "                upper := row(\"MA\", sd = \"up\"),
 ";
 
 /// The window of the contact named `name` among `rows`'.
-fn window_named(rows: &Rows, name: &str) -> cell_rust_proto::ledare::Rect {
+pub(super) fn window_named(rows: &Rows, name: &str) -> cell_rust_proto::ledare::Rect {
     rows.rows
         .iter()
         .flat_map(|r| &r.contacts)

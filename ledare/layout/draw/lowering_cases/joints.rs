@@ -4,8 +4,9 @@
 //! Two rows' gate straps of "g" on one wire, joined on one via by a joint
 //! (graph.proto's `Junction.joint`; decisions/routing.md, "A joint of two
 //! rows' joins on one via is drawn as one region, ..."), each graph as step
-//! 3 of the shared-via proposal's expansion will emit it
-//! (proposals/shared_via_any_offset.md, "Steps"): the expansion's own graph
+//! 3 of the shared-via proposal's expansion emits it
+//! (proposals/shared_via_any_offset.md, "Steps"; reaching.rs draws the
+//! expansion's own): the expansion's own graph
 //! of a wire on m2 with a column beside the keeping join, that join's via
 //! and access as today, and the reaching join added by hand, its pin, its
 //! escape to the turn, the turn, marked, and the piece to the kept via, with
@@ -335,7 +336,7 @@ pub struct Joint {
 }
 
 /// `graph`, the expansion's of the keeping join alone, with the reaching
-/// join's joint as step 3 will emit it: the reaching strap `reaching`'s pin,
+/// join's joint as step 3 emits it: the reaching strap `reaching`'s pin,
 /// its escape on its metal, `layer`, up where `up`, to the turn, marked, and
 /// the piece from the turn to the via that the keeping strap `keeping`'s
 /// access lands on, right where `right`; named as the expansion names an
@@ -564,7 +565,7 @@ pub fn rect_of(shape: &Shape) -> R {
 }
 
 /// Whether `a` and `b` overlap or abut along a positive length.
-fn touch(a: R, b: R) -> bool {
+pub fn touch(a: R, b: R) -> bool {
     let (ox, oy) = (a.0.max(b.0) <= a.2.min(b.2), a.1.max(b.1) <= a.3.min(b.3));
     let (px, py) = (a.0.max(b.0) < a.2.min(b.2), a.1.max(b.1) < a.3.min(b.3));
     (ox && py) || (oy && px)
@@ -588,6 +589,24 @@ pub struct Drawn {
 
 /// What `lowered` draws of "g", its straps `keeping` and `reaching`.
 pub fn drawn(lowered: &LoweredFixture, keeping: &Shape, reaching: &Shape) -> Drawn {
+    drawn_of(lowered, keeping, reaching, None)
+}
+
+/// What `lowered` draws of "g", its straps `keeping` and `reaching`, as
+/// [`drawn`] says, of the cuts of the via `via` alone where its metal 1
+/// joins the straps and its cuts are enclosed, as another via of "g" may
+/// stand beside the joint on its own strap; `stacks` holds every via's.
+pub fn drawn_at(lowered: &LoweredFixture, keeping: &Shape, reaching: &Shape, via: &str) -> Drawn {
+    drawn_of(lowered, keeping, reaching, Some(via))
+}
+
+/// [`drawn`], of the cuts of `only` alone where it names a via.
+fn drawn_of(
+    lowered: &LoweredFixture,
+    keeping: &Shape,
+    reaching: &Shape,
+    only: Option<&str>,
+) -> Drawn {
     let (cut, low, high) = (FIRST_CUT, "m1", "m2");
     let mut stacks: BTreeMap<String, Vec<R>> = BTreeMap::new();
     for o in &lowered.drawn.shapes {
@@ -626,7 +645,11 @@ pub fn drawn(lowered: &LoweredFixture, keeping: &Shape, reaching: &Shape) -> Dra
         }
     }
     let roots: Vec<usize> = (0..m1.len()).map(|i| find(&mut parent, i)).collect();
-    let cuts: Vec<R> = stacks.values().flatten().copied().collect();
+    let cuts: Vec<R> = stacks
+        .iter()
+        .filter(|(owner, _)| only.is_none_or(|via| via == owner.as_str()))
+        .flat_map(|(_, cuts)| cuts.iter().copied())
+        .collect();
     let reaches = |terminal: R| -> bool {
         let at: Vec<usize> = (0..m1.len())
             .filter(|&i| touch(m1[i], terminal))
@@ -917,7 +940,7 @@ pub const COLUMN_CUT: &str = "via2";
 
 /// Each of `rects`' piece of touching rectangles, by a representative's
 /// place.
-fn pieces(rects: &[R]) -> Vec<usize> {
+pub fn pieces(rects: &[R]) -> Vec<usize> {
     let mut parent: Vec<usize> = (0..rects.len()).collect();
     fn find(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {

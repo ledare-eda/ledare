@@ -1407,8 +1407,8 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     /// towards the other terminal, as the rows place the two: `turn`,
     /// `<name>.turn`, `escape`, `<name>.escape`, and `piece`,
     /// `<name>.piece`. The lowering draws the two escapes' ends, the piece
-    /// and the via's pad as one conductor, as Stick's expansion will join
-    /// two rows' joins too far apart across for one via and too near for
+    /// and the via's pad as one conductor, as Stick's expansion joins two
+    /// rows' gate straps too far apart across for one via and too near for
     /// two.
     fn reach<'v>(
         #[starlark(require = pos)] name: Value<'v>,

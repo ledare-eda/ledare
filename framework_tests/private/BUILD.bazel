@@ -1537,6 +1537,10 @@ ledare_exceptions(
         ":gates_reached_long",
         ":gates_reached_marked",
         ":gates_reached_long_marked",
+        ":gates_reached_diagram",
+        ":gates_reached_diagram_long",
+        ":gates_reached_diagram_marked",
+        ":gates_reached_diagram_long_marked",
     ],
 )
 
@@ -1558,6 +1562,36 @@ ledare_exceptions(
         ("gates_reached_long", True, False),
         ("gates_reached_marked", False, True),
         ("gates_reached_long_marked", True, True),
+    )
+]
+
+# The same four drawn by its stick diagram, gates_reached.stk, whose wire of
+# each inverter's gate takes both rows' gate straps and its column outwards
+# of both: the expansion joins the two straps on one via by a reach, as the
+# script writes it, the strap nearer the middle, the wire's end, keeping its
+# via (proposals/shared_via_any_offset.md, step 3), in six of the eight
+# drawings. sky130A's two marked ones place the straps 450 and 580 nm apart,
+# past the 400 nm that two vias need, and take a via each, as the expansion
+# measures them. Its checks' tests are the macro's, as the script's are: 68
+# tests of the four, on both PDKs, passed at 8 jobs (2026-12-06).
+[
+    fixture_block(
+        name = name,
+        exceptions = ":gates_reached_exceptions",
+        layout = "gates_reached.stk",
+        parameters = {
+            pdk: values | (_GATES_REACHED_LONG[pdk] if long else {}) | {"marked": marked}
+            for pdk, values in _GATES_REACHED.items()
+        },
+        parameters_message = "framework_tests.gates_reached.GatesReachedParameters",
+        schematic = "gates_reached.schi.star",
+        deps = [":gates_reached_py_pb2"],
+    )
+    for name, long, marked in (
+        ("gates_reached_diagram", False, False),
+        ("gates_reached_diagram_long", True, False),
+        ("gates_reached_diagram_marked", False, True),
+        ("gates_reached_diagram_long_marked", True, True),
     )
 ]
 

@@ -3,9 +3,11 @@
 
 //! Whether a contact or gate strap of the row above and one of the row
 //! below that a wire takes face each other and share one via, the upper
-//! one's, or take a via each, or stand where neither can be drawn
-//! (decisions/routing.md, "Two rows' contacts, or two rows' gate straps,
-//! that face each other on one wire share one via, ...").
+//! one's, or take a via each, or stand where neither can be drawn, where
+//! two gate straps that the rule takes share one via at one of them, which
+//! the other reaches (reach.rs; decisions/routing.md, "Two rows' contacts,
+//! or two rows' gate straps, that face each other on one wire share one
+//! via, ...").
 //!
 //! Each escapes to its via straight up or down, which holds the via at its
 //! point across (lowering.md's "up alignment"), and the lowering keeps that
@@ -96,6 +98,13 @@ fn escape(pdk: &PdkLayers, layer: &str) -> Option<i64> {
     let width = *pdk.min_widths.get(layer)?;
     let step = 2 * pdk.grid.max(1);
     Some((width + step - 1) / step * step)
+}
+
+/// Whether `window`, on `layer`, holds its escape's via at one place
+/// across: it is one escape wide, so that the window shrunk by half an
+/// escape at each side, as [`facing`] shrinks it, is a point.
+pub(super) fn one_place(pdk: &PdkLayers, layer: &str, window: &Rect) -> bool {
+    escape(pdk, layer).is_some_and(|e| window.x1 - window.x0 == e)
 }
 
 /// The least pad on a layer of a via up from it, across.

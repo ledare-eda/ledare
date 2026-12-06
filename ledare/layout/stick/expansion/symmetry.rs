@@ -68,7 +68,7 @@ use stick_frontend::variant::{
 };
 use stick_frontend::{DeviceKind, Facts};
 
-use super::{Expander, origin};
+use super::{Expander, origin, reach};
 use crate::contacts::{self, window};
 use crate::gaps;
 use placed::centroids;
@@ -83,14 +83,17 @@ pub(super) struct Made {
 
 /// What a join made of one contact of a point: its node, `None` where it
 /// made a pin on the contact's own metal, which pairs with nothing; the
-/// contact's window and layer as placed, a cell's pin's its child's; and
-/// the contact's name in the placed rows, "" for a point of no contact.
+/// contact's window and layer as placed, a cell's pin's its child's; the
+/// contact's name in the placed rows, "" for a point of no contact; and,
+/// of a join of a reach, which of its two joins it is (`reach::Role`), its
+/// node the via that the two share.
 #[derive(Clone)]
 pub(super) struct Landed {
     pub node: Option<String>,
     pub window: Rect,
     pub layer: String,
     pub contact: String,
+    pub reach: Option<reach::Role>,
 }
 
 /// What a join made of `contact`, its node `node`, as placed.
@@ -100,6 +103,7 @@ pub(super) fn landed(node: Option<String>, contact: &Contact) -> Landed {
         window: window(contact),
         layer: contacts::layer_of(contact).to_string(),
         contact: contact.name.clone(),
+        reach: None,
     }
 }
 
@@ -110,6 +114,7 @@ pub(super) fn nowhere(node: String) -> Landed {
         window: Rect::default(),
         layer: String::new(),
         contact: String::new(),
+        reach: None,
     }
 }
 
@@ -164,6 +169,9 @@ fn image_window(a: &Rect, mirror: Mirror) -> Rect {
 struct Paired {
     /// The nodes that it pairs, each pair once, in the order of its points.
     pairs: Vec<(String, String)>,
+    /// Of each contact that it maps to one at its mirror place, which of a
+    /// reach's joins each is, where either is one ([`reach::unlike`]).
+    links: Vec<(Option<reach::Role>, Option<reach::Role>)>,
     /// The first two sets that the front end pairs whose contacts pair
     /// none as placed, if any, which says why a statement that pairs no
     /// node pairs none.
@@ -335,6 +343,10 @@ impl Expander<'_> {
     pub(super) fn correspond(&mut self) {
         let variant = self.variant;
         let several = variant.frames.len() > 1;
+        // The reaches whose images don't reach the same way, and the turns
+        // that the statements make each other's images ([`reach::unlike`]).
+        let mut unlike: BTreeSet<String> = BTreeSet::new();
+        let mut linked: Vec<(String, String)> = Vec::new();
         for &frame in &variant.frames {
             for s in &variant.frame(frame).symmetry {
                 let name = if several {
@@ -357,7 +369,14 @@ impl Expander<'_> {
                 if let Some(centre) = centre {
                     self.over_images(s, centre);
                 }
-                let Paired { pairs, missed } = self.pairs(s, centre, &name);
+                let Paired {
+                    pairs,
+                    links,
+                    missed,
+                } = self.pairs(s, centre, &name);
+                let (bad, images) = reach::unlike(&links);
+                unlike.extend(bad);
+                linked.extend(images);
                 // Refused once every pin that it lists is in, after the
                 // passed pins' ([`Self::refuse_idle`]).
                 if pairs.is_empty() {
@@ -430,6 +449,7 @@ impl Expander<'_> {
                 self.paired.insert(s.range);
             }
         }
+        self.refuse_unlike(&unlike, &linked);
     }
 
     /// The nodes that `s` pairs, each pair once, in the order of its
@@ -455,6 +475,7 @@ impl Expander<'_> {
         // Each pin without an image, its net and what takes it.
         let mut unpaired: Vec<(String, String, Span)> = Vec::new();
         let mut missed: Option<Missed> = None;
+        let mut links: Vec<(Option<reach::Role>, Option<reach::Role>)> = Vec::new();
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
@@ -488,6 +509,21 @@ impl Expander<'_> {
                             .find(|q| images(&p.window, &p.layer, &q.window, &q.layer, mirror));
                         if p.node.is_some() && image.is_none() && lost.is_none() {
                             lost = Some(p);
+                        }
+                        // A reach's joins are the via that they share,
+                        // and its reaching join's turn pairs with its
+                        // image's, which reaches as it does, at that
+                        // join's place across and the wire's height.
+                        if let Some(q) = image
+                            && (p.reach.is_some() || q.reach.is_some())
+                        {
+                            links.push((p.reach.clone(), q.reach.clone()));
+                            if let (Some(a), Some(b)) = (&p.reach, &q.reach)
+                                && !a.keeps
+                                && !b.keeps
+                            {
+                                push(a.turn.clone(), b.turn.clone());
+                            }
                         }
                         match (&p.node, image) {
                             (Some(n), Some(Landed { node: Some(m), .. })) => {
@@ -542,7 +578,11 @@ impl Expander<'_> {
         for (contact, net, range) in unpaired {
             self.list_unpaired(&contact, &net, (name, s.range), range);
         }
-        Paired { pairs, missed }
+        Paired {
+            pairs,
+            links,
+            missed,
+        }
     }
 
     /// Lists `contact`, a row of cells' pin of `net` that `statement`, the
