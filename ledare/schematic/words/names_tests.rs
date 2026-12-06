@@ -45,11 +45,11 @@ fn a_name_of_another_form_is_refused_in_the_hosts_words() {
 
 #[test]
 fn a_net_that_begins_with_an_extracted_devices_name_is_refused() {
-    for net in ["x2", "X0", "x10", "X1.y", "x2.t0.n1"] {
+    for net in ["x2", "X0", "x10", "X1.y", "x2.t0.n1", "x0.a"] {
         assert!(extracted_device_name(net).is_some(), "{net}");
     }
     for net in [
-        "x", "xa", "x2a", "xx1", "XX1.mid", "mx", "a.x2", "x_2", "y2",
+        "x", "xa", "x2a", "xx1", "XX1.mid", "mx", "a.x2", "x_2", "y2", "x01", "X00.y",
     ] {
         assert!(extracted_device_name(net).is_none(), "{net}");
     }

@@ -109,8 +109,9 @@ fn case_clashes<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<(&'n str, &
 }
 
 /// `net`'s first name, before its first `.`, where it is one that Magic's
-/// extraction gives a device, `X` and digits, in any case, as `x2` and
-/// `X1.y` begin: `_extracted_device_name`. The extraction names a net's
+/// extraction gives a device, `X` and a number as Magic prints it, without
+/// a leading zero, in any case, as `x2` and `X1.y` begin, and not `x01`:
+/// `_extracted_device_name`. The extraction names a net's
 /// nodes `<net>.t0`, `<net>.n1`, which ngspice reads as nodes inside the
 /// device of that name (decisions/schematics.md, "A manufacturable module's
 /// net doesn't begin with a name that the extraction gives a device").
@@ -119,7 +120,10 @@ pub fn extracted_device_name(net: &str) -> Option<&str> {
     let mut chars = first.chars();
     let x = chars.next().is_some_and(|c| c.eq_ignore_ascii_case(&'x'));
     let digits = chars.as_str();
-    (x && !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then_some(first)
+    let number = !digits.is_empty()
+        && digits.chars().all(|c| c.is_ascii_digit())
+        && (digits == "0" || !digits.starts_with('0'));
+    (x && number).then_some(first)
 }
 
 /// A problem of each of `values`, a device's sizes by their fields, that

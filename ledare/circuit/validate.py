@@ -50,15 +50,18 @@ _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
 def _extracted_device_name(net: str) -> str | None:
     """`net`'s first name, before its first `.`, where it is one that
-    Magic's extraction gives a device, `X` and digits, in any case, as `x2`
-    and `X1.y` begin. The extraction names a net's nodes `<net>.t0`,
+    Magic's extraction gives a device, `X` and a number as Magic prints it,
+    without a leading zero, in any case, as `x2` and `X1.y` begin, and not
+    `x01`. The extraction names a net's nodes `<net>.t0`,
     `<net>.n1`, which ngspice reads as nodes inside the device of that
     name."""
     first = net.split(".", 1)[0]
+    digits = first[1:]
     if (
         first[:1] in ("x", "X")
-        and len(first) > 1
-        and all(c in string.digits for c in first[1:])
+        and digits != ""
+        and all(c in string.digits for c in digits)
+        and (digits == "0" or not digits.startswith("0"))
     ):
         return first
     return None

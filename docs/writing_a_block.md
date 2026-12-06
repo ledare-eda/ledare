@@ -357,11 +357,11 @@ description
 - No two of a module's nets, and no two of its parts, differ only in case, as
   `en` and `eN` do: SPICE reads them as one, so the schematic's build refuses
   them where they are written.
-- No net begins with `x` or `X` and digits alone, as `x2` and `X1.y` do: the
-  extraction names its devices `X0`, `X1`, ..., and the nodes of a net `x2`
-  `x2.t0`, ..., which ngspice would read as nodes inside the device `X2`. The
-  schematic's build refuses them where they are written. A part named `X1` is
-  fine, but a net named after its pin, `X1.outn`, isn't.
+- No net begins with `x` or `X` and a number without a leading zero, as `x2` and
+  `X1.y` do: the extraction names its devices `X0`, `X1`, ..., and the nodes of
+  a net `x2` `x2.t0`, ..., which ngspice would read as nodes inside the device
+  `X2`. The schematic's build refuses them where they are written. A part named
+  `X1` is fine, but a net named after its pin, `X1.outn`, isn't.
 - A schematic is pure by construction: a file is data, and a script calls only
   what its host gives it, so the build caches the circuit that it makes.
 - Declare schematic requirements in the file's `intents`, a list of the

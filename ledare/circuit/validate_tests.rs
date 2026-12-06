@@ -691,10 +691,13 @@ fn a_net_that_begins_with_an_extracted_devices_name_is_a_problem() {
         ("x2", Some("x2")),
         ("X10.y", Some("X10")),
         ("x2.t0", Some("x2")),
+        ("X0", Some("X0")),
     ] {
         assert_eq!(extracted_device_name(net), first, "{net}");
     }
-    for net in ["x", "xa", "x2a", "xx1", "XX1.mid", "mx", "a.x2", "x2\n"] {
+    for net in [
+        "x", "xa", "x2a", "xx1", "XX1.mid", "mx", "a.x2", "x2\n", "x01", "X00.y",
+    ] {
         assert_eq!(extracted_device_name(net), None, "{net:?}");
     }
     let nand = |kind: module::Kind| {

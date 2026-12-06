@@ -210,14 +210,16 @@ modules {
     nets: "Vss"
     nets: "VSS"
     nets: "Vss"
-    # Names that begin with one that the extraction gives a device, X and
-    # digits, in any case, one of them twice, which is a problem once; and
-    # names that only resemble one.
+    # Names that begin with one that the extraction gives a device, X and a
+    # number without a leading zero, in any case, one of them twice, which is
+    # a problem once; and names that only resemble one, x01 among them.
     nets: "x2"
     nets: "X1.y"
     nets: "x2"
     nets: "xx1"
     nets: "x2a"
+    nets: "x01"
+    nets: "X0"
     # An instance of no module, and of a testbench in a manufacturable module.
     instances {
       name: "Xgone"
