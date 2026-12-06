@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use cell_rust_proto::ledare::Rect;
 use drc_report_rust_proto::ledare::{AntennaViolation, DrcDeck, DrcReport, DrcRule};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use list_rust_proto::ledare::{CheckBasis, CheckEntry};
 use listing::{Dict, Taken};
 use pdk_rust_proto::ledare::DeckRules;
 use python_format::{format_fixed, format_g, format_general, is_space, true_divide};
@@ -502,10 +503,12 @@ pub fn pins(at_most: Option<f64>, count: i64) -> bool {
     })
 }
 
-/// The part of a target's exceptions file that lists a hazard's items on a
-/// process: `guideline_declines` where the PDK's list gives the check a
+/// The part of a target's exceptions file that lists an item of a hazard on
+/// a process: `guideline_declines` where the PDK's list gives the item a
 /// guideline's basis there, else `known_violations`, as the exceptions'
-/// validation holds the entries.
+/// validation holds the entries (decisions/signoff.md, "A sign-off check's
+/// failure names the part of the exceptions file that the PDK's list gives
+/// its item").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     KnownViolations,
@@ -523,6 +526,14 @@ impl Section {
         }
     }
 
+    /// The part that lists `item` of the PDK's list's `entry`: the item's
+    /// own basis where the list gives one (`item_basis`), else the check's,
+    /// as the exceptions' validation reads them (`is_guideline_item`).
+    pub fn listed(entry: &CheckEntry, item: &str) -> Section {
+        let basis = entry.item_basis.get(item).copied().unwrap_or(entry.basis);
+        Section::of(basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE))
+    }
+
     /// Its name, as the file's readers call it.
     pub fn name(self) -> &'static str {
         match self {
@@ -530,19 +541,30 @@ impl Section {
             Section::GuidelineDeclines => "guideline_declines",
         }
     }
+
+    /// The name of one of its entries, as the file writes it.
+    pub fn statement(self) -> &'static str {
+        match self {
+            Section::KnownViolations => "known_violation",
+            Section::GuidelineDeclines => "guideline_decline",
+        }
+    }
 }
+
+/// The part of the exceptions file that lists an item, of its hazard and
+/// its name.
+pub type ItemSection<'a> = dyn Fn(&str, &str) -> Section + 'a;
 
 /// Why the sign-off report fails, by what the target lists for each
 /// hazard, `known` (`signoff_problems`), naming the part of the exceptions
-/// file that lists each hazard's items as `section` gives it; what the
-/// Python raised of a counted finding's value, or its pin, that `round`
-/// refuses.
+/// file that lists each item as `section` gives it of its hazard and its
+/// name; what the Python raised of a counted finding's value, or its pin,
+/// that `round` refuses.
 pub fn signoff_problems(
     report: &SignoffReport,
     known: &Known,
-    section: &dyn Fn(&str) -> Section,
+    section: &ItemSection<'_>,
 ) -> Result<Vec<String>, Raised> {
-    let attribute = |hazard: &str| section(hazard).name();
     let mut problems: Vec<String> = Vec::new();
     for error in &report.errors {
         problems.push(format!(
@@ -587,18 +609,25 @@ pub fn signoff_problems(
     }
     let entry_of = |hazard: &str, item: &str| known.get(hazard).and_then(|items| items.get(item));
     for (_, (item, count)) in &stated.items {
+        let listing = section(REDUNDANT_CUTS, item);
         match entry_of(REDUNDANT_CUTS, item) {
             None => problems.push(format!(
-                "redundant_cuts: {item} has {count} stated single cuts; decline them with that \
-                 count in the target's exceptions file: guideline_decline {{ check: \
+                "redundant_cuts: {item} has {count} stated single cuts; {} them with that \
+                 count in the target's exceptions file: {} {{ check: \
                  \"redundant_cuts\" pdk: \"{}\" target: \"<target>\" why: \"<why>\" item {{ name: \
                  \"{item}\" at_most: {count} }} }}",
+                match listing {
+                    Section::KnownViolations => "list",
+                    Section::GuidelineDeclines => "decline",
+                },
+                listing.statement(),
                 report.pdk
             )),
             Some((_, at_most)) if !pins(*at_most, *count) => problems.push(format!(
                 "redundant_cuts: {item} has {count} stated single cuts, not the {} that its \
-                 guideline_decline pins",
-                pinned(*at_most)
+                 {} pins",
+                pinned(*at_most),
+                listing.statement()
             )),
             Some(_) => {}
         }
@@ -606,11 +635,12 @@ pub fn signoff_problems(
     for (_, f) in &short.items {
         let (hazard, item) = (f.hazard.as_str(), f.item.as_str());
         let counted = COUNTED.iter().find(|(h, _)| *h == hazard);
+        let listing = section(hazard, item);
         match entry_of(hazard, item) {
             None => problems.push(format!(
                 "{hazard}: {}, which {} doesn't list on {}",
                 describe_finding(f),
-                attribute(hazard),
+                listing.name(),
                 report.pdk
             )),
             Some((_, at_most)) if counted.is_some() => {
@@ -622,11 +652,11 @@ pub fn signoff_problems(
                     };
                     let (_, what) = counted.expect("a counted hazard");
                     problems.push(format!(
-                        "{}: {} has {count} {what}{}, not the {pin} that its \
-                         guideline_decline pins",
+                        "{}: {} has {count} {what}{}, not the {pin} that its {} pins",
                         f.hazard,
                         f.item,
-                        if count == "1" { "" } else { "s" }
+                        if count == "1" { "" } else { "s" },
+                        listing.statement()
                     ));
                 }
             }
@@ -634,7 +664,7 @@ pub fn signoff_problems(
                 "{hazard}: {}, beyond the {} that {} accepts on {}",
                 describe_finding(f),
                 format_g(*at_most),
-                attribute(hazard),
+                listing.name(),
                 report.pdk
             )),
             Some(_) => {}
@@ -647,7 +677,7 @@ pub fn signoff_problems(
                 problems.push(format!(
                     "{} lists {hazard}'s {item} on {}, which doesn't fall short, or is nothing \
                      that the check measures: remove it",
-                    attribute(hazard),
+                    section(hazard, item).name(),
                     report.pdk
                 ));
             }

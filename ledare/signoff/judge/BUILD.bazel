@@ -97,6 +97,7 @@ rust_test(
         "//ledare:exceptions_rust_proto",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:manifest_rust_proto",
+        "//ledare/pdk:signoff_tool_rust_proto",
         "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
         "//ledare/signoff/drc:judge_config_rust_proto",
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",

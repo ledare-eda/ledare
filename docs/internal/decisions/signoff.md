@@ -1544,6 +1544,30 @@ every test (editing one reason would rerun every check's test on the target); an
 attribute per check, as `known_overcurrents` and `no_electromigration_check`
 were; an item as a structure of the check's own.
 
+**A sign-off check's failure names the part of the exceptions file that the
+PDK's list gives its item.** Where the sign-off test names where a shortfall
+belongs, whether it is unlisted, beyond its pin, a stated count or an entry that
+falls short of nothing, it says `guideline_declines` (an entry,
+`guideline_decline`) of an item that the PDK's list gives a guideline's basis on
+the process, else `known_violations` (`known_violation`). The item's basis is
+its own where the list gives one (`CheckEntry.item_basis`), else its check's
+(`basis`), which is what the exceptions' validation reads
+(`ledare/exceptions/validate.rs`, `is_guideline_item`). The judge and the
+sign-off table read it from the list (`answers_reading::Section::listed`). The
+answers program's whole-report `signoff` mode reads no list and falls back to
+whether the tool's configuration states a guideline. Only tests run that mode.
+The configuration's `guideline` describes how the hazard's source is worded,
+which may differ from the list's basis, so no test that reads a list takes it
+from there. *Why:* a block copies a check's failure into its exceptions file
+("each item as the check's failure names it"), and a failure that names the
+wrong part sends it a round of the build that the extraction refuses.
+Gf180mcuD's `well_bias` and `source_tap_distance` are guidelines that the test
+named `known_violations`, as it named `guideline_declines` of `redundant_cuts`
+alone by its key. *Rejected:* a check's part by its key (it differs between PDKs
+and between items); the configuration's `guideline` (it says how a source is
+worded, and it has no item's basis); the finding's `guideline` (the
+configuration's, copied).
+
 **A block that lists what a foundry or its use rejects is unfinished: no other
 block and no chip can use it.** A listed shortfall of `postlayout` (an
 invariant) or of any check whose PDK list (`PdkInfo.list`) marks `unfinished`

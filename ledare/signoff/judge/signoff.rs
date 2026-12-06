@@ -19,6 +19,7 @@ use answers_program::drc::known_from;
 use answers_program::signoff::{
     judge_report, read_signoff_config, read_signoff_report, slice_report, write_signoff_report,
 };
+use answers_reading::Section;
 use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckToolShape, EstimateFills, PdkList, check_entry::Kind as CheckKind,
 };
@@ -345,12 +346,16 @@ pub(crate) fn judge_signoff_entry(
         }
     };
     let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
+    // The part of the exceptions file that lists each item, by the basis
+    // that the list gives it, as the exceptions' validation reads it.
+    let listed = |_: &str, item: &str| Section::listed(entry, item);
     let problems = judge_report(
         &mut sub_report,
         &sub_taken,
         &known,
         config.as_ref(),
         Some((key, &entry.source, is_guideline)),
+        Some(&listed),
         out,
     )?;
     print_problems(out, &format!("The {key} check fails:"), &problems)?;

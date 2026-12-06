@@ -37,7 +37,8 @@ use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
 use pdk_rust_proto::ledare::{DeckRules, LayoutRules, Pdk};
 use report_rust_proto::ledare::{SignoffError, SignoffFinding, SignoffReport, UncheckedHazard};
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
-use signoff_rust_proto::ledare::PackageGuidelines;
+use signoff_rust_proto::ledare::{PackageGuidelines, WellBias};
+use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 use voltages_report_rust_proto::ledare::VoltagesReport;
 
 use super::*;
@@ -1875,6 +1876,81 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
     assert_eq!(
         (ctd[1].0.as_str(), ctd[1].1),
         ("contact_coverage", "skipped")
+    );
+}
+
+/// A sign-off entry's failure names the part of the exceptions file that
+/// the list gives each item, as the exceptions' validation reads it: a
+/// guideline's check's item in `guideline_declines`, and an item that the
+/// list gives a rule's basis (`item_basis`) in `known_violations`, also where
+/// the tool's configuration doesn't state a guideline.
+#[test]
+fn signoff_failure_names_each_item_s_part_by_the_list() {
+    let mut ws = Workspace::new("signoff_item_basis");
+    let manifest_rloc = ws.write_toy_pdk(0, &[], PackageGuidelines::default(), true);
+    let mut well_bias = tool_entry("well_bias", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF);
+    well_bias.basis = CheckBasis::CHECK_BASIS_GUIDELINE.into();
+    well_bias
+        .item_basis
+        .insert("M5".into(), CheckBasis::CHECK_BASIS_RULE.into());
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![well_bias],
+            ..Default::default()
+        },
+    );
+    let breaks = |item: &str| SignoffFinding {
+        hazard: "well_bias".into(),
+        item: item.into(),
+        ..Default::default()
+    };
+    let signoff_rloc = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            checked: vec!["well_bias".into()],
+            findings: vec![breaks("M4"), breaks("M5")],
+            ..Default::default()
+        },
+    );
+    // The tool's configuration states no guideline of the hazard, which the
+    // list's basis overrules.
+    let config_rloc = ws.write_proto(
+        "_main/pdks/toy/signoff_tool_config.binpb",
+        &SignoffToolConfig {
+            well_bias: MessageField::some(WellBias {
+                source: "toy's rules".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:inv".into(),
+            format!("--pdk-manifest={manifest_rloc}"),
+            "--entry=well_bias".into(),
+            format!("--report={signoff_rloc}"),
+            format!("--config={config_rloc}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "{stdout}");
+    assert!(
+        stdout.contains(
+            "well_bias: M4: breaks the rule, which guideline_declines doesn't list on toy"
+        ),
+        "{stdout}"
+    );
+    assert!(
+        stdout
+            .contains("well_bias: M5: breaks the rule, which known_violations doesn't list on toy"),
+        "{stdout}"
     );
 }
 

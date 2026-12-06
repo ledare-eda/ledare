@@ -595,7 +595,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                                     hazard,
                                     source,
                                     guideline,
-                                    Section::of(is_guideline),
+                                    &|item| Section::listed(entry, item),
                                     report,
                                     &inputs.listed,
                                     block,

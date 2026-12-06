@@ -195,6 +195,60 @@ fn a_blocks_lines_in_order() {
     );
 }
 
+/// A sign-off hazard's failure names the part of the exceptions file that
+/// the list gives each item, as the exceptions' validation reads it: on
+/// gf180mcuD, whose list gives the well bias a guideline's basis, an item of
+/// its own in `guideline_declines`, and one that the list gives a rule's
+/// basis (`item_basis`) in `known_violations`.
+#[test]
+fn a_signoff_line_names_each_item_s_part_by_the_list() {
+    let mut on = inputs("gf180mcuD");
+    let well_bias = on
+        .list
+        .checks
+        .iter_mut()
+        .find(|entry| entry.key == "well_bias")
+        .expect("gf180mcuD lists the well bias");
+    assert_eq!(
+        well_bias.basis.as_known(),
+        Some(CheckBasis::CHECK_BASIS_GUIDELINE)
+    );
+    well_bias
+        .item_basis
+        .insert("M5".into(), CheckBasis::CHECK_BASIS_RULE.into());
+    let breaks = |item: &str| report_rust_proto::ledare::SignoffFinding {
+        hazard: "well_bias".into(),
+        item: item.into(),
+        ..Default::default()
+    };
+    on.reports.signoff = Some(report_rust_proto::ledare::SignoffReport {
+        pdk: "gf180mcuD".into(),
+        checked: vec!["well_bias".into()],
+        findings: vec![breaks("M4"), breaks("M5")],
+        ..Default::default()
+    });
+    let found = slots(&block(true, false), &on).expect("slots");
+    let line = found
+        .iter()
+        .filter_map(Slot::listed)
+        .find(|line| line.key == "well_bias")
+        .expect("the well bias's line");
+    assert!(
+        line.result.contains(
+            "well_bias: M4: breaks the rule, which guideline_declines doesn't list on gf180mcuD"
+        ),
+        "{}",
+        line.result
+    );
+    assert!(
+        line.result.contains(
+            "well_bias: M5: breaks the rule, which known_violations doesn't list on gf180mcuD"
+        ),
+        "{}",
+        line.result
+    );
+}
+
 /// gf180mcuD's spec-held guidelines follow its rows' lines, each by its
 /// title, keyed by what holds it, of a block with a resistor and a supply.
 #[test]
