@@ -921,6 +921,9 @@ fn walk_fields(
                 });
             }
             FieldType::QuantityMap(dimension) => {
+                if cross == Across::Whole && key.is_none() {
+                    return Err(read_one(&named, "a map of quantities", "", cross));
+                }
                 if index.is_some() || slice.is_some() {
                     return Err(format!(
                         "{named} is a map, which is read by its key, a string, as {named}[\"VDD\"], and has no order of its own to read a position or a range of"
@@ -970,6 +973,14 @@ fn walk_fields(
                 return figure(quantity(dimension, &named), crossed);
             }
             FieldType::MessageMap(value) => {
+                if cross == Across::Whole && key.is_none() {
+                    let what = if value == LENGTH {
+                        "a map of lengths"
+                    } else {
+                        "a map of messages"
+                    };
+                    return Err(read_one(&named, what, "", cross));
+                }
                 if index.is_some() || slice.is_some() {
                     return Err(format!(
                         "{named} is a map, which is read by its key, a string, as {named}[\"...\"], and has no order of its own to read a position or a range of"
@@ -1079,12 +1090,12 @@ fn walk_fields(
 fn whole(named: &str, slice: bool, rest: &[String], at: usize) -> Result<Option<Crossed>, String> {
     if slice {
         return Err(format!(
-            "{named} is a list, which a list parameter takes whole, as {named}, not a range of it"
+            "{named} is a list, of which a list parameter takes no range: it takes a list of quantities or of exact lengths whole, its path alone, or a list of expressions"
         ));
     }
     if !rest.is_empty() {
         return Err(format!(
-            "{named} is a list of figures, which a list parameter takes whole, as {named}, and which has no fields"
+            "{named} is a list of figures, which has no fields: a list parameter takes a list of quantities or of exact lengths whole, its path alone, or a list of expressions"
         ));
     }
     Ok(Some(Crossed {

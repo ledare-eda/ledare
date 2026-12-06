@@ -2857,7 +2857,17 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
         ),
         (
             "samples = r().sample_times[1:]",
-            "bench:66:64: r().sample_times is a list, which a list parameter takes whole, as r().sample_times, not a range of it",
+            "bench:66:64: r().sample_times is a list, of which a list parameter takes no range: it takes a list of quantities or of exact lengths whole, its path alone, or a list of expressions",
+        ),
+        // A map read by a position, or a range, is no list either, and no
+        // element of it is suggested, which may be of another dimension.
+        (
+            "samples = p().levels[0]",
+            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
+        ),
+        (
+            "samples = r().windows[0].times",
+            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = p().levels",

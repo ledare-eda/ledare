@@ -2876,12 +2876,13 @@ or a formula, which hold no lists; the runner refuses the forms that the checker
 does, as a model it hasn't checked may hold one, by the list's field, so an
 empty list of numbers too, and holds each element in a unit and finite, as it
 holds `r().plates[0]`, refusing it by its position, but leaves its dimension to
-the checker, as it leaves every argument's, a singular quantity's and a list of
-expressions' (a planner called without the check packs what it is given, as the
-CLI never does); and a list of quantities that the file leaves empty is none, as
-`[]` is; the bench's view reads each element by its path's parts, never by its
-text written again, which a key's escapes would change, and holds the list as
-the planner does, showing the planner's reason where it refuses an element. The
+the checker, as it leaves every quantity argument's, a singular one's and a list
+of expressions' (a planner called without the check packs the quantities that it
+is given, as the CLI never does; a number's, which it binds in `1`, it refuses
+there); and a list of quantities that the file leaves empty is none, as `[]` is;
+the bench's view reads each element by its path's parts, never by its text
+written again, which a key's escapes would change, and holds the list as the
+planner does, showing the planner's reason where it refuses an element. The
 checker reads no file, so the list's length is the type's to hold, at run, as it
 holds a list of expressions'. *Rejected:* a spread, `[*r().plates]`, a form of
 the reader, the model and the printer of its own, whose use is to join lists
