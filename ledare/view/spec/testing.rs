@@ -410,7 +410,6 @@ pub(crate) fn made_of_bench(
             parameters,
             requirements,
             pdk: pdk(),
-            simulation: Default::default(),
             scenes,
             schematic,
             extracted,

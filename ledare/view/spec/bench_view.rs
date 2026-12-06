@@ -9,12 +9,14 @@
 //!     --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!     --requirements-type=<full name> [--type=<name>=<description>]...
 //!     --circuit=<schematic_circuit.binpb> --parameters=<binpb>
-//!     --requirements=<binpb> --pdk-descriptor=<binpb> --simulation=<binpb>
+//!     --requirements=<binpb> --pdk-descriptor=<binpb>
 //!     [--scenes-dir=<dir>]
 //!     --block=<name> --pdk=<name> [--bench-name=<path>] [--spec-name=<path>]
 //!     [--output=<page.html>] [--summary=<summary.txt>] [--data=<view.binpb>]
 //!     [--report=<check>=<report.binpb>]... [--calls=<check>=<extracted.binpb>]
-//!     [--plan=<check>=<plan.binpb>] [--results=<check>=<directory>]...
+//!     [--plan=<check>=<plan.binpb>] [--compiled=<check>=<compiled.binpb>]...
+//!     [--simulations=<check>=<simulations.binpb>]...
+//!     [--results=<check>=<set>=<directory>]...
 //!     [--first=<check>=<compile_inputs.binpb>]...
 //!     [--figures=<check>=<responses.binpb>]...
 //!     [--fragment] [--saved-curves] [--all-curves] [--id=<id>] [--height=<px>] [--focus=<selector>]
@@ -51,7 +53,6 @@ use buffa::Message;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 use schematic_geometry::scene_proto::Scene;
-use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::BlockUnderTest;
 use spec_fixtures::load::Text;
 use spec_format::{FileDescriptorSet, MeasurementType};
@@ -67,7 +68,6 @@ const VALUED: &[&str] = &[
     "--parameters",
     "--requirements",
     "--pdk-descriptor",
-    "--simulation",
     "--scenes-dir",
     "--block",
     "--pdk",
@@ -82,6 +82,8 @@ const VALUED: &[&str] = &[
     "--report",
     "--calls",
     "--plan",
+    "--compiled",
+    "--simulations",
     "--results",
     "--first",
     "--figures",
@@ -102,7 +104,9 @@ mod fill_check {
         pub reports: Vec<spec_report_rust_proto::ledare::SpecReport>,
         pub extracted: Option<Vec<u8>>,
         pub plan: Option<Vec<u8>>,
-        pub results: Vec<std::path::PathBuf>,
+        pub compiled: Vec<std::path::PathBuf>,
+        pub simulations: Vec<std::path::PathBuf>,
+        pub results: Vec<(String, std::path::PathBuf)>,
         pub first: Vec<spec_fixtures::protocol::CompileInputs>,
         pub figures: Vec<Vec<u8>>,
         pub block_under_test: Option<Vec<u8>>,
@@ -237,9 +241,6 @@ fn run() -> Result<(), String> {
     let pdk_path = one("--pdk-descriptor")?;
     let pdk = build_decode::decode::<Pdk>(&read(pdk_path)?)
         .map_err(|error| format!("{pdk_path}: {error}"))?;
-    let simulation_path = one("--simulation")?;
-    let simulation = build_decode::decode::<Simulation>(&read(simulation_path)?)
-        .map_err(|error| format!("{simulation_path}: {error}"))?;
     let mut scenes = BTreeMap::new();
     if let Some(dir) = optional("--scenes-dir")? {
         let entries = std::fs::read_dir(dir).map_err(|error| format!("{dir}: {error}"))?;
@@ -333,15 +334,38 @@ fn run() -> Result<(), String> {
             .ok_or_else(|| format!("--plan={value} isn't --plan=<check>=<plan.binpb>"))?;
         checks.entry(check.to_string()).or_default().plan = Some(read(path)?);
     }
+    for value in all("--compiled") {
+        let (check, path) = value.split_once('=').ok_or_else(|| {
+            format!("--compiled={value} isn't --compiled=<check>=<compiled.binpb>")
+        })?;
+        checks
+            .entry(check.to_string())
+            .or_default()
+            .compiled
+            .push(path.into());
+    }
+    for value in all("--simulations") {
+        let (check, path) = value.split_once('=').ok_or_else(|| {
+            format!("--simulations={value} isn't --simulations=<check>=<simulations.binpb>")
+        })?;
+        checks
+            .entry(check.to_string())
+            .or_default()
+            .simulations
+            .push(path.into());
+    }
     for value in all("--results") {
-        let (check, path) = value
+        let (check, set, path) = value
             .split_once('=')
-            .ok_or_else(|| format!("--results={value} isn't --results=<check>=<directory>"))?;
+            .and_then(|(check, rest)| rest.split_once('=').map(|(set, path)| (check, set, path)))
+            .ok_or_else(|| {
+                format!("--results={value} isn't --results=<check>=<set>=<directory>")
+            })?;
         checks
             .entry(check.to_string())
             .or_default()
             .results
-            .push(path.into());
+            .push((set.to_string(), path.into()));
     }
     for value in all("--first") {
         let (check, path) = value.split_once('=').ok_or_else(|| {
@@ -385,6 +409,8 @@ fn run() -> Result<(), String> {
                 // The pool's curves, where its plan and results are given.
                 pool: pending.plan.map(|plan| bench_view::curves::Pool {
                     plan,
+                    compiled: pending.compiled,
+                    simulations: pending.simulations,
                     results: pending.results,
                     compile_inputs: pending.first,
                 }),
@@ -431,7 +457,6 @@ fn run() -> Result<(), String> {
         parameters: read(one("--parameters")?)?,
         requirements: read(one("--requirements")?)?,
         pdk,
-        simulation,
         scenes,
         schematic,
         extracted,
