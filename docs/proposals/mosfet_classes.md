@@ -53,8 +53,9 @@ data:
 
 The same entry is what SKY130's low-threshold devices need (a marker, no other
 figures), and what its 5 V devices need (a marker and figures) if `hvi` is the
-one layer that Ledare must draw for them, which is not settled. Those then
-become descriptor work and tests rather than new mechanisms. They are
+one layer that Ledare must draw for them, which is not settled. For the rows,
+those then become descriptor work and tests rather than new mechanisms;
+sky130A's fill has a question of its own. They are
 [left for later](#left-for-later), as are deep n-well, bipolar transistors and a
 supply of a class other than `core`.
 
@@ -641,19 +642,22 @@ rounded outwards to the grid; any wider gap only makes the band taller.
 
 **A class has one entry and one marker, and a marker one class.** `finish` sees
 flat shapes, which carry a layer, a rectangle and a net, and no class, and
-`Tech::of_class` must find one entry or none. So the descriptor's test holds of
-each entry:
+`Tech::of_class` must find one entry or none. So the following hold of each
+entry. They are checked where `Tech` is built from a descriptor, which every
+layout's placement and lowering do, and not only in the repository's test of its
+own descriptors, so that a downstream descriptor's entry is held to them too:
 
 - it names a MOSFET class of the descriptor other than `core`, and no other
   entry names that class;
 - it has a marker, and no other entry names that marker;
 - the marker's layer has a GDS mapping, and the pair that the writer emits for
-  it no other layer of the descriptor's layout has. A layer with no mapping is
-  written as 0/0, on no mask that a deck or Magic reads as the marker. The test
-  is on the mapping's presence and the pair as emitted, in range, since a
-  datatype of 0 as written cannot be told from one left out. The descriptors do
-  name one GDS layer twice elsewhere, which the seam table folds, and two names
-  for one marker would be one marker to every deck;
+  it no other layer of the descriptor's layout has, as its drawing's pair or as
+  its pins' or its labels', which the writer emits from mappings of their own. A
+  layer with no mapping is written as 0/0, on no mask that a deck or Magic reads
+  as the marker. The test is on the mapping's presence and the pair as emitted,
+  in range, since a datatype of 0 as written cannot be told from one left out.
+  The descriptors do name one GDS layer twice elsewhere, which the seam table
+  folds, and two names for one marker would be one marker to every deck;
 - nothing else of the descriptor draws the marker's layer: no passive's marker,
   no fill, no statement of a layout's;
 - the marker's layer's least space is above 0.
@@ -670,17 +674,22 @@ gf180mcuD's thick oxide and SKY130's low-threshold classes need neither.
 **Two markers keep apart by one rule of two layers.** A marker layer keeps its
 own least space from itself, as any layer does; it is one class's, so that is
 two bands of one class (DV.2). Two different marker layers, which are two
-classes', keep the larger of their two least spaces. That figure is Ledare's, as
-no rule spaces two different markers, and it is above 0 because each layer's is:
+classes', keep the larger of their two least spaces. That figure is this
+proposal's policy where a PDK gives none, and it is above 0 because each layer's
+is. gf180mcuD, with one marker, has no occasion for it. SKY130 has a rule of its
+own between two markers, lvtn.9's 0.38 µm from `lvtn` to `hvtp`, which the
+larger of their two spaces, 0.38 µm each, already is; a PDK whose rule asks more
+than that states it when its entry comes. A figure above 0 matters because
 `facing` has a path for layers that no rule spaces and that must not overlap,
 the implants', but the seam table passes over a pair with no space. The rule
 reads two layer names and nothing else, so `facing`, the seam table and `finish`
 take it from the same lookup as a marker's other spaces. `finish` checks the
 bands themselves, not what lies under them: two different markers nearer than
 the figure are refused, where they overlap over nothing at all too. Two bands of
-one layer are another matter: flat, two that overlap are one shape, and the
-foundry deck holds their space (DV.2 on gf180mcuD). That pair is placement's and
-the seam table's to hold and the deck's to check, not `finish`'s.
+one layer are another matter: merged, as the check reads the shapes, two that
+overlap are one, and the foundry deck holds their space (DV.2 on gf180mcuD).
+That pair is placement's and the seam table's to hold and the deck's to check,
+not `finish`'s.
 
 **First, a frame is of one class.** In the first drawing step, every transistor
 row of a frame is of the same class, and the band covers the frame: its
@@ -1081,13 +1090,14 @@ The placement by class (step 3), on the fixture descriptor:
   `facing`, by the seam table and by `finish`: at the figure each passes, and
   one grid step short, still apart, `finish` refuses and the two placements move
   them out.
-- **The descriptor's test** refuses: two entries for one class, with different
+- **An entry's checks**, made where `Tech` is built and so of a descriptor
+  varied in memory too, refuse: two entries for one class, with different
   markers; an entry that names `core` or a class that the descriptor lacks; an
   entry with no marker; a marker that another entry names, whose layer has no
-  GDS mapping or shares its pair with another layer, that a passive's layout
-  draws, or whose layer has no least space. It accepts gf180mcuD's 55/0. An
-  entry written with two `marker` fields is refused where the descriptor is
-  compiled from its text, which that compiler's test shows.
+  GDS mapping or shares its pair with another layer's drawing, pins or labels,
+  that a passive's layout draws, or whose layer has no least space. They accept
+  gf180mcuD's 55/0. An entry written with two `marker` fields is refused where
+  the descriptor is compiled from its text, which that compiler's test shows.
 
 Drawing on gf180mcuD (step 4), every fixture drawn by the rows with no gap
 stated:
