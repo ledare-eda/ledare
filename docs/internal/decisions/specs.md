@@ -6401,8 +6401,8 @@ temperature, and no spec's test reads it, so that a use's temperature moves the
 pool's results alone. The test, not the message, requires the field, of every
 use that it measures on any PDK, naming the target, the PDK and the field, so
 that one rule holds for every block; a target whose `unchecked` names
-`electromigration`, and `voltages` with it, states none. *Rejected:* a fixed
-field name (a misspelt one would turn the check off without a word); an
+`electromigration`, whose opt-out `voltages` follows, states none. *Rejected:* a
+fixed field name (a misspelt one would turn the check off without a word); an
 attribute of `ledare_block` and `ledare_variant` (a use's requirements in two
 places, away from the files that comment each value's source); a fixed 125 °C in
 the check (every use held as if its chip ran there for life); `pvt`'s 0.9 to 1.1

@@ -44,9 +44,10 @@ pub fn extract_lifetime(
              lifetime and the supplies that it runs at, at which the electromigration check \
              holds its wires to their limits and the voltage check its devices to their \
              figures: add one to the message and state it in the requirements, or, if the \
-             block has no DC state and no activity, name electromigration in its target's \
-             unchecked, {{\"electromigration\": \"why\"}}, whose opt-out the voltage check \
-             follows",
+             block has no DC state and no activity, say so in its target's exceptions file, \
+             in the electromigration check's entry alone, whose opt-out the voltage check \
+             and the other checks that read the pool follow: \
+             unchecked {{ check: \"electromigration\" why: \"<why>\" }}",
             md.full_name()
         )));
     }

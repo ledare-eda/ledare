@@ -421,12 +421,13 @@ fn requirements_and_lifetime_validation() {
     assert!(err.0.contains("have no field of type ledare.Lifetime"));
     // The exceptions file refuses a voltages entry in unchecked, which
     // follows electromigration's opt-out, so the advice names
-    // electromigration alone.
+    // electromigration alone, in the exceptions file's syntax.
     assert!(
-        err.0.contains(r#"{"electromigration": "why"}"#),
+        err.0
+            .contains(r#"unchecked { check: "electromigration" why: "<why>" }"#),
         "got: {err}"
     );
-    assert!(!err.0.contains(r#""voltages": "why""#), "got: {err}");
+    assert!(!err.0.contains("voltages"), "got: {err}");
 }
 
 #[test]
