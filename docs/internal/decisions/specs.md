@@ -3053,16 +3053,19 @@ of a list of numbers, though the runner walked one, which a block's requirements
 of codes, as the DAC driver's conversions take theirs (`repeated int32`), would
 hold. A 64-bit integer is read within ±(2^53 - 1) alone, as an expression's
 value is a double, which beyond it reads two neighbours as one and their
-difference as none, and the runner refuses one beyond where it reads it. A list
-of numbers is read of the block's parameters, requirements and PDK's descriptor
-alone, by an element or whole as a type's repeated parameter's value: a
+difference as none, and the runner refuses one beyond where it reads it, set or
+at its declared default. An element of a list of numbers is read of the block's
+parameters and requirements, and of the PDK's descriptor where an expression
+reads `pdk()`, a spec's; a list of them whole, as a type's repeated parameter's
+value, of the parameters and requirements alone, as every list read whole is; a
 measure's result's numbers are of no unit that an expression knows, as a step's
-samples in V are, which its type reads; an expectation's value of several reads
-none across, `each(...)`, which no spec has asked for; and a map of numbers no
-type or block has. Since a key is any string, the values and units that an
-expression's evaluation reads are keyed by their paths' parts, not by their
-parts joined with dots, which two paths whose keys hold `].` and `.[` would join
-alike, `r().groups["a"].levels["b].levels.[c"]` and
+samples in V are, which its type reads, and none of them is read; an
+expectation's value of several reads no list of numbers across, `each(...)`,
+which no spec has asked for; and no expression reads an element of a map of
+numbers, which no type or block has. Since a key is any string, the values and
+units that an expression's evaluation reads are keyed by their paths' parts, not
+by their parts joined with dots, which two paths whose keys hold `].` and `.[`
+would join alike, `r().groups["a"].levels["b].levels.[c"]` and
 `r().groups["a].levels.[b"].levels["c"]`, each reading the other's value (the
 quantity crate's `Units` and `Values` of a map by `Vec<String>`; the checker,
 the formulas, the runner and the results view). A measure's map's key stays an

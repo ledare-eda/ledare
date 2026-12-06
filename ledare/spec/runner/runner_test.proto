@@ -29,6 +29,11 @@ message TestParameters {
   // Integers beyond 2^53, which a double, an expression's value, doesn't
   // hold exactly.
   repeated uint64 big_codes = 7;
+  // Defaults at the edge of the integers that a double holds exactly, and
+  // beyond it, read where the file leaves them out.
+  int64 edge_default = 8 [default = 9007199254740991];
+  uint64 large_default = 9 [default = 9007199254740993];
+  int64 negative_default = 10 [default = -9007199254740993];
 }
 
 message TestRequirements {

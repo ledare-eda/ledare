@@ -606,8 +606,8 @@ fn length_of(found: &DynamicMessage, named: &str) -> Result<Value, String> {
 }
 
 /// A scalar field's value as a double, `set` or its declared default, of
-/// a number's types, a 64-bit integer's within ±(2^53 - 1); else why
-/// `named` has none.
+/// a number's types, a 64-bit integer's within ±(2^53 - 1), its default's
+/// too; else why `named` has none.
 fn number(
     set: Option<&Field>,
     scalar: ScalarType,
@@ -644,8 +644,19 @@ fn number(
             if !numeric {
                 return Err(none());
             }
+            let wide = matches!(
+                scalar,
+                ScalarType::Int64
+                    | ScalarType::Sint64
+                    | ScalarType::Sfixed64
+                    | ScalarType::Uint64
+                    | ScalarType::Fixed64
+            );
             match default() {
                 None => Ok(0.0),
+                // A 64-bit integer's default, as its type declares it,
+                // held as a set one is.
+                Some(text) if wide => text.parse::<i128>().map_err(|_| none()).and_then(exact),
                 Some(text) => parsed_default(&text).ok_or_else(none),
             }
         }

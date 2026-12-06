@@ -1560,6 +1560,47 @@ impl Filler<'_> {
         })
     }
 
+    /// `valued`, the value of a parameter of `described` given as
+    /// `expressions`, one or a list's, held to the parameter's field where
+    /// it is a number or a list of them, as the planner binds it
+    /// (`number_of`): an integer whole and in its range, a float finite,
+    /// each at the nominal condition; the first that the planner refuses
+    /// makes it unavailable, with the planner's reason at its place.
+    fn hold_numbers(
+        &self,
+        valued: &mut proto::Valued,
+        described: Option<&MeasurementType>,
+        expressions: &[&Expression],
+    ) {
+        let pool = &self.loaded.pool;
+        let Some(field) = described
+            .and_then(|t| pool.message_by_name(&t.parameters))
+            .and_then(|parameters| parameters.field_by_name(&valued.name))
+        else {
+            return;
+        };
+        let field_type = spec_format::field_type(pool, field);
+        let name = match field_type {
+            FieldType::Real | FieldType::Integer(_) => valued.name.clone(),
+            FieldType::RealList | FieldType::IntegerList(_) => format!("each of {}", valued.name),
+            _ => return,
+        };
+        let nominal = Condition::default();
+        let refused = expressions.iter().find_map(|expression| {
+            let value = self.at(expression, Of::Bench, &nominal).ok()?;
+            let why = number_of(field, &field_type, &value, &name).err()?;
+            Some(match spec_format::At::of(&expression.place) {
+                Some(at) => format!("{}:{}:{}: {why}", self.file(Of::Bench), at.line, at.column),
+                None => format!("{}: {why}", self.file(Of::Bench)),
+            })
+        });
+        if let Some(why) = refused
+            && let Some(evaluated) = valued.evaluated.as_option_mut()
+        {
+            evaluated.value = Some(proto::evaluated::Value::Unavailable(why));
+        }
+    }
+
     fn fixture_use(&self, used: &FixtureUse, of: Of) -> proto::FixtureUse {
         let parameters: Vec<proto::Valued> = used
             .parameters
@@ -1622,14 +1663,21 @@ impl Filler<'_> {
             let valued = match &given.value {
                 Some(argument::Value::Expression(expression)) => self
                     .whole_list(&given.name, expression, described)
-                    .unwrap_or_else(|| self.valued(&given.name, expression, Of::Bench, &[])),
+                    .unwrap_or_else(|| {
+                        let mut valued = self.valued(&given.name, expression, Of::Bench, &[]);
+                        self.hold_numbers(&mut valued, described, &[expression]);
+                        valued
+                    }),
                 Some(argument::Value::Expressions(list)) => {
                     let each: Vec<proto::Valued> = list
                         .values
                         .iter()
                         .map(|expression| self.valued(&given.name, expression, Of::Bench, &[]))
                         .collect();
-                    list_valued(&given.name, &each)
+                    let mut valued = list_valued(&given.name, &each);
+                    let expressions: Vec<&Expression> = list.values.iter().collect();
+                    self.hold_numbers(&mut valued, described, &expressions);
+                    valued
                 }
                 Some(argument::Value::Reference(text)) => proto::Valued {
                     name: given.name.clone(),

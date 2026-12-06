@@ -47,6 +47,8 @@ message ProbeParameters {
   ledare.Quantity start = 3 [(ledare.dimension) = "Hz"];
   repeated ledare.Quantity loads = 4 [(ledare.dimension) = "F"];
   repeated uint32 codes = 5;
+  repeated float weights = 6;
+  uint32 count = 7;
 }
 
 message ProbeSpan {

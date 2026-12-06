@@ -2443,6 +2443,36 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
 }
 
 #[test]
+fn a_64_bit_integer_is_read_exactly_or_refused_its_default_too() {
+    // Unset, each at its declared default: the edge of the integers that a
+    // double holds exactly read, one beyond either way refused, as one set
+    // there would be.
+    let pool = pool();
+    let parameters = message(&pool, PARAMETERS, vec![]);
+    let read = |name: &str| {
+        crate::scope::read(
+            &pool,
+            &parameters,
+            spec_format::PARAMETERS,
+            &[name.to_string()],
+        )
+        .map(|(value, number)| (value.value, value.unit, number))
+    };
+    assert_eq!(
+        read("edge_default"),
+        Ok((9_007_199_254_740_991.0, "1".to_string(), true))
+    );
+    assert_eq!(
+        read("large_default"),
+        Err("p().large_default is 9007199254740993, beyond the integers that an expression reads exactly, of at most 2^53 - 1 either way".to_string())
+    );
+    assert_eq!(
+        read("negative_default"),
+        Err("p().negative_default is -9007199254740993, beyond the integers that an expression reads exactly, of at most 2^53 - 1 either way".to_string())
+    );
+}
+
+#[test]
 fn a_number_is_held_to_its_fields_range_where_it_binds_at_its_place() {
     let types = [probe(false)];
     let unsimulated: [String; 0] = [];

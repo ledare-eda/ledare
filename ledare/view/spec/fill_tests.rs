@@ -294,6 +294,40 @@ fn a_list_of_numbers_read_whole_is_held_to_its_field() {
         read_names(&fractions),
         ["r().fractions[0]", "r().fractions[1]"]
     );
+    // Written out, a list's elements and a singular number alike: the
+    // first that the planner refuses, at its place, else the values.
+    let unavailable = |valued: &crate::proto::Valued| match &valued
+        .evaluated
+        .as_option()
+        .expect("evaluated")
+        .value
+    {
+        Some(crate::proto::evaluated::Value::Unavailable(why)) => why.clone(),
+        other => panic!("{other:?}"),
+    };
+    let written = unread_argument("codes", "[r().counts[0], 2]");
+    assert_eq!(shown(written.evaluated.as_option()), "[3, 2]");
+    for (argument, given, why) in [
+        (
+            "codes",
+            "[r().fractions[1], r().fractions[0]]",
+            "each of codes is a uint32, a whole number, not 0.5",
+        ),
+        (
+            "weights",
+            "[1e40]",
+            "each of weights is a float, of a magnitude of at most 3.4028235e38, not 10000000000000000000000000000000000000000",
+        ),
+        (
+            "count",
+            "r().fractions[0]",
+            "count is a uint32, a whole number, not 0.5",
+        ),
+    ] {
+        let found = unavailable(&unread_argument(argument, given));
+        assert!(found.ends_with(why), "{given}: {found}");
+        assert!(found.starts_with("test.bench:"), "{given}: {found}");
+    }
 }
 
 #[test]
