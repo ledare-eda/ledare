@@ -192,7 +192,8 @@ diffusion between two gates is drawn without a contact where all of these hold:
    alike, and nothing is refused.
 7. Where the PDK publishes a widest source or drain without a contact, the
    region is no wider than that along its gate: sky130A's licon.12, 5.7 um
-   ([Sign-off](#sign-off)). gf180mcuD publishes none.
+   ([Sign-off](#sign-off)). gf180mcuD publishes none. The rows read the figure
+   from the descriptor ([How it is drawn](#how-it-is-drawn)).
 
 Three or more transistors in series are a chain of such regions, and each is
 judged on its own.
@@ -218,13 +219,27 @@ two widths or by the rule, says what is drawn, and is accepted.
 
 ### How it is drawn
 
-The descriptor gains one figure beside `source_drain.shared_nm`: the length of a
+The descriptor gains a figure beside `source_drain.shared_nm`: the length of a
 shared region without a contact. On gf180mcuD it is PL.3b's 260 nm for the 3.3 V
 devices that the rows draw, not poly's least space of 240 nm: the guideline is
 "for low active sheet resistivity", silicide forming poorly in a narrow gap
 between two gates' spacers, and nothing read here gives how the resistance rises
 below it. On sky130A it is poly's space, 210 nm. A descriptor without the figure
 draws every region contacted, as today.
+
+The descriptor also gains, where the PDK publishes one, the widest source or
+drain without a contact, which rule 7 reads when the rows place a row: 5,700 nm
+on sky130A, licon.12's, and none on gf180mcuD. Today that figure is only in the
+sign-off tool's configuration (`contact_coverage`'s
+`diffusion_without_contact_nm`), which placement never receives; the placement's
+request carries the descriptor (`PlaceRequest.rules`). A descriptor holds the
+answers that a program which draws reads, and a tool's configuration the rest
+(pdks_and_tools.md, "A sign-off answer is in a file that only its readers load,
+..."), so the rows' copy is the descriptor's. The sign-off configuration keeps
+its own, which its check reads with li.2's figure beside it, and the
+descriptors' test refuses a PDK whose published figure in the descriptor and
+whose `diffusion_without_contact_nm` in its sign-off configuration differ; it
+doesn't hold gf180mcuD's estimate, which the descriptor doesn't state.
 
 The region's length is what the rows compute for a contacted region today, with
 the figure in the place of the contacted length: `head_spacing` of its two
@@ -422,16 +437,18 @@ The butted taps' guideline and the latch-up checks read what they read today.
    PDK, whether the labelled and pins-only extractions line up by location, and
    whether a region cut in two is refused. The downstream NAND and gain control
    redrawn so, for the sizes that this proposal's arithmetic claims.
-2. **The figure and the drawing, in fixtures.** The descriptor's figure, and
-   `mos_row` drawing a region without a contact where its options name it, its
-   net carried with it, its length as [How it is drawn](#how-it-is-drawn) says,
-   with no terminal; the row's record carrying those regions, drawing again from
-   a record reading them, so that the source-to-tap check holds such a row, and
-   the contact coverage skipping them. Only Ledare's test fixtures set the
-   option, so no block's layout changes. Tests on both PDKs as #228's
-   `untaken_check_test`: DRC, LVS and the sign-off checks, the source-to-tap
-   check and the contact coverage among them, of a series pair, a chain of
-   three, and a mirrored pair.
+2. **The figures and the drawing, in fixtures.** The descriptor's two figures,
+   and `mos_row` drawing a region without a contact where its options name it,
+   its net carried with it, its length as [How it is drawn](#how-it-is-drawn)
+   says, with no terminal; the row's record carrying those regions, drawing
+   again from a record reading them, so that the source-to-tap check holds such
+   a row, and the contact coverage skipping them where its figure is Ledare's
+   estimate; the descriptor's published widest region without a contact, and the
+   descriptors' test of its agreement with the sign-off configuration. Only
+   Ledare's test fixtures set the option, so no block's layout changes. Tests on
+   both PDKs as #228's `untaken_check_test`: DRC, LVS and the sign-off checks,
+   the source-to-tap check and the contact coverage among them, of a series
+   pair, a chain of three, and a mirrored pair.
 3. **The node's name, in fixtures**, by step 1's answer, with the names check's
    and the renaming's tests, a probe of the node after layout, a region cut in
    two refused, and the same node inside a placed block.
@@ -445,6 +462,11 @@ The butted taps' guideline and the latch-up checks read what they read today.
    redrawn or marked, its golden with it, and each is listed with its change.
 
 None of the steps changes the simulation pipeline (`ledare/toolbox/ngspice/`).
+Step 2's two figures change both PDKs' descriptors, which every block's layout
+action, spec checks, LVS and extraction read, so they rerun once though nothing
+drawn changes (proposals/framework_feedback.md, "An edit to a PDK's descriptor
+reruns every block's layout checks"); step 2 goes to the merge train when no
+other rerun of the same actions is queued or held there.
 
 ## Acceptance
 
