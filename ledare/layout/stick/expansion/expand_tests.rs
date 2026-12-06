@@ -2772,3 +2772,36 @@ fn a_pair_one_of_whose_vias_a_third_strap_shares_is_neither_recorded_nor_refused
         ]
     );
 }
+
+/// What two vias need is reckoned in i128: two matched pads whose figure
+/// fits in i64 and whose widths, added, don't, still keep two such vias
+/// apart rather than wrapping or overflowing (facing.rs, `two_vias`).
+#[test]
+fn matched_pads_too_wide_to_add_in_i64_are_still_too_near() {
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let mut layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let figure = 3_000_000_000_000_000_000;
+    layers
+        .matched
+        .insert(("m1".to_string(), "via1".to_string()), figure);
+    // Two windows one escape wide, 600 nm apart across.
+    let window = |x0| cell_rust_proto::ledare::Rect {
+        x0,
+        y0: 0,
+        x1: x0 + 230,
+        y1: 230,
+        ..Default::default()
+    };
+    let (lower, upper) = (window(600), window(0));
+    let join = |window| super::facing::Join {
+        window,
+        matched: true,
+    };
+    match super::facing::facing(&layers, "m1", join(&lower), join(&upper)) {
+        super::facing::Facing::TooNear(near, two) => {
+            assert_eq!(near.most, 600);
+            assert_eq!(two.least, 260 + 2 * i128::from(figure) + 230);
+        }
+        other => panic!("{other:?}"),
+    }
+}

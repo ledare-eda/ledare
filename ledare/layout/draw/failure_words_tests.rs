@@ -362,3 +362,109 @@ fn the_index_of_calls_closes_them_as_the_scan_does() {
     }
     assert!(compared > 5_000, "{compared}");
 }
+
+/// Two rows' gate straps of `net` that take a via each, as the expansion
+/// records them (`Expanded.apart`), its words naming the net.
+fn apart_joins(net: &str) -> expansion_rust_proto::ledare::stick::ApartJoins {
+    let shapes = |row: &str| {
+        vec![
+            format!("t.{net}/{row}.{net}.gate.1.via"),
+            format!("t.{net}/{row}.{net}.gate.1.escape"),
+        ]
+    };
+    expansion_rust_proto::ledare::stick::ApartJoins {
+        upper: shapes("upper"),
+        lower: shapes("lower"),
+        layers: vec!["m1".to_string(), "via1".to_string()],
+        words: format!("{net}'s joins."),
+        ..Default::default()
+    }
+}
+
+/// The proof's lacking of a separation between `first` and `second`, on m1.
+fn unseparated(first: &str, second: &str) -> Lacking {
+    Lacking::Unseparated(failures::Unseparated {
+        first: first.to_string(),
+        first_layer: "m1".to_string(),
+        first_net: "g".to_string(),
+        second: second.to_string(),
+        second_layer: "m1".to_string(),
+        second_net: "g".to_string(),
+        by: By::None,
+        gap: 0,
+        statement: String::new(),
+        one_net: true,
+    })
+}
+
+/// A listed pair of the proof's, a separation where `unseparated`.
+fn lack(first: &str, second: &str, unseparated: bool) -> failures::Lack {
+    failures::Lack {
+        first: first.to_string(),
+        first_layer: "m1".to_string(),
+        second: second.to_string(),
+        second_layer: "m1".to_string(),
+        first_fill: String::new(),
+        second_fill: String::new(),
+        ruled_out: false,
+        unseparated,
+    }
+}
+
+#[test]
+fn a_records_words_follow_a_separation_between_one_joins_escape_and_the_others_via() {
+    let expanded = Expanded {
+        apart: vec![apart_joins("g"), apart_joins("h")],
+        ..Default::default()
+    };
+    let unproven = |lacking: Lacking, lacks: Vec<failures::Lack>| Unproven {
+        lacking,
+        lacks,
+        others: 0,
+        ruled_out: None,
+    };
+    // An escape against the other join's via, either way round, as the
+    // lowering lacked them for matched straps 550 nm apart under an m2
+    // wire before the expansion counted their pads.
+    for (first, second) in [
+        ("t.g/upper.g.gate.1.escape", "t.g/lower.g.gate.1.via"),
+        ("t.g/lower.g.gate.1.via", "t.g/upper.g.gate.1.escape"),
+        ("t.g/lower.g.gate.1.escape", "t.g/upper.g.gate.1.via"),
+    ] {
+        let error = unproven(unseparated(first, second), vec![]);
+        assert_eq!(
+            apart_notes(&error, &expanded),
+            ["g's joins."],
+            "{first} and {second}"
+        );
+    }
+    // A listed escape-to-via pair of the second wire's that the proof
+    // marks a separation, behind the first's via-to-via: both, in the
+    // expansion's order.
+    let error = unproven(
+        unseparated("t.g/upper.g.gate.1.via", "t.g/lower.g.gate.1.via"),
+        vec![lack(
+            "t.h/lower.h.gate.1.escape",
+            "t.h/upper.h.gate.1.via",
+            true,
+        )],
+    );
+    assert_eq!(apart_notes(&error, &expanded), ["g's joins.", "h's joins."]);
+    // Neither two shapes of one join, nor a listed pair that the proof
+    // doesn't mark a separation, nor a pair on a layer that the record
+    // doesn't hold.
+    let error = unproven(
+        unseparated("t.g/upper.g.gate.1.escape", "t.g/upper.g.gate.1.via"),
+        vec![lack(
+            "t.h/lower.h.gate.1.escape",
+            "t.h/upper.h.gate.1.via",
+            false,
+        )],
+    );
+    assert!(apart_notes(&error, &expanded).is_empty());
+    let mut on_m2 = unseparated("t.g/upper.g.gate.1.escape", "t.g/lower.g.gate.1.via");
+    if let Lacking::Unseparated(u) = &mut on_m2 {
+        u.second_layer = "m2".to_string();
+    }
+    assert!(apart_notes(&unproven(on_m2, vec![]), &expanded).is_empty());
+}

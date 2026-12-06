@@ -10263,16 +10263,18 @@ on its own metal, and a pair one of whose vias a third join shares isn't judged
 (below). So no pair keeps the descriptor's least pad for want of knowing that
 its pads are apart; one keeps it where its join's contact isn't marked or the
 descriptor gives no figure. The matched figure was counted from 2026-12-06:
-before it the bound was the least pad's alone, 520 nm on gf180mcuD for any two,
-and a scan of `gates_offset.stk` from 0 to 1000 nm in 10 nm steps, by both
-straps marked, either alone, neither and `no_matched_enclosures` statements that
-clear one or both, found the lowering refusing every sample that the figures now
-refuse (520 to 720 nm with both marked, 520 to 600 nm with either alone), so it
-moved no layout that drew; the figures refuse nothing new on sky130A or where
-neither join is marked. Where the farthest apart that the two points can stand
-is under the larger, no drawing exists: the band is where both hold, too little
-overlap for one via and too little room for two, and windows that overlap partly
-but stand far enough apart take a via each (expand_tests.rs,
+before it the bound was the larger of the cuts' size and space and the narrower
+side of the least pad and the metal's space, 520 nm on gf180mcuD for any two,
+from the via1 cuts (the pads' figure was 490 nm), and a scan of
+`gates_offset.stk` from 0 to 1000 nm in 10 nm steps, by both straps marked,
+either alone, neither and `no_matched_enclosures` statements that clear one or
+both, found the lowering refusing every sample that the figures now refuse (520
+to 720 nm with both marked, 520 to 600 nm with either alone), so it moved no
+layout that drew; the figures refuse nothing new on sky130A or where neither
+join is marked. Where the farthest apart that the two points can stand is under
+the larger, no drawing exists: the band is where both hold, too little overlap
+for one via and too little room for two, and windows that overlap partly but
+stand far enough apart take a via each (expand_tests.rs,
 `gate_straps_that_overlap_by_an_escape_share_one_via`: 225 nm of overlap, a via
 each). The expansion refuses a pair in the band at both joins, with how far
 apart the vias can stand, what two vias need and why, how far the windows

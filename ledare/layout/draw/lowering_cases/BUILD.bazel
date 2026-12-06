@@ -844,10 +844,10 @@ rust_test(
 # `run_gate_straps_are_refused_by_what_their_own_vias_pads_need`).
 rust_test(
     name = "facing_bound_test",
-    # 23.5 s on ARM64 beside the expansion's tests at --jobs=8, and 15.8 s
-    # in a review's run of the layout suites: its 133 samples each placed
-    # and expanded, and 44 of them lowered. Small's 60 s doesn't hold four
-    # times it; medium's 300 s holds over twelve.
+    # 23.5 s on ARM64 beside the expansion's tests at --jobs=8, and 50.0 s
+    # in a review's run of the layout and framework suites at --jobs=8: its
+    # 133 samples each placed and expanded, and 44 of them lowered. Small's
+    # 60 s doesn't hold four times it; medium's 300 s holds six.
     size = "medium",
     srcs = ["facing_bound_tests.rs"],
     # One thread, as every test uses one CPU unless it declares more

@@ -72,10 +72,11 @@ pub(super) struct Near {
 }
 
 /// The least that two vias up from a layer stand apart across, centre to
-/// centre, at one height, and why, in the diagram's words.
+/// centre, at one height, and why, in the diagram's words. In i128, as a
+/// descriptor's figures, each in i64, may pass i64 when added.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct TwoVias {
-    pub least: i64,
+    pub least: i128,
     pub why: String,
 }
 
@@ -100,8 +101,9 @@ fn escape(pdk: &PdkLayers, layer: &str) -> Option<i64> {
 /// The least pad on a layer of a via up from it, across.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pad {
-    /// Its width across, in nm.
-    across: i64,
+    /// Its width across, in nm, in i128 as the cut and twice a figure may
+    /// pass i64.
+    across: i128,
     /// Of a matched device's first via, its cut's name and the figure by
     /// which the layer encloses it on every side; `None` of another.
     matched: Option<(String, i64)>,
@@ -114,14 +116,14 @@ struct Pad {
 /// of the least pad, as either way round the via may stand; `None` where
 /// the descriptor gives no pad on `layer`.
 fn pad(pdk: &PdkLayers, layer: &str, matched: bool) -> Option<Pad> {
-    let least = pdk.pads.get(layer).map(|&(a, b)| a.min(b))?;
+    let least = i128::from(pdk.pads.get(layer).map(|&(a, b)| a.min(b))?);
     let wider = pdk
         .cuts
         .get(layer)
         .filter(|_| matched)
         .and_then(|(cut, size, _)| {
             let figure = pdk.matched_enclosure(layer, cut);
-            let across = size + 2 * figure;
+            let across = i128::from(*size) + 2 * i128::from(figure);
             (figure > 0 && across > least).then(|| Pad {
                 across,
                 matched: Some((cut.clone(), figure)),
@@ -157,7 +159,7 @@ fn two_vias(pdk: &PdkLayers, layer: &str, upper: bool, lower: bool) -> Option<Tw
     let cuts =
         (pdk.cuts.get(layer).filter(|(_, _, space)| *space > 0)).map(|(name, size, space)| {
             TwoVias {
-                least: size + space,
+                least: i128::from(*size) + i128::from(*space),
                 why: format!("their {name} cuts are {size} nm with {space} nm between them"),
             }
         });
@@ -169,7 +171,7 @@ fn two_vias(pdk: &PdkLayers, layer: &str, upper: bool, lower: bool) -> Option<Tw
         (Some(u), Some(l), Some(&space)) => Some(TwoVias {
             // Half of each, rounded up, as a distance in whole nm under
             // half their sum is under the sum's half.
-            least: (u.across + l.across + 1) / 2 + space,
+            least: (u.across + l.across + 1) / 2 + i128::from(space),
             why: if u == l {
                 match u.matched {
                     None => format!(
@@ -230,7 +232,7 @@ pub(super) fn facing(pdk: &PdkLayers, layer: &str, lower: Join, upper: Join) -> 
         escape: e,
     };
     match two_vias(pdk, layer, upper.matched, lower.matched) {
-        Some(two) if near.most < two.least => Facing::TooNear(near, two),
+        Some(two) if i128::from(near.most) < two.least => Facing::TooNear(near, two),
         _ => Facing::Apart(near),
     }
 }
