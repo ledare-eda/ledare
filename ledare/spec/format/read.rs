@@ -41,7 +41,7 @@ use crate::model::{
 use crate::names::{self, Key};
 use crate::print;
 use crate::prose;
-use crate::roles::ElementKind;
+use crate::roles::{EMPTY_CHILD, ElementKind};
 use crate::transient::{self, PULSE_TIMES};
 
 /// The largest file that reading takes, in bytes, as it is written, which
@@ -1569,16 +1569,14 @@ impl<'t> Reader<'t> {
         let Some(named) = dut.arguments.args.first() else {
             return true;
         };
-        let child = match named {
-            Py::StringLiteral(literal) => format!("{:?}", literal.value.to_str()),
-            _ => "\"X1\"".to_string(),
-        };
-        self.error(
-            named.range(),
-            format!(
-                "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {child})"
+        let why = match named {
+            Py::StringLiteral(literal) => format!(
+                "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {:?})",
+                literal.value.to_str()
             ),
-        );
+            _ => "dut() is the block under test and takes no argument".to_string(),
+        };
+        self.error(named.range(), why);
         false
     }
 
@@ -1594,7 +1592,18 @@ impl<'t> Reader<'t> {
         }
         self.bind(call, &GATE)?;
         let child = match driver.keyword("child") {
-            Some(child) => Some(self.reference(child, "child, a child of the block under test,")?),
+            Some(child) => {
+                let (name, range) =
+                    self.string(child, "child, a child of the block under test,")?;
+                if name.is_empty() {
+                    return self.fail(range, EMPTY_CHILD);
+                }
+                Some(Reference {
+                    name,
+                    place: self.place(range).into(),
+                    ..Default::default()
+                })
+            }
             None => None,
         };
         let input = match driver.keyword("input") {

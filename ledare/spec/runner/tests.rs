@@ -519,6 +519,23 @@ bench(
             .iter()
             .all(|copy| copy.module == "nand2_0123456789ab")
     );
+    // An empty child, of a model edited as a proto, names no child rather
+    // than the block itself, whose copies would chain in its place.
+    let mut edited = bench.fixtures[0].clone();
+    for element in &mut edited.elements {
+        if let Some(spec_format::model::element::Kind::Driver(driver)) = &mut element.kind
+            && let Some(child) = driver.child.as_option_mut()
+        {
+            child.name.clear();
+        }
+    }
+    assert_eq!(
+        built(&edited, &scope, &dut, "test.bench").map(|_| ()),
+        Err(format!(
+            "test.bench: driven's XDRIVER's {}",
+            "child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself"
+        ))
+    );
 }
 
 #[test]

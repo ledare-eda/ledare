@@ -2638,7 +2638,18 @@ impl Checker<'_> {
             // interface, each by its direction and role, where the schema
             // carries them (`chained_input`).
             Some(element::Kind::Driver(driver)) => {
-                let child = driver_child(driver);
+                // A child is refused at its own place, its name.
+                let place = driver
+                    .child
+                    .as_option()
+                    .map_or(&element.place, |child| &child.place);
+                let child = match driver_child(driver) {
+                    Ok(child) => child,
+                    Err(why) => {
+                        self.error(file, at(place), format!("{name}'s {why}"));
+                        return;
+                    }
+                };
                 // The gate: the block under test, or its child, whose ports
                 // the schema carries where its maker gives them; without
                 // them the runner holds the child to the same, as it
@@ -2656,10 +2667,6 @@ impl Checker<'_> {
                     };
                     let Some(found) = children.get(child) else {
                         let names: Vec<&String> = children.keys().collect();
-                        let place = driver
-                            .child
-                            .as_option()
-                            .map_or(&element.place, |child| &child.place);
                         self.error(
                             file,
                             at(place),

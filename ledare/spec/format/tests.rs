@@ -2014,6 +2014,21 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         let refused = read_bench(text).expect_err("it doesn't read");
         assert_eq!(rendered(&refused, text, ""), [why], "{text}");
     }
+    // An empty child names none, rather than the block itself, whose copies
+    // would chain in its place: the checker refuses it of a model edited as
+    // a proto, at its place, as the reader refuses it written (below).
+    let mut edited = child.clone();
+    if let Some(element::Kind::Driver(driver)) = &mut edited.fixtures[0].elements[1].kind
+        && let Some(named) = driver.child.as_option_mut()
+    {
+        named.name.clear();
+    }
+    assert_eq!(
+        rendered(&check_bench(&edited, &parent("INPUT", "OUTPUT")), &text, ""),
+        [
+            "bench:5:42: XDRIVER's child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself"
+        ]
+    );
     // Its gate is the block under test or a child of it, by its word, and
     // nothing else.
     for (gate, why) in [
@@ -2024,6 +2039,14 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         (
             "driver(at = (16, 10))",
             "bench:5:20: driver takes one argument by position, not 0",
+        ),
+        (
+            "driver(dut(1), at = (16, 10))",
+            "bench:5:31: dut() is the block under test and takes no argument",
+        ),
+        (
+            "driver(dut(), child = \"\", at = (16, 10))",
+            "bench:5:42: child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself",
         ),
         (
             "driver(dut(), child = 1, at = (16, 10))",

@@ -673,6 +673,42 @@ bench(
             "bench:6:9: XDRIVER's triangle can't draw its gate's inputs: symbol pin has invalid name: `b[0]` is no port's name: a letter or `_`, then letters, digits and `_`"
         ]
     );
+    // A child that the block doesn't place, and an empty one of a model
+    // edited as a proto, which would read as the block itself, are refused
+    // at the child's name, as the checker refuses them.
+    let unplaced = child_text.replace("child = \"X1\"", "child = \"X9\"");
+    let mut empty = child_bench.clone();
+    if let Some(crate::model::element::Kind::Driver(driver)) =
+        &mut empty.fixtures[0].elements[2].kind
+        && let Some(named) = driver.child.as_option_mut()
+    {
+        named.name.clear();
+    }
+    for (bench, text, why) in [
+        (
+            read_bench(&unplaced).expect("reads"),
+            &unplaced,
+            "bench:6:42: XDRIVER: the block under test places no child `X9`",
+        ),
+        (
+            empty,
+            &child_text,
+            "bench:6:42: XDRIVER's child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself",
+        ),
+    ] {
+        let refused = render_errors(
+            text,
+            fixture_scene(&bench.fixtures[0], "test.bench", &parent, None).unwrap_err(),
+        );
+        assert_eq!(
+            refused
+                .iter()
+                .map(|error| error.lines().next().unwrap_or_default())
+                .collect::<Vec<_>>(),
+            [why],
+            "{text}"
+        );
+    }
 }
 
 /// A fixture of the switch and the controlled sources, each pin labelled:

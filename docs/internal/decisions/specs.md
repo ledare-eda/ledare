@@ -3683,17 +3683,20 @@ model edited as a proto, because the one word read two ways. As a keyword the
 child stands beside `input`, `driver(dut(), child = "X1", input = "a")`, an AND2
 of a NAND2 and an inverter chaining its first stage's copies; the model holds it
 on the driver, `Driver.child`, a reference with its place, so that a child that
-the block doesn't place is refused there, and `Dut` holds nothing, its field 1
-reserved, so that no model states a child where no driver reads one.
-`driver(dut())`, every driver of the block itself, the inverter's and the
-downstream library's, reads as it did; the buffer's bench and the runner's
-fixture of a child, `//ledare/tests/data_spec_test`, are the two that chained a
-child, and their chains and testbenches are unchanged, as the model reaches them
-the same. *Rejected:* `driver(child = "X1")`, `driver()` the block itself (a
-driver of nothing written reads as one of no gate, and every bench with a driver
-would change); keeping `dut("X1")` (the word's two readings and their two
-refusals); the child on `Dut`, written as a keyword there, `dut(child = "X1")`
-(still a form of `dut` that only a driver may take).
+the block doesn't place is refused there, and an empty one too, by the reader,
+the checker, the runner and a picture alike (`spec_format::driver_child`), which
+would otherwise read as the block itself and chain its copies in the child's
+place; `dut(1)` is refused as an argument, with no child's name to suggest; and
+`Dut` holds nothing, its field 1 reserved, so that no model states a child where
+no driver reads one. `driver(dut())`, every driver of the block itself, the
+inverter's and the downstream library's, reads as it did; the buffer's bench and
+the runner's fixture of a child, `//ledare/tests/data_spec_test`, are the two
+that chained a child, and their chains and testbenches are unchanged, as the
+model reaches them the same. *Rejected:* `driver(child = "X1")`, `driver()` the
+block itself (a driver of nothing written reads as one of no gate, and every
+bench with a driver would change); keeping `dut("X1")` (the word's two readings
+and their two refusals); the child on `Dut`, written as a keyword there,
+`dut(child = "X1")` (still a form of `dut` that only a driver may take).
 
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in

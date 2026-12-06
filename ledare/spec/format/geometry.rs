@@ -356,7 +356,9 @@ fn element_pins(
     match &elem.kind {
         Some(element::Kind::Dut(_)) => dut_ports.to_vec(),
         Some(element::Kind::Driver(driver)) => {
-            let ports = gates(driver_child(driver))
+            let ports = driver_child(driver)
+                .ok()
+                .and_then(gates)
                 .filter(|ports| gate_named(ports))
                 .unwrap_or_else(|| infer_pins(fixture, &[&elem.name]));
             driver_pins(&ports)
@@ -722,18 +724,24 @@ fn build_part_inputs(
                 source,
             }),
             Some(element::Kind::Driver(drv)) => {
-                let child = driver_child(drv);
-                let gate_mod = match gate_module_name(package, child) {
+                // A child is refused at its own place, its name.
+                let place = drv
+                    .child
+                    .as_option()
+                    .map_or(&elem.place, |child| &child.place);
+                let gate_mod = match driver_child(drv)
+                    .map_err(|why| format!("{}'s {why}", elem.name))
+                    .and_then(|child| {
+                        gate_module_name(package, child)
+                            .map_err(|why| format!("{}: {why}", elem.name))
+                    }) {
                     Ok(m) => m,
                     Err(why) => {
-                        errors.push(Diagnostic::new(
-                            File::Bench,
-                            At::of(&elem.place),
-                            format!("{}: {why}", elem.name),
-                        ));
+                        errors.push(Diagnostic::new(File::Bench, At::of(place), why));
                         continue;
                     }
                 };
+                let child = driver_child(drv).unwrap_or_default();
                 // The gate as the checker and the runner hold it, by its
                 // ports' names and, where its circuit states them, their
                 // directions and roles (`chained_input`), so that a picture
