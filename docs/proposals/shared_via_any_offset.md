@@ -145,11 +145,12 @@ end's at an edge among them (expansion/run.rs).
 - **Both are,** a wire of the two joins alone: it would have no run, and keeps
   today's rule ([below](#which-pairs-it-takes)).
 
-A stop of another kind can stand between the two, a contact of the wire's net
-between two gate straps, and changes none of this. A pin that is the wire's
-piece at an edge, `pin = "left"`, is the piece from that edge to the first stop
-that is left once the two joins share a via: the kept via where no other stop
-stands nearer the edge, and that other stop where one does.
+No other stop of the wire stands between the two joins of a pair that the rule
+takes ([below](#which-pairs-it-takes)), so these three are all the cases. A pin
+that is the wire's piece at an edge, `pin = "left"`, is the piece from that edge
+to the first stop that is left once the two joins share a via: the kept via
+where the pair stands next to the edge, and the stop nearer the edge where one
+does.
 
 ### Which pairs it takes
 
@@ -175,6 +176,10 @@ pair of the two is neither refused nor recorded.
 - **The wire is one metal above the escapes, and each window is one escape
   wide,** so that each via has one place across: what was measured. Step 2 lifts
   either condition if it qualifies it ([Open](#open)).
+- **No other stop of the wire stands between the two joins across.** A stop of
+  another kind can: a contact of the wire's net between two gate straps, which
+  has a via of its own and a pad on the escapes' metal where the piece would
+  run. Such a pair keeps today's rule.
 - **The wire keeps a run.** Once its written joins are resolved to their placed
   terminals and the sharing is applied, it still has two distinct stops on its
   own metal at least. A wire whose only two stops are the two joins has no run
@@ -364,7 +369,8 @@ fixtures hold nearer pairs.
 - A wire more than one metal above the escapes, whose two stacks and whose one
   reaching stack were never drawn here, and so whether two stacks draw at its
   figure.
-- Windows wider than an escape, where the lowering chooses each via's place.
+- Windows wider than an escape, where an access's lane has more than one place
+  across, which the lowering refuses of a native access today.
 - One row's devices matched and the other's not, and so the 610 nm of the table.
 - DRC of any reaching via; a gate's resistance and capacitance with a piece.
 - Contacts, in any of the above.
@@ -488,24 +494,24 @@ prototype the second first.
    the upper join the outer one and with the lower; a wire with a column on each
    side of the pair, whose upper join keeps the via; a wire to an edge that is
    that edge's pin, the reaching join nearer the edge, whose exported piece runs
-   from the edge to the kept via, and to a contact of the wire's net where one
-   stands between the two; a wire of two gate joins alone, with `pin = True` and
-   with a `width` statement of its net on its layer, refused as today; three
-   joins with two of them aligned and with none, and two upper joins with one
-   lower that reaches to the nearer, whose pair with the farther is neither
-   refused nor recorded; several lower joins near one upper; a column between
-   the joins and one in their brackets; no `cuts`, one stated, which the shared
-   via takes and draws, two that agree and two that differ, the drawn cuts
-   asserted, how many and along which axis; joins on two layers; a `mirror_x`
-   that pairs two pairs, both taken, and one whose image isn't, where neither
-   reaches; a `half_turn` about a pair's own middle, whose two joins are each
-   other's images, where it doesn't reach; a `mirror_y` of four rows whose two
-   wires' pairs are each other's images with their upper and lower joins
-   exchanged, where both reach if each has its wire's first or last stop and
-   none does otherwise; the grid points at each side of what two vias need, one
-   stack under it and two from it on where two draw today; a pair with the
-   reaching join alone marked, its matched enclosure drawn on both metals; and
-   the failure of a crossing escape in its words. The fixture of step 2 is
+   from the edge to the kept via; a pair with a contact of the wire's net
+   between its two joins, which keeps today's rule; a wire of two gate joins
+   alone, with `pin = True` and with a `width` statement of its net on its
+   layer, refused as today; three joins with two of them aligned and with none,
+   and two upper joins with one lower that reaches to the nearer, whose pair
+   with the farther is neither refused nor recorded; several lower joins near
+   one upper; a column between the joins and one in their brackets; no `cuts`,
+   one stated, which the shared via takes and draws, two that agree and two that
+   differ, the drawn cuts asserted, how many and along which axis; joins on two
+   layers; a `mirror_x` that pairs two pairs, both taken, and one whose image
+   isn't, where neither reaches; a `half_turn` about a pair's own middle, whose
+   two joins are each other's images, where it doesn't reach; a `mirror_y` of
+   four rows whose two wires' pairs are each other's images with their upper and
+   lower joins exchanged, where both reach if each has its wire's first or last
+   stop and none does otherwise; the grid points at each side of what two vias
+   need, one stack under it and two from it on where two draw today; a pair with
+   the reaching join alone marked, its matched enclosure drawn on both metals;
+   and the failure of a crossing escape in its words. The fixture of step 2 is
    written as a diagram. stick_format.md's "Wires and joins" says the rule as
    [What](#what) does, and the routing decision "Two rows' contacts, or two
    rows' gate straps, that face each other on one wire share one via, ..." under
@@ -522,13 +528,18 @@ prototype the second first.
    the construction that step 2 chose, by extraction and the electromigration
    check of a fixture, before the rule is on. No block's golden changes.
 
-5. **The hand-off a space past the figures** ([Decided](#decided), 1). It takes
-   pairs whose `most` is under what two vias need and the escapes' metal's space
-   more: 960 nm for two marked joins on gf180mcuD, 540 nm on sky130A. Some of
-   those draw today with a via each, and they are the only pairs of this
-   proposal whose drawing moves. Review of this proposal found five things that
-   taking such a pair changes, and the step says of each whether the pair is
-   taken, with a test of the drawing before and after:
+5. **The hand-off a space past the figures** ([Decided](#decided), 1). It keeps
+   the reaching pairs that steps 3 and 4 find under what two vias need, with
+   their keeping joins and their images, and then finds more among the joins
+   that still share no via, by the same conditions with `most` under what two
+   vias need and the escapes' metal's space more: 960 nm for two marked joins on
+   gf180mcuD, 540 nm on sky130A. Found in one pass with the wider figure, a join
+   could have a second candidate within the margin, and a pair that reached
+   would be refused again. Some of those draw today with a via each, and they
+   are the only pairs of this proposal whose drawing moves. Review of this
+   proposal found five things that taking such a pair changes, and the step says
+   of each whether the pair is taken, with a test of the drawing before and
+   after:
 
    - a wire of the two joins alone loses its run, and with it a `pin = True` and
      a `width` statement's only segment, which is why the rule above keeps such
@@ -546,12 +557,14 @@ prototype the second first.
    - a statement that names the reaching join by a label held that join's own
      via.
 
-   Its gate is those five; gf180mcuD's unmatched straps 520 nm apart on a wire
-   that the rule takes, with a stop besides the two joins, which fail with two
-   vias before the step and draw with one after it, while the scan's own wire of
-   the two joins alone still fails; and every golden that changes listed in the
-   change and shown to be one that the rule means. If a case can't be kept, the
-   margin is narrowed for it or the pair keeps a via each.
+   Its gate is those five; step 3's two upper joins with one lower, the farther
+   upper now within the margin, where the lower still reaches to the nearer;
+   gf180mcuD's unmatched straps 520 nm apart on a wire that the rule takes, with
+   a stop besides the two joins, which fail with two vias before the step and
+   draw with one after it, while the scan's own wire of the two joins alone
+   still fails; and every golden that changes listed in the change and shown to
+   be one that the rule means. If a case can't be kept, the margin is narrowed
+   for it or the pair keeps a via each.
 
 ## Decided
 
@@ -612,19 +625,20 @@ By the user, on 2026-12-06.
   matched group should be kept from it is the same designer's question.
 - **Which construction the lowering takes** ([The lowering](#the-lowering)),
   which step 2's prototypes decide.
-- **Wider windows and taller stacks.** A window wider than an escape leaves the
-  lowering each via's place, and an access holds its landing in one lane
-  (passes/graph_rows.rs, `access_lane`), so the keeping join's access and the
-  reach have to be shown to agree there. A wire several metals up has pads
-  between its cuts that two stacks keep apart
-  ([Where each form holds](#where-each-form-holds)). Step 2 qualifies each or
-  leaves it on today's rule.
+- **Wider windows and taller stacks.** For a window wider than an escape the
+  expansion can reckon a range, but the lowering refuses a native access whose
+  window, shrunk by its escape's end pad, leaves more than one place across
+  (passes/graph_rows.rs, `access_lane`). Qualifying a wider window needs the
+  lowering to choose that place, for the keeping join's access and the reach
+  alike. A wire several metals up has pads between its cuts that two stacks keep
+  apart ([Where each form holds](#where-each-form-holds)). Step 2 qualifies each
+  or leaves it on today's rule.
 - **The pairs that the rule doesn't take**
-  ([Which pairs it takes](#which-pairs-it-takes)): several candidates, a column
-  in brackets, `cuts` that differ, pairs whose images don't reach the same way,
-  and a wire of the two joins alone, whose run on the wire's metal and whose pin
-  are still to be said. Each keeps the band until a later change gives it a
-  rule.
+  ([Which pairs it takes](#which-pairs-it-takes)): several candidates, another
+  stop of the wire between the two joins, a column in brackets, `cuts` that
+  differ, pairs whose images don't reach the same way, and a wire of the two
+  joins alone, whose run on the wire's metal and whose pin are still to be said.
+  Each keeps the band until a later change gives it a rule.
 
 ## To watch
 
