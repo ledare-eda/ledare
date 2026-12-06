@@ -460,9 +460,17 @@ class Result:
 
     Where the analysis names its plot (`AnalysisResult.plot`), each series
     names its vector there, which `plots`, the results' directories of the
-    program, finds: the plot is opened when a value is first read, once,
-    and read a vector at a time, and its length is the plot's points, which
-    its file is held to as it opens.
+    program, finds: the plot is opened when a value is first read, once for
+    this result (another result that names the same plot opens it on its
+    own), and read a vector at a time; its length is the points that the
+    result states, which its file is held to as it opens, so that `repr`
+    and the ground's zeros trust them and open no file.
+
+    Two results are equal where they are alike as messages, and name their
+    plots, if they do, among equal directories: equality is of how a
+    result is given, not of its values, so that one that names a plot is
+    never equal to one that holds the same values, nor to one that names
+    another file of the same values.
     """
 
     def __init__(
@@ -504,9 +512,6 @@ class Result:
             self._plot = plots.plot(
                 plot.mismatch_models, plot.session, plot.file, plot.points
             )
-        self._points = (
-            len(message.sweep.real) if self._plot is None else self._plot.points
-        )
         self._message = message
         self._ground = message.ground
         self._voltages = voltages
@@ -521,6 +526,15 @@ class Result:
         self._current_arrays: dict[
             str, npt.NDArray[np.float64] | npt.NDArray[np.complex128]
         ] = {}
+
+    @property
+    def _points(self) -> int:
+        """Each series' length: of a result that holds its values, its
+        sweep's as it is now; of one that names its plot, the points that
+        it states."""
+        if self._plot is None:
+            return len(self._message.sweep.real)
+        return self._plot.points
 
     def __repr__(self) -> str:
         return f"Result(points={self._points})"

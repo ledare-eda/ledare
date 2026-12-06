@@ -31,7 +31,6 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use buffa::MessageField;
 use preparation_rust_proto::ledare::spec::{CombinedSession, PreparedSession};
@@ -144,9 +143,9 @@ impl SessionFiles {
 
     /// The session's files in `directory`, of whichever request its
     /// protobuf says, as `read` gives them, but each plot read of a private
-    /// copy of its file (`private_copy`), as `waveforms_dump` reads a
-    /// file, so that what it maps no writer of `directory`, a directory that
-    /// anyone may write, changes. That rests on what the copy is: a file
+    /// copy of its file (`waveforms_read::private_copy`), as `waveforms_dump`
+    /// reads a file, so that what it maps no writer of `directory`, a
+    /// directory that anyone may write, changes. That rests on what the copy is: a file
     /// created with a mode that excludes other users' processes, and
     /// unlinked before the plot is copied into it. A process of this user
     /// that opened the copy while it was empty, before the unlink, could
@@ -345,7 +344,8 @@ impl SessionFiles {
             return Ok(Some(Opened::Empty));
         }
         let file = if self.copying {
-            private_copy(file, |path| std::fs::remove_file(path)).map_err(machine)?
+            waveforms_read::private_copy(file, |path| std::fs::remove_file(path))
+                .map_err(machine)?
         } else {
             file
         };
@@ -356,13 +356,15 @@ impl SessionFiles {
         // process can name, as it was unlinked, and its directory removed,
         // before anything was copied into it, and that no other user's
         // process could open, by its mode (`SessionFiles::copying`,
-        // `private_copy`); a process of this user that opened it while it was
-        // empty could write through that, which the framework, trusting its
-        // own user's processes, doesn't guard against.
+        // `waveforms_read::private_copy`); a process of this user that
+        // opened it while it was empty could write through that, which the
+        // framework, trusting its own user's processes, doesn't guard
+        // against.
         let found = unsafe { Waveforms::open_file(&file) }.map_err(|error| {
             // What the filesystem fails to give apart from what the reader
-            // says of the file's contents: a map that the system refuses.
-            if error.0.starts_with("mapping the file") {
+            // says of the file's contents: its metadata or a map that the
+            // system refuses.
+            if error.is_machine() {
                 machine(error.0)
             } else {
                 Unread::Data(format!(
@@ -373,61 +375,6 @@ impl SessionFiles {
         })?;
         Ok(Some(Opened::Plot(found)))
     }
-}
-
-/// The number of the next private copy of this process's.
-static COPIES: AtomicU64 = AtomicU64::new(0);
-
-/// A private copy of `source`, open, as `waveforms_dump` makes one: a file
-/// created anew with mode 0600 in a directory of this process's own,
-/// created anew with mode 0700 in the system's temporary directory, so that
-/// no process of another user can reach it; the file unlinked (`unlink`,
-/// `std::fs::remove_file` but in a test) and its directory removed before
-/// anything is copied into it, so that no process can name it once it holds
-/// the plot. Where either removal fails, it fails, in words that say so,
-/// and gives nothing to map: a file that still has a name is no private
-/// copy. A process of this user could open it in the moment before the
-/// unlink, when it is empty, and write through what it opened after,
-/// which no file's permissions can exclude: the framework trusts the
-/// processes of its own user.
-pub(crate) fn private_copy(
-    mut source: std::fs::File,
-    unlink: impl Fn(&Path) -> std::io::Result<()>,
-) -> Result<std::fs::File, String> {
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    let n = COPIES.fetch_add(1, Ordering::Relaxed);
-    let directory = std::env::temp_dir().join(format!("ledare-plot-{}-{n}", std::process::id()));
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&directory)
-        .map_err(|error| format!("{}: {error}", directory.display()))?;
-    let path = directory.join("plot.arrow");
-    let mut copy = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)
-        .map_err(|error| {
-            // The directory, made above and still empty, goes with it.
-            let _ = std::fs::remove_dir(&directory);
-            format!("{}: {error}", path.display())
-        })?;
-    unlink(&path).map_err(|error| {
-        format!(
-            "{}: {error}; a private copy of a plot that can't be unlinked isn't mapped",
-            path.display()
-        )
-    })?;
-    std::fs::remove_dir(&directory).map_err(|error| {
-        format!(
-            "{}: {error}; a private copy of a plot whose directory can't be removed isn't mapped",
-            directory.display()
-        )
-    })?;
-    std::io::copy(&mut source, &mut copy)
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(copy)
 }
 
 /// A plot output's Arrow file as [`SessionFiles::plot`] opens it: its plot,

@@ -633,9 +633,15 @@ boundary at analysis time:
   `//ledare/schematic:parts` or two named simulator targets
   (`//ledare/sim:kernel_lib`, `//ledare/sim:rawfile`), nor files under
   `ledare/schematic/` or `ledare/spec/measurements/framework/`.
-- `programs_link_test` (`no_target_test`, with its `expected = True` self-test
-  `programs_link_found_test`) holds that they and `:plots_extension` link,
-  through any attribute, no target of `ledare/spec/measurements/framework`,
-  `ledare/spec/runner` or `ledare/toolbox`, nor `//ledare/sim:kernel_lib` or
-  `//ledare/sim:raw_plot`: the plots' reader links `waveforms_read` and nothing
-  of the kernel, the runner, the framework's decoder or the deck compiler.
+- `programs_link_test` (`no_target_test`) holds that they and `:plots_extension`
+  link, through any attribute, no target of
+  `ledare/spec/measurements/framework`, `ledare/spec/runner` or
+  `ledare/toolbox`, nor the decoder's crate (`//ledare/spec/runner:decode`),
+  `//ledare/sim:raw_plot`, the deck compiler's crate
+  (`//ledare/toolbox/ngspice/compile:compile`), `//ledare/sim:kernel_lib` or the
+  solver's crate (`//ledare/toolbox/ngspice/solver:solver`): the plots' reader
+  links `waveforms_read` and nothing of the kernel, the runner, the framework's
+  decoder or the deck compiler. Its `expected = True` self-tests,
+  `programs_link_found_decoder_test`, `_deck_compiler_test` and `_kernel_test`,
+  each hold one fixture of the framework's to reach each of those labels, the
+  first two through an extension that links the crate.

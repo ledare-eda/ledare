@@ -85,10 +85,12 @@ py_proto_library(
 )
 
 # The plots that a type's program reads where an analysis's result names its
-# plot rather than holding its values (plots.rs): found among the program's
-# results' directories, opened at a first read, once, and read a vector at a
-# time with `waveforms_read`. The API's own, in its package, and linking
-# nothing of the runner's, the framework's or the simulator's but the reader.
+# plot rather than holding its values (plots.rs): found in the first of the
+# program's results' directories that holds the session, opened at a first
+# read, once for each result that names it, in place or of a private copy,
+# and read a vector at a time with `waveforms_read`. The API's own, in its
+# package, and linking nothing of the runner's, the framework's or the
+# simulator's but the reader.
 rust_library(
     name = "plots_rust",
     srcs = [
@@ -101,10 +103,12 @@ rust_library(
     deps = [
         "//ledare:literals_rust",
         "//ledare/sim/waveforms:reader",
+        "@crates//:libc",
     ],
 )
 
-# What it finds, refuses and opens. 0.1 s.
+# What it finds, refuses and opens, a FIFO among what it refuses unopened,
+# the machine's failure that it keeps, and a plot read of a copy. 0.1 s.
 rust_test(
     name = "plots_rust_test",
     size = "small",
@@ -116,9 +120,10 @@ rust_test(
     deps = ["//ledare/sim/waveforms:writer"],
 )
 
-# Reading a vector copies none of the plot but into the buffer given, counted
-# by an allocator of the test's own. One thread, as the allocator counts the
-# harness's too. 0.3 s.
+# A bound on what opening a plot and reading a vector allocates, counted by an
+# allocator of the test's own: a small part of one vector's bytes, but the
+# buffer given; it shows nothing of the map's pages that are touched. One
+# thread, as the allocator counts the harness's too. 0.3 s.
 rust_test(
     name = "plots_memory_test",
     size = "small",
@@ -338,35 +343,56 @@ _PROGRAMS_FORBIDDEN_PACKAGES = [
     "ledare/toolbox",
 ]
 
+# The crates and libraries that the framework links of the kernel, the
+# runner's decoder and the deck compiler, each of which
+# `programs_link_found_test` shows a fixture to reach.
+_DECODER = [
+    # The runner's decoder's crate, `spec_decode`, and the raw plot's reader,
+    # which the framework's extension `_decode` links.
+    "//ledare/spec/runner:decode",
+    "//ledare/sim:raw_plot",
+]
+
+_DECK_COMPILER = [
+    # The deck compiler's crate, `sim_compile`, which the toolbox's extension
+    # `_compile` links.
+    "//ledare/toolbox/ngspice/compile:compile",
+]
+
+_KERNEL = [
+    # The kernel's Python, and the solver's crate, which its program, in that
+    # library's data, links.
+    "//ledare/sim:kernel_lib",
+    "//ledare/toolbox/ngspice/solver:solver",
+]
+
 no_target_test(
     name = "programs_link_test",
     size = "small",
-    forbidden = [
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:raw_plot",
-    ],
+    forbidden = _DECODER + _DECK_COMPILER + _KERNEL,
     forbidden_packages = _PROGRAMS_FORBIDDEN_PACKAGES,
     programs = _PROGRAMS + [":plots_extension"],
     why = "a measurement type's program links the plots' reader, waveforms_read, and nothing of the solver's kernel, the runner, the framework's decoder or the deck compiler (decisions/specs.md, \"The measurement API is the package ledare/spec/measurements, ...\")",
 )
 
-# The test of the test: the framework's decoder, its deck compiler's wrapper
-# and its in-process sessions link what `programs_link_test` forbids.
-no_target_test(
-    name = "programs_link_found_test",
-    size = "small",
-    expected = True,
-    forbidden = [
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:raw_plot",
-    ],
-    forbidden_packages = _PROGRAMS_FORBIDDEN_PACKAGES,
-    programs = [
-        "//ledare/spec/measurements/framework:compile_rust_library",
-        "//ledare/spec/measurements/framework:decode",
-        "//ledare/spec/measurements/framework:sessions",
-    ],
-)
+# The tests of the test: each fixture reaches each of its labels, so that
+# the aspect is shown to see a crate that an extension links statically
+# (the decoder's and the deck compiler's) and one that a program in a
+# library's data links (the solver's).
+[
+    no_target_test(
+        name = "programs_link_found_%s_test" % name,
+        size = "small",
+        expected = True,
+        forbidden = forbidden,
+        programs = [program],
+    )
+    for name, forbidden, program in [
+        ("decoder", _DECODER, "//ledare/spec/measurements/framework:decode"),
+        ("deck_compiler", _DECK_COMPILER, "//ledare/spec/measurements/framework:compile_rust_library"),
+        ("kernel", _KERNEL, "//ledare/spec/measurements/framework:sessions"),
+    ]
+]
 
 # Runs a type's program on requests, without the runner.
 py_library(
@@ -470,12 +496,15 @@ py_test(
 )
 
 # What a type reads of analysis results that name their plots, through the
-# plots' extension, which it imports as `Result` does, held to the bit to what
-# it reads of the same results holding their values, which the runner's
-# decoder gives of the same files; what is refused, and as whose; that a plot
-# opens at a first read, once, and that reading a vector reads no other; and
-# the programs of a search and of a library type answering alike of either
-# form. About 3 s.
+# plots' extension, which it imports as `Result` does, in place and of private
+# copies, held to the bit to what it reads of the same results holding their
+# values, which the runner's decoder gives of the same files; a plot found in
+# the first directory that holds its session; what is refused, and as whose,
+# a FIFO among it; the machine's failure failing the answer whatever a type
+# did with it; that a plot opens at a first read, once for each result, and a
+# bound on what reading a vector allocates; a result that holds its values
+# read as before; and the programs of a search and of a library type
+# answering alike of either form. About 3 s.
 py_test(
     name = "plots_test",
     size = "small",

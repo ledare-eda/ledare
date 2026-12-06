@@ -166,7 +166,11 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   a parameter, or a role's value in the fixture. A `Result` reads the same
   whether its request holds the analysis's values or names the solver's plot
   that holds them ([The program](#the-program)), and reads a vector only when
-  the type first asks for it.
+  the type first asks for it. Its length, its `repr` and its ground's zeros are
+  the points that the result states, which open no file. Two `Result`s are equal
+  by how they are given, not by their values: one that names a plot never equals
+  one that holds the same values, nor one that names another file of the same
+  values.
 
 ## Ledare's library
 
@@ -451,9 +455,11 @@ It makes:
   themselves (never `ledare.sim.*`, `ledare.schematic.*`, `ledare.pdk.*`,
   `ledare.spec.conditions`, `ledare.units`, `ledare.parameters_pb2`,
   `ledare.spec.measurements.framework.*`, `ledare.spec.measurements.harness` or
-  `ledare.spec.measurements.protocol`), and must call `program.serve` only in
-  their `if __name__ == "__main__":`. It trusts external repositories and
-  Ledare's framework, and detects mistakes rather than sandboxing a type.
+  `ledare.spec.measurements.protocol`, nor the API's reader of plots, `_plots`,
+  by any path, an attribute of a module or of a `Result` among them), and must
+  call `program.serve` only in their `if __name__ == "__main__":`. It trusts
+  external repositories and Ledare's framework, and detects mistakes rather than
+  sandboxing a type.
 
 The public measurement API targets (`:measurements`, `:analysis`, and
 `:harness_library`) are kept strictly decoupled from Ledare's internal spec,
@@ -499,27 +505,34 @@ Each series of an `AnalysisResult` either holds its values (`Series.real` and
 plot's vectors) in the analysis's plot, the Arrow file that the solver wrote of
 it, which the result names (`AnalysisResult.plot`): whether its session
 simulated with the models that deal mismatch, its session's directory's name,
-the file's name there and the plot's points, and never a path. The program finds
-`<dir>/<session>/<file>` in the first of the directories of the session's
+the file's name there and the plot's points, and never a path. The program reads
+`<dir>/<session>/<file>` of the first of the directories of the session's
 models, `--results` or `--mismatch-results`, each given as often as there are,
-that has it; opens it when the type first reads a value of the analysis, once;
-and reads only the vectors that the type asks for, a complex plot's into the
-same complex values as values held in the request. It reads a plot through a map
-of its file, so its caller keeps those directories as they are until it exits: a
-Bazel action's inputs do; a caller that isn't an action gives directories that
-it made and keeps, or copies of them. A request whose results hold their values
-needs no directories. The runner still gives each result's values; no request of
-Ledare's names a plot yet.
+that holds the session (`<dir>/<session>/session.binpb`), as the runner finds a
+session: it passes over a directory that holds no such session, or isn't there,
+and refuses a session whose directory lacks the file. It opens the plot when the
+type first reads a value of the result, once for that result (two results that
+name one plot each open it), and reads only the vectors that the type asks for,
+a complex plot's into the same complex values as values held in the request. It
+maps a plot's file in place, so its caller promises that no file reached through
+those directories, whatever links lead to it, is modified or truncated until it
+exits: a Bazel action's inputs keep that; a caller that isn't an action gives
+directories that it made and keeps, or copies of them. A request whose results
+hold their values needs no directories. The runner still gives each result's
+values; no request of Ledare's names a plot yet.
 
 A call that fails is answered with its error, and the others as they would be
 alone; the deck compiler passes type errors through unchanged and isolates any
 compilation error to its own call. A result that names a plot wrongly — a
 session or a file whose name isn't one directory entry's, a vector past the
-plot's, a file of other points than the result states, or a plot that no
-directory has — is the call's error, in words that name no path; what the
-filesystem fails to give, as a file where a session's directory should be, fails
-the program, so that Bazel caches no response of it. `framework/protocol.py`
-makes the framework's request messages from Python (`fixture_proto(testbench)`,
+plot's, a file of other points than the result states, or a plot whose session
+no directory holds, or whose session's directory lacks it — is the call's error,
+in words that name no path; what the filesystem fails to give, as a file where a
+session's directory should be, or anything but a regular file where a plot's
+should be, a FIFO among them, which it never opens to wait on, fails the
+program, which writes no responses, whatever the type did with the error that it
+was given, so that Bazel caches no response of it. `framework/protocol.py` makes
+the framework's request messages from Python (`fixture_proto(testbench)`,
 `condition_proto(condition)`), `protocol.py` handles the API's (`pack`,
 `unpack`, `simulation_proto`, `results_of`), and `framework/decode.py` (binding
 the runner's Rust decoder) builds `FixtureView`s (`fixture_view`) and decodes a

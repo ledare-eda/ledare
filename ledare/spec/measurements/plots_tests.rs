@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What the plots' crate finds, refuses and opens: a plot in the first
-//! directory of its models that has it, names that aren't one entry's, what
-//! is missing or wrong in the data, and what the filesystem fails to give.
+//! directory of its models that holds its session, names that aren't one
+//! entry's, what is missing or wrong in the data, what the filesystem fails
+//! to give, which the directories keep, a plot opened once for a result,
+//! and a plot read of a private copy.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,8 +25,8 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// A transient's plot of `columns` in `path`, its vectors `time`, then
-/// `v(n<k>)` of each further column.
-fn written(path: &Path, columns: &[&[f64]]) {
+/// `v(n<k>)` of each further column, without its session's protobuf.
+fn orphan(path: &Path, columns: &[&[f64]]) {
     let plot = Written {
         name: "Transient Analysis".to_string(),
         complex: false,
@@ -44,6 +46,13 @@ fn written(path: &Path, columns: &[&[f64]]) {
     write_columns(&plot, columns, file).expect("written");
 }
 
+/// The plot of `orphan` in its session's directory, which holds the
+/// session's protobuf, whose bytes the reader never reads.
+fn written(path: &Path, columns: &[&[f64]]) {
+    orphan(path, columns);
+    std::fs::write(path.with_file_name(SESSION), b"").expect("a session's protobuf");
+}
+
 fn reference(session: &str, file: &str, points: u64) -> Reference {
     Reference {
         mismatch_models: false,
@@ -54,7 +63,7 @@ fn reference(session: &str, file: &str, points: u64) -> Reference {
 }
 
 /// The plots of `results`, which are the test's own and which nothing
-/// modifies while it reads them.
+/// modifies while it reads them, mapped in place.
 fn directories(results: Vec<PathBuf>, mismatch: Vec<PathBuf>) -> Arc<Directories> {
     // SAFETY: the test's own directories, which nothing else writes; a
     // test that removes a file unlinks it, which leaves a mapped file as it
@@ -96,121 +105,159 @@ fn names_that_are_not_one_entrys_are_refused() {
 }
 
 #[test]
-fn a_plot_is_found_in_the_first_directory_of_its_models_that_has_it() {
+fn a_plot_is_read_of_the_first_directory_of_its_models_that_holds_its_session() {
     let (first, second, mismatch) = (scratch("first"), scratch("second"), scratch("mismatch"));
+    // An orphan of the same points in the first, without its session's
+    // protobuf, as a stale result leaves one: passed over.
+    orphan(
+        &first.join("s").join("0_0.arrow"),
+        &[&[1.0, 2.0], &[9.0, 9.0]],
+    );
     written(
         &second.join("s").join("0_0.arrow"),
         &[&[1.0, 2.0], &[3.0, 4.0]],
     );
+    // A session in both: the first's, which lacks the file.
     written(
-        &first.join("s").join("0_1.arrow"),
+        &first.join("t").join("0_0.arrow"),
         &[&[5.0, 6.0], &[7.0, 8.0]],
     );
     written(
-        &second.join("s").join("0_1.arrow"),
+        &second.join("t").join("0_1.arrow"),
         &[&[9.0, 9.0], &[9.0, 9.0]],
     );
     written(
         &mismatch.join("s").join("0_0.arrow"),
         &[&[0.5, 0.5], &[-1.0, -2.0]],
     );
-    let plots = directories(vec![first.clone(), second], vec![mismatch]);
+    let plots = directories(
+        vec![first.join("absent"), first.clone(), second],
+        vec![mismatch],
+    );
     let read = |reference: Reference, index: usize| {
-        real(
-            plots
-                .plot(reference)
-                .expect("named")
-                .vector(index)
-                .expect("read"),
-        )
+        plots
+            .plot(reference)
+            .expect("named")
+            .vector(index)
+            .map(real)
     };
-    // Where the first lacks the session's file, the second's.
-    assert_eq!(read(reference("s", "0_0.arrow", 2), 1), vec![3.0, 4.0]);
-    // Where both have it, the first's.
-    assert_eq!(read(reference("s", "0_1.arrow", 2), 1), vec![7.0, 8.0]);
+    assert_eq!(read(reference("s", "0_0.arrow", 2), 1), Ok(vec![3.0, 4.0]));
+    assert_eq!(read(reference("t", "0_0.arrow", 2), 1), Ok(vec![7.0, 8.0]));
+    assert_eq!(
+        read(reference("t", "0_1.arrow", 2), 1),
+        Err(Unread::Data(
+            "the session 't' has no plot '0_1.arrow'".to_string()
+        ))
+    );
     // Of the models that deal mismatch, among their own directories alone.
     let dealt = Reference {
         mismatch_models: true,
         ..reference("s", "0_0.arrow", 2)
     };
-    assert_eq!(read(dealt, 1), vec![-1.0, -2.0]);
+    assert_eq!(read(dealt, 1), Ok(vec![-1.0, -2.0]));
     let missing = Reference {
         mismatch_models: true,
-        ..reference("s", "0_1.arrow", 2)
+        ..reference("t", "0_0.arrow", 2)
     };
     assert_eq!(
-        plots.plot(missing).expect("named").vector(0).map(real),
+        read(missing, 0),
         Err(Unread::Data(
-            "missing plot '0_1.arrow' of 's' with the models that deal mismatch".to_string()
+            "missing simulation result 't' with the models that deal mismatch".to_string()
         ))
     );
+    assert_eq!(plots.failure(), None);
     let _ = std::fs::remove_dir_all(first);
 }
 
 #[test]
 fn what_the_data_holds_wrongly_is_the_datas() {
     let results = scratch("data");
+    let session = results.join("s");
     written(
-        &results.join("s").join("0_0.arrow"),
+        &session.join("0_0.arrow"),
         &[&[1.0, 2.0, 3.0], &[4.0, 5.0, 6.0]],
     );
-    std::fs::write(results.join("s").join("empty.arrow"), b"").expect("written");
+    std::fs::write(session.join("empty.arrow"), b"").expect("written");
     std::fs::write(
-        results.join("s").join("junk.arrow"),
+        session.join("junk.arrow"),
         b"not an Arrow file at all, and long enough",
     )
     .expect("written");
-    let plots = directories(vec![results.join("absent"), results.clone()], vec![]);
-    let read = |file: &str, points: u64, index: usize| {
+    let plots = directories(vec![results.clone()], vec![]);
+    let read = |session: &str, file: &str, points: u64, index: usize| {
         plots
-            .plot(reference("s", file, points))
+            .plot(reference(session, file, points))
             .expect("named")
             .vector(index)
             .map(real)
     };
     assert_eq!(
-        read("0_2.arrow", 3, 0),
-        Err(Unread::Data("missing plot '0_2.arrow' of 's'".to_string()))
+        read("s2", "0_0.arrow", 3, 0),
+        Err(Unread::Data("missing simulation result 's2'".to_string()))
     );
     assert_eq!(
-        read("empty.arrow", 3, 0),
+        read("s", "0_2.arrow", 3, 0),
+        Err(Unread::Data(
+            "the session 's' has no plot '0_2.arrow'".to_string()
+        ))
+    );
+    assert_eq!(
+        read("s", "empty.arrow", 3, 0),
         Err(Unread::Data(
             "'empty.arrow' of 's' doesn't read as a plot: the file is empty".to_string()
         ))
     );
     assert!(
-        matches!(read("junk.arrow", 3, 0), Err(Unread::Data(why)) if why.starts_with("'junk.arrow' of 's' doesn't read as a plot: ")),
+        matches!(read("s", "junk.arrow", 3, 0), Err(Unread::Data(why)) if why.starts_with("'junk.arrow' of 's' doesn't read as a plot: ")),
         "a file that isn't one is the data's"
     );
     assert_eq!(
-        read("0_0.arrow", 4, 0),
+        read("s", "0_0.arrow", 4, 0),
         Err(Unread::Data(
             "'0_0.arrow' of 's' doesn't read as a plot: it has 3 points, where its result says 4"
                 .to_string()
         ))
     );
     assert_eq!(
-        read("0_0.arrow", 3, 2),
+        read("s", "0_0.arrow", 3, 2),
         Err(Unread::Data(
             "'0_0.arrow' of 's' doesn't read as a plot: the plot has 2 vectors, and vector 2 was asked for"
                 .to_string()
         ))
     );
-    assert_eq!(read("0_0.arrow", 3, 1), Ok(vec![4.0, 5.0, 6.0]));
+    assert_eq!(read("s", "0_0.arrow", 3, 1), Ok(vec![4.0, 5.0, 6.0]));
+    assert_eq!(plots.failure(), None, "the data's errors fail no program");
     let _ = std::fs::remove_dir_all(results);
 }
 
 #[test]
-fn what_the_filesystem_fails_to_give_is_the_machines() {
+fn what_the_filesystem_fails_to_give_is_the_machines_and_kept() {
     let results = scratch("machine");
     // A file where a session's directory is.
     std::fs::write(results.join("s"), b"a file").expect("written");
     // A directory where a plot's file is.
+    written(&results.join("t").join("0_1.arrow"), &[&[1.0]]);
     std::fs::create_dir_all(results.join("t").join("0_0.arrow")).expect("made");
+    // A FIFO where a plot's file is, which would block a reader that
+    // opened it until a writer came.
+    let fifo = std::ffi::CString::new(
+        results
+            .join("t")
+            .join("fifo.arrow")
+            .into_os_string()
+            .into_encoded_bytes(),
+    )
+    .expect("a path");
+    // SAFETY: `fifo` is a NUL-terminated path that lives across the call.
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0, "a FIFO");
     let plots = directories(vec![results.clone()], vec![]);
-    for (session, why) in [("s", "Not a directory"), ("t", "not a file")] {
+    for (session, file, why) in [
+        ("s", "0_0.arrow", "Not a directory"),
+        ("t", "0_0.arrow", "not a regular file"),
+        ("t", "fifo.arrow", "not a regular file"),
+    ] {
         match plots
-            .plot(reference(session, "0_0.arrow", 1))
+            .plot(reference(session, file, 1))
             .expect("named")
             .vector(0)
             .map(real)
@@ -219,14 +266,22 @@ fn what_the_filesystem_fails_to_give_is_the_machines() {
                 found.starts_with(&results.display().to_string()) && found.contains(why),
                 "{found}"
             ),
-            other => panic!("{session}: {other:?}"),
+            other => panic!("{session}/{file}: {other:?}"),
         }
     }
+    // The first that a read met, which the program fails of.
+    assert!(
+        plots
+            .failure()
+            .is_some_and(|why| why.starts_with(&results.join("s").display().to_string())),
+        "{:?}",
+        plots.failure()
+    );
     let _ = std::fs::remove_dir_all(results);
 }
 
 #[test]
-fn a_plot_opens_at_its_first_read_and_once() {
+fn a_plot_opens_at_its_first_read_once_for_its_result() {
     let results = scratch("once");
     let path = results.join("s").join("0_0.arrow");
     let plots = directories(vec![results.clone()], vec![]);
@@ -238,11 +293,36 @@ fn a_plot_opens_at_its_first_read_and_once() {
     // Its name gone, the file that it opened reads on.
     std::fs::remove_file(&path).expect("removed");
     assert_eq!(plot.vector(1).map(real), Ok(vec![3.0, 4.0]));
-    // A refusal is kept as well: the file is looked for once.
+    // A refusal is kept as well: the file is looked for once for a result.
     let other = plots.plot(reference("s", "0_1.arrow", 2)).expect("named");
     let refused = other.vector(0).map(real);
     written(&results.join("s").join("0_1.arrow"), &[&[1.0, 2.0]]);
     assert_eq!(other.vector(0).map(real), refused);
+    // Another result that names the same plot opens it on its own.
+    let again = plots.plot(reference("s", "0_1.arrow", 2)).expect("named");
+    assert_eq!(again.vector(0).map(real), Ok(vec![1.0, 2.0]));
+    let _ = std::fs::remove_dir_all(results);
+}
+
+#[test]
+fn a_plot_read_of_a_copy_keeps_what_it_read_as_its_file_is_rewritten() {
+    let results = scratch("copied");
+    let path = results.join("s").join("0_0.arrow");
+    written(&path, &[&[1.0, 2.0], &[3.0, 4.0]]);
+    let plots = Arc::new(Directories::copying(vec![results.clone()], vec![]));
+    let plot = plots.plot(reference("s", "0_0.arrow", 2)).expect("named");
+    assert_eq!(plot.vector(1).map(real), Ok(vec![3.0, 4.0]));
+    // Rewritten in place, as another process might: what it maps is its
+    // own copy's.
+    let mut rewritten = std::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(&path)
+        .expect("opened");
+    std::io::Write::write_all(&mut rewritten, b"").expect("truncated");
+    drop(rewritten);
+    assert_eq!(plot.vector(1).map(real), Ok(vec![3.0, 4.0]));
+    assert_eq!(plot.vector(0).map(real), Ok(vec![1.0, 2.0]));
     let _ = std::fs::remove_dir_all(results);
 }
 

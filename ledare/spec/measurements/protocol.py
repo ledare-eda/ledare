@@ -62,13 +62,21 @@ def portable_error(message: str) -> str:
 
 
 def is_transient(error: BaseException) -> bool:
-    """Whether `error` or its cause chain names an OS or memory error, which
-    should fail the action rather than be recorded as a call's error."""
-    cause: BaseException | None = error
-    while cause is not None:
-        if isinstance(cause, _TRANSIENT):
+    """Whether `error`, or any error that it was raised from (`__cause__`)
+    or while handling (`__context__`), suppressed or not, is an OS or
+    memory error, which should fail the action rather than be recorded as a
+    call's error: a type that meets one, as a plot that the filesystem fails
+    to give, and raises another in its `except` block, hides it no more."""
+    pending: list[BaseException | None] = [error]
+    seen: set[int] = set()
+    while pending:
+        found = pending.pop()
+        if found is None or id(found) in seen:
+            continue
+        seen.add(id(found))
+        if isinstance(found, _TRANSIENT):
             return True
-        cause = cause.__cause__
+        pending.extend((found.__cause__, found.__context__))
     return False
 
 

@@ -62,7 +62,10 @@ fn read(name: &str, bytes: &[u8]) -> Result<Waveforms, ReadError> {
 fn refused(name: &str, bytes: &[u8]) -> String {
     match read(name, bytes) {
         Ok(file) => panic!("{name} was read: {file:?}"),
-        Err(error) => error.0,
+        Err(error) => {
+            assert!(!error.is_machine(), "{name}: {error} is the data's");
+            error.0
+        }
     }
 }
 
@@ -1206,5 +1209,73 @@ fn a_file_that_isnt_arrow_is_refused() {
     assert_eq!(error, "the file doesn't begin as an Arrow file does");
     // SAFETY: there is no file to map.
     let missing = unsafe { Waveforms::open(&scratch("missing.arrow")) };
-    assert!(missing.is_err_and(|e| e.0.contains("missing.arrow")));
+    // A file that won't open is the machine's, as is a map that the system
+    // refuses, and all that a file holds the data's (`refused`).
+    assert!(missing.is_err_and(|e| e.0.contains("missing.arrow") && e.is_machine()));
+}
+
+#[test]
+fn a_private_copy_that_cant_be_unlinked_is_given_to_no_map() {
+    // The test refuses the copy's unlink: it fails, in words that say so,
+    // having copied nothing into the file that still has a name; one that is
+    // unlinked holds the plot.
+    use std::io::{Read, Seek};
+    let directory = scratch(&format!("unlinked_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).expect("made");
+    let source = directory.join("0_0.arrow");
+    std::fs::write(&source, b"a plot").expect("written");
+    let refused =
+        waveforms_read::private_copy(std::fs::File::open(&source).expect("opened"), |_| {
+            Err(std::io::Error::other("refused by the test"))
+        })
+        .expect_err("a copy that still has a name");
+    let (named, why) = refused
+        .split_once(": refused by the test")
+        .expect("the copy's path");
+    assert_eq!(
+        why,
+        "; a private copy of a plot that can't be unlinked isn't mapped"
+    );
+    let named = std::path::PathBuf::from(named);
+    assert_eq!(std::fs::read(&named).expect("the named copy"), b"");
+    std::fs::remove_file(&named).expect("removed");
+    std::fs::remove_dir(named.parent().expect("its directory")).expect("removed");
+
+    // The copy unlinked, but its directory not removed, as the test puts a
+    // file in it: it fails, in words that say so, having read nothing of the
+    // plot, which a handle that shares the source's offset shows.
+    let opened = std::fs::File::open(&source).expect("opened");
+    let mut offset = opened.try_clone().expect("cloned");
+    let kept = std::cell::RefCell::new(None);
+    let refused = waveforms_read::private_copy(opened, |path| {
+        std::fs::remove_file(path)?;
+        let other = path.with_file_name("other");
+        std::fs::write(&other, b"")?;
+        *kept.borrow_mut() = Some(other);
+        Ok(())
+    })
+    .expect_err("a copy whose directory is still there");
+    let other = kept.into_inner().expect("the file put in its directory");
+    let directory_of = other.parent().expect("its directory");
+    assert!(
+        refused.starts_with(&format!("{}: ", directory_of.display()))
+            && refused.ends_with(
+                "; a private copy of a plot whose directory can't be removed isn't mapped"
+            ),
+        "{refused}"
+    );
+    assert_eq!(offset.stream_position().expect("the offset"), 0);
+    std::fs::remove_file(&other).expect("removed");
+    std::fs::remove_dir(directory_of).expect("removed");
+
+    let mut copy =
+        waveforms_read::private_copy(std::fs::File::open(&source).expect("opened"), |path| {
+            std::fs::remove_file(path)
+        })
+        .expect("a private copy");
+    copy.rewind().expect("rewound");
+    let mut held = Vec::new();
+    copy.read_to_end(&mut held).expect("read");
+    assert_eq!(held, b"a plot");
 }

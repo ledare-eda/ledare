@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A plot's vector is read of the file's map, and nothing of it is copied
-//! but into the buffer that its reader gives: a plot of 33 vectors, a MiB
-//! each, in four batches, is opened, one of its vectors read and copied into
-//! a buffer made before, while an allocator counts the bytes allocated at
-//! once; their peak, beyond what was allocated before, is a small part of
-//! one vector's bytes, and so of no other vector's either. A test binary of
-//! its own, as the allocator is the whole binary's (as
-//! ledare/sim/waveforms/memory_test.rs counts the writer's).
+//! A bound on what opening a plot and reading one of its vectors allocates:
+//! a plot of 33 vectors, a MiB each, in four batches, is opened, one of its
+//! vectors read and copied into a buffer made before, while an allocator
+//! counts the bytes allocated at once; their peak, beyond what was allocated
+//! before, is a small part of one vector's bytes, so that no vector's values
+//! are copied into memory of the heap's but into the buffer given. It shows
+//! nothing of the map's pages that native code touches, which no allocator
+//! sees. A test binary of its own, as the allocator is the whole binary's
+//! (as ledare/sim/waveforms/memory_test.rs counts the writer's).
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::PathBuf;
@@ -46,7 +47,7 @@ unsafe impl GlobalAlloc for Counting {
 static ALLOCATOR: Counting = Counting;
 
 #[test]
-fn reading_a_vector_copies_none_but_into_its_buffer() {
+fn reading_a_vector_allocates_a_small_part_of_one() {
     let vectors = 33;
     let points = 4 * rows_per_batch(vectors);
     let plot = Plot {
@@ -74,6 +75,7 @@ fn reading_a_vector_copies_none_but_into_its_buffer() {
         let slices: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
         let file = std::fs::File::create(session.join("0_0.arrow")).expect("created");
         write_columns(&plot, &slices, file).expect("written");
+        std::fs::write(session.join("session.binpb"), b"").expect("its session");
     }
     let vector_bytes = points * 8;
     let mut into = vec![0u8; vector_bytes];

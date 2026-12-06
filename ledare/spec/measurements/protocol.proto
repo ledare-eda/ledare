@@ -207,10 +207,13 @@ message AnalysisResult {
 }
 
 // An analysis's plot, the Arrow file that the solver wrote of it in its
-// session's directory, named so that no path crosses: the program finds
-// `<directory>/<session>/<file>` in the first of its results' directories
-// of the session's models (`--results`, or `--mismatch-results`) that has
-// it, as the runner finds a session (results.rs, `Results`).
+// session's directory, named so that no path crosses: the program reads
+// `<directory>/<session>/<file>` of the first of its results' directories
+// of the session's models (`--results`, or `--mismatch-results`) that
+// holds the session, `<directory>/<session>/session.binpb`, which it
+// doesn't read, as the runner finds a session (results.rs, `Results`): a
+// directory that holds no such session, or that isn't there, is passed
+// over, and a session whose directory there lacks the file is refused.
 message Plot {
   // Whether the session simulated with the models that deal mismatch by
   // device, whose directories are `--mismatch-results`.

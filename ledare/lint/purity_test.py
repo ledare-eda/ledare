@@ -269,6 +269,29 @@ class PurityTest(unittest.TestCase):
                 problems = check_source(source, "t.py", measurement=True)
                 self.assertTrue(problems, f"expected refusal for {source!r}")
 
+    def test_the_plots_reader_is_refused_by_any_path(self) -> None:
+        """The measurement API's reader of plots, `_plots`, which maps files,
+        is refused imported from the package, from a module that imports
+        it, as measurement_type does, and as an attribute of a module or of
+        a value that holds it, as a Result does."""
+        refused = (
+            "from ledare.spec.measurements import _plots\n",
+            "from ledare.spec.measurements.measurement_type import _plots\n",
+            "from ledare.spec.measurements.measurement_type import _plots as p\n",
+            "from ledare.spec.measurements import measurement_type\n"
+            "measurement_type._plots.Plots([], [], in_place=True)\n",
+            "import ledare.spec.measurements.measurement_type as m\n"
+            "m._plots.Plots([], [], in_place=True)\n",
+            "def f(results):\n    return results.sessions[0][0]._plots\n",
+        )
+        for source in refused:
+            for measurement in (True, False):
+                with self.subTest(source=source, measurement=measurement):
+                    problems = check_source(source, "t.py", measurement=measurement)
+                    self.assertTrue(
+                        any("_plots" in problem for problem in problems), problems
+                    )
+
     def test_measurement_mode_package_flag_cannot_open_ledare(self) -> None:
         """`--package` under `ledare/` allows only that package's direct
         generated `*_pb2` schema modules, never Ledare framework Python or

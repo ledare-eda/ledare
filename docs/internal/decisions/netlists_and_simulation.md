@@ -356,79 +356,91 @@ that it names of its rows read of the map, none copied (`session_plots`,
 result's own plot, ..."), which a check's report reads of the same plot. One
 reader goes through no `SessionFiles`, as it links nothing of the runner's: a
 measurement type's program, of an analysis's result that names its plot by its
-session's and its file's names, which it finds among its results' directories
+session's and its file's names, which it finds in the first of its results'
+directories that holds the session, as `Results` finds one
 (ledare/spec/measurements/plots.rs, the crate `measurement_plots`, through the
 API's extension `_plots`; specs.md, "A measurement type is a program of its own,
-..."), mapping the plot when the type first reads a value of it and reading the
-vectors by their positions, those that the type asks for alone, each copied once
-into the bytes that NumPy reads; no request names a plot yet, as the runner
-gives every result's values. What a plot's file says wrong is the data's, in
-words that name the plot and its request and no path, so that a report or a
-reading that records them is the same wherever it is made; what the filesystem
-fails to give, a file that won't open or map, is the machine's (`Unread::Io`),
-which fails the action. A plot that the reader refuses keeps the class or kind
-that a raw plot that didn't parse had for each reader's callers, so that what a
-reading records, what fails an action and what a report raises again stay as
-they were, and only the words are the Arrow reader's: sign-off's readings record
-a `RawFileError`, the runner's decoder gives `Unread::Data`, and the Python's
-`_decode` raises a `ValueError`. A plot's file of no bytes holds no plot
-(`Opened::Empty`), as a raw file of no bytes held none, and each reader says so
-in its own words as it did: sign-off's an invalid analysis, a `ValueError`; the
-runner's decoder that the result isn't one plot of its analysis; the operating
-point's reader "0 plots"; the curves none. Each reader opens a plot where it
-reaches its analysis, as the readers of raw plots decoded the analyses in order,
-so that the first fault found is the one found before: the runner's decoder
-checks the result's request, its analyses and that each output is there, then
-opens and decodes each plot in turn; the curves keep the other analyses' curves
-of a session whose plot doesn't read; the operating point's view reads the
-listing's mark of a failed capture before it opens the plot. A name that a plan,
-a request or a caller gives is joined onto a session's or a pool's directory
-only where it is one entry's name (`results::component`; the merge tool's
-markers likewise), so that no name leads out of it. A plot is read through a map
-of its file, which is sound only while nothing modifies or truncates the file,
-so that promise is made once, where a session's or a pool's directories are
-given: `SessionFiles::open`, `SessionFiles::read` and `Results::new` are
-`unsafe`, and so is each function of a library that takes such directories and
-ends in a map, up to each program's `main`, which says why it holds: the
-action's inputs, which no build changes while it runs (or a test's own
-directories). `SessionFiles::copying` is safe: it reads the protobuf whole into
-memory, as `read` does, through a loader of both that maps nothing and so needs
-no promise, and each plot of a private copy of its file, made as the plot is
-reached, as `waveforms_dump` makes one: a file of mode 0600 in a directory of
-mode 0700, the file unlinked and the directory removed before the plot is copied
-into it, and refused, with words that say so, where either removal fails, so
-that no other process can name what it maps. That rests on an assumption, which
-it states: the copy's mode excludes other users' processes, and a process of the
-same user that opened the copy while it was empty, before the unlink, could
-still write through what it opened, which no file's permissions prevent; the
-framework trusts the processes of its own user. It reads in `read`'s order and
-holds each plot to the same checks of an Arrow file, so that a plot that `read`
-refuses for what it holds it refuses in the same words; what the filesystem
-fails to give it may fail of in other words, as it copies a file where `read`
-maps it; and, besides, it fails as the machine's where it can't make a plot's
-private copy, as where the system's temporary directory can't be written, of a
-plot that `read` would read. A Python function can't be `unsafe`, so the
-bindings that take a session's or a pool's directories (`_decode`, `_runner`)
-are private to the framework: `_decode` reads of copies but where decode.py says
-that the directory is one that the framework made and keeps (its `_Owned`), and
-the function that the framework offers its callers, decode.py's
-`simulation_result`, says so of an `_Owned` directory alone. The plots'
-extension of a type's program, `_plots`, which `measurement_plots`'s unsafe
-`Directories::new` gives its directories, is private to the measurement API,
-which a type's code may not import, and takes them from the program's command
-line alone (program.py, `serve`), whose caller promises to keep them as they are
-until the program exits: a Bazel action's inputs, or, of a caller that isn't an
-action, directories that it made and keeps, or copies; it maps in place, never
-of copies, as a type's program is an action's. Their oracle is the tests' own
-reader, ledare/sim/raw_testing.py, which unpacks each value from its offset and
-assigns a complex value's parts as the file holds them: `raw_plot_test` holds
-`raw_plot` to it bit for bit on ngspice's own plots; solver/kernel_test.py holds
-each Arrow file that the kernel writes to the raw plot that its stand-in for
-ngspice wrote, bit for bit, signed zeros, infinities and NaNs with payloads
-among them, of real and complex plots, and of a plot that repeats a name in
-capitals; and `//ledare/spec/measurements/framework:decode_test` holds the
-decoded `AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac,
-Tran and Noise, of ngspice's own plots replayed through the kernel
+..."), opening the plot when the type first reads a value of the result, once
+for that result, and reading the vectors by their positions, those that the type
+asks for alone, each copied once into the bytes that NumPy reads; no request
+names a plot yet, as the runner gives every result's values. What a plot's file
+says wrong is the data's, in words that name the plot and its request and no
+path, so that a report or a reading that records them is the same wherever it is
+made; what the filesystem fails to give, a file that won't open or map, or its
+metadata, is the machine's (`Unread::Io`), which fails the action: the reader
+says which, `ReadError`'s `Fault`, rather than its callers telling by its words,
+which the runner's decoder and the type's program read. A plot that the reader
+refuses keeps the class or kind that a raw plot that didn't parse had for each
+reader's callers, so that what a reading records, what fails an action and what
+a report raises again stay as they were, and only the words are the Arrow
+reader's: sign-off's readings record a `RawFileError`, the runner's decoder
+gives `Unread::Data`, and the Python's `_decode` raises a `ValueError`. A plot's
+file of no bytes holds no plot (`Opened::Empty`), as a raw file of no bytes held
+none, and each reader says so in its own words as it did: sign-off's an invalid
+analysis, a `ValueError`; the runner's decoder that the result isn't one plot of
+its analysis; the operating point's reader "0 plots"; the curves none. Each
+reader of a session's results opens a plot where it reaches its analysis, as the
+readers of raw plots decoded the analyses in order, so that the first fault
+found is the one found before; but a type's program, given a result that names
+its plot, opens it where the type first reads a value of that result, and not at
+all of a result whose values it never reads, so that a type is given what it
+reads alone: the runner's decoder checks the result's request, its analyses and
+that each output is there, then opens and decodes each plot in turn; the curves
+keep the other analyses' curves of a session whose plot doesn't read; the
+operating point's view reads the listing's mark of a failed capture before it
+opens the plot. A name that a plan, a request or a caller gives is joined onto a
+session's or a pool's directory only where it is one entry's name
+(`results::component`; the merge tool's markers likewise), so that no name leads
+out of it. A plot is read through a map of its file, which is sound only while
+nothing modifies or truncates the file, so that promise is made once, where a
+session's or a pool's directories are given: `SessionFiles::open`,
+`SessionFiles::read` and `Results::new` are `unsafe`, and so is each function of
+a library that takes such directories and ends in a map, up to each program's
+`main`, which says why it holds: the action's inputs, which no build changes
+while it runs (or a test's own directories). `SessionFiles::copying` is safe: it
+reads the protobuf whole into memory, as `read` does, through a loader of both
+that maps nothing and so needs no promise, and each plot of a private copy of
+its file, made as the plot is reached by the reader's `private_copy`, as
+`waveforms_dump` makes one: a file of mode 0600 in a directory of mode 0700, the
+file unlinked and the directory removed before the plot is copied into it, and
+refused, with words that say so, where either removal fails, so that no other
+process can name what it maps. That rests on an assumption, which it states: the
+copy's mode excludes other users' processes, and a process of the same user that
+opened the copy while it was empty, before the unlink, could still write through
+what it opened, which no file's permissions prevent; the framework trusts the
+processes of its own user. It reads in `read`'s order and holds each plot to the
+same checks of an Arrow file, so that a plot that `read` refuses for what it
+holds it refuses in the same words; what the filesystem fails to give it may
+fail of in other words, as it copies a file where `read` maps it; and, besides,
+it fails as the machine's where it can't make a plot's private copy, as where
+the system's temporary directory can't be written, of a plot that `read` would
+read. A Python function can't be `unsafe`, so the bindings that take a session's
+or a pool's directories (`_decode`, `_runner`) are private to the framework:
+`_decode` reads of copies but where decode.py says that the directory is one
+that the framework made and keeps (its `_Owned`), and the function that the
+framework offers its callers, decode.py's `simulation_result`, says so of an
+`_Owned` directory alone. The plots' extension of a type's program, `_plots`, is
+private to the measurement API, which a type's code may not name by any path
+(its purity test), and reads each plot of a private copy of its file, by
+`measurement_plots`'s safe `Directories::copying` and the reader's
+`private_copy`, but where its caller says, by `in_place`, that no file reached
+through its directories, whatever links lead to it, is modified or truncated
+while it reads them, as a name in a directory may be a link to a file elsewhere,
+as each of a Bazel action's inputs is in its sandbox; then it maps in place, by
+the unsafe `Directories::new`. Program.py's `serve` alone says it, of the
+directories of the program's command line, whose caller the program's contract
+holds to that promise: a Bazel action's inputs meet it, links and all, and a
+caller that isn't an action meets it with directories that it made and keeps, or
+copies. Their oracle is the tests' own reader, ledare/sim/raw_testing.py, which
+unpacks each value from its offset and assigns a complex value's parts as the
+file holds them: `raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's
+own plots; solver/kernel_test.py holds each Arrow file that the kernel writes to
+the raw plot that its stand-in for ngspice wrote, bit for bit, signed zeros,
+infinities and NaNs with payloads among them, of real and complex plots, and of
+a plot that repeats a name in capitals; and
+`//ledare/spec/measurements/framework:decode_test` holds the decoded
+`AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
+Noise, of ngspice's own plots replayed through the kernel
 (ledare/sim/session_testing.py, `simulated`), so that the decoder reads the very
 plots that the oracle reads. `Result` converts a complex series as rawfile.py's
 reader did until step 8 of proposals/done/measurement_api.md,
@@ -517,32 +529,36 @@ caller promises that the file is neither modified nor truncated from the call
 until it has returned and everything read of it is gone, whether it returns the
 file or an error, which a Bazel output meets while the build that reads it runs,
 and which no API can enforce on another process; a file that another process may
-rewrite is read from a private copy, as `waveforms_dump` reads one: a file
-created with mode 0600 in a directory that it creates with mode 0700, both
-unlinked once the file is open, so that no process of another user can reach it
-and, once unlinked, none can name it; a process of the same user is outside what
-a file's permissions can exclude. The reader is a crate apart from the writer,
-as `raw_plot` is from the kernel: the kernel is to link the writer, and then an
-edit of the reader reruns no simulation, and the kernel links no map and no
-decoder. The writer links `arrow-ipc`, `arrow-array`, `arrow-buffer`,
-`arrow-schema` and what they need, 25 crates, the reader `memmap2` besides, from
-a crate repository of their own, `@arrow_crates`, pinned exactly ("Rust crates
-come from crates.io through crate_universe, ..." in
-[PDKs and tools](pdks_and_tools.md)). `waveforms_test` holds both to the tests'
-own reader of raw files, raw_testing.py, bit for bit on ngspice's own plots, of
-every analysis, a noise analysis's spectra and totals among them, signed zeros,
-infinities and NaNs among their values, real and complex, and a vector saved
-twice. The figures behind the choices are the prototype's of the Arrow waveforms
-proposal (proposals/done/arrow_waveforms.md, "The prototype", on a plot of 810
-vectors and 276,600 points): arrow-rs's mapped reading copies nothing and its
-validation reads no value; batches of 8 MiB hold the writer to about 20 MiB,
-where 64 MiB took about 130, and their metadata, 48 bytes a column, to 0.48% of
-the file, where 1 MiB took 3.8%; a column is 215 slices; and pyarrow, Arrow's
-C++ library, read the files bit for bit. The kernel writes a session's plots so,
-a batch of points at a time (ledare/toolbox/ngspice/docs/decisions.md, "A solver
-action runs the kernel alone, ..."), and every reader of a result reads them
-through the reader ("ngspice's raw plots are read by the solver's kernel, ..."),
-a measurement type's program among them, through the API's crate
+rewrite is read from a private copy, which the reader makes (`private_copy`,
+which the runner's `SessionFiles::copying` and a type's program's `_plots` use;
+`waveforms_dump` makes its own alike): a file created with mode 0600 in a
+directory that it creates with mode 0700, both unlinked before anything is
+copied into it, so that no process of another user can reach it and, once
+unlinked, none can name it; a process of the same user is outside what a file's
+permissions can exclude. Its errors say whose they are (`Fault`): the machine's,
+a file that won't open, its metadata or a map that the system refuses, and the
+data's, all else. The reader is a crate apart from the writer, as `raw_plot` is
+from the kernel: the kernel is to link the writer, and then an edit of the
+reader reruns no simulation, and the kernel links no map and no decoder. The
+writer links `arrow-ipc`, `arrow-array`, `arrow-buffer`, `arrow-schema` and what
+they need, 25 crates, the reader `memmap2` besides, from a crate repository of
+their own, `@arrow_crates`, pinned exactly ("Rust crates come from crates.io
+through crate_universe, ..." in [PDKs and tools](pdks_and_tools.md)).
+`waveforms_test` holds both to the tests' own reader of raw files,
+raw_testing.py, bit for bit on ngspice's own plots, of every analysis, a noise
+analysis's spectra and totals among them, signed zeros, infinities and NaNs
+among their values, real and complex, and a vector saved twice. The figures
+behind the choices are the prototype's of the Arrow waveforms proposal
+(proposals/done/arrow_waveforms.md, "The prototype", on a plot of 810 vectors
+and 276,600 points): arrow-rs's mapped reading copies nothing and its validation
+reads no value; batches of 8 MiB hold the writer to about 20 MiB, where 64 MiB
+took about 130, and their metadata, 48 bytes a column, to 0.48% of the file,
+where 1 MiB took 3.8%; a column is 215 slices; and pyarrow, Arrow's C++ library,
+read the files bit for bit. The kernel writes a session's plots so, a batch of
+points at a time (ledare/toolbox/ngspice/docs/decisions.md, "A solver action
+runs the kernel alone, ..."), and every reader of a result reads them through
+the reader ("ngspice's raw plots are read by the solver's kernel, ..."), a
+measurement type's program among them, through the API's crate
 `measurement_plots`, which names no Arrow type either. *Rejected:* a file of
 Ledare's own, an index and raw columns (about a hundred lines, nothing in the
 kernel's closure, but no other tool reads it, where an agent or a person may

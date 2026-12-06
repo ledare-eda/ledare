@@ -11,17 +11,24 @@ made of raw plots that the test writes:
   that a plot repeats, signed zeros, infinities and NaNs with payloads among
   their values, to the bit, through `Result` and through a type's program,
   on an extraction, an advance and a show;
+- a plot read of a private copy of its file alike, as `Plots` reads one
+  but where its caller says that it keeps the directories' files;
+- a plot found in the first directory that holds its session, as the runner
+  finds a session, never an orphan of the same points in an earlier one;
 - what is refused, and as whose: a name that isn't one entry's, a vector
-  past the plot's, a file of other points, a missing directory or file, a
+  past the plot's, a file of other points, a missing session or file, a
   series of both forms, as the call's error; what the filesystem fails to
-  give, as the program's failure;
-- that a plot is opened at the first read of a value alone, once, and that
-  reading a vector reads none of the others into memory.
+  give, a FIFO in a plot's place among it, as the program's failure, which
+  the program keeps whatever the type did with the error that it was given;
+- that a plot is opened at the first read of a value alone, once for each
+  result that names it, and a bound on what reading one vector allocates;
+- that a result that holds its values reads its sweep's length as it is.
 """
 
 from __future__ import annotations
 
 import gc
+import os
 import shutil
 import struct
 import tempfile
@@ -37,15 +44,26 @@ from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import session_testing
-from ledare.spec.measurements import _plots, harness, protocol_pb2
+from ledare.spec.measurements import _plots, harness, program, protocol_pb2
 from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.library.low_pass_response_pb2 import (
     LowPassResponseParameters,
     LowPassResponseResult,
 )
-from ledare.spec.measurements.measurement_type import Result
-from ledare.spec.measurements.protocol import ProtocolError, pack, results_of
+from ledare.spec.measurements.measurement_type import (
+    Fixture,
+    Op,
+    Result,
+    Results,
+    Simulation,
+)
+from ledare.spec.measurements.protocol import (
+    ProtocolError,
+    is_transient,
+    pack,
+    results_of,
+)
 from ledare.spec.measurements.roles_pb2 import Net, Source
 from ledare.spec.measurements.testdata.reading_pb2 import (
     ReadingParameters,
@@ -266,16 +284,21 @@ def _same(
 
 
 class _Results:
-    """A test's results' directories: `ordinary`, of the sessions with the
-    PDK's models, and `mismatch`, of those with the models that deal
-    mismatch, which the test alone writes, and removes after it."""
+    """A test's results' directories: `earlier`, of the sessions with the
+    PDK's models, which holds what a test puts there alone, and `ordinary`
+    after it; and `mismatch`, of those with the models that deal mismatch;
+    which the test alone writes, and removes after it. `plots` reads them in
+    place, as the test keeps them, and `copying` of private copies."""
 
     def __init__(self, test: unittest.TestCase) -> None:
         root = Path(tempfile.mkdtemp(prefix="plots-test-"))
         test.addCleanup(shutil.rmtree, root)
+        self.earlier = root / "earlier_results"
         self.ordinary = root / "results"
         self.mismatch = root / "mismatch_results"
-        self.plots = _plots.Plots([self.ordinary], [self.mismatch])
+        ordinary = [self.earlier, self.ordinary]
+        self.plots = _plots.Plots(ordinary, [self.mismatch], in_place=True)
+        self.copying = _plots.Plots(ordinary, [self.mismatch])
 
     def session(
         self, digest: str, outputs: dict[str, bytes], *, mismatch: bool = False
@@ -341,8 +364,11 @@ class ReferencedParityTest(unittest.TestCase):
         )
         (wanted,) = results_of([inline], WorkflowState()).sessions
         (got,) = results_of([referenced], WorkflowState(), results.plots).sessions
+        (copied,) = results_of([referenced], WorkflowState(), results.copying).sessions
         for index, (have, want) in enumerate(zip(got, wanted, strict=True)):
             tag = _ANALYSES[index][1]
+            # Of a private copy, as of the file in place.
+            _same(self, copied[index].x, want.x, f"{tag} x of a copy")
             self.assertEqual(repr(have), repr(want), tag)
             _same(self, have.x, want.x, f"{tag} x")
             for net in ("gnd", "GND"):
@@ -381,16 +407,41 @@ class ReferencedParityTest(unittest.TestCase):
         self.assertEqual(real.v("out").tobytes(), _special_column(30, 5).tobytes())
         self.assertEqual(real.x.tobytes(), _special_column(30, 6).tobytes())
 
+    def test_a_plot_is_read_of_the_first_directory_that_holds_its_session(
+        self,
+    ) -> None:
+        """An orphan of the plot's file and points in an earlier directory,
+        without its session's protobuf, as a stale result leaves one, is
+        passed over: the plot is the session's, as the runner finds it."""
+        results = _Results(self)
+        inline, referenced = _inline_and_referenced(
+            results, "o1", (_low_pass_raw(1e5),), _ANALYSES[1:2]
+        )
+        stale = Path(tempfile.mkdtemp(prefix="plots-test-stale-"))
+        self.addCleanup(shutil.rmtree, stale)
+        session_testing.write_session(stale, "o1", {"0_0.raw": _low_pass_raw(1e6)})
+        (results.earlier / "o1").mkdir(parents=True)
+        shutil.copy(stale / "0_0.arrow", results.earlier / "o1" / "0_0.arrow")
+        (got,) = results_of([referenced], WorkflowState(), results.plots).sessions[0]
+        (want,) = results_of([inline], WorkflowState()).sessions[0]
+        _same(self, got.v("out"), want.v("out"), "v(out)")
+        # Its session's protobuf there, the earlier's is read instead.
+        shutil.copy(stale / "session.binpb", results.earlier / "o1" / "session.binpb")
+        (shadowed,) = results_of([referenced], WorkflowState(), results.plots).sessions[
+            0
+        ]
+        self.assertNotEqual(shadowed.v("out").tobytes(), want.v("out").tobytes())
+
     def test_equality_is_of_the_message_and_the_directories(self) -> None:
         """Two results that name one plot are equal where they find it in
-        the same directories, and a result that names it is never equal to
-        one that holds its values."""
+        the same directories, however they map it, and a result that names
+        it is never equal to one that holds its values."""
         results = _Results(self)
         inline, referenced = _inline_and_referenced(
             results, "eq", (_real_raw(),), _ANALYSES[:1]
         )
         (analysis,) = referenced.analyses
-        same = _plots.Plots([results.ordinary], [results.mismatch])
+        same = _plots.Plots([results.earlier, results.ordinary], [results.mismatch])
         other = _plots.Plots([results.mismatch], [results.ordinary])
         self.assertEqual(
             Result(analysis, plots=results.plots), Result(analysis, plots=same)
@@ -510,19 +561,22 @@ class RefusalTest(unittest.TestCase):
                 "where its result says 31",
             )
         )
-        for session, file in (("r2", "0_0.arrow"), ("r1", "0_1.arrow")):
+        for session, file, words in (
+            ("r2", "0_0.arrow", "missing simulation result 'r2'"),
+            ("r1", "0_1.arrow", "the session 'r1' has no plot '0_1.arrow'"),
+        ):
             missing = protocol_pb2.AnalysisResult()
             missing.CopyFrom(analysis)
             missing.plot.session = session
             missing.plot.file = file
-            cases.append((missing, f"missing plot '{file}' of '{session}'"))
+            cases.append((missing, words))
         dealt = protocol_pb2.AnalysisResult()
         dealt.CopyFrom(analysis)
         dealt.plot.mismatch_models = True
         cases.append(
             (
                 dealt,
-                "missing plot '0_0.arrow' of 'r1' with the models that deal mismatch",
+                "missing simulation result 'r1' with the models that deal mismatch",
             )
         )
         empty = protocol_pb2.AnalysisResult()
@@ -543,33 +597,49 @@ class RefusalTest(unittest.TestCase):
             self.assertNotIsInstance(raised.exception, OSError)
             self.assertEqual(str(raised.exception), words)
             self.assertNotIn(str(results.ordinary), str(raised.exception))
+        self.assertIsNone(results.plots.failure())
 
     def test_what_the_filesystem_fails_to_give_is_the_machines(self) -> None:
-        """A file where a session's directory is, or a directory where a
-        plot's file is, is an OSError, which fails the program."""
+        """A file where a session's directory is, a directory where a plot's
+        file is, or a FIFO there, which would block a reader that opened it,
+        is an OSError, which the directories keep, as the program fails of
+        it."""
         results = _Results(self)
         analysis = self._referenced(results)
         (results.ordinary / "file").write_bytes(b"a file")
         (results.ordinary / "dir" / "0_0.arrow").mkdir(parents=True)
-        for session in ("file", "dir"):
-            given = protocol_pb2.AnalysisResult()
-            given.CopyFrom(analysis)
-            given.plot.session = session
-            (result,) = results_of(
-                [protocol_pb2.SimulationResult(analyses=[given])],
-                WorkflowState(),
-                results.plots,
-            ).sessions[0]
-            with self.assertRaises(OSError):
-                _ = result.x
+        (results.ordinary / "dir" / "session.binpb").write_bytes(b"")
+        (results.ordinary / "fifo").mkdir()
+        (results.ordinary / "fifo" / "session.binpb").write_bytes(b"")
+        os.mkfifo(results.ordinary / "fifo" / "0_0.arrow")
+        for session, words in (
+            ("file", "Not a directory"),
+            ("dir", "not a regular file"),
+            ("fifo", "not a regular file"),
+        ):
+            for plots in (results.plots, results.copying):
+                given = protocol_pb2.AnalysisResult()
+                given.CopyFrom(analysis)
+                given.plot.session = session
+                (result,) = results_of(
+                    [protocol_pb2.SimulationResult(analyses=[given])],
+                    WorkflowState(),
+                    plots,
+                ).sessions[0]
+                with self.assertRaisesRegex(OSError, words):
+                    _ = result.x
+        failure = results.plots.failure()
+        self.assertIsNotNone(failure)
+        self.assertIn("Not a directory", str(failure))
 
 
 class LazinessTest(unittest.TestCase):
-    def test_a_plot_opens_at_its_first_read_once(self) -> None:
+    def test_a_plot_opens_at_its_first_read_once_for_its_result(self) -> None:
         """A result that names a plot that isn't there yet gives its repr,
-        its ground's zeros of the stated points and its equality without
-        looking for it; it is found at the first read of a value, and once
-        open reads on though its file's name is gone."""
+        its ground's zeros of the stated points, which it trusts, and its
+        equality without looking for it; it is found at the first read of a
+        value, and once open reads on though its file's name is gone, which
+        another result that names it, opening it on its own, finds not."""
         results = _Results(self)
         _, referenced = _inline_and_referenced(
             results, "lazy", (_real_raw(),), _ANALYSES[:1]
@@ -590,12 +660,15 @@ class LazinessTest(unittest.TestCase):
             Result(analysis, plots=results.plots).v("in").tobytes(),
         )
         self.assertIs(result.v("out"), out)
+        with self.assertRaisesRegex(ValueError, "has no plot '0_0.arrow'"):
+            Result(later, plots=results.plots).v("in")
 
-    def test_reading_a_vector_reads_none_of_the_others(self) -> None:
-        """Of a plot of 65 vectors of 20,000 points, reading one brings that
-        vector's bytes into memory and no other's: what Python and NumPy
-        allocate at once is about one vector's 160,000 bytes, of the plot's
-        10.4 MB."""
+    def test_reading_a_vector_allocates_about_one_vector(self) -> None:
+        """Of a plot of 65 vectors of 20,000 points, reading one allocates,
+        in Python and NumPy at once, about that vector's 160,000 bytes, of
+        the plot's 10.4 MB: a bound on what is copied, which shows nothing of
+        the map's pages that native code touches (plots_memory_test bounds
+        what it allocates)."""
         results = _Results(self)
         vectors, points = 65, 20_000
         values = np.arange(vectors * points, dtype=np.float64).reshape(vectors, points)
@@ -775,15 +848,29 @@ class ProgramTest(unittest.TestCase):
             program, _requests(parameters, calls), results=[results.ordinary]
         ).responses
         self.assertEqual(response.WhichOneof("outcome"), "error", response)
-        self.assertIn(
-            "ValueError: missing plot '0_0.arrow' of 'absent'", response.error
-        )
+        self.assertIn("ValueError: missing simulation result 'absent'", response.error)
         self.assertNotIn(str(results.ordinary), response.error)
         # Without directories, the same: no directory has it.
         (response,) = harness.run(program, _requests(parameters, calls)).responses
-        self.assertIn(
-            "ValueError: missing plot '0_0.arrow' of 'absent'", response.error
-        )
+        self.assertIn("ValueError: missing simulation result 'absent'", response.error)
+        # A FIFO in the plot's place fails the program, rather than blocking
+        # it until the timeout.
+        (results.ordinary / "fifo").mkdir()
+        (results.ordinary / "fifo" / "session.binpb").write_bytes(b"")
+        os.mkfifo(results.ordinary / "fifo" / "0_0.arrow")
+        fifo = protocol_pb2.SimulationResult()
+        fifo.CopyFrom(referenced)
+        fifo.analyses[0].plot.session = "fifo"
+        fifo_calls = [
+            protocol_pb2.Request(id="x", extract=protocol_pb2.Extract(results=[fifo]))
+        ]
+        with self.assertRaisesRegex(RuntimeError, "not a regular file"):
+            harness.run(
+                program,
+                _requests(parameters, fifo_calls),
+                results=[results.ordinary],
+                timeout=60,
+            )
         (results.ordinary / "blocked").write_bytes(b"a file")
         blocked = protocol_pb2.SimulationResult()
         blocked.CopyFrom(referenced)
@@ -797,6 +884,134 @@ class ProgramTest(unittest.TestCase):
             harness.run(
                 program, _requests(parameters, calls), results=[results.ordinary]
             )
+
+
+class _Reads:
+    """A type that reads `out` of its first result, whose `extract` gives
+    how `handled` takes the error that the read raised."""
+
+    parameters = ReadingParameters
+    result = ReadingResult
+
+    def plan(self, parameters: ReadingParameters, fixture: Fixture) -> Simulation:
+        return Simulation(analyses=(Op(),))
+
+    def handled(self, error: OSError) -> None:
+        raise error
+
+    def extract(
+        self, parameters: ReadingParameters, fixture: Fixture, results: Results
+    ) -> ReadingResult:
+        try:
+            results.sessions[0][0].v("out")
+        except OSError as error:
+            self.handled(error)
+        return ReadingResult(offset=Quantity(value=0.0, unit="V"))
+
+
+class _Wraps(_Reads):
+    """Raises an error of its own, of no cause, on the read's."""
+
+    def handled(self, error: OSError) -> None:
+        raise ValueError("the type's own words") from None
+
+
+class _Swallows(_Reads):
+    """Goes on as if the read had given values."""
+
+    def handled(self, error: OSError) -> None:
+        return None
+
+
+class FailureTest(unittest.TestCase):
+    def test_a_machines_failure_fails_the_program_whatever_the_type_did(
+        self,
+    ) -> None:
+        """A read of a plot that the filesystem fails to give fails the
+        whole answer, with the machine's words, whether the type let the
+        error go, raised its own on it, or swallowed it; a type that only
+        meets the data's errors is answered call by call."""
+        results = _Results(self)
+        _, referenced = _inline_and_referenced(
+            results, "b1", (_real_raw(),), _ANALYSES[:1]
+        )
+        (results.ordinary / "blocked").write_bytes(b"a file")
+        blocked = protocol_pb2.SimulationResult()
+        blocked.CopyFrom(referenced)
+        blocked.analyses[0].plot.session = "blocked"
+        parameters = pack(ReadingParameters(inp=Net(name="out"), held=Net(name="in")))
+        calls = [
+            protocol_pb2.Request(
+                id="x", extract=protocol_pb2.Extract(results=[blocked])
+            ),
+            protocol_pb2.Request(
+                id="y", extract=protocol_pb2.Extract(results=[referenced])
+            ),
+        ]
+        for kind in (_Reads, _Wraps, _Swallows):
+            with self.subTest(kind=kind.__name__):
+                plots = _plots.Plots(
+                    [results.ordinary], [results.mismatch], in_place=True
+                )
+                with self.assertRaisesRegex(OSError, "Not a directory"):
+                    program.respond(kind(), _requests(parameters, calls), plots)
+        absent = protocol_pb2.SimulationResult()
+        absent.CopyFrom(referenced)
+        absent.analyses[0].plot.session = "absent"
+        calls[0].extract.results[0].CopyFrom(absent)
+        answered = program.respond(
+            _Wraps(), _requests(parameters, calls), results.plots
+        )
+        self.assertEqual(
+            [found.WhichOneof("outcome") for found in answered.responses],
+            ["error", "result"],
+        )
+        self.assertIsNone(results.plots.failure())
+
+    def test_an_error_raised_while_handling_the_machines_is_transient(
+        self,
+    ) -> None:
+        """An error raised from an OSError, while handling one, or with that
+        context suppressed, is the machine's as the OSError is."""
+        for how in ("cause", "suppressed", "implicit"):
+            with self.subTest(how=how):
+                self.assertTrue(is_transient(_raised_on_a_machines(how)))
+        self.assertFalse(is_transient(ValueError("the data's")))
+
+
+def _raised_on_a_machines(how: str) -> ValueError:
+    """A ValueError raised while handling an OSError: `from` it, `from None`,
+    or of no `from`."""
+    try:
+        try:
+            raise OSError("the machine's")
+        except OSError as error:
+            if how == "cause":
+                raise ValueError("the type's") from error
+            if how == "suppressed":
+                raise ValueError("the type's") from None
+            raise ValueError("the type's")  # noqa: B904
+    except ValueError as found:
+        return found
+    raise AssertionError("nothing raised")
+
+
+class InlineTest(unittest.TestCase):
+    def test_a_result_that_holds_its_values_reads_its_sweep_as_it_is(
+        self,
+    ) -> None:
+        """A result that holds its values takes its length from its sweep as
+        it is when read, as it did before results could name their plots:
+        a point added after it was made is in its repr, its ground's zeros
+        and its sweep."""
+        message = protocol_pb2.AnalysisResult(
+            sweep=protocol_pb2.Series(real=[0.0]), ground="gnd"
+        )
+        result = Result(message)
+        message.sweep.real.append(1.0)
+        self.assertEqual(repr(result), "Result(points=2)")
+        self.assertEqual(result.v("gnd").tobytes(), np.zeros(2).tobytes())
+        self.assertEqual(result.x.tolist(), [0.0, 1.0])
 
 
 if __name__ == "__main__":

@@ -7,15 +7,17 @@
 //! gives a vector's values to the type as NumPy arrays of the bytes that
 //! this gives. It links `waveforms_read` and names no Arrow type.
 //!
-//! It is private to the measurement API, which a type's code may not import
-//! (its purity test): `Plots` maps the plots' files of the directories that
-//! it is given, which is sound only while nothing modifies them, a promise
-//! that Python can't make as Rust's `unsafe` does. Its one caller,
-//! program.py's `serve`, gives it the results' directories of the program's
-//! command line, which the program's contract holds unchanged while it
-//! runs (`serve`); and the tests their own directories. A data's error is a
-//! `ValueError`, which is the call's; a machine's an `OSError`, which fails
-//! the program (protocol.py, `is_transient`).
+//! It is private to the measurement API, which a type's code may not name
+//! (its purity test refuses `_plots` by any path). A plot is read through a
+//! map of its file, which is sound only while nothing modifies the files
+//! reached through its directories, a promise that Python can't make as
+//! Rust's `unsafe` does: so `Plots` reads each plot of a private copy of its
+//! file but where its caller says, by `in_place`, that it keeps every file
+//! reached through the directories as it is, which program.py's `serve`
+//! alone says, of the directories of the program's command line (and the
+//! tests of their own). A data's error is a `ValueError`, which is the
+//! call's; a machine's an `OSError`, which `Plots` keeps (`failure`), so
+//! that the program fails of it whatever the type did with it.
 
 #[pyo3::pymodule]
 mod _plots {
@@ -45,7 +47,11 @@ mod _plots {
     /// The results' directories of a program, in which it finds the plots
     /// that its requests name: `results`, of the sessions with the PDK's
     /// models, and `mismatch`, of those with the models that deal mismatch,
-    /// each in its order. Two are equal where their directories are.
+    /// each in its order, in the first that holds a plot's session. Each
+    /// plot is read of a private copy of its file, but where `in_place`
+    /// says that its caller keeps every file reached through them, whatever
+    /// links lead to it, unmodified and untruncated while anything read of
+    /// them lives. Two are equal where their directories are.
     #[pyclass(frozen, eq)]
     #[derive(PartialEq)]
     struct Plots {
@@ -55,17 +61,26 @@ mod _plots {
     #[pymethods]
     impl Plots {
         #[new]
-        fn new(results: Vec<PathBuf>, mismatch: Vec<PathBuf>) -> Plots {
-            // SAFETY: this module is private to the measurement API, and its
-            // one caller, program.py's `serve`, gives it the directories of
-            // the program's command line, which the program's contract holds
-            // unchanged while it runs: a Bazel action's inputs, which no
-            // build changes while the action runs, or directories that a
-            // caller that isn't an action keeps as they are until the program
-            // has exited (`serve`); the tests give it their own. What this
-            // returns lives in the program alone, which reads every plot of it
-            // before it exits.
-            let directories = unsafe { Directories::new(results, mismatch) };
+        #[pyo3(signature = (results, mismatch, *, in_place = false))]
+        fn new(results: Vec<PathBuf>, mismatch: Vec<PathBuf>, in_place: bool) -> Plots {
+            let directories = if in_place {
+                // SAFETY: `in_place` is its caller's word that no file
+                // reached through `results` or `mismatch` is modified or
+                // truncated while what this returns, or anything read of it,
+                // lives. Of this module, private to the measurement API, the
+                // one caller that says it is program.py's `serve`, of the
+                // directories of the program's command line, of which the
+                // program's contract makes that its caller's promise: a Bazel
+                // action's inputs, which no build changes while the action
+                // runs, links and all, meet it, and a caller that isn't an
+                // action meets it with directories that it made and keeps, or
+                // copies; the tests say it of their own. What this returns
+                // lives in the program alone, which reads every plot of it
+                // before it exits.
+                unsafe { Directories::new(results, mismatch) }
+            } else {
+                Directories::copying(results, mismatch)
+            };
             Plots {
                 directories: Arc::new(directories),
             }
@@ -93,9 +108,17 @@ mod _plots {
                 .map_err(raised)?;
             Ok(Plot { found })
         }
+
+        /// The first failure of the machine's, an `OSError`'s words, that a
+        /// read of a plot of these directories met, however the type that
+        /// was given it went on; none where none did.
+        fn failure(&self) -> Option<String> {
+            self.directories.failure().map(str::to_string)
+        }
     }
 
-    /// An analysis's plot, opened when a vector of it is first read, once.
+    /// An analysis's plot, opened when a vector of it is first read, once
+    /// for the analysis's result that holds it.
     #[pyclass(frozen)]
     struct Plot {
         found: measurement_plots::Plot,
