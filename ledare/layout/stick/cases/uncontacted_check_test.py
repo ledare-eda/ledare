@@ -12,12 +12,17 @@ it with the row's plan; each case passes its PDK's DRC and LVS, and the
 sign-off checks read it without an error, the source's distance to its taps
 drawing its row again from the record, by gf180mcuD's 14.3.4 item 3 on both
 PDKs as the checks' fixtures hold it, and the contact coverage leaving the
-recorded regions out where its figure is Ledare's estimate, gf180mcuD's. A
+recorded regions out where its figure is Ledare's estimate, gf180mcuD's,
+whatever rectangles the cell tiles them with. The source's distance to its
+taps is the drawing again's test here, not the fixtures' to pass: each held
+source is a finding, as the track of its row's wire to a pin stands between
+the row and its tap row, and the test holds each finding's distance and its
+least, the least that of the same case drawn with every region contacted. A
 cell whose record of them is taken out fails both: its row drawn again isn't
 the cell's, and on gf180mcuD the region is a finding past the estimate.
 
-No extraction: a node without metal has no name until step 3, and wider
-fingers' extraction waits on its own fix of a net's last resistor.
+No extraction: a node without metal has no label, which the names check
+fails, until step 3 names it.
 
 Usage: uncontacted_check_test.py <pdk> <magic rlocation> <netgen rlocation>
     --diagram=<rlocation> ... --descriptors=<rlocation>
@@ -127,6 +132,47 @@ def _regions(drawn: diagram_drawer.DrawnLayout, net: str) -> list[Rect]:
     return [s.rect for s in drawn.cell.shapes if s.layer == "diff" and s.net == net]
 
 
+def _source_taps(report: report_pb2.SignoffReport) -> list[tuple[str, float, float]]:
+    """The source's distance to its taps' findings of `report`: each held
+    device, its source's distance and its least, in um."""
+    return sorted(
+        (f.item, round(f.value, 6), round(f.limit, 6))
+        for f in report.findings
+        if f.hazard == "source_tap_distance"
+    )
+
+
+# Each case's devices whose sources the source's distance to its taps
+# holds, their sources and drains off their bodies, by its family.
+_HELD = {
+    "series": ["MNB"],
+    "matched": ["MNB"],
+    "chain": ["MNB", "MNC"],
+    "mirrored": ["MCL", "MCR", "MIL", "MIR"],
+}
+
+# By PDK and family, each held source's distance to its nearest tap and the
+# least that the rows stack a tap row beside its row, in um, the same at
+# both lengths: the track of the drain's wire, or the outputs' and the
+# tail's, between the row and its tap row stands each source past the least,
+# as a stick diagram joins a contact to its pin through a track on the side
+# that its sources and drains face.
+_SOURCE_TAPS = {
+    "gf180mcuD": {
+        "series": (0.93, 0.39),
+        "chain": (0.93, 0.39),
+        "matched": (1.035, 0.39),
+        "mirrored": (1.695, 0.39),
+    },
+    "sky130A": {
+        "series": (0.61, 0.27),
+        "chain": (0.61, 0.27),
+        "matched": (0.61, 0.27),
+        "mirrored": (1.235, 0.27),
+    },
+}
+
+
 def _contacted(drawn: diagram_drawer.DrawnLayout, region: Rect) -> bool:
     return any(
         s.layer == "contact" and region.overlaps(s.rect) for s in drawn.cell.shapes
@@ -196,6 +242,58 @@ class UncontactedCheckTest(unittest.TestCase):
                     items = {f.item for f in coverage}
                     for net in _NETS[_family(case)]:
                         self.assertNotIn(f"{net}: diff", items)
+                # The source's distance to its taps, of the row drawn again
+                # from its record, its regions without a contact and its
+                # heads placed by the rows' rule: each held source a finding
+                # past its least (`_SOURCE_TAPS`), and its least, which the
+                # row drawn again gives, the same case's drawn with every
+                # region contacted, whose sources stand no nearer.
+                distance, least = _SOURCE_TAPS[PDK][_family(case)]
+                found = _source_taps(report)
+                self.assertEqual(
+                    found, [(item, distance, least) for item in _HELD[_family(case)]]
+                )
+                contacted = _source_taps(
+                    _report(fixture, fixture.drawn(PDK).cell.library(PDK))
+                )
+                self.assertEqual(
+                    [(item, least) for item, _, least in contacted],
+                    [(item, least) for item, _, least in found],
+                )
+                self.assertTrue(
+                    all(a[1] >= b[1] for a, b in zip(contacted, found, strict=True))
+                )
+
+    def test_a_recorded_region_tiled_otherwise_is_left_out_still(self) -> None:
+        # x's region drawn as two abutting rectangles of its net, as the
+        # drawing again holds the diffusion's area whatever tiles it: the
+        # contact coverage leaves both out, as the region's area, and the
+        # source's distance to its taps measures as before.
+        (case, *_) = fixture_goldens.UNCONTACTED
+        drawn = case.drawn(PDK)
+        whole = drawn.cell.library(PDK)
+        split = cell_pb2.Library()
+        split.CopyFrom(whole)
+        (shape,) = [
+            s
+            for c in split.cells
+            for s in c.geometry.shapes
+            if s.layer == "diff" and s.net == "x"
+        ]
+        (cell,) = [c for c in split.cells if shape in c.geometry.shapes]
+        other = cell.geometry.shapes.add()
+        other.CopyFrom(shape)
+        middle = (shape.rect.x0 + shape.rect.x1) // 2
+        shape.rect.x1 = middle
+        other.rect.x0 = middle
+        report = _report(case.case, split)
+        self.assertEqual(list(report.errors), [])
+        self.assertEqual(_source_taps(report), _source_taps(_report(case.case, whole)))
+        if PDK == "gf180mcuD":
+            self.assertNotIn(
+                "x: diff",
+                {f.item for f in report.findings if f.hazard == "contact_coverage"},
+            )
 
     def test_without_the_record_the_checks_read_the_regions_as_drawn(self) -> None:
         (case, *_) = fixture_goldens.UNCONTACTED

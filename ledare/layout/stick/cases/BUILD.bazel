@@ -452,13 +452,15 @@ py_test(
 # chain of three, a mirrored pair of stacks and a matched pair, each at the
 # least length and at twice it, of the narrowest fingers that hold a
 # contact, their regions named in their declarations by the test; the
-# source's distance to its taps and the contact coverage reading the
-# cell's record of them, and failing without it. No extraction: the node
-# without metal has no name until step 3, and wider fingers' extraction
-# waits on its fix of a net's last resistor. Medium: gf180mcuD's took 8.4 s
-# and sky130A's 7.3 s alone (2026-12-06), each its eight cases' draws,
-# DRCs, LVSs and sign-off runs, as untaken_check_test's, which is medium
-# for its runs beside the layout tests; the two PDKs' tests share a size.
+# source's distance to its taps drawing each row again from the cell's
+# record, its findings and their least held, and the contact coverage
+# leaving the recorded regions out, however the cell tiles them, both
+# failing without the record. No extraction: a node without metal has no
+# label, which the names check fails, until step 3 names it. Medium: the
+# eight cases' draws, DRCs, LVSs and sign-off runs, each case's sign-off
+# run again of it drawn contacted, took 10.3 s on gf180mcuD and 8.5 s on
+# sky130A alone (2026-12-07), as untaken_check_test's, which is medium for
+# its runs beside the layout tests; the two PDKs' tests share a size.
 [
     py_test(
         name = "uncontacted_check_test_" + pdk,
