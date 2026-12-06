@@ -49,7 +49,8 @@ pub use symbols::{
     drawn_with_text_room, flag_symbol, flag_symbol_id, ideal_resistor_symbol, implicit_bulk_symbol,
     implicit_bulk_symbol_id, inductor_symbol, isource_symbol, nmos_implicit_bulk_symbol,
     nmos_symbol, npn_symbol, passive_text_artwork_extent, pmos_implicit_bulk_symbol, pmos_symbol,
-    pnp_symbol, resistor_implicit_body_symbol, resistor_symbol, validate_symbol, vsource_symbol,
+    pnp_symbol, resistor_implicit_body_symbol, resistor_symbol, switch_symbol, validate_symbol,
+    vccs_symbol, vcvs_symbol, vsource_symbol,
 };
 
 #[cfg(test)]

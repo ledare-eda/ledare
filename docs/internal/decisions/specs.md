@@ -2407,16 +2407,17 @@ top, ..."), each name bound once: no name bound again, no other statement, no
 computed name. A fixture draws its testbench on `.schi`'s grid: every element
 takes `at = (x, y)` (with optional `flip` and `turn`), keyed by its name
 (`dut()`, `vsource(dc, ac = ...)`, `isource(...)`, `resistor(...)`,
-`capacitor(...)`, `inductor(...)`, or `driver(dut(...))`), and `wires` and
-`labels` connect its pins; an instance is a call of its type's name, its fixture
-first, by its name, `follower`, or given its parameters,
-`testbench(open_loop, common_mode = condition().vdd / 2)`, then its parameters
-by keyword, and `at = pvt(corner = ..., temperature = ..., supply = ...)`; a
-fixture's own parameters are a list, each labelled with its name and stating its
-dimension, `parameters = [common_mode := parameter("V")]`. A spec reads what its
-bench names through `bench()`: a test's measures are a list, each labelled with
-its name, of `bench().<instance>`,
-`monte_carlo(bench().<instance>, samples = n)` or
+`capacitor(...)`, `inductor(...)`, `driver(dut(...))`,
+`switch(on = ..., off = ..., threshold = ..., width = ...)`, `vcvs(...)` or
+`vccs(...)`), and `wires` and `labels` connect its pins; an instance is a call
+of its type's name, its fixture first, by its name, `follower`, or given its
+parameters, `testbench(open_loop, common_mode = condition().vdd / 2)`, then its
+parameters by keyword, and
+`at = pvt(corner = ..., temperature = ..., supply = ...)`; a fixture's own
+parameters are a list, each labelled with its name and stating its dimension,
+`parameters = [common_mode := parameter("V")]`. A spec reads what its bench
+names through `bench()`: a test's measures are a list, each labelled with its
+name, of `bench().<instance>`, `monte_carlo(bench().<instance>, samples = n)` or
 `gradients(bench().<instance>)`, and a hook's fixture `bench().<fixture>` or
 `testbench(bench().<fixture>, ...)`; so a bench's fixtures and its measurements
 are one namespace, which the checker holds a model to. An expectation is
@@ -3685,6 +3686,48 @@ request isn't the Python's); the phase given by a type's drive (a fixture's AC
 excitation is what it is, which every instance on it and its DC states share, as
 its DC values are); the phase in degrees as a number (a figure of a dimension is
 a quantity).
+
+**A fixture's switch and controlled sources are elements,
+`switch(on = ..., off = ..., threshold = ..., width = ...)`, `vcvs(gain)` and
+`vccs(transconductance)`, circuit.proto's `Switch`, `Vcvs` and `Vccs`: the
+switch's four values by keyword, each written, and a controlled source's one by
+position, as a passive's; each in its dimension, ohm, V, V/V and S; and a
+switch's values held to the circuit's bounds where its testbench is built.** A
+fixture holds a neighbour of the block that is driven for part of a transient
+and left to itself for the rest, a sampler that opens, or the DAC and the
+comparator of a loop around a logic block
+([fixture_switches.md](../../proposals/fixture_switches.md), "Why" and "The loop
+around a logic block"), which a resistor of two values only stood in for. The
+model holds a switch as format.proto's `Switch`, of four expressions, and both
+controlled sources as `Controlled`, of one, as the three passives share
+`Passive`; the runner writes each figure into its field of the circuit's device,
+in its unit, and holds a switch's to validate.py's bounds through validate.rs's
+`switch_problems`, in its words, as it holds a passive's to its rule
+(`testbench::problems`). A switch's values are keywords because they are four
+figures of two dimensions that read only by their order otherwise, as a pulse's
+times are keywords ("A source's waveform in a transient that its bench fixes is
+its fixture's, ..."): `on` and `off` are both resistances, which a position
+would swap without a word. Each is written, none defaulted: ngspice's own
+default `off`, 1 TΩ, is a time constant of 2 s on 2 pF, and a default threshold
+or width would be a choice of the bench made unseen (fixture_switches.md,
+"Decided"); the reader refuses one left out at the call, naming the element and
+each that it lacks, and the checker the same of a model edited as a proto, at
+its element. The values of each kind are stated once, elements.rs's
+`switch_values` and `element_values`, which the checker, the printer, the
+runner, the view and the hooks' file read, so that a switch's values reach a
+sign-off activity's fixture as a source's do (`hooks_spec`). The control is a
+net of the fixture, never a waveform of the element's own, so a simulation still
+drives independent sources alone ("A simulation drives its fixture's sources
+otherwise than the fixture only by its drives, ..."). The three are drawn with
+built-in symbols of their own
+([schematics](schematics.md#drawn-schematics-files), "A switch's and the
+controlled sources' symbols are ..."). *Rejected:* a switch's values by position
+(above); defaults for any of them (above); a value message of each controlled
+source's own, `Vcvs { gain }` and `Vccs { transconductance }` (one expression
+each, which `Passive` already shows can be shared); `gain = ...` and
+`transconductance = ...` as keywords (one value, which a passive takes by
+position); a behavioural source, an expression of the fixture's node voltages
+and time (fixture_switches.md, "Rejected").
 
 **A fixture's picture uses `.schi`'s grid, wires and labels — `at`, `flip` and
 `turn` on each element and `wires` and `labels` on `fixture`, without `when` or

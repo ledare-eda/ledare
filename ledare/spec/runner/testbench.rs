@@ -23,8 +23,8 @@ use std::collections::BTreeMap;
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
     Connection, CurrentSource, Device, IdealCapacitor, IdealInductor, IdealResistor, Instance,
-    Module, Netlist, Package, PiecewiseLinear, Port, Pulse, SourceValue, VoltageSource, device,
-    module, piecewise_linear, port, source_value,
+    Module, Netlist, Package, PiecewiseLinear, Port, Pulse, SourceValue, Switch, Vccs, Vcvs,
+    VoltageSource, device, module, piecewise_linear, port, source_value,
 };
 use sha2::{Digest, Sha256};
 use spec_format::ElementKind;
@@ -310,6 +310,66 @@ pub fn built(
                 }));
                 devices.push(named(&element.name, kind));
             }
+            // As parts.py's `vcvs` and `vccs` make them, each figure in its
+            // field.
+            Some(element::Kind::Vcvs(controlled)) => {
+                let (unit, what) = spec_format::GAIN;
+                let gain = value(&controlled.value, unit, what)?;
+                let (p, n, cp, cn) = (on("p")?, on("n")?, on("cp")?, on("cn")?);
+                let kind = device::Kind::Vcvs(Box::new(Vcvs {
+                    p,
+                    n,
+                    cp,
+                    cn,
+                    gain,
+                    ..Default::default()
+                }));
+                devices.push(named(&element.name, kind));
+            }
+            Some(element::Kind::Vccs(controlled)) => {
+                let (unit, what) = spec_format::TRANSCONDUCTANCE;
+                let siemens = value(&controlled.value, unit, what)?;
+                let (p, n, cp, cn) = (on("p")?, on("n")?, on("cp")?, on("cn")?);
+                let kind = device::Kind::Vccs(Box::new(Vccs {
+                    p,
+                    n,
+                    cp,
+                    cn,
+                    siemens,
+                    ..Default::default()
+                }));
+                devices.push(named(&element.name, kind));
+            }
+            // Each of its four values, which the format requires, in its
+            // field; its bounds are validate.py's, which `problems` holds.
+            Some(element::Kind::Switch(switch)) => {
+                let mut values = [0.0; 4];
+                for (figure, (of, written)) in
+                    values.iter_mut().zip(spec_format::switch_values(switch))
+                {
+                    let written = written.as_option().ok_or_else(|| {
+                        format!(
+                            "{file}: {name}'s {} is a switch without its {}",
+                            element.name, of.keyword
+                        )
+                    })?;
+                    *figure = value(written, of.dimension, of.what)?;
+                }
+                let [on_ohms, off_ohms, threshold, width] = values;
+                let (a, b, cp, cn) = (on("a")?, on("b")?, on("cp")?, on("cn")?);
+                let kind = device::Kind::Switch(Box::new(Switch {
+                    a,
+                    b,
+                    cp,
+                    cn,
+                    on: on_ohms,
+                    off: off_ohms,
+                    threshold,
+                    width,
+                    ..Default::default()
+                }));
+                devices.push(named(&element.name, kind));
+            }
             None => return Err(format!("{file}: {name}'s {} has no kind", element.name)),
         }
     }
@@ -422,13 +482,13 @@ fn is_net(net: &str) -> bool {
 /// module, in its words, of the rules that a fixture can break: its nets'
 /// and its elements' names, its port's net, an element given twice, and
 /// its passives' values, a resistance or an inductance that isn't positive
-/// and a negative capacitance, and a piecewise linear waveform's times that
-/// are none or out of order. A pulse validate.py checks nothing of, whose
-/// times `built` checks as it evaluates them (`pulse_times_hold`), and the
-/// block's modules were checked when their Python built
-/// them, as `Netlist.build` and extraction check them, so that its floating
-/// gates, its intents and its symmetry are checked; a testbench has none of
-/// its own.
+/// and a negative capacitance, a piecewise linear waveform's times that
+/// are none or out of order, and a switch's values outside their bounds.
+/// A pulse validate.py checks nothing of, whose times `built` checks as it
+/// evaluates them (`pulse_times_hold`), and the block's modules were
+/// checked when their Python built them, as `Netlist.build` and extraction
+/// check them, so that its floating gates, its intents and its symmetry are
+/// checked; a testbench has none of its own.
 pub fn problems(module: &Module) -> Vec<String> {
     let name = &module.name;
     let Some(module::Body::Netlist(netlist)) = &module.body else {
@@ -488,10 +548,15 @@ pub fn problems(module: &Module) -> Vec<String> {
             Some(device::Kind::CurrentSource(source)) => {
                 pwl_problems(&at, source.value.as_option(), &mut found);
             }
-            // An ideal value within its rule, and the kinds that no
-            // fixture's element makes: the PDK's devices, which the block
-            // under test places, and the controlled sources and the switch,
-            // which no bench element states yet.
+            // Its values within their bounds, in validate.py's words, which
+            // validate.rs states once.
+            Some(device::Kind::Switch(switch)) => {
+                found.extend(circuit::validate::switch_problems(&at, switch));
+            }
+            // An ideal value within its rule, the controlled sources, whose
+            // gain and transconductance validate.py takes of any value, and
+            // the kinds that no fixture's element makes: the PDK's devices,
+            // which the block under test places.
             Some(
                 device::Kind::IdealResistor(_)
                 | device::Kind::IdealCapacitor(_)
@@ -501,8 +566,7 @@ pub fn problems(module: &Module) -> Vec<String> {
                 | device::Kind::PdkCapacitor(_)
                 | device::Kind::PdkDiode(_)
                 | device::Kind::Vcvs(_)
-                | device::Kind::Vccs(_)
-                | device::Kind::Switch(_),
+                | device::Kind::Vccs(_),
             )
             | None => {}
         }
@@ -542,6 +606,9 @@ fn kind(element: &spec_format::model::Element) -> Option<ElementKind> {
         element::Kind::Capacitor(_) => ElementKind::Capacitor,
         element::Kind::Inductor(_) => ElementKind::Inductor,
         element::Kind::Driver(_) => ElementKind::Driver,
+        element::Kind::Switch(_) => ElementKind::Switch,
+        element::Kind::Vcvs(_) => ElementKind::Vcvs,
+        element::Kind::Vccs(_) => ElementKind::Vccs,
     })
 }
 

@@ -402,8 +402,11 @@ function tag(doc, [x, y], text, cls, taken, drawn = []) {
     const dx = corner[0] - touch[0];
     const dy = corner[1] - touch[1];
     const d = Math.hypot(dx, dy);
+    // LEADER_GAP from the stroke toward the corner, a corner nearer than
+    // that too, as a symbol's pin can stand beside its tag's corner: the
+    // leader is then a stub, never one that touches the stroke.
     end =
-      d > LEADER_GAP
+      d > 0
         ? [touch[0] + (dx / d) * LEADER_GAP, touch[1] + (dy / d) * LEADER_GAP]
         : touch;
   }

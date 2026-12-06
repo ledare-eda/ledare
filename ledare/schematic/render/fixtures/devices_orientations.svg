@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="90 75.7 1960 2555" width="1960" height="2555">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="90 75.7 1960 3288.6" width="1960" height="3288.6">
   <title>devices_orientations — Built-in device symbols across all 8 flip × turn orientations.</title>
   <style>
     .bg { fill: #ffffff; }
@@ -38,7 +38,7 @@
     .ta-middle { text-anchor: middle; }
     .ta-end { text-anchor: end; }
   </style>
-  <rect class="bg" x="90" y="75.7" width="1960" height="2555"/>
+  <rect class="bg" x="90" y="75.7" width="1960" height="3288.6"/>
   <g class="parts">
     <g class="part nmos" data-part="MN_0">
       <title>MN_0 (nmos, core, 2µ/0.5µ) — nmos (flip=false, turn=0°)</title>
@@ -1175,6 +1175,462 @@
       <g class="pin-target" data-pin="RL_f270.b" data-net=""><circle class="pin-hit" cx="1940" cy="2560" r="4"/><title>RL_f270.b</title></g>
       <text class="part-name ta-middle" x="1980" y="2526.9" dy="0.35em">RL_f270</text>
       <text class="part-size ta-middle" x="1980" y="2538.5" dy="0.35em">50Ω</text>
+    </g>
+    <g class="part switch" data-part="SW_0">
+      <title>SW_0 (switch, 1kΩ/1TΩ) — switch (flip=false, turn=0°)</title>
+      <line class="pin" x1="160" y1="2760" x2="160" y2="2784"/>
+      <circle class="fill" cx="160" cy="2784" r="2.4"/>
+      <line class="pin" x1="160" y1="2816" x2="160" y2="2840"/>
+      <circle class="fill" cx="160" cy="2816" r="2.4"/>
+      <line class="outline" x1="160" y1="2816" x2="148" y2="2787"/>
+      <line class="thin" x1="136" y1="2800" x2="139.2" y2="2800"/>
+      <line class="thin" x1="142" y1="2800" x2="145.2" y2="2800"/>
+      <line class="thin" x1="148" y1="2800" x2="151.2" y2="2800"/>
+      <line class="pin" x1="120" y1="2780" x2="134" y2="2780"/>
+      <line class="pin" x1="120" y1="2820" x2="134" y2="2820"/>
+      <text class="mark-text ta-middle" x="128" y="2791.6" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="128" y="2808.4" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="SW_0.a" data-net=""><circle class="pin-hit" cx="160" cy="2760" r="4"/><title>SW_0.a</title></g>
+      <g class="pin-target" data-pin="SW_0.b" data-net=""><circle class="pin-hit" cx="160" cy="2840" r="4"/><title>SW_0.b</title></g>
+      <g class="pin-target" data-pin="SW_0.cp" data-net=""><circle class="pin-hit" cx="120" cy="2780" r="4"/><title>SW_0.cp</title></g>
+      <g class="pin-target" data-pin="SW_0.cn" data-net=""><circle class="pin-hit" cx="120" cy="2820" r="4"/><title>SW_0.cn</title></g>
+      <text class="part-name ta-start" x="185.6" y="2794.2" dy="0.35em">SW_0</text>
+      <text class="part-size ta-start" x="185.6" y="2805.8" dy="0.35em">1kΩ/1TΩ</text>
+    </g>
+    <g class="part switch" data-part="SW_f0">
+      <title>SW_f0 (switch, 1kΩ/1TΩ) — switch (flip=true, turn=0°)</title>
+      <line class="pin" x1="420" y1="2760" x2="420" y2="2784"/>
+      <circle class="fill" cx="420" cy="2784" r="2.4"/>
+      <line class="pin" x1="420" y1="2816" x2="420" y2="2840"/>
+      <circle class="fill" cx="420" cy="2816" r="2.4"/>
+      <line class="outline" x1="420" y1="2816" x2="432" y2="2787"/>
+      <line class="thin" x1="444" y1="2800" x2="440.8" y2="2800"/>
+      <line class="thin" x1="438" y1="2800" x2="434.8" y2="2800"/>
+      <line class="thin" x1="432" y1="2800" x2="428.8" y2="2800"/>
+      <line class="pin" x1="460" y1="2780" x2="446" y2="2780"/>
+      <line class="pin" x1="460" y1="2820" x2="446" y2="2820"/>
+      <text class="mark-text ta-middle" x="452" y="2791.6" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="452" y="2808.4" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="SW_f0.a" data-net=""><circle class="pin-hit" cx="420" cy="2760" r="4"/><title>SW_f0.a</title></g>
+      <g class="pin-target" data-pin="SW_f0.b" data-net=""><circle class="pin-hit" cx="420" cy="2840" r="4"/><title>SW_f0.b</title></g>
+      <g class="pin-target" data-pin="SW_f0.cp" data-net=""><circle class="pin-hit" cx="460" cy="2780" r="4"/><title>SW_f0.cp</title></g>
+      <g class="pin-target" data-pin="SW_f0.cn" data-net=""><circle class="pin-hit" cx="460" cy="2820" r="4"/><title>SW_f0.cn</title></g>
+      <text class="part-name ta-end" x="394.4" y="2794.2" dy="0.35em">SW_f0</text>
+      <text class="part-size ta-end" x="394.4" y="2805.8" dy="0.35em">1kΩ/1TΩ</text>
+    </g>
+    <g class="part switch" data-part="SW_90">
+      <title>SW_90 (switch, 1kΩ/1TΩ) — switch (flip=false, turn=90°)</title>
+      <line class="pin" x1="640" y1="2800" x2="664" y2="2800"/>
+      <circle class="fill" cx="664" cy="2800" r="2.4"/>
+      <line class="pin" x1="696" y1="2800" x2="720" y2="2800"/>
+      <circle class="fill" cx="696" cy="2800" r="2.4"/>
+      <line class="outline" x1="696" y1="2800" x2="667" y2="2812"/>
+      <line class="thin" x1="680" y1="2824" x2="680" y2="2820.8"/>
+      <line class="thin" x1="680" y1="2818" x2="680" y2="2814.8"/>
+      <line class="thin" x1="680" y1="2812" x2="680" y2="2808.8"/>
+      <line class="pin" x1="660" y1="2840" x2="660" y2="2826"/>
+      <line class="pin" x1="700" y1="2840" x2="700" y2="2826"/>
+      <text class="mark-text ta-middle" x="671.6" y="2832" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="688.4" y="2832" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="SW_90.a" data-net=""><circle class="pin-hit" cx="640" cy="2800" r="4"/><title>SW_90.a</title></g>
+      <g class="pin-target" data-pin="SW_90.b" data-net=""><circle class="pin-hit" cx="720" cy="2800" r="4"/><title>SW_90.b</title></g>
+      <g class="pin-target" data-pin="SW_90.cp" data-net=""><circle class="pin-hit" cx="660" cy="2840" r="4"/><title>SW_90.cp</title></g>
+      <g class="pin-target" data-pin="SW_90.cn" data-net=""><circle class="pin-hit" cx="700" cy="2840" r="4"/><title>SW_90.cn</title></g>
+      <text class="part-name ta-middle" x="680" y="2753.3" dy="0.35em">SW_90</text>
+      <text class="part-size ta-middle" x="680" y="2764.9" dy="0.35em">1kΩ/1TΩ</text>
+    </g>
+    <g class="part switch" data-part="SW_f90">
+      <title>SW_f90 (switch, 1kΩ/1TΩ) — switch (flip=true, turn=90°)</title>
+      <line class="pin" x1="900" y1="2800" x2="924" y2="2800"/>
+      <circle class="fill" cx="924" cy="2800" r="2.4"/>
+      <line class="pin" x1="956" y1="2800" x2="980" y2="2800"/>
+      <circle class="fill" cx="956" cy="2800" r="2.4"/>
+      <line class="outline" x1="956" y1="2800" x2="927" y2="2788"/>
+      <line class="thin" x1="940" y1="2776" x2="940" y2="2779.2"/>
+      <line class="thin" x1="940" y1="2782" x2="940" y2="2785.2"/>
+      <line class="thin" x1="940" y1="2788" x2="940" y2="2791.2"/>
+      <line class="pin" x1="920" y1="2760" x2="920" y2="2774"/>
+      <line class="pin" x1="960" y1="2760" x2="960" y2="2774"/>
+      <text class="mark-text ta-middle" x="931.6" y="2768" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="948.4" y="2768" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="SW_f90.a" data-net=""><circle class="pin-hit" cx="900" cy="2800" r="4"/><title>SW_f90.a</title></g>
+      <g class="pin-target" data-pin="SW_f90.b" data-net=""><circle class="pin-hit" cx="980" cy="2800" r="4"/><title>SW_f90.b</title></g>
+      <g class="pin-target" data-pin="SW_f90.cp" data-net=""><circle class="pin-hit" cx="920" cy="2760" r="4"/><title>SW_f90.cp</title></g>
+      <g class="pin-target" data-pin="SW_f90.cn" data-net=""><circle class="pin-hit" cx="960" cy="2760" r="4"/><title>SW_f90.cn</title></g>
+      <text class="part-name ta-middle" x="940" y="2835.1" dy="0.35em">SW_f90</text>
+      <text class="part-size ta-middle" x="940" y="2846.7" dy="0.35em">1kΩ/1TΩ</text>
+    </g>
+    <g class="part switch" data-part="SW_180">
+      <title>SW_180 (switch, 1kΩ/1TΩ) — switch (flip=false, turn=180°)</title>
+      <line class="pin" x1="1200" y1="2840" x2="1200" y2="2816"/>
+      <circle class="fill" cx="1200" cy="2816" r="2.4"/>
+      <line class="pin" x1="1200" y1="2784" x2="1200" y2="2760"/>
+      <circle class="fill" cx="1200" cy="2784" r="2.4"/>
+      <line class="outline" x1="1200" y1="2784" x2="1212" y2="2813"/>
+      <line class="thin" x1="1224" y1="2800" x2="1220.8" y2="2800"/>
+      <line class="thin" x1="1218" y1="2800" x2="1214.8" y2="2800"/>
+      <line class="thin" x1="1212" y1="2800" x2="1208.8" y2="2800"/>
+      <line class="pin" x1="1240" y1="2820" x2="1226" y2="2820"/>
+      <line class="pin" x1="1240" y1="2780" x2="1226" y2="2780"/>
+      <text class="mark-text ta-middle" x="1232" y="2808.4" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1232" y="2791.6" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="SW_180.a" data-net=""><circle class="pin-hit" cx="1200" cy="2840" r="4"/><title>SW_180.a</title></g>
+      <g class="pin-target" data-pin="SW_180.b" data-net=""><circle class="pin-hit" cx="1200" cy="2760" r="4"/><title>SW_180.b</title></g>
+      <g class="pin-target" data-pin="SW_180.cp" data-net=""><circle class="pin-hit" cx="1240" cy="2820" r="4"/><title>SW_180.cp</title></g>
+      <g class="pin-target" data-pin="SW_180.cn" data-net=""><circle class="pin-hit" cx="1240" cy="2780" r="4"/><title>SW_180.cn</title></g>
+      <text class="part-name ta-end" x="1174.4" y="2794.2" dy="0.35em">SW_180</text>
+      <text class="part-size ta-end" x="1174.4" y="2805.8" dy="0.35em">1kΩ/1TΩ</text>
+    </g>
+    <g class="part switch" data-part="SW_f180">
+      <title>SW_f180 (switch, 1kΩ/1TΩ) — switch (flip=true, turn=180°)</title>
+      <line class="pin" x1="1460" y1="2840" x2="1460" y2="2816"/>
+      <circle class="fill" cx="1460" cy="2816" r="2.4"/>
+      <line class="pin" x1="1460" y1="2784" x2="1460" y2="2760"/>
+      <circle class="fill" cx="1460" cy="2784" r="2.4"/>
+      <line class="outline" x1="1460" y1="2784" x2="1448" y2="2813"/>
+      <line class="thin" x1="1436" y1="2800" x2="1439.2" y2="2800"/>
+      <line class="thin" x1="1442" y1="2800" x2="1445.2" y2="2800"/>
+      <line class="thin" x1="1448" y1="2800" x2="1451.2" y2="2800"/>
+      <line class="pin" x1="1420" y1="2820" x2="1434" y2="2820"/>
+      <line class="pin" x1="1420" y1="2780" x2="1434" y2="2780"/>
+      <text class="mark-text ta-middle" x="1428" y="2808.4" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1428" y="2791.6" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="SW_f180.a" data-net=""><circle class="pin-hit" cx="1460" cy="2840" r="4"/><title>SW_f180.a</title></g>
+      <g class="pin-target" data-pin="SW_f180.b" data-net=""><circle class="pin-hit" cx="1460" cy="2760" r="4"/><title>SW_f180.b</title></g>
+      <g class="pin-target" data-pin="SW_f180.cp" data-net=""><circle class="pin-hit" cx="1420" cy="2820" r="4"/><title>SW_f180.cp</title></g>
+      <g class="pin-target" data-pin="SW_f180.cn" data-net=""><circle class="pin-hit" cx="1420" cy="2780" r="4"/><title>SW_f180.cn</title></g>
+      <text class="part-name ta-start" x="1485.6" y="2794.2" dy="0.35em">SW_f180</text>
+      <text class="part-size ta-start" x="1485.6" y="2805.8" dy="0.35em">1kΩ/1TΩ</text>
+    </g>
+    <g class="part switch" data-part="SW_270">
+      <title>SW_270 (switch, 1kΩ/1TΩ) — switch (flip=false, turn=270°)</title>
+      <line class="pin" x1="1760" y1="2800" x2="1736" y2="2800"/>
+      <circle class="fill" cx="1736" cy="2800" r="2.4"/>
+      <line class="pin" x1="1704" y1="2800" x2="1680" y2="2800"/>
+      <circle class="fill" cx="1704" cy="2800" r="2.4"/>
+      <line class="outline" x1="1704" y1="2800" x2="1733" y2="2788"/>
+      <line class="thin" x1="1720" y1="2776" x2="1720" y2="2779.2"/>
+      <line class="thin" x1="1720" y1="2782" x2="1720" y2="2785.2"/>
+      <line class="thin" x1="1720" y1="2788" x2="1720" y2="2791.2"/>
+      <line class="pin" x1="1740" y1="2760" x2="1740" y2="2774"/>
+      <line class="pin" x1="1700" y1="2760" x2="1700" y2="2774"/>
+      <text class="mark-text ta-middle" x="1728.4" y="2768" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1711.6" y="2768" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="SW_270.a" data-net=""><circle class="pin-hit" cx="1760" cy="2800" r="4"/><title>SW_270.a</title></g>
+      <g class="pin-target" data-pin="SW_270.b" data-net=""><circle class="pin-hit" cx="1680" cy="2800" r="4"/><title>SW_270.b</title></g>
+      <g class="pin-target" data-pin="SW_270.cp" data-net=""><circle class="pin-hit" cx="1740" cy="2760" r="4"/><title>SW_270.cp</title></g>
+      <g class="pin-target" data-pin="SW_270.cn" data-net=""><circle class="pin-hit" cx="1700" cy="2760" r="4"/><title>SW_270.cn</title></g>
+      <text class="part-name ta-middle" x="1720" y="2835.1" dy="0.35em">SW_270</text>
+      <text class="part-size ta-middle" x="1720" y="2846.7" dy="0.35em">1kΩ/1TΩ</text>
+    </g>
+    <g class="part switch" data-part="SW_f270">
+      <title>SW_f270 (switch, 1kΩ/1TΩ) — switch (flip=true, turn=270°)</title>
+      <line class="pin" x1="2020" y1="2800" x2="1996" y2="2800"/>
+      <circle class="fill" cx="1996" cy="2800" r="2.4"/>
+      <line class="pin" x1="1964" y1="2800" x2="1940" y2="2800"/>
+      <circle class="fill" cx="1964" cy="2800" r="2.4"/>
+      <line class="outline" x1="1964" y1="2800" x2="1993" y2="2812"/>
+      <line class="thin" x1="1980" y1="2824" x2="1980" y2="2820.8"/>
+      <line class="thin" x1="1980" y1="2818" x2="1980" y2="2814.8"/>
+      <line class="thin" x1="1980" y1="2812" x2="1980" y2="2808.8"/>
+      <line class="pin" x1="2000" y1="2840" x2="2000" y2="2826"/>
+      <line class="pin" x1="1960" y1="2840" x2="1960" y2="2826"/>
+      <text class="mark-text ta-middle" x="1988.4" y="2832" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1971.6" y="2832" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="SW_f270.a" data-net=""><circle class="pin-hit" cx="2020" cy="2800" r="4"/><title>SW_f270.a</title></g>
+      <g class="pin-target" data-pin="SW_f270.b" data-net=""><circle class="pin-hit" cx="1940" cy="2800" r="4"/><title>SW_f270.b</title></g>
+      <g class="pin-target" data-pin="SW_f270.cp" data-net=""><circle class="pin-hit" cx="2000" cy="2840" r="4"/><title>SW_f270.cp</title></g>
+      <g class="pin-target" data-pin="SW_f270.cn" data-net=""><circle class="pin-hit" cx="1960" cy="2840" r="4"/><title>SW_f270.cn</title></g>
+      <text class="part-name ta-middle" x="1980" y="2753.3" dy="0.35em">SW_f270</text>
+      <text class="part-size ta-middle" x="1980" y="2764.9" dy="0.35em">1kΩ/1TΩ</text>
+    </g>
+    <g class="part vcvs" data-part="E_0">
+      <title>E_0 (vcvs, 1V/V) — vcvs (flip=false, turn=0°)</title>
+      <line class="pin" x1="160" y1="3000" x2="160" y2="3020"/>
+      <polygon class="outline" points="160,3020 180,3040 160,3060 140,3040"/>
+      <line class="pin" x1="160" y1="3060" x2="160" y2="3080"/>
+      <line class="pin" x1="120" y1="3020" x2="134" y2="3020"/>
+      <line class="pin" x1="120" y1="3060" x2="134" y2="3060"/>
+      <text class="mark-text ta-middle" x="160" y="3031.6" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="160" y="3048.4" dy="0.35em">−</text>
+      <text class="mark-text ta-middle" x="128" y="3031.6" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="128" y="3048.4" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="E_0.p" data-net=""><circle class="pin-hit" cx="160" cy="3000" r="4"/><title>E_0.p</title></g>
+      <g class="pin-target" data-pin="E_0.n" data-net=""><circle class="pin-hit" cx="160" cy="3080" r="4"/><title>E_0.n</title></g>
+      <g class="pin-target" data-pin="E_0.cp" data-net=""><circle class="pin-hit" cx="120" cy="3020" r="4"/><title>E_0.cp</title></g>
+      <g class="pin-target" data-pin="E_0.cn" data-net=""><circle class="pin-hit" cx="120" cy="3060" r="4"/><title>E_0.cn</title></g>
+      <text class="part-name ta-start" x="185.6" y="3034.2" dy="0.35em">E_0</text>
+      <text class="part-size ta-start" x="185.6" y="3045.8" dy="0.35em">1V/V</text>
+    </g>
+    <g class="part vcvs" data-part="E_f0">
+      <title>E_f0 (vcvs, 1V/V) — vcvs (flip=true, turn=0°)</title>
+      <line class="pin" x1="420" y1="3000" x2="420" y2="3020"/>
+      <polygon class="outline" points="420,3020 400,3040 420,3060 440,3040"/>
+      <line class="pin" x1="420" y1="3060" x2="420" y2="3080"/>
+      <line class="pin" x1="460" y1="3020" x2="446" y2="3020"/>
+      <line class="pin" x1="460" y1="3060" x2="446" y2="3060"/>
+      <text class="mark-text ta-middle" x="420" y="3031.6" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="420" y="3048.4" dy="0.35em">−</text>
+      <text class="mark-text ta-middle" x="452" y="3031.6" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="452" y="3048.4" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="E_f0.p" data-net=""><circle class="pin-hit" cx="420" cy="3000" r="4"/><title>E_f0.p</title></g>
+      <g class="pin-target" data-pin="E_f0.n" data-net=""><circle class="pin-hit" cx="420" cy="3080" r="4"/><title>E_f0.n</title></g>
+      <g class="pin-target" data-pin="E_f0.cp" data-net=""><circle class="pin-hit" cx="460" cy="3020" r="4"/><title>E_f0.cp</title></g>
+      <g class="pin-target" data-pin="E_f0.cn" data-net=""><circle class="pin-hit" cx="460" cy="3060" r="4"/><title>E_f0.cn</title></g>
+      <text class="part-name ta-end" x="394.4" y="3034.2" dy="0.35em">E_f0</text>
+      <text class="part-size ta-end" x="394.4" y="3045.8" dy="0.35em">1V/V</text>
+    </g>
+    <g class="part vcvs" data-part="E_90">
+      <title>E_90 (vcvs, 1V/V) — vcvs (flip=false, turn=90°)</title>
+      <line class="pin" x1="640" y1="3040" x2="660" y2="3040"/>
+      <polygon class="outline" points="660,3040 680,3020 700,3040 680,3060"/>
+      <line class="pin" x1="700" y1="3040" x2="720" y2="3040"/>
+      <line class="pin" x1="660" y1="3080" x2="660" y2="3066"/>
+      <line class="pin" x1="700" y1="3080" x2="700" y2="3066"/>
+      <text class="mark-text ta-middle" x="671.6" y="3040" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="688.4" y="3040" dy="0.35em">−</text>
+      <text class="mark-text ta-middle" x="671.6" y="3072" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="688.4" y="3072" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="E_90.p" data-net=""><circle class="pin-hit" cx="640" cy="3040" r="4"/><title>E_90.p</title></g>
+      <g class="pin-target" data-pin="E_90.n" data-net=""><circle class="pin-hit" cx="720" cy="3040" r="4"/><title>E_90.n</title></g>
+      <g class="pin-target" data-pin="E_90.cp" data-net=""><circle class="pin-hit" cx="660" cy="3080" r="4"/><title>E_90.cp</title></g>
+      <g class="pin-target" data-pin="E_90.cn" data-net=""><circle class="pin-hit" cx="700" cy="3080" r="4"/><title>E_90.cn</title></g>
+      <text class="part-name ta-middle" x="680" y="2993.3" dy="0.35em">E_90</text>
+      <text class="part-size ta-middle" x="680" y="3004.9" dy="0.35em">1V/V</text>
+    </g>
+    <g class="part vcvs" data-part="E_f90">
+      <title>E_f90 (vcvs, 1V/V) — vcvs (flip=true, turn=90°)</title>
+      <line class="pin" x1="900" y1="3040" x2="920" y2="3040"/>
+      <polygon class="outline" points="920,3040 940,3060 960,3040 940,3020"/>
+      <line class="pin" x1="960" y1="3040" x2="980" y2="3040"/>
+      <line class="pin" x1="920" y1="3000" x2="920" y2="3014"/>
+      <line class="pin" x1="960" y1="3000" x2="960" y2="3014"/>
+      <text class="mark-text ta-middle" x="931.6" y="3040" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="948.4" y="3040" dy="0.35em">−</text>
+      <text class="mark-text ta-middle" x="931.6" y="3008" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="948.4" y="3008" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="E_f90.p" data-net=""><circle class="pin-hit" cx="900" cy="3040" r="4"/><title>E_f90.p</title></g>
+      <g class="pin-target" data-pin="E_f90.n" data-net=""><circle class="pin-hit" cx="980" cy="3040" r="4"/><title>E_f90.n</title></g>
+      <g class="pin-target" data-pin="E_f90.cp" data-net=""><circle class="pin-hit" cx="920" cy="3000" r="4"/><title>E_f90.cp</title></g>
+      <g class="pin-target" data-pin="E_f90.cn" data-net=""><circle class="pin-hit" cx="960" cy="3000" r="4"/><title>E_f90.cn</title></g>
+      <text class="part-name ta-middle" x="940" y="3075.1" dy="0.35em">E_f90</text>
+      <text class="part-size ta-middle" x="940" y="3086.7" dy="0.35em">1V/V</text>
+    </g>
+    <g class="part vcvs" data-part="E_180">
+      <title>E_180 (vcvs, 1V/V) — vcvs (flip=false, turn=180°)</title>
+      <line class="pin" x1="1200" y1="3080" x2="1200" y2="3060"/>
+      <polygon class="outline" points="1200,3060 1180,3040 1200,3020 1220,3040"/>
+      <line class="pin" x1="1200" y1="3020" x2="1200" y2="3000"/>
+      <line class="pin" x1="1240" y1="3060" x2="1226" y2="3060"/>
+      <line class="pin" x1="1240" y1="3020" x2="1226" y2="3020"/>
+      <text class="mark-text ta-middle" x="1200" y="3048.4" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1200" y="3031.6" dy="0.35em">−</text>
+      <text class="mark-text ta-middle" x="1232" y="3048.4" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1232" y="3031.6" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="E_180.p" data-net=""><circle class="pin-hit" cx="1200" cy="3080" r="4"/><title>E_180.p</title></g>
+      <g class="pin-target" data-pin="E_180.n" data-net=""><circle class="pin-hit" cx="1200" cy="3000" r="4"/><title>E_180.n</title></g>
+      <g class="pin-target" data-pin="E_180.cp" data-net=""><circle class="pin-hit" cx="1240" cy="3060" r="4"/><title>E_180.cp</title></g>
+      <g class="pin-target" data-pin="E_180.cn" data-net=""><circle class="pin-hit" cx="1240" cy="3020" r="4"/><title>E_180.cn</title></g>
+      <text class="part-name ta-end" x="1174.4" y="3034.2" dy="0.35em">E_180</text>
+      <text class="part-size ta-end" x="1174.4" y="3045.8" dy="0.35em">1V/V</text>
+    </g>
+    <g class="part vcvs" data-part="E_f180">
+      <title>E_f180 (vcvs, 1V/V) — vcvs (flip=true, turn=180°)</title>
+      <line class="pin" x1="1460" y1="3080" x2="1460" y2="3060"/>
+      <polygon class="outline" points="1460,3060 1480,3040 1460,3020 1440,3040"/>
+      <line class="pin" x1="1460" y1="3020" x2="1460" y2="3000"/>
+      <line class="pin" x1="1420" y1="3060" x2="1434" y2="3060"/>
+      <line class="pin" x1="1420" y1="3020" x2="1434" y2="3020"/>
+      <text class="mark-text ta-middle" x="1460" y="3048.4" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1460" y="3031.6" dy="0.35em">−</text>
+      <text class="mark-text ta-middle" x="1428" y="3048.4" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1428" y="3031.6" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="E_f180.p" data-net=""><circle class="pin-hit" cx="1460" cy="3080" r="4"/><title>E_f180.p</title></g>
+      <g class="pin-target" data-pin="E_f180.n" data-net=""><circle class="pin-hit" cx="1460" cy="3000" r="4"/><title>E_f180.n</title></g>
+      <g class="pin-target" data-pin="E_f180.cp" data-net=""><circle class="pin-hit" cx="1420" cy="3060" r="4"/><title>E_f180.cp</title></g>
+      <g class="pin-target" data-pin="E_f180.cn" data-net=""><circle class="pin-hit" cx="1420" cy="3020" r="4"/><title>E_f180.cn</title></g>
+      <text class="part-name ta-start" x="1485.6" y="3034.2" dy="0.35em">E_f180</text>
+      <text class="part-size ta-start" x="1485.6" y="3045.8" dy="0.35em">1V/V</text>
+    </g>
+    <g class="part vcvs" data-part="E_270">
+      <title>E_270 (vcvs, 1V/V) — vcvs (flip=false, turn=270°)</title>
+      <line class="pin" x1="1760" y1="3040" x2="1740" y2="3040"/>
+      <polygon class="outline" points="1740,3040 1720,3060 1700,3040 1720,3020"/>
+      <line class="pin" x1="1700" y1="3040" x2="1680" y2="3040"/>
+      <line class="pin" x1="1740" y1="3000" x2="1740" y2="3014"/>
+      <line class="pin" x1="1700" y1="3000" x2="1700" y2="3014"/>
+      <text class="mark-text ta-middle" x="1728.4" y="3040" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1711.6" y="3040" dy="0.35em">−</text>
+      <text class="mark-text ta-middle" x="1728.4" y="3008" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1711.6" y="3008" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="E_270.p" data-net=""><circle class="pin-hit" cx="1760" cy="3040" r="4"/><title>E_270.p</title></g>
+      <g class="pin-target" data-pin="E_270.n" data-net=""><circle class="pin-hit" cx="1680" cy="3040" r="4"/><title>E_270.n</title></g>
+      <g class="pin-target" data-pin="E_270.cp" data-net=""><circle class="pin-hit" cx="1740" cy="3000" r="4"/><title>E_270.cp</title></g>
+      <g class="pin-target" data-pin="E_270.cn" data-net=""><circle class="pin-hit" cx="1700" cy="3000" r="4"/><title>E_270.cn</title></g>
+      <text class="part-name ta-middle" x="1720" y="3075.1" dy="0.35em">E_270</text>
+      <text class="part-size ta-middle" x="1720" y="3086.7" dy="0.35em">1V/V</text>
+    </g>
+    <g class="part vcvs" data-part="E_f270">
+      <title>E_f270 (vcvs, 1V/V) — vcvs (flip=true, turn=270°)</title>
+      <line class="pin" x1="2020" y1="3040" x2="2000" y2="3040"/>
+      <polygon class="outline" points="2000,3040 1980,3020 1960,3040 1980,3060"/>
+      <line class="pin" x1="1960" y1="3040" x2="1940" y2="3040"/>
+      <line class="pin" x1="2000" y1="3080" x2="2000" y2="3066"/>
+      <line class="pin" x1="1960" y1="3080" x2="1960" y2="3066"/>
+      <text class="mark-text ta-middle" x="1988.4" y="3040" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1971.6" y="3040" dy="0.35em">−</text>
+      <text class="mark-text ta-middle" x="1988.4" y="3072" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1971.6" y="3072" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="E_f270.p" data-net=""><circle class="pin-hit" cx="2020" cy="3040" r="4"/><title>E_f270.p</title></g>
+      <g class="pin-target" data-pin="E_f270.n" data-net=""><circle class="pin-hit" cx="1940" cy="3040" r="4"/><title>E_f270.n</title></g>
+      <g class="pin-target" data-pin="E_f270.cp" data-net=""><circle class="pin-hit" cx="2000" cy="3080" r="4"/><title>E_f270.cp</title></g>
+      <g class="pin-target" data-pin="E_f270.cn" data-net=""><circle class="pin-hit" cx="1960" cy="3080" r="4"/><title>E_f270.cn</title></g>
+      <text class="part-name ta-middle" x="1980" y="2993.3" dy="0.35em">E_f270</text>
+      <text class="part-size ta-middle" x="1980" y="3004.9" dy="0.35em">1V/V</text>
+    </g>
+    <g class="part vccs" data-part="G_0">
+      <title>G_0 (vccs, 1mS) — vccs (flip=false, turn=0°)</title>
+      <line class="pin" x1="160" y1="3240" x2="160" y2="3260"/>
+      <polygon class="outline" points="160,3260 180,3280 160,3300 140,3280"/>
+      <line class="pin" x1="160" y1="3300" x2="160" y2="3320"/>
+      <line class="pin" x1="160" y1="3269" x2="160" y2="3286"/>
+      <polygon class="fill" points="160,3291 156.6,3285 163.4,3285"/>
+      <line class="pin" x1="120" y1="3260" x2="134" y2="3260"/>
+      <line class="pin" x1="120" y1="3300" x2="134" y2="3300"/>
+      <text class="mark-text ta-middle" x="128" y="3271.6" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="128" y="3288.4" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="G_0.p" data-net=""><circle class="pin-hit" cx="160" cy="3240" r="4"/><title>G_0.p</title></g>
+      <g class="pin-target" data-pin="G_0.n" data-net=""><circle class="pin-hit" cx="160" cy="3320" r="4"/><title>G_0.n</title></g>
+      <g class="pin-target" data-pin="G_0.cp" data-net=""><circle class="pin-hit" cx="120" cy="3260" r="4"/><title>G_0.cp</title></g>
+      <g class="pin-target" data-pin="G_0.cn" data-net=""><circle class="pin-hit" cx="120" cy="3300" r="4"/><title>G_0.cn</title></g>
+      <text class="part-name ta-start" x="185.6" y="3274.2" dy="0.35em">G_0</text>
+      <text class="part-size ta-start" x="185.6" y="3285.8" dy="0.35em">1mS</text>
+    </g>
+    <g class="part vccs" data-part="G_f0">
+      <title>G_f0 (vccs, 1mS) — vccs (flip=true, turn=0°)</title>
+      <line class="pin" x1="420" y1="3240" x2="420" y2="3260"/>
+      <polygon class="outline" points="420,3260 400,3280 420,3300 440,3280"/>
+      <line class="pin" x1="420" y1="3300" x2="420" y2="3320"/>
+      <line class="pin" x1="420" y1="3269" x2="420" y2="3286"/>
+      <polygon class="fill" points="420,3291 423.4,3285 416.6,3285"/>
+      <line class="pin" x1="460" y1="3260" x2="446" y2="3260"/>
+      <line class="pin" x1="460" y1="3300" x2="446" y2="3300"/>
+      <text class="mark-text ta-middle" x="452" y="3271.6" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="452" y="3288.4" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="G_f0.p" data-net=""><circle class="pin-hit" cx="420" cy="3240" r="4"/><title>G_f0.p</title></g>
+      <g class="pin-target" data-pin="G_f0.n" data-net=""><circle class="pin-hit" cx="420" cy="3320" r="4"/><title>G_f0.n</title></g>
+      <g class="pin-target" data-pin="G_f0.cp" data-net=""><circle class="pin-hit" cx="460" cy="3260" r="4"/><title>G_f0.cp</title></g>
+      <g class="pin-target" data-pin="G_f0.cn" data-net=""><circle class="pin-hit" cx="460" cy="3300" r="4"/><title>G_f0.cn</title></g>
+      <text class="part-name ta-end" x="394.4" y="3274.2" dy="0.35em">G_f0</text>
+      <text class="part-size ta-end" x="394.4" y="3285.8" dy="0.35em">1mS</text>
+    </g>
+    <g class="part vccs" data-part="G_90">
+      <title>G_90 (vccs, 1mS) — vccs (flip=false, turn=90°)</title>
+      <line class="pin" x1="640" y1="3280" x2="660" y2="3280"/>
+      <polygon class="outline" points="660,3280 680,3260 700,3280 680,3300"/>
+      <line class="pin" x1="700" y1="3280" x2="720" y2="3280"/>
+      <line class="pin" x1="669" y1="3280" x2="686" y2="3280"/>
+      <polygon class="fill" points="691,3280 685,3283.4 685,3276.6"/>
+      <line class="pin" x1="660" y1="3320" x2="660" y2="3306"/>
+      <line class="pin" x1="700" y1="3320" x2="700" y2="3306"/>
+      <text class="mark-text ta-middle" x="671.6" y="3312" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="688.4" y="3312" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="G_90.p" data-net=""><circle class="pin-hit" cx="640" cy="3280" r="4"/><title>G_90.p</title></g>
+      <g class="pin-target" data-pin="G_90.n" data-net=""><circle class="pin-hit" cx="720" cy="3280" r="4"/><title>G_90.n</title></g>
+      <g class="pin-target" data-pin="G_90.cp" data-net=""><circle class="pin-hit" cx="660" cy="3320" r="4"/><title>G_90.cp</title></g>
+      <g class="pin-target" data-pin="G_90.cn" data-net=""><circle class="pin-hit" cx="700" cy="3320" r="4"/><title>G_90.cn</title></g>
+      <text class="part-name ta-middle" x="680" y="3233.3" dy="0.35em">G_90</text>
+      <text class="part-size ta-middle" x="680" y="3244.9" dy="0.35em">1mS</text>
+    </g>
+    <g class="part vccs" data-part="G_f90">
+      <title>G_f90 (vccs, 1mS) — vccs (flip=true, turn=90°)</title>
+      <line class="pin" x1="900" y1="3280" x2="920" y2="3280"/>
+      <polygon class="outline" points="920,3280 940,3300 960,3280 940,3260"/>
+      <line class="pin" x1="960" y1="3280" x2="980" y2="3280"/>
+      <line class="pin" x1="929" y1="3280" x2="946" y2="3280"/>
+      <polygon class="fill" points="951,3280 945,3276.6 945,3283.4"/>
+      <line class="pin" x1="920" y1="3240" x2="920" y2="3254"/>
+      <line class="pin" x1="960" y1="3240" x2="960" y2="3254"/>
+      <text class="mark-text ta-middle" x="931.6" y="3248" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="948.4" y="3248" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="G_f90.p" data-net=""><circle class="pin-hit" cx="900" cy="3280" r="4"/><title>G_f90.p</title></g>
+      <g class="pin-target" data-pin="G_f90.n" data-net=""><circle class="pin-hit" cx="980" cy="3280" r="4"/><title>G_f90.n</title></g>
+      <g class="pin-target" data-pin="G_f90.cp" data-net=""><circle class="pin-hit" cx="920" cy="3240" r="4"/><title>G_f90.cp</title></g>
+      <g class="pin-target" data-pin="G_f90.cn" data-net=""><circle class="pin-hit" cx="960" cy="3240" r="4"/><title>G_f90.cn</title></g>
+      <text class="part-name ta-middle" x="940" y="3315.1" dy="0.35em">G_f90</text>
+      <text class="part-size ta-middle" x="940" y="3326.7" dy="0.35em">1mS</text>
+    </g>
+    <g class="part vccs" data-part="G_180">
+      <title>G_180 (vccs, 1mS) — vccs (flip=false, turn=180°)</title>
+      <line class="pin" x1="1200" y1="3320" x2="1200" y2="3300"/>
+      <polygon class="outline" points="1200,3300 1180,3280 1200,3260 1220,3280"/>
+      <line class="pin" x1="1200" y1="3260" x2="1200" y2="3240"/>
+      <line class="pin" x1="1200" y1="3291" x2="1200" y2="3274"/>
+      <polygon class="fill" points="1200,3269 1203.4,3275 1196.6,3275"/>
+      <line class="pin" x1="1240" y1="3300" x2="1226" y2="3300"/>
+      <line class="pin" x1="1240" y1="3260" x2="1226" y2="3260"/>
+      <text class="mark-text ta-middle" x="1232" y="3288.4" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1232" y="3271.6" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="G_180.p" data-net=""><circle class="pin-hit" cx="1200" cy="3320" r="4"/><title>G_180.p</title></g>
+      <g class="pin-target" data-pin="G_180.n" data-net=""><circle class="pin-hit" cx="1200" cy="3240" r="4"/><title>G_180.n</title></g>
+      <g class="pin-target" data-pin="G_180.cp" data-net=""><circle class="pin-hit" cx="1240" cy="3300" r="4"/><title>G_180.cp</title></g>
+      <g class="pin-target" data-pin="G_180.cn" data-net=""><circle class="pin-hit" cx="1240" cy="3260" r="4"/><title>G_180.cn</title></g>
+      <text class="part-name ta-end" x="1174.4" y="3274.2" dy="0.35em">G_180</text>
+      <text class="part-size ta-end" x="1174.4" y="3285.8" dy="0.35em">1mS</text>
+    </g>
+    <g class="part vccs" data-part="G_f180">
+      <title>G_f180 (vccs, 1mS) — vccs (flip=true, turn=180°)</title>
+      <line class="pin" x1="1460" y1="3320" x2="1460" y2="3300"/>
+      <polygon class="outline" points="1460,3300 1480,3280 1460,3260 1440,3280"/>
+      <line class="pin" x1="1460" y1="3260" x2="1460" y2="3240"/>
+      <line class="pin" x1="1460" y1="3291" x2="1460" y2="3274"/>
+      <polygon class="fill" points="1460,3269 1456.6,3275 1463.4,3275"/>
+      <line class="pin" x1="1420" y1="3300" x2="1434" y2="3300"/>
+      <line class="pin" x1="1420" y1="3260" x2="1434" y2="3260"/>
+      <text class="mark-text ta-middle" x="1428" y="3288.4" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1428" y="3271.6" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="G_f180.p" data-net=""><circle class="pin-hit" cx="1460" cy="3320" r="4"/><title>G_f180.p</title></g>
+      <g class="pin-target" data-pin="G_f180.n" data-net=""><circle class="pin-hit" cx="1460" cy="3240" r="4"/><title>G_f180.n</title></g>
+      <g class="pin-target" data-pin="G_f180.cp" data-net=""><circle class="pin-hit" cx="1420" cy="3300" r="4"/><title>G_f180.cp</title></g>
+      <g class="pin-target" data-pin="G_f180.cn" data-net=""><circle class="pin-hit" cx="1420" cy="3260" r="4"/><title>G_f180.cn</title></g>
+      <text class="part-name ta-start" x="1485.6" y="3274.2" dy="0.35em">G_f180</text>
+      <text class="part-size ta-start" x="1485.6" y="3285.8" dy="0.35em">1mS</text>
+    </g>
+    <g class="part vccs" data-part="G_270">
+      <title>G_270 (vccs, 1mS) — vccs (flip=false, turn=270°)</title>
+      <line class="pin" x1="1760" y1="3280" x2="1740" y2="3280"/>
+      <polygon class="outline" points="1740,3280 1720,3300 1700,3280 1720,3260"/>
+      <line class="pin" x1="1700" y1="3280" x2="1680" y2="3280"/>
+      <line class="pin" x1="1731" y1="3280" x2="1714" y2="3280"/>
+      <polygon class="fill" points="1709,3280 1715,3276.6 1715,3283.4"/>
+      <line class="pin" x1="1740" y1="3240" x2="1740" y2="3254"/>
+      <line class="pin" x1="1700" y1="3240" x2="1700" y2="3254"/>
+      <text class="mark-text ta-middle" x="1728.4" y="3248" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1711.6" y="3248" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="G_270.p" data-net=""><circle class="pin-hit" cx="1760" cy="3280" r="4"/><title>G_270.p</title></g>
+      <g class="pin-target" data-pin="G_270.n" data-net=""><circle class="pin-hit" cx="1680" cy="3280" r="4"/><title>G_270.n</title></g>
+      <g class="pin-target" data-pin="G_270.cp" data-net=""><circle class="pin-hit" cx="1740" cy="3240" r="4"/><title>G_270.cp</title></g>
+      <g class="pin-target" data-pin="G_270.cn" data-net=""><circle class="pin-hit" cx="1700" cy="3240" r="4"/><title>G_270.cn</title></g>
+      <text class="part-name ta-middle" x="1720" y="3315.1" dy="0.35em">G_270</text>
+      <text class="part-size ta-middle" x="1720" y="3326.7" dy="0.35em">1mS</text>
+    </g>
+    <g class="part vccs" data-part="G_f270">
+      <title>G_f270 (vccs, 1mS) — vccs (flip=true, turn=270°)</title>
+      <line class="pin" x1="2020" y1="3280" x2="2000" y2="3280"/>
+      <polygon class="outline" points="2000,3280 1980,3260 1960,3280 1980,3300"/>
+      <line class="pin" x1="1960" y1="3280" x2="1940" y2="3280"/>
+      <line class="pin" x1="1991" y1="3280" x2="1974" y2="3280"/>
+      <polygon class="fill" points="1969,3280 1975,3283.4 1975,3276.6"/>
+      <line class="pin" x1="2000" y1="3320" x2="2000" y2="3306"/>
+      <line class="pin" x1="1960" y1="3320" x2="1960" y2="3306"/>
+      <text class="mark-text ta-middle" x="1988.4" y="3312" dy="0.35em">+</text>
+      <text class="mark-text ta-middle" x="1971.6" y="3312" dy="0.35em">−</text>
+      <g class="pin-target" data-pin="G_f270.p" data-net=""><circle class="pin-hit" cx="2020" cy="3280" r="4"/><title>G_f270.p</title></g>
+      <g class="pin-target" data-pin="G_f270.n" data-net=""><circle class="pin-hit" cx="1940" cy="3280" r="4"/><title>G_f270.n</title></g>
+      <g class="pin-target" data-pin="G_f270.cp" data-net=""><circle class="pin-hit" cx="2000" cy="3320" r="4"/><title>G_f270.cp</title></g>
+      <g class="pin-target" data-pin="G_f270.cn" data-net=""><circle class="pin-hit" cx="1960" cy="3320" r="4"/><title>G_f270.cn</title></g>
+      <text class="part-name ta-middle" x="1980" y="3233.3" dy="0.35em">G_f270</text>
+      <text class="part-size ta-middle" x="1980" y="3244.9" dy="0.35em">1mS</text>
     </g>
   </g>
 </svg>

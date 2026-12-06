@@ -13,7 +13,7 @@ use crate::symbols::{
     SymbolPinSpec, device_symbol, drawn, flag_symbol, implicit_bulk_symbol,
     implicit_bulk_symbol_id, nmos_implicit_bulk_symbol, nmos_symbol, npn_symbol,
     pmos_implicit_bulk_symbol, pmos_symbol, pnp_symbol, resistor_implicit_body_symbol,
-    resistor_symbol, validate_symbol,
+    resistor_symbol, switch_symbol, validate_symbol, vccs_symbol, vcvs_symbol,
 };
 
 #[test]
@@ -73,6 +73,21 @@ fn builtin_device_and_flag_symbols_are_valid_and_roundtrip_proto() {
             DeviceKind::IdealResistor,
             GridBox::new(-1, -2, 1, 2),
             &["a", "b"][..],
+        ),
+        (
+            DeviceKind::Switch,
+            GridBox::new(-2, -2, 1, 2),
+            &["a", "b", "cp", "cn"][..],
+        ),
+        (
+            DeviceKind::Vcvs,
+            GridBox::new(-2, -2, 1, 2),
+            &["p", "n", "cp", "cn"][..],
+        ),
+        (
+            DeviceKind::Vccs,
+            GridBox::new(-2, -2, 1, 2),
+            &["p", "n", "cp", "cn"][..],
         ),
     ];
 
@@ -1210,5 +1225,101 @@ fn mosfet_centered_arrows_and_implicit_bulk_symbols() {
         let decoded = proto::Symbol::decode_from_slice(&sym_3t.encode_to_vec())
             .expect("3t symbol round-trips proto");
         assert_eq!(decoded, *sym_3t);
+    }
+}
+
+/// Each pin's name, place, direction and sign, where it has one.
+fn pins_of(symbol: &proto::Symbol) -> Vec<(String, GridPoint, Direction, Option<String>)> {
+    symbol
+        .pins
+        .iter()
+        .map(|pin| {
+            (
+                pin.name.clone(),
+                GridPoint::from_proto(pin.at.as_option().expect("its place")),
+                Direction::from_proto(pin.direction.as_known().expect("its direction"))
+                    .expect("a direction"),
+                pin.has_label.then(|| pin.label.clone()),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_switch_and_the_controlled_sources_have_their_signed_control_on_the_left() {
+    let signed = |name: &str, x: i32, y: i32, direction: Direction, sign: Option<&str>| {
+        (
+            name.to_string(),
+            GridPoint::new(x, y),
+            direction,
+            sign.map(String::from),
+        )
+    };
+    // The contact's ends where a resistor's are, the output's where a
+    // source's are, and the control where a MOSFET's gate is, either side
+    // of it.
+    assert_eq!(
+        pins_of(&switch_symbol()),
+        [
+            signed("a", 0, -2, Direction::Up, None),
+            signed("b", 0, 2, Direction::Down, None),
+            signed("cp", -2, -1, Direction::Left, None),
+            signed("cn", -2, 1, Direction::Left, None),
+        ]
+    );
+    for symbol in [vcvs_symbol(), vccs_symbol()] {
+        assert_eq!(
+            pins_of(&symbol),
+            [
+                signed("p", 0, -2, Direction::Up, None),
+                signed("n", 0, 2, Direction::Down, None),
+                signed("cp", -2, -1, Direction::Left, None),
+                signed("cn", -2, 1, Direction::Left, None),
+            ]
+        );
+    }
+    // A dependent source's diamond, of a vcvs with its output's signs and
+    // of a vccs with its arrow; the switch's open blade.
+    let diamond = |symbol: &proto::Symbol| {
+        symbol.shapes.iter().any(|shape| {
+            matches!(&shape.kind, Some(shape::Kind::Polygon(polygon)) if polygon.points.len() == 4)
+        })
+    };
+    assert!(diamond(&vcvs_symbol()) && diamond(&vccs_symbol()));
+    assert!(!diamond(&switch_symbol()));
+    // Its control's signs between its pins, `+` above `−`, as an
+    // amplifier's inputs; a vcvs's output's inside its diamond.
+    let signs = |symbol: &proto::Symbol| -> Vec<(String, f64, f64)> {
+        symbol
+            .texts
+            .iter()
+            .map(|text| (text.text.clone(), text.x, text.y))
+            .collect()
+    };
+    let control = [
+        ("+".to_string(), -1.6, -0.42),
+        ("\u{2212}".to_string(), -1.6, 0.42),
+    ];
+    assert_eq!(
+        signs(&vcvs_symbol()),
+        [
+            ("+".to_string(), 0.0, -0.42),
+            ("\u{2212}".to_string(), 0.0, 0.42),
+            control[0].clone(),
+            control[1].clone(),
+        ]
+    );
+    assert_eq!(signs(&vccs_symbol()), control);
+    assert_eq!(signs(&switch_symbol()), control);
+    for kind in [DeviceKind::Switch, DeviceKind::Vcvs, DeviceKind::Vccs] {
+        assert_eq!(implicit_bulk_symbol(kind), None);
+        assert_eq!(implicit_bulk_symbol_id(kind), None);
+        assert_eq!(kind.pin_names().len(), 4);
+        let names: Vec<String> = device_symbol(kind)
+            .pins
+            .iter()
+            .map(|p| p.name.clone())
+            .collect();
+        assert_eq!(names, kind.pin_names());
     }
 }

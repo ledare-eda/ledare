@@ -5,9 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a switch and the controlled sources among a fixture's elements
 
-Status: proposed on 2026-12-05. Step 1, the circuit, is built; nothing else is.
-The figures are of main `0316c0c9a`, from decks run by hand on the pinned
-ngspice ([What was measured](#what-was-measured)).
+Status: proposed on 2026-12-05. Step 1, the circuit, and step 3, the format, are
+built; steps 2 and 4 are not. The figures are of main `0316c0c9a`, from decks
+run by hand on the pinned ngspice ([What was measured](#what-was-measured)).
 
 A fixture's elements are `dut()`, `vsource`, `isource`, `resistor`, `capacitor`,
 `inductor` and `driver(dut())`

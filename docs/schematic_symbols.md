@@ -101,11 +101,16 @@ canonical downward-current orientation (`flip = False`, `turn = 0`):
 | `isource` | `p` `(0, -2)` up, `n` `(0, 2)` down | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Ideal current source; arrow points `p -> n` (SPICE convention) |
 | `inductor` | `a` `(0, -2)` up, `b` `(0, 2)` down | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Ideal 4-turn coil |
 | `ideal_resistor` | `a` `(0, -2)` up, `b` `(0, 2)` down | `(-1, -2)..(1, 2)` | `(1, -2)..(5, 2)` | 2-terminal ideal zigzag resistor (no body pin) |
+| `switch` | `a` `(0, -2)` up, `b` `(0, 2)` down, `cp` `(-2, -1)` left, `cn` `(-2, 1)` left | `(-2, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Ideal voltage-controlled switch: an open blade from `b`'s contact, a dashed linkage to its control, upright `+`/`−` between `cp` and `cn` |
+| `vcvs` | `p` `(0, -2)` up, `n` `(0, 2)` down, `cp` `(-2, -1)` left, `cn` `(-2, 1)` left | `(-2, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Ideal voltage-controlled voltage source: a dependent source's diamond holding its output's `+`/`−`, its control signed as `switch`'s |
+| `vccs` | `p` `(0, -2)` up, `n` `(0, 2)` down, `cp` `(-2, -1)` left, `cn` `(-2, 1)` left | `(-2, -2)..(1, 2)` | `(1, -2)..(5, 2)` | Ideal voltage-controlled current source: a diamond whose arrow points `p -> n`, its control signed as `switch`'s |
 
 All transistor symbols (`nmos`, `pmos`, `npn`, `pnp`, both 4-terminal and
 implicit-bulk 3-terminal) share column alignment at `x = 0` for drain/source and
 collector/emitter and `x = -2` for gate/base, so stacked CMOS and BiCMOS stages
-line up cleanly without horizontal jogs.
+line up cleanly without horizontal jogs. The controlled elements' control pins
+stand where a MOSFET's gate would, either side of its row, so a switch's control
+lines up with a transistor's gate.
 
 ## Block symbols
 

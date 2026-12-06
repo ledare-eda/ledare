@@ -202,6 +202,136 @@ fn a_fixtures_elements_give_their_values_where_the_files_fix_them() {
     assert_eq!(follower.hooks, vec!["follower".to_string()]);
 }
 
+/// The tests' bench with a fixture of a switch, a vcvs and a vccs: the
+/// switch samples `in` onto `held`, the vcvs buffers it onto `buffered`,
+/// which the block follows, and the vccs drives `summed` from its output.
+const SAMPLED: &str = r#"
+sampled = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (60, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 30)),
+        "SW": switch(
+            on = q("1 kohm"),
+            off = q("1e12 ohm"),
+            threshold = condition().vdd / 2,
+            width = q("0.1 V"),
+            at = (10, 12),
+        ),
+        "EBUF": vcvs(q("1 V/V"), at = (26, 12)),
+        "GSUM": vccs(q("1 mS"), at = (42, 12)),
+    },
+    labels = [
+        label("in", at = "SW.a"),
+        label("held", at = "SW.b"),
+        label("clock", at = "SW.cp"),
+        label("vss", at = "SW.cn"),
+        label("buffered", at = "EBUF.p"),
+        label("vss", at = "EBUF.n"),
+        label("held", at = "EBUF.cp"),
+        label("vss", at = "EBUF.cn"),
+        label("summed", at = "GSUM.p"),
+        label("vss", at = "GSUM.n"),
+        label("out", at = "GSUM.cp"),
+        label("vss", at = "GSUM.cn"),
+        label("buffered", at = "DUT.inp"),
+        label("out", at = "DUT.out"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "DUT.vss"),
+        label("vdd", at = "VDD.p"),
+        label("vss", at = "VDD.n"),
+    ],
+)
+"#;
+
+#[test]
+fn a_fixtures_switch_and_controlled_sources_show_their_values_and_symbols() {
+    let bench: &'static str = Box::leak(
+        BENCH
+            .replacen("\nbench(\n", &format!("{SAMPLED}\nbench(\n"), 1)
+            .into_boxed_str(),
+    );
+    let view = made_of_bench(bench, SPEC, None, None, Vec::new(), false, false)
+        .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")));
+    let sampled = view
+        .fixtures
+        .iter()
+        .find(|fixture| fixture.name == "sampled")
+        .expect("the sampled fixture");
+    let element = |name: &str| {
+        sampled
+            .elements
+            .iter()
+            .find(|e| e.name == name)
+            .expect(name)
+    };
+    let values = |name: &str| -> Vec<(String, String, String)> {
+        element(name)
+            .values
+            .iter()
+            .map(|value| {
+                (
+                    value.name.clone(),
+                    value.written.clone(),
+                    shown(value.evaluated.as_option()),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(element("SW").kind, "switch");
+    assert_eq!(
+        values("SW"),
+        [
+            (
+                "on".to_string(),
+                "q(\"1 kohm\")".to_string(),
+                "1 kohm".to_string()
+            ),
+            (
+                "off".to_string(),
+                "q(\"1e12 ohm\")".to_string(),
+                "1 Tohm".to_string()
+            ),
+            (
+                "threshold".to_string(),
+                "condition().vdd / 2".to_string(),
+                "(varies with the condition: 900 mV at the nominal one)".to_string()
+            ),
+            (
+                "width".to_string(),
+                "q(\"0.1 V\")".to_string(),
+                "100 mV".to_string()
+            ),
+        ]
+    );
+    assert_eq!(element("EBUF").kind, "vcvs");
+    assert_eq!(values("EBUF")[0].0, "value");
+    assert_eq!(element("GSUM").kind, "vccs");
+    assert_eq!(values("GSUM")[0].0, "value");
+    let pins: Vec<(String, String)> = element("SW")
+        .pins
+        .iter()
+        .map(|pin| (pin.port.clone(), pin.net.clone()))
+        .collect();
+    assert_eq!(
+        pins,
+        [
+            ("a".to_string(), "in".to_string()),
+            ("b".to_string(), "held".to_string()),
+            ("cp".to_string(), "clock".to_string()),
+            ("cn".to_string(), "vss".to_string()),
+        ]
+    );
+    // Its picture draws each with its symbol.
+    for kind in ["switch", "vcvs", "vccs"] {
+        assert!(
+            sampled.picture.contains(&format!("class=\"part {kind}\"")),
+            "{kind}: {}",
+            sampled.picture
+        );
+    }
+}
+
 #[test]
 fn a_figure_takes_an_engineering_prefix_and_four_digits() {
     let figure = |value: f64, unit: &str| {

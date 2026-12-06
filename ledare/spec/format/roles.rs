@@ -6,6 +6,14 @@
 //! names (proposals/done/measurements.md, the user's decision 2), which the
 //! library of types defines in ledare/spec/measurements.
 
+/// A switch's pins: the ends of its resistance, `a` and `b`, and its
+/// control's, `cp` and `cn`, as circuit.proto's `Switch` names them.
+pub const SWITCH_PINS: [&str; 4] = ["a", "b", "cp", "cn"];
+
+/// A controlled source's pins: its output's, `p` and `n`, and its
+/// control's, `cp` and `cn`, as circuit.proto's `Vcvs` and `Vccs` name them.
+pub const CONTROLLED_PINS: [&str; 4] = ["p", "n", "cp", "cn"];
+
 /// A logic gate's ports beside its inputs: its output `y`, its supply `vdd`
 /// and its ground `vss`, each by its port's direction and role, as
 /// circuit.proto's `Port` names them, and in words.
@@ -157,11 +165,18 @@ pub enum ElementKind {
     /// A chain of copies of a logic gate, which drives a logic block's
     /// input: the runner builds it (ledare/spec/runner, `testbench`).
     Driver,
+    /// A voltage-controlled switch, whose four values are its keywords
+    /// (`SWITCH_VALUES`).
+    Switch,
+    /// A voltage-controlled voltage source.
+    Vcvs,
+    /// A voltage-controlled current source.
+    Vccs,
 }
 
 impl ElementKind {
     /// Every kind, in the order in which a message lists them.
-    pub const ALL: [ElementKind; 7] = [
+    pub const ALL: [ElementKind; 10] = [
         ElementKind::Dut,
         ElementKind::VoltageSource,
         ElementKind::CurrentSource,
@@ -169,6 +184,9 @@ impl ElementKind {
         ElementKind::Capacitor,
         ElementKind::Inductor,
         ElementKind::Driver,
+        ElementKind::Switch,
+        ElementKind::Vcvs,
+        ElementKind::Vccs,
     ];
 
     /// Its word in a bench file.
@@ -181,6 +199,9 @@ impl ElementKind {
             ElementKind::Capacitor => "capacitor",
             ElementKind::Inductor => "inductor",
             ElementKind::Driver => "driver",
+            ElementKind::Switch => "switch",
+            ElementKind::Vcvs => "vcvs",
+            ElementKind::Vccs => "vccs",
         }
     }
 
@@ -194,6 +215,9 @@ impl ElementKind {
             ElementKind::Capacitor => "a capacitor",
             ElementKind::Inductor => "an inductor",
             ElementKind::Driver => "a driver of copies of a gate",
+            ElementKind::Switch => "a switch",
+            ElementKind::Vcvs => "a voltage-controlled voltage source",
+            ElementKind::Vccs => "a voltage-controlled current source",
         }
     }
 
@@ -204,6 +228,8 @@ impl ElementKind {
             ElementKind::Dut | ElementKind::Driver => &[],
             ElementKind::VoltageSource | ElementKind::CurrentSource => &["p", "n"],
             ElementKind::Resistor | ElementKind::Capacitor | ElementKind::Inductor => &["a", "b"],
+            ElementKind::Switch => &SWITCH_PINS,
+            ElementKind::Vcvs | ElementKind::Vccs => &CONTROLLED_PINS,
         }
     }
 

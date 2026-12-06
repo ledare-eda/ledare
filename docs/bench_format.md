@@ -307,10 +307,12 @@ follower = fixture(
   symbol); `driver(...)` draws as a triangle of its gate's pins, its inputs down
   the left, named where there are several, `y` (right), `vdd` (top) and `vss`
   (bottom), 6×6 of a gate of one or two inputs and two steps taller for each
-  further one; and `vsource`, `isource`, `resistor`, `capacitor` and `inductor`
-  draw with Ledare's built-in ideal symbols. Because one fixture serves every
-  condition, each ideal element displays its value as the `.bench` file writes
-  it (for example `condition().vdd`, `r().load`).
+  further one; and `vsource`, `isource`, `resistor`, `capacitor`, `inductor`,
+  `switch`, `vcvs` and `vccs` draw with Ledare's built-in ideal symbols
+  ([schematic_symbols.md](schematic_symbols.md#built-in-device-symbols)).
+  Because one fixture serves every condition, each ideal element displays its
+  value as the `.bench` file writes it (for example `condition().vdd`,
+  `r().load`).
 - **Checking, rendering and tools:**
   - `bazel test //<pkg>:<block>_bench_scenes_test` (and
     `bazel build //<pkg>:<block>_<pdk>_bench_scenes`) validates every fixture's
@@ -409,7 +411,36 @@ follower = fixture(
   `wire("held", ["VHELD.p", "XDRIVER.b"])` and `label("held", at = "DUT.b")`. A
   gate's ports are its inputs, an output `y`, a supply `vdd` and a ground `vss`.
   The entries' order is the netlist's.
+
+- `switch(on = ..., off = ..., threshold = ..., width = ...)` is a
+  voltage-controlled switch, pins `a` and `b`, the ends of its resistance, and
+  `cp` and `cn`, its control: its resistance from `a` to `b` is `on` where
+  `v(cp, cn)` is at least `threshold + width / 2`, `off` where it is at most
+  `threshold - width / 2`, and between them its logarithm goes from `off`'s to
+  `on`'s as `3 s^2 - 2 s^3`, with `s = 1/2 + (v(cp, cn) - threshold) / width`.
+  `on` and `off` are in ohm, `threshold` and `width` in V; each of the four is
+  written, as none has a default, and a value outside the circuit's bounds is
+  refused where the fixture's testbench is built. Its control is a net of the
+  fixture, which a source, a driver or the block under test drives:
+
+  ```python
+  "SW": switch(
+      on = q("1 kohm"),
+      off = q("1e12 ohm"),
+      threshold = condition().vdd / 2,
+      width = q("0.1 V"),
+      at = (10, 26),
+  ),
+  ```
+
+- `vcvs(gain)` and `vccs(transconductance)` are the linear controlled sources,
+  pins `p` and `n`, their output, and `cp` and `cn`, their control: a `vcvs`
+  holds `v(p, n)` at its gain, in V/V, times `v(cp, cn)`, `vcvs(q("1 V/V"))`,
+  and a `vccs` drives a current from `p` through it to `n` of its
+  transconductance, in S, times `v(cp, cn)`, `vccs(q("1 mS"))`.
+
 - `ground` is a net of the fixture, the circuit's ground.
+
 - Values read the condition (`condition().vdd`, `condition().temperature`,
   `condition().supply_scale`) and its axes of the block's own
   (`condition()["iin"]`, [below](#axes-of-the-blocks-own)), the block's
@@ -422,6 +453,7 @@ follower = fixture(
   The checker types the element in its field's dimension, an exact length as a
   quantity of length ([below](#a-spec)), and the run refuses a position that the
   file's list lacks, or a key that its map lacks.
+
 - A fixture may take parameters of its own, each labelled with its name and
   stating its dimension, which its values read by name,
   `parameters = [common_mode := parameter("V")]`, and a use gives:
@@ -431,13 +463,14 @@ follower = fixture(
 
 #### What a fixture doesn't model
 
-A fixture has no switch and no dependent source among its elements. Only the
-block under test and a `driver(...)`'s gates change their conductance with a
-voltage, and only an independent source follows a waveform
-([below](#a-sources-waveform)): no other element's value is a function of a
-net's voltage or of time. So a fixture can't hold a neighbour of the block that
-switches or decides, as a sampling switch that opens, or a comparator and a DAC
-around a logic block. Two forms stand in for one, each with limits:
+A fixture has no behavioural element, whose value is an expression of its nets'
+voltages or of time. Only the block under test, a `driver(...)`'s gates and a
+`switch` change their conductance with a voltage, only the controlled sources
+follow a net's voltage linearly, and only an independent source follows a
+waveform ([below](#a-sources-waveform)). Where a fixture doesn't draw a
+neighbour of the block that switches or decides, as a sampling switch that
+opens, or a comparator and a DAC around a logic block, two forms stand in for
+one, each with limits:
 
 - **A node that is driven, then left to itself:** a resistor whose value is a
   parameter of its fixture, measured once at the switch's on resistance and once
@@ -810,9 +843,10 @@ keeps the note, a GUI shows and edits it beside its entry, and the printer
 writes it back.
 
 - An entry takes a `doc`: in a bench, `fixture(...)`, each element's word
-  (`dut`, `vsource`, `isource`, `resistor`, `capacitor`, `inductor`, `driver`)
-  and each measurement, after its parameters and `at`; in a spec, `test(...)`,
-  each expectation, after its `label`, `dc_state(...)` and `activity(...)`.
+  (`dut`, `vsource`, `isource`, `resistor`, `capacitor`, `inductor`, `driver`,
+  `switch`, `vcvs`, `vccs`) and each measurement, after its parameters and `at`;
+  in a spec, `test(...)`, each expectation, after its `label`, `dc_state(...)`
+  and `activity(...)`.
 - A `doc` is optional, always the last keyword, one literal string, and neither
   empty nor blank. A formula takes none. It has no meaning: it describes its
   entry, with its reasons where they matter, as a docstring does.
@@ -937,9 +971,10 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
   after its own bracket, without them.
 
 - Keywords in the order of each word's signature: a fixture's `parameters`,
-  `ground`, `elements`, `wires` and `labels`; an element's value keywords (`ac`,
-  `ac_phase`, `transient`, a driver's `input`), then `at`, `flip` and `turn`; a
-  label's `at` and `side`; a spec's `dc_states`, `no_dc_state`, `activities`,
+  `ground`, `elements`, `wires` and `labels`; an element's value keywords (a
+  source's `ac`, `ac_phase` and `transient`, a driver's `input`, a switch's
+  `on`, `off`, `threshold` and `width`), then `at`, `flip` and `turn`; a label's
+  `at` and `side`; a spec's `dc_states`, `no_dc_state`, `activities`,
   `no_activity`, `no_steering` and `tests`; a test's `conditions`, `measures`
   and `expect`; a DC state's `typical` and `steered`; an activity's `stop`,
   `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,
