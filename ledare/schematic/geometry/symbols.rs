@@ -671,6 +671,9 @@ pub const fn device_symbol_id(kind: DeviceKind) -> &'static str {
         DeviceKind::Isource => "device:isource",
         DeviceKind::Inductor => "device:inductor",
         DeviceKind::IdealResistor => "device:ideal_resistor",
+        DeviceKind::Switch => "device:switch",
+        DeviceKind::Vcvs => "device:vcvs",
+        DeviceKind::Vccs => "device:vccs",
     }
 }
 
@@ -697,6 +700,9 @@ pub fn device_symbol(kind: DeviceKind) -> proto::Symbol {
         DeviceKind::Isource => isource_symbol(),
         DeviceKind::Inductor => inductor_symbol(),
         DeviceKind::IdealResistor => ideal_resistor_symbol(),
+        DeviceKind::Switch => switch_symbol(),
+        DeviceKind::Vcvs => vcvs_symbol(),
+        DeviceKind::Vccs => vccs_symbol(),
     }
 }
 
@@ -715,7 +721,10 @@ pub const fn implicit_bulk_symbol_id(kind: DeviceKind) -> Option<&'static str> {
         | DeviceKind::Vsource
         | DeviceKind::Isource
         | DeviceKind::Inductor
-        | DeviceKind::IdealResistor => None,
+        | DeviceKind::IdealResistor
+        | DeviceKind::Switch
+        | DeviceKind::Vcvs
+        | DeviceKind::Vccs => None,
     }
 }
 
@@ -733,7 +742,10 @@ pub fn implicit_bulk_symbol(kind: DeviceKind) -> Option<proto::Symbol> {
         | DeviceKind::Vsource
         | DeviceKind::Isource
         | DeviceKind::Inductor
-        | DeviceKind::IdealResistor => None,
+        | DeviceKind::IdealResistor
+        | DeviceKind::Switch
+        | DeviceKind::Vcvs
+        | DeviceKind::Vccs => None,
     }
 }
 
@@ -1099,6 +1111,121 @@ pub fn ideal_resistor_symbol() -> proto::Symbol {
         None,
     )
     .expect("built-in ideal resistor symbol is valid")
+}
+
+/// The pins of a controlled element's control, `cp` `(-2, -1)` and `cn`
+/// `(-2, 1)`, both left, after its other two pins.
+fn control_pins(first: &str, second: &str) -> [SymbolPinSpec; 4] {
+    [
+        SymbolPinSpec::new(first, GridPoint::new(0, -2), "up"),
+        SymbolPinSpec::new(second, GridPoint::new(0, 2), "down"),
+        SymbolPinSpec::new("cp", GridPoint::new(-2, -1), "left"),
+        SymbolPinSpec::new("cn", GridPoint::new(-2, 1), "left"),
+    ]
+}
+
+/// A controlled element's control: its pins' stubs, from the box's left
+/// edge to `x = -1.3`, and their signs between them, `+` under `cp`'s and
+/// `−` over `cn`'s, stacked as an amplifier's inputs are, each an upright
+/// mark, as a voltage source's signs are, so that the control's polarity
+/// reads in every orientation.
+const CONTROL: &str = r#"
+    <line x1="-2" y1="-1" x2="-1.3" y2="-1" class="pin"/>
+    <line x1="-2" y1="1" x2="-1.3" y2="1" class="pin"/>
+    <text x="-1.6" y="-0.42" text-anchor="middle" class="mark">+</text>
+    <text x="-1.6" y="0.42" text-anchor="middle" class="mark">−</text>
+"#;
+
+/// Built-in ideal voltage-controlled switch symbol: its contact `a(0,-2)` up
+/// and `b(0,2)` down, as a resistor's ends, and its control `cp(-2,-1)` and
+/// `cn(-2,1)` left, signed `+` and `−` between them; box `(-2,-2)..(1,2)`,
+/// text room `(1,-2)..(5,2)`, as a MOSFET's, whose gate stands where its
+/// control does.
+///
+/// Draws an open contact: a blade hinged at `b`'s contact point, lifted
+/// away from `a`'s toward its control, and a dashed linkage from the
+/// control to the blade, as a controlled switch or a relay is drawn.
+pub fn switch_symbol() -> proto::Symbol {
+    let art = format!(
+        r#"
+            <line x1="0" y1="-2" x2="0" y2="-0.8" class="pin"/>
+            <circle cx="0" cy="-0.8" r="0.12" class="fill"/>
+            <line x1="0" y1="0.8" x2="0" y2="2" class="pin"/>
+            <circle cx="0" cy="0.8" r="0.12" class="fill"/>
+            <line x1="0" y1="0.8" x2="-0.6" y2="-0.65" class="outline"/>
+            <line x1="-1.2" y1="0" x2="-1.04" y2="0" class="thin"/>
+            <line x1="-0.9" y1="0" x2="-0.74" y2="0" class="thin"/>
+            <line x1="-0.6" y1="0" x2="-0.44" y2="0" class="thin"/>
+            {CONTROL}
+        "#
+    );
+    drawn_with_text_room(
+        GridPoint::new(-2, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &control_pins("a", "b"),
+        &art,
+        None,
+    )
+    .expect("built-in switch symbol is valid")
+}
+
+/// Built-in ideal voltage-controlled voltage source symbol: its output
+/// `p(0,-2)` up and `n(0,2)` down, as a voltage source's, and its control
+/// `cp(-2,-1)` and `cn(-2,1)` left, signed `+` and `−` between them; box
+/// `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+///
+/// Draws a dependent source's diamond with its output's upright `+` and
+/// `−` inside, as [`vsource_symbol`]'s circle holds them.
+pub fn vcvs_symbol() -> proto::Symbol {
+    let art = format!(
+        r#"
+            <line x1="0" y1="-2" x2="0" y2="-1" class="pin"/>
+            <polygon points="0,-1 1,0 0,1 -1,0" class="outline"/>
+            <line x1="0" y1="1" x2="0" y2="2" class="pin"/>
+            <text x="0" y="-0.42" text-anchor="middle" class="mark">+</text>
+            <text x="0" y="0.42" text-anchor="middle" class="mark">−</text>
+            {CONTROL}
+        "#
+    );
+    drawn_with_text_room(
+        GridPoint::new(-2, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &control_pins("p", "n"),
+        &art,
+        None,
+    )
+    .expect("built-in vcvs symbol is valid")
+}
+
+/// Built-in ideal voltage-controlled current source symbol: its output
+/// `p(0,-2)` up and `n(0,2)` down, its current flowing `p -> n` as a current
+/// source's, and its control `cp(-2,-1)` and `cn(-2,1)` left, signed `+` and
+/// `−` between them; box `(-2,-2)..(1,2)`, text room `(1,-2)..(5,2)`.
+///
+/// Draws a dependent source's diamond with [`isource_symbol`]'s arrow
+/// inside, pointing `p -> n`.
+pub fn vccs_symbol() -> proto::Symbol {
+    let art = format!(
+        r#"
+            <line x1="0" y1="-2" x2="0" y2="-1" class="pin"/>
+            <polygon points="0,-1 1,0 0,1 -1,0" class="outline"/>
+            <line x1="0" y1="1" x2="0" y2="2" class="pin"/>
+            <line x1="0" y1="-0.55" x2="0" y2="0.3" class="pin"/>
+            <polygon points="0,0.55 -0.17,0.25 0.17,0.25" class="fill"/>
+            {CONTROL}
+        "#
+    );
+    drawn_with_text_room(
+        GridPoint::new(-2, -2),
+        GridPoint::new(1, 2),
+        GridBox::new(1, -2, 1 + DEVICE_TEXT_ROOM_WIDTH, 2),
+        &control_pins("p", "n"),
+        &art,
+        None,
+    )
+    .expect("built-in vccs symbol is valid")
 }
 
 /// Built-in port flag symbol in base orientation: attachment point at `(0, 0)`,

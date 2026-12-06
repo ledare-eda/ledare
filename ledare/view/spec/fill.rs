@@ -1627,6 +1627,26 @@ impl Filler<'_> {
                         values.extend(self.passive_value(passive, &local));
                         "inductor"
                     }
+                    // Each of its values by its keyword, as the file writes
+                    // them.
+                    Some(element::Kind::Switch(switch)) => {
+                        values.extend(spec_format::switch_values(switch).into_iter().filter_map(
+                            |(value, written)| {
+                                written.as_option().map(|written| {
+                                    self.valued(value.keyword, written, Of::Bench, &local)
+                                })
+                            },
+                        ));
+                        "switch"
+                    }
+                    Some(element::Kind::Vcvs(controlled)) => {
+                        values.extend(self.controlled_value(controlled, &local));
+                        "vcvs"
+                    }
+                    Some(element::Kind::Vccs(controlled)) => {
+                        values.extend(self.controlled_value(controlled, &local));
+                        "vccs"
+                    }
                     Some(element::Kind::Driver(driver)) => {
                         let gate = driver
                             .gate
@@ -1794,6 +1814,21 @@ impl Filler<'_> {
 
     fn passive_value(&self, passive: &format::Passive, local: &[String]) -> Vec<proto::Valued> {
         passive
+            .value
+            .as_option()
+            .map(|value| self.valued("value", value, Of::Bench, local))
+            .into_iter()
+            .collect()
+    }
+
+    /// A controlled source's one value, its gain or its transconductance,
+    /// as a passive's is named.
+    fn controlled_value(
+        &self,
+        controlled: &format::Controlled,
+        local: &[String],
+    ) -> Vec<proto::Valued> {
+        controlled
             .value
             .as_option()
             .map(|value| self.valued("value", value, Of::Bench, local))

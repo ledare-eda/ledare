@@ -32,6 +32,7 @@ use ruff_python_parser::Mode;
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::diagnostic::{Diagnostic, File, to_u32};
+use crate::elements;
 use crate::expression;
 use crate::model::{
     Activity, Axis, Bench, ConditionOverride, Conditions, DcState, Element, Expectation,
@@ -1270,6 +1271,22 @@ fn element(element: &Element) -> P {
                     driver.input.as_option().map(|input| string(&input.name)),
                 ),
             )
+        }
+        // Its four values by keyword, in their signature's order.
+        Some(element::Kind::Switch(switch)) => (
+            "switch",
+            Vec::new(),
+            elements::switch_values(switch)
+                .into_iter()
+                .fold(Keywords::new(), |keywords, (value, written)| {
+                    keywords.add(value.keyword, expression(written))
+                }),
+        ),
+        Some(element::Kind::Vcvs(controlled)) => {
+            ("vcvs", vec![expression(&controlled.value)], Keywords::new())
+        }
+        Some(element::Kind::Vccs(controlled)) => {
+            ("vccs", vec![expression(&controlled.value)], Keywords::new())
         }
         None => return P::Text("None".to_string()),
     };

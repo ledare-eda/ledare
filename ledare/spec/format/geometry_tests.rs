@@ -637,3 +637,121 @@ bench(
         ]
     );
 }
+
+/// A fixture of the switch and the controlled sources, each pin labelled:
+/// the switch samples `in` onto `held`, the vcvs buffers `held` onto
+/// `buffered`, the block under test follows it, and the vccs drives
+/// `summed` from its output.
+const CONTROLLED_BENCH: &str = r#"sampled = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (60, 12)),
+        "SW": switch(
+            on = q("1 kohm"),
+            off = q("1e12 ohm"),
+            threshold = condition().vdd / 2,
+            width = q("0.1 V"),
+            at = (10, 12),
+        ),
+        "EBUF": vcvs(q("1 V/V"), at = (26, 12)),
+        "GSUM": vccs(q("1 mS"), at = (42, 12)),
+    },
+    labels = [
+        label("in", at = "SW.a"),
+        label("held", at = "SW.b"),
+        label("clock", at = "SW.cp"),
+        label("vss", at = "SW.cn"),
+        label("buffered", at = "EBUF.p"),
+        label("vss", at = "EBUF.n"),
+        label("held", at = "EBUF.cp"),
+        label("vss", at = "EBUF.cn"),
+        label("summed", at = "GSUM.p"),
+        label("vss", at = "GSUM.n"),
+        label("out", at = "GSUM.cp"),
+        label("vss", at = "GSUM.cn"),
+        label("buffered", at = "DUT.inp"),
+        label("out", at = "DUT.out"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "DUT.vss"),
+    ],
+)
+
+bench(
+    measurements = {},
+)
+"#;
+
+#[test]
+fn a_switch_and_the_controlled_sources_draw_with_their_symbols() {
+    let bench = read_bench(CONTROLLED_BENCH).expect("reads");
+    assert_eq!(print_bench(&bench), CONTROLLED_BENCH);
+    let pkg = buffer_package();
+    let resolved = fixture_scene(&bench.fixtures[0], "test.bench", &pkg, None)
+        .expect("scene resolves cleanly");
+    let parts: Vec<(&str, &str, &str, &str)> = resolved
+        .scene
+        .parts
+        .iter()
+        .filter(|part| part.name != "DUT")
+        .map(|part| {
+            (
+                part.name.as_str(),
+                part.kind.as_str(),
+                part.symbol_id.as_str(),
+                part.size_text.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            (
+                "SW",
+                "switch",
+                "device:switch",
+                "on q(\"1 kohm\"), off q(\"1e12 ohm\"), threshold condition().vdd / 2, width q(\"0.1 V\")"
+            ),
+            ("EBUF", "vcvs", "device:vcvs", "q(\"1 V/V\")"),
+            ("GSUM", "vccs", "device:vccs", "q(\"1 mS\")"),
+        ]
+    );
+    for (part, pin, net) in [
+        ("SW", "a", "in"),
+        ("SW", "b", "held"),
+        ("SW", "cp", "clock"),
+        ("SW", "cn", "vss"),
+        ("EBUF", "p", "buffered"),
+        ("EBUF", "cp", "held"),
+        ("GSUM", "p", "summed"),
+        ("GSUM", "cp", "out"),
+    ] {
+        assert_eq!(
+            pin_net(&resolved.pin_nets, part, pin),
+            Some(net),
+            "{part}.{pin}"
+        );
+    }
+    // Its pins where its symbol puts them: the switch's contact and a
+    // source's output up and down, the control on the left.
+    let pins: Vec<(String, i32, i32)> = resolved
+        .scene
+        .parts
+        .iter()
+        .find(|part| part.name == "SW")
+        .expect("SW")
+        .pins
+        .iter()
+        .map(|pin| (pin.name.clone(), pin.at.x, pin.at.y))
+        .collect();
+    assert_eq!(
+        pins,
+        [
+            ("a".to_string(), 10, 10),
+            ("b".to_string(), 10, 14),
+            ("cp".to_string(), 8, 11),
+            ("cn".to_string(), 8, 13),
+        ]
+    );
+    let report = fixture_places(&bench.fixtures[0], &pkg, None).expect("places");
+    assert!(report.contains("SW"), "{report}");
+}

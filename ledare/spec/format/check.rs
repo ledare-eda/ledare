@@ -58,6 +58,7 @@ use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, ev
 use quantity_from_python::Location;
 
 use crate::diagnostic::{At, Diagnostic, File, listed};
+use crate::elements::{self, SWITCH_VALUES};
 use crate::estimates::{Operand, analysis};
 use crate::expression::{
     self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read, SCHEMATIC,
@@ -66,8 +67,8 @@ use crate::expression::{
 use crate::formulas::{Expanded, Factor, Formulas};
 use crate::model::{
     Bench, Binding, Element, Expectation, Expression, Fixture, FixtureUse, Formula, Instance,
-    Keyed, Reference, Spec, Table, Test, argument, axis, element, expectation, formula, measure,
-    source,
+    Keyed, Reference, Source, Spec, Table, Test, argument, axis, element, expectation, formula,
+    measure, source,
 };
 use crate::names::RENAMED;
 use crate::roles::{Binds, ElementKind, Role, chained_input};
@@ -2543,83 +2544,11 @@ impl Checker<'_> {
         let name = &element.name;
         let file = File::Bench;
         match &element.kind {
-            Some(element::Kind::VoltageSource(source))
-            | Some(element::Kind::CurrentSource(source)) => {
-                let (dimension, what) = match &element.kind {
-                    Some(element::Kind::VoltageSource(_)) => ("V", "a voltage source"),
-                    _ => ("A", "a current source"),
-                };
-                self.of_dimension(
-                    file,
-                    &source.dc,
-                    &scope,
-                    dimension,
-                    &format!("{name}'s DC value, of {what},"),
-                );
-                if source.ac.is_set() {
-                    self.of_dimension(
-                        file,
-                        &source.ac,
-                        &scope,
-                        dimension,
-                        &format!("{name}'s AC magnitude, of {what},"),
-                    );
-                }
-                if let Some(phase) = source.ac_phase.as_option() {
-                    self.of_dimension(file, phase, &scope, "rad", &format!("{name}'s AC phase"));
-                    if !source.ac.is_set() {
-                        self.error(
-                            file,
-                            at(&phase.place),
-                            format!(
-                                "{name} has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
-                            ),
-                        );
-                    }
-                }
-                match &source.transient {
-                    Some(source::Transient::Pulse(pulse)) => {
-                        let levels = transient::pulse_levels(pulse);
-                        for (level, which) in levels.into_iter().zip(["initial", "pulsed"]) {
-                            self.of_dimension(
-                                file,
-                                level,
-                                &scope,
-                                dimension,
-                                &format!("{name}'s pulse's {which} level, of {what},"),
-                            );
-                        }
-                        for (keyword, time) in transient::pulse_times(pulse) {
-                            self.of_dimension(
-                                file,
-                                time,
-                                &scope,
-                                "s",
-                                &format!("{name}'s pulse's {keyword}, a time,"),
-                            );
-                        }
-                    }
-                    Some(source::Transient::Pwl(pwl)) => {
-                        for (k, (time, value)) in transient::pwl_points(pwl).into_iter().enumerate()
-                        {
-                            self.of_dimension(
-                                file,
-                                time,
-                                &scope,
-                                "s",
-                                &format!("{name}'s pwl's time of point {k}, a time,"),
-                            );
-                            self.of_dimension(
-                                file,
-                                value,
-                                &scope,
-                                dimension,
-                                &format!("{name}'s pwl's value of point {k}, of {what},"),
-                            );
-                        }
-                    }
-                    None => {}
-                }
+            Some(element::Kind::VoltageSource(source)) => {
+                self.source(name, source, &scope, "V", "a voltage source");
+            }
+            Some(element::Kind::CurrentSource(source)) => {
+                self.source(name, source, &scope, "A", "a current source");
             }
             Some(element::Kind::Resistor(passive)) => {
                 self.of_dimension(
@@ -2646,6 +2575,61 @@ impl Checker<'_> {
                     &scope,
                     "H",
                     &format!("{name}'s inductance"),
+                );
+            }
+            // Each of its values written, as the reader holds them, and of
+            // its dimension.
+            Some(element::Kind::Switch(switch)) => {
+                let missing: Vec<&str> = elements::switch_values(switch)
+                    .into_iter()
+                    .filter(|(_, written)| !written.is_set())
+                    .map(|(value, _)| value.keyword)
+                    .collect();
+                if !missing.is_empty() {
+                    let keywords: Vec<String> = SWITCH_VALUES
+                        .iter()
+                        .map(|value| format!("{} = ...", value.keyword))
+                        .collect();
+                    self.error(
+                        file,
+                        at(&element.place),
+                        format!(
+                            "{name} is a switch without its {}: a switch writes {}, none of which has a default",
+                            listed(&missing),
+                            listed(&keywords)
+                        ),
+                    );
+                }
+                for (value, written) in elements::switch_values(switch) {
+                    if let Some(written) = written.as_option() {
+                        self.of_dimension(
+                            file,
+                            written,
+                            &scope,
+                            value.dimension,
+                            &format!("{name}'s {}, of a switch,", value.what),
+                        );
+                    }
+                }
+            }
+            Some(element::Kind::Vcvs(controlled)) => {
+                let (dimension, what) = elements::GAIN;
+                self.of_dimension(
+                    file,
+                    &controlled.value,
+                    &scope,
+                    dimension,
+                    &format!("{name}'s {what}, of a voltage-controlled voltage source,"),
+                );
+            }
+            Some(element::Kind::Vccs(controlled)) => {
+                let (dimension, what) = elements::TRANSCONDUCTANCE;
+                self.of_dimension(
+                    file,
+                    &controlled.value,
+                    &scope,
+                    dimension,
+                    &format!("{name}'s {what}, of a voltage-controlled current source,"),
                 );
             }
             // Its copies of the block under test are chained by a logic
@@ -2721,6 +2705,83 @@ impl Checker<'_> {
                 );
             }
             Some(element::Kind::Dut(_)) | None => {}
+        }
+    }
+
+    /// The values of `source`, the element `name`'s, of `dimension`, as
+    /// `what` is: its DC value, its AC drive and its waveform in a
+    /// transient.
+    fn source(&mut self, name: &str, source: &Source, scope: &Scope, dimension: &str, what: &str) {
+        let file = File::Bench;
+        self.of_dimension(
+            file,
+            &source.dc,
+            scope,
+            dimension,
+            &format!("{name}'s DC value, of {what},"),
+        );
+        if source.ac.is_set() {
+            self.of_dimension(
+                file,
+                &source.ac,
+                scope,
+                dimension,
+                &format!("{name}'s AC magnitude, of {what},"),
+            );
+        }
+        if let Some(phase) = source.ac_phase.as_option() {
+            self.of_dimension(file, phase, scope, "rad", &format!("{name}'s AC phase"));
+            if !source.ac.is_set() {
+                self.error(
+                    file,
+                    at(&phase.place),
+                    format!(
+                        "{name} has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
+                    ),
+                );
+            }
+        }
+        match &source.transient {
+            Some(source::Transient::Pulse(pulse)) => {
+                let levels = transient::pulse_levels(pulse);
+                for (level, which) in levels.into_iter().zip(["initial", "pulsed"]) {
+                    self.of_dimension(
+                        file,
+                        level,
+                        scope,
+                        dimension,
+                        &format!("{name}'s pulse's {which} level, of {what},"),
+                    );
+                }
+                for (keyword, time) in transient::pulse_times(pulse) {
+                    self.of_dimension(
+                        file,
+                        time,
+                        scope,
+                        "s",
+                        &format!("{name}'s pulse's {keyword}, a time,"),
+                    );
+                }
+            }
+            Some(source::Transient::Pwl(pwl)) => {
+                for (k, (time, value)) in transient::pwl_points(pwl).into_iter().enumerate() {
+                    self.of_dimension(
+                        file,
+                        time,
+                        scope,
+                        "s",
+                        &format!("{name}'s pwl's time of point {k}, a time,"),
+                    );
+                    self.of_dimension(
+                        file,
+                        value,
+                        scope,
+                        dimension,
+                        &format!("{name}'s pwl's value of point {k}, of {what},"),
+                    );
+                }
+            }
+            None => {}
         }
     }
 
@@ -4167,6 +4228,9 @@ fn kind(element: &Element) -> Option<ElementKind> {
         element::Kind::Capacitor(_) => ElementKind::Capacitor,
         element::Kind::Inductor(_) => ElementKind::Inductor,
         element::Kind::Driver(_) => ElementKind::Driver,
+        element::Kind::Switch(_) => ElementKind::Switch,
+        element::Kind::Vcvs(_) => ElementKind::Vcvs,
+        element::Kind::Vccs(_) => ElementKind::Vccs,
     })
 }
 

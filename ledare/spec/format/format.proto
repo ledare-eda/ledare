@@ -255,6 +255,14 @@ message Element {
     // and through one input of a gate of several,
     // `driver(dut(), input = "a")`.
     Driver driver = 10;
+    // Pins a, b, cp and cn: a resistance from a to b that its control,
+    // v(cp, cn), sets, by circuit.proto's Switch's law.
+    Switch switch = 14;
+    // Pins p, n, cp and cn: v(p, n) = gain * v(cp, cn), its gain in V/V.
+    Controlled vcvs = 15;
+    // Pins p, n, cp and cn: a current from p through it to n of
+    // transconductance * v(cp, cn), its transconductance in S.
+    Controlled vccs = 16;
   }
   string doc = 9;
   // Geometry placement on the schematic grid: `at` is `(x, y)`; `flip`
@@ -332,6 +340,24 @@ message PwlPoint {
 // A resistor's resistance in ohm, a capacitor's capacitance in F, an
 // inductor's inductance in H.
 message Passive {
+  Expression value = 1;
+}
+
+// A voltage-controlled switch, `switch(on = ..., off = ..., threshold = ...,
+// width = ...)`: its resistance where it is on and where it is off, in ohm,
+// and the middle of its control's band and the band's width, in V, as
+// circuit.proto's Switch holds them. Each is written; none has a default.
+message Switch {
+  Expression on = 1;
+  Expression off = 2;
+  Expression threshold = 3;
+  Expression width = 4;
+}
+
+// A controlled source's one value, which it takes by position: a vcvs's
+// gain in V/V, `vcvs(q("1 V/V"))`, a vccs's transconductance in S,
+// `vccs(q("1 mS"))`.
+message Controlled {
   Expression value = 1;
 }
 

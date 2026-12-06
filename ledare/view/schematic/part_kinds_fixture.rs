@@ -91,6 +91,9 @@ fn run() -> Result<(), String> {
         DeviceKind::Isource,
         DeviceKind::Inductor,
         DeviceKind::IdealResistor,
+        DeviceKind::Switch,
+        DeviceKind::Vcvs,
+        DeviceKind::Vccs,
     ];
     let mut parts: Vec<PartInput> = Vec::new();
     let mut symbols: Vec<(String, Symbol)> = Vec::new();

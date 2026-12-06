@@ -12,7 +12,8 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, MapKey, MapValue, ReflectMessage, Value as Field};
 use circuit_rust_proto::ledare::{
     Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PiecewiseLinear,
-    Port, Pulse, SourceValue, device, module, piecewise_linear, port, source_value,
+    Port, Pulse, SourceValue, Switch, Vccs, Vcvs, device, module, piecewise_linear, port,
+    source_value,
 };
 use pdk_rust_proto::ledare::{
     DescriptorSignoff, DeviceClass, MosfetVoltages, Pdk, TerminalVoltages, VoltageFigure,
@@ -2692,5 +2693,203 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
                 .any(|why| why.contains("bad/0/m/0:") && why.contains(expected)),
             "{bad_probe}: {errors:?}"
         );
+    }
+}
+
+/// A fixture of the switch and the controlled sources around the tests'
+/// block: the switch samples `in` onto `held` while `clock` is high, the
+/// vcvs buffers `held` onto `buffered`, which the block follows, and the
+/// vccs drives `summed` from the block's output. `switch` is its switch's
+/// element, `""` for none, and its labels.
+fn sampled(switch: &str) -> String {
+    let (element, labels) = if switch.is_empty() {
+        (String::new(), "")
+    } else {
+        (
+            format!("        \"SW\": {switch},\n"),
+            r#"        label("in", at = "SW.a"),
+        label("held", at = "SW.b"),
+        label("clock", at = "SW.cp"),
+        label("vss", at = "SW.cn"),
+"#,
+        )
+    };
+    format!(
+        r#"sampled = fixture(
+    ground = "vss",
+    elements = {{
+        "DUT": dut(at = (60, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 30)),
+{element}        "EBUF": vcvs(q("2 V/V"), at = (26, 12)),
+        "GSUM": vccs(q("1 mA") / q("1 V"), at = (42, 12)),
+    }},
+    labels = [
+{labels}        label("buffered", at = "EBUF.p"),
+        label("vss", at = "EBUF.n"),
+        label("held", at = "EBUF.cp"),
+        label("vss", at = "EBUF.cn"),
+        label("summed", at = "GSUM.p"),
+        label("vss", at = "GSUM.n"),
+        label("out", at = "GSUM.cp"),
+        label("vss", at = "GSUM.cn"),
+        label("buffered", at = "DUT.inp"),
+        label("out", at = "DUT.out"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "DUT.vss"),
+        label("vdd", at = "VDD.p"),
+        label("vss", at = "VDD.n"),
+    ],
+)
+
+bench(
+    measurements = {{}},
+)
+"#
+    )
+}
+
+const SWITCH: &str = r#"switch(on = q("1 kohm"), off = q("1e12 ohm"), threshold = condition().vdd / 2, width = q("100 mV"), at = (10, 12))"#;
+
+/// The testbench of `bench`'s one fixture at the typical corner, or why it
+/// can't be built.
+fn built_of(bench: &str) -> Result<compile::Fixture, String> {
+    let pool = pool();
+    let messages = messages(&pool);
+    let bench = read_bench(bench).expect("the bench reads");
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let at = condition("tt", 1.0);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: at.vdd(&pdk()).expect("a supply"),
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    built(&bench.fixtures[0], &scope, &dut(), "test.bench")
+}
+
+/// The devices of `fixture`'s testbench's own module, by their names.
+fn own_devices(fixture: &compile::Fixture) -> BTreeMap<String, device::Kind> {
+    let package = fixture.testbench.as_option().expect("a package");
+    let top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .expect("its top");
+    let Some(module::Body::Netlist(netlist)) = &top.body else {
+        panic!("no netlist");
+    };
+    netlist
+        .devices
+        .iter()
+        .map(|d| (d.name.clone(), d.kind.clone().expect("a kind")))
+        .collect()
+}
+
+#[test]
+fn a_fixtures_switch_and_controlled_sources_are_the_circuits() {
+    let found = built_of(&sampled(SWITCH)).expect("the testbench");
+    let vdd = condition("tt", 1.0).vdd(&pdk()).expect("a supply");
+    let devices = own_devices(&found);
+    assert_eq!(
+        devices.get("SW"),
+        Some(&device::Kind::Switch(Box::new(Switch {
+            a: "in".to_string(),
+            b: "held".to_string(),
+            cp: "clock".to_string(),
+            cn: GROUND.to_string(),
+            on: 1e3,
+            off: 1e12,
+            threshold: vdd / 2.0,
+            width: 0.1,
+            ..Default::default()
+        })))
+    );
+    assert_eq!(
+        devices.get("EBUF"),
+        Some(&device::Kind::Vcvs(Box::new(Vcvs {
+            p: "buffered".to_string(),
+            n: GROUND.to_string(),
+            cp: "held".to_string(),
+            cn: GROUND.to_string(),
+            gain: 2.0,
+            ..Default::default()
+        })))
+    );
+    // In S, from A/V.
+    assert_eq!(
+        devices.get("GSUM"),
+        Some(&device::Kind::Vccs(Box::new(Vccs {
+            p: "summed".to_string(),
+            n: GROUND.to_string(),
+            cp: "out".to_string(),
+            cn: GROUND.to_string(),
+            siemens: 1e-3,
+            ..Default::default()
+        })))
+    );
+}
+
+#[test]
+fn a_switch_outside_its_bounds_is_refused_where_its_testbench_is_built() {
+    for (old, new, problem) in [
+        (
+            r#"off = q("1e12 ohm")"#,
+            r#"off = q("1.5 kohm")"#,
+            "SW: off resistance must be at least twice the on resistance, got 1500.0 and 1000.0",
+        ),
+        (
+            r#"on = q("1 kohm")"#,
+            r#"on = q("1e-9 ohm")"#,
+            "SW: on resistance must be from 1e-6 ohm to 1e15 ohm, got 1e-09",
+        ),
+        (
+            r#"width = q("100 mV")"#,
+            r#"width = q("2 MV")"#,
+            "SW: width must be from 1e-9 V to 1e6 V, got 2000000.0",
+        ),
+    ] {
+        let why = built_of(&sampled(&SWITCH.replace(old, new))).expect_err(new);
+        let (head, tail) = why.split_once("\n  ").expect("a problem");
+        assert_eq!(
+            head,
+            "test.bench: sampled's testbench is an invalid circuit:"
+        );
+        assert!(
+            tail.starts_with("testbench_") && tail.ends_with(&format!("/{problem}")),
+            "{new}: {tail}"
+        );
+    }
+}
+
+#[test]
+fn a_fixtures_switch_and_controlled_sources_reach_the_deck() {
+    let mut context = sim_compile::netlister::CircuitContext::default();
+    // The controlled sources as ngspice's E and G cards, of their figures.
+    let found = built_of(&sampled("")).expect("the testbench");
+    let package = found.testbench.as_option().expect("a package");
+    let text =
+        sim_compile::netlister::circuit(package, None, &mut context).expect("a deck's circuit");
+    let cards: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("EEBUF ") || line.starts_with("GGSUM "))
+        .collect();
+    assert_eq!(cards.len(), 2, "{text}");
+    assert!(cards[0].ends_with(" 2.0"), "{text}");
+    assert!(cards[1].ends_with(" 0.001"), "{text}");
+    // The switch reaches the netlister, which writes it as a behavioural
+    // source where it carries one (proposals/fixture_switches.md, step 2),
+    // and refuses it by its name until it does.
+    let found = built_of(&sampled(SWITCH)).expect("the testbench");
+    let package = found.testbench.as_option().expect("a package");
+    match sim_compile::netlister::circuit(package, None, &mut context) {
+        Ok(text) => assert!(text.lines().any(|line| line.starts_with("BSW ")), "{text}"),
+        Err(why) => assert!(
+            why.contains("device 'SW' is a switch, which ngspice decks don't carry yet"),
+            "{why}"
+        ),
     }
 }

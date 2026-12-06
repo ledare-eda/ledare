@@ -494,7 +494,7 @@ fn a_call_takes_its_words_arguments() {
     assert_eq!(
         bench_with("\"CL\": capacitor(", "\"CL\": transistor("),
         [
-            "bench:7:15: element CL is dut(...), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) or driver(...)"
+            "bench:7:15: element CL is dut(...), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...), driver(...), switch(...), vcvs(...) or vccs(...)"
         ]
     );
     assert_eq!(
@@ -4946,4 +4946,272 @@ fn a_test_that_reads_the_drawn_cells_size_measures_nothing() {
     );
     // Alone in its test, as the spec's area, it measures nothing.
     assert_eq!(diagnostics(BENCH, SPEC), Vec::<String>::new());
+}
+
+// ---------------------------------------------------------------------------
+// A switch and the controlled sources.
+// ---------------------------------------------------------------------------
+
+/// The buffer's CL, then a switch from its output to a held net, which its
+/// supply's half controls, a vcvs that buffers the held net and a vccs that
+/// the buffer drives: on lines 8, 9 and 10 of the bench, each pin on a net.
+const SWITCH: &str = r#"switch(on = q("1 kohm"), off = q("1e12 ohm"), threshold = condition().vdd / 2, width = q("0.1 V"), at = (40, 14))"#;
+
+fn switched_with(old: &str, new: &str) -> String {
+    let bench = replaced(
+        BENCH,
+        "        \"CL\": capacitor(r().load, at = (28, 14)),\n",
+        &format!(
+            "        \"CL\": capacitor(r().load, at = (28, 14)),\n        \"SW\": {},\n        \"EBUF\": vcvs(q(\"1 V/V\"), at = (50, 14)),\n        \"GSUM\": vccs(q(\"1 mS\"), at = (60, 14)),\n",
+            replaced(SWITCH, old, new)
+        ),
+    );
+    replaced(
+        &bench,
+        "        label(\"vss\", at = \"CL.b\"),\n",
+        concat!(
+            "        label(\"vss\", at = \"CL.b\"),\n",
+            "        label(\"out\", at = \"SW.a\"),\n",
+            "        label(\"held\", at = \"SW.b\"),\n",
+            "        label(\"vdd\", at = \"SW.cp\"),\n",
+            "        label(\"vss\", at = \"SW.cn\"),\n",
+            "        label(\"buffered\", at = \"EBUF.p\"),\n",
+            "        label(\"vss\", at = \"EBUF.n\"),\n",
+            "        label(\"held\", at = \"EBUF.cp\"),\n",
+            "        label(\"vss\", at = \"EBUF.cn\"),\n",
+            "        label(\"summed\", at = \"GSUM.p\"),\n",
+            "        label(\"vss\", at = \"GSUM.n\"),\n",
+            "        label(\"buffered\", at = \"GSUM.cp\"),\n",
+            "        label(\"vss\", at = \"GSUM.cn\"),\n",
+        ),
+    )
+}
+
+fn switched() -> String {
+    switched_with("", "")
+}
+
+#[test]
+fn a_switch_and_the_controlled_sources_read_check_and_print() {
+    let text = switched();
+    assert_eq!(diagnostics(&text, SPEC), Vec::<String>::new());
+    let bench = read_bench(&text).expect("the bench reads");
+    let elements = &bench.fixtures[0].elements;
+    let names: Vec<&str> = elements.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["DUT", "VDD", "VIN", "CL", "SW", "EBUF", "GSUM"]);
+    let Some(element::Kind::Switch(switch)) = &elements[4].kind else {
+        panic!("SW is a switch");
+    };
+    let written: Vec<(&str, &str)> = crate::switch_values(switch)
+        .into_iter()
+        .map(|(value, written)| (value.keyword, written.text.as_str()))
+        .collect();
+    assert_eq!(
+        written,
+        [
+            ("on", "q(\"1 kohm\")"),
+            ("off", "q(\"1e12 ohm\")"),
+            ("threshold", "condition().vdd / 2"),
+            ("width", "q(\"0.1 V\")"),
+        ]
+    );
+    let Some(element::Kind::Vcvs(buffer)) = &elements[5].kind else {
+        panic!("EBUF is a vcvs");
+    };
+    assert_eq!(buffer.value.text, "q(\"1 V/V\")");
+    let Some(element::Kind::Vccs(summer)) = &elements[6].kind else {
+        panic!("GSUM is a vccs");
+    };
+    assert_eq!(summer.value.text, "q(\"1 mS\")");
+    // Its values by keyword, in their signature's order, then its place;
+    // a controlled source's one value by position, as a passive's.
+    let printed = crate::print_bench(&bench);
+    assert!(
+        printed.contains(concat!(
+            "        \"SW\": switch(\n",
+            "            on = q(\"1 kohm\"),\n",
+            "            off = q(\"1e12 ohm\"),\n",
+            "            threshold = condition().vdd / 2,\n",
+            "            width = q(\"0.1 V\"),\n",
+            "            at = (40, 14),\n",
+            "        ),\n",
+            "        \"EBUF\": vcvs(q(\"1 V/V\"), at = (50, 14)),\n",
+            "        \"GSUM\": vccs(q(\"1 mS\"), at = (60, 14)),\n",
+        )),
+        "{printed}"
+    );
+    assert_eq!(
+        crate::format(&printed, File::Bench).expect("it formats"),
+        printed
+    );
+}
+
+#[test]
+fn a_switch_writes_each_of_its_four_values() {
+    let keywords = "on = ..., off = ..., threshold = ... and width = ...";
+    for (old, missing) in [
+        ("on = q(\"1 kohm\"), ", "on"),
+        ("off = q(\"1e12 ohm\"), ", "off"),
+        ("threshold = condition().vdd / 2, ", "threshold"),
+        ("width = q(\"0.1 V\"), ", "width"),
+    ] {
+        assert_eq!(
+            diagnostics(&switched_with(old, ""), SPEC),
+            [format!(
+                "bench:8:15: SW is a switch without its {missing}: a switch writes {keywords}, none of which has a default"
+            )]
+        );
+    }
+    assert_eq!(
+        diagnostics(
+            &switched_with(
+                "off = q(\"1e12 ohm\"), threshold = condition().vdd / 2, ",
+                ""
+            ),
+            SPEC
+        ),
+        [format!(
+            "bench:8:15: SW is a switch without its off and threshold: a switch writes {keywords}, none of which has a default"
+        )]
+    );
+    // Its values by keyword alone, and the controlled sources' by position.
+    assert_eq!(
+        diagnostics(
+            &switched_with("switch(on = ", "switch(q(\"1 ohm\"), on = "),
+            SPEC
+        ),
+        ["bench:8:22: switch takes no argument by position"]
+    );
+    assert_eq!(
+        diagnostics(
+            &replaced(
+                &switched(),
+                "vcvs(q(\"1 V/V\"),",
+                "vcvs(gain = q(\"1 V/V\"),"
+            ),
+            SPEC
+        ),
+        [
+            "bench:9:17: vcvs takes one argument by position, not 0",
+            "bench:9:22: vcvs has no keyword gain: vcvs's keywords are at, flip and turn"
+        ]
+    );
+    // A model edited as a proto is held to the same, at its element.
+    let mut bench = read_bench(&switched()).expect("the bench reads");
+    let Some(element::Kind::Switch(switch)) = &mut bench.fixtures[0].elements[4].kind else {
+        panic!("SW is a switch");
+    };
+    switch.width = Default::default();
+    let found: Vec<String> = check(&bench, &read_spec(SPEC).expect("the spec reads"), &schema())
+        .iter()
+        .map(|d| d.message.clone())
+        .collect();
+    assert_eq!(
+        found,
+        [format!(
+            "SW is a switch without its width: a switch writes {keywords}, none of which has a default"
+        )]
+    );
+}
+
+#[test]
+fn a_switchs_and_a_controlled_sources_values_are_of_their_dimensions() {
+    assert_eq!(
+        diagnostics(
+            &switched_with("on = q(\"1 kohm\")", "on = q(\"1 kV\")"),
+            SPEC
+        ),
+        ["bench:8:27: SW's on resistance, of a switch, is of dimension ohm, and this is in kV"]
+    );
+    assert_eq!(
+        diagnostics(
+            &switched_with("off = q(\"1e12 ohm\")", "off = r().load"),
+            SPEC
+        ),
+        ["bench:8:46: SW's off resistance, of a switch, is of dimension ohm, and this is in F"]
+    );
+    assert_eq!(
+        diagnostics(
+            &switched_with(
+                "threshold = condition().vdd / 2",
+                "threshold = p().bias_current"
+            ),
+            SPEC
+        ),
+        ["bench:8:73: SW's threshold, of a switch, is of dimension V, and this is in A"]
+    );
+    assert_eq!(
+        diagnostics(
+            &switched_with("width = q(\"0.1 V\")", "width = q(\"0.1 s\")"),
+            SPEC
+        ),
+        ["bench:8:102: SW's width, of a switch, is of dimension V, and this is in s"]
+    );
+    assert_eq!(
+        diagnostics(
+            &replaced(&switched(), "vcvs(q(\"1 V/V\")", "vcvs(q(\"1 S\")"),
+            SPEC
+        ),
+        [
+            "bench:9:22: EBUF's gain, of a voltage-controlled voltage source, is of dimension V/V, and this is in S"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            &replaced(&switched(), "vccs(q(\"1 mS\")", "vccs(q(\"1 V/V\")"),
+            SPEC
+        ),
+        [
+            "bench:10:22: GSUM's transconductance, of a voltage-controlled current source, is of dimension S, and this is in V/V"
+        ]
+    );
+    // A gain in dB is one of V/V, and a transconductance in A/V one of S.
+    assert_eq!(
+        diagnostics(
+            &replaced(
+                &replaced(&switched(), "vcvs(q(\"1 V/V\")", "vcvs(q(\"20 dB\")"),
+                "vccs(q(\"1 mS\")",
+                "vccs(q(\"1 mA\") / q(\"1 V\")"
+            ),
+            SPEC
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_switchs_values_read_what_an_elements_values_read() {
+    // The biased fixture's own parameter, the block's parameters and
+    // requirements, and the condition, in a switch beside its RL.
+    let text = replaced(
+        &replaced(
+            BENCH,
+            "        \"RL\": resistor(q(\"10 kohm\"), at = (28, 14)),\n",
+            "        \"RL\": resistor(q(\"10 kohm\"), at = (28, 14)),\n        \"SW\": switch(on = q(\"1 V\") / p().bias_current, off = q(\"1e12 ohm\"), threshold = level, width = r().max_offset * condition().supply_scale, at = (40, 14)),\n",
+        ),
+        "        label(\"vss\", at = \"RL.b\"),\n",
+        "        label(\"vss\", at = \"RL.b\"),\n        label(\"out\", at = \"SW.a\"),\n        label(\"held\", at = \"SW.b\"),\n        label(\"inp\", at = \"SW.cp\"),\n        label(\"vss\", at = \"SW.cn\"),\n",
+    );
+    assert_eq!(diagnostics(&text, SPEC), Vec::<String>::new());
+}
+
+#[test]
+fn a_switch_and_the_controlled_sources_pins_are_named() {
+    assert_eq!(
+        diagnostics(
+            &replaced(
+                &switched(),
+                "label(\"vdd\", at = \"SW.cp\")",
+                "label(\"vdd\", at = \"SW.g\")"
+            ),
+            SPEC
+        ),
+        [
+            "bench:8:9: pin `cp` of `SW` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:25:9: label for net `vdd` names `SW.g`, but `SW` has no pin `g` (its pins are `a`, `b`, `cp`, `cn`)"
+        ]
+    );
+    assert_eq!(crate::ElementKind::Switch.pins(), ["a", "b", "cp", "cn"]);
+    assert_eq!(crate::ElementKind::Vcvs.pins(), ["p", "n", "cp", "cn"]);
+    assert_eq!(crate::ElementKind::Vccs.pins(), ["p", "n", "cp", "cn"]);
 }

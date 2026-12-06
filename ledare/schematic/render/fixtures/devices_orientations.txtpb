@@ -603,6 +603,266 @@ symbols {
   }
 }
 symbols {
+  id: "device:switch"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "a"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "b"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "cp"
+      at { x: -2 y: -1 }
+      direction: LEFT
+    }
+    pins {
+      name: "cn"
+      at { x: -2 y: 1 }
+      direction: LEFT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -0.8 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      circle { cy: -0.8 r: 0.12 }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 0.8 }
+        to { y: 2 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      circle { cy: 0.8 r: 0.12 }
+    }
+    shapes {
+      css_class: "outline"
+      line {
+        from { y: 0.8 }
+        to { x: -0.6 y: -0.65 }
+      }
+    }
+    shapes {
+      css_class: "thin"
+      line {
+        from { x: -1.2 }
+        to { x: -1.04 }
+      }
+    }
+    shapes {
+      css_class: "thin"
+      line {
+        from { x: -0.9 }
+        to { x: -0.74 }
+      }
+    }
+    shapes {
+      css_class: "thin"
+      line {
+        from { x: -0.6 }
+        to { x: -0.44 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 y: -1 }
+        to { x: -1.3 y: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 y: 1 }
+        to { x: -1.3 y: 1 }
+      }
+    }
+    texts { x: -1.6 y: -0.42 anchor: MIDDLE text: "+" css_class: "mark" }
+    texts {
+      x: -1.6
+      y: 0.42
+      anchor: MIDDLE
+      text: "\342\210\222"
+      css_class: "mark"
+    }
+  }
+}
+symbols {
+  id: "device:vccs"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "p"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "n"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "cp"
+      at { x: -2 y: -1 }
+      direction: LEFT
+    }
+    pins {
+      name: "cn"
+      at { x: -2 y: 1 }
+      direction: LEFT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -1 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { y: -1 }
+        points { x: 1 }
+        points { y: 1 }
+        points { x: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 1 }
+        to { y: 2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -0.55 }
+        to { y: 0.3 }
+      }
+    }
+    shapes {
+      css_class: "fill"
+      polygon {
+        points { y: 0.55 }
+        points { x: -0.17 y: 0.25 }
+        points { x: 0.17 y: 0.25 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 y: -1 }
+        to { x: -1.3 y: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 y: 1 }
+        to { x: -1.3 y: 1 }
+      }
+    }
+    texts { x: -1.6 y: -0.42 anchor: MIDDLE text: "+" css_class: "mark" }
+    texts {
+      x: -1.6
+      y: 0.42
+      anchor: MIDDLE
+      text: "\342\210\222"
+      css_class: "mark"
+    }
+  }
+}
+symbols {
+  id: "device:vcvs"
+  symbol {
+    box { min_x: -2 min_y: -2 max_x: 1 max_y: 2 }
+    text_room { min_x: 1 min_y: -2 max_x: 5 max_y: 2 }
+    pins {
+      name: "p"
+      at { y: -2 }
+      direction: UP
+    }
+    pins {
+      name: "n"
+      at { y: 2 }
+      direction: DOWN
+    }
+    pins {
+      name: "cp"
+      at { x: -2 y: -1 }
+      direction: LEFT
+    }
+    pins {
+      name: "cn"
+      at { x: -2 y: 1 }
+      direction: LEFT
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: -2 }
+        to { y: -1 }
+      }
+    }
+    shapes {
+      css_class: "outline"
+      polygon {
+        points { y: -1 }
+        points { x: 1 }
+        points { y: 1 }
+        points { x: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { y: 1 }
+        to { y: 2 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 y: -1 }
+        to { x: -1.3 y: -1 }
+      }
+    }
+    shapes {
+      css_class: "pin"
+      line {
+        from { x: -2 y: 1 }
+        to { x: -1.3 y: 1 }
+      }
+    }
+    texts { y: -0.42 anchor: MIDDLE text: "+" css_class: "mark" }
+    texts { y: 0.42 anchor: MIDDLE text: "\342\210\222" css_class: "mark" }
+    texts { x: -1.6 y: -0.42 anchor: MIDDLE text: "+" css_class: "mark" }
+    texts {
+      x: -1.6
+      y: 0.42
+      anchor: MIDDLE
+      text: "\342\210\222"
+      css_class: "mark"
+    }
+  }
+}
+symbols {
   id: "device:vsource"
   symbol {
     box { min_x: -1 min_y: -2 max_x: 1 max_y: 2 }
@@ -2844,4 +3104,754 @@ parts {
   }
   size_text: "50\316\251"
   doc: "ideal_resistor (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "SW_0"
+  kind: "switch"
+  symbol_id: "device:switch"
+  at { x: 8 y: 140 }
+  box { min_x: 6 min_y: 138 max_x: 9 max_y: 142 }
+  text_room { min_x: 9 min_y: 138 max_x: 13 max_y: 142 }
+  pins {
+    name: "a"
+    at { x: 8 y: 138 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 8 y: 142 }
+    direction: DOWN
+  }
+  pins {
+    name: "cp"
+    at { x: 6 y: 139 }
+    direction: LEFT
+  }
+  pins {
+    name: "cn"
+    at { x: 6 y: 141 }
+    direction: LEFT
+  }
+  size_text: "1k\316\251/1T\316\251"
+  doc: "switch (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "SW_f0"
+  kind: "switch"
+  symbol_id: "device:switch"
+  at { x: 21 y: 140 }
+  flip: true
+  box { min_x: 20 min_y: 138 max_x: 23 max_y: 142 }
+  text_room { min_x: 16 min_y: 138 max_x: 20 max_y: 142 }
+  pins {
+    name: "a"
+    at { x: 21 y: 138 }
+    direction: UP
+  }
+  pins {
+    name: "b"
+    at { x: 21 y: 142 }
+    direction: DOWN
+  }
+  pins {
+    name: "cp"
+    at { x: 23 y: 139 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cn"
+    at { x: 23 y: 141 }
+    direction: RIGHT
+  }
+  size_text: "1k\316\251/1T\316\251"
+  doc: "switch (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "SW_90"
+  kind: "switch"
+  symbol_id: "device:switch"
+  at { x: 34 y: 140 }
+  turn: 90
+  box { min_x: 32 min_y: 139 max_x: 36 max_y: 142 }
+  text_room { min_x: 32 min_y: 135 max_x: 36 max_y: 139 }
+  pins {
+    name: "a"
+    at { x: 32 y: 140 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 36 y: 140 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cp"
+    at { x: 33 y: 142 }
+    direction: DOWN
+  }
+  pins {
+    name: "cn"
+    at { x: 35 y: 142 }
+    direction: DOWN
+  }
+  size_text: "1k\316\251/1T\316\251"
+  doc: "switch (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "SW_f90"
+  kind: "switch"
+  symbol_id: "device:switch"
+  at { x: 47 y: 140 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 138 max_x: 49 max_y: 141 }
+  text_room { min_x: 45 min_y: 141 max_x: 49 max_y: 145 }
+  pins {
+    name: "a"
+    at { x: 45 y: 140 }
+    direction: LEFT
+  }
+  pins {
+    name: "b"
+    at { x: 49 y: 140 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cp"
+    at { x: 46 y: 138 }
+    direction: UP
+  }
+  pins {
+    name: "cn"
+    at { x: 48 y: 138 }
+    direction: UP
+  }
+  size_text: "1k\316\251/1T\316\251"
+  doc: "switch (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "SW_180"
+  kind: "switch"
+  symbol_id: "device:switch"
+  at { x: 60 y: 140 }
+  turn: 180
+  box { min_x: 59 min_y: 138 max_x: 62 max_y: 142 }
+  text_room { min_x: 55 min_y: 138 max_x: 59 max_y: 142 }
+  pins {
+    name: "a"
+    at { x: 60 y: 142 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 60 y: 138 }
+    direction: UP
+  }
+  pins {
+    name: "cp"
+    at { x: 62 y: 141 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cn"
+    at { x: 62 y: 139 }
+    direction: RIGHT
+  }
+  size_text: "1k\316\251/1T\316\251"
+  doc: "switch (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "SW_f180"
+  kind: "switch"
+  symbol_id: "device:switch"
+  at { x: 73 y: 140 }
+  flip: true
+  turn: 180
+  box { min_x: 71 min_y: 138 max_x: 74 max_y: 142 }
+  text_room { min_x: 74 min_y: 138 max_x: 78 max_y: 142 }
+  pins {
+    name: "a"
+    at { x: 73 y: 142 }
+    direction: DOWN
+  }
+  pins {
+    name: "b"
+    at { x: 73 y: 138 }
+    direction: UP
+  }
+  pins {
+    name: "cp"
+    at { x: 71 y: 141 }
+    direction: LEFT
+  }
+  pins {
+    name: "cn"
+    at { x: 71 y: 139 }
+    direction: LEFT
+  }
+  size_text: "1k\316\251/1T\316\251"
+  doc: "switch (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "SW_270"
+  kind: "switch"
+  symbol_id: "device:switch"
+  at { x: 86 y: 140 }
+  turn: 270
+  box { min_x: 84 min_y: 138 max_x: 88 max_y: 141 }
+  text_room { min_x: 84 min_y: 141 max_x: 88 max_y: 145 }
+  pins {
+    name: "a"
+    at { x: 88 y: 140 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 84 y: 140 }
+    direction: LEFT
+  }
+  pins {
+    name: "cp"
+    at { x: 87 y: 138 }
+    direction: UP
+  }
+  pins {
+    name: "cn"
+    at { x: 85 y: 138 }
+    direction: UP
+  }
+  size_text: "1k\316\251/1T\316\251"
+  doc: "switch (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "SW_f270"
+  kind: "switch"
+  symbol_id: "device:switch"
+  at { x: 99 y: 140 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 139 max_x: 101 max_y: 142 }
+  text_room { min_x: 97 min_y: 135 max_x: 101 max_y: 139 }
+  pins {
+    name: "a"
+    at { x: 101 y: 140 }
+    direction: RIGHT
+  }
+  pins {
+    name: "b"
+    at { x: 97 y: 140 }
+    direction: LEFT
+  }
+  pins {
+    name: "cp"
+    at { x: 100 y: 142 }
+    direction: DOWN
+  }
+  pins {
+    name: "cn"
+    at { x: 98 y: 142 }
+    direction: DOWN
+  }
+  size_text: "1k\316\251/1T\316\251"
+  doc: "switch (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "E_0"
+  kind: "vcvs"
+  symbol_id: "device:vcvs"
+  at { x: 8 y: 152 }
+  box { min_x: 6 min_y: 150 max_x: 9 max_y: 154 }
+  text_room { min_x: 9 min_y: 150 max_x: 13 max_y: 154 }
+  pins {
+    name: "p"
+    at { x: 8 y: 150 }
+    direction: UP
+  }
+  pins {
+    name: "n"
+    at { x: 8 y: 154 }
+    direction: DOWN
+  }
+  pins {
+    name: "cp"
+    at { x: 6 y: 151 }
+    direction: LEFT
+  }
+  pins {
+    name: "cn"
+    at { x: 6 y: 153 }
+    direction: LEFT
+  }
+  size_text: "1V/V"
+  doc: "vcvs (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "E_f0"
+  kind: "vcvs"
+  symbol_id: "device:vcvs"
+  at { x: 21 y: 152 }
+  flip: true
+  box { min_x: 20 min_y: 150 max_x: 23 max_y: 154 }
+  text_room { min_x: 16 min_y: 150 max_x: 20 max_y: 154 }
+  pins {
+    name: "p"
+    at { x: 21 y: 150 }
+    direction: UP
+  }
+  pins {
+    name: "n"
+    at { x: 21 y: 154 }
+    direction: DOWN
+  }
+  pins {
+    name: "cp"
+    at { x: 23 y: 151 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cn"
+    at { x: 23 y: 153 }
+    direction: RIGHT
+  }
+  size_text: "1V/V"
+  doc: "vcvs (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "E_90"
+  kind: "vcvs"
+  symbol_id: "device:vcvs"
+  at { x: 34 y: 152 }
+  turn: 90
+  box { min_x: 32 min_y: 151 max_x: 36 max_y: 154 }
+  text_room { min_x: 32 min_y: 147 max_x: 36 max_y: 151 }
+  pins {
+    name: "p"
+    at { x: 32 y: 152 }
+    direction: LEFT
+  }
+  pins {
+    name: "n"
+    at { x: 36 y: 152 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cp"
+    at { x: 33 y: 154 }
+    direction: DOWN
+  }
+  pins {
+    name: "cn"
+    at { x: 35 y: 154 }
+    direction: DOWN
+  }
+  size_text: "1V/V"
+  doc: "vcvs (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "E_f90"
+  kind: "vcvs"
+  symbol_id: "device:vcvs"
+  at { x: 47 y: 152 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 150 max_x: 49 max_y: 153 }
+  text_room { min_x: 45 min_y: 153 max_x: 49 max_y: 157 }
+  pins {
+    name: "p"
+    at { x: 45 y: 152 }
+    direction: LEFT
+  }
+  pins {
+    name: "n"
+    at { x: 49 y: 152 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cp"
+    at { x: 46 y: 150 }
+    direction: UP
+  }
+  pins {
+    name: "cn"
+    at { x: 48 y: 150 }
+    direction: UP
+  }
+  size_text: "1V/V"
+  doc: "vcvs (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "E_180"
+  kind: "vcvs"
+  symbol_id: "device:vcvs"
+  at { x: 60 y: 152 }
+  turn: 180
+  box { min_x: 59 min_y: 150 max_x: 62 max_y: 154 }
+  text_room { min_x: 55 min_y: 150 max_x: 59 max_y: 154 }
+  pins {
+    name: "p"
+    at { x: 60 y: 154 }
+    direction: DOWN
+  }
+  pins {
+    name: "n"
+    at { x: 60 y: 150 }
+    direction: UP
+  }
+  pins {
+    name: "cp"
+    at { x: 62 y: 153 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cn"
+    at { x: 62 y: 151 }
+    direction: RIGHT
+  }
+  size_text: "1V/V"
+  doc: "vcvs (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "E_f180"
+  kind: "vcvs"
+  symbol_id: "device:vcvs"
+  at { x: 73 y: 152 }
+  flip: true
+  turn: 180
+  box { min_x: 71 min_y: 150 max_x: 74 max_y: 154 }
+  text_room { min_x: 74 min_y: 150 max_x: 78 max_y: 154 }
+  pins {
+    name: "p"
+    at { x: 73 y: 154 }
+    direction: DOWN
+  }
+  pins {
+    name: "n"
+    at { x: 73 y: 150 }
+    direction: UP
+  }
+  pins {
+    name: "cp"
+    at { x: 71 y: 153 }
+    direction: LEFT
+  }
+  pins {
+    name: "cn"
+    at { x: 71 y: 151 }
+    direction: LEFT
+  }
+  size_text: "1V/V"
+  doc: "vcvs (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "E_270"
+  kind: "vcvs"
+  symbol_id: "device:vcvs"
+  at { x: 86 y: 152 }
+  turn: 270
+  box { min_x: 84 min_y: 150 max_x: 88 max_y: 153 }
+  text_room { min_x: 84 min_y: 153 max_x: 88 max_y: 157 }
+  pins {
+    name: "p"
+    at { x: 88 y: 152 }
+    direction: RIGHT
+  }
+  pins {
+    name: "n"
+    at { x: 84 y: 152 }
+    direction: LEFT
+  }
+  pins {
+    name: "cp"
+    at { x: 87 y: 150 }
+    direction: UP
+  }
+  pins {
+    name: "cn"
+    at { x: 85 y: 150 }
+    direction: UP
+  }
+  size_text: "1V/V"
+  doc: "vcvs (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "E_f270"
+  kind: "vcvs"
+  symbol_id: "device:vcvs"
+  at { x: 99 y: 152 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 151 max_x: 101 max_y: 154 }
+  text_room { min_x: 97 min_y: 147 max_x: 101 max_y: 151 }
+  pins {
+    name: "p"
+    at { x: 101 y: 152 }
+    direction: RIGHT
+  }
+  pins {
+    name: "n"
+    at { x: 97 y: 152 }
+    direction: LEFT
+  }
+  pins {
+    name: "cp"
+    at { x: 100 y: 154 }
+    direction: DOWN
+  }
+  pins {
+    name: "cn"
+    at { x: 98 y: 154 }
+    direction: DOWN
+  }
+  size_text: "1V/V"
+  doc: "vcvs (flip=true, turn=270\302\260)"
+}
+parts {
+  name: "G_0"
+  kind: "vccs"
+  symbol_id: "device:vccs"
+  at { x: 8 y: 164 }
+  box { min_x: 6 min_y: 162 max_x: 9 max_y: 166 }
+  text_room { min_x: 9 min_y: 162 max_x: 13 max_y: 166 }
+  pins {
+    name: "p"
+    at { x: 8 y: 162 }
+    direction: UP
+  }
+  pins {
+    name: "n"
+    at { x: 8 y: 166 }
+    direction: DOWN
+  }
+  pins {
+    name: "cp"
+    at { x: 6 y: 163 }
+    direction: LEFT
+  }
+  pins {
+    name: "cn"
+    at { x: 6 y: 165 }
+    direction: LEFT
+  }
+  size_text: "1mS"
+  doc: "vccs (flip=false, turn=0\302\260)"
+}
+parts {
+  name: "G_f0"
+  kind: "vccs"
+  symbol_id: "device:vccs"
+  at { x: 21 y: 164 }
+  flip: true
+  box { min_x: 20 min_y: 162 max_x: 23 max_y: 166 }
+  text_room { min_x: 16 min_y: 162 max_x: 20 max_y: 166 }
+  pins {
+    name: "p"
+    at { x: 21 y: 162 }
+    direction: UP
+  }
+  pins {
+    name: "n"
+    at { x: 21 y: 166 }
+    direction: DOWN
+  }
+  pins {
+    name: "cp"
+    at { x: 23 y: 163 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cn"
+    at { x: 23 y: 165 }
+    direction: RIGHT
+  }
+  size_text: "1mS"
+  doc: "vccs (flip=true, turn=0\302\260)"
+}
+parts {
+  name: "G_90"
+  kind: "vccs"
+  symbol_id: "device:vccs"
+  at { x: 34 y: 164 }
+  turn: 90
+  box { min_x: 32 min_y: 163 max_x: 36 max_y: 166 }
+  text_room { min_x: 32 min_y: 159 max_x: 36 max_y: 163 }
+  pins {
+    name: "p"
+    at { x: 32 y: 164 }
+    direction: LEFT
+  }
+  pins {
+    name: "n"
+    at { x: 36 y: 164 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cp"
+    at { x: 33 y: 166 }
+    direction: DOWN
+  }
+  pins {
+    name: "cn"
+    at { x: 35 y: 166 }
+    direction: DOWN
+  }
+  size_text: "1mS"
+  doc: "vccs (flip=false, turn=90\302\260)"
+}
+parts {
+  name: "G_f90"
+  kind: "vccs"
+  symbol_id: "device:vccs"
+  at { x: 47 y: 164 }
+  flip: true
+  turn: 90
+  box { min_x: 45 min_y: 162 max_x: 49 max_y: 165 }
+  text_room { min_x: 45 min_y: 165 max_x: 49 max_y: 169 }
+  pins {
+    name: "p"
+    at { x: 45 y: 164 }
+    direction: LEFT
+  }
+  pins {
+    name: "n"
+    at { x: 49 y: 164 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cp"
+    at { x: 46 y: 162 }
+    direction: UP
+  }
+  pins {
+    name: "cn"
+    at { x: 48 y: 162 }
+    direction: UP
+  }
+  size_text: "1mS"
+  doc: "vccs (flip=true, turn=90\302\260)"
+}
+parts {
+  name: "G_180"
+  kind: "vccs"
+  symbol_id: "device:vccs"
+  at { x: 60 y: 164 }
+  turn: 180
+  box { min_x: 59 min_y: 162 max_x: 62 max_y: 166 }
+  text_room { min_x: 55 min_y: 162 max_x: 59 max_y: 166 }
+  pins {
+    name: "p"
+    at { x: 60 y: 166 }
+    direction: DOWN
+  }
+  pins {
+    name: "n"
+    at { x: 60 y: 162 }
+    direction: UP
+  }
+  pins {
+    name: "cp"
+    at { x: 62 y: 165 }
+    direction: RIGHT
+  }
+  pins {
+    name: "cn"
+    at { x: 62 y: 163 }
+    direction: RIGHT
+  }
+  size_text: "1mS"
+  doc: "vccs (flip=false, turn=180\302\260)"
+}
+parts {
+  name: "G_f180"
+  kind: "vccs"
+  symbol_id: "device:vccs"
+  at { x: 73 y: 164 }
+  flip: true
+  turn: 180
+  box { min_x: 71 min_y: 162 max_x: 74 max_y: 166 }
+  text_room { min_x: 74 min_y: 162 max_x: 78 max_y: 166 }
+  pins {
+    name: "p"
+    at { x: 73 y: 166 }
+    direction: DOWN
+  }
+  pins {
+    name: "n"
+    at { x: 73 y: 162 }
+    direction: UP
+  }
+  pins {
+    name: "cp"
+    at { x: 71 y: 165 }
+    direction: LEFT
+  }
+  pins {
+    name: "cn"
+    at { x: 71 y: 163 }
+    direction: LEFT
+  }
+  size_text: "1mS"
+  doc: "vccs (flip=true, turn=180\302\260)"
+}
+parts {
+  name: "G_270"
+  kind: "vccs"
+  symbol_id: "device:vccs"
+  at { x: 86 y: 164 }
+  turn: 270
+  box { min_x: 84 min_y: 162 max_x: 88 max_y: 165 }
+  text_room { min_x: 84 min_y: 165 max_x: 88 max_y: 169 }
+  pins {
+    name: "p"
+    at { x: 88 y: 164 }
+    direction: RIGHT
+  }
+  pins {
+    name: "n"
+    at { x: 84 y: 164 }
+    direction: LEFT
+  }
+  pins {
+    name: "cp"
+    at { x: 87 y: 162 }
+    direction: UP
+  }
+  pins {
+    name: "cn"
+    at { x: 85 y: 162 }
+    direction: UP
+  }
+  size_text: "1mS"
+  doc: "vccs (flip=false, turn=270\302\260)"
+}
+parts {
+  name: "G_f270"
+  kind: "vccs"
+  symbol_id: "device:vccs"
+  at { x: 99 y: 164 }
+  flip: true
+  turn: 270
+  box { min_x: 97 min_y: 163 max_x: 101 max_y: 166 }
+  text_room { min_x: 97 min_y: 159 max_x: 101 max_y: 163 }
+  pins {
+    name: "p"
+    at { x: 101 y: 164 }
+    direction: RIGHT
+  }
+  pins {
+    name: "n"
+    at { x: 97 y: 164 }
+    direction: LEFT
+  }
+  pins {
+    name: "cp"
+    at { x: 100 y: 166 }
+    direction: DOWN
+  }
+  pins {
+    name: "cn"
+    at { x: 98 y: 166 }
+    direction: DOWN
+  }
+  size_text: "1mS"
+  doc: "vccs (flip=true, turn=270\302\260)"
 }

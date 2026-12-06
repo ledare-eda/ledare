@@ -2818,6 +2818,9 @@ fn part_kind_css_class(kind: &str) -> Result<&'static str, RenderError> {
         "isource" => Ok("isource"),
         "inductor" => Ok("inductor"),
         "ideal_resistor" => Ok("ideal_resistor"),
+        "switch" => Ok("switch"),
+        "vcvs" => Ok("vcvs"),
+        "vccs" => Ok("vccs"),
         "instance" => Ok("instance"),
         "" => Ok("device"),
         other => Err(RenderError::new(format!("unknown part kind `{other}`"))),
@@ -3471,6 +3474,9 @@ mod tests {
             DeviceKind::Isource,
             DeviceKind::Inductor,
             DeviceKind::IdealResistor,
+            DeviceKind::Switch,
+            DeviceKind::Vcvs,
+            DeviceKind::Vccs,
         ]
         .into_iter()
         .enumerate()
@@ -3497,6 +3503,9 @@ mod tests {
             "isource",
             "inductor",
             "ideal_resistor",
+            "switch",
+            "vcvs",
+            "vccs",
         ] {
             assert!(
                 svg.contains(&format!(r#"class="part {kind}""#)),

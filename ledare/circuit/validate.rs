@@ -191,6 +191,16 @@ fn check_switch(place: &str, switch: &Switch, problems: &mut Vec<String>) {
     }
 }
 
+/// The problems of `switch`'s values, at `place`, as [`check_switch`] finds
+/// them: of a testbench that a bench's fixture builds, which the runner
+/// holds to validate.py's rules where it builds it (ledare/spec/runner,
+/// `testbench::problems`).
+pub fn switch_problems(place: &str, switch: &Switch) -> Vec<String> {
+    let mut problems = Vec::new();
+    check_switch(place, switch, &mut problems);
+    problems
+}
+
 /// The problems of a device of `kind`, at `place`: a MOSFET's unspecified
 /// polarity, a PDK device's empty cell and sizes that aren't positive, an
 /// ideal element's value, a source's piecewise linear times that are none

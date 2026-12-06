@@ -16,6 +16,7 @@ use schematic_geometry as sg;
 use schematic_geometry::symbol_proto;
 
 use crate::diagnostic::{At, Diagnostic, File};
+use crate::elements;
 use crate::model::{
     Element, Fixture, GridPoint, Label, LabelSide, PinRef, Place, element, label, source, wire_step,
 };
@@ -42,6 +43,9 @@ fn element_kind(element: &Element) -> Option<ElementKind> {
         element::Kind::Capacitor(_) => ElementKind::Capacitor,
         element::Kind::Inductor(_) => ElementKind::Inductor,
         element::Kind::Driver(_) => ElementKind::Driver,
+        element::Kind::Switch(_) => ElementKind::Switch,
+        element::Kind::Vcvs(_) => ElementKind::Vcvs,
+        element::Kind::Vccs(_) => ElementKind::Vccs,
     })
 }
 
@@ -361,9 +365,20 @@ fn element_pins(
                 .unwrap_or_else(|| infer_pins(fixture, &[&elem.name]));
             driver_pins(&ports)
         }
-        _ => element_kind(elem)
+        // The pins that its kind names.
+        Some(
+            element::Kind::VoltageSource(_)
+            | element::Kind::CurrentSource(_)
+            | element::Kind::Resistor(_)
+            | element::Kind::Capacitor(_)
+            | element::Kind::Inductor(_)
+            | element::Kind::Switch(_)
+            | element::Kind::Vcvs(_)
+            | element::Kind::Vccs(_),
+        ) => element_kind(elem)
             .map(|kind| kind.pins().iter().map(|p| (*p).to_string()).collect())
             .unwrap_or_default(),
+        None => Vec::new(),
     }
 }
 
@@ -567,6 +582,15 @@ pub fn format_element_value(element: &Element) -> String {
         Some(element::Kind::Resistor(passive))
         | Some(element::Kind::Capacitor(passive))
         | Some(element::Kind::Inductor(passive)) => canonical_expression(&passive.value),
+        Some(element::Kind::Vcvs(controlled)) | Some(element::Kind::Vccs(controlled)) => {
+            canonical_expression(&controlled.value)
+        }
+        // Each value after its keyword, as the file writes them.
+        Some(element::Kind::Switch(switch)) => elements::switch_values(switch)
+            .into_iter()
+            .map(|(value, written)| format!("{} {}", value.keyword, canonical_expression(written)))
+            .collect::<Vec<_>>()
+            .join(", "),
         Some(element::Kind::Dut(_)) | Some(element::Kind::Driver(_)) | None => String::new(),
     }
 }
@@ -838,6 +862,54 @@ fn build_part_inputs(
             Some(element::Kind::Inductor(_)) => parts.push(sg::PartInput {
                 name: elem.name.clone(),
                 kind: sg::PartKind::Device(sg::DeviceKind::Inductor),
+                symbol_id: None,
+                symbol: None,
+                expected_ports: None,
+                at,
+                flip: elem.flip,
+                turn: elem.turn,
+                device_class: String::new(),
+                size_text: value_text.clone(),
+                size_formula: value_text,
+                child_module: String::new(),
+                doc: elem.doc.clone(),
+                source,
+            }),
+            Some(element::Kind::Switch(_)) => parts.push(sg::PartInput {
+                name: elem.name.clone(),
+                kind: sg::PartKind::Device(sg::DeviceKind::Switch),
+                symbol_id: None,
+                symbol: None,
+                expected_ports: None,
+                at,
+                flip: elem.flip,
+                turn: elem.turn,
+                device_class: String::new(),
+                size_text: value_text.clone(),
+                size_formula: value_text,
+                child_module: String::new(),
+                doc: elem.doc.clone(),
+                source,
+            }),
+            Some(element::Kind::Vcvs(_)) => parts.push(sg::PartInput {
+                name: elem.name.clone(),
+                kind: sg::PartKind::Device(sg::DeviceKind::Vcvs),
+                symbol_id: None,
+                symbol: None,
+                expected_ports: None,
+                at,
+                flip: elem.flip,
+                turn: elem.turn,
+                device_class: String::new(),
+                size_text: value_text.clone(),
+                size_formula: value_text,
+                child_module: String::new(),
+                doc: elem.doc.clone(),
+                source,
+            }),
+            Some(element::Kind::Vccs(_)) => parts.push(sg::PartInput {
+                name: elem.name.clone(),
+                kind: sg::PartKind::Device(sg::DeviceKind::Vccs),
                 symbol_id: None,
                 symbol: None,
                 expected_ports: None,

@@ -3,7 +3,7 @@
 
 //! Canonical showcase scenes for step 2 of `docs/proposals/done/schematic_geometry.md`:
 //!
-//! 1. `devices_orientations`: all 11 built-in device symbols across all 8 flip × turn orientations.
+//! 1. `devices_orientations`: all 14 built-in device symbols across all 8 flip × turn orientations.
 //! 2. `outlines_orientations`: `box`, `triangle`, and `trapezoid` outlines across all 8 orientations.
 //! 3. `example_symbols`: amplifier, clocked comparator, drawn inverter, and multiplexer symbols.
 //! 4. `wires_and_annotations`: wire crossing, 3-way & 4-way junctions, labels on all 4 sides,
@@ -103,10 +103,10 @@ fn named_symbols(map: BTreeMap<String, Symbol>) -> Vec<NamedSymbol> {
         .collect()
 }
 
-/// Showcase 1: all 11 built-in device symbols (7 PDK devices + 4 ideal bench
+/// Showcase 1: all 14 built-in device symbols (7 PDK devices + 7 ideal bench
 /// elements) across all 8 flip × turn orientations.
 pub fn devices_orientations_scene() -> Scene {
-    let rows: [(DeviceKind, &str, &str, &str); 11] = [
+    let rows: [(DeviceKind, &str, &str, &str); 14] = [
         (DeviceKind::Nmos, "MN", "core", "2µ/0.5µ"),
         (DeviceKind::Pmos, "MP", "core", "4µ/0.5µ"),
         (DeviceKind::Npn, "QN", "npn", "1×"),
@@ -118,6 +118,9 @@ pub fn devices_orientations_scene() -> Scene {
         (DeviceKind::Isource, "I", "", "20µA"),
         (DeviceKind::Inductor, "L", "", "10nH"),
         (DeviceKind::IdealResistor, "RL", "", "50Ω"),
+        (DeviceKind::Switch, "SW", "", "1kΩ/1TΩ"),
+        (DeviceKind::Vcvs, "E", "", "1V/V"),
+        (DeviceKind::Vccs, "G", "", "1mS"),
     ];
 
     let mut symbols = BTreeMap::new();

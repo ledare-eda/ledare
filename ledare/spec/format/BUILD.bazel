@@ -38,6 +38,7 @@ rust_library(
     srcs = [
         "check.rs",
         "diagnostic.rs",
+        "elements.rs",
         "estimates.rs",
         "expression.rs",
         "formulas.rs",

@@ -20,12 +20,12 @@ use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState, Driver,
-    Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter, FixtureUse,
-    Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure, MonteCarlo,
-    Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference,
-    References, Source, Spec, Sweep, Table, Test, Tolerance, Wire, WireStep, argument, axis,
-    element, expectation, formula, label, measure, source, wire_step,
+    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, Controlled,
+    DcState, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
+    FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
+    MonteCarlo, Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason,
+    Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
+    argument, axis, element, expectation, formula, label, measure, source, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -1670,13 +1670,28 @@ impl Maker {
             value: maker.expressions(),
             ..Default::default()
         };
-        let kind = match self.below(7) {
+        let controlled = |maker: &mut Maker| Controlled {
+            value: maker.expressions(),
+            ..Default::default()
+        };
+        // Each of its four values, which the reader requires.
+        let switch = |maker: &mut Maker| Switch {
+            on: maker.expressions(),
+            off: maker.expressions(),
+            threshold: maker.expressions(),
+            width: maker.expressions(),
+            ..Default::default()
+        };
+        let kind = match self.below(10) {
             0 => element::Kind::Dut(Box::default()),
             1 => element::Kind::VoltageSource(Box::new(source(self))),
             2 => element::Kind::CurrentSource(Box::new(source(self))),
             3 => element::Kind::Resistor(Box::new(passive(self))),
             4 => element::Kind::Capacitor(Box::new(passive(self))),
             5 => element::Kind::Inductor(Box::new(passive(self))),
+            6 => element::Kind::Switch(Box::new(switch(self))),
+            7 => element::Kind::Vcvs(Box::new(controlled(self))),
+            8 => element::Kind::Vccs(Box::new(controlled(self))),
             _ => element::Kind::Driver(Box::new(Driver {
                 gate: MessageField::some(Dut {
                     child: if self.chance(50) {

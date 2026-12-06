@@ -48,7 +48,7 @@ use std::process::ExitCode;
 
 use buffa::Message;
 use data_spec_rust_proto::ledare::spec::DataSpec;
-use spec_format::model::{Bench, Expression, FixtureUse, Formula, Spec, axis, element, formula};
+use spec_format::model::{Bench, Expression, FixtureUse, Formula, Spec, axis, formula};
 use spec_format::{
     At, Diagnostic, File, print_bench, print_spec, read_bench, read_spec, strip_fixture_geometry,
     tree,
@@ -183,16 +183,12 @@ fn hooks(bench: &Bench, spec: &Spec) -> Result<(Bench, Spec), Vec<Diagnostic>> {
         fixture.doc.clear();
         for drawn in &mut fixture.elements {
             drawn.doc.clear();
-            let values: Vec<&Expression> = match &drawn.kind {
-                Some(element::Kind::VoltageSource(source))
-                | Some(element::Kind::CurrentSource(source)) => spec_format::source_values(source),
-                Some(element::Kind::Resistor(passive))
-                | Some(element::Kind::Capacitor(passive))
-                | Some(element::Kind::Inductor(passive)) => {
-                    passive.value.as_option().into_iter().collect()
-                }
-                Some(element::Kind::Dut(_)) | Some(element::Kind::Driver(_)) | None => Vec::new(),
-            };
+            // Each of its values, by its kind, a switch's four too.
+            let values: Vec<&Expression> = drawn
+                .kind
+                .as_ref()
+                .map(spec_format::element_values)
+                .unwrap_or_default();
             read.extend(read_in(values));
         }
         if let Err(errors) = strip_fixture_geometry(fixture) {
@@ -558,6 +554,68 @@ spec(
         ] {
             assert_eq!(texts(&bench, &spec), hooked, "{bench}\n{spec}");
         }
+    }
+
+    #[test]
+    fn keeps_the_formulas_that_a_hook_s_switch_and_controlled_sources_read() {
+        // Each of the switch's four values, and a controlled source's, of a
+        // formula of its own, beside midway's VA; the low fixture's
+        // `quarter`, which no hook reads, left out still.
+        let bench = BENCH
+            .replace(
+                "quarter = condition().vdd / 4\n",
+                concat!(
+                    "quarter = condition().vdd / 4\n",
+                    "closed = q(\"1 kohm\")\n",
+                    "opened = q(\"1e12 ohm\")\n",
+                    "middle = condition().vdd / 3\n",
+                    "band = q(\"0.1 V\")\n",
+                    "gain = q(\"2 V/V\")\n",
+                    "transconductance = q(\"1 mS\")\n",
+                ),
+            )
+            .replacen(
+                "        \"VA\": vsource(half, at = (6, 14)),\n",
+                concat!(
+                    "        \"VA\": vsource(half, at = (6, 14)),\n",
+                    "        \"SW\": switch(on = closed, off = opened, threshold = middle, width = band, at = (30, 10)),\n",
+                    "        \"EBUF\": vcvs(gain, at = (40, 10)),\n",
+                    "        \"GSUM\": vccs(transconductance, at = (50, 10)),\n",
+                ),
+                1,
+            )
+            .replacen(
+                "        label(\"y\", at = \"DUT.y\"),\n",
+                concat!(
+                    "        label(\"y\", at = \"DUT.y\"),\n",
+                    "        label(\"y\", at = \"SW.a\"),\n",
+                    "        label(\"held\", at = \"SW.b\"),\n",
+                    "        label(\"a\", at = \"SW.cp\"),\n",
+                    "        label(\"vss\", at = \"SW.cn\"),\n",
+                    "        label(\"buffered\", at = \"EBUF.p\"),\n",
+                    "        label(\"vss\", at = \"EBUF.n\"),\n",
+                    "        label(\"held\", at = \"EBUF.cp\"),\n",
+                    "        label(\"vss\", at = \"EBUF.cn\"),\n",
+                    "        label(\"summed\", at = \"GSUM.p\"),\n",
+                    "        label(\"vss\", at = \"GSUM.n\"),\n",
+                    "        label(\"buffered\", at = \"GSUM.cp\"),\n",
+                    "        label(\"vss\", at = \"GSUM.cn\"),\n",
+                ),
+                1,
+            );
+        let (hooked, _) = texts(&bench, SPEC);
+        for formula in [
+            "closed = q(\"1 kohm\")",
+            "opened = q(\"1e12 ohm\")",
+            "middle = condition().vdd / 3",
+            "band = q(\"0.1 V\")",
+            "gain = q(\"2 V/V\")",
+            "transconductance = q(\"1 mS\")",
+        ] {
+            assert!(hooked.contains(formula), "{formula}: {hooked}");
+        }
+        assert!(!hooked.contains("quarter"), "{hooked}");
+        assert!(hooked.contains("\"SW\": switch("), "{hooked}");
     }
 
     #[test]

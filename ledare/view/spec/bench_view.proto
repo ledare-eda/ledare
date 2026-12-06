@@ -740,10 +740,11 @@ message FixtureParameter {
 message Element {
   string name = 1;
   // The file's word: "dut", "vsource", "isource", "resistor", "capacitor",
-  // "inductor", "driver".
+  // "inductor", "driver", "switch", "vcvs", "vccs".
   string kind = 2;
   // Its values: a source's "dc", "ac", "ac_phase" and "transient", a
-  // passive's "value", a driver's "gate".
+  // passive's and a controlled source's "value", a driver's "gate", a
+  // switch's "on", "off", "threshold" and "width".
   repeated Valued values = 3;
   string doc = 4;
   // Its pins and the nets of the fixture that they are on, by which the
