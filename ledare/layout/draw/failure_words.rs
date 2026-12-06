@@ -2275,10 +2275,9 @@ pub fn located_with(
             open: Some(open),
             ..
         } = failure
+            && let Some(note) = choices_note(*pass, open, writer)
         {
-            if let Some(note) = choices_note(*pass, open, writer) {
-                said = format!("{said}\n{note}");
-            }
+            said = format!("{said}\n{note}");
         }
         return match asked {
             None => Ok(said),
