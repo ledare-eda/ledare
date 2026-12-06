@@ -22,9 +22,9 @@ scan's 60 cycles:
 - around 1.98 V at Monte Carlo seed 12, each MOSFET a unit of its own: the
   deck completes, with the direct reading's time points; the step-2 card
   takes 8 % more of them on Linux and aborts at 4.9 ns on the Mac, and with a
-  1 TOhm conductance on its node, the first fix, takes 17 % more (with the
-  block's own units, which its layout gives, that seed's first fix aborted at
-  162.5 ns).
+  1 TOhm conductance on its node, the first fix, takes 17 % more on Linux and
+  12.8 % more on the Mac, 28,298 of 25,082 (with the block's own units, which
+  its layout gives, that seed's first fix aborted at 162.5 ns on Linux).
 
 The compiled deck's figures are held exactly, on either machine; the old
 cards' only as worse than it, aborting or taking more time points: where a
@@ -285,6 +285,22 @@ def _run(request: session_pb2.SessionRequest, raw: str) -> _Run:
 
 
 class StepControlTest(unittest.TestCase):
+    def assert_rewritten(self, request: session_pb2.SessionRequest, form: str) -> None:
+        """`request`'s deck holds `form`'s cards for both switches and no
+        other control's: a VCVS of each control's node, and of
+        `conductance` 1 TOhm from it to ground too; of `direct`, none."""
+        lines = request.deck.split("\n")
+        vcvs = [line for line in lines if re.match(r"^E\S+#control ", line)]
+        shunts = [
+            line
+            for line in lines
+            if re.match(r"^R\S+#control \S+ 0 1000000000000\.0 noisy=0$", line)
+        ]
+        self.assertFalse([line for line in lines if _SOURCE.match(line)], form)
+        self.assertFalse([line for line in lines if _RESISTOR.match(line)], form)
+        self.assertEqual(len(vcvs), 0 if form == "direct" else 2, (form, vcvs))
+        self.assertEqual(len(shunts), 2 if form == "conductance" else 0, (form, shunts))
+
     def assert_worse(self, old: _Run, found: _Run) -> None:
         """`old`, a deck of an old card, did worse than the compiled deck,
         `found`: it aborted, or took more than 5 % more time points."""
@@ -299,7 +315,9 @@ class StepControlTest(unittest.TestCase):
         found = _run(request, raw)
         self.assertIsNone(found.aborted, found)
         self.assertAlmostEqual(found.end, stop, delta=stop * 1e-9)
-        direct = _run(_rewritten(request, "direct"), raw)
+        rewritten = _rewritten(request, "direct")
+        self.assert_rewritten(rewritten, "direct")
+        direct = _run(rewritten, raw)
         self.assertIsNone(direct.aborted, direct)
         self.assertEqual(found.points, direct.points)
         return found
@@ -315,7 +333,9 @@ class StepControlTest(unittest.TestCase):
                 self.assert_completes_as_read_directly(
                     request, "0_0.raw", analysis.stop_s
                 )
-                vcvs = _run(_rewritten(request, "vcvs"), "0_0.raw")
+                rewritten = _rewritten(request, "vcvs")
+                self.assert_rewritten(rewritten, "vcvs")
+                vcvs = _run(rewritten, "0_0.raw")
                 self.assertIsNotNone(vcvs.aborted, vcvs)
 
     def test_a_monte_carlo_scan_after_layout_takes_the_direct_readings_time_points(
@@ -338,7 +358,9 @@ class StepControlTest(unittest.TestCase):
         )
         for form in ("vcvs", "conductance"):
             with self.subTest(form=form):
-                old = _run(_rewritten(request, form), "12_0.raw")
+                rewritten = _rewritten(request, form)
+                self.assert_rewritten(rewritten, form)
+                old = _run(rewritten, "12_0.raw")
                 self.assert_worse(old, found)
 
 
