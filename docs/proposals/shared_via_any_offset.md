@@ -8,9 +8,9 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-06, and its two choices [decided](#decided) by the
 user on that day; on that day the user also decided which construction
 [the lowering](#the-lowering) takes, the turn's graph drawn as one region, which
-step 2 builds. Step 1 is PR #247, not yet merged. Steps 1 to 4 move no layout
-that draws today; step 5 does. The figures are of main `11413a0ae`, from probes
-run by hand through the lowering's end-to-end fixtures
+step 2 builds. Step 1 is built (#247). Steps 1 to 4 move no layout that draws
+today; step 5 does. The figures are of main `11413a0ae`, from probes run by hand
+through the lowering's end-to-end fixtures
 ([What was measured](#what-was-measured)).
 
 A wire that takes a gate strap of the row above and one of the row below,

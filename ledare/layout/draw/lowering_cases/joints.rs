@@ -9,7 +9,8 @@
 //! of a wire on m2 with a column beside the keeping join, that join's via
 //! and access as today, and the reaching join added by hand, its pin, its
 //! escape to the turn, the turn, marked, and the piece to the kept via, with
-//! no access. Each is placed on `gates_block_marked`, the two rows' spacers
+//! no access. Each is placed on `gates_block_marked` (`Marks::Critical` of the marked
+//! devices), the two rows' spacers
 //! placing the straps `offset` apart across, lowered through production
 //! `draw_lowering::lowered` and applied, and what it draws read back: the
 //! via stacks of "g", the metal 1 that joins the cuts to both native
@@ -20,16 +21,10 @@ use std::path::PathBuf;
 
 use buffa::EnumValue;
 use cell_rust_proto::ledare::Shape;
-use circuit_rust_proto::ledare::Package;
-use declarations_rust_proto::ledare::procedural::{DeclaredIntent, Net, declared_intent};
 use graph_rust_proto::ledare::routing::{self as graph, node, segment};
-use pdk_classes::{MosfetSize, Pdk};
-use pdk_rust_proto::ledare::Pdk as PdkDescriptor;
-use procedural_finish::netlist::Netlist;
-use rows_cases::declared::{ground, input, output};
 use rows_cases::descriptor;
 
-use crate::{LoweredFixture, LoweringFailed, PlacedFixture, mos_pins};
+use crate::{LoweredFixture, LoweringFailed, PlacedFixture};
 
 /// Which of the two joins the wire's column stands beside: before both, so
 /// that the right-hand join is the wire's last stop and keeps the via, or
@@ -188,66 +183,6 @@ impl Case {
             }
         )
     }
-}
-
-/// `expansion_cases::gates_block` with "g" stated resistance-critical and
-/// only `marked` of its devices diode-connected, so that the rows mark
-/// only their straps as a matched device's (`intents::enclosed_as_matched`);
-/// none marked is `gates_block` uncritical.
-pub fn gates_block_marked(
-    desc: PdkDescriptor,
-    spacers: &[(&str, i64)],
-    marked: &[&str],
-) -> Package {
-    if marked.is_empty() {
-        return crate::gates_block(desc, spacers, false);
-    }
-    let classes = Pdk::new(desc).expect("pdk classes");
-    let core = classes.device_class("core").expect("core");
-    let nmos = |length_nm: i64| {
-        core.nmos(MosfetSize {
-            width_nm: 1000.into(),
-            length_nm,
-            fingers: 1,
-            multiplier: 1,
-        })
-        .expect("nmos 1um")
-    };
-    let mut netlist = Netlist::default();
-    for (gate, devices) in [("g", &["MG0", "MG1", "MG2"][..]), ("h", &["MH0", "MH1"])] {
-        for &name in devices {
-            let drain = if marked.contains(&name) { gate } else { "tail" };
-            netlist
-                .place_device(name, nmos(500), &mos_pins(drain, gate, "vss", "vss"))
-                .expect(name);
-        }
-    }
-    let critical = DeclaredIntent {
-        intent: Some(declared_intent::Intent::ResistanceCritical(Box::new(Net {
-            net: "g".into(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    };
-    let expanded = procedural_finish::intents::expand(&critical).expect("g");
-    netlist.add_intents(&expanded);
-    for &(name, length) in spacers {
-        netlist
-            .place_device(name, nmos(length), &mos_pins("tail", "bias", "vss", "vss"))
-            .expect(name);
-    }
-    netlist
-        .build(
-            "stick_gates",
-            &[
-                input("g"),
-                input("h"),
-                crate::bias("bias"),
-                output("tail"),
-                ground("vss"),
-            ],
-        )
-        .expect("stick_gates")
 }
 
 /// The diagram of `case`: two rows, each its spacer before its gate's
@@ -500,11 +435,13 @@ pub fn ready(case: &Case) -> Ready {
     } else {
         (500, 500 + 2 * case.offset)
     };
-    let package = gates_block_marked(
-        desc.clone(),
-        &[("MSA", a), ("MSB", b)],
-        case.marked.devices(),
-    );
+    let devices = case.marked.devices();
+    let marks = if devices.is_empty() {
+        crate::Marks::None
+    } else {
+        crate::Marks::Critical(devices)
+    };
+    let package = crate::gates_block_marked(desc.clone(), &[("MSA", a), ("MSB", b)], &marks);
     let placed = PlacedFixture::place_with(&tag, case.pdk, &desc, &package, Vec::new(), path);
     let mut expanded = placed.expand();
     let (keep_row, reach_row) = if case.upper_keeps() {
