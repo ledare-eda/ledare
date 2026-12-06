@@ -49,6 +49,8 @@ message TestRequirements {
   // Exact lengths, each of which an expression reads whole as a quantity
   // of length, `r().lengths[0]`.
   repeated ledare.Length lengths = 5;
+  // Figures of no dimension, which a list of numbers takes whole in `1`.
+  repeated ledare.Quantity ratios = 6 [(ledare.dimension) = "1"];
 }
 
 message LoadGroup {

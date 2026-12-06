@@ -1564,9 +1564,9 @@ impl Filler<'_> {
     /// `expressions`, one or a list's, held to the parameter's field where
     /// it is a number or a list of them, as the planner binds it
     /// (`number_of`): an integer whole and in its range, a float finite;
-    /// where none reads the condition, each evaluated and bound in its
-    /// order, the first that the planner refuses, in either, makes it
-    /// unavailable, with the planner's reason at its place.
+    /// each evaluated and bound in its order, up to the first that reads
+    /// the condition, the first that the planner refuses, in either, makes
+    /// it unavailable, with the planner's reason at its place.
     fn hold_numbers(
         &self,
         valued: &mut proto::Valued,
@@ -1586,21 +1586,18 @@ impl Filler<'_> {
             FieldType::RealList | FieldType::IntegerList(_) => format!("each of {}", valued.name),
             _ => return,
         };
-        // Of one that reads the condition the view shows that it varies, as
-        // the planner binds it at each instance's own: none is held at the
-        // nominal one, which may not be the instance's.
-        let formulas = self.formulas(Of::Bench);
-        if expressions
-            .iter()
-            .any(|expression| Reads::of(expression, formulas).condition)
-        {
-            return;
-        }
         // Each element evaluated and bound before the next, the first that
-        // either refuses refused, as the planner does.
+        // either refuses refused, as the planner does; up to the first that
+        // reads the condition, which the planner binds at each instance's
+        // own, not the nominal one, and of which the view says that it
+        // varies.
+        let formulas = self.formulas(Of::Bench);
         let nominal = Condition::default();
         let file = self.file(Of::Bench);
-        let refused = expressions.iter().find_map(|expression| {
+        let fixed = expressions
+            .iter()
+            .take_while(|expression| !Reads::of(expression, formulas).condition);
+        let refused = fixed.into_iter().find_map(|expression| {
             let value = match self.at(expression, Of::Bench, &nominal) {
                 Ok(value) => value,
                 Err(why) => return Some(why),

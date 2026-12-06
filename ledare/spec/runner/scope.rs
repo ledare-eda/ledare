@@ -1095,6 +1095,14 @@ pub fn number_of(
     name: &str,
 ) -> Result<Field, String> {
     let number = value_in(found, "1", name)?;
+    // Finite in `1` too, which a value finite in its own unit may not be,
+    // `1e308 1/%`: no field holds an infinity that a bench didn't write.
+    if !number.is_finite() {
+        return Err(format!(
+            "{name} is a number, and this is {} in 1, which isn't finite",
+            ledare_literals::float(number)
+        ));
+    }
     let (FieldType::Integer(integer) | FieldType::IntegerList(integer)) = *field_type else {
         return Ok(match scalar(field) {
             // A float field holds the double's nearest float, as Python's
@@ -1103,7 +1111,8 @@ pub fn number_of(
                 let narrowed = number as f32;
                 if !narrowed.is_finite() {
                     return Err(format!(
-                        "{name} is a float, and {number} overflows it, rounding to infinity"
+                        "{name} is a float, and {} overflows it, rounding to infinity",
+                        ledare_literals::float(number)
                     ));
                 }
                 Field::F32(narrowed)

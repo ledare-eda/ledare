@@ -2418,12 +2418,12 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
         (
             "weights = p().fractions,",
             vec![1.0, 1e40],
-            "p().fractions[1]: each of weights is a float, and 10000000000000000000000000000000000000000 overflows it, rounding to infinity",
+            "p().fractions[1]: each of weights is a float, and 1e+40 overflows it, rounding to infinity",
         ),
         (
             "weights = [1e40],",
             vec![0.5],
-            "each of weights is a float, and 10000000000000000000000000000000000000000 overflows it, rounding to infinity",
+            "each of weights is a float, and 1e+40 overflows it, rounding to infinity",
         ),
     ] {
         let errors = planned_given(
@@ -2445,6 +2445,43 @@ fn a_list_of_numbers_is_read_by_element_and_given_whole() {
     assert_eq!(
         get(&found, "weights"),
         Some(Field::List(vec![Field::F32(f32::MAX)]))
+    );
+    // A figure finite in its own unit, infinite in `1`, is refused by its
+    // position, not packed as an infinity.
+    let mut requirements = message(
+        &pool,
+        REQUIREMENTS,
+        vec![(
+            "ratios",
+            Field::List(vec![
+                quantity(&pool, 0.5, "1"),
+                quantity(&pool, 1e308, "1/%"),
+            ]),
+        )],
+    );
+    crate::plan::set(&mut requirements, "load", quantity(&pool, 1e-12, "F")).expect("the load");
+    let ratios = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &message(&pool, PARAMETERS, vec![]).encode_to_vec(),
+        REQUIREMENTS,
+        &requirements.encode_to_vec(),
+    )
+    .expect("the messages");
+    let errors = planned_given(
+        &with("weights = r().ratios,"),
+        &spec_text(TESTS),
+        &types,
+        1,
+        &unsimulated,
+        &ratios,
+    )
+    .expect_err("a refusal");
+    let why =
+        "r().ratios[1]: each of weights is a number, and this is inf in 1, which isn't finite";
+    assert!(
+        !errors.is_empty() && errors.iter().all(|error| error.ends_with(why)),
+        "{errors:?}"
     );
 }
 
