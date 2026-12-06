@@ -12,7 +12,7 @@
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
+use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 use super::*;
 
@@ -32,11 +32,10 @@ fn descriptor(name: &str) -> Pdk {
     Pdk::decode_from_slice(&built(&name.to_uppercase())).expect("the descriptor decodes")
 }
 
-/// A PDK's simulator's configuration, which the build compiled, by its
-/// name.
-fn simulation(name: &str) -> Simulation {
-    Simulation::decode_from_slice(&built(&format!("{}_SIMULATION", name.to_uppercase())))
-        .expect("the configuration decodes")
+/// A PDK's cards' facts, which the build compiled, by its name.
+fn simulation(name: &str) -> SpiceCards {
+    SpiceCards::decode_from_slice(&built(&format!("{}_SPICE_CARDS", name.to_uppercase())))
+        .expect("the cards' facts decode")
 }
 
 /// A cell of a MIM capacitor 5 um wide and 8 um long of two top plates,

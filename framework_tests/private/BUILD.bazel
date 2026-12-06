@@ -157,36 +157,23 @@ rust_test(
     ],
 )
 
-# Every block's extraction: its typed result, of the output group
-# `extraction` of its `<block>_<pdk>_extraction` target, beside the SPICE text
-# that the target's file is.
+# Every block's extraction's typed result, its `<block>_<pdk>_extraction`
+# target's file.
 _EXTRACTIONS = [
-    (
-        "//blocks/%s:%s_%s_extraction" % (package, target, pdk),
-        "%s_%s_%s_extraction_message" % (package, target, pdk),
-    )
+    "//blocks/%s:%s_%s_extraction" % (package, target, pdk)
     for package, targets in _GDS_LAYOUTS.items()
     for target, pdks in targets.items()
     for pdk in pdks
 ]
 
-[
-    filegroup(
-        name = message,
-        testonly = True,
-        srcs = [extraction],
-        output_group = "extraction",
-    )
-    for extraction, message in _EXTRACTIONS
-]
-
-# Every block's extraction's SPICE text is the text that the card writer
-# writes of its typed result, byte for byte, and its cards as the grammar
-# parses them the message's (ledare/circuit/extraction_cards.rs's `spice`),
-# lines and all: what the deck compiler will read of the message is what it
-# reads of the text (proposals/pdk_packages.md, step 3). The files are held
-# to `:gds_layouts`, each layout's extraction's two. Small: it parses the
-# 60 netlists, the largest of some 3,000 lines, in a second.
+# Every block's extraction's typed result is the message of the text that
+# the card writer writes of it: that text's cards as the grammar parses them
+# are the message's (ledare/circuit/extraction_cards.rs's `spice`), lines
+# and all, so that what the deck compiler and the symmetry check read of the
+# message is what the extraction read of Magic's netlist
+# (proposals/pdk_packages.md, steps 3 and 6). The files are held to
+# `:gds_layouts`, each layout's extraction's. Small: it parses the 60
+# netlists, the largest of some 3,000 lines, in a second.
 rust_test(
     name = "extraction_message_test",
     size = "small",
@@ -203,32 +190,18 @@ rust_test(
             PDK_TARGETS[pdk].simulation_binpb,
         )
         for pdk in _PDKS
-    ] + [
-        "$(rlocationpath %s)" % file
-        for pair in _EXTRACTIONS
-        for file in (
-            pair[0],
-            ":" + pair[1],
-        )
-    ],
+    ] + ["$(rlocationpath %s)" % extraction for extraction in _EXTRACTIONS],
     data = [":gds_layouts"] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in _PDKS] + [
         PDK_TARGETS[pdk].simulation_binpb
         for pdk in _PDKS
-    ] + [
-        file
-        for pair in _EXTRACTIONS
-        for file in (
-            pair[0],
-            ":" + pair[1],
-        )
-    ],
+    ] + _EXTRACTIONS,
     edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         "//ledare:runfiles_rust",
-        "//ledare/circuit:external_spice_rust",
         "//ledare/circuit:extraction_cards_rust",
         "//ledare/circuit:extraction_rust_proto",
+        "//ledare/circuit:magic_netlist_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:simulation_rust_proto",
         "@crates//:buffa",
@@ -1021,13 +994,14 @@ py_test(
         "//blocks/inverter:inverter_description",
         "//blocks/preamp",
         "//blocks/preamp:preamp_description",
+        "//ledare/circuit:cards",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
         "//ledare/layout:child_cells",
         "//ledare/layout:places",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
+        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/toolbox/ngspice/compile:netlister_testing",
@@ -4004,16 +3978,16 @@ py_test(
     size = "small",
     srcs = ["pool_views_test.py"],
     data = [":viewed_first_" + name for name in sorted(_VIEWED_POOLS)] + [
-        "//blocks/dac_comparator:dac_comparator_gf180mcuD_extracted_for_framework_tests",
+        "//blocks/dac_comparator:dac_comparator_gf180mcuD_extraction_for_framework_tests",
         "//blocks/dac_comparator:dac_comparator_gf180mcuD_schematic_circuit.binpb",
-        "//blocks/dac_comparator:dac_comparator_sky130A_extracted_for_framework_tests",
+        "//blocks/dac_comparator:dac_comparator_sky130A_extraction_for_framework_tests",
         "//blocks/dac_comparator:dac_comparator_sky130A_schematic_circuit.binpb",
     ],
     env = {
+        "DAC_COMPARATOR_GF180MCUD_EXTRACTION": "$(rlocationpath //blocks/dac_comparator:dac_comparator_gf180mcuD_extraction_for_framework_tests)",
         "DAC_COMPARATOR_GF180MCUD_SCHEMATIC": "$(rlocationpath //blocks/dac_comparator:dac_comparator_gf180mcuD_schematic_circuit.binpb)",
-        "DAC_COMPARATOR_GF180MCUD_SPICE": "$(rlocationpath //blocks/dac_comparator:dac_comparator_gf180mcuD_extracted_for_framework_tests)",
+        "DAC_COMPARATOR_SKY130A_EXTRACTION": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_extraction_for_framework_tests)",
         "DAC_COMPARATOR_SKY130A_SCHEMATIC": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_schematic_circuit.binpb)",
-        "DAC_COMPARATOR_SKY130A_SPICE": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_extracted_for_framework_tests)",
         "POOL_FIRST_FILES": " ".join([
             "$(rlocationpaths :viewed_first_" + name + ")"
             for name in sorted(_VIEWED_POOLS)
@@ -4023,9 +3997,9 @@ py_test(
     deps = [
         "//blocks/strongarm:decision_threshold_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
+        "//ledare/circuit:extraction_py_pb2",
+        "//ledare/layout:extracted",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:testing",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
@@ -4040,8 +4014,6 @@ py_test(
         "//ledare/spec/measurements/library:propagation_delay_py_pb2",
         "//ledare/spec/measurements/library:regeneration_offset_py_pb2",
         "//ledare/spec/measurements/library:swept_offset_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_library",
-        "//pdks/sky130A:sky130A_library",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -4049,7 +4021,7 @@ py_test(
 
 # Round-0 `CompileInputs` and `*_plans.binpb` of two real pools (built without
 # running simulations) for `compile_extension_pools_test`: GF180MCU post-layout
-# OTA (extracted SPICE, stress read-back, MC, DC, AC, Op, and Noise) and
+# OTA (extracted cards, stress read-back, MC, DC, AC, Op, and Noise) and
 # SKY130A schematic OTA (covering the second PDK and its Noise round).
 _COMPILE_SMOKE_POOLS = {
     "ota_gf180mcuD_postlayout": "//blocks/ota:ota_gf180mcuD_postlayout_simulations",
@@ -4086,6 +4058,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare:runfiles",
+        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements/framework:compile_rust_library",

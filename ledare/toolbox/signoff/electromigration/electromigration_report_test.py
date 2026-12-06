@@ -30,7 +30,7 @@ from ledare.pdk import (
     pdk_pb2,
     stress_estimates,
 )
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
@@ -99,7 +99,9 @@ class _Files:
         )
         self.simulation = directory / "gf180mcuD_simulation.binpb"
         self.simulation.write_bytes(
-            pdk_lib.simulation_of(pdk_testing.load("gf180mcuD")).SerializeToString()
+            simulation_lib.simulation_of(
+                pdk_testing.load("gf180mcuD")
+            ).SerializeToString()
         )
         self.parameters = directory / "parameters.binpb"
         self.parameters.write_bytes(units.um(2).SerializeToString(deterministic=True))

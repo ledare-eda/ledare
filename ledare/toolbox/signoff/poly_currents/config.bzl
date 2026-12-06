@@ -132,7 +132,7 @@ internal schema targets.""",
         "hazard": attr.string(
             default = "poly_currents",
             values = _HAZARDS,
-            doc = "Which `ledare.Signoff` hazard this configuration answers: `\"poly_currents\"` (default) or `\"narrow_poly\"`.",
+            doc = "Which `ledare.HazardAnswers` hazard this configuration answers: `\"poly_currents\"` (default) or `\"narrow_poly\"`.",
         ),
         "out": attr.string(
             doc = "Output `.binpb` filename (defaults to `<name>.binpb`).",

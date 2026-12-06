@@ -5,20 +5,20 @@
 //! schematic and extracted SPICE writing — `Names`, exact `u128`
 //! round-half-to-even diffusion geometry, `SourceValue` waveforms and float
 //! spelling, exhaustive device kinds, `mosfet_line`, `finger_lines`,
-//! `device_units`, `SpiceCache`, `parsed`, `check_subckt`, `check_nets`,
-//! `shift_external_spice`, `module_lines`, `subckt_names`, and `subcircuits`).
+//! `device_units`, `SpiceCache`, `body_of`, `check_subckt`, `check_nets`,
+//! `shift_cards`, `module_lines`, `subckt_names`, and `subcircuits`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::body::Body;
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
-    self as circuit_pb, Connection, CurrentSource, Device, ExternalSpice, IdealCapacitor,
-    IdealInductor, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,
-    PdkDiode, PdkResistor, PiecewiseLinear, Port, Pulse, Sine, SourceValue, Switch, Vccs, Vcvs,
-    VoltageSource, device, module, piecewise_linear, port, source_value,
+    self as circuit_pb, Connection, CurrentSource, Device, IdealCapacitor, IdealInductor,
+    IdealResistor, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor, PdkDiode, PdkResistor,
+    PiecewiseLinear, Port, Pulse, Sine, SourceValue, Switch, Vccs, Vcvs, VoltageSource, device,
+    module, piecewise_linear, port, source_value,
 };
-use external_spice::Spice;
 use pdk_rust_proto::ledare::{Pdk, SourceDrain};
 use runfiles::Runfiles;
 use simulation_rust_proto::ledare::{Simulation, simulation};
@@ -26,11 +26,11 @@ use simulation_rust_proto::ledare::{Simulation, simulation};
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::process::Process;
 use crate::spice_writer::{
-    ModuleLinesContext, Names, Sample, SpiceCache, area, check_nets, device_line, device_units,
-    finger_lines, kept, length, micrometers, module_lines, mosfet_line, parsed,
-    round_half_to_even_i128, round_half_to_even_u128, shift_external_spice, source_drain,
-    source_value, spice_name, split_threshold, subcircuits, subckt_names, switch_band,
-    switch_bands, switch_cards, switch_control, switch_least_width,
+    ModuleLinesContext, Names, Sample, SpiceCache, area, body_of, check_nets, device_line,
+    device_units, finger_lines, kept, length, micrometers, module_lines, mosfet_line,
+    round_half_to_even_i128, round_half_to_even_u128, shift_cards, source_drain, source_value,
+    spice_name, split_threshold, subcircuits, subckt_names, switch_band, switch_bands,
+    switch_cards, switch_control, switch_least_width,
 };
 use crate::stress::{Mosfets, Stressed};
 
@@ -153,7 +153,7 @@ impl Sample for RecordingSample {
     fn deal(
         &mut self,
         _module: &str,
-        _spice: &Spice,
+        _body: &Body,
         _cards: &mut [Vec<String>],
         _prefix: &str,
     ) -> Result<(), String> {
@@ -960,11 +960,10 @@ fn names_finger_lines_and_subcircuits_refusals() {
         modules: vec![Module {
             name: "ext".into(),
             kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
-            body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                subckt: "ext".into(),
-                spice: ".subckt ext a\n.ends\n".into(),
-                ..Default::default()
-            }))),
+            ports: vec![port("a")],
+            body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+                "",
+            )))),
             ..Default::default()
         }],
         ..Default::default()
@@ -1004,11 +1003,9 @@ fn subcircuits_mixed_hierarchy_with_extracted_child() {
         name: "inv_extracted".into(),
         kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
         ports: ["a", "y", "vss"].into_iter().map(port).collect(),
-        body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-            subckt: "inv_extracted".into(),
-            spice: ext_spice,
-            ..Default::default()
-        }))),
+        body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+            &ext_spice,
+        )))),
         ..Default::default()
     };
     let wire_conns = |names: &[&str]| {
@@ -1171,11 +1168,11 @@ impl Sample for FixedSample {
     fn deal(
         &mut self,
         module: &str,
-        spice: &Spice,
+        written: &Body,
         cards: &mut [Vec<String>],
         prefix: &str,
     ) -> Result<(), String> {
-        for (card, words) in spice.cards().zip(cards.iter_mut()) {
+        for (card, words) in written.cards().zip(cards.iter_mut()) {
             if card.name() == Some("X0") {
                 words.push(format!("mm_dealt={prefix}{module}"));
             }
@@ -1194,16 +1191,21 @@ fn mk_place(device: &str, polarity: Polarity, x: f64, y: f64) -> Place {
     }
 }
 
-fn ext_module(name: &str, subckt: &str, spice: &str) -> Module {
+/// A module of cards, `name`, of the card lines of `text`, its ports `a`,
+/// `y`, `vdd` and `vss`.
+fn ext_module(name: &str, text: &str) -> Module {
+    ext_module_of(name, &["a", "y", "vdd", "vss"], text)
+}
+
+/// A module of cards, `name`, of the card lines of `text` and of `ports`.
+fn ext_module_of(name: &str, ports: &[&str], text: &str) -> Module {
     Module {
         name: name.into(),
         kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
-        ports: ["a", "y", "vdd", "vss"].into_iter().map(port).collect(),
-        body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-            subckt: subckt.into(),
-            spice: spice.into(),
-            ..Default::default()
-        }))),
+        ports: ports.iter().copied().map(port).collect(),
+        body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+            text,
+        )))),
         ..Default::default()
     }
 }
@@ -1212,56 +1214,58 @@ fn ext_module(name: &str, subckt: &str, spice: &str) -> Module {
 fn spice_cache_hits_misses_lru_eviction_and_never_caches_errors() {
     let gf = load_pdk("GF180MCUD_PDK");
     let sky = load_pdk("SKY130A_PDK");
-    let text =
-        ".subckt inverter a y vdd vss\nX0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7\n.ends inverter\n";
+    let text = "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7";
+    let inverter = ext_module("inverter", text);
+    let other = ext_module("other", text);
 
     let mut cache = SpiceCache::with_capacity(2);
     assert!(cache.is_empty());
 
-    let first = parsed("inverter", text, Some(&gf), Some(&mut cache)).unwrap();
+    let first = cache.body(&inverter, Some(&gf)).unwrap();
     assert_eq!((cache.hits(), cache.misses(), cache.len()), (0, 1, 1));
-    let second = parsed("inverter", text, Some(&gf), Some(&mut cache)).unwrap();
+    let second = cache.body(&inverter, Some(&gf)).unwrap();
     assert!(Arc::ptr_eq(&first, &second));
     assert_eq!((cache.hits(), cache.misses(), cache.len()), (1, 1, 1));
 
     // Different module name misses.
-    let other = parsed("other", text, Some(&gf), Some(&mut cache)).unwrap();
-    assert!(!Arc::ptr_eq(&first, &other));
+    let found = cache.body(&other, Some(&gf)).unwrap();
+    assert!(!Arc::ptr_eq(&first, &found));
     assert_eq!((cache.hits(), cache.misses(), cache.len()), (1, 2, 2));
 
     // Touch `inverter` so `other` becomes LRU, then insert a third module:
     // `other` is evicted while `inverter` remains cached.
-    let touched = parsed("inverter", text, Some(&gf), Some(&mut cache)).unwrap();
+    let touched = cache.body(&inverter, Some(&gf)).unwrap();
     assert!(Arc::ptr_eq(&first, &touched));
-    let sky_text = ".subckt inv_sky a y vdd vss\nX0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n.ends\n";
-    let _third = parsed("inv_sky", sky_text, Some(&sky), Some(&mut cache)).unwrap();
+    let sky_module = ext_module(
+        "inv_sky",
+        "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15",
+    );
+    let _third = cache.body(&sky_module, Some(&sky)).unwrap();
     assert_eq!(cache.len(), 2);
     assert!(Arc::ptr_eq(
         &first,
-        &parsed("inverter", text, Some(&gf), Some(&mut cache)).unwrap()
+        &cache.body(&inverter, Some(&gf)).unwrap()
     ));
     let misses_before = cache.misses();
-    let _reloaded = parsed("other", text, Some(&gf), Some(&mut cache)).unwrap();
+    let _reloaded = cache.body(&other, Some(&gf)).unwrap();
     assert_eq!(cache.misses(), misses_before + 1);
 
     // Different PDK vocabulary misses and refuses GF180 cell under SKY130A;
-    // parse errors are never cached.
+    // refusals are never cached.
     let mut err_cache = SpiceCache::new();
+    let refused = ext_module("inverter", &format!("{text}\nR0 a y 1k"));
     for _ in 0..2 {
-        assert!(
-            parsed(
-                "inverter",
-                &format!("{text}$ a dollar\n"),
-                Some(&gf),
-                Some(&mut err_cache)
-            )
-            .is_err()
-        );
-        assert!(parsed("inverter", text, Some(&sky), Some(&mut err_cache)).is_err());
+        assert!(err_cache.body(&refused, Some(&gf)).is_err());
+        assert!(err_cache.body(&inverter, Some(&sky)).is_err());
     }
     assert!(err_cache.is_empty());
     assert_eq!(err_cache.hits(), 0);
     assert_eq!(err_cache.misses(), 4);
+    // A cell's card of no module of cards is refused.
+    assert_eq!(
+        body_of(&inverter_pkg(1, 1, 150).modules[0], Some(&sky), None).unwrap_err(),
+        "inverter isn't a module of cards"
+    );
 }
 
 #[test]
@@ -1407,14 +1411,10 @@ fn module_lines_golden_sky130_and_top_refusals() {
         .unwrap_err(),
         "testbench tb_clean must have one GROUND port"
     );
-    let ext = ext_module(
-        "inverter",
-        "inverter",
-        ".subckt inverter a y vdd vss\n.ends\n",
-    );
+    let ext = ext_module("inverter", "");
     assert_eq!(
         module_lines(&ext, Some(&sky), &ports, &subckts, true, &mut empty_ctx).unwrap_err(),
-        "the top module cannot be external SPICE"
+        "the top module cannot be a module of cards"
     );
 
     // Schematic gradient with unknown MOSFET place is refused.
@@ -1436,7 +1436,7 @@ fn module_lines_golden_sky130_and_top_refusals() {
 }
 
 #[test]
-fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
+fn module_lines_cards_stress_gradient_sample_and_all_refusals() {
     let gf = load_pdk("GF180MCUD_PDK");
     let sky = load_pdk("SKY130A_PDK");
     let ports = HashMap::new();
@@ -1444,11 +1444,8 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
 
     let finger = "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7";
     let diode = "D1 vss y diode_nd2ps_03v3 pj=4u area=1p";
-    let run_gf = |body: &[&str], pins: &str, scale: Option<f64>| {
-        let mut lines = vec![format!(".subckt inverter {pins}")];
-        lines.extend(body.iter().map(|s| (*s).to_string()));
-        lines.push(".ends inverter".to_string());
-        let m = ext_module("inverter", "inverter", &(lines.join("\n") + "\n"));
+    let run_gf = |body: &[&str], pins: &[&str], scale: Option<f64>| {
+        let m = ext_module_of("inverter", pins, &body.join("\n"));
         let mut stressed = Vec::new();
         let mut counted = HashMap::new();
         let mut ctx = ModuleLinesContext {
@@ -1460,25 +1457,18 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         module_lines(&m, Some(&gf), &ports, &subckts, false, &mut ctx)
             .map(|out| (out, stressed, counted))
     };
+    let pins = ["a", "y", "vdd", "vss"];
 
-    // Valid extracted GF180MCU with comments stripped, stress applied, diode preserved.
-    let (out, stressed, counted) = run_gf(
-        &[
-            "* ledare: device X0 at 0 0",
-            finger,
-            "*# alter @m.xdut.x0.m0[delvto] = 0",
-            diode,
-            "C0 y vss 1f ; **FLOATING",
-        ],
-        "a y vdd vss",
-        Some(0.5),
-    )
-    .unwrap();
+    // Valid extracted GF180MCU with stress applied, diode preserved.
+    let (out, stressed, counted) =
+        run_gf(&[finger, diode, "C0 y vss 1f"], &pins, Some(0.5)).unwrap();
     let joined = out.join("\n");
-    assert!(joined.contains(&format!(
-        "{finger} ledare_stress=0.5\n{diode}\nC0 y vss 1f\n"
-    )));
-    assert!(!joined.contains("alter") && !joined.contains("ledare:") && !joined.contains(';'));
+    assert_eq!(
+        joined,
+        format!(
+            ".subckt inverter a y vdd vss\n{finger} ledare_stress=0.5\n{diode}\nC0 y vss 1f\n.ends"
+        )
+    );
     assert_eq!(
         stressed,
         vec![Stressed {
@@ -1497,18 +1487,14 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
     );
 
     // Missing stress scale on GF180MCU is refused (and via `subcircuits` too).
-    let no_scale_err = run_gf(&[finger], "a y vdd vss", None).unwrap_err();
+    let no_scale_err = run_gf(&[finger], &pins, None).unwrap_err();
     assert!(
-        no_scale_err.starts_with("inverter: line 2: X0 is an instance ")
+        no_scale_err.starts_with("inverter: X0 is an instance ")
             && no_scale_err.contains("without a scale"),
         "unexpected error: {no_scale_err}"
     );
     let gf_ext_pkg = Package {
-        modules: vec![ext_module(
-            "inverter",
-            "inverter",
-            &format!(".subckt inverter a y vdd vss\n{finger}\n.ends\n"),
-        )],
+        modules: vec![ext_module("inverter", finger)],
         ..Default::default()
     };
     assert_eq!(
@@ -1516,32 +1502,8 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         no_scale_err
     );
 
-    // Mismatched subcircuit name and subcircuit defining a MOSFET class cell.
-    let wrong_name = ext_module(
-        "inverter",
-        "inverter",
-        &format!(".subckt other a y vdd vss\n{finger}\n.ends\n"),
-    );
-    assert_eq!(
-        module_lines(
-            &wrong_name,
-            Some(&gf),
-            &ports,
-            &subckts,
-            false,
-            &mut ModuleLinesContext {
-                stress_scale: Some(1.0),
-                ..Default::default()
-            }
-        )
-        .unwrap_err(),
-        "inverter's text defines other, not its subcircuit, inverter"
-    );
-    let cell_subckt = ext_module(
-        "inverter",
-        "nfet_03v3",
-        &format!(".subckt nfet_03v3 a y vdd vss\n{finger}\n.ends\n"),
-    );
+    // A module of cards named as a MOSFET class's cell.
+    let cell_subckt = ext_module("nfet_03v3", finger);
     assert!(
         module_lines(
             &cell_subckt,
@@ -1555,13 +1517,12 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
             }
         )
         .unwrap_err()
-        .contains("defines nfet_03v3")
+        .contains("define nfet_03v3")
     );
     // Stress scale on SKY130A (no `stress_subcircuits`) is refused.
     let sky_ext = ext_module(
         "inverter",
-        "inverter",
-        ".subckt inverter a y vdd vss\nX0 y a vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.15\n.ends\n",
+        "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=1 l=0.15",
     );
     assert!(
         module_lines(
@@ -1579,12 +1540,9 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         .contains("take none")
     );
 
-    // Every extracted-SPICE grammar refusal from `netlister_test.py` and
-    // `external_spice_ngspice_test.py`.
+    // Every refusal of a card that ngspice would read otherwise, from
+    // `cards_ngspice_test.py`'s.
     let too_many_digits = format!("C0 y vss {}f", "1".repeat(22));
-    let w_blanks = finger.replace(" w=", " w = ");
-    let dollar = format!("{finger} $ a comment");
-    let nul = format!("{finger}\0");
     let double_stress = format!("{finger} ledare_stress=1 LEDARE_STRESS=0");
     let own_stress = format!("{finger} ledare_stress=0.5");
     let stress_on = format!("{finger} ledare_stress_on=0");
@@ -1595,31 +1553,13 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
     let par_two = format!("{finger} par=2");
     let res_card = "X0 a y vss ppolyf_u_1k r_width=1u r_length=10u";
     for (lines, needle) in [
-        (vec!["M0 y a vss vss nfet_03v3 w=1e-6"], "line 2"),
-        (
-            vec![
-                "X0 y a vss vss nfet_03v3 w=1e-6",
-                "+ l=2.8e-7 sa=3e-7 sb=4.4e-7",
-            ],
-            "line 3",
-        ),
-        (vec![".include 'more.spice'", finger], "line 2"),
-        (vec![".title *ng_script", finger], "line 2"),
-        (vec![w_blanks.as_str()], "line 2"),
-        (vec![dollar.as_str()], "line 2"),
-        (vec![nul.as_str()], "line 2"),
-        (vec![double_stress.as_str()], "line 2"),
-        (vec![own_stress.as_str()], "line 2"),
+        (vec![double_stress.as_str()], "netlister's own"),
+        (vec![own_stress.as_str()], "netlister's own"),
         (vec![stress_on.as_str()], "netlister's own"),
         (vec![stress_dvth0.as_str()], "netlister's own"),
         (vec![stress_mulu0.as_str()], "netlister's own"),
-        (vec![nf_one.as_str()], "line 2"),
-        (vec![m_two.as_str()], "line 2"),
-        (vec![finger, "## alter @m.xdut.x0.m0[mulu0] = 1"], "line 3"),
-        (vec!["C0 y vss 1f m=1000"], "parameter"),
-        (vec!["R0 a y 1000 m=2"], "parameter"),
-        (vec!["R0 a y 1000 r=2000"], "parameter"),
-        (vec!["R0 a y 1000 scale=2"], "parameter"),
+        (vec![nf_one.as_str()], "gives nf"),
+        (vec![m_two.as_str()], "gives m"),
         (vec!["X0 y a vss vss nfet w=1e-6"], "one of the PDK's cells"),
         (vec![par_two.as_str()], "gives par"),
         (vec!["X0 y vss ppolyf_u_1k r_w=1e-6"], "gives r_w"),
@@ -1639,24 +1579,21 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         (vec!["R0 a y 1k"], "isn't a number"),
         (vec!["R0 a y 1f"], "suffix"),
         (vec!["R0 a y 0.0001"], "resistance below"),
+        (vec!["R0 a y$ 1000"], "outside the grammar"),
     ] {
-        let err = run_gf(&lines, "a y vdd vss", Some(1.0)).unwrap_err();
+        let err = run_gf(&lines, &pins, Some(1.0)).unwrap_err();
         assert!(
             err.starts_with("inverter: ") && err.contains(needle),
             "expected {needle:?} in {err:?} for {lines:?}"
         );
     }
     assert!(
-        run_gf(&["R0 a y 1000"], "a y vdd temper", Some(1.0))
+        run_gf(&["R0 a y 1000"], &["a", "y", "vdd", "temper"], Some(1.0))
             .unwrap_err()
             .contains("temperature")
     );
     for reserved in ["temper", "TEMPER", "gnd", "GND"] {
-        let bad = ext_module(
-            "inverter",
-            reserved,
-            &format!(".subckt {reserved} a y vdd vss\nR0 a y 1000\n.ends\n"),
-        );
+        let bad = ext_module(reserved, "R0 a y 1000");
         let err = module_lines(
             &bad,
             Some(&sky),
@@ -1667,22 +1604,19 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         )
         .unwrap_err();
         assert!(
-            err.starts_with(&format!("inverter: line 1 names the subcircuit {reserved}")),
+            err.starts_with(&format!("{reserved}: its subcircuit is named '{reserved}'")),
             "unexpected reserved subcircuit error for {reserved}: {err}"
         );
     }
 
-    // `shift_external_spice`: threshold + collision avoidance + current factor + Sample::deal.
+    // `shift_cards`: threshold + collision avoidance + current factor + Sample::deal.
     let ext_shift = ext_module(
         "inverter",
-        "inverter",
-        ".subckt inverter a y vdd vss\n\
-         X0 x0_gradient_gate a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n\
+        "X0 x0_gradient_gate a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n\
          X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n\
          R0 x0_gradient_gate y 1.0\n\
          C0 X0_gradient_gate_1 vss 1f\n\
-         R1 vX0_gradient vss 1.8\n\
-         .ends inverter\n",
+         R1 vX0_gradient vss 1.8",
     );
     let places = [
         Place {
@@ -1741,15 +1675,9 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         cf_out.contains("X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 m=1.001")
     );
 
-    // `shift_external_spice` refusals: missing device and non-MOSFET card.
-    let parsed_ext = parsed(
-        "inverter",
-        ".subckt inverter a y vdd vss\nR0 a y 1000\n.ends\n",
-        Some(&sky),
-        None,
-    )
-    .unwrap();
-    let mut cards: Vec<Vec<String>> = parsed_ext.cards().map(|c| c.words.clone()).collect();
+    // `shift_cards` refusals: missing device and non-MOSFET card.
+    let written = body_of(&ext_module("inverter", "R0 a y 1000"), Some(&sky), None).unwrap();
+    let mut cards: Vec<Vec<String>> = written.cards().map(|c| c.words.clone()).collect();
     let mut after = HashMap::new();
     let bad_dev = [Place {
         device: "MN".into(),
@@ -1759,13 +1687,8 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         instance: "X7".into(),
     }];
     assert_eq!(
-        shift_external_spice(
-            "inverter",
-            &parsed_ext,
-            &mut cards,
-            &mut after,
-            &bad_dev,
-            &grad_vth
+        shift_cards(
+            "inverter", &written, &mut cards, &mut after, &bad_dev, &grad_vth
         )
         .unwrap_err(),
         "inverter has no device X7, which have places"
@@ -1778,16 +1701,11 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         instance: "R0".into(),
     }];
     assert_eq!(
-        shift_external_spice(
-            "inverter",
-            &parsed_ext,
-            &mut cards,
-            &mut after,
-            &non_mos,
-            &grad_vth
+        shift_cards(
+            "inverter", &written, &mut cards, &mut after, &non_mos, &grad_vth
         )
         .unwrap_err(),
-        "inverter: line 2: R0 is no MOSFET's instance"
+        "inverter: R0 is no MOSFET's instance"
     );
 }
 

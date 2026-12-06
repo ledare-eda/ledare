@@ -36,9 +36,9 @@ from unittest import mock
 
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import cell_devices_pb2, simulation_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
@@ -115,13 +115,12 @@ def _mos_stage(pdk: Pdk, *, extracted: bool = False) -> Block:
         name="stage_extracted",
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=stage.module.ports,
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="stage_extracted",
-            spice=(
+        cards=cards_testing.cards(
+            (
                 ".subckt stage_extracted g d s\n"
                 f"X0 d g s s {cell} w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
                 ".ends stage_extracted\n"
-            ),
+            )
         ),
     )
     places = (Place("M1", "nmos", 1500.5, -500.25, instance="X0"),)
@@ -158,7 +157,7 @@ def _simulation(compile_inputs: bytes) -> simulation_pb2.Simulation | None:
     except ValueError:
         return None
     by_name = {pdk.name: pdk for pdk in (_GF, _SKY)}
-    return pdk_lib.simulation_of(by_name[name]) if name in by_name else None
+    return simulation_lib.simulation_of(by_name[name]) if name in by_name else None
 
 
 def _simulation_bytes(compile_inputs: bytes) -> bytes | None:

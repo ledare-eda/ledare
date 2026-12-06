@@ -28,12 +28,6 @@ impl Process {
             simulation,
         }
     }
-
-    /// The descriptor and the configuration, as the grammar of SPICE text
-    /// takes them (`external_spice::vocabulary`).
-    pub fn parts(&self) -> (&Pdk, &Simulation) {
-        (&self.descriptor, &self.simulation)
-    }
 }
 
 impl Deref for Process {

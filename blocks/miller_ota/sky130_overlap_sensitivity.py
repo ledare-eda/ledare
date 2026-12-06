@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
-from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -28,8 +27,8 @@ from blocks.miller_ota.miller_ota_pb2 import (
 )
 from ledare import block as block_lib
 from ledare import parameters
-from ledare.circuit import circuit_pb2, external_spice, extraction_pb2
-from ledare.circuit.external_spice import Card, Spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.layout import extracted
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import estimates as estimates_lib
@@ -47,10 +46,13 @@ def _net(node: str, name: str) -> bool:
     return node == name or node.startswith(name + ".")
 
 
-def without_overlap(spice: Spice, units: int = 1) -> tuple[Spice, list[str], float]:
+def without_overlap(
+    cards: circuit_pb2.Cards, units: int = 1
+) -> tuple[circuit_pb2.Cards, list[str], float]:
     """Remove only C devices joining n/out, including their resistor nodes,
-    from `spice`, an extracted netlist, parsed, whose CC is `units` explicit
-    SKY130 MIMs in parallel (`cc_multiplier`).
+    from an extracted netlist's `cards`, whose CC is `units` explicit SKY130
+    MIMs in parallel (`cc_multiplier`); with the removed cards, each by its
+    name, its nets and its value.
 
     Removing all such C also removes any real fringe coupling between these
     nets, making this a conservative check of the documented MIM artifact.
@@ -59,66 +61,49 @@ def without_overlap(spice: Spice, units: int = 1) -> tuple[Spice, list[str], flo
     removed: list[str] = []
     total = 0.0
     mim_count = sum(
-        card.kind == "X" and card.cell == "sky130_fd_pr__cap_mim_m3_1"
-        for card in spice.cards
+        card.name[:1] == "X" and card.device.cell == "sky130_fd_pr__cap_mim_m3_1"
+        for card in cards.cards
+        if card.WhichOneof("element") == "device"
     )
-    body: list[Card | str] = []
-    for item in spice.body:
-        if isinstance(item, Card) and item.kind == "C":
-            a, b = item.nodes
+    kept = circuit_pb2.Cards()
+    for card in cards.cards:
+        if card.WhichOneof("element") == "capacitor":
+            a, b = card.capacitor.nets
             if (_net(a, "n") and _net(b, "out")) or (_net(a, "out") and _net(b, "n")):
-                value = external_spice.number(item.value)
+                value = cards_lib.number(card.capacitor.value)
                 if value <= 0:
-                    raise ValueError(f"invalid extracted capacitance {item.value!r}")
+                    raise ValueError(
+                        f"invalid extracted capacitance {card.capacitor.value!r}"
+                    )
                 total += value
-                removed.append(item.text())
+                removed.append(f"{card.name} {a} {b} {card.capacitor.value}")
                 continue
-        body.append(item)
+        kept.cards.append(card)
     if not removed or mim_count != units:
         raise ValueError(
             f"expected n/out parasitics and {units} explicit SKY130 MIMs, "
             f"not {mim_count}"
         )
-    head = [
-        "* Unverified sensitivity circuit: n/out parasitic capacitors removed.",
-        *(
-            line
-            for line in spice.head
-            if not line.startswith("* ledare: extracted from the GDS with sha256 ")
-        ),
-    ]
-    return replace(spice, head=tuple(head), body=tuple(body)), removed, total
+    return kept, removed, total
 
 
 # The spec's tests that the check runs, of the gains and the phase margins.
 TESTS = ("test_frequency_response", "test_output_swing")
 
 
-def derived(
-    original: Block, pdk: pdk_lib.Pdk, units: int = 1
-) -> tuple[Block, str, list[str], float]:
-    """The sensitivity circuit of `original`, a block extracted on `pdk`:
-    its netlist without the n/out parasitics (`without_overlap`), under a
-    name of its own, without the extraction's mark, so that its source
-    remains verified but it has no LVS claim; with its netlist's text, the
-    lines removed and their capacitance, in farads. CC is `units` MIMs in
-    parallel."""
-    parsed, removed, capacitance = without_overlap(
-        extracted.parsed(original, pdk), units
-    )
+def derived(original: Block, units: int = 1) -> tuple[Block, list[str], float]:
+    """The sensitivity circuit of `original`, an extracted block of cards:
+    its cards without the n/out parasitics (`without_overlap`), under a
+    name of its own, so that its source remains verified but it has no LVS
+    claim; with the cards removed and their capacitance, in farads. CC is
+    `units` MIMs in parallel."""
+    kept, removed, capacitance = without_overlap(original.module.cards, units)
     package = circuit_pb2.Package()
     package.CopyFrom(original.package)
     module = package.modules[0]
-    name = module.name + "_without_overlap"
-    renamed = replace(
-        parsed,
-        subckt=name,
-        ends=(parsed.ends[0], name) if len(parsed.ends) == 2 else parsed.ends,
-    )
-    spice = "\n".join(renamed.text().splitlines()) + "\n"
-    package.top = module.name = module.external_spice.subckt = name
-    module.external_spice.spice = spice
-    return Block(package), spice, removed, capacitance
+    package.top = module.name = module.name + "_without_overlap"
+    module.cards.CopyFrom(kept)
+    return Block(package), removed, capacitance
 
 
 def under_test(
@@ -204,8 +189,8 @@ def main(argv: Sequence[str]) -> int:
     extraction = extraction_pb2.Extraction.FromString(
         Path(args.extraction).read_bytes()
     )
-    original = extracted.of_extraction(schematic, extraction, lvs, pdk).block
-    dut, _, _, _ = derived(original, pdk, params.cc_multiplier)
+    original = extracted.of_extraction(schematic, extraction, lvs).block
+    dut, _, _ = derived(original, params.cc_multiplier)
     found = under_test(params, requirements, schematic, dut, pdk, estimated)
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
     return 0

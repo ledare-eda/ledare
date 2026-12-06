@@ -620,18 +620,14 @@ class DescriptorTest(unittest.TestCase):
             self.assertGreater(mos.poly_contact_to_diff_nm, 0, name)
 
     def test_every_hazard_is_answered_alike(self) -> None:
-        """Each field of `Signoff` but `left_out`, what the checks leave out,
-        `matching`, the matching test's figures, `package_guidelines`, the
-        package's guideline IDs that Ledare's checks judge,
-        `poly_resistance`, the poly checks' resistance, and
-        `spec_held_guidelines`, the guidelines that only a spec's limit
-        holds, is a hazard's message, so that a new hazard is answered as
+        """Each field of `HazardAnswers` but `matching`, the matching test's
+        figures, is a hazard's message, so that a new hazard is answered as
         the others are, by the same field numbers: a oneof `answer` of the
         hazard's figures, if any, as `limits` (1), a deck's rules (2) and
         unchecked (3); and `guideline` (4) and `source` (5). Contact
         coverage also carries the two ledger purpose attributions (6),
         which the table reads."""
-        signoff = signoff_pb2.Signoff.DESCRIPTOR
+        signoff = signoff_pb2.HazardAnswers.DESCRIPTOR
         assert signoff is not None
         found = {
             field.name
@@ -639,16 +635,7 @@ class DescriptorTest(unittest.TestCase):
             if field.message_type is not None
             and "answer" in field.message_type.oneofs_by_name
         }
-        self.assertEqual(
-            {field.name for field in signoff.fields} - found,
-            {
-                "left_out",
-                "matching",
-                "package_guidelines",
-                "poly_resistance",
-                "spec_held_guidelines",
-            },
-        )
+        self.assertEqual({field.name for field in signoff.fields} - found, {"matching"})
         for field in signoff.fields:
             if field.name not in found:
                 continue
@@ -807,7 +794,7 @@ class DescriptorTest(unittest.TestCase):
         """Each omission that a PDK's answers name, of DRC's decks or of the
         matching test's rules, says what and why."""
         for name in _PDKS:
-            left_out = signoff_lib.answers(pdk_testing.load(name)).left_out
+            left_out = signoff_lib.left_out(pdk_testing.load(name))
             for omission in (*left_out.drc, *left_out.matching):
                 with self.subTest(pdk=name, what=omission.what):
                     self.assertTrue(omission.what)
@@ -858,7 +845,8 @@ class DescriptorTest(unittest.TestCase):
         for name in _PDKS:
             answers = signoff_lib.answers(pdk_testing.load(name))
             with self.subTest(pdk=name, figure="poly_resistance"):
-                resistance = answers.poly_resistance
+                resistance = signoff_lib.poly_resistance(pdk_testing.load(name))
+                assert resistance is not None
                 self.assertEqual(resistance.layer, "poly")
                 low, typical, high = (
                     value_in(getattr(resistance, corner), "ohm")

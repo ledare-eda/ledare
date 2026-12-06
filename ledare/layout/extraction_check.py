@@ -50,21 +50,22 @@ def extract_parasitics(
     `magicrc` where it is given, an rc file by its own path, anywhere, as a
     test that loads a changed copy of the PDK's gives it, which the
     program takes as `--magicrc` and no extraction's action does. Returns the
-    netlist, `extracted.spice` in `workdir`."""
+    extraction's typed result, written to `extraction.binpb` in `workdir`, a
+    binary `ledare.Extraction`."""
     workdir.mkdir(parents=True, exist_ok=True)
     arguments = [
         "--gds={gds}",
         "--descriptor={descriptor}",
-        "--simulation={simulation}",
+        "--spice-cards={spice_cards}",
         "--pdk-root={pdk_root}",
         "--magic={magic}",
         "--workdir={workdir}",
-        "--out={out}",
+        "--extraction={extraction}",
     ]
     inputs: dict[str, bytes | Path] = {
         "gds": gds,
         "descriptor": pdk.descriptor.SerializeToString(),
-        "simulation": pdk_lib.simulation_of(pdk).SerializeToString(),
+        "spice_cards": pdk_lib.spice_cards_path(pdk),
         "pdk_root": pdk_lib.root(pdk),
         "magic": magic,
         "workdir": workdir,
@@ -89,5 +90,8 @@ def extract_parasitics(
             stated.cells.add(name=module).geometry.dummies.extend(devices)
         arguments.append("--dummies={dummies}")
         inputs["dummies"] = stated.SerializeToString(deterministic=True)
-    programs.run(PROGRAM, arguments, inputs, ["out"])
-    return workdir / "extracted.spice"
+    written = workdir / "extraction.binpb"
+    written.write_bytes(
+        programs.run(PROGRAM, arguments, inputs, ["extraction"])["extraction"]
+    )
+    return written

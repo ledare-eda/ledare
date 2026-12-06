@@ -14,14 +14,16 @@
 //! Usage:
 //!
 //!     reference_netlist --circuit=<drawn.binpb> --pdk-descriptor=<pdk.binpb>
-//!         --simulation=<simulation.binpb> --spice=<out.spice>
+//!         --spice-cards=<spice_cards.binpb> --spice=<out.spice>
 //!
 //! The arguments are the four flags that layout.bzl's `_reference_netlist`
 //! passes, each exactly once, by its whole name, its value after `=` or as
 //! the next argument: `--circuit`, the drawn circuit's `ledare.Package`;
-//! `--pdk-descriptor`, the PDK's `ledare.Pdk`; `--simulation`, its
-//! simulator's configuration, a `ledare.Simulation`, by which the netlists
-//! write the PDK's cells; and `--spice`, the netlist that it writes. No abbreviation of a flag is taken, as Python's argparse
+//! `--pdk-descriptor`, the PDK's `ledare.Pdk`; `--spice-cards`, its cards'
+//! facts, a `ledare.toolbox.spice.SpiceCards`, by which the netlists write
+//! the PDK's cells (the deck compiler's writer takes them as a configuration
+//! of them alone, `ngspice_config::of_cards`); and `--spice`, the netlist
+//! that it writes. No abbreviation of a flag is taken, as Python's argparse
 //! took one. `-h` or `--help` prints the usage and exits 0. A wrong
 //! argument, or a refusal of the circuit, as a module that can't be
 //! manufactured or a device that circuit validation
@@ -38,23 +40,23 @@ use circuit_rust_proto::ledare::Package;
 use lexopt::Arg;
 use pdk_rust_proto::ledare::Pdk;
 use sim_compile::process::Process;
-use simulation_rust_proto::ledare::Simulation;
+use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 const USAGE: &str = "\
 usage: reference_netlist --circuit=<drawn.binpb> --pdk-descriptor=<pdk.binpb> \
---simulation=<simulation.binpb> --spice=<out.spice>";
+--spice-cards=<spice_cards.binpb> --spice=<out.spice>";
 
 /// What `-h` and `--help` print.
 const HELP: &str = "\
 usage: reference_netlist --circuit=<drawn.binpb> --pdk-descriptor=<pdk.binpb> \
---simulation=<simulation.binpb> --spice=<out.spice>
+--spice-cards=<spice_cards.binpb> --spice=<out.spice>
 
 Writes the reference netlist that LVS compares a layout with: every module
 of the drawn circuit as a subcircuit, by the deck compiler's writer of SPICE.
 
   --circuit=<path>         the drawn circuit, a ledare.Package
   --pdk-descriptor=<path>  the PDK's descriptor, a ledare.Pdk
-  --simulation=<path>      its simulator's configuration, a ledare.Simulation
+  --spice-cards=<path>     its cards' facts, a ledare.toolbox.spice.SpiceCards
   --spice=<path>           the netlist to write
   -h, --help               print this and exit
 ";
@@ -70,7 +72,7 @@ enum Asked {
 struct Args {
     circuit: PathBuf,
     pdk_descriptor: PathBuf,
-    simulation: PathBuf,
+    spice_cards: PathBuf,
     spice: PathBuf,
 }
 
@@ -78,14 +80,14 @@ fn parsed(argv: &[OsString]) -> Result<Asked, String> {
     let mut parser = lexopt::Parser::from_args(argv);
     let mut circuit: Option<PathBuf> = None;
     let mut pdk_descriptor: Option<PathBuf> = None;
-    let mut simulation: Option<PathBuf> = None;
+    let mut spice_cards: Option<PathBuf> = None;
     let mut spice: Option<PathBuf> = None;
     while let Some(arg) = parser.next().map_err(|e| format!("{e}\n{USAGE}"))? {
         let slot = match arg {
             Arg::Short('h') | Arg::Long("help") => return Ok(Asked::Help),
             Arg::Long("circuit") => &mut circuit,
             Arg::Long("pdk-descriptor") => &mut pdk_descriptor,
-            Arg::Long("simulation") => &mut simulation,
+            Arg::Long("spice-cards") => &mut spice_cards,
             Arg::Long("spice") => &mut spice,
             other => return Err(format!("{}\n{USAGE}", other.unexpected())),
         };
@@ -95,17 +97,17 @@ fn parsed(argv: &[OsString]) -> Result<Asked, String> {
         let value = parser.value().map_err(|e| format!("{e}\n{USAGE}"))?;
         *slot = Some(PathBuf::from(value));
     }
-    match (circuit, pdk_descriptor, simulation, spice) {
-        (Some(circuit), Some(pdk_descriptor), Some(simulation), Some(spice)) => {
+    match (circuit, pdk_descriptor, spice_cards, spice) {
+        (Some(circuit), Some(pdk_descriptor), Some(spice_cards), Some(spice)) => {
             Ok(Asked::Written(Args {
                 circuit,
                 pdk_descriptor,
-                simulation,
+                spice_cards,
                 spice,
             }))
         }
         _ => Err(format!(
-            "--circuit, --pdk-descriptor, --simulation and --spice are required\n{USAGE}"
+            "--circuit, --pdk-descriptor, --spice-cards and --spice are required\n{USAGE}"
         )),
     }
 }
@@ -127,9 +129,9 @@ fn run(argv: &[OsString]) -> Result<(), String> {
     };
     let package: Package = decoded(&args.circuit, "the circuit")?;
     let pdk: Pdk = decoded(&args.pdk_descriptor, "the PDK's descriptor")?;
-    let simulation: Simulation = decoded(&args.simulation, "the PDK's simulator's configuration")?;
-    let text =
-        sim_compile::spice_writer::subcircuits(&package, &Process::new(pdk, simulation), None)?;
+    let cards: SpiceCards = decoded(&args.spice_cards, "the PDK's cards' facts")?;
+    let process = Process::new(pdk, ngspice_config::of_cards(&cards));
+    let text = sim_compile::spice_writer::subcircuits(&package, &process, None)?;
     fs::write(&args.spice, text).map_err(|e| format!("can't write {}: {e}", args.spice.display()))
 }
 
@@ -159,13 +161,13 @@ mod tests {
                 "--circuit=c.binpb",
                 "--pdk-descriptor",
                 "p.binpb",
-                "--simulation=s.binpb",
+                "--spice-cards=s.binpb",
                 "--spice=o.spice"
             ])),
             Ok(Asked::Written(Args {
                 circuit: PathBuf::from("c.binpb"),
                 pdk_descriptor: PathBuf::from("p.binpb"),
-                simulation: PathBuf::from("s.binpb"),
+                spice_cards: PathBuf::from("s.binpb"),
                 spice: PathBuf::from("o.spice"),
             }))
         );
@@ -180,7 +182,7 @@ mod tests {
         assert_eq!(
             parsed(&args(&["--circuit=c", "--pdk-descriptor=p"])),
             Err(format!(
-                "--circuit, --pdk-descriptor, --simulation and --spice are required\n{USAGE}"
+                "--circuit, --pdk-descriptor, --spice-cards and --spice are required\n{USAGE}"
             ))
         );
         assert_eq!(

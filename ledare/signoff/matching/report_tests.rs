@@ -2621,7 +2621,7 @@ fn mosfet_dev(name: &str, g: &str, s: &str, d: &str, pmos: bool, fingers: i32) -
 fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
     use cell_rust_proto::ledare::{ExternalGds, Geometry, Library, Pin as CellPin, Placement};
     use circuit_rust_proto::ledare::{
-        Connection, ExternalSpice, Instance, Intent, MatchGroup, PdkResistor, match_group,
+        Connection, Instance, Intent, MatchGroup, PdkResistor, match_group,
     };
 
     let pin_msg = |net: &str, layer: &str, x0: i64, y0: i64, x1: i64, y1: i64| CellPin {
@@ -2979,10 +2979,7 @@ fn shared_modules_report_matches_per_sibling_rebuild_on_seeded_parents() {
                 let real_leaf_mod = Module {
                     name: leaf_name.clone(),
                     body: if sibling_err && error_kind == 3 {
-                        Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                            spice: ".subckt s\n.ends\n".to_string(),
-                            ..Default::default()
-                        })))
+                        Some(module::Body::Cards(Box::default()))
                     } else {
                         Some(module::Body::Netlist(Box::new(Netlist {
                             nets: vec![

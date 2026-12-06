@@ -2664,16 +2664,16 @@ after their layout as well (they would no longer pair with subcircuits by name).
 in `cell.proto` is either geometry or `ExternalGds`: a GDS file's contents, the
 cell in it, named after the module so that LVS pairs it with its subcircuit, and
 its pins, which are all a parent needs to connect to it. It is for blocks drawn
-by hand or by another tool, as `ExternalSpice` is for extracted netlists, in the
-strict grammar that the netlister reads (netlists_and_simulation.md). The GDS
-writer writes such a cell as it holds, with its subcells, and refuses names that
-clash with other cells ("Cells drawn elsewhere are read and written on gds/,
-..."); `finish` checks a parent's connections to its pins. Block code can't read
-files, so a block can't provide its GDS yet (see "More for blocks of blocks"
-under Deferred, below). *Rejected:* reading a GDS into geometry (its shapes have
-no nets, which every shape of Ledare's cells has); leaving it out of the format
-until a block needs one (it is small and tested, and the format's readers
-already handle both kinds).
+by hand or by another tool, as a module of cards is for extracted netlists, held
+to the strict grammar that the netlister writes by (netlists_and_simulation.md).
+The GDS writer writes such a cell as it holds, with its subcells, and refuses
+names that clash with other cells ("Cells drawn elsewhere are read and written
+on gds/, ..."); `finish` checks a parent's connections to its pins. Block code
+can't read files, so a block can't provide its GDS yet (see "More for blocks of
+blocks" under Deferred, below). *Rejected:* reading a GDS into geometry (its
+shapes have no nets, which every shape of Ledare's cells has); leaving it out of
+the format until a block needs one (it is small and tested, and the format's
+readers already handle both kinds).
 
 **Pins are the ports of a block's cell, on its edges' reach.** A pin is a
 rectangle of a port's net on a conductor; the cell's pins are what a block

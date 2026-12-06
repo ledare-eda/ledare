@@ -23,7 +23,7 @@ subcircuits that it is written into (`Simulation.stress_subcircuits`):
   writes and includes, as a module's text holds no model's instance, are
   simulated with a copy of the descriptor that names no subcircuits, and
   names each of the test's a class's cell, which a module's text may
-  instantiate (ledare/circuit/external_spice.py);
+  instantiate (ledare/toolbox/ngspice/compile/body.rs);
 - a finger that takes the estimate still takes its mismatch: in Monte
   Carlo samples, its current spreads as the same finger's without the
   estimate, which takes the same draws, within 5 %, and at least within 5 %
@@ -45,9 +45,10 @@ import unittest
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, section_files, simulation_pb2, stress_estimates
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
@@ -87,7 +88,7 @@ def _decks(pdk: pdk_lib.Pdk) -> Iterator[tuple[str, list[str]]]:
     """Each deck that the descriptor makes, by its corners, and the files
     that it includes from a copy of the models, as the deck compiler
     includes them (ledare/toolbox/ngspice/compile/deck.rs)."""
-    simulation = pdk_lib.simulation_of(pdk)
+    simulation = simulation_lib.simulation_of(pdk)
     for corner in simulation.corners:
         for passives in corner.passive_corners:
             libraries = [
@@ -141,7 +142,7 @@ def _finger(
     and its instance multiplier the factor, which multiplies every
     sample's current alike and leaves its relative spread as it is, and
     which the grammar of a module's text gives no card, so that this leaves
-    it out (ledare/circuit/external_spice.py). With `units`, its unit,
+    it out (ledare/toolbox/ngspice/compile/body.rs). With `units`, its unit,
     for Monte Carlo samples."""
     if shift is None or netlist_form:
         line = f"X0 d g s b {cell} {_lengths(pdk, w_nm, l_nm, sa_nm)}"
@@ -154,9 +155,7 @@ def _finger(
             circuit_pb2.Port(name=port, direction=circuit_pb2.Port.INOUT)
             for port in "dgsb"
         ],
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt=name, spice=f".subckt {name} d g s b\n{line}\n.ends {name}\n"
-        ),
+        cards=cards_testing.cards(f".subckt {name} d g s b\n{line}\n.ends {name}\n"),
     )
     return Block(
         circuit_pb2.Package(top=name, modules=[module]),
@@ -169,7 +168,7 @@ def _lengths(pdk: pdk_lib.Pdk, w_nm: int, l_nm: int, sa_nm: int) -> str:
     """The parameters of a finger `w_nm` wide and `l_nm` long, its diffusion
     `sa_nm` on each side of its gate, in the netlists' unit of length, of
     one finger, as the subcircuit's `nf` is by default."""
-    unit = 1e-9 / pdk_lib.simulation_of(pdk).length_unit_m
+    unit = 1e-9 / simulation_lib.simulation_of(pdk).length_unit_m
     w, l, sa = (f"{nm * unit!r}" for nm in (w_nm, l_nm, sa_nm))
     return f"w={w} l={l} sa={sa} sb={sa}"
 
@@ -188,7 +187,7 @@ def _shifted(
     of its gate, moved by `shift`'s rise of Vth0 and factor of the mobility
     by its `delvto` and `mulu0`, as the PDK's subcircuit gives it every
     other parameter: of a library that a test includes, as a module's text
-    holds no model's instance (ledare/circuit/external_spice.py)."""
+    holds no model's instance (ledare/toolbox/ngspice/compile/body.rs)."""
     vth, mobility = shift
     return (
         f".subckt {name}_shifted d g s b\n"
@@ -236,28 +235,30 @@ def _without_subcircuits(
     deck including `library` too, which holds the subcircuits of the
     model's own instances that a test compares with (`_shifted`), `cells`,
     each the cell of a class of MOSFETs of its own, which a module's text
-    may then instantiate (ledare/circuit/external_spice.py)."""
+    may then instantiate (ledare/toolbox/ngspice/compile/body.rs)."""
     descriptor = pdk_pb2.Pdk()
     descriptor.CopyFrom(pdk.descriptor)
     simulation = simulation_pb2.Simulation()
-    simulation.CopyFrom(pdk_lib.simulation_of(pdk))
+    simulation.CopyFrom(simulation_lib.simulation_of(pdk))
     simulation.ClearField("stress_subcircuits")
     simulation.includes.append(str(library))
     for cell in cells:
         added = descriptor.device_classes.add(name=cell)
         added.nmos.cell = added.pmos.cell = cell
-    return dataclasses.replace(pdk, descriptor=descriptor, _simulation=simulation)
+    return simulation_lib.with_simulation(
+        dataclasses.replace(pdk, descriptor=descriptor), simulation
+    )
 
 
 def _statistical(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
     """`pdk` with its typical corner's section of the MOSFETs replaced by
     the same library's "statistical", which loads the stress's section too."""
     simulation = simulation_pb2.Simulation()
-    simulation.CopyFrom(pdk_lib.simulation_of(pdk))
+    simulation.CopyFrom(simulation_lib.simulation_of(pdk))
     (typical,) = [c for c in simulation.corners if c.name == "tt"]
     (library,) = typical.libs
     library.section = "statistical"
-    return dataclasses.replace(pdk, _simulation=simulation)
+    return simulation_lib.with_simulation(pdk, simulation)
 
 
 def setUpModule() -> None:
@@ -274,7 +275,7 @@ class StressSubcircuitsTest(unittest.TestCase):
     def test_every_deck_loads_the_subcircuits_with_the_estimate(self) -> None:
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            simulation = pdk_lib.simulation_of(pdk)
+            simulation = simulation_lib.simulation_of(pdk)
             stated = simulation.stress_subcircuits
             for root in (pdk_lib.models_root(pdk), pdk_lib.mismatch_root(pdk)):
                 for deck, files in _decks(pdk):
@@ -320,7 +321,7 @@ class StressSubcircuitsTest(unittest.TestCase):
         conditions = [
             *(
                 dataclasses.replace(condition, corner=c.name)
-                for c in pdk_lib.simulation_of(pdk).corners
+                for c in simulation_lib.simulation_of(pdk).corners
             ),
             dataclasses.replace(condition, pdk=_statistical(pdk)),
         ]

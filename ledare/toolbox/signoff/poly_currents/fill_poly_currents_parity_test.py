@@ -120,7 +120,7 @@ def _narrow_poly_drop(*, mv: float = 1.0) -> signoff_pb2.PolyCurrents:
 
 def _make_estimate(
     name: str,
-    signoff: signoff_pb2.Signoff | None = None,
+    signoff: signoff_pb2.HazardAnswers | None = None,
     *,
     firmness: estimate_part_pb2.Firmness = estimate_part_pb2.ROUGH,
     basis: estimate_part_pb2.Basis = estimate_part_pb2.OTHER_PDK_RULE,
@@ -144,7 +144,7 @@ def _run_python(
     poly_resistance: pdk_pb2.LayerResistance,
     estimates: Sequence[estimates_pb2.PdkEstimate],
 ) -> bytes | str:
-    catalogue = signoff_pb2.Signoff()
+    catalogue = signoff_pb2.HazardAnswers()
     getattr(catalogue, hazard).CopyFrom(own)
     try:
         filled = check_estimates.filled(catalogue, estimates)
@@ -435,13 +435,15 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
 
         # Two-stage narrow_poly fill followed by duplicate drop or figure fills.
         whole_np = _make_estimate(
-            "estimated_a", signoff_pb2.Signoff(narrow_poly=_narrow_poly_whole())
+            "estimated_a", signoff_pb2.HazardAnswers(narrow_poly=_narrow_poly_whole())
         )
         drop_np = _make_estimate(
-            "estimated_b", signoff_pb2.Signoff(narrow_poly=_narrow_poly_drop(mv=1.0))
+            "estimated_b",
+            signoff_pb2.HazardAnswers(narrow_poly=_narrow_poly_drop(mv=1.0)),
         )
         dup_drop = _make_estimate(
-            "estimated_c", signoff_pb2.Signoff(narrow_poly=_narrow_poly_drop(mv=2.0))
+            "estimated_c",
+            signoff_pb2.HazardAnswers(narrow_poly=_narrow_poly_drop(mv=2.0)),
         )
         self._assert_same_refusal(
             "narrow_poly",
@@ -452,7 +454,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
 
         dup_figure = _make_estimate(
             "estimated_d",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 narrow_poly=signoff_pb2.PolyCurrents(
                     limits=signoff_pb2.PolyFigures(
                         figure=signoff_pb2.PolyFigure(least_width_multiple=3.0)
@@ -469,7 +471,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
 
         # Duplicate whole-hazard fill via second whole-hazard estimate (stray source).
         second_whole = _make_estimate(
-            "estimated_e", signoff_pb2.Signoff(narrow_poly=_narrow_poly_whole())
+            "estimated_e", signoff_pb2.HazardAnswers(narrow_poly=_narrow_poly_whole())
         )
         self._assert_same_refusal(
             "narrow_poly",
@@ -481,7 +483,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
         # Overwriting PDK's own at_most figure.
         overwrite_fig = _make_estimate(
             "estimated_overwrite",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 poly_currents=signoff_pb2.PolyCurrents(
                     limits=signoff_pb2.PolyFigures(
                         figure=signoff_pb2.PolyFigure(
@@ -501,7 +503,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
         # Stray source on limits-answered PDK.
         stray_source = _make_estimate(
             "estimated_stray",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 poly_currents=signoff_pb2.PolyCurrents(
                     source="override", limits=signoff_pb2.PolyFigures()
                 )
@@ -519,7 +521,8 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
             deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["PL.10"])
         )
         whole_pc = _make_estimate(
-            "estimated_pc", signoff_pb2.Signoff(poly_currents=_poly_currents_limits())
+            "estimated_pc",
+            signoff_pb2.HazardAnswers(poly_currents=_poly_currents_limits()),
         )
         self._assert_same_refusal(
             "poly_currents", deck_own, [whole_pc], "answers by deck"
@@ -536,7 +539,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
         # Estimate giving unchecked at hazard level and at figure level.
         unchecked_est = _make_estimate(
             "estimated_unchecked",
-            signoff_pb2.Signoff(poly_currents=_unchecked_own()),
+            signoff_pb2.HazardAnswers(poly_currents=_unchecked_own()),
         )
         self._assert_same_refusal(
             "poly_currents",
@@ -554,7 +557,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
         )
         unchecked_drop_est = _make_estimate(
             "estimated_unchecked_drop",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 narrow_poly=signoff_pb2.PolyCurrents(
                     limits=signoff_pb2.PolyFigures(drop=_unchecked_figure("still none"))
                 )
@@ -577,7 +580,9 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
         )
 
         # Empty signoff.
-        empty_signoff = _make_estimate("estimated_empty_signoff", signoff_pb2.Signoff())
+        empty_signoff = _make_estimate(
+            "estimated_empty_signoff", signoff_pb2.HazardAnswers()
+        )
         self._assert_same_refusal(
             "poly_currents", own_unchecked, [empty_signoff], "fills nothing"
         )
@@ -585,7 +590,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
         # Drawn hazard (`tap_distance`).
         drawn_est = _make_estimate(
             "estimated_tap",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 tap_distance=pdk_pb2.TapDistance(
                     unchecked=pdk_pb2.Unchecked(reason="r")
                 )
@@ -610,7 +615,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
         # Rust reports the missing enum directly.
         no_firmness = _make_estimate(
             "estimated_no_firmness",
-            signoff_pb2.Signoff(poly_currents=_poly_currents_limits()),
+            signoff_pb2.HazardAnswers(poly_currents=_poly_currents_limits()),
             firmness=estimate_part_pb2.FIRMNESS_UNSPECIFIED,
         )
         py_firm = _run_python(
@@ -626,7 +631,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
 
         no_basis = _make_estimate(
             "estimated_no_basis",
-            signoff_pb2.Signoff(poly_currents=_poly_currents_limits()),
+            signoff_pb2.HazardAnswers(poly_currents=_poly_currents_limits()),
             basis=estimate_part_pb2.BASIS_UNSPECIFIED,
         )
         py_basis = _run_python(

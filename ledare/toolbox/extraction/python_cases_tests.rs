@@ -14,13 +14,13 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use buffa::Message;
-use external_spice::Spice;
+use magic_netlist::Spice;
 use pdk_rust_proto::ledare::Pdk;
 use python_cases_rust_proto::ledare::toolbox::extraction::{
     Netlist, PythonCases, Raised as Recorded,
 };
 use sha2::{Digest, Sha256};
-use simulation_rust_proto::ledare::Simulation;
+use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 use crate::diffusions::{self, Failure, Shapes};
 use crate::flat::{self, FillLayers};
@@ -47,10 +47,10 @@ fn descriptor(name: &str) -> Pdk {
     Pdk::decode_from_slice(&runfile(&name.to_uppercase())).expect("the descriptor decodes")
 }
 
-/// The ngspice simulator's configuration of the PDK `name`.
-fn simulation(name: &str) -> Simulation {
-    let variable = format!("{}_SIMULATION", name.to_uppercase());
-    Simulation::decode_from_slice(&runfile(&variable)).expect("the configuration decodes")
+/// The cards' facts of the PDK `name`.
+fn simulation(name: &str) -> SpiceCards {
+    let variable = format!("{}_SPICE_CARDS", name.to_uppercase());
+    SpiceCards::decode_from_slice(&runfile(&variable)).expect("the cards' facts decode")
 }
 
 /// `netlist` parsed as the extraction parsed it.
@@ -58,8 +58,9 @@ fn parsed(netlist: &Netlist) -> Spice {
     let pdk =
         (!netlist.pdk.is_empty()).then(|| (descriptor(&netlist.pdk), simulation(&netlist.pdk)));
     let vocabulary =
-        external_spice::vocabulary(pdk.as_ref().map(|(d, s)| (d, s))).expect("the vocabulary");
-    external_spice::parse(
+        magic_netlist::vocabulary(pdk.as_ref().map(|(d, s)| (d, &s.mosfet_parameters[..])))
+            .expect("the vocabulary");
+    magic_netlist::parse(
         &netlist.module,
         &netlist.text,
         &vocabulary,

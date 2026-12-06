@@ -53,13 +53,13 @@ def _resistor(pdk: Pdk, shorted: bool) -> Block:
     return netlist.build("resistor", [*ports, ground("vss")])
 
 
-def _held(pdk: Pdk) -> signoff_pb2.Signoff | None:
+def _held(pdk: Pdk) -> signoff_pb2.HazardAnswers | None:
     """The answers that `pdk`'s reports are written by: on gf180mcuD, its
     catalogue with the routing over poly_high resistors held, a guideline, by
     the tests' own source; else none, the PDK's own."""
     if pdk.name != "gf180mcuD":
         return None
-    answers = signoff_pb2.Signoff()
+    answers = signoff_pb2.HazardAnswers()
     answers.CopyFrom(signoff_lib.answers(pdk))
     answers.routing_over_resistors.Clear()
     answers.routing_over_resistors.limits.classes.append("poly_high")

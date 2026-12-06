@@ -30,7 +30,7 @@ use hot_carriers_config_rust_proto::ledare::HotCarriersConfig;
 use signoff_command::{Help, Option_, Stored, Style, Table, parse_table};
 use signoff_rust_proto::ledare::hot_carrier_figure::Figure;
 use signoff_rust_proto::ledare::hot_carriers::Answer;
-use signoff_rust_proto::ledare::{HotCarrierFigure, HotCarrierFigures, HotCarriers, Signoff};
+use signoff_rust_proto::ledare::{HazardAnswers, HotCarrierFigure, HotCarrierFigures, HotCarriers};
 
 const PROGRAM: &str = "fill_hot_carriers";
 const HAZARD: &str = "hot_carriers";
@@ -335,7 +335,7 @@ pub fn fill_hot_carriers(
                 estimate.name
             ));
         };
-        let Signoff {
+        let HazardAnswers {
             antenna,
             tap_distance,
             well_bias,
@@ -351,19 +351,15 @@ pub fn fill_hot_carriers(
             density_gradients,
             self_heating,
             substrate_injection,
-            left_out,
             matching,
             preferred_resistor_currents,
             matched_cuts,
             device_sizes,
-            package_guidelines,
             poly_currents,
             narrow_poly,
-            poly_resistance,
             mos_capacitor_area,
             hot_carriers,
             speed_critical_fanout,
-            spec_held_guidelines,
             butted_taps,
             diode_bias,
             guard_rings,
@@ -373,7 +369,7 @@ pub fn fill_hot_carriers(
             __buffa_unknown_fields: _,
         } = &**signoff;
         // In ascending field-number order, as Python's `ListFields()`.
-        let fields: [(&str, bool); 34] = [
+        let fields: [(&str, bool); 30] = [
             ("antenna", antenna.is_set()),
             ("tap_distance", tap_distance.is_set()),
             ("well_bias", well_bias.is_set()),
@@ -389,7 +385,6 @@ pub fn fill_hot_carriers(
             ("density_gradients", density_gradients.is_set()),
             ("self_heating", self_heating.is_set()),
             ("substrate_injection", substrate_injection.is_set()),
-            ("left_out", left_out.is_set()),
             ("matching", matching.is_set()),
             (
                 "preferred_resistor_currents",
@@ -397,14 +392,11 @@ pub fn fill_hot_carriers(
             ),
             ("matched_cuts", matched_cuts.is_set()),
             ("device_sizes", device_sizes.is_set()),
-            ("package_guidelines", package_guidelines.is_set()),
             ("poly_currents", poly_currents.is_set()),
             ("narrow_poly", narrow_poly.is_set()),
-            ("poly_resistance", poly_resistance.is_set()),
             ("mos_capacitor_area", mos_capacitor_area.is_set()),
             ("hot_carriers", hot_carriers.is_set()),
             ("speed_critical_fanout", speed_critical_fanout.is_set()),
-            ("spec_held_guidelines", !spec_held_guidelines.is_empty()),
             ("butted_taps", butted_taps.is_set()),
             ("diode_bias", diode_bias.is_set()),
             ("guard_rings", guard_rings.is_set()),
@@ -595,7 +587,7 @@ mod tests {
             basis: EnumValue::from(Basis::RULE_OF_THUMB),
             firmness: EnumValue::from(Firmness::ROUGH),
             source: "a source".to_string(),
-            fills: Some(Fills::Signoff(Box::new(Signoff {
+            fills: Some(Fills::Signoff(Box::new(HazardAnswers {
                 hot_carriers: MessageField::some(hot_carriers),
                 ..Default::default()
             }))),
@@ -726,7 +718,7 @@ mod tests {
     fn refuses_another_hazard() {
         let other = PdkEstimate {
             name: "estimated_well_bias".to_string(),
-            fills: Some(Fills::Signoff(Box::new(Signoff {
+            fills: Some(Fills::Signoff(Box::new(HazardAnswers {
                 well_bias: MessageField::some(Default::default()),
                 ..Default::default()
             }))),

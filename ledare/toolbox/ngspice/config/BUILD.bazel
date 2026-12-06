@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+# The ngspice simulator's compiled configuration, filled from the PDK's
+# cards' facts (ledare/toolbox/spice/spice_cards.proto), which its layout
+# tools take too, so that each fact is stated once (config.rs, config.bzl;
+# decisions/pdks_and_tools.md, "The cards' facts that extraction, LVS and a
+# SPICE simulator share are a toolbox configuration of their own").
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(["config.bzl"])
+
+rust_library(
+    name = "config",
+    srcs = [
+        "config.rs",
+        "config_tests.rs",
+    ],
+    crate_name = "ngspice_config",
+    edition = RUST_EDITION,
+    # Its program, and LVS's reference netlist, which the deck compiler's
+    # writer writes of a configuration of the cards' facts alone.
+    visibility = [
+        "//ledare/toolbox/lvs:__pkg__",
+        "//ledare/toolbox/ngspice:__subpackages__",
+    ],
+    deps = [
+        "//ledare/pdk:simulation_rust_proto",
+        "//ledare/toolbox/spice:spice_cards_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "config_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":config",
+    edition = RUST_EDITION,
+)
+
+# The program of `ngspice_config`'s action, which a PDK's package in another
+# module runs too.
+rust_binary(
+    name = "ngspice_config",
+    srcs = ["config_main.rs"],
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config",
+        "//ledare:build_decode_rust",
+        "//ledare/pdk:simulation_rust_proto",
+        "//ledare/toolbox/spice:spice_cards_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "ngspice_config_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":ngspice_config",
+    edition = RUST_EDITION,
+)
+
+no_dependency_test(
+    name = "ngspice_config_no_python_test",
+    size = "small",
+    forbidden_suffixes = [".py"],
+    programs = [":ngspice_config"],
+    why = "The simulator's configuration is filled in Rust, with no Python on the build path.",
+)
+
+license_check(name = "license_query")

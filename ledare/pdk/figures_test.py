@@ -37,7 +37,7 @@ class FiguresTest(unittest.TestCase):
         self.assertEqual(answer.SerializeToString(deterministic=True), before)
 
     def test_also_reads_an_answer_owned_by_the_signoff_file(self) -> None:
-        answer = signoff_pb2.Signoff().high_voltage_wells
+        answer = signoff_pb2.HazardAnswers().high_voltage_wells
         answer.limits.well = "nwell"
         self.assertIs(figures.required(answer, "high_voltage_wells", pdk="toy"), answer)
 

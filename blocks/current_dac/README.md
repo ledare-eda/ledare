@@ -689,10 +689,10 @@ each PDK. Experimental netlist perturbations are diagnostic circuit copies; the
 untouched extracted netlists are the physical acceptance.
 
 The retained characterization tool reads a physical sweep's record and its
-baseline variant's parameters, GDS and extracted netlist, which the record
-doesn't hold: a `ledare_sweep`'s variant's own outputs, here of a sweep of the
-design at the block's parameters, whose variant, `centroid`, is the tool's
-default baseline, in `scratch/sweeps/current_dac/BUILD.bazel` (see
+baseline variant's parameters, GDS and extraction, which the record doesn't
+hold: a `ledare_sweep`'s variant's own outputs, here of a sweep of the design at
+the block's parameters, whose variant, `centroid`, is the tool's default
+baseline, in `scratch/sweeps/current_dac/BUILD.bazel` (see
 [Sweeps](../../docs/sweeps.md)):
 
 ```python
@@ -716,22 +716,24 @@ verified extraction.
 ```sh
 s=//scratch/sweeps/current_dac:layout_gf180mcuD
 v=${s}_centroid_gf180mcuD
-bazel build ${s}_all ${v}_parameters.binpb ${v}.gds ${v}_extracted.spice
+bazel build ${s}_all ${v}_parameters.binpb ${v}.gds ${v}_extraction.binpb
 o=bazel-bin/scratch/sweeps/current_dac/layout_gf180mcuD
 timeout 1200s bazel run //blocks/current_dac:current_dac_characterize -- \
   ${o}_all.txtpb \
   --parameters=${o}_centroid_gf180mcuD_parameters.binpb \
   --gds=${o}_centroid_gf180mcuD.gds \
-  --extracted=${o}_centroid_gf180mcuD_extracted.spice \
+  --extraction=${o}_centroid_gf180mcuD_extraction.binpb \
   --phase diagnostics --updates 4:3
 ```
 
 On sky130A, the same with `layout_sky130A` and `timeout 3600s`. Without
-`--parameters`, `--gds` and `--extracted`, the tool reads a directory that an
+`--parameters`, `--gds` and `--extraction`, the tool reads a directory that an
 in-process sweep saved, of the sweep files above, which a revision before
 proposals/done/bazel_sweeps.md's step 3 ran: its report `report.txtpb`, with
-each variant's parameters, and each variant's `layout.gds` and `extracted.spice`
-beside it.
+each variant's parameters, and each variant's `layout.gds` and
+`extraction.binpb` beside it. Such a revision saved each variant's
+`extracted.spice`, which the tool no longer reads: in its place, the variant's
+extraction's typed result.
 
 Use a completed report for the full comparison. `--variant` selects its
 baseline, defaulting to `centroid`; `--phase static` measures its complete

@@ -11,7 +11,7 @@ and none of CN's, a quarter turned in a subcell that a wrapper turns a
 quarter; and the extraction writes each MIM capacitor's card at its
 schematic's width and length.
 
-    turned_test --cells=<rlocation> --extracted=<rlocation>
+    turned_test --cells=<rlocation> --extraction=<rlocation>
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.circuit import extraction_testing
 from ledare.layout import cell_pb2
 
 
@@ -31,7 +32,7 @@ class _Files:
     """The test's files, from its arguments."""
 
     cells: Path
-    extracted: Path
+    extraction: Path
 
 
 def _runfile(rlocation: str) -> Path:
@@ -80,7 +81,7 @@ class TurnedTest(unittest.TestCase):
 
     def test_the_extraction_writes_each_cards_schematic_size(self) -> None:
         sizes: dict[str, list[tuple[str, str]]] = {}
-        for line in _Files.extracted.read_text().splitlines():
+        for line in extraction_testing.text_of(_Files.extraction).splitlines():
             card = re.match(
                 r"^X\S+ (top_\w)\S* \S+ cap_mim\S* c_width=(\S+) c_length=(\S+)", line
             )
@@ -103,8 +104,8 @@ class TurnedTest(unittest.TestCase):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cells", required=True)
-    parser.add_argument("--extracted", required=True)
+    parser.add_argument("--extraction", required=True)
     parsed, rest = parser.parse_known_args(sys.argv[1:])
     _Files.cells = _runfile(parsed.cells)
-    _Files.extracted = _runfile(parsed.extracted)
+    _Files.extraction = _runfile(parsed.extraction)
     unittest.main(argv=[sys.argv[0], *rest])

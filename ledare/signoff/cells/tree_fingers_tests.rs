@@ -11,7 +11,7 @@ use cell_rust_proto::ledare::{
     Cell as CellMessage, ExternalGds, Geometry, Library, Placement, Rect as RectMessage,
     Shape as ShapeMessage, cell,
 };
-use circuit_rust_proto::ledare::{Device, ExternalSpice, Module, Netlist, Polarity};
+use circuit_rust_proto::ledare::{Device, Module, Netlist, Polarity};
 
 use super::*;
 
@@ -309,10 +309,7 @@ fn of_tree_with_modules_matches_full_package_reference_on_seeded_trees() {
                     name: cname.clone(),
                     body: match mode {
                         4 => None,
-                        5 => Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                            spice: ".subckt x\n.ends\n".to_string(),
-                            ..Default::default()
-                        }))),
+                        5 => Some(module::Body::Cards(Box::default())),
                         _ => Some(module::Body::Netlist(Box::new(Netlist {
                             devices: vec![mosfet_device(
                                 "M1",

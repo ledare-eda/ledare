@@ -4,7 +4,7 @@
 use super::*;
 use crate::in_child::in_child;
 use circuit_rust_proto::ledare::{
-    Connection, Device, ExternalSpice, Instance, Intent, MirroredPair, Mosfet, Netlist, Package,
+    Cards, Connection, Device, Instance, Intent, MirroredPair, Mosfet, Netlist, Package,
     PdkCapacitor, PdkResistor, Polarity, Port, SymmetryPair, device, module,
 };
 
@@ -541,11 +541,11 @@ fn a_module_on_its_own_axis_within_itself_is_unsupported() {
 }
 
 #[test]
-fn a_block_of_external_spice_on_the_axis_maps_each_port_to_itself() {
+fn a_block_of_cards_on_the_axis_maps_each_port_to_itself() {
     let cell = package(vec![
         Module {
             name: "ext".to_string(),
-            body: Some(ExternalSpice::default().into()),
+            body: Some(Cards::default().into()),
             ..Default::default()
         },
         module(

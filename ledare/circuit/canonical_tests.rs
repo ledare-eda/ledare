@@ -4,8 +4,8 @@
 use super::*;
 use crate::in_child::in_child;
 use circuit_rust_proto::ledare::{
-    Connection, Device, ExternalSpice, IdealResistor, Instance, MirroredPair, Mosfet, Polarity,
-    Port, Sensitive, SymmetryPair, device, match_group,
+    Cards, Connection, Device, IdealResistor, Instance, MirroredPair, Mosfet, Polarity, Port,
+    Sensitive, SymmetryPair, device, match_group,
 };
 
 fn nmos(name: &str, [d, g, s, b]: [&str; 4]) -> Device {
@@ -487,13 +487,7 @@ fn mirror_parasitics_go_to_the_last_module_of_their_name() {
     // Where the last is of external SPICE, or of no body, it becomes a
     // netlist of them, as the Python's writing into `module.netlist` sets
     // the oneof's field.
-    for body in [
-        Some(module::Body::from(ExternalSpice {
-            subckt: "x".to_string(),
-            ..Default::default()
-        })),
-        None,
-    ] {
+    for body in [Some(module::Body::from(Cards::default())), None] {
         let last = Module {
             name: "cell".to_string(),
             body,
@@ -584,7 +578,7 @@ fn a_closure_is_the_module_and_what_it_instantiates() {
     );
     let a = Module {
         name: "a".to_string(),
-        body: Some(module::Body::from(ExternalSpice::default())),
+        body: Some(module::Body::from(Cards::default())),
         ..Default::default()
     };
     let unused = netlist_module("unused", Netlist::default());

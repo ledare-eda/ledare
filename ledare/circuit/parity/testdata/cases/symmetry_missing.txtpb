@@ -8,7 +8,7 @@
 # pair with a part that the module lacks, a block on the axis of a module
 # that the package lacks, blocks whose ports differ, a block on the axis
 # with a port connected to no net (MISSING), a device of no kind
-# (UNSUPPORTED), a block of external SPICE on the axis, and a module of a
+# (UNSUPPORTED), a block of cards on the axis, and a module of a
 # name that comes twice. Not valid.
 
 top: "pair"
@@ -500,13 +500,13 @@ modules {
     intents { mirrored { a: "M1" b: "M2" } }
   }
 }
-# A module of external SPICE, which has no pairs.
+# A module of cards, which has no pairs.
 modules {
   name: "ext"
   kind: MANUFACTURABLE
   ports { name: "p" direction: INPUT role: SIGNAL }
   ports { name: "q" direction: OUTPUT role: SIGNAL }
-  external_spice { subckt: "ext" spice: ".subckt ext p q\n.ends\n" }
+  cards {}
 }
 # It on the axis, which maps each port to itself: ya can't be yb's.
 modules {

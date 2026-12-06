@@ -161,6 +161,7 @@ def _write_manifest(
         layer_properties,
         simulation,
         simulator_facts,
+        spice_cards,
         estimate_read_files,
         stress_coefficients):
     out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
@@ -178,6 +179,7 @@ def _write_manifest(
         ("layer_properties", layer_properties),
         ("simulation", simulation),
         ("simulator_facts", simulator_facts),
+        ("spice_cards", spice_cards),
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
@@ -258,6 +260,7 @@ def _ledare_pdk_impl(ctx):
     mismatch_models = simulator.mismatch_models if simulator != None else None
     simulation = simulator.config if simulator != None else None
     simulator_facts = simulator.facts if simulator != None else None
+    spice_cards = simulator.spice_cards if simulator != None else None
 
     estimates_by_name = {}
     for target in ctx.attr.estimates:
@@ -370,25 +373,26 @@ def _ledare_pdk_impl(ctx):
     lvs = _validate_pdk_layout_tool(ctx, "lvs", ctx.attr.lvs, "lvs")
     fill = _validate_pdk_layout_tool(ctx, "fill", ctx.attr.fill, "fill")
 
-    # The PDK's facts of its cells and the netlists' unit of length are one
-    # `ledare.Simulation`, which its simulator and its extraction and LVS
-    # tools each take (decisions/pdks_and_tools.md, "`Simulation` is a file
-    # of its own, ..."): one file, as the extraction writes the netlists
-    # that the simulator reads in that unit. A PDK without a simulator names
-    # its tools' in its manifest.
+    # The PDK's cards' facts, how its devices are written as SPICE cards and
+    # the netlists' unit of length, are one file, which its SPICE simulator
+    # and its extraction and LVS tools each take (decisions/pdks_and_tools.md,
+    # "The cards' facts that extraction, LVS and a SPICE simulator share are a
+    # toolbox configuration of their own"): one file, as the extraction reads
+    # the netlists that the simulator writes by them. A PDK without a
+    # simulator names its tools' in its manifest.
     for name, tool in [("extraction", extraction), ("lvs", lvs)]:
         if tool == None:
             continue
-        if simulation == None:
-            simulation = tool.simulation
-        elif tool.simulation != simulation:
-            fail(("%s: `%s` (%s) takes %s as its `simulation`, where the PDK's simulator " +
-                  "and its other tools take %s; give each the one `ledare.Simulation`") % (
+        if spice_cards == None:
+            spice_cards = tool.spice_cards
+        elif tool.spice_cards != spice_cards:
+            fail(("%s: `%s` (%s) takes %s as its `spice_cards`, where the PDK's simulator " +
+                  "and its other tools take %s; give each the one file of the cards' facts") % (
                 ctx.label,
                 name,
                 tool.label,
-                tool.simulation.short_path,
-                simulation.short_path,
+                tool.spice_cards.short_path,
+                spice_cards.short_path,
             ))
 
     checks = [target[_PdkCheckInfo] for target in ctx.attr.checks]
@@ -428,6 +432,7 @@ def _ledare_pdk_impl(ctx):
         layer_properties_file,
         simulation,
         simulator_facts,
+        spice_cards,
         estimate_read_files,
         stress_coefficients,
     )
@@ -446,6 +451,7 @@ def _ledare_pdk_impl(ctx):
         layer_properties_file,
         simulation,
         simulator_facts,
+        spice_cards,
         estimate_read_files,
         stress_coefficients,
     )

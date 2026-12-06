@@ -9,11 +9,12 @@ readings action writes (`SymmetryReadings.read`; read_rust.rs), or as a sweep or
 a test builds them in process (`in_process`), the operating point and the
 units then of their callables. What the spec says of its typical DC state
 (`typical_state`, `no_operating_point`) and why the drops go unchecked
-without one (`without`); the netlist as `external_spice.parse` gives it
-(`spice`); and what the calibration was reduced to (`calibrated`), as the
+without one (`without`); the extracted netlist, as the extraction's typed
+result records Magic's (`netlist_of`); and what the calibration was reduced
+to (`calibrated`), as the
 operating point and the units that the check's program asks for
 (`operating`, `units`). How each part is written from the Python values is
-here too (`netlist_part`, `calibration_part`), so that a file and an
+here too (`netlist_of`, `calibration_part`), so that a file and an
 in-process reading are one encoding. It holds no bench, which the
 report's program then needn't load."""
 
@@ -24,8 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ledare.circuit import circuit_pb2
-from ledare.circuit.external_spice import Card, Spice
+from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.signoff.symmetry import mirror
 from ledare.signoff.symmetry.symmetry_readings_pb2 import SymmetryReadings as Message
 from ledare.spec.spec import Spec, no_operating_point_reason, typical_state
@@ -94,46 +94,64 @@ def units_of(found: Calibration) -> Units:
     return unit_spread
 
 
-def netlist_part(spice: Spice) -> Message.Netlist:
-    """`spice` as the readings record it."""
+def netlist_of(extraction: extraction_pb2.Extraction) -> Message.Netlist:
+    """The netlist of `extraction`, an extraction's typed result, as the
+    readings record it, Magic's as the extraction's card writer gives it
+    (ledare/circuit/extraction_cards.rs's `spice`, which the readings' action
+    records, signoff/measure/symmetry_plan.rs's `netlist_part`): the marks of
+    its fields and Magic's comment lines before its `.subckt` card, its
+    pins and the lines of that card, each card with its words, the number of
+    its line in the text and its end comment, and the comment lines between
+    them, and its `.ends` card and the lines after it."""
+    marks = [f"* ledare: extracted from the GDS with sha256 {extraction.gds_sha256}"]
+    marks += [
+        f"* ledare: not named as the schematic: {line}"
+        for line in extraction.naming_problem.splitlines()
+    ]
+    marks += [
+        f"* ledare: device {point.device} at {point.x_nm} {point.y_nm}"
+        for point in extraction.points
+    ]
+    if extraction.HasField("estimated_squares"):
+        squares = extraction.estimated_squares
+        marks.append(
+            f"* ledare: estimated squares {squares.estimated} of "
+            f"{squares.transistors}, at most {squares.ohms:.6g} ohms a terminal"
+        )
+    own = extraction.own_fill
+    marks.append(
+        f"* ledare: own fill {own.squares} squares, {own.stated_exclusions} "
+        "stated exclusions"
+    )
+    text = extraction.text
     found = Message.Netlist(
-        head=spice.head,
-        subckt=spice.subckt,
-        pins=spice.pins,
-        widths=spice.widths,
-        ends=spice.ends,
-        tail=spice.tail,
+        head=[*marks, *text.head],
+        subckt=extraction.subcircuit,
+        pins=text.pins,
+        widths=text.widths,
+        ends=text.ends,
+        tail=text.tail,
     )
-    for item in spice.body:
-        if isinstance(item, Card):
-            found.body.add(
-                card=Message.Card(
-                    words=item.words, line=item.line, comment=item.comment
-                )
-            )
+    first = len(found.head) + len(text.widths) + 1
+    for index, card in enumerate(extraction.cards):
+        element = card.WhichOneof("element")
+        if element == "comment":
+            found.body.add(comment=card.comment)
+            continue
+        if element == "device":
+            words = [
+                card.name,
+                *card.device.nets,
+                card.device.cell,
+                *(f"{p.name}={p.value}" for p in card.device.parameters),
+            ]
         else:
-            found.body.add(comment=item)
+            parasitic = getattr(card, element)
+            words = [card.name, *parasitic.nets, parasitic.value]
+        found.body.add(
+            card=Message.Card(words=words, line=first + index, comment=card.end_comment)
+        )
     return found
-
-
-def _spice(found: Message.Netlist) -> Spice:
-    """The `Spice` that the readings record."""
-    body: list[Card | str] = []
-    for item in found.body:
-        if item.HasField("card"):
-            card = item.card
-            body.append(Card(tuple(card.words), card.line, card.comment))
-        else:
-            body.append(item.comment)
-    return Spice(
-        tuple(found.head),
-        found.subckt,
-        tuple(found.pins),
-        tuple(found.widths),
-        tuple(body),
-        tuple(found.ends),
-        tuple(found.tail),
-    )
 
 
 def _terminals(
@@ -243,9 +261,9 @@ class SymmetryReadings:
         return drops_unchecked(self.given, self.no_operating_point)
 
     @property
-    def spice(self) -> Spice:
-        """The extracted netlist, as `external_spice.parse` gave it."""
-        return _spice(self.message.netlist)
+    def netlist(self) -> Message.Netlist:
+        """The extracted netlist, as the readings record it (`netlist_of`)."""
+        return self.message.netlist
 
     def _calibration(self) -> Calibration | None:
         found = self.message
@@ -283,15 +301,15 @@ class SymmetryReadings:
 
 
 def in_process(
-    spice: Spice,
+    extraction: extraction_pb2.Extraction,
     spec_class: type[Spec] | None,
     operating: mirror.OperatingPoint | None,
     units: Units | None,
 ) -> SymmetryReadings:
     """The symmetry check's readings as a sweep or a test builds them, of
-    `spice`, the extracted netlist parsed, and `spec_class`, the block's
-    spec's class, by the functions that the readings action writes them by,
-    their operating point and units `operating` and `units`."""
-    found = Message(netlist=netlist_part(spice))
+    `extraction`, the extraction's typed result, and `spec_class`, the
+    block's spec's class, by the functions that the readings action writes
+    them by, their operating point and units `operating` and `units`."""
+    found = Message(netlist=netlist_of(extraction))
     declared_part(spec_class, found)
     return SymmetryReadings(found, operating, units, in_process=True)

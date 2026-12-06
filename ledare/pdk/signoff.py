@@ -11,10 +11,13 @@ that step 2's 2.18 removed (proposals/pdk_packages.md, "Step 2's toolbox
 split", "What 2.18 gives a home first").
 
 `answers` gathers each hazard's answer of those files and of the PDK's list,
-unfilled, into the message of an estimate's figures (`Signoff`), by the
+unfilled, into the message of an estimate's figures (`HazardAnswers`), by the
 hazard's key, so that a test fills them from an estimate as the tools'
-fillers do, or breaks one in a fixture. Test-only: no program that draws,
-simulates or checks imports it.
+fillers do, or breaks one in a fixture; `left_out` and `poly_resistance`
+read what the checks leave out and poly's resistance of their homes, which
+that message held as the catalogue's until step 6 of
+proposals/pdk_packages.md. Test-only: no program that draws, simulates or
+checks imports it.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
-from ledare.pdk import list_pb2, signoff_pb2, signoff_tool_pb2
+from ledare.pdk import list_pb2, pdk_pb2, signoff_pb2, signoff_tool_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.drc import judge_config_pb2
 from ledare.signoff.hot_carriers import hot_carriers_config_pb2
@@ -113,20 +116,18 @@ def matching_figures(pdk: pdk_lib.Pdk) -> signoff_pb2.MatchingFigures:
     return _read(pdk, "_matching_config/figures.binpb", signoff_pb2.MatchingFigures)
 
 
-def answers(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
+def answers(pdk: pdk_lib.Pdk) -> signoff_pb2.HazardAnswers:
     """Each hazard's answer of `pdk`'s files, as the PDK gives it, before an
     estimate fills it, gathered into the message of an estimate's figures by
     its key: the descriptor's four, which drawing and planning read; the
     sign-off tool's own others; each pool check's tool's own; the antenna's
     deck, of the DRC tool's judge configuration; and of the PDK's list, each
-    entry that it lists unimplemented, unchecked with its reason, what its
-    sources leave out of DRC and matching, and the guidelines that the
-    block's spec holds; the matching figures, the package's guidelines and
-    poly's resistance. A test's, which fills them from an estimate as the
+    entry that it lists unimplemented, unchecked with its reason; and the
+    matching figures. A test's, which fills them from an estimate as the
     tools' fillers do, or breaks one in a fixture."""
-    found = signoff_pb2.Signoff()
+    found = signoff_pb2.HazardAnswers()
     tool = tool_config(pdk)
-    figures = signoff_pb2.Signoff.DESCRIPTOR
+    figures = signoff_pb2.HazardAnswers.DESCRIPTOR
     assert figures is not None
     for field, value in tool.ListFields():
         if field.name in figures.fields_by_name and field.message_type is not None:
@@ -153,13 +154,6 @@ def answers(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
         if _located(pdk, name) is None:
             continue
         getattr(found, key).CopyFrom(_read(pdk, name, message).own)
-    poly = f"{pdk.name}_poly_currents_config.binpb"
-    if _located(pdk, poly) is not None:
-        found.poly_resistance.CopyFrom(
-            _read(
-                pdk, poly, poly_currents_config_pb2.PolyCurrentsConfig
-            ).poly_resistance
-        )
     for key, name, message in (
         (
             "resistor_currents",
@@ -188,7 +182,6 @@ def answers(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
             answer.deck.CopyFrom(hazard.deck)
             answer.source = hazard.source
             answer.guideline = hazard.guideline
-    found.package_guidelines.CopyFrom(drc.package_guidelines)
     listed = _read(pdk, f"{pdk.name}_list.binpb", list_pb2.PdkList)
     for entry in listed.checks:
         kind = entry.WhichOneof("kind")
@@ -196,32 +189,52 @@ def answers(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
             answer = getattr(found, entry.key)
             if answer.WhichOneof("answer") is None:
                 answer.unchecked.reason = entry.unimplemented.reason
+    return found
+
+
+def left_out(pdk: pdk_lib.Pdk) -> signoff_pb2.LeftOut:
+    """What `pdk`'s sources leave out of DRC and of the matching test's
+    rules, and why, of its list: its `drc` entry's omissions and its
+    matching invariant's."""
+    found = signoff_pb2.LeftOut()
+    listed = _read(pdk, f"{pdk.name}_list.binpb", list_pb2.PdkList)
+    for entry in listed.checks:
         if entry.key == "drc":
-            found.left_out.drc.extend(
+            found.drc.extend(
                 signoff_pb2.Omission(
                     what=o.what, reason=o.reason, guideline=o.guideline
                 )
                 for o in entry.left_out
             )
-        if kind == "spec_held":
-            found.spec_held_guidelines.add(
-                title=entry.title,
-                source=entry.spec_held.source,
-                ledger_key=entry.spec_held.ledger_key,
-                holds=entry.spec_held.holds,
-                purposes=[
-                    purpose_attribution(item) for item in entry.spec_held.purposes
-                ],
-            )
     for invariant in listed.invariant_left_out:
         if invariant.key == "matching":
-            found.left_out.matching.extend(
+            found.matching.extend(
                 signoff_pb2.Omission(
                     what=o.what, reason=o.reason, guideline=o.guideline
                 )
                 for o in invariant.left_out
             )
     return found
+
+
+def matched_cut_guidelines(
+    pdk: pdk_lib.Pdk,
+) -> list[signoff_pb2.MatchedCutGuideline]:
+    """The DRC package's guidelines of the matched cuts' check on `pdk`, of
+    its DRC tool's judge configuration, none where the runfiles hold no
+    such file, as of a PDK of a test's own."""
+    if _located(pdk, "drc_tool_judge.binpb") is None:
+        return []
+    return list(judge(pdk).package_guidelines.matched_cuts)
+
+
+def poly_resistance(pdk: pdk_lib.Pdk) -> pdk_pb2.LayerResistance | None:
+    """Poly's resistance per square on `pdk`, of its poly current check's
+    configuration, None where its package has none."""
+    poly = f"{pdk.name}_poly_currents_config.binpb"
+    if _located(pdk, poly) is None:
+        return None
+    return _read(pdk, poly, poly_currents_config_pb2.PolyCurrentsConfig).poly_resistance
 
 
 # The ledger's purpose of each of the list's spec-held purposes, and its

@@ -489,17 +489,24 @@ C2 y vss 1.2e-05f
 /// Replaces symmetry_readings_test.py's `NetlistTest
 /// .test_the_netlist_through_its_file`: the netlist as the readings record
 /// it, each card's words, line and comment, and each comment line, of the
-/// parse.
+/// extraction's typed result, as its card writer writes its text: the
+/// marks of its fields first.
 #[test]
 fn the_netlist_as_the_readings_record_it() {
     let pdk = pdk("gf180mcuD");
-    let vocabulary = external_spice::vocabulary(Some(pdk.parts())).unwrap();
-    let parsed = external_spice::parse("dut", EXTRACTED, &vocabulary, false).unwrap();
-    let found = netlist_part(&parsed);
+    let vocabulary = magic_netlist::vocabulary(Some((
+        &pdk.descriptor,
+        &pdk.simulation.mosfet_parameters[..],
+    )))
+    .unwrap();
+    let message = extraction_testing::extraction(EXTRACTED, &vocabulary, None).unwrap();
+    let found = netlist_part(&extraction_cards::spice(&message).unwrap());
     assert_eq!(found.subckt, "dut");
     assert_eq!(found.pins, ["a", "y", "vdd", "vss", "b0"]);
     assert_eq!(found.widths, [3, 2]);
-    assert_eq!(found.head.len(), 4);
+    // The marks of its GDS, its device and its own fill, then Magic's
+    // comment and the blank line.
+    assert_eq!(found.head.len(), 5);
     assert_eq!(found.ends, [".ends"]);
     assert_eq!(found.tail, ["* after it", ""]);
     use symmetry_readings_rust_proto::ledare::symmetry_readings::item::Item;
@@ -515,11 +522,11 @@ fn the_netlist_as_the_readings_record_it() {
     assert_eq!(
         lines,
         [
-            "7 X0 ",
-            "8 R0 ",
+            "8 X0 ",
+            "9 R0 ",
             "* between the cards",
-            "10 C1  ; **FLOATING",
-            "11 C2 ",
+            "11 C1  ; **FLOATING",
+            "12 C2 ",
         ]
     );
 }
@@ -576,17 +583,15 @@ fn written_of(calibration: &Calibration, planned: &Preparation) -> Result<Symmet
 
 /// Replaces symmetry_readings_test.py's `ErrorOrderTest
 /// .test_a_calibration_refused_before_the_netlist_is_parsed`: a bound
-/// calibration that lacks a sample is refused, as the reduction refuses it,
-/// before an extracted netlist that the grammar refuses is parsed; the
-/// netlist refused once the calibration reduces; and a plan of another
-/// pool, or not done, refused before either.
+/// calibration that lacks a sample is refused, as the reduction refuses it;
+/// and a plan of another pool, or not done, refused before it. The
+/// extraction's typed result is of a netlist that the grammar read, which
+/// the readings no longer parse.
 #[test]
-fn a_calibration_is_refused_before_the_netlist_is_parsed() {
+fn a_calibration_is_refused_as_the_reduction_refuses_it() {
     let pdk = pdk("gf180mcuD");
-    let (bank, named) = bank(&pdk);
-    // Named as the schematic, but its resistor's value isn't one.
-    let spice = named.replace("R0 vss vss.s0 1", "R0 vss vss.s0 4k7");
-    let mut plan = CalibrationPlan {
+    let (bank, spice) = bank(&pdk);
+    let plan = CalibrationPlan {
         identity_digest: identity_digest(&pdk, &bank, &spice),
         samples: 2,
         has_operating_point: true,
@@ -609,22 +614,6 @@ fn a_calibration_is_refused_before_the_netlist_is_parsed() {
         words(&written_of(&calibration, &planned).err().unwrap()),
         ("ValueError", "missing calibration samples")
     );
-    // Whole, the netlist is what's refused, by the grammar.
-    plan.calibrations.clear();
-    let whole = CalibrationState {
-        plan: MessageField::some(plan.clone()),
-        batch: MessageField::some(CalibrationBatch {
-            plan_digest: plan_digest(&plan),
-            batch_count: 1,
-            ..Default::default()
-        }),
-        ..state.clone()
-    };
-    let (calibration, planned) = terminal(&spice, &whole);
-    let refused = written_of(&calibration, &planned).err().unwrap();
-    let (class, said) = words(&refused);
-    assert_eq!(class, "SpiceError");
-    assert!(said.contains("4k7"), "{said}");
     // A plan of another pool, and one not done, before the calibration.
     let (calibration, mut planned) = terminal(&spice, &state);
     planned.identity = "another".to_string();
@@ -657,19 +646,26 @@ fn a_calibration_is_refused_before_the_netlist_is_parsed() {
 
 /// Replaces symmetry_readings_test.py's `ErrorOrderTest
 /// .test_the_intents_refused_before_the_netlist_is_parsed`: a circuit whose
-/// symmetric pair is a device paired with itself is refused before an
-/// extracted netlist that the grammar refuses is parsed; without the pair,
-/// the netlist is what's refused.
+/// symmetric pair is a device paired with itself is refused before the
+/// readings are written; without the pair, they are.
 #[test]
-fn the_intents_are_refused_before_the_netlist_is_parsed() {
+fn the_intents_are_refused_before_the_readings_are_written() {
     let pdk = pdk("gf180mcuD");
     let spice = "* ledare: extracted from the GDS with sha256 123\n\
-                 .subckt dut a b\nR0 a b 4k7\n.ends\n";
+                 .subckt dut a b\nR0 a b 4700\n.ends\n";
     let paired = Package {
         top: "dut".to_string(),
         modules: vec![crate::symmetry_testing::block(
             "dut",
-            vec![],
+            ["a", "b"]
+                .map(|name| {
+                    crate::symmetry_testing::port_of(
+                        name,
+                        circuit_rust_proto::ledare::port::Direction::INOUT,
+                        circuit_rust_proto::ledare::port::Role::SIGNAL,
+                    )
+                })
+                .to_vec(),
             &[],
             vec![],
             vec![],
@@ -692,13 +688,12 @@ fn the_intents_are_refused_before_the_netlist_is_parsed() {
     {
         netlist.intents.clear();
     }
-    for (package, class, said) in [
+    for (package, refused) in [
         (
             &paired,
-            "SymmetryError",
-            Some("dut: M1 is paired with itself"),
+            Some(("SymmetryError", "dut: M1 is paired with itself")),
         ),
-        (&unpaired, "SpiceError", None),
+        (&unpaired, None),
     ] {
         let calibration = Calibration::new(
             &given(&pdk, package, spice, vec![]),
@@ -712,10 +707,13 @@ fn the_intents_are_refused_before_the_netlist_is_parsed() {
             identity: calibration.identity.clone(),
             ..Default::default()
         };
-        let refused = written_of(&calibration, &planned).err().unwrap();
-        assert_eq!(words(&refused).0, class);
-        if let Some(said) = said {
-            assert_eq!(words(&refused).1, said);
+        let found = written_of(&calibration, &planned);
+        match refused {
+            Some((class, said)) => {
+                let refused = found.err().unwrap();
+                assert_eq!(words(&refused), (class, said));
+            }
+            None => assert!(found.is_ok()),
         }
     }
 }

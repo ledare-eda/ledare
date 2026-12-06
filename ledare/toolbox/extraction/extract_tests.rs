@@ -6,9 +6,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use external_spice::{Card as Parsed, Item, Spice, Vocabulary};
+use magic_netlist::{Card as Parsed, Item, Spice, Vocabulary};
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeClass, DiodeSpice, Pdk, SpiceGeometry};
-use simulation_rust_proto::ledare::Simulation;
+use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 use crate::extract::{in_netlist_units, stated_exclusions, unconnected_pins};
 use crate::{floating, named, readers};
@@ -33,7 +33,7 @@ fn spice(pins: &str, cards: &[&str]) -> Spice {
         .into(),
         models: Default::default(),
     };
-    external_spice::parse("top", &text, &vocabulary, true).expect("a netlist")
+    magic_netlist::parse("top", &text, &vocabulary, true).expect("a netlist")
 }
 
 /// Each card's words, joined.
@@ -89,9 +89,9 @@ device mosfet nfet 5 5 4 2 \"vss\" \"g\" \"a\" 1
     );
 }
 
-/// A simulator's configuration whose netlists' lengths are in µm.
-fn simulation() -> Simulation {
-    Simulation {
+/// Cards' facts whose netlists' lengths are in µm.
+fn simulation() -> SpiceCards {
+    SpiceCards {
         length_unit_m: 1e-6,
         ..Default::default()
     }

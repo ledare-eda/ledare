@@ -20,6 +20,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, simulation_pb2
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.toolbox.ngspice.compile import netlister_testing
 
@@ -36,11 +37,14 @@ def _pdks() -> list[tuple[str, pdk_lib.Pdk]]:
     """Each PDK, and SKY130's with its MOSFETs as models, not subcircuits."""
     found = [(name, pdk_testing.load(name)) for name in ("sky130A", "gf180mcuD")]
     models = simulation_pb2.Simulation()
-    models.CopyFrom(pdk_lib.simulation_of(found[0][1]))
+    models.CopyFrom(simulation_lib.simulation_of(found[0][1]))
     models.mosfet_form = simulation_pb2.Simulation.MODEL
     return [
         *found,
-        ("sky130A of models", pdk_lib.with_simulation(found[0][1].descriptor, models)),
+        (
+            "sky130A of models",
+            simulation_lib.with_simulation(found[0][1].descriptor, models),
+        ),
     ]
 
 
@@ -215,7 +219,7 @@ def _named(package: circuit_pb2.Package, pdk: pdk_lib.Pdk) -> dict[str, list[str
         descriptor = Path(directory) / "pdk.binpb"
         descriptor.write_bytes(pdk.descriptor.SerializeToString())
         simulation = Path(directory) / "simulation.binpb"
-        simulation.write_bytes(pdk_lib.simulation_of(pdk).SerializeToString())
+        simulation.write_bytes(simulation_lib.simulation_of(pdk).SerializeToString())
         done = subprocess.run(
             [
                 str(_binary()),

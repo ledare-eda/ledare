@@ -19,8 +19,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -61,7 +62,7 @@ VVIN in 0 DC 1.0
 
 # netlister.py's words of `_extracted()` on gf180mcuD without a scale.
 _UNSCALED = (
-    "ext: line 2: X0 is an instance of a MOSFET of the PDK's classes without "
+    "ext: X0 is an instance of a MOSFET of the PDK's classes without "
     "a scale of Ledare's estimate of the stress, which the PDK's subcircuits "
     "would take as 0, its models without the estimate, whatever the block "
     "chose: give the extracted block the block's choice (Block.stress_scale; "
@@ -113,7 +114,7 @@ def _ideal() -> circuit_pb2.Package:
 
 
 def _extracted() -> circuit_pb2.Package:
-    """A testbench of a module of SPICE text, `ext`, of one gf180mcuD
+    """A testbench of a module of cards, `ext`, of one gf180mcuD
     MOSFET, as an extraction writes one."""
     module = circuit_pb2.Module(
         name="ext",
@@ -122,11 +123,10 @@ def _extracted() -> circuit_pb2.Package:
             circuit_pb2.Port(name=pin, direction=circuit_pb2.Port.INOUT)
             for pin in ("a", "b")
         ],
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="ext",
-            spice=".subckt ext a b\n"
+        cards=cards_testing.cards(
+            ".subckt ext a b\n"
             "X0 b a b b nfet_03v3 w=1u l=2.8e-07 sa=3e-07 sb=3e-07\n"
-            ".ends\n",
+            ".ends\n"
         ),
     )
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -170,7 +170,7 @@ class NetlisterTestingTest(unittest.TestCase):
     def test_ideal_parts_on_no_pdk(self) -> None:
         self.assertEqual(netlister_testing.circuit(_ideal(), None), _IDEAL)
 
-    def test_a_module_of_spice_text_at_a_scale_of_stress(self) -> None:
+    def test_a_module_of_cards_at_a_scale_of_stress(self) -> None:
         pdk = pdk_testing.load("gf180mcuD")
         self.assertEqual(
             netlister_testing.circuit(_extracted(), pdk, {"ext": 0.5}),
@@ -183,7 +183,7 @@ class NetlisterTestingTest(unittest.TestCase):
     def test_messages_that_dont_decode_are_refused(self) -> None:
         pdk = pdk_testing.load("gf180mcuD")
         descriptor = pdk.descriptor.SerializeToString()
-        simulation = pdk_lib.simulation_of(pdk).SerializeToString()
+        simulation = simulation_lib.simulation_of(pdk).SerializeToString()
         with self.assertRaisesRegex(ValueError, "^the circuit doesn't decode: "):
             _netlister.circuit(b"\x0a", descriptor, simulation)
         with self.assertRaisesRegex(

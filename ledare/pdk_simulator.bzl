@@ -34,6 +34,7 @@ PdkSimulatorInfo = provider(
         "models": "Directory File of the ordinary copy of the PDK's models, or None.",
         "models_label": "Canonical Label of the `models` target, or None.",
         "solve": "DefaultInfo.files_to_run of the solver executable (in exec configuration).",
+        "spice_cards": "The PDK's compiled cards' facts `.binpb` File, how its devices are written as SPICE cards, which the simulator shares with the PDK's extraction and LVS tools and `ledare_pdk` holds them to, or None.",
     },
 )
 
@@ -134,6 +135,7 @@ def _ledare_simulator_impl(ctx):
             models = ctx.file.models,
             models_label = ctx.attr.models.label if ctx.attr.models != None else None,
             solve = ctx.attr.solve[DefaultInfo].files_to_run,
+            spice_cards = ctx.file.spice_cards,
         ),
     ]
 
@@ -147,8 +149,9 @@ sets (`models` and `mismatch_models`), compiled cell devices (`cell_devices`),
 its configuration (`config`, a `ledare.Simulation`, which the descriptor held
 until step 4 of proposals/pdk_packages.md), what Ledare's planning reads of it
 (`facts`, a `ledare.SimulatorFacts`, which the simulator's package writes of
-its configuration, as `ngspice_simulator` does), and mismatch/stress
-`ledare_estimate` targets (`estimates`).
+its configuration, as `ngspice_simulator` does), the cards' facts that it
+shares with the PDK's extraction and LVS tools (`spice_cards`), and
+mismatch/stress `ledare_estimate` targets (`estimates`).
 """,
     attrs = {
         "cell_devices": attr.label(
@@ -197,6 +200,10 @@ its configuration, as `ngspice_simulator` does), and mismatch/stress
             executable = True,
             cfg = "exec",
             doc = "Solver executable (in exec configuration).",
+        ),
+        "spice_cards": attr.label(
+            allow_single_file = [".binpb"],
+            doc = "The PDK's compiled cards' facts (`<pdk>_spice_cards.binpb`), how its devices are written as SPICE cards, which the simulator's configuration is filled from and the PDK's extraction and LVS tools take too, the one file (`ledare_pdk` refuses two); none of a simulator that shares none.",
         ),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_cell_devices_proto": attr.label(

@@ -343,9 +343,9 @@ def _flattened(block: Block, cell: Cell, turn: Transform) -> Cell:
     return top
 
 
-def _rules(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
+def _rules(pdk: pdk_lib.Pdk) -> signoff_pb2.HazardAnswers:
     """`pdk`'s catalogue of answers, its guard rings' the tests' `RULES`."""
-    answers = signoff_pb2.Signoff()
+    answers = signoff_pb2.HazardAnswers()
     answers.CopyFrom(signoff_lib.answers(pdk))
     answers.guard_rings.CopyFrom(RULES)
     return answers

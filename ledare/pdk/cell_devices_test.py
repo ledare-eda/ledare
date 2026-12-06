@@ -7,7 +7,7 @@ subcircuit cell of its classes, `<pdk>_cell_devices.txtpb`
 capture of the operating point names their noise (the deck compiler,
 ledare/toolbox/ngspice/compile/deck.rs), to what ngspice builds: a testbench of a device of each class's cell, of
 either polarity of each MOSFET class, and of each capacitor class's
-`extracted_cell` in a module of SPICE text, simulated with each of the
+`extracted_cell` in a module of cards, simulated with each of the
 PDK's devices listed by `show all`. A cell that is a model, as GF180MCU's
 diodes, is its own device, and has no entry."""
 
@@ -20,9 +20,10 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -38,10 +39,10 @@ _PDKS = ("gf180mcuD", "sky130A")
 
 
 def _extracted(pdk: pdk_lib.Pdk) -> Block | None:
-    """A module of SPICE text with an X card of each capacitor class's
+    """A module of cards with an X card of each capacitor class's
     `extracted_cell`, of the class's least size; None where no class has
     one."""
-    simulation = pdk_lib.simulation_of(pdk)
+    simulation = simulation_lib.simulation_of(pdk)
     cards = []
     for k, c in enumerate(pdk.descriptor.capacitor_classes):
         if not c.extracted_cell:
@@ -58,9 +59,8 @@ def _extracted(pdk: pdk_lib.Pdk) -> Block | None:
         name="cells_extracted",
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="b")],
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="cells_extracted",
-            spice=".subckt cells_extracted a b\n" + "".join(cards) + ".ends\n",
+        cards=cards_testing.cards(
+            ".subckt cells_extracted a b\n" + "".join(cards) + ".ends\n"
         ),
     )
     return Block(circuit_pb2.Package(top=module.name, modules=[module]))

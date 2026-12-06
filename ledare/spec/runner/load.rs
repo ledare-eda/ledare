@@ -195,7 +195,7 @@ pub fn port_kind(port: &Port) -> (String, String, String) {
 /// The children of `package`'s top module, the instances that it places,
 /// each by its name with its module's ports, each a port's name, direction
 /// and role (`port_kind`), as a schema carries them
-/// (`Schema::with_children`); none of a module of SPICE text, an extracted
+/// (`Schema::with_children`); none of a module of cards, an extracted
 /// block's, which names none.
 pub fn children(package: &Package) -> Option<Vec<(String, PortKinds)>> {
     let module = |name: &str| package.modules.iter().find(|found| found.name == name);

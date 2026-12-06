@@ -17,7 +17,7 @@ refused by the extraction, which would else join it to t.
 
 Usage: crossed_test.py --pdk=<pdk> --magic=<rlocation> --gds=<rlocation>
     --block_gds=<rlocation> --fill_removed=<rlocation> --signoff=<rlocation>
-    --extracted=<rlocation>
+    --extraction=<rlocation>
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
+from ledare.circuit import extraction_testing
 from ledare.layout import extraction_check
 from ledare.layout.fill import fill_removed_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -69,7 +70,7 @@ class _Files:
     block_gds: Path
     fill_removed: Path
     signoff: Path
-    extracted: Path
+    extraction: Path
 
 
 def _runfile(path: str) -> Path:
@@ -536,7 +537,7 @@ class CrossedTest(unittest.TestCase):
         )
 
     def test_the_extracted_netlist_holds_the_wire_on_t(self) -> None:
-        netlist = _Files.extracted.read_text()
+        netlist = extraction_testing.text_of(_Files.extraction)
         subcircuit = re.search(r"^\.subckt \S+ (.*)$", netlist, re.MULTILINE)
         assert subcircuit is not None, netlist
         self.assertIn("t", subcircuit.group(1).split())
@@ -610,7 +611,7 @@ def main() -> None:
         "--block_gds",
         "--fill_removed",
         "--signoff",
-        "--extracted",
+        "--extraction",
     ):
         parser.add_argument(flag, required=True)
     args, rest = parser.parse_known_args()
@@ -620,7 +621,7 @@ def main() -> None:
     _Files.block_gds = _runfile(args.block_gds)
     _Files.fill_removed = _runfile(args.fill_removed)
     _Files.signoff = _runfile(args.signoff)
-    _Files.extracted = _runfile(args.extracted)
+    _Files.extraction = _runfile(args.extraction)
     unittest.main(argv=[sys.argv[0], *rest])
 
 

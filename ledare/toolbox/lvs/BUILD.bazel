@@ -63,12 +63,12 @@ rust_library(
         ":config_rust_proto",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust",
-        "//ledare/circuit:external_spice_rust",
         "//ledare/layout:eda_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "//ledare/toolbox/spice:spice_cards_rust_proto",
         "@crates//:num-bigint",
         "@crates//:num-traits",
         "@crates//:sha2",
@@ -86,7 +86,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":lvs_rust",
     data = [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
-        PDK_TARGETS[pdk].simulation_binpb
+        PDK_TARGETS[pdk].spice_cards_binpb
         for pdk in PDKS
     ],
     edition = RUST_EDITION,
@@ -94,7 +94,7 @@ rust_test(
         pdk.upper(): "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
         for pdk in PDKS
     } | {
-        pdk.upper() + "_SIMULATION": "$(rlocationpath %s)" % PDK_TARGETS[pdk].simulation_binpb
+        pdk.upper() + "_SPICE_CARDS": "$(rlocationpath %s)" % PDK_TARGETS[pdk].spice_cards_binpb
         for pdk in PDKS
     },
     deps = [
@@ -120,8 +120,8 @@ rust_binary(
         "//ledare/layout:eda_rust",
         "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/signoff/command",
+        "//ledare/toolbox/spice:spice_cards_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -146,8 +146,9 @@ rust_binary(
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/toolbox/ngspice/compile",
+        "//ledare/toolbox/ngspice/config",
+        "//ledare/toolbox/spice:spice_cards_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
     ],

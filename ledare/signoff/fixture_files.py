@@ -32,13 +32,13 @@ genrule names every file that it writes, `$(OUTS)`, each
   or the PDK's own, and the PDK's models' bins, which `measure_circuit`
   holds a transistor to: of a case that gives bins of its own, refused;
 - `<pdk>.signoff.binpb`: the PDK's catalogue of sign-off answers as its
-  file gives it (`signoff.load`), a `Signoff`, unfilled;
+  file gives it (`signoff.load`), a `HazardAnswers`, unfilled;
 - `<pdk>.bins.binpb`: the bins of the PDK's models (`model_bins.load`), a
   `ModelBins`;
 - `<pdk>.pdk.binpb`: the PDK's descriptor, a `Pdk`;
 - `<pdk>.answers.binpb`: the PDK's catalogue filled from Ledare's estimates
   of what it leaves out, as the action's answers file holds it
-  (`measuring.checked_answers`), a `Signoff`.
+  (`measuring.checked_answers`), a `HazardAnswers`.
 
 A fixture of a circuit alone has no cells, nor a report of them. A pool
 check's fixture (`PoolFixture`) has the files that its check's program
@@ -51,13 +51,13 @@ them:
   the hot carrier check, which reads a pool of its own, a
   `HotCarriersReadings`;
 - `<case>_<pdk>.signoff_file.binpb`: the PDK's sign-off file, which the
-  programs that read it are given (`--signoff`), a `Signoff`: the PDK's own
+  programs that read it are given (`--signoff`), a `HazardAnswers`: the PDK's own
   (`signoff.file_of`), or the case's;
 - `<case>_<pdk>.cells.binpb`: the cells that the layout action drew, which
   the programs that read them are given (`--cells`), a `Library`, of a check
   that reads them, as the high-voltage wells' does (`Program.cells`);
 - `<case>_<pdk>.<hazard>_report.binpb`: the report that the program of the
-  check of `hazard`, its field of `Signoff`, writes of it, run as the
+  check of `hazard`, its field of `HazardAnswers`, writes of it, run as the
   check's action runs it, through programs.py (`pool_report`), on the PDK's
   answers file of the pool's programs, as the action is given it, but of
   the electromigration check, whose own answers hold the limits in its
@@ -120,7 +120,7 @@ class Fixture:
     library: cell_pb2.Library | None
     circuit: circuit_pb2.Package
     pdk: pdk_lib.Pdk
-    answers: signoff_pb2.Signoff | None = None
+    answers: signoff_pb2.HazardAnswers | None = None
     bins: model_bins_pb2.ModelBins | None = None
 
 
@@ -147,7 +147,7 @@ class PoolFixture:
     circuit: circuit_pb2.Package
     pdk: pdk_lib.Pdk
     readings: PoolReadings | HotCarriersReadings
-    signoff: signoff_pb2.Signoff | None = None
+    signoff: signoff_pb2.HazardAnswers | None = None
     deferred: bool = False
     target: str = "//t"
     library: cell_pb2.Library | None = None
@@ -222,7 +222,7 @@ def _literal(words: str) -> str:
     return words.replace("{", "{{").replace("}", "}}")
 
 
-def _signoff_file(fixture: PoolFixture) -> signoff_pb2.Signoff:
+def _signoff_file(fixture: PoolFixture) -> signoff_pb2.HazardAnswers:
     if fixture.signoff is not None:
         return fixture.signoff
     return signoff_lib.answers(fixture.pdk)

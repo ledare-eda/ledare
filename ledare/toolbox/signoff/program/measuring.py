@@ -57,9 +57,9 @@ TOOL_HAZARDS = tuple(
     if field.message_type is not None and "answer" in field.message_type.oneofs_by_name
 )
 
-# The hazards of an estimate's figures (`Signoff`), in its order: each field
+# The hazards of an estimate's figures (`HazardAnswers`), in its order: each field
 # of it whose message has an `answer`.
-_FIGURES = signoff_pb2.Signoff.DESCRIPTOR
+_FIGURES = signoff_pb2.HazardAnswers.DESCRIPTOR
 assert _FIGURES is not None
 HAZARDS = tuple(
     field.name
@@ -70,7 +70,7 @@ HAZARDS = tuple(
 
 def checked_answers(
     pdk: pdk_lib.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate] | None = None
-) -> check_estimates.Filled[signoff_pb2.Signoff]:
+) -> check_estimates.Filled[signoff_pb2.HazardAnswers]:
     """Each hazard's answer of `pdk`'s files (`signoff.answers`) with each
     figure of the checks' that it leaves out filled from `estimated`, by
     default the PDK package's estimates of them, each from its library
@@ -88,19 +88,21 @@ _Refused = list[tuple[str, Exception]]
 
 
 def tool_config(
-    answers: signoff_pb2.Signoff,
+    answers: signoff_pb2.HazardAnswers,
     fills: Sequence[estimated_figure_pb2.EstimatedFigure],
+    matched_cut_guidelines: Sequence[signoff_pb2.MatchedCutGuideline] = (),
 ) -> signoff_tool_pb2.SignoffToolConfig:
     """The sign-off tool's configuration of `answers`, every hazard's answer
     filled, and `fills`, its fill's records, as the program reads it: the
     program's hazards' answers (`TOOL_HAZARDS`), the package's matched cuts'
-    guidelines, every hazard that `answers` answers as unchecked, with its
-    reason, in their order (`HAZARDS`), and the records."""
+    guidelines, `matched_cut_guidelines`, every hazard that `answers`
+    answers as unchecked, with its reason, in their order (`HAZARDS`), and
+    the records."""
     config = signoff_tool_pb2.SignoffToolConfig()
     for hazard in TOOL_HAZARDS:
         if answers.HasField(hazard):
             getattr(config, hazard).CopyFrom(getattr(answers, hazard))
-    config.matched_cut_guidelines.extend(answers.package_guidelines.matched_cuts)
+    config.matched_cut_guidelines.extend(matched_cut_guidelines)
     for hazard in HAZARDS:
         if not answers.HasField(hazard):
             continue
@@ -112,11 +114,13 @@ def tool_config(
 
 
 def _config_file(
-    filled: check_estimates.Filled[signoff_pb2.Signoff],
+    pdk: pdk_lib.Pdk,
+    filled: check_estimates.Filled[signoff_pb2.HazardAnswers],
 ) -> tuple[bytes, _Refused]:
-    """`filled` as the sign-off tool's configuration keeps it (`tool_config`),
-    and the fills whose records their estimates' words don't make
-    (`Fill.record`).
+    """`filled` as the sign-off tool's configuration on `pdk` keeps it
+    (`tool_config`), with the package's matched cuts' guidelines, of its DRC
+    tool's judge configuration where it has one, and the fills whose records their
+    estimates' words don't make (`Fill.record`).
     Such a fill is kept as the words that the program reads of it, its
     hazard's, its figure's and its estimate's name, as it reads which
     hazards a fill fills, and its error is raised after the program measured
@@ -137,7 +141,8 @@ def _config_file(
                 )
             )
             refused.append((fill.hazard, error))
-    return tool_config(filled.answers, records).SerializeToString(), refused
+    guidelines = signoff_lib.matched_cut_guidelines(pdk)
+    return tool_config(filled.answers, records, guidelines).SerializeToString(), refused
 
 
 def _recorded(
@@ -147,7 +152,7 @@ def _recorded(
     hazard whose check ran, checked or errored, in their order, as
     main.py's `record_estimated` raised it."""
     ran = {*found.checked, *(error.hazard for error in found.errors)}
-    descriptor = signoff_pb2.Signoff.DESCRIPTOR
+    descriptor = signoff_pb2.HazardAnswers.DESCRIPTOR
     assert descriptor is not None
     first = min(
         (
@@ -164,10 +169,10 @@ def _recorded(
 
 def _files(
     pdk: pdk_lib.Pdk,
-    filled: check_estimates.Filled[signoff_pb2.Signoff],
+    filled: check_estimates.Filled[signoff_pb2.HazardAnswers],
     bins: model_bins_pb2.ModelBins | None,
 ) -> tuple[dict[str, bytes | Path], _Refused]:
-    config, refused = _config_file(filled)
+    config, refused = _config_file(pdk, filled)
     files: dict[str, bytes | Path] = {
         "descriptor": pdk.descriptor.SerializeToString(),
         "config": config,
@@ -198,10 +203,10 @@ def measure(
     library: cell_pb2.Library,
     package: circuit_pb2.Package,
     pdk: pdk_lib.Pdk,
-    answers: signoff_pb2.Signoff | None = None,
+    answers: signoff_pb2.HazardAnswers | None = None,
     estimated: Sequence[estimates_pb2.PdkEstimate] | None = None,
     bins: model_bins_pb2.ModelBins | None = None,
-    filled: check_estimates.Filled[signoff_pb2.Signoff] | None = None,
+    filled: check_estimates.Filled[signoff_pb2.HazardAnswers] | None = None,
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the cells of `library`, a layout's, whose
     circuit is `package`, on `pdk`, as the action's program writes it
@@ -238,7 +243,7 @@ def measure(
 def measure_circuit(
     package: circuit_pb2.Package,
     pdk: pdk_lib.Pdk,
-    answers: signoff_pb2.Signoff | None = None,
+    answers: signoff_pb2.HazardAnswers | None = None,
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the checks that read the circuit `package`
     alone, as the action's program writes it (`signoff circuit`), for a

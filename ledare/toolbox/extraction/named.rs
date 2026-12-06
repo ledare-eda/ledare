@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use external_spice::{Item, Spice};
+use magic_netlist::{Item, Spice};
 use net_names::{Card, NAMES_ERROR, Raised};
 
 use crate::readers::{bare, nodes};

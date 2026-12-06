@@ -155,8 +155,8 @@ class MeasuringTest(unittest.TestCase):
 
         def unrecorded(
             hazard: str,
-        ) -> tuple[signoff_pb2.Signoff, estimates_pb2.PdkEstimate]:
-            answer = signoff_pb2.Signoff()
+        ) -> tuple[signoff_pb2.HazardAnswers, estimates_pb2.PdkEstimate]:
+            answer = signoff_pb2.HazardAnswers()
             answer.CopyFrom(signoff_lib.answers(GF180))
             getattr(answer, hazard).unchecked.reason = "no figure"
             estimate = estimates_pb2.PdkEstimate(name="of_no_firmness")
@@ -208,7 +208,7 @@ class MeasuringTest(unittest.TestCase):
         found = measuring.measure_circuit(
             hazard_fixtures.device_sizes(GF180).circuit,
             dataclasses.replace(GF180, descriptor=descriptor),
-            signoff_pb2.Signoff(),
+            signoff_pb2.HazardAnswers(),
         )
         self.assertEqual(found.pdk, "custom\0name")
 

@@ -3,7 +3,7 @@
 
 use super::*;
 use circuit_rust_proto::ledare::{
-    Connection, Device, ExternalSpice, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,
+    Cards, Connection, Device, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,
     PdkResistor, Polarity, Port, module,
 };
 
@@ -278,13 +278,7 @@ fn a_module_of_spice_text_joins_all_of_its_ports() {
                 ..Default::default()
             })
             .to_vec(),
-        body: Some(
-            ExternalSpice {
-                subckt: "spice".to_string(),
-                ..Default::default()
-            }
-            .into(),
-        ),
+        body: Some(Cards::default().into()),
         ..Default::default()
     };
     let parent = module(

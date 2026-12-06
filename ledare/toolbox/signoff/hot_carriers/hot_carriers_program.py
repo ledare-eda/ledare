@@ -39,7 +39,7 @@ from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.toolbox.signoff.hot_carriers.channels_part_pb2 import ChannelsPart
 
-# The hazard, its field of `Signoff`, which names the check in
+# The hazard, its field of `HazardAnswers`, which names the check in
 # `known_violations` and `unchecked` too.
 HAZARD = "hot_carriers"
 
@@ -130,7 +130,7 @@ def _of_kind(message: HotCarriersReadings) -> bytes:
 
 def _recorded(
     own: signoff_pb2.HotCarriers,
-    filled: check_estimates.Filled[signoff_pb2.Signoff],
+    filled: check_estimates.Filled[signoff_pb2.HazardAnswers],
 ) -> tuple[bytes, dict[int, Exception]]:
     """`filled` as the tool's configuration file keeps it, of the PDK's own
     answer `own`, each fill's record made, and each that couldn't be with

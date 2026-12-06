@@ -25,6 +25,7 @@ load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
+load("//ledare/toolbox/ngspice/config:config.bzl", "ngspice_config")
 load("//ledare/toolbox/ngspice/models:model_bins.bzl", "pdk_model_bins")
 load("//ledare/toolbox/ngspice/models:models.bzl", "pdk_models")
 load(
@@ -80,6 +81,7 @@ exports_files(
         "sky130A_resistor_currents.txtpb",
         "sky130A_signoff_tool.txtpb",
         "sky130A_simulation.txtpb",
+        "sky130A_spice_cards.txtpb",
         "sky130A_voltages.txtpb",
     ],
     visibility = ["//visibility:private"],
@@ -115,16 +117,29 @@ binary_proto(
     proto = "//ledare/pdk:pdk_proto",
 )
 
+# How sky130A's devices are written as SPICE cards (`ledare.toolbox.spice.SpiceCards`,
+# ledare/toolbox/spice/spice_cards.proto), which its extraction, LVS and the
+# ngspice simulator share, stated once (decisions/pdks_and_tools.md, "The
+# cards' facts that extraction, LVS and a SPICE simulator share are a toolbox
+# configuration of their own").
+binary_proto(
+    name = "sky130A_spice_cards_binpb",
+    src = "sky130A_spice_cards.txtpb",
+    out = "sky130A_spice_cards.binpb",
+    message = "ledare.toolbox.spice.SpiceCards",
+    proto = "//ledare/toolbox/spice:spice_cards_proto",
+)
+
 # The ngspice simulator's configuration (ledare/pdk/simulation.proto), which
 # the descriptor held until step 4 of proposals/pdk_packages.md, so that an
 # edit of it reruns no layout drawing (decisions/pdks_and_tools.md,
-# "`Simulation` is a file of its own, ...").
-binary_proto(
+# "`Simulation` is a file of its own, ..."), compiled and filled from the
+# cards' facts, which it states none of.
+ngspice_config(
     name = "sky130A_simulation_binpb",
     src = "sky130A_simulation.txtpb",
     out = "sky130A_simulation.binpb",
-    message = "ledare.Simulation",
-    proto = "//ledare/pdk:simulation_proto",
+    spice_cards = ":sky130A_spice_cards_binpb",
 )
 
 binary_proto(
@@ -360,6 +375,7 @@ ngspice_simulator(
     estimates = _SIMULATOR_ESTIMATE_TARGETS,
     mismatch_models = ":sky130A_mismatch_models",
     models = ":sky130A_models",
+    spice_cards = ":sky130A_spice_cards_binpb",
 )
 
 filegroup(
@@ -406,7 +422,7 @@ magic_extraction(
         "@sky130//:sky130A_magic_extraction",
         "@sky130//:sky130A_netgen",
     ],
-    simulation = ":sky130A_simulation_binpb",
+    spice_cards = ":sky130A_spice_cards_binpb",
 )
 
 # The Magic + netgen LVS tool's configuration
@@ -429,7 +445,7 @@ netgen_lvs(
         "@sky130//:sky130A_magic_extraction",
         "@sky130//:sky130A_netgen",
     ],
-    simulation = ":sky130A_simulation_binpb",
+    spice_cards = ":sky130A_spice_cards_binpb",
 )
 
 binary_proto(
@@ -953,6 +969,7 @@ py_library(
         ":ngspice_facts",
         ":runfiles_manifest",
         ":sky130A_simulation_binpb",
+        ":sky130A_spice_cards_binpb",
     ],
 )
 
@@ -963,6 +980,7 @@ py_library(
         ":ngspice_facts",
         ":sky130A_descriptor_binpb",
         ":sky130A_simulation_binpb",
+        ":sky130A_spice_cards_binpb",
     ],
     deps = ["//ledare/pdk"],
 )

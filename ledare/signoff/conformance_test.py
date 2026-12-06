@@ -4,7 +4,7 @@
 """Whether a PDK's answers to what sign-off checks catch what they claim to
 (docs/proposals/done/signoff.md, "Conformance").
 
-A descriptor answers each hazard of its catalogue (`Signoff` in
+A descriptor answers each hazard (`HazardAnswers` in
 ledare/pdk/signoff.proto) by one of its decks and the rules of it that
 report the hazard, by the figures that Ledare's check reads, or as
 unchecked. A deck's answer is a claim, which nothing else checks: that the
@@ -408,13 +408,13 @@ def voltage_problems(
     return found
 
 
-def hazards(answers: signoff_pb2.Signoff) -> Iterator[tuple[str, Any]]:
-    """Each hazard of an estimate's figures (`Signoff`), by its field's
+def hazards(answers: signoff_pb2.HazardAnswers) -> Iterator[tuple[str, Any]]:
+    """Each hazard of an estimate's figures (`HazardAnswers`), by its field's
     name, in its order, with its answer in `answers`, or None where
     `answers` leaves it unset. A hazard is a field whose message has an
     `answer`, so that `left_out`, `matching`, `package_guidelines`,
     `poly_resistance` and `spec_held_guidelines` aren't."""
-    figures = signoff_pb2.Signoff.DESCRIPTOR
+    figures = signoff_pb2.HazardAnswers.DESCRIPTOR
     assert figures is not None
     for field in figures.fields:
         kind = field.message_type
@@ -425,7 +425,7 @@ def hazards(answers: signoff_pb2.Signoff) -> Iterator[tuple[str, Any]]:
 
 
 def begun(
-    cell: str, pdk: str, answers: signoff_pb2.Signoff
+    cell: str, pdk: str, answers: signoff_pb2.HazardAnswers
 ) -> report_pb2.SignoffReport:
     """The report of `cell` on `pdk`, whose whole catalogue is `answers`
     (`signoff.load`), before any check adds its findings: each hazard that
@@ -760,7 +760,7 @@ class ConformanceTest(unittest.TestCase):
         program = report_pb2.SignoffReport(
             cell=found.cell, pdk=found.pdk, unchecked=found.unchecked
         )
-        answers = signoff_pb2.Signoff.FromString(
+        answers = signoff_pb2.HazardAnswers.FromString(
             _fixture_file(f"{self.pdk.name}.answers.binpb")
         )
         self.assertEqual(
@@ -1485,8 +1485,10 @@ class ConformanceTest(unittest.TestCase):
         if answer.WhichOneof("answer") == "limits":
             self.assertEqual(report.error, "")
             tech = Tech(self.pdk)
+            resistance = signoff_lib.poly_resistance(self.pdk)
+            assert resistance is not None
             sheets = [
-                value_in(getattr(self.answers.poly_resistance, corner), "ohm")
+                value_in(getattr(resistance, corner), "ohm")
                 for corner in ("typical", "high", "low")
             ]
             self.assertEqual(

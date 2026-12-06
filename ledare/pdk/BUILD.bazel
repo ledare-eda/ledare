@@ -302,12 +302,24 @@ py_library(
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:simulation_py_pb2",
         "//ledare/pdk:simulator_facts_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic:parts",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The simulator's configuration of a PDK (`simulation_of`), which only the
+# simulator's readers in a program's own process link, not the PDK loader
+# (decisions/pdks_and_tools.md, "`Simulation` is a file of its own, ...").
+py_library(
+    name = "simulation",
+    srcs = ["simulation.py"],
+    deps = [
+        ":pdk",
+        ":pdk_py_pb2",
+        ":simulation_py_pb2",
     ],
 )
 
@@ -322,6 +334,7 @@ py_test(
         ":pdk_py_pb2",
         ":section_files",
         ":signoff_py_pb2",
+        ":simulation",
         ":simulation_py_pb2",
         ":simulator_facts_py_pb2",
         ":testing",
@@ -521,6 +534,7 @@ py_library(
     deps = [
         ":list_py_pb2",
         ":pdk",
+        ":pdk_py_pb2",
         ":signoff_py_pb2",
         ":signoff_tool_py_pb2",
         "//ledare:runfiles",
@@ -755,6 +769,7 @@ py_library(
         ":estimates_extension",
         ":list_py_pb2",
         ":pdk",
+        ":simulation",
         "//ledare:runfiles",
         "//ledare/quantity",
         "//ledare/sim:mismatch",
@@ -780,7 +795,7 @@ rust_library(
     deps = [
         ":estimate_part_rust_proto",
         ":pdk_rust_proto",
-        ":simulation_rust_proto",
+        ":simulator_facts_rust_proto",
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -815,7 +830,7 @@ pyo3_module(
         ":estimate_part_rust_proto",
         ":estimates_rust",
         ":pdk_rust_proto",
-        ":simulation_rust_proto",
+        ":simulator_facts_rust_proto",
         "//ledare:build_decode_rust",
         "@crates//:buffa",
     ],
@@ -832,7 +847,9 @@ py_test(
         ":estimates_extension",
         ":pdk",
         ":pdk_py_pb2",
+        ":simulation",
         ":simulation_py_pb2",
+        ":simulator_facts_py_pb2",
         ":stress_estimates",
         "//ledare/quantity",
         "//ledare/sim:mismatch",
@@ -932,6 +949,7 @@ py_test(
         ":pdk_py_pb2",
         ":signoff",
         ":signoff_py_pb2",
+        ":simulation",
         ":stress_estimates",
         ":testing",
         "//ledare:runfiles",
@@ -1038,9 +1056,11 @@ py_test(
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
+        ":simulation",
         ":simulation_py_pb2",
         ":stress_estimates",
         ":testing",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -1074,9 +1094,11 @@ py_test(
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
+        ":simulation",
         ":simulation_py_pb2",
         ":stress_estimates",
         ":testing",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -1093,9 +1115,9 @@ py_test(
     ],
 )
 
-# The cells and parameters of the grammar of a module of SPICE text, each
-# PDK's (//ledare/circuit:external_spice), against both of Ledare's copies
-# of its models.
+# The cells and parameters of an extracted netlist, each PDK's vocabulary
+# (ledare/circuit/magic_netlist.rs), against both of Ledare's copies of its
+# models.
 # Each PDK's `<pdk>_cell_devices.txtpb` held to what ngspice builds of each
 # subcircuit cell: one operating point of a device of each cell, on each PDK.
 py_test(
@@ -1110,8 +1132,10 @@ py_test(
     deps = [
         ":cell_devices_py_pb2",
         ":pdk",
+        ":simulation",
         ":testing",
         "//ledare:runfiles",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -1135,7 +1159,7 @@ py_test(
     deps = [
         ":pdk",
         ":testing",
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:extraction_testing",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
     ],
@@ -1159,6 +1183,7 @@ py_test(
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
+        ":simulation",
         ":simulation_py_pb2",
         ":testing",
         "@rules_python//python/runfiles",
@@ -1205,11 +1230,13 @@ py_test(
             ":pdk",
             ":pdk_py_pb2",
             ":section_files",
+            ":simulation",
             ":simulation_py_pb2",
             ":stress_estimates",
             ":testing",
             "//ledare:parallel",
             "//ledare:units",
+            "//ledare/circuit:cards_testing",
             "//ledare/circuit:circuit_py_pb2",
             "//ledare/quantity",
             "//ledare/schematic",

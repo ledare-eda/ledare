@@ -33,7 +33,7 @@
 //! It reads the circuit alone, flat: the block's own module and the modules
 //! that it places, at every level, each body's net as the block's module
 //! connects it, so that a child's body on its own port is held where its parent
-//! joins that port. A module of SPICE text, whose bodies it can't see, is its
+//! joins that port. A module of cards, whose bodies it can't see, is its
 //! error. Its item is the device, by its path as every item that names a device
 //! names it (`items.device`: "M3", "X1:M3"). The rule states no figure, so a
 //! finding has value, limit and ratio 0, and every one falls short; its
@@ -76,7 +76,7 @@ const SUBSTRATE: &str = "GROUND";
 /// Why the check can't measure a circuit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// A module of SPICE text, a MOSFET without a polarity, or a diode of a
+    /// A module of cards, a MOSFET without a polarity, or a diode of a
     /// cell of no diode class: the check's own error (`WellBiasError`), in
     /// its words.
     Bias(String),
@@ -301,6 +301,8 @@ pub fn bodies<'a>(
             } else {
                 format!("{}, a module of", path.join("/"))
             };
+            // A module of cards, in the words of the SPICE text that its body was
+            // until step 6 of proposals/pdk_packages.md, which the reports keep.
             return Err(Error::Bias(format!(
                 "{what} SPICE text ({}), whose bodies the check can't see",
                 module.name

@@ -296,13 +296,13 @@ modules {
     intents { aggressor { net: "a" } }
   }
 }
-# A module of external SPICE, which has no netlist to read, and a module of
+# A module of cards, which has no netlist to read, and a module of
 # no body.
 modules {
   name: "spice"
   kind: MANUFACTURABLE
   ports { name: "vb" direction: INPUT role: BIAS }
   ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
-  external_spice { subckt: "spice" }
+  cards {}
 }
 modules { name: "empty" kind: MANUFACTURABLE }

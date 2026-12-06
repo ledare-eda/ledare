@@ -6,18 +6,15 @@
 #
 # The ngspice simulator's configuration for gf180mcuD, which
 # `ngspice_simulator(config = ...)` takes: the files and sections of the
-# PDK's models that a deck includes, how its netlists write the PDK's
-# cells, and how Ledare's copies of the models deal their mismatch and
-# write its estimate of the stress. Paths are relative to the PDK's root.
+# PDK's models that a deck includes, and how Ledare's copies of the models
+# deal their mismatch and write its estimate of the stress. Paths are
+# relative to the PDK's root. How its netlists write the PDK's cells is
+# gf180mcuD_spice_cards.txtpb's, which its layout tools share, and from which
+# `ngspice_config` fills the compiled configuration.
 # The descriptor, gf180mcuD.txtpb, keeps the facts about the models that stay
 # the PDK's (decisions/pdks_and_tools.md, "`Simulation` is a file of its
 # own, ...").
 
-# The "fets_mm" section (loaded by every corner) wraps each MOSFET model in
-# a subcircuit of the same name, which adds mismatch; M devices would bypass
-# it.
-mosfet_form: SUBCIRCUIT
-length_unit_m: 1
 includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
 # The MIM capacitors' models, whose sizes the passive corners' "mimcap_*"
 # sections set.
@@ -341,22 +338,6 @@ corners {
 }
 mismatch_params { name: "sw_stat_mismatch" value: "1" }
 process_params { name: "sw_stat_global" value: "1" }
-# Scales mismatch for parallel devices (m).
-mosfet_parallel_param: "par"
-# What an extracted netlist's MOSFET may carry: Magic's w, l, ad, as, pd
-# and ps, and the extraction's nrd, nrs, sa and sb.
-mosfet_parameters: [
-  "w",
-  "l",
-  "ad",
-  "as",
-  "pd",
-  "ps",
-  "nrd",
-  "nrs",
-  "sa",
-  "sb"
-]
 # The "fets_mm" section, which every MOSFET corner's section and
 # "statistical" load from sm141064.spice, wraps each MOSFET model in the
 # subcircuit that the netlists call, which shifts its instance by

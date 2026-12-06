@@ -36,7 +36,7 @@ use tech::Tech;
 #[path = "poly_currents_tests.rs"]
 mod tests;
 
-/// The hazards, their fields of `Signoff`, which name the checks in
+/// The hazards, their fields of `HazardAnswers`, which name the checks in
 /// `known_violations` and `unchecked` too.
 pub const CURRENTS: &str = "poly_currents";
 pub const NARROW: &str = "narrow_poly";

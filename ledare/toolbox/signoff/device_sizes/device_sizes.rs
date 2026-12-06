@@ -20,7 +20,7 @@
 //! `well_bias`): the block's own module and the modules that it places, at
 //! every level. The layout draws each device at the circuit's sizes, which LVS
 //! holds the extracted devices to, so the circuit's sizes are the drawn ones. A
-//! module of SPICE text, whose devices it can't see, a device of a class that
+//! module of cards, whose devices it can't see, a device of a class that
 //! the answer doesn't name, and a transistor whose cell has no bins are its
 //! errors. Its item is the device, by its path as every item that names a
 //! device names it (`items.device`: "M3", "X1:M3"). The rule states sizes, not
@@ -59,7 +59,7 @@ pub const HAZARD: &str = "device_sizes";
 /// Why the check can't measure a circuit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// A module of SPICE text, a device of a class that the answer doesn't
+    /// A module of cards, a device of a class that the answer doesn't
     /// name, a device of no kind, or a transistor whose cell has no bins:
     /// the check's own error (`DeviceSizesError`), in its words.
     Sizes(String),
@@ -184,6 +184,8 @@ fn devices(package: &Package) -> Result<Vec<(String, &Device)>, Error> {
             } else {
                 format!("{}, a module of", path.join("/"))
             };
+            // A module of cards, in the words of the SPICE text that its body was
+            // until step 6 of proposals/pdk_packages.md, which the reports keep.
             return Err(Error::Sizes(format!(
                 "{what} SPICE text ({}), whose devices the check can't see",
                 module.name

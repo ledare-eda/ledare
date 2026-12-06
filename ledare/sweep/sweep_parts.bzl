@@ -159,7 +159,7 @@ _DRAWN_OUTPUTS = [
     "{pdk}_cells.binpb",
     "{pdk}_circuit.binpb",
     "{pdk}_drawing.binpb",
-    "{pdk}_extracted.spice",
+    "{pdk}_extraction.binpb",
     "{pdk}_gds_view.html",
     "{pdk}_lvs.report",
     "{pdk}_lvs_report.binpb",

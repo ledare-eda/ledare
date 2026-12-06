@@ -86,7 +86,7 @@ def _load(
     prefix = own_path(f"blocks/strongarm/{variant}_{pdk.name}")
     sources = {
         "layout.gds": _runfile(prefix + ".gds"),
-        "extracted.spice": _runfile(prefix + "_extracted.spice"),
+        "extraction.binpb": _runfile(prefix + "_extraction.binpb"),
         "lvs.binpb": _runfile(prefix + "_lvs_report.binpb"),
         "parameters.binpb": target.parameters_file(pdk.name),
         "requirements.binpb": target.requirements_file(pdk.name),
@@ -97,11 +97,10 @@ def _load(
     lvs = lvs_report_pb2.LvsReport.FromString((directory / "lvs.binpb").read_bytes())
     dut = extracted.from_files(
         strongarm(parameters, pdk),
-        directory / "extracted.spice",
+        directory / "extraction.binpb",
         directory / "layout.gds",
         lvs,
-        pdk,
-    )
+    ).block
     # Normal policy: SKY130 has native BSIM4 stress, so load() returns no
     # Ledare stress estimate and with_stress leaves its extracted SA/SB alone.
     # No stress-off edit, diagnostic netlist intervention or custom scale.

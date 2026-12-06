@@ -67,7 +67,7 @@ GF180 = pdk_testing.load("gf180mcuD")
 SKY130 = pdk_testing.load("sky130A")
 
 
-def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
+def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.HazardAnswers]:
     """`pdk`'s answers filled from Ledare's estimates, as the action fills
     them."""
     return check_estimates.filled(

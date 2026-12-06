@@ -58,7 +58,7 @@ class _Why(Protocol):
 
 
 class Answer(Protocol):
-    """A PDK's answer to a hazard of `Signoff`, which says why where it
+    """A PDK's answer to a hazard of `HazardAnswers`, which says why where it
     answers it unchecked (`unchecked`)."""
 
     def WhichOneof(self, oneof_group: str) -> str | None: ...

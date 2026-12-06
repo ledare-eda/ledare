@@ -11,8 +11,9 @@
 //!   [`field_name`].
 //! - [`cards`]: the card-component rule with neighbours' letters
 //!   ([`card_components`], [`CardNames`]), cell-device path expansion
-//!   ([`cell_device_paths`]), and an in-crate stand-in ([`CardBody`], [`Card`],
-//!   [`CardElement`], [`CardParameter`]) for step 6.3's typed body of cards.
+//!   ([`cell_device_paths`]), and the crate's view ([`CardBody`], [`Card`],
+//!   [`CardElement`], [`CardParameter`]) of a module's typed body of cards,
+//!   circuit.proto's `Cards` ([`CardBody::of`]).
 //! - [`probe`]: the probe walk resolving a probe to a [`ProbedNode`] by
 //!   circuit path without reading any PDK vocabulary.
 
@@ -30,4 +31,4 @@ pub use identity::{
     saved_quantity,
 };
 pub use label::{escape_component, field_name, format_path, label};
-pub use probe::{InstanceStep, ProbedNode, probed_with, probed_with_bodies};
+pub use probe::{InstanceStep, ProbedNode, probed, probed_with};

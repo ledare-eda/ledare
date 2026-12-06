@@ -16,6 +16,7 @@ from unittest import mock
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import simulation_pb2, simulator_facts_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
@@ -105,12 +106,13 @@ class MonteCarloTest(unittest.TestCase):
         # A configuration that sets no session simulates one sample per
         # session, which its facts state.
         simulation = simulation_pb2.Simulation()
-        simulation.CopyFrom(pdk_lib.simulation_of(self.pdk))
+        simulation.CopyFrom(simulation_lib.simulation_of(self.pdk))
         simulation.ClearField("monte_carlo_session")
-        unbatched = dataclasses.replace(
-            self.pdk,
-            _simulation=simulation,
-            _facts=simulator_facts_pb2.SimulatorFacts(samples=1),
+        unbatched = simulation_lib.with_simulation(
+            dataclasses.replace(
+                self.pdk, _facts=simulator_facts_pb2.SimulatorFacts(samples=1)
+            ),
+            simulation,
         )
         second = list(monte_carlo(3).resolve(unbatched))[1]
         self.assertEqual(second.monte_carlo_session, (1, 0))

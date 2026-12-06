@@ -60,7 +60,7 @@ fn netlist(name: &str, devices: Vec<Device>, instances: Vec<Instance>) -> Module
 fn spice(name: &str) -> Module {
     Module {
         name: name.to_owned(),
-        body: Some(module::Body::ExternalSpice(Box::default())),
+        body: Some(module::Body::Cards(Box::default())),
         ..Default::default()
     }
 }

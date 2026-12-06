@@ -79,19 +79,19 @@ alias(
     visibility = ["//framework_tests/private:__pkg__"],
 )
 
-# Multi-level extracted SPICE exposed only to framework_tests's
+# Multi-level extractions' typed results exposed only to framework_tests's
 # pool_views_test (framework_tests/README.md).
 alias(
-    name = "dac_comparator_gf180mcuD_extracted_for_framework_tests",
+    name = "dac_comparator_gf180mcuD_extraction_for_framework_tests",
     testonly = True,
-    actual = ":dac_comparator_gf180mcuD_extracted.spice",
+    actual = ":dac_comparator_gf180mcuD_extraction.binpb",
     visibility = ["//framework_tests/private:__pkg__"],
 )
 
 alias(
-    name = "dac_comparator_sky130A_extracted_for_framework_tests",
+    name = "dac_comparator_sky130A_extraction_for_framework_tests",
     testonly = True,
-    actual = ":dac_comparator_sky130A_extracted.spice",
+    actual = ":dac_comparator_sky130A_extraction.binpb",
     visibility = ["//framework_tests/private:__pkg__"],
 )
 

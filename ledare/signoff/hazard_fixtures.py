@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The conformance suite's layouts (conformance_test.py): for a hazard of the
-catalogue (`Signoff` in ledare/pdk/signoff.proto), a layout that breaks it,
+hazards (`HazardAnswers` in ledare/pdk/signoff.proto), a layout that breaks it,
 drawn from a PDK's rules, so that one fixture serves every PDK: its rows
 placed from a stick diagram of rows alone (testdata/*.stk, finish_placed.py), as
 the drawing step places them, and its wires and pins, which break a rule on
@@ -828,7 +828,7 @@ def routing_over_resistors(pdk: Pdk) -> Fixture:
     return Fixture(cell, block.package)
 
 
-# The fixture of each hazard that has one, by its field of `Signoff`.
+# The fixture of each hazard that has one, by its field of `HazardAnswers`.
 FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
     "antenna": _antenna,
     "tap_distance": tap_distance,

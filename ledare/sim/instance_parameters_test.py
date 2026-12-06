@@ -26,6 +26,7 @@ from pathlib import Path
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 
@@ -179,7 +180,7 @@ class InstanceParametersTest(unittest.TestCase):
         for name in _PDKS:
             loaded = pdk_testing.load(name)
             descriptor = loaded.descriptor
-            simulation = pdk_lib.simulation_of(loaded)
+            simulation = simulation_lib.simulation_of(loaded)
             self.assertEqual(simulation.mosfet_form, simulation.SUBCIRCUIT)
             declared = _declared(pdk_lib.root(loaded), name)
             written = _written(loaded)
@@ -204,8 +205,9 @@ class InstanceParametersTest(unittest.TestCase):
         self.assertIn(
             "multiplier",
             _written(
-                pdk_lib.with_simulation(
-                    descriptor, pdk_lib.simulation_of(pdk_testing.load("sky130A"))
+                simulation_lib.with_simulation(
+                    descriptor,
+                    simulation_lib.simulation_of(pdk_testing.load("sky130A")),
                 )
             )[cell],
         )

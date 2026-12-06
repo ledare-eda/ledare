@@ -48,7 +48,9 @@ def _python(
     """The configuration as check_estimates.py fills `own`, the matching
     answers set's part of the catalogue, or its refusal's words."""
     try:
-        found = check_estimates.filled(signoff_pb2.Signoff(matching=own), estimated)
+        found = check_estimates.filled(
+            signoff_pb2.HazardAnswers(matching=own), estimated
+        )
         records = [fill.record for fill in found.fills]
     except ValueError as error:
         return str(error)
@@ -92,7 +94,9 @@ def _estimate(name: str, sizes: signoff_pb2.MatchedSizes) -> estimates_pb2.PdkEs
         basis=estimate_part_pb2.OTHER_PDK_RULE,
         firmness=estimate_part_pb2.ROUGH,
         source="GF180MCU's MP.9",
-        signoff=signoff_pb2.Signoff(matching=signoff_pb2.MatchingFigures(sizes=sizes)),
+        signoff=signoff_pb2.HazardAnswers(
+            matching=signoff_pb2.MatchingFigures(sizes=sizes)
+        ),
     )
 
 

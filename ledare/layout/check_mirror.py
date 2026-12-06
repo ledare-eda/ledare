@@ -4,9 +4,9 @@
 """check_test.py's cells drawn from their procedural scripts (`drawn`), and
 its grouped mirror, a 1 : 2 current mirror of 2 x 1 um fingers drawn as
 `M2 M1 M2` (testdata/check_grouped.stk.star), whose symmetry calibration
-its tests read: its netlist extracted with its parasitics by Magic, as the
-extraction's action extracts a block's (`extracted`), and its cases, each
-its spec on a PDK and that netlist, of which the package's generator writes
+its tests read: its extraction's typed result, with its parasitics by
+Magic, as the extraction's action extracts a block's (`extraction`), and
+its cases, each its spec on a PDK and that extraction, of which the package's generator writes
 what its calibration is planned of (pool_inputs.py), whose pools are the
 pool rules' targets (ledare/signoff/fixture_pools.bzl's
 `signoff_fixture_symmetry`): `mirror`, of the spec that declares its DC
@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from ledare.circuit import extraction_pb2
 from ledare.layout import extraction_check, gds, placed_rows_testing
 from ledare.layout.cell import Cell
 from ledare.layout.tech import Tech
@@ -70,18 +71,19 @@ grouped_mirror = schematic_script(
 )
 
 
-def extracted(pdk: pdk_lib.Pdk, magic: Path | None) -> str:
+def extraction(pdk: pdk_lib.Pdk, magic: Path | None) -> extraction_pb2.Extraction:
     """The grouped mirror on `pdk`, drawn as `M2 M1 M2` and extracted with
-    its parasitics by `magic`, its netlist's text."""
+    its parasitics by `magic`, the extraction's typed result."""
     if magic is None:
         raise ValueError("the grouped mirror's netlist is extracted with Magic")
     block = grouped_mirror(NoParameters(), pdk)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "mirror.gds"
         gds.write(drawn(block, pdk, GROUPED), Tech(pdk), path)
-        return extraction_check.extract_parasitics(
+        written = extraction_check.extract_parasitics(
             magic.absolute(), pdk, path, Path(directory) / "pex", block.package
-        ).read_text()
+        )
+        return extraction_pb2.Extraction.FromString(written.read_bytes())
 
 
 def spec_of(name: str) -> Callable[[pdk_lib.Pdk], Spec[Any, Any]]:
@@ -99,5 +101,5 @@ def spec_of(name: str) -> Callable[[pdk_lib.Pdk], Spec[Any, Any]]:
 
 
 POOLS: Mapping[str, Pool] = {
-    name: Pool(spec_of(name), extracted) for name in ("mirror", "mirror_unbiased")
+    name: Pool(spec_of(name), extraction) for name in ("mirror", "mirror_unbiased")
 }

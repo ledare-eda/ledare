@@ -188,11 +188,6 @@ impl LoadedManifest {
         self.resolve(&self.manifest.model_bins, "model_bins")
     }
 
-    /// Resolves the compiled `ledare.Signoff` `.binpb`.
-    pub fn signoff_path(&self) -> Result<PathBuf, Error> {
-        self.resolve(&self.manifest.signoff, "signoff")
-    }
-
     /// Resolves the PDK's KLayout layer properties (`.lyp`) file.
     pub fn layer_properties_path(&self) -> Result<PathBuf, Error> {
         self.resolve(&self.manifest.layer_properties, "layer_properties")
@@ -202,6 +197,13 @@ impl LoadedManifest {
     /// simulator's configuration (`PdkInfo.simulator.config`).
     pub fn simulation_path(&self) -> Result<PathBuf, Error> {
         self.resolve(&self.manifest.simulation, "simulation")
+    }
+
+    /// Resolves the PDK's compiled cards' facts `.binpb`
+    /// (`ledare.toolbox.spice.SpiceCards`), which its extraction and LVS
+    /// tools and its SPICE simulator take.
+    pub fn spice_cards_path(&self) -> Result<PathBuf, Error> {
+        self.resolve(&self.manifest.spice_cards, "spice_cards")
     }
 }
 

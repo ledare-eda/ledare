@@ -22,11 +22,11 @@ use std::path::{Path, PathBuf};
 
 use circuit_rust_proto::ledare::{Device, Package};
 use eda::{Failure, ToolError};
-use external_spice::{Item, Spice};
+use magic_netlist::{Item, Spice};
 use net_names::{Card, NAMES_ERROR, Raised};
 use pdk_rust_proto::ledare::Pdk;
 use sha2::{Digest, Sha256};
-use simulation_rust_proto::ledare::Simulation;
+use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 use crate::{diffusions, flat, floating, named, readers};
 
@@ -486,8 +486,7 @@ pub fn connected(spice: &Spice, gds: &Path, netlist: &Path) -> Result<(), Stop> 
 /// `workdir`, made absolute, as extraction.py's `extract_parasitics`
 /// extracted it (see the module's documentation), but its diffusions: the
 /// netlist and what else the extraction found, and Magic's netlist's path,
-/// `extracted.spice` there, which the caller writes the text of the
-/// extraction's message to before it checks the pins (`connected`).
+/// `extracted.spice` there, which the pins' check names (`connected`).
 ///
 /// # Errors
 ///
@@ -498,7 +497,7 @@ pub fn connected(spice: &Spice, gds: &Path, netlist: &Path) -> Result<(), Stop> 
 pub fn extract_parasitics(
     tools: &Tools,
     pdk: &Pdk,
-    simulation: &Simulation,
+    cards: &SpiceCards,
     gds: &Path,
     workdir: &Path,
     schematic: &Schematic<'_>,
@@ -545,8 +544,9 @@ pub fn extract_parasitics(
         ));
     }
     let read = text(&netlist)?;
-    let vocabulary = external_spice::vocabulary(Some((pdk, simulation))).map_err(value_error)?;
-    let spice = external_spice::parse(&cell, &read, &vocabulary, true).map_err(|error| {
+    let vocabulary = magic_netlist::vocabulary(Some((pdk, &cards.mosfet_parameters[..])))
+        .map_err(value_error)?;
+    let spice = magic_netlist::parse(&cell, &read, &vocabulary, true).map_err(|error| {
         Stop::Tool(format!(
             "magic's netlist of {} is outside the grammar of external SPICE: {error}",
             named(gds)
@@ -579,7 +579,7 @@ pub fn extract_parasitics(
         return Err(unlike(&res_ext));
     }
     let found = readers::points(&spice, &res_ext_text, scale)?;
-    let plates = readers::plate_points(&spice, &ext, &res_ext_text, scale, pdk, simulation)?;
+    let plates = readers::plate_points(&spice, &ext, &res_ext_text, scale, pdk, cards)?;
     if let Some(words) = readers::check_plates(&spice, &plates, &schematic.turned, pdk)? {
         return Err(Stop::Tool(words));
     }
@@ -653,7 +653,7 @@ pub fn extract_parasitics(
         diffusions::Failure::Tool(words) => Stop::Tool(words),
         diffusions::Failure::Raised(class, words) => Stop::Raised(class, words),
     })?;
-    let spice = with_diffusions(&spice, &figured, simulation)?;
+    let spice = with_diffusions(&spice, &figured, cards)?;
     let estimated = estimated_squares(&figured, pdk)?;
     let bytes = std::fs::read(gds).map_err(|error| eda::os_raised(&error, gds))?;
     let stated = stated_exclusions(&bytes, pdk)?;
@@ -673,17 +673,17 @@ pub fn extract_parasitics(
 }
 
 /// `spice`, parsed, with each transistor of `figured` given its nrd, nrs,
-/// sa and sb, the last two in the netlists' unit of length (`simulation`'s,
+/// sa and sb, the last two in the netlists' unit of length (`cards`',
 /// the simulator's configuration's `length_unit_m`), as its w and l, each
 /// to six digits (extraction.py's `_with_diffusions`, which says why).
 fn with_diffusions(
     spice: &Spice,
     figured: &[(String, diffusions::Diffusion)],
-    simulation: &Simulation,
+    cards: &SpiceCards,
 ) -> Result<Spice, Stop> {
     let by_name: HashMap<&str, &diffusions::Diffusion> =
         figured.iter().map(|(name, d)| (name.as_str(), d)).collect();
-    let metres = 1e-9 / simulation.length_unit_m;
+    let metres = 1e-9 / cards.length_unit_m;
     let g = |value: f64| python_format::format_general(value, 6);
     let mut body = Vec::with_capacity(spice.body.len());
     for item in &spice.body {

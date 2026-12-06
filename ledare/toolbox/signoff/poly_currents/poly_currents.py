@@ -12,7 +12,7 @@ filled from Ledare's estimates where it leaves one out:
 its ends is critical, at a drop figure or above, each a check of its own
 with its own action and test. Poly is meshed in each net's network as the
 electromigration check meshes metal, at poly's resistance per square, which
-the sign-off file gives (`Signoff.poly_resistance`), joined to the net's
+the sign-off file gives (its configuration's `poly_resistance`), joined to the net's
 metal by its contacts, a gate's current entering it over its channel and a
 resistor's each head of poly where its body meets it
 (ledare/toolbox/signoff/poly_currents/poly.rs), so that a run of poly carries
@@ -31,7 +31,7 @@ module keeps the hazards' names and their figures' fields."""
 
 from __future__ import annotations
 
-# The hazards, their fields of `Signoff`, which name the checks in
+# The hazards, their fields of `HazardAnswers`, which name the checks in
 # `known_violations` and `unchecked` too, each with its figure's field of
 # `PolyFigure`.
 CURRENTS = "poly_currents"

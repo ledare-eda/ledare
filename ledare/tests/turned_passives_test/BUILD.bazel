@@ -216,7 +216,7 @@ py_test(
             "%s_%s_cells.binpb" % (block, pdk),
             "%s_%s.spice" % (block, pdk),
             "%s_%s_lvs_report.binpb" % (block, pdk),
-            "%s_%s_extracted.spice" % (block, pdk),
+            "%s_%s_extraction.binpb" % (block, pdk),
         )])
         for block in _TURNED_RC_BLOCKS
         for pdk in ("gf180mcuD", "sky130A")
@@ -229,12 +229,13 @@ py_test(
             "_cells.binpb",
             ".spice",
             "_lvs_report.binpb",
-            "_extracted.spice",
+            "_extraction.binpb",
         )
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:cards",
+        "//ledare/circuit:extraction_testing",
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "@rules_python//python/runfiles",

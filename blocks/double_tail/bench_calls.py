@@ -181,7 +181,7 @@ def on_fixture_of(
 ) -> data_run.PlannedCalls:
     """`planned_calls`, one call (`call`), its instance's parameters, on the
     fixture and at the condition of `of`, another call of the bench, with
-    its bound probes resolved freshly against `of`'s fixture and PDK."""
+    its bound probes resolved freshly against `of`'s fixture."""
     (request,) = planned_calls.requests.requests
     (other,) = of.requests.requests
     (other_compile,) = of.compile_inputs.calls
@@ -196,8 +196,7 @@ def on_fixture_of(
     pdk = of.compile_inputs.pdk if of.compile_inputs.HasField("pdk") else None
     view = fixture_view(
         of.compile_inputs.fixtures[other.fixture],
-        pdk_lib.with_simulation(pdk, of.simulation) if pdk is not None else None,
-        packed_bound_probes(moved.parameters),
+        probes=packed_bound_probes(moved.parameters),
     )
     return data_run.PlannedCalls(
         requests=protocol_pb2.Requests(

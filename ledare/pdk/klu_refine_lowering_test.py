@@ -29,6 +29,7 @@ from python.runfiles import runfiles
 
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, section_files, simulation_pb2, testing
+from ledare.pdk import simulation as simulation_lib
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
@@ -210,7 +211,7 @@ class KluRefineLoweringTest(unittest.TestCase):
             with self.subTest(pdk=variant):
                 loaded = testing.load(variant)
                 descriptor = loaded.descriptor
-                simulation = pdk_lib.simulation_of(loaded)
+                simulation = simulation_lib.simulation_of(loaded)
                 models_root = pdk_lib.models_root(loaded)
 
                 deck, instantiated = _build_drawable_cells_deck(

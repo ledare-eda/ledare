@@ -12,9 +12,8 @@ use std::path::PathBuf;
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
-    Connection, Device, ExternalSpice, IdealCapacitor, IdealResistor, Instance, Module, Mosfet,
-    Netlist, Package, PdkCapacitor, PdkDiode, PdkResistor, Port, SourceValue, VoltageSource,
-    device, module, port,
+    Connection, Device, IdealCapacitor, IdealResistor, Instance, Module, Mosfet, Netlist, Package,
+    PdkCapacitor, PdkDiode, PdkResistor, Port, SourceValue, VoltageSource, device, module, port,
 };
 use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
@@ -549,7 +548,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         );
     }
 
-    // PDK capacitor and external_spice both count as pdk_passives.
+    // PDK capacitor and a module of cards both count as pdk_passives.
     let cap_pkg = Package {
         top: "tb".to_string(),
         modules: vec![Module {
@@ -640,14 +639,12 @@ fn section_files_corners_passives_diodes_and_soacheck() {
                 port_io("a", port::Direction::INOUT),
                 port_io("y", port::Direction::INOUT),
             ],
-            body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                subckt: "extracted_diode".to_string(),
-                spice: format!(
+            body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+                &format!(
                     ".subckt extracted_diode a y\nD0 y a {} pj=4u area=1p\n.ends\n",
                     diode_class.cell
                 ),
-                ..Default::default()
-            }))),
+            )))),
             ..Default::default()
         }],
         ..Default::default()
@@ -1262,14 +1259,12 @@ fn noise_deck_saves_vectors_and_refuses_invalid_sources_and_resistors() {
                     port_io("y", port::Direction::OUTPUT),
                     ground_port("vss"),
                 ],
-                body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                    subckt: "ext_res".to_string(),
-                    spice: format!(
+                body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+                    &format!(
                         ".subckt ext_res a y vss\nXR0 a y vss {} r_width=1u r_length=10u\n.ends\n",
                         poly_high.cell
                     ),
-                    ..Default::default()
-                }))),
+                )))),
                 ..Default::default()
             },
         ],
@@ -1338,11 +1333,9 @@ fn noise_deck_saves_vectors_and_refuses_invalid_sources_and_resistors() {
                     port_io("a", port::Direction::INPUT),
                     port_io("y", port::Direction::OUTPUT),
                 ],
-                body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                    subckt: "wiring".to_string(),
-                    spice: ".subckt wiring a y\nR0 a y 1000\n.ends\n".to_string(),
-                    ..Default::default()
-                }))),
+                body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+                    ".subckt wiring a y\nR0 a y 1000\n.ends\n",
+                )))),
                 ..Default::default()
             },
             res_child,
@@ -1499,16 +1492,13 @@ fn capture_500_char_limit_chunking_and_extracted_inner_nets() {
                         port_io("a", port::Direction::INPUT),
                         port_io("y", port::Direction::OUTPUT),
                     ],
-                    body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                        subckt: "halves_extracted".to_string(),
-                        spice: ".subckt halves_extracted a y\n\
+                    body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+                        ".subckt halves_extracted a y\n\
                                 R0 a XX1.mid.n0 999\n\
                                 R1 XX1.mid.n0 XX1.mid 1\n\
                                 R2 XX1.mid y 1000\n\
-                                .ends\n"
-                            .to_string(),
-                        ..Default::default()
-                    }))),
+                                .ends\n",
+                    )))),
                     ..Default::default()
                 },
             ],
@@ -1575,11 +1565,9 @@ fn capture_500_char_limit_chunking_and_extracted_inner_nets() {
                 Module {
                     name: "dut_ext".to_string(),
                     kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
-                    body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                        subckt: "dut_ext".to_string(),
-                        spice: ".subckt dut_ext\n.ends\n".to_string(),
-                        ..Default::default()
-                    }))),
+                    body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+                        ".subckt dut_ext\n.ends\n",
+                    )))),
                     ..Default::default()
                 },
             ],
@@ -2106,11 +2094,9 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
                     ..Default::default()
                 },
             ],
-            body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-                subckt: "dut".to_string(),
-                spice: spice.clone(),
-                ..Default::default()
-            }))),
+            body: Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+                &spice.clone(),
+            )))),
             ..Default::default()
         };
         let tb = Module {

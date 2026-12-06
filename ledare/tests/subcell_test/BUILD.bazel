@@ -1050,7 +1050,7 @@ py_test(
             "cut_turned_passives_%s_cells.binpb" % pdk,
             "cut_turned_passives_%s.spice" % pdk,
             "cut_turned_passives_%s_lvs_report.binpb" % pdk,
-            "cut_turned_passives_%s_extracted.spice" % pdk,
+            "cut_turned_passives_%s_extraction.binpb" % pdk,
         )])
         for pdk in ("gf180mcuD", "sky130A")
     ],
@@ -1061,15 +1061,19 @@ py_test(
             "_cells.binpb",
             ".spice",
             "_lvs_report.binpb",
-            "_extracted.spice",
+            "_extraction.binpb",
         )
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:cards",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",

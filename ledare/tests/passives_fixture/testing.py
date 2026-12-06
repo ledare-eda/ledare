@@ -29,9 +29,10 @@ def runfile(rlocation: str) -> Path:
 
 
 def extracted(pdk: str) -> Path:
-    """The netlist that the post-layout extraction of `two_diodes` on
-    `pdk`, with resistance and the schematic's names, wrote in its build."""
-    return runfile(built_files.FILES[f"two_diodes_{pdk}_extracted.spice"])
+    """The typed result that the post-layout extraction of `two_diodes` on
+    `pdk`, with resistance and the schematic's names, wrote in its build, a
+    binary `ledare.Extraction`."""
+    return runfile(built_files.FILES[f"two_diodes_{pdk}_extraction.binpb"])
 
 
 def parameters(pdk: str) -> TwoDiodesParameters:

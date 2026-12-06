@@ -64,7 +64,7 @@ fn geometries(pdk: &Pdk) -> HashMap<&str, Geometry> {
 /// rounded half to even: None where it isn't a number of the grammar above
 /// 0, or isn't at least 1 nm.
 fn nanometres(value: &str, length_unit_m: f64) -> Option<i64> {
-    let read = external_spice::number(value, 0).ok()?;
+    let read = circuit_cards::number(value, 0).ok()?;
     if !(read.is_finite() && read > 0.0) {
         return None;
     }

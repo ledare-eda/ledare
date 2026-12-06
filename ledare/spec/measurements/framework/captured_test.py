@@ -29,7 +29,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -694,7 +694,7 @@ class CaptureTest(unittest.TestCase):
     def test_an_extracted_module_keeps_its_schematics_nets_not_its_wires(
         self,
     ) -> None:
-        """Of a module of SPICE text, an extracted block's, the capture keeps
+        """Of a module of cards, an extracted block's, the capture keeps
         its schematic's nets, by the nodes that the extraction names them
         by, not the pieces of wire between them; its R and C cards, the
         extraction's parasitics, have no noise of theirs saved."""
@@ -708,15 +708,14 @@ class CaptureTest(unittest.TestCase):
             name="halves_extracted",
             kind=circuit_pb2.Module.TESTBENCH,
             ports=schematic.module.ports,
-            external_spice=circuit_pb2.ExternalSpice(
-                subckt="halves_extracted",
-                spice=(
+            cards=cards_testing.cards(
+                (
                     ".subckt halves_extracted a y\n"
                     "R0 a XX1.mid.n0 999\n"
                     "R1 XX1.mid.n0 XX1.mid 1\n"
                     "R2 XX1.mid y 1000\n"
                     ".ends\n"
-                ),
+                )
             ),
         )
         extracted = Block(

@@ -19,7 +19,7 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2, extraction_pb2
+from ledare.circuit import circuit_pb2, extraction_pb2, extraction_testing
 from ledare.layout import cell_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
@@ -96,7 +96,6 @@ class RelativeWorkdirTest(unittest.TestCase):
                     f"--pdk-manifest={manifest}",
                     f"--config={config}",
                     f"--magic={magic}",
-                    "--out=out.spice",
                     "--extraction=out.binpb",
                     "--workdir=relative",
                 ],
@@ -106,23 +105,20 @@ class RelativeWorkdirTest(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            # Extracted, by Magic in the working directory, as the netlist
-            # says, of the wires' two pins.
+            # Extracted, by Magic in the working directory, where it wrote
+            # its netlist, of the wires' two pins.
             self.assertEqual(result.returncode, 0, result.stderr)
-            netlist = (here / "out.spice").read_text()
-            self.assertTrue(netlist.startswith("* ledare: extracted from the GDS"))
-            self.assertIn(".subckt wire", netlist)
-            self.assertEqual(
-                (here / "relative" / "extracted.spice").read_text(), netlist
-            )
-            # The message of which the text is written: the subcircuit and
-            # its ports, in the schematic's order, and the GDS's hash that
-            # the text's first line gives.
+            self.assertTrue((here / "relative" / "extracted.spice").is_file())
+            # The typed result: the subcircuit and its ports, in the
+            # schematic's order, and the GDS's hash, which its text's first
+            # line gives.
             message = extraction_pb2.Extraction.FromString(
                 (here / "out.binpb").read_bytes()
             )
             self.assertEqual(message.subcircuit, "wire")
             self.assertEqual(list(message.ports), ["a", "b"])
+            netlist = extraction_testing.text(message)
+            self.assertIn(".subckt wire", netlist)
             self.assertEqual(
                 netlist.splitlines()[0],
                 f"* ledare: extracted from the GDS with sha256 {message.gds_sha256}",

@@ -256,7 +256,7 @@ fn errors_as_the_python_raised_them() {
     );
     let spice = Module {
         name: "ext".to_owned(),
-        body: Some(module::Body::ExternalSpice(Box::default())),
+        body: Some(module::Body::Cards(Box::default())),
         ..Default::default()
     };
     let top = netlist("top", ports(), vec![], vec![placed("X1", "ext", &[])]);

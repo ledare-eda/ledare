@@ -179,7 +179,7 @@ def _layout_action_test_impl(ctx):
     # And of an extraction: its netlist, and the layout that it is of.
     if LedareExtractionInfo in target:
         info = target[LedareExtractionInfo]
-        asserts.equals(env, ctx.attr.outputs["--out"], info.extracted.short_path)
+        asserts.equals(env, ctx.attr.outputs["--extraction"], info.extraction.short_path)
         if "--gds" in ctx.attr.input_targets:
             gds_files = ctx.attr.input_targets["--gds"][DefaultInfo].files.to_list()
             if len(gds_files) == 1:

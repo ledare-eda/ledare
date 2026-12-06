@@ -2,24 +2,113 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The card-component rule with neighbours' letters, cell-device path
-//! expansion, and the in-crate stand-in for step 6.3's typed body of cards
-//! (proposals/pdk_packages.md, "Ledare's names").
+//! expansion, and the crate's view of a module's typed body of cards,
+//! circuit.proto's `Cards` (proposals/pdk_packages.md, "Ledare's names").
 
 use std::collections::{HashMap, HashSet};
 
+use circuit_rust_proto::ledare::Cards;
+use circuit_rust_proto::ledare::cards::{self, card};
+
 use crate::identity::NameError;
 
-/// Stand-in for step 6.3's typed body of cards (which will replace
-/// `ExternalSpice` in `ledare/circuit/circuit.proto`): each card keeps its own
-/// name (`DD1`, `Ckeep`, `X0`), its element, its cell or value, its nets and
-/// its parameters. Step 6.3 will adapt to or replace this with the circuit
-/// proto's message.
+/// A module's typed body of cards, as the crate reads circuit.proto's
+/// `Cards` (`of`): each card keeps its own name (`DD1`, `Ckeep`, `X0`), its
+/// element, its cell or value, its nets and its parameters.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardBody {
     pub cards: Vec<Card>,
 }
 
 impl CardBody {
+    /// The body of `cards`, a module's typed body of cards, each card of
+    /// its element; a card of no element is left out, as it is of none.
+    #[must_use]
+    pub fn of(cards: &Cards) -> Self {
+        let cards = (cards.cards.iter())
+            .filter_map(|card| {
+                let element = match card.element.as_ref()? {
+                    card::Element::Device(device) => CardElement::Device {
+                        cell: device.cell.clone(),
+                        nets: device.nets.clone(),
+                        parameters: (device.parameters.iter())
+                            .map(|parameter| CardParameter {
+                                name: parameter.name.clone(),
+                                value: parameter.value.clone(),
+                            })
+                            .collect(),
+                    },
+                    card::Element::Resistor(ideal) | card::Element::Capacitor(ideal) => {
+                        let [a, b]: [String; 2] = ideal.nets.clone().try_into().ok()?;
+                        let value = ideal.value.clone();
+                        if matches!(card.element, Some(card::Element::Resistor(_))) {
+                            CardElement::Resistor {
+                                nets: [a, b],
+                                value,
+                            }
+                        } else {
+                            CardElement::Capacitor {
+                                nets: [a, b],
+                                value,
+                            }
+                        }
+                    }
+                };
+                Some(Card {
+                    name: card.name.clone(),
+                    element,
+                })
+            })
+            .collect();
+        CardBody { cards }
+    }
+
+    /// The circuit's message of the body, circuit.proto's `Cards`, which
+    /// `of` reads back as it is.
+    #[must_use]
+    pub fn typed(&self) -> Cards {
+        let ideal = |nets: &[String; 2], value: &str| {
+            Box::new(cards::Ideal {
+                nets: nets.to_vec(),
+                value: value.to_string(),
+                ..Default::default()
+            })
+        };
+        Cards {
+            cards: (self.cards.iter())
+                .map(|found| cards::Card {
+                    name: found.name.clone(),
+                    element: Some(match &found.element {
+                        CardElement::Device {
+                            cell,
+                            nets,
+                            parameters,
+                        } => card::Element::Device(Box::new(cards::Device {
+                            cell: cell.clone(),
+                            nets: nets.clone(),
+                            parameters: (parameters.iter())
+                                .map(|parameter| cards::Parameter {
+                                    name: parameter.name.clone(),
+                                    value: parameter.value.clone(),
+                                    ..Default::default()
+                                })
+                                .collect(),
+                            ..Default::default()
+                        })),
+                        CardElement::Resistor { nets, value } => {
+                            card::Element::Resistor(ideal(nets, value))
+                        }
+                        CardElement::Capacitor { nets, value } => {
+                            card::Element::Capacitor(ideal(nets, value))
+                        }
+                    }),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
     /// The subcircuit's ports and every card's nets, reading no PDK
     /// vocabulary.
     #[must_use]

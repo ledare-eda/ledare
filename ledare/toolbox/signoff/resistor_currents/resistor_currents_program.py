@@ -21,7 +21,7 @@ from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 
-# The hazard, its field of `Signoff`, which names the check in
+# The hazard, its field of `HazardAnswers`, which names the check in
 # `known_violations` and `unchecked` too.
 HAZARD = "resistor_currents"
 

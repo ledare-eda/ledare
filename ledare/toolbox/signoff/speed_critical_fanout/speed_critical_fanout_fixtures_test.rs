@@ -205,7 +205,7 @@ fn spice_text_hides_its_devices() {
     let spice: Vec<&str> = package
         .modules
         .iter()
-        .filter(|m| matches!(m.body, Some(module::Body::ExternalSpice(_))))
+        .filter(|m| matches!(m.body, Some(module::Body::Cards(_))))
         .map(|m| m.name.as_str())
         .collect();
     assert_eq!(spice.len(), 1);

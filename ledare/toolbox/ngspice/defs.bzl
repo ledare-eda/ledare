@@ -14,6 +14,7 @@ def ngspice_simulator(
         mismatch_models,
         cell_devices,
         config,
+        spice_cards = None,
         estimates = [],
         compile = Label("//ledare/toolbox/ngspice:compile"),
         merge = Label("//ledare/toolbox/ngspice:merge"),
@@ -24,7 +25,9 @@ def ngspice_simulator(
     Beside it, `<name>_facts`, what Ledare's planning reads of the
     simulator (`ledare.SimulatorFacts`, ledare/pdk/simulator_facts.proto),
     which an action writes of `config`, so that each fact is stated once,
-    in the configuration, and which the simulator takes as its `facts`.
+    in the configuration, and which the simulator takes as its `facts`; it
+    holds `config`, where `ngspice_config` (config/config.bzl) filled it,
+    to have been filled from `spice_cards`.
 
     Args:
       name: The simulator's target name.
@@ -33,9 +36,14 @@ def ngspice_simulator(
         models.
       cell_devices: Compiled `ledare.CellDevices` `.binpb` (or `.txtpb`) file
         for the PDK's subcircuit cell devices.
-      config: The simulator's configuration, the PDK's
-        `<pdk>_simulation.txtpb` (`ledare.Simulation`,
-        ledare/pdk/simulation.proto), or its compiled `.binpb`.
+      config: The simulator's compiled configuration (`ledare.Simulation`,
+        ledare/pdk/simulation.proto), the PDK's `<pdk>_simulation.txtpb`
+        filled from its cards' facts by `ngspice_config`, or a configuration
+        that states them itself, `.txtpb` or `.binpb`.
+      spice_cards: The PDK's compiled cards' facts
+        (`<pdk>_spice_cards.binpb`, `ledare.toolbox.spice.SpiceCards`), which
+        the PDK's extraction and LVS tools take too, and `config` was filled
+        from; None of a configuration that states them itself.
       estimates: The PDK's mismatch and stress `ledare_estimate` targets.
       compile: The deck compiler executable.
       merge: The stage merge executable.
@@ -46,6 +54,7 @@ def ngspice_simulator(
     ngspice_simulator_facts(
         name = name + "_facts",
         config = config,
+        spice_cards = spice_cards,
         tags = kwargs.get("tags"),
         testonly = kwargs.get("testonly"),
         visibility = kwargs.get("visibility"),
@@ -60,6 +69,7 @@ def ngspice_simulator(
         mismatch_models = mismatch_models,
         cell_devices = cell_devices,
         config = config,
+        spice_cards = spice_cards,
         facts = ":" + name + "_facts",
         estimates = estimates,
         **kwargs

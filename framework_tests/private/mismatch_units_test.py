@@ -33,12 +33,12 @@ from python.runfiles import runfiles
 from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.preamp.preamp_pb2 import PreampParameters
 from ledare import block as block_lib
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import circuit_pb2
 from ledare.layout import child_cells, places
 from ledare.layout.child_cells import Drawer
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist, ground
 from ledare.toolbox.ngspice.compile import netlister_testing
@@ -104,16 +104,14 @@ def _identities(
     fingers = places.drawn(cell, schematic.package)
     parameters = {
         c.cell: [*c.parameters, *([c.added.parameter] if c.HasField("added") else [])]
-        for c in pdk_lib.simulation_of(pdk).mismatch_cells
+        for c in simulation_lib.simulation_of(pdk).mismatch_cells
     }
     after = {
         # A unit's identity, as mismatch.rs's `unit` names it: the device's
         # path of instances, its index and the parameter.
         f"DUT/{u.device}#{u.index}:{parameter}"
         for u in places.units(
-            external_spice.parse(
-                "none", ".subckt none\n.ends\n", external_spice.vocabulary(None)
-            ),
+            circuit_pb2.Cards(),
             schematic.package,
             pdk,
             fingers,

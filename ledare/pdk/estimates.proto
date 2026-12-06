@@ -67,7 +67,7 @@ message PdkEstimate {
     // unchecked, or a figure of one that it answers by its figures
     // (ledare/pdk/check_estimates.py, which fills the catalogue from
     // them).
-    Signoff signoff = 11;
+    HazardAnswers signoff = 11;
     // A model's data: a mismatch that the PDK's models don't draw.
     MismatchEstimate mismatch = 12;
     // A model's data: each finger's stress from the length of its

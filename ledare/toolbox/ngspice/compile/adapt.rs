@@ -10,7 +10,6 @@
 //! `quantity.proto` with no dependency on `//ledare/spec`.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 use crate::process::Process;
 use buffa::{EnumValue, MessageField};
@@ -21,7 +20,6 @@ use compile_rust_proto::ledare::sim as compile;
 use ledare_literals::quoted;
 use quantity_rust_proto::ledare::Quantity;
 
-use crate::extracted::{Extracted, extracted};
 use crate::gradient::{Gradient, Place};
 use crate::mismatch::{Estimated, Unit};
 
@@ -287,14 +285,10 @@ pub fn condition_of(message: &compile::Condition) -> Result<Condition, String> {
 /// A validated fixture adapted from `ledare.sim.Fixture`: the testbench
 /// package, the four independently pruned annotation maps
 /// (`places`, `units`, `stress_scales`, `schematics`), without constructing
-/// Python `Block` trees, and the cards of its extracted modules.
+/// Python `Block` trees.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExtractedFixture {
     pub testbench: Package,
-    /// The cards of each reachable module whose block carries its
-    /// extraction (`Annotated.extraction`), by module, of the message,
-    /// which its text is the card writer's text of (`extracted`).
-    pub extracted: HashMap<String, Arc<Extracted>>,
     /// Finger places by module, in DFS first-seen order.
     pub places: Vec<(String, Vec<Place>)>,
     /// Extracted mismatch units by module.
@@ -395,7 +389,6 @@ fn validate_reachable<'a>(
     closure_ok: &mut HashSet<&'a str>,
     validated_places: &mut HashMap<&'a str, Vec<Place>>,
     validated_units: &mut HashMap<&'a str, Vec<Unit>>,
-    validated_extracted: &mut HashMap<String, Arc<Extracted>>,
 ) -> Result<(), String> {
     if !visited.insert(name) {
         return Ok(());
@@ -417,7 +410,6 @@ fn validate_reachable<'a>(
                 closure_ok,
                 validated_places,
                 validated_units,
-                validated_extracted,
             )?;
         }
     }
@@ -435,9 +427,6 @@ fn validate_reachable<'a>(
         }
         if let Some(schematic) = ann.schematic.as_option() {
             validate_schematic_package(name, schematic)?;
-        }
-        if let Some(extraction) = ann.extraction.as_option() {
-            validated_extracted.insert(name.to_string(), Arc::new(extracted(module, extraction)?));
         }
     }
     Ok(())
@@ -548,8 +537,7 @@ fn walk_schematics<'a>(
 }
 
 /// Validates `fixture` eagerly across all reachable modules and annotations,
-/// with the cards of each reachable module whose block carries its
-/// extraction (`extracted`), then extracts `places`, `units`,
+/// then extracts `places`, `units`,
 /// `stress_scales`, and `schematics` with four independent per-field pruning
 /// walks, each stopping at the first module down a path that carries its
 /// field, so that a parent's field never masks a child's.
@@ -574,7 +562,6 @@ pub fn extract_fixture(fixture: &compile::Fixture) -> Result<ExtractedFixture, S
     let mut closure_ok = HashSet::new();
     let mut validated_places = HashMap::new();
     let mut validated_units = HashMap::new();
-    let mut extracted = HashMap::new();
     validate_reachable(
         testbench.top.as_str(),
         true,
@@ -584,7 +571,6 @@ pub fn extract_fixture(fixture: &compile::Fixture) -> Result<ExtractedFixture, S
         &mut closure_ok,
         &mut validated_places,
         &mut validated_units,
-        &mut extracted,
     )?;
 
     // 2. Four independent per-field pruning walks.
@@ -647,7 +633,6 @@ pub fn extract_fixture(fixture: &compile::Fixture) -> Result<ExtractedFixture, S
 
     Ok(ExtractedFixture {
         testbench,
-        extracted,
         places,
         units,
         stress_scales,
@@ -788,11 +773,8 @@ pub fn driven(fixture: &ExtractedFixture, drives: &[Drive]) -> Result<ExtractedF
         }
     };
 
-    // An extracted module is never the testbench's top, which alone is
-    // renamed, so its cards keep its name.
     Ok(ExtractedFixture {
         testbench: package,
-        extracted: fixture.extracted.clone(),
         places,
         units,
         stress_scales,

@@ -5,12 +5,12 @@
 //! `docs/proposals/pdk_packages.md`, plus the vocabulary-free probe walk and
 //! buffa round-trips of the new step-6 protos).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
-    Device as CircuitDevice, ExternalSpice, Instance, Module, Mosfet, Netlist, Package, PdkDiode,
-    Port, device, module, port,
+    Device as CircuitDevice, Instance, Module, Mosfet, Netlist, Package, PdkDiode, Port, device,
+    module, port,
 };
 use compile_rust_proto::ledare::sim::{Analysis, Condition, Fixture, Simulation, analysis};
 use index_rust_proto::ledare::sim::{
@@ -25,8 +25,8 @@ use result_rust_proto::ledare::sim::{Count, Device, DeviceValue, Devices, Record
 use sim_names::{
     Card, CardBody, CardNames, CellDevicePath, Identity, InstanceStep, Kind, NameError, Part, Role,
     card_components, cell_device_paths, escape_component, field_name, format_path, is_ledare_name,
-    is_quantity, kind_of_quantity, label, probed_with, probed_with_bodies, quantities,
-    saved_quantity, stripped_card_name,
+    is_quantity, kind_of_quantity, label, probed, probed_with, quantities, saved_quantity,
+    stripped_card_name,
 };
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations, TakenEstimate};
 use vector_rust_proto::ledare::sim::Vector;
@@ -146,19 +146,13 @@ fn netlist_module(
     }
 }
 
-fn typed_body_module(name: &str, ports: Vec<Port>) -> Module {
+/// A module of `ports` whose body is the typed cards of `body`.
+fn typed_body_module(name: &str, ports: Vec<Port>, body: &CardBody) -> Module {
     Module {
         name: name.to_string(),
         kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
         ports,
-        // Pre-6.3 `circuit.proto` carries non-netlist modules under
-        // `ExternalSpice`; `probed_with_bodies` ignores `spice` and reads only
-        // the typed `CardBody`.
-        body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-            subckt: name.to_string(),
-            spice: String::new(),
-            ..Default::default()
-        }))),
+        body: Some(module::Body::Cards(Box::new(body.typed()))),
         ..Default::default()
     }
 }
@@ -641,7 +635,7 @@ fn non_ascii_names_pinned() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. The card rule, with neighbours' letters, on 6.3's stand-in CardBody
+// 2. The card rule, with neighbours' letters, on a module's typed CardBody
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -1121,6 +1115,16 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
         vec![("DUT", "dut_ext")],
         vec![],
     );
+    let body = CardBody {
+        cards: vec![
+            Card::resistor("R0", ["a", "XX1.mid"], "10"),
+            Card::capacitor("C0", ["XX1.mid", "vss"], "2f"),
+            Card::resistor("R1", ["XX1.mid", "XX1.XY.tail"], "5"),
+            Card::resistor("R2", ["XX1.XY.tail", "y"], "5"),
+        ],
+    };
+    // The circuit's message of the body reads back as it is.
+    assert_eq!(CardBody::of(&body.typed()), body);
     let dut = typed_body_module(
         "dut_ext",
         vec![
@@ -1128,6 +1132,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
             port("y", port::Role::SIGNAL),
             port("vss", port::Role::GROUND),
         ],
+        &body,
     );
     let pkg = Package {
         top: "tb".to_string(),
@@ -1135,23 +1140,10 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
         ..Default::default()
     };
 
-    let mut bodies = HashMap::new();
-    bodies.insert(
-        "dut_ext".to_string(),
-        CardBody {
-            cards: vec![
-                Card::resistor("R0", ["a", "XX1.mid"], "10"),
-                Card::capacitor("C0", ["XX1.mid", "vss"], "2f"),
-                Card::resistor("R1", ["XX1.mid", "XX1.XY.tail"], "5"),
-                Card::resistor("R2", ["XX1.XY.tail", "y"], "5"),
-            ],
-        },
-    );
-
     // Both `DUT.X1.mid` and `DUT.XX1.mid` resolve to node `XX1.mid` inside
     // `DUT`, giving the same identity `[DUT, XX1.mid]` (`v(DUT.XX1\.mid)`)
     // while keeping each caller's own `inside` and `net`.
-    let by_schematic_path = probed_with_bodies(&pkg, "DUT.X1.mid", &bodies).unwrap();
+    let by_schematic_path = probed(&pkg, "DUT.X1.mid").unwrap();
     assert_eq!(by_schematic_path.inside, vec!["DUT", "X1"]);
     assert_eq!(by_schematic_path.net, "mid");
     assert_eq!(
@@ -1175,7 +1167,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
         r"v(DUT.XX1\.mid)"
     );
 
-    let by_extracted_node = probed_with_bodies(&pkg, "DUT.XX1.mid", &bodies).unwrap();
+    let by_extracted_node = probed(&pkg, "DUT.XX1.mid").unwrap();
     assert_eq!(by_extracted_node.inside, vec!["DUT"]);
     assert_eq!(by_extracted_node.net, "XX1.mid");
     assert_eq!(by_extracted_node.steps, by_schematic_path.steps);
@@ -1194,7 +1186,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
     );
 
     // Deeper nested extracted node `XX1.XY.tail`.
-    let deeper = probed_with_bodies(&pkg, "DUT.X1.Y.tail", &bodies).unwrap();
+    let deeper = probed(&pkg, "DUT.X1.Y.tail").unwrap();
     assert_eq!(deeper.inside, vec!["DUT", "X1", "Y"]);
     assert_eq!(deeper.net, "tail");
     assert_eq!(deeper.instances(), vec!["DUT"]);
@@ -1210,15 +1202,15 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
 
     // Top-level net `DUT.mid` is refused as a probe (it is already saved as
     // `v(DUT\.mid)`).
-    let err = probed_with_bodies(&pkg, "DUT.mid", &bodies).unwrap_err();
+    let err = probed(&pkg, "DUT.mid").unwrap_err();
     assert!(err.contains("is not inside an instance"), "{err}");
 
     // Port inside extracted DUT is refused.
-    let err = probed_with_bodies(&pkg, "DUT.y", &bodies).unwrap_err();
+    let err = probed(&pkg, "DUT.y").unwrap_err();
     assert!(err.contains("'y' is a port of dut_ext"), "{err}");
 
     // Missing net inside extracted DUT is refused.
-    let err = probed_with_bodies(&pkg, "DUT.missing", &bodies).unwrap_err();
+    let err = probed(&pkg, "DUT.missing").unwrap_err();
     assert!(err.contains("dut_ext has no net 'missing'"), "{err}");
 }
 
@@ -1377,8 +1369,9 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .unwrap_err()
             .contains("tb has no instance 'NOPE' or net 'NOPE.mid'")
     );
+    // A module of no cards has its ports alone.
     assert!(
-        probed_with_bodies(
+        probed(
             &Package {
                 top: "tb".to_string(),
                 modules: vec![
@@ -1390,20 +1383,21 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
                         vec![("DUT", "ext")],
                         vec![],
                     ),
-                    typed_body_module("ext", vec![]),
+                    typed_body_module("ext", vec![], &CardBody::default()),
                 ],
                 ..Default::default()
             },
             "DUT.mid",
-            &HashMap::new()
         )
         .unwrap_err()
-        .contains("has no typed card body")
+        .contains("ext has no net 'mid'")
     );
 
-    // Body-less module with a stand-in `CardBody` resolves cleanly without
-    // fabricating `ExternalSpice`, while a body-less primitive leaf not in
-    // `bodies` is refused with `has no instance ... or net ...`.
+    // A module of cards resolves through its cards, while a body-less
+    // primitive leaf is refused with `has no instance ... or net ...`.
+    let card_mod = CardBody {
+        cards: vec![Card::resistor("R0", ["a", "XX1.mid"], "10")],
+    };
     let bodyless_pkg = Package {
         top: "tb".to_string(),
         modules: vec![
@@ -1415,13 +1409,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
                 vec![("DUT", "card_mod"), ("LEAF", "prim_leaf")],
                 vec![],
             ),
-            Module {
-                name: "card_mod".to_string(),
-                kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
-                ports: vec![port("a", port::Role::SIGNAL)],
-                body: None,
-                ..Default::default()
-            },
+            typed_body_module("card_mod", vec![port("a", port::Role::SIGNAL)], &card_mod),
             Module {
                 name: "prim_leaf".to_string(),
                 kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
@@ -1432,14 +1420,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         ],
         ..Default::default()
     };
-    let mut card_bodies = HashMap::new();
-    card_bodies.insert(
-        "card_mod".to_string(),
-        CardBody {
-            cards: vec![Card::resistor("R0", ["a", "XX1.mid"], "10")],
-        },
-    );
-    let bodyless_hit = probed_with_bodies(&bodyless_pkg, "DUT.X1.mid", &card_bodies).unwrap();
+    let bodyless_hit = probed(&bodyless_pkg, "DUT.X1.mid").unwrap();
     assert_eq!(bodyless_hit.node, "XX1.mid");
     assert_eq!(
         bodyless_hit
@@ -1450,7 +1431,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         r"v(DUT.XX1\.mid)"
     );
     assert!(
-        probed_with_bodies(&bodyless_pkg, "LEAF.foo", &card_bodies)
+        probed(&bodyless_pkg, "LEAF.foo")
             .unwrap_err()
             .contains("prim_leaf has no instance 'foo' or net 'foo'")
     );

@@ -206,34 +206,21 @@ where
 }
 
 /// Walks `package` to resolve `probe`, obtaining the node set of each
-/// non-netlist module from its stand-in [`CardBody`] in `bodies` and its
-/// module ports, without parsing SPICE text or reading any PDK vocabulary.
+/// module of cards from its typed body (circuit.proto's `Cards`, as
+/// [`CardBody::of`] reads it) and its ports, reading no PDK vocabulary.
 ///
-/// A module with `body: None` and no entry in `bodies` is treated as a
-/// primitive leaf with no internal nets.
+/// A module of no body is treated as a primitive leaf with no internal nets.
 ///
 /// # Errors
 ///
-/// Returns a refusal message if the probe fails resolution or if an external
-/// SPICE module reached during the walk has no entry in `bodies`.
-pub fn probed_with_bodies(
-    package: &Package,
-    probe: &str,
-    bodies: &HashMap<String, CardBody>,
-) -> Result<ProbedNode, String> {
+/// Returns a refusal message if the probe fails resolution.
+pub fn probed(package: &Package, probe: &str) -> Result<ProbedNode, String> {
     probed_with(package, probe, |module| {
-        if let Some(body) = bodies.get(&module.name) {
-            return Ok(Some(
-                body.nodes(module.ports.iter().map(|p| p.name.as_str())),
-            ));
-        }
-        if matches!(&module.body, Some(module::Body::ExternalSpice(_))) {
-            return Err(format!(
-                "probe {}: module {} has no typed card body",
-                ledare_literals::quoted(probe),
-                module.name
-            ));
-        }
-        Ok(None)
+        Ok(match &module.body {
+            Some(module::Body::Cards(cards)) => {
+                Some(CardBody::of(cards).nodes(module.ports.iter().map(|p| p.name.as_str())))
+            }
+            _ => None,
+        })
     })
 }

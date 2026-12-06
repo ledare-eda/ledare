@@ -12,15 +12,24 @@
 //
 // It was the descriptor's `simulation` (pdk.proto's field 7) until step 4 of
 // proposals/pdk_packages.md, whose message, field numbers and package it
-// keeps. It stays a format of Ledare's own until step 6 splits it into the
-// facts that Ledare's planning reads and the ngspice simulator's own
-// configuration: the framework reads it too, the spec's conditions, the
-// block under test, the runner, the spec view, the sign-off table, the
-// estimates and the external SPICE grammar, as the extraction and LVS do
-// (decisions/pdks_and_tools.md, "`Simulation` is a file of its own, ...").
-// The neutral facts about the models, `nominal_temperature`,
-// `diffusion_stress` and `diffusion_sheet_resistance`, stayed the PDK's,
-// in its descriptor.
+// keeps (decisions/pdks_and_tools.md, "`Simulation` is a file of its own,
+// ..."). What Ledare's planning reads of the simulator is its
+// `SimulatorFacts` (simulator_facts.proto), which the simulator's macro
+// writes of it; the deck compiler reads it, with its callers in a
+// program's own process (ledare/pdk/simulation.py, which the PDK loader
+// doesn't import), and, until step 6 gives them the PDK's compile program,
+// the symmetry calibration and the layout pools' planner. The facts of how
+// the PDK's devices are written as cards, `mosfet_form`, `length_unit_m`,
+// `fingers_as_devices`, `mosfet_parallel_param` and `mosfet_parameters`,
+// are the PDK's cards' facts, `<pdk>_spice_cards.txtpb`
+// (ledare/toolbox/spice/spice_cards.proto), which its extraction and LVS
+// read too: the simulator's macro fills them into the compiled
+// configuration (`ngspice_config`, ledare/toolbox/ngspice/config), which
+// refuses a textproto that states them (decisions/pdks_and_tools.md, "The
+// cards' facts that extraction, LVS and a SPICE simulator share are a
+// toolbox configuration of their own"). The neutral facts about the models,
+// `nominal_temperature`, `diffusion_stress` and
+// `diffusion_sheet_resistance`, stayed the PDK's, in its descriptor.
 
 syntax = "proto3";
 
@@ -36,12 +45,14 @@ message Simulation {
     // Cells are (binned) models, instantiated as M devices.
     MODEL = 2;
   }
+  // Filled from the PDK's cards' facts (`SpiceCards.mosfet_form`).
   MosfetForm mosfet_form = 1;
 
   // The unit of geometry in netlists, in meters: 1e-6 when the models set
   // ".option scale=1u" (SKY130), 1 when they expect meters (GF180MCU). A
   // setting of the netlists' format, an exact power of ten that every
   // netlister and copy of the models scales by, not a figure, so a number.
+  // Filled from the PDK's cards' facts (`SpiceCards.length_unit_m`).
   double length_unit_m = 2;
 
   // Files to .include before the libraries, relative to the PDK root.
@@ -65,6 +76,7 @@ message Simulation {
   // instead of with nf. SKY130's binned models give wrong results with nf > 1
   // in ngspice (bins are selected by total width but evaluated per finger).
   // LVS is unaffected, since netgen merges parallel devices.
+  // Filled from the PDK's cards' facts (`SpiceCards.fingers_as_devices`).
   bool fingers_as_devices = 9;
 
   // ngspice commands for the .spiceinit file, read before the netlist, e.g.
@@ -81,6 +93,7 @@ message Simulation {
   // devices are in parallel ("mult" in SKY130, "par" in GF180MCU). The
   // instance multiplier m multiplies one device, random draw and all, so
   // without this parallel devices get the mismatch of a single one.
+  // Filled from the PDK's cards' facts (`SpiceCards.mosfet_parallel_param`).
   string mosfet_parallel_param = 12;
 
   // The parameters that an X card of an extracted netlist may give a
@@ -94,6 +107,7 @@ message Simulation {
   // name, which the cell may compute for itself. Each is one that each
   // class's cell's subcircuit declares, in both of Ledare's copies of the
   // models (ledare/pdk/vocabulary_test.py).
+  // Filled from the PDK's cards' facts (`SpiceCards.mosfet_parameters`).
   repeated string mosfet_parameters = 18;
 
   // The cells whose mismatch the models draw, and how, or the copy of them

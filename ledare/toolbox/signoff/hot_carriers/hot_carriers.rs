@@ -35,7 +35,7 @@ use signoff_readings::{
 };
 use signoff_rust_proto::ledare::hot_carrier_figure::Figure;
 use signoff_rust_proto::ledare::hot_carriers::Answer;
-use signoff_rust_proto::ledare::{HotCarrierFigure, HotCarrierFigures, HotCarriers, Signoff};
+use signoff_rust_proto::ledare::{HazardAnswers, HotCarrierFigure, HotCarrierFigures, HotCarriers};
 
 pub mod channels;
 pub mod nd;
@@ -44,7 +44,7 @@ pub use nd::Nd;
 
 pub use channels::{Channels, Values};
 
-/// The hazard, its field of `Signoff`, which names the check in
+/// The hazard, its field of `HazardAnswers`, which names the check in
 /// `known_violations` and `unchecked` too.
 pub const HAZARD: &str = "hot_carriers";
 
@@ -1029,7 +1029,7 @@ fn no_figures(limits: &HotCarrierFigures) -> bool {
 /// The answers filled from Ledare's estimates, as an answers file keeps
 /// them: the catalogue, and the hazard of each fill, in their order.
 pub struct Filled<'a> {
-    pub answers: &'a Signoff,
+    pub answers: &'a HazardAnswers,
     pub hazards: Vec<&'a str>,
 }
 

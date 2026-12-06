@@ -9,8 +9,7 @@ from __future__ import annotations
 import math
 import unittest
 
-from ledare.circuit import external_spice
-from ledare.pdk import testing as pdk_testing
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.sim import stress
 
 # SKY130's nfet_01v8 and pfet_01v8 (its cards and lod.spice), against a
@@ -129,17 +128,16 @@ def _evaluated(lines: list[str], given: dict[str, float]) -> dict[str, float]:
     return found
 
 
-def _parsed(text: str) -> external_spice.Spice:
-    """`text`, a module's on gf180mcuD, as the grammar parses it."""
-    pdk = pdk_testing.load("gf180mcuD")
-    return external_spice.parse("c", text, external_spice.vocabulary(pdk))
+def _parsed(text: str) -> circuit_pb2.Module:
+    """`text`'s cards, a module's of cards on gf180mcuD, `c`."""
+    return circuit_pb2.Module(name="c", cards=cards_testing.cards(text))
 
 
 class FingersTest(unittest.TestCase):
     def test_the_fingers_that_it_shifts_are_counted(self) -> None:
         """`fingers` counts a finger of a cell of the estimate's with SA and
-        SB above 0, not one without them or of another cell; the grammar
-        gives no card several fingers (`nf`)."""
+        SB above 0, not one without them or of another cell; the deck
+        compiler gives no card several fingers (`nf`)."""
         spice = _parsed(
             ".subckt c d g s b\n"
             "X0 d g s b nfet_03v3 w=1u l=0.28u sa=1u sb=1u\n"
@@ -154,11 +152,12 @@ class FingersTest(unittest.TestCase):
 
     def test_only_the_netlister_writes_the_scale(self) -> None:
         """The scale's name, and those of the subcircuits' parameters that
-        `lines` assigns, begin with what the grammar refuses on a card."""
-        self.assertTrue(stress.PARAMETER.startswith(external_spice.NETLISTER))
+        `lines` assigns, begin with what the deck compiler refuses on a
+        card (magic_netlist.rs's `NETLISTER`, ledare_stress)."""
+        self.assertEqual(stress.PARAMETER, "ledare_stress")
         for line in stress.lines(_N, 1.0):
             name = line.removeprefix(".param ").partition("=")[0]
-            self.assertTrue(name.startswith(external_spice.NETLISTER), name)
+            self.assertTrue(name.startswith(stress.PARAMETER), name)
 
     def test_a_finger_without_sa_and_sb_is_an_error(self) -> None:
         with self.assertRaisesRegex(ValueError, "X0 has no 'sa'"):

@@ -808,7 +808,7 @@ class FloatingGatesTest(unittest.TestCase):
         )
 
     def test_the_check_cant_see_through_spice_text(self) -> None:
-        """A module of SPICE text joins all of its ports: M1's gate, which
+        """A module of cards joins all of its ports: M1's gate, which
         only X1's p reaches, passes where X1's q reaches a port, though
         what X1 holds may join p to nothing; with p alone, it floats."""
 
@@ -818,7 +818,7 @@ class FloatingGatesTest(unittest.TestCase):
                 name="extracted",
                 kind=circuit_pb2.Module.MANUFACTURABLE,
                 ports=[circuit_pb2.Port(name=port) for port in ports],
-                external_spice=circuit_pb2.ExternalSpice(subckt="extracted"),
+                cards=circuit_pb2.Cards(),
             )
             package.modules.add(
                 name="block",
@@ -1040,7 +1040,7 @@ class DummySwitchTest(unittest.TestCase):
             name="dummy",
             kind=circuit_pb2.Module.MANUFACTURABLE,
             ports=[circuit_pb2.Port(name=net) for net in ("y", "clkb", "vss")],
-            external_spice=circuit_pb2.ExternalSpice(subckt="dummy"),
+            cards=circuit_pb2.Cards(),
         )
         module = _module(package, "switch")
         module.netlist.instances.append(

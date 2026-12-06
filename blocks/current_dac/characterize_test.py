@@ -26,7 +26,7 @@ from blocks.current_dac.characterize import (
     without_control_bias_caps,
 )
 from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.layout import extracted
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block
@@ -36,10 +36,8 @@ from ledare.sweep import sweep_pb2
 _PDK = pdk_testing.load("gf180mcuD")
 
 _FINGERPRINT = "a" * 64
-_SPICE = f"""* ledare: extracted from the GDS with sha256 {_FINGERPRINT}
-* ledare: device X0 at 100 200
-.subckt fixture ibias a an b vss outp
-Cremove1 a ibias 1f
+
+_CARDS = """Cremove1 a ibias 1f
 Cremove2 ibias.n8 an.t2 2f
 Cremove3 b.n1 ibias.t4 0.5f
 Ckeep1 a outp 4f
@@ -52,7 +50,6 @@ Rreturn1 vss.t0 vss.n1 2.75
 Rreturn2 vss.n1 vss 3.25
 Rkeep2 outp.t0 outp 4
 X0 outp.t0 ibias.t8 vss.t0 vss.n1 nfet_03v3 w=2u l=8u
-.ends fixture
 """
 
 
@@ -63,68 +60,69 @@ def _fixture() -> Block:
         ports=[
             circuit_pb2.Port(name=p) for p in ("ibias", "a", "an", "b", "vss", "outp")
         ],
-        external_spice=circuit_pb2.ExternalSpice(subckt="fixture", spice=_SPICE),
+        cards=cards_testing.cards(_CARDS),
     )
     return Block(circuit_pb2.Package(top="fixture", modules=[module]))
 
 
-def _elements(spice: str) -> list[str]:
-    return [line for line in spice.splitlines() if line.startswith(("C", "R", "X"))]
+def _elements(cards: circuit_pb2.Cards) -> list[str]:
+    """Each of `cards`' resistors and capacitors as its name, nets and
+    value, and each device as its name, nets and cell."""
+    found = []
+    for card in cards.cards:
+        element = card.WhichOneof("element")
+        if element == "device":
+            words = [card.name, *card.device.nets, card.device.cell]
+        else:
+            ideal = getattr(card, element)
+            words = [card.name, *ideal.nets, ideal.value]
+        found.append(" ".join(words))
+    return found
+
+
+_ELEMENTS = _elements(_fixture().module.cards)
 
 
 class CharacterizeTest(unittest.TestCase):
     def test_cap_intervention_changes_only_the_named_cross_caps(self) -> None:
         original = _fixture()
         before = original.package.SerializeToString(deterministic=True)
-        result = without_control_bias_caps(original, _PDK)
+        result = without_control_bias_caps(original)
         self.assertEqual(result.changed, 3)
         self.assertAlmostEqual(result.total, 3.5)
         self.assertEqual(result.unit, "fF")
-        actual = _elements(result.block.module.external_spice.spice)
-        expected = [
-            line for line in _elements(_SPICE) if not line.startswith("Cremove")
-        ]
+        actual = _elements(result.block.module.cards)
+        expected = [line for line in _ELEMENTS if not line.startswith("Cremove")]
         self.assertEqual(actual, expected)
         self.assertEqual(original.package.SerializeToString(deterministic=True), before)
 
     def test_vss_intervention_includes_the_return_network_only(self) -> None:
-        result = short_vss_returns(_fixture(), _PDK)
+        result = short_vss_returns(_fixture())
         self.assertEqual(result.changed, 2)
         self.assertAlmostEqual(result.total, 6)
         self.assertEqual(result.unit, "ohm")
-        expected = _elements(_SPICE)
+        expected = list(_ELEMENTS)
         expected[expected.index("Rreturn1 vss.t0 vss.n1 2.75")] = (
             "Rreturn1 vss.t0 vss.n1 0.001"
         )
         expected[expected.index("Rreturn2 vss.n1 vss 3.25")] = (
             "Rreturn2 vss.n1 vss 0.001"
         )
-        self.assertEqual(_elements(result.block.module.external_spice.spice), expected)
+        self.assertEqual(_elements(result.block.module.cards), expected)
 
-    def test_diagnostics_cannot_keep_the_extraction_identity(self) -> None:
+    def test_diagnostics_are_renamed_copies_of_the_blocks_ports(self) -> None:
+        """A diagnostic copy is named apart from the block that it copies,
+        so that it can't stand in for its verified layout, and keeps its
+        ports."""
         original = _fixture()
         for result in (
-            without_control_bias_caps(original, _PDK),
-            short_vss_returns(original, _PDK),
+            without_control_bias_caps(original),
+            short_vss_returns(original),
         ):
             with self.subTest(module=result.block.name):
-                spice = result.block.module.external_spice.spice
                 self.assertNotEqual(result.block.name, original.name)
-                self.assertEqual(
-                    result.block.module.external_spice.subckt, result.block.name
-                )
-                self.assertIn("UNVERIFIED DIAGNOSTIC ONLY", spice)
-                self.assertNotIn("* ledare:", spice)
-                self.assertIn(f".subckt {result.block.name} ", spice)
-                self.assertIn(f".ends {result.block.name}\n", spice)
-                lvs = reports_pb2.LvsReport(
-                    cell=original.name,
-                    netlists_match=True,
-                    properties_match=True,
-                    gds_sha256=_FINGERPRINT,
-                )
-                with self.assertRaisesRegex(extracted.UnverifiedError, "which GDS"):
-                    extracted.block(original, spice, lvs, _PDK)
+                self.assertTrue(result.block.name.startswith("fixture_diagnostic_"))
+                self.assertEqual(result.block.module.ports, original.module.ports)
 
     def test_gds_bytes_must_match_the_reports_fingerprint(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -133,12 +131,10 @@ class CharacterizeTest(unittest.TestCase):
             gds.write_bytes(b"another physical layout")
             lvs = reports_pb2.LvsReport(gds_sha256=_FINGERPRINT)
             with self.assertRaisesRegex(ValueError, "GDS sha256"):
-                verify_extraction(
-                    _fixture(), directory / "extracted.spice", gds, lvs, _PDK
-                )
+                verify_extraction(_fixture(), directory / "extraction.binpb", gds, lvs)
 
     def test_coupling_counts_only_wiring_caps_between_the_selected_nets(self) -> None:
-        measured = coupling(extracted.parsed(_fixture(), _PDK), ())
+        measured = coupling(_fixture().module.cards, ())
         self.assertAlmostEqual(measured["controls->ibias"], 3.5)
         self.assertAlmostEqual(measured["controls->outp"], 4)
         self.assertAlmostEqual(measured["a->n_ibias"], 7)
@@ -162,7 +158,7 @@ class BaselineTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.files = VariantFiles(
-            _built("PARAMETERS"), _built("GDS"), _built("EXTRACTED")
+            _built("PARAMETERS"), _built("GDS"), _built("EXTRACTION")
         )
         self.report = sweep_pb2.SweepReport(
             block="//blocks/current_dac:current_dac", pdk="gf180mcuD"
@@ -196,7 +192,7 @@ class BaselineTest(unittest.TestCase):
             folder = Path(directory, "centroid")
             folder.mkdir()
             shutil.copyfile(self.files.gds, folder / "layout.gds")
-            shutil.copyfile(self.files.extracted, folder / "extracted.spice")
+            shutil.copyfile(self.files.extraction, folder / "extraction.binpb")
             saved = _variant(self.report, Path(directory), "centroid", _PDK)
         self.assertEqual(saved.schematic.name, built.schematic.name)
         self.assertEqual(saved.extracted.name, built.extracted.name)
@@ -213,7 +209,7 @@ class BaselineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             doubled = Path(directory, "doubled.binpb")
             doubled.write_bytes(params.SerializeToString(deterministic=True))
-            other = VariantFiles(doubled, self.files.gds, self.files.extracted)
+            other = VariantFiles(doubled, self.files.gds, self.files.extraction)
             with self.assertRaisesRegex(
                 ValueError, "isn't that of the variant 'centroid'"
             ):
@@ -230,7 +226,7 @@ class BaselineTest(unittest.TestCase):
 
     def test_files_that_the_record_doesnt_hold_are_refused(self) -> None:
         other = VariantFiles(
-            self.files.parameters, self.files.extracted, self.files.extracted
+            self.files.parameters, self.files.extraction, self.files.extraction
         )
         with self.assertRaisesRegex(extracted.UnverifiedError, "GDS sha256"):
             _variant(self.report, Path("."), "centroid", _PDK, other)

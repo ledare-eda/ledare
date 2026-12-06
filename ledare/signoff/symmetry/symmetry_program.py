@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The symmetry check's program as a sweep and a test measure a block with
-it: `symmetry_report`, the check's report of an extracted netlist's text,
+it: `symmetry_report`, the check's report of an extraction's typed result,
 which its Rust program (symmetry_report.rs), the program of a block's
 `:<block>_<pdk>_symmetry_report` action, writes, run as a process on the
 files that its action reads (ledare/signoff/programs.py,
@@ -41,7 +41,7 @@ import tempfile
 from pathlib import Path
 
 from ledare import runfiles as ledare_runfiles
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import programs
 from ledare.signoff.symmetry import (
@@ -147,46 +147,42 @@ def report_of(
 
 def symmetry_report(
     pdk: pdk_lib.Pdk,
-    spice: str,
+    extraction: extraction_pb2.Extraction,
     schematic: circuit_pb2.Package,
     operating: mirror.OperatingPoint | None = None,
     *,
     spec_class: type[Spec] | None,
     units: Units | None = None,
-    extraction: bytes | Path | None = None,
 ) -> symmetry_report_pb2.SymmetryReport:
-    """The report of `spice`, the extracted netlist of `schematic`'s top
-    module on `pdk`, its passives' sizes `extraction`'s, the typed result
-    of the extraction that `spice` is the text of, where it is given
+    """The report of `extraction`, the typed result of the extraction of
+    `schematic`'s top module's layout on `pdk`, its passives' sizes its own
     (`report_of`), at `operating`, the operating point, its passive units'
-    spreads `units`, as a test measures it: of its readings
-    built in process (symmetry_readings.py's `in_process`), the netlist
-    parsed with the PDK's vocabulary, `spec_class` the block's spec's class
-    (None for a block without one), the spreads that the comparison asks
-    for asked of `operating` and `units`, one call for each request, in its
-    order. Refuses the symmetry intents before it parses the netlist, as
-    the readings' program does (read_rust.rs)."""
-    readings = _readings(pdk, spice, schematic, operating, spec_class)
+    spreads `units`, as a test measures it: of its readings built in
+    process (symmetry_readings.py's `in_process`), `spec_class` the block's
+    spec's class (None for a block without one), the spreads that the
+    comparison asks for asked of `operating` and `units`, one call for each
+    request, in its order. Refuses the symmetry intents before it reads the
+    netlist, as the readings' program does (read_rust.rs)."""
+    readings = _readings(extraction, schematic, operating, spec_class)
+    sizes = extraction.SerializeToString()
     if operating is None and units is None:
-        return report_of(pdk, schematic, readings, extraction)
-    found, _ = _asked(pdk, schematic, readings, operating, units, extraction)
+        return report_of(pdk, schematic, readings, sizes)
+    found, _ = _asked(pdk, schematic, readings, operating, units, sizes)
     return found
 
 
 def _readings(
-    pdk: pdk_lib.Pdk,
-    spice: str,
+    extraction: extraction_pb2.Extraction,
     schematic: circuit_pb2.Package,
     operating: mirror.OperatingPoint | None,
     spec_class: type[Spec] | None,
 ) -> bytes:
     """`symmetry_report`'s readings, as the program reads them: the netlist
-    parsed, after the symmetry intents' refusal, what the spec declares, and
-    the operating point's currents and voltages, where there is one, the
-    spreads to be asked."""
+    of `extraction`, after the symmetry intents' refusal, what the spec
+    declares, and the operating point's currents and voltages, where there
+    is one, the spreads to be asked."""
     mirror.symmetric(schematic)
-    parsed = external_spice.parse(schematic.top, spice, external_spice.vocabulary(pdk))
-    readings = in_process(parsed, spec_class, operating, None).message
+    readings = in_process(extraction, spec_class, operating, None).message
     if operating is not None:
         calibration_part(
             Calibration(True, operating.currents, operating.voltages, {}, {}),

@@ -127,8 +127,8 @@ fn the_filled_notches_pass_drc_and_lvs() {
                     runfile(&pdk.to_uppercase()).display()
                 ),
                 format!(
-                    "--simulation={}",
-                    runfile(&format!("{}_SIMULATION", pdk.to_uppercase())).display()
+                    "--spice-cards={}",
+                    runfile(&format!("{}_SPICE_CARDS", pdk.to_uppercase())).display()
                 ),
                 format!("--spice={}", netlist.display()),
             ],

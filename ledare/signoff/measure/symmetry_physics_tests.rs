@@ -103,7 +103,7 @@ fn staged(
         pdk: pdk.clone(),
         package: dut.clone(),
         spice: String::new(),
-        cards: None,
+        cards: Default::default(),
         sizes: Default::default(),
         hooks: None,
         estimated,

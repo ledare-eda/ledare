@@ -60,7 +60,7 @@ check_program = rule(
         ),
         "hazards": attr.string_list(
             mandatory = True,
-            doc = "The `ledare.Signoff` hazard names (`answers` values) that this program's configuration answers (`[]` if none).",
+            doc = "The `ledare.HazardAnswers` hazard names (`answers` values) that this program's configuration answers (`[]` if none).",
         ),
         # The binary, in this target's configuration, the exec one where a
         # check tool names it.

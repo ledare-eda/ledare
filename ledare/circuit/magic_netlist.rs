@@ -1,43 +1,42 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The SPICE text of a module of external SPICE in Rust, as
-//! ledare/circuit/external_spice.py reads and writes it
-//! (proposals/done/layout_in_rust.md, step 11b): its strict grammar of what
+//! Magic's netlist as the extraction reads it: the strict grammar of what
 //! Magic's extraction and the tools that derive from it write (`parse`),
-//! with the PDK's cells and their parameters (`vocabulary`), a value's
-//! number (`number`), and the text that it writes again (`Spice::text`,
-//! `Spice::lines`). The grammar, and why each rule, is external_spice.py's
-//! docstring's; the extraction in Rust (step 11c) reads Magic's netlist by
-//! it, and the Python stays for the circuit's callers, held to it by a
-//! parity test on every block's extracted netlist and on mutations of it
-//! (external_spice_parity.py).
+//! with the PDK's cells and their parameters (`vocabulary`), and the text
+//! that it writes again (`Spice::text`, `Spice::lines`), which the
+//! extraction's typed result records line for line
+//! (ledare/circuit/extraction_cards.rs) and the symmetry check's readings
+//! record of it. No circuit holds SPICE text: a module of an extracted
+//! netlist is a body of typed cards (circuit.proto's `Cards`,
+//! ledare/circuit/cards.rs), whose values this grammar's numbers are
+//! (`cards::number`). It was the grammar of a module of external SPICE until
+//! step 6 of proposals/pdk_packages.md (decisions/netlists_and_simulation.md,
+//! "Ledare writes the external SPICE that ngspice reads, ...").
 //!
-//! What the Python refused, it refuses in the same words: the SpiceError of
-//! a text outside the grammar, naming the module and the line, the line as
-//! Python's repr writes it; and the ValueError of a descriptor that lets a
-//! cell take a parameter of the netlister's own. A text of the grammar is
+//! What it refuses, it refuses in the words that external_spice.py did: the
+//! SpiceError of a text outside the grammar, naming the module and the line,
+//! the line as Python's repr writes it; and the ValueError of a PDK that lets
+//! a cell take a parameter of the netlister's own. A text of the grammar is
 //! printable ASCII and newlines, so that its names fold their case as
-//! ASCII's; a number read alone accepts ASCII digits (`0`–`9`) only.
+//! ASCII's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use circuit_cards::{DIGITS, parts};
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
 
 #[cfg(test)]
-#[path = "external_spice_tests.rs"]
+#[path = "magic_netlist_tests.rs"]
 mod tests;
 
-/// external_spice.py's `SpiceError`, as a traceback names it.
+/// external_spice.py's `SpiceError`, as a traceback named it, which the
+/// symmetry check's words of a netlist outside the grammar keep.
 pub const SPICE_ERROR: &str = "ledare.circuit.external_spice.SpiceError";
 
 /// What the names of the parameters that only the netlister writes begin
 /// with (external_spice.py's `NETLISTER`).
 pub const NETLISTER: &str = "ledare_stress";
-
-/// The most digits of a number (`_DIGITS`).
-const DIGITS: usize = 21;
 
 /// The least resistance of an R card, in ohms (`_LEAST_OHMS`), and as
 /// Python's `:g` writes it.
@@ -66,17 +65,16 @@ pub struct Vocabulary {
 }
 
 /// The cells and the parameters of the descriptor `pdk`'s classes, as an
-/// extracted netlist writes them (external_spice.py's `vocabulary`): each
-/// MOSFET class's cells with the `mosfet_parameters` of the simulator's
-/// configuration that comes with it (ledare/pdk/simulation.proto), each
-/// resistor's cell and each capacitor's, and its extracted cell, with
-/// their `SpiceGeometry`'s width and length, and each diode's cell with its
+/// extracted netlist writes them: each MOSFET class's cells with
+/// `mosfet_parameters`, the PDK's cards' facts' (ledare/toolbox/spice), each
+/// resistor's cell and each capacitor's, and its extracted cell, with their
+/// `SpiceGeometry`'s width and length, and each diode's cell with its
 /// `DiodeSpice`'s area and perimeter, a subcircuit's or a model's. None
 /// without a PDK. The words of the ValueError of a cell that may be given a
 /// parameter of the netlister's own, the first of the cells in the order
 /// that the Python's dicts kept them, and of its parameters in their order.
-pub fn vocabulary(pdk: Option<(&Pdk, &Simulation)>) -> Result<Vocabulary, String> {
-    let Some((pdk, simulation)) = pdk else {
+pub fn vocabulary(pdk: Option<(&Pdk, &[String])>) -> Result<Vocabulary, String> {
+    let Some((pdk, mosfet_parameters)) = pdk else {
         return Ok(Vocabulary::default());
     };
     let mut found = Vocabulary::default();
@@ -99,7 +97,7 @@ pub fn vocabulary(pdk: Option<(&Pdk, &Simulation)>) -> Result<Vocabulary, String
             order.push((model, cell.to_string()));
         }
     };
-    let mosfets: BTreeSet<String> = simulation.mosfet_parameters.iter().cloned().collect();
+    let mosfets: BTreeSet<String> = mosfet_parameters.iter().cloned().collect();
     for class in &pdk.device_classes {
         for mosfet in [&class.nmos, &class.pmos] {
             put(false, &mosfet.cell, mosfets.clone());
@@ -149,83 +147,6 @@ pub fn vocabulary(pdk: Option<(&Pdk, &Simulation)>) -> Result<Vocabulary, String
         }
     }
     Ok(found)
-}
-
-/// Where the number of `([0-9]+)(?:\.([0-9]+))?(?:e[+-][0-9][0-9]?)?(f|p|n|u|m)?`
-/// that is the whole of `chars` ends its mantissa, its digits, and its suffix;
-/// None where it isn't one.
-fn number_parts(chars: &[char]) -> Option<(usize, usize, Option<char>)> {
-    let digits = |at: usize| {
-        let mut end = at;
-        while end < chars.len() && chars[end].is_ascii_digit() {
-            end += 1;
-        }
-        end
-    };
-    let whole = digits(0);
-    if whole == 0 {
-        return None;
-    }
-    let mut at = whole;
-    let mut counted = whole;
-    if chars.get(at) == Some(&'.') {
-        let end = digits(at + 1);
-        if end > at + 1 {
-            counted += end - at - 1;
-            at = end;
-        }
-    }
-    if chars.get(at) == Some(&'e') && matches!(chars.get(at + 1), Some('+' | '-')) {
-        let end = digits(at + 2);
-        // One or two digits, the exponent's.
-        if end > at + 2 {
-            at = (at + 2) + (end - at - 2).min(2);
-        }
-    }
-    let suffix = match chars.get(at) {
-        Some(c @ ('f' | 'p' | 'n' | 'u' | 'm')) => Some(*c),
-        _ => None,
-    };
-    let mantissa = at;
-    if suffix.is_some() {
-        at += 1;
-    }
-    (at == chars.len()).then_some((mantissa, counted, suffix))
-}
-
-/// Each suffix's power of ten (`_POWERS`).
-fn power_of(suffix: Option<char>) -> i32 {
-    match suffix {
-        None => 0,
-        Some('m') => -3,
-        Some('u') => -6,
-        Some('n') => -9,
-        Some('p') => -12,
-        Some('f') => -15,
-        Some(other) => unreachable!("number_parts has no suffix {other:?}"),
-    }
-}
-
-/// `value`, a number of the grammar, as Ledare reads it, in units of
-/// 10^`power`: its ASCII digits and exponent, times the power of ten that its
-/// suffix leaves (external_spice.py's `number`); the SpiceError of what isn't
-/// one.
-pub fn number(value: &str, power: i32) -> Result<f64, SpiceError> {
-    let refused = || SpiceError(format!("{} isn't a number", ledare_literals::quoted(value)));
-    let chars: Vec<char> = value.chars().collect();
-    let Some((mantissa, counted, suffix)) = number_parts(&chars) else {
-        return Err(refused());
-    };
-    if counted > DIGITS {
-        return Err(refused());
-    }
-    // Every accepted character in `number_parts` is ASCII, so `mantissa` is
-    // both char and byte length.
-    let read: f64 = value[..mantissa].parse().map_err(|_| refused())?;
-    let scale: f64 = format!("1e{}", i64::from(power_of(suffix)) - i64::from(power))
-        .parse()
-        .map_err(|_| refused())?;
-    Ok(read * scale)
 }
 
 /// An element card: its words, as read, without its end comment; the
@@ -309,7 +230,7 @@ pub enum Item {
 /// with any comment lines between them; its `.ends` card's words; and its
 /// comment lines after that, the last empty where the text ends in a
 /// newline.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spice {
     pub head: Vec<String>,
     pub subckt: String,
@@ -473,9 +394,10 @@ fn check_value(
     value: &str,
     refuse: &dyn Fn(String) -> SpiceError,
 ) -> Result<(), SpiceError> {
-    let chars: Vec<char> = value.chars().collect();
-    let parts = number_parts(&chars).filter(|(_, counted, _)| *counted <= DIGITS);
-    let Some((_, _, suffix)) = parts else {
+    let Some(suffix) = parts(value)
+        .filter(|found| found.digits <= DIGITS)
+        .map(|found| found.suffix)
+    else {
         return Err(refuse(format!(
             "has a value that isn't a number of the grammar: {value}"
         )));
@@ -572,7 +494,9 @@ fn element(
                 )));
             }
             check_value(kind, positional[3], &refuse)?;
-            if kind == 'R' && crate::number(positional[3], 0).is_ok_and(|ohms| ohms < LEAST_OHMS) {
+            if kind == 'R'
+                && circuit_cards::number(positional[3], 0).is_ok_and(|ohms| ohms < LEAST_OHMS)
+            {
                 return Err(refuse(format!(
                     "has a resistance below {LEAST_OHMS_WRITTEN} ohm, the least that the \
                      grammar has"

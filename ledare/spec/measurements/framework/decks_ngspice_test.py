@@ -47,9 +47,10 @@ from unittest.mock import patch
 
 import numpy as np
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import simulation_pb2, stress_estimates
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
@@ -1027,11 +1028,11 @@ class NoiseTest(unittest.TestCase):
             1.0 + (2.0 * math.pi * expected_freq * _TAU) ** 2
         )
         squared = simulation_pb2.Simulation()
-        squared.CopyFrom(pdk_lib.simulation_of(_GF))
+        squared.CopyFrom(simulation_lib.simulation_of(_GF))
         squared.spiceinit.append("set sqrnoise")
-        for pdk in (_GF, replace(_GF, _simulation=squared)):
+        for pdk in (_GF, simulation_lib.with_simulation(_GF, squared)):
             with self.subTest(
-                sqrnoise="set sqrnoise" in pdk_lib.simulation_of(pdk).spiceinit
+                sqrnoise="set sqrnoise" in simulation_lib.simulation_of(pdk).spiceinit
             ):
                 (result,) = _run(
                     _rc(),
@@ -1079,7 +1080,7 @@ class NoiseTest(unittest.TestCase):
         self.assertFalse(np.array_equal(spectra[0], spectra[1]))
 
     def test_an_extractions_wiring_has_noise(self) -> None:
-        """A module of SPICE text of plain R cards, wiring, which has the
+        """A module of cards of plain R cards, wiring, which has the
         thermal noise of an ideal resistor, simulates its noise; and so does
         a circuit beside a module that it doesn't place, which holds a PDK
         resistor whose models give none (deck_tests.rs holds the refusals
@@ -1092,9 +1093,8 @@ class NoiseTest(unittest.TestCase):
                         name="wiring_only",
                         kind=circuit_pb2.Module.MANUFACTURABLE,
                         ports=[circuit_pb2.Port(name=p) for p in ("a", "y")],
-                        external_spice=circuit_pb2.ExternalSpice(
-                            subckt="wiring_only",
-                            spice=".subckt wiring_only a y\nR0 a y 1000\n.ends\n",
+                        cards=cards_testing.cards(
+                            ".subckt wiring_only a y\nR0 a y 1000\n.ends\n"
                         ),
                     )
                 ],
@@ -1161,12 +1161,11 @@ class GradientTest(unittest.TestCase):
             name="inverter_extracted",
             kind=circuit_pb2.Module.TESTBENCH,
             ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vdd", "vss")],
-            external_spice=circuit_pb2.ExternalSpice(
-                subckt="inverter_extracted",
-                spice=".subckt inverter_extracted a y vdd vss\n"
+            cards=cards_testing.cards(
+                ".subckt inverter_extracted a y vdd vss\n"
                 "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
                 "X1 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n"
-                ".ends inverter_extracted\n",
+                ".ends inverter_extracted\n"
             ),
         )
         dut = replace(
@@ -1278,10 +1277,9 @@ class PdkCircuitTest(unittest.TestCase):
                         name="extracted_diode",
                         kind=circuit_pb2.Module.MANUFACTURABLE,
                         ports=[circuit_pb2.Port(name=p) for p in ("a", "y")],
-                        external_spice=circuit_pb2.ExternalSpice(
-                            subckt="extracted_diode",
-                            spice=".subckt extracted_diode a y\n"
-                            "D0 y a diode_nd2ps_03v3 pj=4u area=1p\n.ends\n",
+                        cards=cards_testing.cards(
+                            ".subckt extracted_diode a y\n"
+                            "D0 y a diode_nd2ps_03v3 pj=4u area=1p\n.ends\n"
                         ),
                     )
                 ],
@@ -1301,7 +1299,7 @@ class PdkCircuitTest(unittest.TestCase):
 
 
 def _finger(pdk: Pdk) -> Block:
-    """A module of SPICE text of a finger of `pdk`'s core NMOS, its sa and
+    """A module of cards of a finger of `pdk`'s core NMOS, its sa and
     sb at the estimate's scale."""
     cell = pdk.device_class("core").descriptor.nmos.cell
     module = circuit_pb2.Module(
@@ -1311,11 +1309,10 @@ def _finger(pdk: Pdk) -> Block:
             circuit_pb2.Port(name=port, direction=circuit_pb2.Port.INOUT)
             for port in "dgsb"
         ],
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="finger",
-            spice=".subckt finger d g s b\n"
+        cards=cards_testing.cards(
+            ".subckt finger d g s b\n"
             f"X0 d g s b {cell} w=1e-06 l=5e-07 sa=9.4e-07 sb=3e-06\n"
-            ".ends finger\n",
+            ".ends finger\n"
         ),
     )
     return Block(circuit_pb2.Package(top="finger", modules=[module]), stress_scale=1.0)

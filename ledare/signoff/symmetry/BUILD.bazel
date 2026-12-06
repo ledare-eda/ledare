@@ -53,6 +53,8 @@ py_test(
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:extraction_py_pb2",
+        "//ledare/circuit:extraction_testing",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
@@ -228,7 +230,11 @@ rust_test(
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
     },
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//ledare/circuit:extraction_testing_rust",
+        "//ledare/circuit:magic_netlist_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 rust_binary(
@@ -279,7 +285,7 @@ py_library(
         ":symmetry_report_py_pb2",
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/pdk",
         "//ledare/signoff:programs",
         "//ledare/spec",
@@ -319,7 +325,7 @@ py_library(
         ":mirror",
         ":symmetry_readings_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/spec",
     ],
 )
@@ -434,15 +440,11 @@ buffa_rust_library(
 )
 
 # The report's program, the action's binary and the build of it that a
-# sweep and the tests run, carries no Python SPICE parser
-# (ledare/circuit/external_spice.py), as it reads the readings' cards, so
-# that an edit of the parser reruns no symmetry report (proposals/done/
-# layout_in_rust.md, step 16h); nor mirror.py, so that Bazel keys the
+# sweep and the tests run, carries no mirror.py, so that Bazel keys the
 # report on its readings and an edit of the comparison's Python reruns no
-# report (step 16c). The readings' tests carry them, so that the test can
-# tell.
+# report (proposals/done/layout_in_rust.md, step 16c). The readings' tests
+# carry it, so that the test can tell.
 _REPORT_FORBIDDEN = [
-    "ledare/circuit/external_spice.py",
     "ledare/signoff/symmetry/mirror.py",
 ]
 
@@ -483,7 +485,8 @@ py_test(
         ":symmetry_readings_py_pb2",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:extraction_testing",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/pdk",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//ledare/signoff:fresh_processes",

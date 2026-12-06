@@ -28,7 +28,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
-from ledare.circuit import circuit_pb2
+from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.symmetry import mirror, symmetry_program, symmetry_report_pb2
 from ledare.signoff.symmetry.symmetry_readings import Units
@@ -295,39 +295,40 @@ def flat_mirror(package: circuit_pb2.Package) -> FlatMirror:
 
 def comparison_alone(
     pdk: pdk_lib.Pdk,
-    spice: str,
+    extraction: extraction_pb2.Extraction,
     schematic: circuit_pb2.Package,
-    extraction: bytes | Path | None = None,
 ) -> list[Group]:
     """The crate's comparison of `schematic`'s matched groups alone, of
-    `spice`'s readings without a calibration, its passives' sizes
-    `extraction`'s, where it is given, apart from the report's program,
-    which compares the pairs first and refuses there what the pairs' walk
-    refuses: what the groups' own walk refuses, raised, a RuntimeError that
-    names its class and words."""
-    readings = symmetry_program._readings(pdk, spice, schematic, None, None)
-    return _parsed(_lines(pdk, schematic, readings, None, extraction))
+    `extraction`'s readings without a calibration, its passives' sizes its
+    own, apart from the report's program, which compares the pairs first and
+    refuses there what the pairs' walk refuses: what the groups' own walk
+    refuses, raised, a RuntimeError that names its class and words."""
+    readings = symmetry_program._readings(extraction, schematic, None, None)
+    return _parsed(
+        _lines(pdk, schematic, readings, None, extraction.SerializeToString())
+    )
 
 
 def groups(
     pdk: pdk_lib.Pdk,
-    spice: str,
+    extraction_message: extraction_pb2.Extraction,
     schematic: circuit_pb2.Package,
     operating: mirror.OperatingPoint | None = None,
     *,
     spec_class: type[Spec] | None = None,
     units: Units | None = None,
-    extraction: bytes | Path | None = None,
 ) -> list[Group]:
-    """The matched groups of `schematic`'s top module compared in `spice`,
-    its extracted netlist on `pdk`, its passives' sizes `extraction`'s, the
-    typed result of the extraction that `spice` is the text of, where it is
-    given, as symmetry_program.py's `symmetry_report` compares them, at
-    `operating` and with `units`, which the program asks its calibration
-    of, of a block of the spec `spec_class`, None for one without a spec:
-    every comparison of each rule, of group_lines.rs's lines, each rule's
-    shortfalls the report's."""
-    readings = symmetry_program._readings(pdk, spice, schematic, operating, spec_class)
+    """The matched groups of `schematic`'s top module compared in
+    `extraction_message`, the typed result of its layout's extraction on
+    `pdk`, its passives' sizes its own, as symmetry_program.py's
+    `symmetry_report` compares them, at `operating` and with `units`, which
+    the program asks its calibration of, of a block of the spec
+    `spec_class`, None for one without a spec: every comparison of each
+    rule, of group_lines.rs's lines, each rule's shortfalls the report's."""
+    readings = symmetry_program._readings(
+        extraction_message, schematic, operating, spec_class
+    )
+    extraction = extraction_message.SerializeToString()
     asked: symmetry_program.Asked | None = None
     if operating is None and units is None:
         report = symmetry_program.report_of(pdk, schematic, readings, extraction)

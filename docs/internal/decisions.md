@@ -396,20 +396,19 @@ run, tools run in UTC, and no golden hash depends on the order of drawing or on
 [tools](decisions/pdks_and_tools.md#tools) and
 [golden](decisions/layout_library.md#golden-tests) details.
 
-**Ledare writes the external SPICE that ngspice reads, from a strict grammar
-whose vocabulary is its producers'** (ledare/circuit/external_spice.py), rather
-than passing a module's text through: an allowlist of cards, of each cell's
-parameters, which the PDK's descriptor and simulator configuration state, and of
+**Ledare writes the SPICE that ngspice reads of an extracted block from its
+typed cards, held to a strict grammar whose vocabulary is its producers'**
+(ledare/circuit/magic_netlist.rs, ledare/toolbox/ngspice/compile/body.rs),
+rather than passing a module's text through: an allowlist of cards, of each
+cell's parameters, which the PDK's descriptor and cards' facts state, and of
 values. Code that reads an extracted netlist reads its typed result, the
-extraction's message, whose cards the deck compiler writes by the card writer
-that writes the extraction's text, or, where it reads the text, its parsed
-cards, parsed once; a block made of the message keeps that text, which names its
-module, until the proposal's step 6 (proposals/pdk_packages.md, "The
-extraction's result"): every testbench's name hashes it, and a body of the
-message would run circuit.proto's readers again for the same outputs. Code that
-reads the PDKs' model text reads the cards of ngspice's own reader, a program
-built from ngspice's source (ledare/toolbox/ngspice/models/model_cards.py),
-never the text by rules of its own.
+extraction's message, and a block made of it is a module of its cards, a body of
+circuit.proto's `Cards`, which names its module; no format of the circuit holds
+SPICE text since the proposal's step 6 (proposals/pdk_packages.md, "The
+extraction's result"), which renamed every testbench of an extracted block once.
+Code that reads the PDKs' model text reads the cards of ngspice's own reader, a
+program built from ngspice's source (ledare/toolbox/ngspice/models/
+model_cards.py), never the text by rules of its own.
 [Details](decisions/netlists_and_simulation.md#netlists);
 [model card reader](../../ledare/toolbox/ngspice/docs/decisions.md#netlists).
 
@@ -492,8 +491,9 @@ which only that tool's runs and its judging read, with its message in
 signoff.proto, which pdk.proto doesn't import; the matching invariant's figures
 are a configuration of the framework's on `ledare_pdk`. No program loads a PDK's
 whole set of answers: the sign-off catalogue went in step 2's 2.18 of
-proposals/pdk_packages.md, and `Signoff` stays the format of an estimate's
-figures alone. [Details](decisions/pdks_and_tools.md#sign-off).
+proposals/pdk_packages.md, and an estimate's figures are a message of their own,
+`HazardAnswers`, since step 6.3.
+[Details](decisions/pdks_and_tools.md#sign-off).
 
 **A PDK's rules index moves with its checks, drawable features and techniques.**
 Its per-rule answers and Ledare's coverage test use the DRC package's complete

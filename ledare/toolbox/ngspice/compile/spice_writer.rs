@@ -4,9 +4,9 @@
 //! Writes a circuit's modules (`circuit.proto`) as SPICE: `Names`, exact
 //! half-to-even diffusion geometry, `SourceValue` formatting, exhaustive
 //! device-kind writing (`spice_name`, `device_line`, `mosfet_line`,
-//! `finger_lines`, `device_units`), bounded per-batch [`SpiceCache`] for
-//! extracted SPICE (`parsed`, `check_subckt`, `check_nets`,
-//! `shift_external_spice`), full [`module_lines`], and package-wide
+//! `finger_lines`, `device_units`), bounded per-batch [`SpiceCache`] of the
+//! written cards of modules of cards (`body_of`, `check_subckt`, `check_nets`,
+//! `shift_cards`), full [`module_lines`], and package-wide
 //! manufacturable [`subcircuits`], a layout's reference netlist's
 //! (ledare/toolbox/lvs/reference_netlist.rs).
 
@@ -14,21 +14,20 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
+use buffa::Message;
 use circuit::devices::{self, Kind};
 use circuit_rust_proto::ledare::{
     self as circuit_pb, Device, Module, Mosfet, Netlist, Package, PdkDiode, SourceValue, Switch,
     device, module, port, source_value,
 };
-use external_spice::{Spice, Vocabulary};
 use ledare_literals::quoted;
+use magic_netlist::Vocabulary;
 use pdk_rust_proto::ledare::{DiodeSpice, SourceDrain, SpiceGeometry};
 use simulation_rust_proto::ledare::{Simulation, simulation};
 
-use crate::process::Process;
-
-use crate::extracted::Extracted;
+use crate::body::{self, Body};
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
-use crate::probed::same_cards;
+use crate::process::Process;
 use crate::stress::{self, Mosfets, Stressed};
 
 /// What a netlist of a Monte Carlo sample writes of its devices' random values,
@@ -39,13 +38,13 @@ pub trait Sample {
     /// doesn't vary.
     fn params(&mut self, cell: &str, device: &str, indices: &[i32]) -> Result<String, String>;
 
-    /// Writes on each of `cards`, the words of `spice`'s element cards, that
-    /// is a unit its random values; `prefix` is the path of the module's
+    /// Writes on each of `cards`, the words of `body`'s cards, that is a
+    /// unit its random values; `prefix` is the path of the module's
     /// instance.
     fn deal(
         &mut self,
         module: &str,
-        spice: &Spice,
+        body: &Body,
         cards: &mut [Vec<String>],
         prefix: &str,
     ) -> Result<(), String>;
@@ -913,15 +912,13 @@ pub(crate) fn check_case_insensitive<'a>(
     Ok(())
 }
 
-/// The SPICE subcircuit of each module, by module name (`subckt_names`).
+/// The SPICE subcircuit of each module, by module name (`subckt_names`): its
+/// name, a module of cards' as a netlist's.
 pub fn subckt_names(package: &Package) -> Result<HashMap<String, String>, String> {
     let mut order: Vec<&str> = Vec::with_capacity(package.modules.len());
     let mut subckts: HashMap<String, String> = HashMap::with_capacity(package.modules.len());
     for m in &package.modules {
-        let subckt = match &m.body {
-            Some(module::Body::ExternalSpice(ext)) => ext.subckt.as_str(),
-            _ => m.name.as_str(),
-        };
+        let subckt = m.name.as_str();
         if !subckts.contains_key(&m.name) {
             order.push(m.name.as_str());
         }
@@ -944,7 +941,7 @@ pub fn subckt_names(package: &Package) -> Result<HashMap<String, String>, String
 
 /// Checks that ngspice reads `subckt` as written (`_check_subckt`).
 pub fn check_subckt(module: &str, subckt: &str) -> Result<(), String> {
-    if let Some(reserved) = external_spice::reserved_subcircuit(subckt) {
+    if let Some(reserved) = magic_netlist::reserved_subcircuit(subckt) {
         return Err(format!(
             "{module}: its subcircuit is named {}, {reserved}; rename it",
             quoted(subckt),
@@ -990,18 +987,13 @@ pub fn check_nets<'a>(
     Ok(())
 }
 
-/// Default capacity of [`SpiceCache`]: how many modules of SPICE text a
-/// batch keeps parsed.
+/// Default capacity of [`SpiceCache`]: how many modules of cards a batch
+/// keeps written.
 pub const DEFAULT_CACHE_CAPACITY: usize = 16;
 
-fn fnv1a_pair(module: &str, spice: &str) -> u64 {
+fn fnv1a(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in module
-        .as_bytes()
-        .iter()
-        .chain(std::iter::once(&0u8))
-        .chain(spice.as_bytes().iter())
-    {
+    for byte in bytes {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x100000001b3);
     }
@@ -1009,26 +1001,19 @@ fn fnv1a_pair(module: &str, spice: &str) -> u64 {
 }
 
 struct CacheEntry {
-    text_hash: u64,
-    module: String,
-    spice: String,
+    module_hash: u64,
+    module: Vec<u8>,
     vocab: Vocabulary,
-    parsed: Arc<Spice>,
+    written: Arc<Body>,
 }
 
-/// Bounded per-batch LRU cache of parsed [`external_spice::Spice`] modules,
-/// keyed on `(module, spice, vocabulary(pdk))`. Replaces Python's module-global
-/// `_PARSED` without global mutable state.
-///
-/// The cards of a fixture's extracted modules, of their blocks' extractions
-/// ([`SpiceCache::extracted`]), it gives where they are the cards that the
-/// grammar parses of their text, which is the card writer's text of them
-/// (ledare/toolbox/ngspice/compile/extracted.rs), so that every reader of an extracted
-/// module's cards reads the message's, and refuses where they aren't.
+/// Bounded per-batch LRU cache of the written cards of modules of cards
+/// ([`body::Body`]), keyed on the module's encoding and the PDK's
+/// vocabulary, so that a batch of a block's sessions checks and writes its
+/// extracted cards once.
 pub struct SpiceCache {
     capacity: usize,
     entries: VecDeque<CacheEntry>,
-    extracted: HashMap<String, Arc<Extracted>>,
     hits: usize,
     misses: usize,
 }
@@ -1048,18 +1033,9 @@ impl SpiceCache {
         Self {
             capacity,
             entries: VecDeque::with_capacity(capacity),
-            extracted: HashMap::new(),
             hits: 0,
             misses: 0,
         }
-    }
-
-    /// Gives the cards of `found`, a fixture's extracted modules by name
-    /// (`ExtractedFixture::extracted`), of a module whose text is the text of
-    /// its cards, where they are the cards that the grammar parses of it,
-    /// until the next fixture's.
-    pub fn extracted(&mut self, found: &HashMap<String, Arc<Extracted>>) {
-        self.extracted.clone_from(found);
     }
 
     pub fn len(&self) -> usize {
@@ -1078,99 +1054,67 @@ impl SpiceCache {
         self.misses
     }
 
-    /// Parses `spice` for `module` under `pdk`'s vocabulary, returning a
-    /// cached [`Arc<Spice>`] on hit. Parse errors are never cached. Of an
-    /// extracted module whose text `spice` is ([`SpiceCache::extracted`]),
-    /// its extraction's cards, where they are the cards that the grammar
-    /// parses of the text, as a pool's identity binds the text
-    /// (ledare/spec/runner/rounds.rs, `without_extractions`); refused, naming
-    /// the module, where they aren't, as where a card of the extraction is a
-    /// comment line that the text writes as a card's line.
-    pub fn get_or_parse(
-        &mut self,
-        module: &str,
-        spice: &str,
-        pdk: Option<&Process>,
-    ) -> Result<Arc<Spice>, String> {
-        let parsed = self.parse(module, spice, pdk)?;
-        let Some(found) = (self.extracted.get(module)).filter(|found| found.text == spice) else {
-            return Ok(parsed);
-        };
-        if Arc::ptr_eq(&parsed, &found.spice) {
-            return Ok(parsed);
-        }
-        same_cards(module, &found.spice, &parsed)?;
-        let cards = Arc::clone(&found.spice);
-        // The parse's entry keeps the extraction's cards, the same, so that
-        // the next reader's are held to them by their pointers.
-        if let Some(entry) = self.entries.back_mut()
-            && Arc::ptr_eq(&entry.parsed, &parsed)
+    /// The cards of `module`, a module of cards, as the netlister writes
+    /// them, checked against `pdk`'s vocabulary ([`body::body`]), of the
+    /// cache where it holds them. Refusals are never cached.
+    pub fn body(&mut self, module: &Module, pdk: Option<&Process>) -> Result<Arc<Body>, String> {
+        let vocab = body::vocabulary(pdk)?;
+        let encoded = module.encode_to_vec();
+        let module_hash = fnv1a(&encoded);
+        if let Some(pos) = self
+            .entries
+            .iter()
+            .position(|e| e.module_hash == module_hash && e.module == encoded && e.vocab == vocab)
         {
-            entry.parsed = Arc::clone(&cards);
-        }
-        Ok(cards)
-    }
-
-    /// The text `spice` of `module` parsed under `pdk`'s vocabulary, of the
-    /// cache where it holds it, its entry the last used.
-    fn parse(
-        &mut self,
-        module: &str,
-        spice: &str,
-        pdk: Option<&Process>,
-    ) -> Result<Arc<Spice>, String> {
-        let vocab = external_spice::vocabulary(pdk.map(Process::parts))?;
-        let text_hash = fnv1a_pair(module, spice);
-        if let Some(pos) = self.entries.iter().position(|e| {
-            e.text_hash == text_hash && e.module == module && e.spice == spice && e.vocab == vocab
-        }) {
             self.hits += 1;
             let entry = self.entries.remove(pos).expect("position in bounds");
-            let found = Arc::clone(&entry.parsed);
+            let found = Arc::clone(&entry.written);
             self.entries.push_back(entry);
             return Ok(found);
         }
         self.misses += 1;
-        let result = Arc::new(
-            external_spice::parse(module, spice, &vocab, false).map_err(|e| e.to_string())?,
-        );
+        let written = Arc::new(written(module, &vocab)?);
         if self.capacity > 0 {
             self.entries.push_back(CacheEntry {
-                text_hash,
-                module: module.to_string(),
-                spice: spice.to_string(),
+                module_hash,
+                module: encoded,
                 vocab,
-                parsed: Arc::clone(&result),
+                written: Arc::clone(&written),
             });
             while self.entries.len() > self.capacity {
                 self.entries.pop_front();
             }
         }
-        Ok(result)
+        Ok(written)
     }
 }
 
-/// Parses `spice` for `module` with `pdk`'s vocabulary, consulting `cache` if
-/// provided.
-pub fn parsed(
-    module: &str,
-    spice: &str,
+/// The written cards of `module` with `vocab`, refused where it isn't a
+/// module of cards.
+fn written(module: &Module, vocab: &Vocabulary) -> Result<Body, String> {
+    let Some(cards) = circuit_cards::body(module) else {
+        return Err(format!("{} isn't a module of cards", module.name));
+    };
+    body::body(module, cards, vocab)
+}
+
+/// The cards of `module`, a module of cards, as the netlister writes them,
+/// checked against `pdk`'s vocabulary, of `cache` where it is given.
+pub fn body_of(
+    module: &Module,
     pdk: Option<&Process>,
     cache: Option<&mut SpiceCache>,
-) -> Result<Arc<Spice>, String> {
+) -> Result<Arc<Body>, String> {
     if let Some(cache) = cache {
-        return cache.get_or_parse(module, spice, pdk);
+        return cache.body(module, pdk);
     }
-    let vocab = external_spice::vocabulary(pdk.map(Process::parts))?;
-    let parsed = external_spice::parse(module, spice, &vocab, false).map_err(|e| e.to_string())?;
-    Ok(Arc::new(parsed))
+    Ok(Arc::new(written(module, &body::vocabulary(pdk)?)?))
 }
 
-/// Shifts each finger card of an extracted [`Spice`] module by
-/// `gradient`.
-pub fn shift_external_spice(
+/// Shifts each finger card of a module of cards, `body`, by `gradient`.
+pub fn shift_cards(
     module: &str,
-    spice: &Spice,
+    body: &Body,
     cards: &mut [Vec<String>],
     after: &mut HashMap<usize, Vec<String>>,
     fingers: &[Place],
@@ -1179,17 +1123,16 @@ pub fn shift_external_spice(
     let mut by_instance: HashMap<&str, &Place> =
         fingers.iter().map(|p| (p.instance.as_str(), p)).collect();
     let used = || {
-        std::iter::once(spice.subckt.as_str())
-            .chain(spice.pins.iter().map(String::as_str))
+        std::iter::once(body.subckt.as_str())
+            .chain(body.pins.iter().map(String::as_str))
             .chain(
-                spice
-                    .cards()
+                body.cards()
                     .flat_map(|c| c.words.iter().map(String::as_str)),
             )
     };
     let mut net_names = Names::new(used());
     let mut instance_names = Names::new(used());
-    for (index, card) in spice.cards().enumerate() {
+    for (index, card) in body.cards().enumerate() {
         let Some(name) = card.name() else {
             continue;
         };
@@ -1198,10 +1141,7 @@ pub fn shift_external_spice(
         };
         let nodes = card.nodes();
         if !name.starts_with('X') || nodes.len() != 4 {
-            return Err(format!(
-                "{module}: line {}: {name} is no MOSFET's instance",
-                card.line,
-            ));
+            return Err(format!("{module}: {name} is no MOSFET's instance"));
         }
         let shifted = shifted_with_names(
             gradient,
@@ -1261,35 +1201,29 @@ pub fn module_lines(
     } else {
         format!("{}/", ctx.path)
     };
-    if let Some(module::Body::ExternalSpice(ext)) = &module.body {
+    if let Some(module::Body::Cards(_)) = &module.body {
         if top {
-            return Err("the top module cannot be external SPICE".to_string());
+            return Err("the top module cannot be a module of cards".to_string());
         }
-        let spice = parsed(&module.name, &ext.spice, pdk, ctx.cache.as_deref_mut())?;
-        check_subckt(&module.name, &spice.subckt)?;
-        if spice.subckt != ext.subckt {
-            return Err(format!(
-                "{}'s text defines {}, not its subcircuit, {}",
-                module.name, spice.subckt, ext.subckt,
-            ));
-        }
-        let mut cards: Vec<Vec<String>> = spice.cards().map(|c| c.words.clone()).collect();
+        check_subckt(&module.name, &module.name)?;
+        let written = body_of(module, pdk, ctx.cache.as_deref_mut())?;
+        let mut cards: Vec<Vec<String>> = written.cards().map(|c| c.words.clone()).collect();
         let mut after: HashMap<usize, Vec<String>> = HashMap::new();
         stress::apply_stress(
             &module.name,
-            &spice,
+            &written,
             &mut cards,
             pdk,
             ctx.stress_scale,
             ctx.stressed.as_deref_mut(),
         )?;
         if let Some(counted) = ctx.counted.as_deref_mut() {
-            counted.insert(module.name.clone(), stress::count_mosfets(&spice, pdk)?);
+            counted.insert(module.name.clone(), stress::count_mosfets(&written, pdk)?);
         }
         if let (Some(fingers), Some(gradient)) = (ctx.fingers, ctx.gradient) {
-            shift_external_spice(
+            shift_cards(
                 &module.name,
-                &spice,
+                &written,
                 &mut cards,
                 &mut after,
                 fingers,
@@ -1297,11 +1231,11 @@ pub fn module_lines(
             )?;
         }
         if let Some(mismatch) = ctx.mismatch.as_deref_mut() {
-            mismatch.deal(&module.name, &spice, &mut cards, &prefix)?;
+            mismatch.deal(&module.name, &written, &mut cards, &prefix)?;
         }
-        let raw = spice.lines(Some(&cards));
-        let (header, rest) = raw.split_first().expect("spice.lines has header");
-        let (ends, body) = rest.split_last().expect("spice.lines has .ends");
+        let raw = written.lines(Some(&cards));
+        let (header, rest) = raw.split_first().expect("lines has a header");
+        let (ends, body) = rest.split_last().expect("lines has .ends");
         let mut out = Vec::with_capacity(raw.len() + after.values().map(Vec::len).sum::<usize>());
         out.push(header.clone());
         for (index, card_line) in body.iter().enumerate() {

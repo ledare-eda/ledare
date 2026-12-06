@@ -18,7 +18,7 @@ use pdk_rust_proto::ledare::Pdk;
 use readings_rust_proto::ledare::PoolReadings;
 use report_rust_proto::ledare::SignoffReport;
 use signoff_cells::Cells;
-use signoff_rust_proto::ledare::Signoff;
+use signoff_rust_proto::ledare::HazardAnswers;
 
 /// The bytes of the fixture file `file` of the package `package`, its path
 /// in the workspace, "ledare/signoff/butted_taps".
@@ -171,7 +171,7 @@ pub fn report(package: &str, fixture: &str) -> SignoffReport {
 }
 
 /// The catalogue of sign-off answers of the PDK `pdk`, as its file gives it.
-pub fn signoff(package: &str, pdk: &str) -> Signoff {
+pub fn signoff(package: &str, pdk: &str) -> HazardAnswers {
     decoded(package, &format!("{pdk}.signoff.binpb"))
 }
 
@@ -198,7 +198,7 @@ pub fn pdk(package: &str, pdk: &str) -> Pdk {
 
 /// The catalogue of sign-off answers of the PDK `pdk`, filled from Ledare's
 /// estimates of what it leaves out, as the action's answers file holds it.
-pub fn answers(package: &str, pdk: &str) -> Signoff {
+pub fn answers(package: &str, pdk: &str) -> HazardAnswers {
     decoded(package, &format!("{pdk}.answers.binpb"))
 }
 
@@ -210,12 +210,12 @@ pub fn readings(package: &str, fixture: &str) -> PoolReadings {
 
 /// The PDK's sign-off file that the pool check's fixture `fixture` is
 /// measured by, as its programs that read one are given it.
-pub fn signoff_file(package: &str, fixture: &str) -> Signoff {
+pub fn signoff_file(package: &str, fixture: &str) -> HazardAnswers {
     decoded(package, &format!("{fixture}.signoff_file.binpb"))
 }
 
 /// The report that the program of the check of `hazard`, its field of
-/// `Signoff`, wrote of the pool check's fixture `fixture`, decoded as `M`,
+/// `HazardAnswers`, wrote of the pool check's fixture `fixture`, decoded as `M`,
 /// the type of that program's report.
 pub fn pool_report<M: Message>(package: &str, fixture: &str, hazard: &str) -> M {
     decoded(package, &format!("{fixture}.{hazard}_report.binpb"))

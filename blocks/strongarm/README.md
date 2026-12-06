@@ -1063,38 +1063,39 @@ load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 ```
 
 The tool reads the sweep's record and the variant's parameters, GDS and
-extracted netlist, which the record doesn't hold, each the variant's own output:
+extraction, which the record doesn't hold, each the variant's own output:
 
 ```sh
 s=//scratch/sweeps/strongarm:picture_gf180mcuD
 v=${s}_picture_gf180mcuD
-bazel build ${s}_all ${v}_parameters.binpb ${v}.gds ${v}_extracted.spice
+bazel build ${s}_all ${v}_parameters.binpb ${v}.gds ${v}_extraction.binpb
 o=bazel-bin/scratch/sweeps/strongarm/picture_gf180mcuD
 bazel run //blocks/strongarm:strongarm_characterize -- \
   blocks/strongarm/experiments/characterize_gf180mcuD.txtpb \
   --record=${o}_all.txtpb \
   --parameters=${o}_picture_gf180mcuD_parameters.binpb \
   --gds=${o}_picture_gf180mcuD.gds \
-  --extracted=${o}_picture_gf180mcuD_extracted.spice \
+  --extraction=${o}_picture_gf180mcuD_extraction.binpb \
   --out=scratch/strongarm_characterization_gf180mcuD.txtpb
 ```
 
 There is a SKY130 configuration too, of the `picture_sky130A` sweep. Without
-`--record`, `--parameters`, `--gds` and `--extracted`, the tool reads the
+`--record`, `--parameters`, `--gds` and `--extraction`, the tool reads the
 directory that the configuration's `sweep_report` names, as an in-process sweep
 of the sweep files `experiments/picture_<pdk>.txtpb` saved it: its report
 `report.txtpb`, with each variant's parameters, and each variant's `layout.gds`
-and `extracted.spice` beside it. The sweep files and that sweep went at
-proposals/done/bazel_sweeps.md's step 3 (git keeps them), and a directory that a
-revision before that step saved still runs. The tool checks the actual GDS bytes
-against passing LVS and the extraction fingerprint before simulating any
-baseline. Each capacitor intervention uses a renamed, explicitly **unverified
-diagnostic** circuit, with all extraction provenance and device positions
-removed. It preserves the selected groups' total capacitance and their
-distribution over RC nodes, changes no other elements and cannot establish
-physical acceptance. DAC and StrongARM share these provenance helpers and the
-wiring-capacitance query; only the circuit-specific interventions live in the
-blocks.
+and `extraction.binpb` beside it. The sweep files and that sweep went at
+proposals/done/bazel_sweeps.md's step 3 (git keeps them). A directory that a
+revision before that step saved holds each variant's `extracted.spice`, which
+the tool no longer reads: in its place, the variant's extraction's typed result.
+The tool checks the actual GDS bytes against passing LVS and the extraction
+fingerprint before simulating any baseline. Each capacitor intervention uses a
+renamed, explicitly **unverified diagnostic** circuit, with all extraction
+provenance and device positions removed. It preserves the selected groups' total
+capacitance and their distribution over RC nodes, changes no other elements and
+cannot establish physical acceptance. DAC and StrongARM share these provenance
+helpers and the wiring-capacitance query; only the circuit-specific
+interventions live in the blocks.
 
 These results use ideal input and clock voltage sources, a clock edge of 2 % of
 the period, 5 fF on each output, nominal supply, and common modes of 0.5 and 0.8

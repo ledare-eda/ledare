@@ -31,9 +31,12 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.layout import cell_pb2
+from ledare.layout import extracted as extracted_lib
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.lvs import lvs_report_pb2
 
@@ -73,8 +76,8 @@ def _um(
     pdk: pdk_lib.Pdk, parameters: dict[str, str], names: tuple[str, ...]
 ) -> tuple[float, ...]:
     """The figures that `parameters` give by `names`, in um."""
-    um = pdk_lib.simulation_of(pdk).length_unit_m * 1e6
-    return tuple(round(external_spice.number(parameters[n]) * um, 6) for n in names)
+    um = simulation_lib.simulation_of(pdk).length_unit_m * 1e6
+    return tuple(round(cards_lib.number(parameters[n]) * um, 6) for n in names)
 
 
 def _stated(pdk: pdk_lib.Pdk, reference: str, device: str) -> tuple[float, ...]:
@@ -95,27 +98,31 @@ def _stated(pdk: pdk_lib.Pdk, reference: str, device: str) -> tuple[float, ...]:
 
 
 def _extracted(pdk: pdk_lib.Pdk, path: Path, device: str) -> tuple[float, ...]:
-    """`device`'s figures in the flat extraction at `path`, parsed by the
-    grammar: of its one card of its class's cell, or the cell that Magic
-    extracts a capacitor as, on its terminals' nodes, a Magic node's suffix
-    (`out1.t0`) left out, every one of them, a resistor's ends either way
-    round, its body last."""
+    """`device`'s figures in the flat extraction's typed result at `path`:
+    of its one card of its class's cell, or the cell that Magic extracts a
+    capacitor as, on its terminals' nodes, a Magic node's suffix (`out1.t0`)
+    left out, every one of them, a resistor's ends either way round, its
+    body last."""
     cells, names = _class(pdk, device)
-    spice = external_spice.parse(
-        path.name, path.read_text(), external_spice.vocabulary(pdk), generated=True
+    cards = extracted_lib.cards_of(
+        extraction_pb2.Extraction.FromString(path.read_bytes())
     )
     kind, _, nodes = _DEVICES[device]
 
-    def on(card: external_spice.Card) -> bool:
+    def on(card: circuit_pb2.Cards.Card) -> bool:
         # A capacitor's nodes in order, its top plate's first; a resistor's
         # ends either way round, as Magic names them by where they stand,
         # and its body.
-        found = tuple(re.sub(r"\.t[0-9]+$", "", n) for n in card.nodes)
+        found = tuple(re.sub(r"\.t[0-9]+$", "", n) for n in card.device.nets)
         swapped = (nodes[1], nodes[0], *nodes[2:])
         return found == nodes or (kind == "resistor" and found == swapped)
 
-    (card,) = [card for card in spice.cards if card.cell in cells and on(card)]
-    return _um(pdk, card.parameters, names)
+    (card,) = [
+        card
+        for card in cards.cards
+        if card.HasField("device") and card.device.cell in cells and on(card)
+    ]
+    return _um(pdk, {p.name: p.value for p in card.device.parameters}, names)
 
 
 class CutTurnedPassivesTest(unittest.TestCase):

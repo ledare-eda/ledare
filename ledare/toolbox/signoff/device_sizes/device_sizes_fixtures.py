@@ -166,7 +166,7 @@ def _spice(name: str) -> Fixture:
     core = pdk.device_class("core")
     package.CopyFrom(_block(("M1", core.nmos(w=1_000, l=500))).package)
     (top,) = [m for m in package.modules if m.name == package.top]
-    top.external_spice.subckt = top.name
+    top.cards.SetInParent()
     return Fixture(None, package, pdk)
 
 

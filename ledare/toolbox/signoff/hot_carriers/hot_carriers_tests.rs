@@ -794,11 +794,11 @@ fn a_hierarchy_levels_deep_is_refused() {
     assert_eq!(stated(&chain(1200), "m0"), Err(Raised::recursion()));
 }
 
-/// A module of SPICE text, which states and places nothing.
+/// A module of cards, which states and places nothing.
 fn spice(name: &str) -> Module {
     Module {
         name: name.to_string(),
-        body: Some(Body::ExternalSpice(Box::default())),
+        body: Some(Body::Cards(Box::default())),
         ..Default::default()
     }
 }

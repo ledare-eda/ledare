@@ -137,7 +137,7 @@ def parser() -> argparse.ArgumentParser:
         "--hazard",
         action="append",
         default=[],
-        help="a hazard of the package's checks, by its field of `Signoff`",
+        help="a hazard of the package's checks, by its field of `HazardAnswers`",
     )
     p.add_argument(
         "--record",

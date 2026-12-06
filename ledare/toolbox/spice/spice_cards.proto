@@ -1,0 +1,67 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// How a PDK's devices are written as SPICE cards, which the netlists that
+// its layout tools and its SPICE simulator read and write share: the
+// extraction reads Magic's netlist by them, LVS writes its reference netlist
+// and compares sizes by them, and the ngspice simulator writes its decks by
+// them. One textproto per PDK variant, `pdks/<pdk>/<pdk>_spice_cards.txtpb`,
+// compiled to the binary that the PDK's layout tools take
+// (`ledare_layout_tool(spice_cards = ...)`), and from which the ngspice
+// simulator's macro fills its compiled configuration (`ngspice_config`,
+// ledare/toolbox/ngspice/config), so that each fact is stated once
+// (decisions/pdks_and_tools.md, "The cards' facts that extraction, LVS and a
+// SPICE simulator share are a toolbox configuration of their own").
+//
+// They were fields of the ngspice simulator's configuration
+// (ledare/pdk/simulation.proto, `Simulation`, of the same names), which the
+// layout tools took until step 6 of proposals/pdk_packages.md.
+
+syntax = "proto3";
+
+package ledare.toolbox.spice;
+
+message SpiceCards {
+  enum MosfetForm {
+    MOSFET_FORM_UNSPECIFIED = 0;
+    // Cells are subcircuits, instantiated as X devices.
+    SUBCIRCUIT = 1;
+    // Cells are (binned) models, instantiated as M devices.
+    MODEL = 2;
+  }
+  MosfetForm mosfet_form = 1;
+
+  // The unit of geometry in netlists, in meters: 1e-6 when the models set
+  // ".option scale=1u" (SKY130), 1 when they expect meters (GF180MCU). A
+  // setting of the netlists' format, an exact power of ten that every
+  // netlister, extraction and copy of the models scales by, not a figure,
+  // so a number.
+  double length_unit_m = 2;
+
+  // Write MOSFET fingers as parallel devices of one finger's width (m)
+  // instead of with nf. SKY130's binned models give wrong results with nf > 1
+  // in ngspice (bins are selected by total width but evaluated per finger).
+  // LVS is unaffected, since netgen merges parallel devices.
+  bool fingers_as_devices = 3;
+
+  // The MOSFET subcircuit parameter that tells the mismatch model how many
+  // devices are in parallel ("mult" in SKY130, "par" in GF180MCU), which
+  // every netlist writes on a MOSFET's card. The instance multiplier m
+  // multiplies one device, random draw and all, so without this parallel
+  // devices get the mismatch of a single one.
+  string mosfet_parallel_param = 4;
+
+  // The parameters that an X card of an extracted netlist may give a
+  // MOSFET, of the cell of any of `Pdk.device_classes`: the w, l, ad, as,
+  // pd and ps that Magic writes, and the nrd, nrs, sa and sb that the
+  // extraction adds (ledare/toolbox/extraction/extract.rs). The extraction
+  // reads Magic's netlist by them (ledare/circuit/magic_netlist.rs,
+  // `vocabulary`), and the netlister refuses any other on a module of cards
+  // (ledare/toolbox/ngspice/compile/body.rs), as `SpiceGeometry` and
+  // `DiodeSpice` say a passive's and a diode's: ngspice takes an instance's
+  // parameter in place of any of the subcircuit's own of its name, which the
+  // cell may compute for itself. Each is one that each class's cell's
+  // subcircuit declares, in both of Ledare's copies of the models
+  // (ledare/pdk/vocabulary_test.py).
+  repeated string mosfet_parameters = 5;
+}

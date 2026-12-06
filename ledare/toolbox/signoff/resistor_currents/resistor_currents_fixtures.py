@@ -110,9 +110,9 @@ def _made_up(
 
 def _answered(
     pdk: pdk_lib.Pdk, hazard: str, answer: signoff_pb2.ResistorCurrents
-) -> signoff_pb2.Signoff:
+) -> signoff_pb2.HazardAnswers:
     """`pdk`'s sign-off file, `answer` its answer to `hazard`."""
-    found = signoff_pb2.Signoff()
+    found = signoff_pb2.HazardAnswers()
     found.CopyFrom(signoff_lib.answers(pdk))
     getattr(found, hazard).CopyFrom(answer)
     return found

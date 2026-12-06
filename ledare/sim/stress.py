@@ -35,15 +35,16 @@ import math
 from collections.abc import Collection
 from dataclasses import dataclass
 
-from ledare.circuit import external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import circuit_pb2
 
 # The instance parameter of each MOSFET subcircuit of Ledare's copy of a PDK's
 # models that the estimate is written into: the scale of its coefficients, which
 # the netlister writes on each extracted finger from the block's choice, 1 the
 # estimate's own, 0 a decline's, or the block's own scale, and refuses an
 # extracted finger without (ledare/toolbox/ngspice/compile/stress.rs); the
-# grammar of a module's text refuses it, and every name that begins with it, on
-# a card (external_spice.NETLISTER). Its default, 0, serves a schematic's
+# deck compiler refuses it, and every name that begins with it, on a module's
+# card (ledare/circuit/magic_netlist.rs's `NETLISTER`). Its default, 0, serves a schematic's
 # instances alone, whose sa and sb are 0, where the shift is none at any scale.
 PARAMETER = "ledare_stress"
 # The subcircuit's parameters that `lines` assigns, which its model's
@@ -109,24 +110,28 @@ def lines(coefficients: Coefficients, length_unit_m: float) -> list[str]:
     ]
 
 
-def fingers(spice: external_spice.Spice, cells: Collection[str]) -> int:
-    """How many fingers of `spice`, an extracted module's parsed text
-    (ledare/circuit/external_spice.py), an estimate of `cells` shifts, or
-    would, where a block declines it: each X card of one of `cells` whose
-    SA and SB are above 0, as BSIM4 takes the stress of a card of one
-    finger, which the grammar's are. Raises ValueError for a device of one
-    of `cells` without its lengths."""
+def fingers(module: circuit_pb2.Module, cells: Collection[str]) -> int:
+    """How many fingers of `module`, an extracted module of cards
+    (circuit.proto's `Cards`), an estimate of `cells` shifts, or would,
+    where a block declines it: each X card of one of `cells` whose SA and
+    SB are above 0, as BSIM4 takes the stress of a card of one finger,
+    which an extraction's are. Raises ValueError for a device of one of
+    `cells` without its lengths."""
     found = 0
-    for card in spice.cards:
-        if card.kind != "X" or card.cell not in cells:
+    for card in module.cards.cards:
+        if (
+            card.WhichOneof("element") != "device"
+            or card.name[:1] != "X"
+            or card.device.cell not in cells
+        ):
             continue
-        params = card.parameters
+        params = {
+            parameter.name: parameter.value for parameter in card.device.parameters
+        }
         try:
-            sa, sb = (external_spice.number(params[k]) for k in ("sa", "sb"))
+            sa, sb = (cards_lib.number(params[k]) for k in ("sa", "sb"))
         except KeyError as missing:
-            raise ValueError(
-                f"{spice.subckt}: line {card.line}: {card.name} has no {missing}"
-            ) from None
+            raise ValueError(f"{module.name}: {card.name} has no {missing}") from None
         if sa > 0 and sb > 0:
             found += 1
     return found

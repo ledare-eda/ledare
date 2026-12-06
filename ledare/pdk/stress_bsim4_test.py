@@ -37,9 +37,10 @@ import unittest
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, section_files, simulation_pb2, stress_estimates
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
@@ -75,7 +76,7 @@ def _definition(condition: Condition, cell: str) -> list[str]:
     """The lines of `cell`'s subcircuit, from its .subckt line to its .ends,
     that the deck of `condition` loads from Ledare's copy of the models."""
     pdk = condition.pdk
-    simulation = pdk_lib.simulation_of(pdk)
+    simulation = simulation_lib.simulation_of(pdk)
     (corner,) = [c for c in simulation.corners if c.name == condition.corner]
     (passives,) = [
         p for p in corner.passive_corners if p.name == condition.passive_corner
@@ -144,7 +145,7 @@ def _stressed(
         "test.spice",
         stated,
         {_CELL: coefficients},
-        pdk_lib.simulation_of(condition.pdk).length_unit_m,
+        simulation_lib.simulation_of(condition.pdk).length_unit_m,
     )
     return "\n".join(written.split("\n")[1:-1]) + "\n"
 
@@ -161,14 +162,14 @@ def _currents(
     PDK's own subcircuit where the case gives no scale, or of `_CELL`,
     defined by `text`, at the case's scale of the estimate, which every
     deck includes from a file, as a module's text holds no subcircuit but
-    its own (ledare/circuit/external_spice.py). As only the netlister
+    its own (ledare/toolbox/ngspice/compile/body.rs). As only the netlister
     writes a scale on a card, and on a module's alone, `_CELL` is defined
     once for each scale, which takes it as its default (`_scaled`), and
     the copy of the descriptor with which the deck includes the file names
     each a class's cell, which a module's text may then instantiate."""
     pdk = condition.pdk
     core = pdk.device_class("core")
-    simulation = pdk_lib.simulation_of(pdk)
+    simulation = simulation_lib.simulation_of(pdk)
     unit = 1e-9 / simulation.length_unit_m
     w, l = 4 * core.min_width_nm * unit, _LENGTH_NM * unit
     cell = getattr(core.descriptor, polarity).cell
@@ -191,9 +192,7 @@ def _currents(
             circuit_pb2.Port(name=port, direction=circuit_pb2.Port.INOUT)
             for port in ports
         ],
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="fingers", spice="\n".join(lines) + "\n"
-        ),
+        cards=cards_testing.cards("\n".join(lines) + "\n"),
     )
     fingers = Block(circuit_pb2.Package(top="fingers", modules=[module]))
     vdd = condition.vdd
@@ -234,8 +233,8 @@ def _currents(
             added.nmos.cell = added.pmos.cell = named
         including = dataclasses.replace(
             condition,
-            pdk=dataclasses.replace(
-                pdk, descriptor=descriptor, _simulation=configuration
+            pdk=simulation_lib.with_simulation(
+                dataclasses.replace(pdk, descriptor=descriptor), configuration
             ),
         )
         (result,) = analysed(bench.build("stress", [ground("gnd")]), [Op()], including)

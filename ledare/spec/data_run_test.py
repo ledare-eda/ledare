@@ -24,6 +24,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import units
+from ledare.circuit import extraction_testing
 from ledare.layout import extracted
 from ledare.pdk import mismatch_estimates, stress_estimates
 from ledare.pdk import pdk as pdk_lib
@@ -174,7 +175,9 @@ def _extracted(schematic: Block, pdk: pdk_lib.Pdk) -> Block:
         result="Circuits match uniquely.",
         gds_sha256="5c1e",
     )
-    return extracted.block(schematic, spice, lvs, pdk)
+    return extracted.of_extraction(
+        schematic, extraction_testing.extraction(spice, pdk), lvs
+    ).block
 
 
 class DataRunTest(unittest.TestCase):

@@ -36,7 +36,7 @@ use signoff_readings::{
 use signoff_rust_proto::ledare::HighVoltageWells;
 use signoff_rust_proto::ledare::high_voltage_wells::Answer;
 
-/// The hazard, its field of `Signoff`.
+/// The hazard, its field of `HazardAnswers`.
 pub const HAZARD: &str = "high_voltage_wells";
 
 /// Ledare's n-well, the same on every PDK (as the old connectivity.py's was).

@@ -761,7 +761,7 @@ def _circuit_of(rng: random.Random, library: cell_pb2.Library, bad: float) -> by
             continue
         module = circuit_pb2.Module(name=name)
         if rng.random() < 0.1:
-            module.external_spice.subckt = name
+            module.cards.SetInParent()
         else:
             module.netlist.SetInParent()
             for instance in placed.get(name, []) + rng.sample(_NAMES, 1):

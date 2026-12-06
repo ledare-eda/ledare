@@ -195,7 +195,7 @@ message EstimateEntry {
   // Sorted unique readers of this estimate: "simulator" for mismatch/stress,
   // or check entry key(s) (or Ledare's "matching" invariant) for signoff.
   repeated string readers = 6;
-  // For `SIGNOFF` estimates, the field of `ledare.Signoff` whose answer this
+  // For `SIGNOFF` estimates, the field of `ledare.HazardAnswers` whose answer this
   // estimate fills (e.g. "voltages", "well_bias", "matching"); empty for
   // `MISMATCH` and `STRESS`.
   string answers = 7;

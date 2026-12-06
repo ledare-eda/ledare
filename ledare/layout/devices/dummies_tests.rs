@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! `drawn` on a package of a leaf module (a MOSFET, two MIM capacitors and
-//! a resistor), a top module that places it, and a module of SPICE text,
+//! a resistor), a top module that places it, and a module of cards,
 //! each answer what dummies.py's Python gave on the same package before
 //! its port: each package whole, as the Python serialized it, and its
 //! devices in words, as the Python printed them; dummies_test.py tests the
@@ -11,7 +11,7 @@
 use super::*;
 use buffa::Message;
 use circuit_rust_proto::ledare::{
-    ExternalSpice, Instance, Mosfet, PdkCapacitor, PdkResistor, device, module::Body,
+    Instance, Mosfet, PdkCapacitor, PdkResistor, device, module::Body,
 };
 
 fn mosfet(name: &str) -> Device {
@@ -99,10 +99,7 @@ fn package() -> Package {
             ),
             Module {
                 name: "ext".to_owned(),
-                body: Some(Body::ExternalSpice(Box::new(ExternalSpice {
-                    subckt: "ext".to_owned(),
-                    ..Default::default()
-                }))),
+                body: Some(Body::Cards(Box::default())),
                 ..Default::default()
             },
         ],
@@ -177,7 +174,7 @@ fn shown(package: &Package) -> Vec<String> {
     for module in &package.modules {
         let (body, devices) = match &module.body {
             Some(Body::Netlist(netlist)) => ("netlist", &netlist.devices[..]),
-            Some(Body::ExternalSpice(_)) => ("external_spice", &[][..]),
+            Some(Body::Cards(_)) => ("cards", &[][..]),
             None => ("none", &[][..]),
         };
         lines.push(format!("{} {body}", module.name));
@@ -231,11 +228,7 @@ fn without_dummies_or_turns_the_circuit_is_the_schematics() {
     assert_eq!(found, python(NONE));
     assert_eq!(
         shown(&found),
-        [
-            &LEAF[..],
-            &["top netlist", "  M9 mosfet", "ext external_spice"]
-        ]
-        .concat()
+        [&LEAF[..], &["top netlist", "  M9 mosfet", "ext cards"]].concat()
     );
 }
 
@@ -294,7 +287,7 @@ fn dummies_are_added_after_the_devices_two_of_one_name_both() {
                 "  M9 mosfet",
                 "  D1 mosfet",
                 "  D1 mosfet",
-                "ext external_spice"
+                "ext cards"
             ]
         ]
         .concat()
@@ -320,7 +313,7 @@ fn the_turned_capacitors_alone_are_swapped() {
             "  C2 pdk_capacitor 3000x4000",
             "top netlist",
             "  M9 mosfet",
-            "ext external_spice",
+            "ext cards",
         ]
     );
 }

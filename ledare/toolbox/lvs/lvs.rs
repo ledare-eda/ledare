@@ -46,7 +46,7 @@ use lvs_report_rust_proto::ledare::LvsReport;
 use num_bigint::BigInt;
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeSpice, Pdk};
 use sha2::{Digest, Sha256};
-use simulation_rust_proto::ledare::Simulation;
+use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 #[cfg(test)]
 #[path = "lvs_tests.rs"]
@@ -111,7 +111,7 @@ pub fn gds_sha256(gds: &Path) -> Result<String, Raised> {
 pub fn lvs_report(
     tools: &Tools,
     pdk: &Pdk,
-    simulation: &Simulation,
+    cards: &SpiceCards,
     config: &LvsConfig,
     gds: &Path,
     spice: &Path,
@@ -132,7 +132,7 @@ pub fn lvs_report(
     )?;
     let layout = eda::read_text(&netlist).map_err(Failure::Raised)?;
     let reference = eda::read_text(spice).map_err(Failure::Raised)?;
-    let unlike_sizes = unlike(&layout, &reference, pdk, simulation).map_err(Failure::Raised)?;
+    let unlike_sizes = unlike(&layout, &reference, pdk, cards).map_err(Failure::Raised)?;
     Ok(LvsReport {
         cell,
         pdk: pdk.name.clone(),
@@ -434,10 +434,10 @@ type Size = (Nm, Nm);
 type Counts = BTreeMap<Size, BigInt>;
 
 /// A length as a netlist in units of `unit_m` metres writes it, read as
-/// ngspice reads a parameter (external_spice's `number`), in nm; -1 where it isn't one,
+/// ngspice reads a parameter (cards.rs's `number`), in nm; -1 where it isn't one,
 /// which no capacitor's length is (mim_sizes.py's `_nm`).
 fn nm(value: &str, unit_m: f64) -> Result<Nm, Raised> {
-    match external_spice::number(value, 0) {
+    match circuit_cards::number(value, 0) {
         Ok(read) => Ok(Nm(rounded(read * unit_m * 1e9)?)),
         Err(_) => Ok(Nm(-1.0)),
     }
@@ -446,7 +446,7 @@ fn nm(value: &str, unit_m: f64) -> Result<Nm, Raised> {
 /// A card's `m`, how many devices it stands for: 1 where it isn't a
 /// number (mim_sizes.py's `_count`).
 fn count(value: &str) -> Result<BigInt, Raised> {
-    match external_spice::number(value, 0) {
+    match circuit_cards::number(value, 0) {
         Ok(read) => Ok(whole(rounded(read)?)),
         Err(_) => Ok(BigInt::from(1)),
     }
@@ -487,7 +487,7 @@ fn cards(text: &str) -> Vec<Vec<&str>> {
 /// subcircuit's name, then by their class and their nets: X cards whose
 /// cell is a capacitor class's, or the cell that Magic extracts it as,
 /// their width and length read in the netlist's unit of length (the
-/// simulator's configuration's `length_unit_m`, `simulation`'s), each
+/// cards' facts' `length_unit_m`, `facts`'), each
 /// counted as many times as its `m`
 /// (mim_sizes.py's `_capacitors`). Neither Magic's netlists for LVS nor the
 /// reference states an `.option scale`, which would change that unit. An X
@@ -495,7 +495,7 @@ fn cards(text: &str) -> Vec<Vec<&str>> {
 fn capacitors(
     text: &str,
     pdk: &Pdk,
-    simulation: &Simulation,
+    facts: &SpiceCards,
 ) -> Result<BTreeMap<String, BTreeMap<Place, Counts>>, Raised> {
     let mut classes: HashMap<&str, &CapacitorClass> = HashMap::new();
     for class in &pdk.capacitor_classes {
@@ -504,7 +504,7 @@ fn capacitors(
             classes.insert(&class.extracted_cell, class);
         }
     }
-    let unit = simulation.length_unit_m;
+    let unit = facts.length_unit_m;
     let mut found: BTreeMap<String, BTreeMap<Place, Counts>> = BTreeMap::new();
     let mut subckt = String::new();
     for words in cards(text) {
@@ -607,10 +607,10 @@ pub fn unlike(
     layout: &str,
     reference: &str,
     pdk: &Pdk,
-    simulation: &Simulation,
+    cards: &SpiceCards,
 ) -> Result<Vec<String>, Raised> {
-    let found = capacitors(layout, pdk, simulation)?;
-    let stated = capacitors(reference, pdk, simulation)?;
+    let found = capacitors(layout, pdk, cards)?;
+    let stated = capacitors(reference, pdk, cards)?;
     let mut problems = Vec::new();
     for (subckt, wanted) in &stated {
         if wanted.is_empty() {

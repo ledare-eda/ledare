@@ -32,11 +32,10 @@ message PdkManifest {
   // Compiled `ledare.Pdk` descriptor `.binpb`.
   string descriptor = 3;
 
-  // No longer written or read: the PDK's sign-off catalogue, which step 2's
-  // 2.18 of proposals/pdk_packages.md deleted, each of its readers given a
-  // configuration of its own. Kept until step 6.3 removes it, as removing it
-  // sooner would rebuild every program that links the manifest.
-  string signoff = 4;
+  // Was `signoff`, the PDK's sign-off catalogue, which step 2's 2.18 of
+  // proposals/pdk_packages.md deleted, each of its readers given a
+  // configuration of its own.
+  reserved 4;
 
   // Compiled `ledare.CellDevices` `.binpb`, or empty if absent.
   string cell_devices = 5;
@@ -77,6 +76,13 @@ message PdkManifest {
   // ledare/pdk/simulator_facts.proto), or empty if the PDK names no
   // simulator.
   string simulator_facts = 14;
+
+  // The PDK's compiled cards' facts `.binpb`, how its devices are written as
+  // SPICE cards and the netlists' unit of length, which its extraction and
+  // LVS tools and its SPICE simulator take (`PdkInfo.simulator.spice_cards`,
+  // the layout tools' `spice_cards`; ledare/toolbox/spice/spice_cards.proto),
+  // or empty if it names none.
+  string spice_cards = 15;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's

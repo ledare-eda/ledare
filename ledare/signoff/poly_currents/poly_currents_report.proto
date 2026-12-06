@@ -60,7 +60,7 @@ message PolyCurrentsReport {
   double least_um = 14;
   double drop_limit_mv = 17;
   // Poly's resistance per square at which the check meshed it, typical, high
-  // and low, in ohms (`Signoff.poly_resistance`).
+  // and low, in ohms (its configuration's `poly_resistance`).
   double poly_typical_ohms = 18;
   double poly_high_ohms = 19;
   double poly_low_ohms = 20;

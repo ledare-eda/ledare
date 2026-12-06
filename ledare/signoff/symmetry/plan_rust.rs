@@ -6,7 +6,7 @@
 //! is, of the crate `symmetry_measure`:
 //!
 //!     plan_rust --block=<target> --pdk=<name> --descriptor=<path>
-//!         (--extraction=<path> | --extracted=<path>) --circuit=<path>
+//!         --extraction=<path> --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
@@ -16,9 +16,9 @@
 //!         [--simulation-mismatch-results=<path> ...]
 //!         [--simulation-stages=<n>] [--simulation-final]
 //!
-//! The netlist extracted from the layout is a block's extraction's typed
-//! result (`--extraction`), or a test's fixture's text (`--extracted`)
-//! (calibration_files.rs, `extracted`). It plans a stage of the calibration
+//! The netlist extracted from the layout is the extraction's typed result
+//! (`--extraction`), a block's or a test's fixture's (calibration_files.rs,
+//! `extracted`). It plans a stage of the calibration
 //! of the drops at the typical DC state that the block's spec of data
 //! declares, and of the passive units of its groups of resistors and
 //! capacitors, whose samples deal Ledare's

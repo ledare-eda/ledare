@@ -47,6 +47,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.toolbox.ngspice.models import model_cards
@@ -178,12 +179,12 @@ def _has_fillable_oneof(descriptor: Descriptor) -> bool:
 class EstimatesTest(unittest.TestCase):
     def test_estimate_answer_fields_match_signoff_catalogue(self) -> None:
         """`ESTIMATE_ANSWER_FIELDS` in `ledare/pdk_checks.bzl` equals the
-        sorted set of the fields of an estimate's figures (`ledare.Signoff`)
+        sorted set of the fields of an estimate's figures (`ledare.HazardAnswers`)
         fillable by
         `check_estimates.filled` (every hazard outside `check_estimates.DRAWN`,
         plus non-hazard fields with a fillable answer oneof such as
         `matching`)."""
-        catalogue = signoff_pb2.Signoff.DESCRIPTOR
+        catalogue = signoff_pb2.HazardAnswers.DESCRIPTOR
         assert catalogue is not None
         expected = sorted(
             field.name
@@ -294,7 +295,9 @@ class EstimatesTest(unittest.TestCase):
                     self.assertEqual(
                         field.message_type, pdk_pb2.DescriptorSignoff.DESCRIPTOR
                     )
-                    self.assertEqual(same.message_type, signoff_pb2.Signoff.DESCRIPTOR)
+                    self.assertEqual(
+                        same.message_type, signoff_pb2.HazardAnswers.DESCRIPTOR
+                    )
                 elif field.message_type is not None:
                     self.assertEqual(field.message_type, same.message_type)
                 elif field.enum_type is not None:
@@ -420,7 +423,7 @@ class EstimatesTest(unittest.TestCase):
         message = estimates_pb2.PdkEstimate.DESCRIPTOR
         assert message is not None
         fills_fields = {field.name for field in message.oneofs_by_name["fills"].fields}
-        catalogue = signoff_pb2.Signoff.DESCRIPTOR
+        catalogue = signoff_pb2.HazardAnswers.DESCRIPTOR
         assert catalogue is not None
         for pdk_name in PDKS:
             for entry in pdk_testing.pdk_list(pdk_name).estimates:
@@ -804,7 +807,7 @@ class EstimatesTest(unittest.TestCase):
         for name in PDKS:
             pdk = pdk_testing.load(name)
             descriptor = pdk.descriptor
-            simulation = pdk_lib.simulation_of(pdk)
+            simulation = simulation_lib.simulation_of(pdk)
             listed = {c.cell.lower() for c in simulation.mismatch_cells}
             classes = {cell.lower() for cell in class_cells(descriptor)}
             files = model_files(pdk_lib.root(pdk), name)

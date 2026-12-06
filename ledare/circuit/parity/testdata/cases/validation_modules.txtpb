@@ -7,56 +7,56 @@
 # Validation's rules of a package and of each module's own: a module
 # defined twice, a top that the package lacks, module names that don't start
 # with a letter (and one that ends in the newline that `$` matches before,
-# which passes), a kind unspecified, ports declared twice, external SPICE that
-# names no subckt, a module of no body; each refusal of the complements that
-# ports state, and a port whose complement's own statement is refused, which
-# has no problem of its own; and instantiation cycles, through two modules
-# and of one, named with the way to them from the first module that reaches
-# them, past a child placed twice. Not valid.
+# which passes), a kind unspecified, ports declared twice, a module of cards,
+# which validation leaves to the simulator, a module of no body; each refusal of
+# the complements that ports state, and a port whose complement's own statement
+# is refused, which has no problem of its own; and instantiation cycles, through
+# two modules and of one, named with the way to them from the first module that
+# reaches them, past a child placed twice. Not valid.
 
 top: "gone"
 # A module defined twice.
 modules {
   name: "twice"
   kind: MANUFACTURABLE
-  external_spice { subckt: "twice" }
+  cards {}
 }
 modules {
   name: "twice"
   kind: MANUFACTURABLE
-  external_spice { subckt: "twice" }
+  cards {}
 }
 # Names that don't start with a letter, and one that passes as `$` matches
 # before its final newline.
 modules {
   name: "_under"
   kind: MANUFACTURABLE
-  external_spice { subckt: "under" }
+  cards {}
 }
 modules {
   name: "7up"
   kind: MANUFACTURABLE
-  external_spice { subckt: "seven" }
+  cards {}
 }
 modules {
   name: "two\x0a\x0a"
   kind: MANUFACTURABLE
-  external_spice { subckt: "two" }
+  cards {}
 }
 modules {
   name: "trailing\x0a"
   kind: MANUFACTURABLE
-  external_spice { subckt: "trailing" }
+  cards {}
 }
 # A kind unspecified, and one that names none, which isn't unspecified.
 modules {
   name: "unspecified"
-  external_spice { subckt: "unspecified" }
+  cards {}
 }
 modules {
   name: "unnamed_kind"
   kind: 7
-  external_spice { subckt: "unnamed_kind" }
+  cards {}
 }
 # Ports declared more than once, each named once, in the order of its second.
 modules {
@@ -67,13 +67,13 @@ modules {
   ports { name: "b" direction: INPUT role: SIGNAL }
   ports { name: "b" direction: OUTPUT role: SIGNAL }
   ports { name: "a" direction: INPUT role: SIGNAL }
-  external_spice { subckt: "ports" }
+  cards {}
 }
-# External SPICE that names no subckt, and no body.
+# A module of cards, which passes, and one of no body.
 modules {
   name: "spiceless"
   kind: MANUFACTURABLE
-  external_spice { subckt: "" }
+  cards {}
 }
 modules { name: "bodiless" kind: MANUFACTURABLE }
 modules {
@@ -109,7 +109,7 @@ modules {
   # A pair stated right, each naming the other.
   ports { name: "k1" direction: INPUT role: CLOCK complement: "k2" }
   ports { name: "k2" direction: INPUT role: CLOCK complement: "k1" }
-  external_spice { subckt: "clocks" }
+  cards {}
 }
 # Instantiation cycles: through two modules, from `entry`, which places `leaf`
 # twice first, and of one; an instance of a module that the package lacks is

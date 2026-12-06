@@ -68,7 +68,7 @@ const NAMED: usize = 3;
 /// Why the check can't measure a circuit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// A module of SPICE text, whose devices the check can't see: the
+    /// A module of cards, whose devices the check can't see: the
     /// check's own error (`FanoutError`), in its words.
     Spice(String),
     /// A module that the package doesn't have, by its name, where the
@@ -225,6 +225,8 @@ impl<'a> Circuit<'a> {
             } else {
                 format!("{}, a module of", path.join("/"))
             };
+            // A module of cards, in the words of the SPICE text that its body was
+            // until step 6 of proposals/pdk_packages.md, which the reports keep.
             return Err(Error::Spice(format!(
                 "{what} SPICE text ({}), whose devices the check can't see",
                 module.name

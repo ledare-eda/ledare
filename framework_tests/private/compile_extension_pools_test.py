@@ -28,7 +28,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.spec.measurements import protocol_pb2
@@ -133,7 +133,7 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
                         # The PDK's simulator's configuration, which every
                         # entry point compiles on beside the inputs'
                         # descriptor.
-                        simulation_bytes = pdk_lib.simulation_of(
+                        simulation_bytes = simulation_lib.simulation_of(
                             pdk_testing.load(expected_pdk)
                         ).SerializeToString(deterministic=True)
                         simulation_path = Path(temporary, "simulation.binpb")

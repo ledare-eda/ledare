@@ -28,7 +28,8 @@ from python.runfiles import runfiles
 
 from ledare import block as block_lib
 from ledare import units
-from ledare.circuit import external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import extraction_testing
 from ledare.layout import (
     child_cells,
     extracted_marks,
@@ -103,10 +104,10 @@ _HEAD_BOUNDS = {
 
 def _sizes(line: str) -> dict[str, float]:
     """The numbers of a netlist's line's parameters, by name, as the grammar
-    reads them (`external_spice.number`), each with its SI prefix ("4p",
+    reads them (`cards.number`), each with its SI prefix ("4p",
     "9u", "5m") or none."""
     return {
-        name: external_spice.number(value)
+        name: cards_lib.number(value)
         for name, value in re.findall(r"(\w+)=(\S+)", line)
     }
 
@@ -435,10 +436,8 @@ class PassivesCheckTest(unittest.TestCase):
                     rc = extraction_check.extract_parasitics(
                         self.magic, self.pdk, path, path.parent / "rc", block.package
                     )
-                    for netlist in (lvs, rc):
-                        self._assert_diode_sizes(
-                            block, c.cell.lower(), netlist.read_text(), 1
-                        )
+                    for netlist in (lvs.read_text(), extraction_testing.text_of(rc)):
+                        self._assert_diode_sizes(block, c.cell.lower(), netlist, 1)
                     for spice in self._extract_scaled(path, path.parent / "scaled"):
                         self._assert_scaled_diode_sizes(block, c, spice)
 
@@ -449,7 +448,7 @@ class PassivesCheckTest(unittest.TestCase):
         parasitics that its build wrote names their nets as the schematic
         does, and gives each diode the schematic's area and perimeter."""
         block = two_diodes(passives.parameters(self.pdk.name), self.pdk)
-        spice = passives.extracted(self.pdk.name).read_text()
+        spice = extraction_testing.text_of(passives.extracted(self.pdk.name))
         self.assertIsNone(extracted_marks.naming_error(spice))
         cell = self.pdk.diode_class("ndiode").descriptor.cell.lower()
         self._assert_diode_sizes(block, cell, spice, 2)
@@ -765,7 +764,7 @@ class PassivesCheckTest(unittest.TestCase):
         )
         ends = [
             node
-            for line in netlist_path.read_text().splitlines()
+            for line in extraction_testing.text_of(netlist_path).splitlines()
             if line.startswith("X")
             for node in line.split()[1:3]
         ]
@@ -794,9 +793,11 @@ class PassivesCheckTest(unittest.TestCase):
         )
         gen = self._resistors(5, resistor_class=resistor_class)
         _, _, gds_path = self._draw_and_verify(name, gen, script)
-        return extraction_check.extract_parasitics(
-            self.magic, pdk, gds_path, self.outputs / name / "pex"
-        ).read_text()
+        return extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, pdk, gds_path, self.outputs / name / "pex"
+            )
+        )
 
     def _end_networks(self, spice: str) -> dict[str, float]:
         """The total of each end's resistor network in `spice`, from
@@ -818,7 +819,7 @@ class PassivesCheckTest(unittest.TestCase):
         words = [line.split() for line in spice.splitlines()]
         (device,) = [w for w in words if w and w[0].startswith("X")]
         to_vss = {
-            w[1]: external_spice.number(w[3], -15)
+            w[1]: cards_lib.number(w[3], -15)
             for w in words
             if w[:1] and w[0][0] == "C" and w[2] == "vss"
         }
@@ -879,7 +880,7 @@ class PassivesCheckTest(unittest.TestCase):
         xhrpoly, which a 0.35 um resistor is not, a class of its own, the
         one that has its heads in its model; the 0.35 um resistor's class,
         which the extraction's grammar takes its cell from
-        (ledare/circuit/external_spice.py), has none."""
+        (ledare/circuit/magic_netlist.rs), has none."""
         other = _OTHER_DEVICES_OF_THE_BODY.get(self.pdk.name)
         if other is None:
             self.skipTest(f"{self.pdk.name}'s resistor body has one device")

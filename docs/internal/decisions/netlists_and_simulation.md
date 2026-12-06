@@ -23,37 +23,43 @@ rewrites PDK models for diffusion stress, and reads model text with ngspice's
 own card reader live in
 [ledare/toolbox/ngspice/docs/decisions.md](../../../ledare/toolbox/ngspice/docs/decisions.md#netlists).
 
-**Ledare writes the external SPICE that ngspice reads, from a strict grammar
-whose vocabulary is its producers', rather than passing a module's text
-through.** A module of SPICE text (`ExternalSpice`), an extracted layout's from
-Magic's ext2spice, as the extraction names its nets and gives its transistors
-their diffusion, or a tool's copy of one, is parsed by
-ledare/circuit/external_spice.py, which refuses anything else, naming the module
-and the line; the deck compiler writes an extracted block's cards of the
-extraction's typed result, which the module's text is the card writer's text of
-(next entry). Its form: comment lines, which begin with `*`; one `.subckt` with
-its pins, continued only by `+` lines right after it, and its `.ends`; and R, C,
-X and D cards of words separated by one blank, with an end comment, ` ;` and
-anything after it. Its vocabulary is an allowlist of what the producers write,
-by card, by parameter and by value:
+**Ledare writes the SPICE that ngspice reads of an extracted block from the
+block's typed cards, which hold no more than a strict grammar whose vocabulary
+is its producers' lets them, rather than passing a module's text through.** An
+extracted layout's module is a body of typed cards (circuit.proto's `Cards`),
+the extraction's typed result's cards, each with its name, its element, its cell
+or value, its nets and its parameters (next entry); no format of the circuit
+holds SPICE text since step 6 of proposals/pdk_packages.md, and the ngspice
+simulator writes the SPICE. The extraction reads Magic's ext2spice, as it names
+its nets and gives its transistors their diffusion, by the grammar of Magic's
+netlist (ledare/circuit/magic_netlist.rs), which refuses anything else, naming
+the module and the line; the deck compiler holds a module of cards to the
+grammar's vocabulary where it writes it (ledare/toolbox/ngspice/compile/
+body.rs, `body`), refusing what the grammar refused of a card's words, naming
+the module and the card, so that a module of cards that a tool or a test makes,
+which no extraction read, is held alike. The grammar's form: comment lines,
+which begin with `*`; one `.subckt` with its pins, continued only by `+` lines
+right after it, and its `.ends`; and R, C, X and D cards of words separated by
+one blank, with an end comment, ` ;` and anything after it. Its vocabulary is an
+allowlist of what the producers write, by card, by parameter and by value:
 
 - An R or a C card has two nodes and a value, and no parameter: ngspice takes a
   capacitor's `m=` and a resistor's `m=`, `r=` and `scale=` as changing it.
 - An X card's cell is one of the descriptor's classes' cells, and its parameters
   are that cell's alone, which the descriptor states where it states the class
-  (`vocabulary`): a MOSFET's, `Simulation.mosfet_parameters` (w, l, ad, as, pd,
-  ps, nrd, nrs, sa and sb, both PDKs'); a resistor's and a capacitor's, its
-  `SpiceGeometry`'s width and length, a capacitor's extracted cell's too; a
-  diode's of a subcircuit, its `DiodeSpice`'s area and perimeter. A D card's
-  model is a diode's of a model, GF180MCU's, with its area and its perimeter
-  (`area`, `pj`). No parameter's name begins with `ledare_stress`, which only
-  the netlister writes. ngspice takes an instance's parameter in place of any of
-  the subcircuit's own of its name, as it moves every `.param` of a subcircuit's
-  body onto its `.subckt` card (inpcom.c, `inp_add_params_to_subckt`), so that
-  `ledare_stress_on=0` turned the estimate of the stress off;
-  ledare/pdk/vocabulary_test.py holds each allowed parameter to its cell's
-  interface in both of Ledare's copies of the models, never one that its body
-  computes.
+  (`vocabulary`): a MOSFET's, the PDK's cards' facts' `mosfet_parameters` (w, l,
+  ad, as, pd, ps, nrd, nrs, sa and sb, both PDKs'); a resistor's and a
+  capacitor's, its `SpiceGeometry`'s width and length, a capacitor's extracted
+  cell's too; a diode's of a subcircuit, its `DiodeSpice`'s area and perimeter.
+  A D card's model is a diode's of a model, GF180MCU's, with its area and its
+  perimeter (`area`, `pj`). No parameter's name begins with `ledare_stress`,
+  which only the netlister writes. ngspice takes an instance's parameter in
+  place of any of the subcircuit's own of its name, as it moves every `.param`
+  of a subcircuit's body onto its `.subckt` card (inpcom.c,
+  `inp_add_params_to_subckt`), so that `ledare_stress_on=0` turned the estimate
+  of the stress off; ledare/pdk/vocabulary_test.py holds each allowed parameter
+  to its cell's interface in both of Ledare's copies of the models, never one
+  that its body computes.
 - A node or a pin is names of letters, digits and `_`, the first beginning with
   a letter or `_`, joined by `.`; in Magic's own text, before the extraction
   names its nets, a name that Magic made up ends in `#`. It isn't `gnd` or `0`,
@@ -91,62 +97,59 @@ by card, by parameter and by value:
   block's fill is extracted as floating metal, ...").
 
 The netlister refuses alike every subcircuit that it writes of those names, a
-netlist module's or a module of SPICE text's, naming the module
-(`_check_subckt`), and, naming the module and the net, in each module that it
-writes from a netlist, a schematic's or a bench's (`_check_nets`): a net named
-`temper`, in any case, and a net of a `.` whose name before it is, in any case,
-that of a subcircuit's instance that the module writes, a module's (`Xdut`) or a
-device's (`XR1`), as a bench's `xdut.n` joins the node `n` inside the instance,
-and a module's `XR1.11` node 11 of GF180MCU's poly resistor. A probe of the
-written forms found that those, and only those, join or crash, but for a name
-under an instance that the instance has no node of yet, which is the same form.
+netlist module's or a module of cards', naming the module (`_check_subckt`),
+and, naming the module and the net, in each module that it writes from a
+netlist, a schematic's or a bench's (`_check_nets`): a net named `temper`, in
+any case, and a net of a `.` whose name before it is, in any case, that of a
+subcircuit's instance that the module writes, a module's (`Xdut`) or a device's
+(`XR1`), as a bench's `xdut.n` joins the node `n` inside the instance, and a
+module's `XR1.11` node 11 of GF180MCU's poly resistor. A probe of the written
+forms found that those, and only those, join or crash, but for a name under an
+instance that the instance has no node of yet, which is the same form.
 
-The extraction parses Magic's text by the grammar before anything reads it;
-every reader of an extracted netlist reads its cards: those of the extraction's
-typed result where it is given one (next entry), else those parsed of its text
-(the extraction's own steps, `floating.eliminate`, `names`, `places`,
-`parasitics`, dut's `coupling`, `extracted.block` and `diagnostic`,
-`stress.fingers` and the tools that derive a copy, which read the text, the
-block under test's or the extraction's), and reads Ledare's marks from the
-message's fields or the text's comment lines; and the netlister writes those
-cards, one per line, the `.subckt` card on one, with its rewrites done on them
-(the scale of the estimate of the stress, a gradient's shift, a Monte Carlo
-sample's units), never a comment or the text as it is. ngspice reads a number
-two ways: an R or a C card's value and a D card's parameter as the integer of
-its digits times pow(10, n) (inpeval.c, `INPevaluate`), and an X card's
-parameter as Python's float of its digits and its exponent times its suffix's
-scale (numparam's `fetchnumber`), which a device of the subcircuit takes through
-16 digits. Ledare's readers read every number the second way
-(`external_spice.number`), which is ngspice's reading of a parameter to the bit.
-The two readings differ in the last bits of a double, for about half of the
-producers' values, by at most 4.3e-16 relative over the 10,193 distinct values
-of the 59 extracted netlists and 6.5e-16 over a million spellings within the
-grammar's bounds, so no one reading is ngspice's in every position. Nothing that
-the guard or the stress decides rests on those bits: the grammar takes or
-refuses a text by its spelling, but for an R card's least value, 1 mΩ, nine
-orders of magnitude above the 1e-12 Ω to which ngspice raises a resistance; the
-netlister writes the scale of the estimate as Python's `repr`, which ngspice
-reads back as a parameter to the bit; and `stress.fingers` counts a finger by
-its sa and sb above 0, which both readings give alike, while ngspice computes
-the finger's shift from them itself. ledare/sim/external_spice_ngspice_test.py
-holds what the netlister writes to ngspice, for every character of a name and a
-node, for numbers of each form in each position and at the grammar's bounds
-(each reading to the bit, a card's value within 2e-15 of Ledare's, and past the
-bounds, where ngspice's readings part: `0e309` is a NaN in a C card's value and
-0 in a parameter), for each cell and parameter of both PDKs' vocabularies, and
-for the refusals of what ngspice would read otherwise than Ledare's readers, as
-it would read it: a parameter that overrides one that the subcircuit computes, a
-node joined to one inside an instance, an R or a C card's `m=`, `r=` or
-`scale=`, `temper`, and an exponent of three digits. It covers those, not every
-text that the grammar accepts or refuses; ledare/circuit/external_spice_test.py
-holds each refusal, and ledare/toolbox/ngspice/compile/spice_writer_tests.rs the
-netlister's. *Why:* imitating ngspice's reader kept leaving holes, as each
-review found another place where ngspice gives a meaning to text that the reader
-took as inert (continuations across comment lines, blanks around `=`, an include
-folded into a card that ngspice drops, a NUL, a comment that ngspice runs as a
-command, a title that makes the deck a script); a grammar that accepted more
-than its producers write left the same class open, as ngspice gave the rest a
-meaning that Ledare's readers didn't (an overridden `.param`, a joined node, a
+The extraction parses Magic's text by the grammar before anything reads it (the
+extraction's own steps, `floating.eliminate` and the names among them); every
+reader of an extracted netlist reads its typed cards and the message's fields
+(next entry); and the netlister writes those cards, one per line, the `.subckt`
+card of the module's ports on one, with its rewrites done on them (the scale of
+the estimate of the stress, a gradient's shift, a Monte Carlo sample's units),
+never a comment. ngspice reads a number two ways: an R or a C card's value and a
+D card's parameter as the integer of its digits times pow(10, n) (inpeval.c,
+`INPevaluate`), and an X card's parameter as Python's float of its digits and
+its exponent times its suffix's scale (numparam's `fetchnumber`), which a device
+of the subcircuit takes through 16 digits. Ledare's readers read every number
+the second way (ledare/circuit/cards.rs and cards.py, `number`), which is
+ngspice's reading of a parameter to the bit. The two readings differ in the last
+bits of a double, for about half of the producers' values, by at most 4.3e-16
+relative over the 10,193 distinct values of the 59 extracted netlists and
+6.5e-16 over a million spellings within the grammar's bounds, so no one reading
+is ngspice's in every position. Nothing that the guard or the stress decides
+rests on those bits: the grammar takes or refuses a text by its spelling, but
+for an R card's least value, 1 mΩ, nine orders of magnitude above the 1e-12 Ω to
+which ngspice raises a resistance; the netlister writes the scale of the
+estimate as Python's `repr`, which ngspice reads back as a parameter to the bit;
+and `stress.fingers` counts a finger by its sa and sb above 0, which both
+readings give alike, while ngspice computes the finger's shift from them itself.
+ledare/sim/cards_ngspice_test.py holds what the netlister writes to ngspice, for
+every character of a name and a node, for numbers of each form in each position
+and at the grammar's bounds (each reading to the bit, a card's value within
+2e-15 of Ledare's, and past the bounds, where ngspice's readings part: `0e309`
+is a NaN in a C card's value and 0 in a parameter), for each cell and parameter
+of both PDKs' vocabularies, and for the refusals of what ngspice would read
+otherwise than Ledare's readers, as it would read it: a parameter that overrides
+one that the subcircuit computes, a node joined to one inside an instance, an R
+or a C card's `m=`, `r=` or `scale=`, `temper`, and an exponent of three digits.
+It covers those, not every text that the grammar accepts or refuses;
+ledare/circuit/magic_netlist_tests.rs holds each refusal of the grammar,
+ledare/toolbox/ngspice/compile/body_tests.rs each of a module of cards, and
+ledare/toolbox/ngspice/compile/ spice_writer_tests.rs the netlister's. *Why:*
+imitating ngspice's reader kept leaving holes, as each review found another
+place where ngspice gives a meaning to text that the reader took as inert
+(continuations across comment lines, blanks around `=`, an include folded into a
+card that ngspice drops, a NUL, a comment that ngspice runs as a command, a
+title that makes the deck a script); a grammar that accepted more than its
+producers write left the same class open, as ngspice gave the rest a meaning
+that Ledare's readers didn't (an overridden `.param`, a joined node, a
 resistor's `r=`, `temper`, an exponent past a double's range); refusing is
 simpler than modelling, and the producers' output is small in form. *Rejected:*
 imitating ngspice's reader for a module's text; running ngspice's own reader on
@@ -158,116 +161,78 @@ kind, for differences in the last bits that no check can see, and the extracted
 netlists' sums of capacitance would change in them).
 
 **Code that reads an extracted netlist reads its typed result, and a block made
-of one keeps the text that the card writer writes of it, which names its
-module.** The extraction writes a typed result (signoff.md, "The extraction
-writes a typed result, ..."), and its readers read it
-(proposals/pdk_packages.md, step 3):
+of one is a module of its typed cards, which names its module.** The extraction
+writes a typed result (signoff.md, "The extraction writes a typed result, ..."),
+and no text beside it since step 6 of proposals/pdk_packages.md; its readers
+read it:
 
 - The block under test (ledare/spec/dut/dut.py, `--extraction`) is made of the
   message (ledare/layout/extracted.py, `of_extraction`): it holds the message's
   GDS hash to the LVS report and refuses its names check's words (signoff.md,
-  "Post-layout results need a layout that passes LVS"), and writes the module's
-  text from the message by the card writer (ledare/circuit/extraction_cards.rs,
-  through the PyO3 module `ledare.circuit._extraction_cards`), renamed to the
-  module and in the schematic's order of its ports, as it renamed the
-  extraction's text before, and parsed by the grammar with the PDK's vocabulary,
-  which refuses what it refused. It carries the message beside the module, in
-  its fixture (`compile.Annotated.extraction`). It reads its fingers' places and
-  units, the fingers that Ledare's estimate of a finger's stress shifts, its
-  wiring's coupling and what its netlist rests on of the message
-  (`extracted.Extracted`; ledare/spec/dut/block.py and dut.py): of its cards,
-  those that the grammar parses of the card writer's text, renamed to the
-  module, and of its fields, the devices' points, the estimated squares and the
-  own fill, in place of the module's text and its marks. A block made of text, a
-  script's, a test's or a fixture's (`extracted.block`), is read of its text.
-- The deck compiler takes an extracted module's cards of the message, the card
-  writer's netlist of it renamed alike
-  (ledare/toolbox/ngspice/compile/extracted.rs). It refuses a fixture whose
-  extraction's pins aren't the module's ports, before it renames them
-  (`extraction_ports`), and one whose module's text isn't the text of those
-  cards. Its cache parses the module's text with the PDK's vocabulary, as
-  before, and gives every reader the message's cards where they are the cards
-  that it parsed, refusing them where they aren't (`SpiceCache::extracted`,
-  `get_or_parse`): the netlister, the stress, a gradient's shift, a sample's
-  units, the probes, the diodes and the noise's resistors. Then stress.rs,
-  probed.rs and net_names read what they read before. The text alone doesn't pin
-  the cards: a comment line of a card's words writes as the card's line, so a
-  deck of the message would leave out a capacitor that the text, which the
-  pool's identity binds, holds (the review of the change that made this).
-- The runner's probe walk takes an extracted module's nodes of the message's
-  cards, refusing an extraction whose pins aren't the module's ports or whose
-  cards aren't those that the grammar parses of the module's text, so that no
-  probe resolves to a node that the deck hasn't (ledare/spec/runner/lookup.rs,
-  probed.rs's `extraction_nodes`).
-- The symmetry check's planner and readings take a block's message
-  (`--extraction`; signoff/symmetry/calibration_files.rs): the pool's identity
-  binds the card writer's text of it, the bytes of the SPICE text that the
-  extraction writes, and its naming is the message's field. Before anything is
-  planned or read, the calibration holds the message as the deck compiler does:
-  its ports and pins to the schematic's ports, and its cards to those that the
-  grammar parses of its text with the PDK's vocabulary
-  (signoff/measure/symmetry_plan.rs, `validated_cards`), and the readings record
-  those cards. A test's fixture's netlist stays text (`--extracted`) until the
-  fixtures are typed.
-- Each reader holds the message to its pins and its text by the same functions
-  (ledare/sim/compile/probed.rs: `extraction_ports`, `extracted_cards`,
-  `same_cards`), so that no reader takes a card or a pin that the text, which
-  names the module and binds a pool's identity, doesn't hold. The block under
-  test takes no card of the message but those that the grammar parses of the
-  card writer's text of it, held to the schematic's ports.
-- A runner pool's identity hashes its first round's compile inputs without the
-  messages (ledare/spec/runner/rounds.rs, `without_extractions`), which the
-  modules' texts bind already: the compiler compiles a message's cards only
-  where they are those that the grammar parses of its module's text, and the
-  module's ports, so that equal texts are equal decks.
+  "Post-layout results need a layout that passes LVS"), and its module is the
+  message's cards (`cards_of`, as ledare/circuit/cards.rs's `of_extraction`
+  gives them), of the schematic's ports in their order, named
+  `<schematic>_extracted`. It reads its fingers' places and units, the fingers
+  that Ledare's estimate of a finger's stress shifts, its wiring's coupling and
+  what its netlist rests on of the message (`extracted.Extracted`;
+  ledare/spec/dut/block.py and dut.py): of its cards, and of its fields, the
+  devices' points, the passives' sizes, the estimated squares and the own fill.
+  A diagnostic copy (`extracted.diagnostic`) is a module of cards that a
+  transform makes of the block's, named apart from it.
+- The deck compiler writes a module of cards (ledare/toolbox/ngspice/compile/
+  body.rs), holding it to the grammar's vocabulary (previous entry): the
+  netlister, the stress, a gradient's shift, a sample's units, the probes, the
+  diodes and the noise's resistors read its cards.
+- The runner's probe walk takes a module of cards' nodes of its cards and its
+  ports (ledare/sim/compile/probed.rs, ledare/circuit/cards.rs's `nodes`), so
+  that no probe resolves to a node that the deck hasn't.
+- The symmetry check's planner and readings take the message (`--extraction`, a
+  block's and a fixture's alike; signoff/symmetry/calibration_files.rs): the
+  pool's identity binds the card writer's text of it, the bytes of the SPICE
+  text that the extraction wrote before step 6, and its naming is the message's
+  field. Before anything is planned or read, the calibration holds the message's
+  ports to the schematic's, and its cards to those that the grammar parses of
+  the text that the identity binds (signoff/measure/symmetry_plan.rs,
+  `validated_cards`): a comment line of a card's words writes the card's line,
+  so that a message of the comment and one of the card would share a pool whose
+  readings record either's cards. The readings record its netlist, the card
+  writer's of it, cards and lines.
 - Each PDK resistor's and capacitor's width and length are the message's, in
   whole nanometres (`Device.size`, proposals/pdk_packages.md, step 6.2): the
   extraction reads them of the parameters that the class's `SpiceGeometry`
-  names, in its own unit of length (its tool's `simulation`), as a parameter's
-  number, rounded half to even, a fixed-width resistor's width its class's, and
-  writes none where they aren't at least 1 nm
+  names, in its own unit of length (the PDK's cards' facts' `length_unit_m`), as
+  a parameter's number, rounded half to even, a fixed-width resistor's width its
+  class's, and writes none where they aren't at least 1 nm
   (ledare/toolbox/extraction/sizes.rs). The block under test's places pool an
   extracted passive by them (ledare/layout/places.py, `units`, of
   `extracted.Extracted.sizes`), and the symmetry check's drops attribute a
   parallel passive's current by them (signoff.md, "The symmetry test's drops
   attribute each extracted card ..."), so that neither reads the netlists' unit
   of length of the simulator's configuration. A passive that a reader needs the
-  size of and that has none, as one of a block made of text, is refused, as #170
-  refused one whose parameters gave none. *Rejected:* each reader converting the
-  cards' parameters with the configuration's unit of length, as they did (the
-  framework would read a setting of the simulator's netlists, which step 6 moves
-  into the toolbox); the sizes in the symmetry readings beside their cards
-  (every readings file of a block with passives would change its bytes, where
-  the report reads the message, which its action has); every device's
-  dimensions, a MOSFET's and a diode's too (no reader reads them, and a diode's
-  are an area and a perimeter).
+  size of and that has none is refused, as #170 refused one whose parameters
+  gave none.
 
-The module keeps its text because the text names it: every testbench's name is
-its circuit's content hash, the extracted module's body included
-(ledare/spec/runner/testbench.rs, the compiler's `driven` and `structure`), so a
-module without its text would rename every testbench of an extracted block,
-change every deck of one and simulate every post-layout session again. A step
-that simulates everything again anyway, as the proposal's step 6 does, can name
-the module by its typed result. The message is beside the module, in the compile
-protocol, not a body of the circuit's `Module`: the circuit's format is linked
-by the extraction's program, LVS's and every sign-off report's, and imported by
-every Python program of a circuit, which a new body would run again for the same
-outputs, where the compile protocol's readers, the compiler, the runner, the
-planners and the views, run again anyway. Measured in the change that made it:
-the requests, compiled decks, plans and merges of every pool are the bytes that
-they were, and no simulation, merge, extraction or report ran again. *Rejected:*
-the message as the circuit `Module`'s body, the proposal's first plan (above);
-the module without its text (above); a pool's identity of the message too (every
-post-layout pool's plans would change, in their identity alone, and every merge
-would run again, for the same decks); the message held to the module's text by
-the text that it writes alone (a card and a comment line of its words write the
-same line); the compiler writing the module's text of the message and parsing it
-back, in place of its cards (the text would stay the compiler's source of the
-cards); a card writer of the block under test's own, in Python (two writers,
-which agree only by a test, where one agrees by construction); the SPICE text in
-the block under test until step 6, which would spare its compilations' and
-plannings' run (the proposal's step 6, already its riskiest, would then carry
-the extraction's format too).
+The module's name is its body's content: every testbench's name is its circuit's
+content hash (ledare/spec/runner/testbench.rs, the compiler's `driven` and
+`structure`), so a module of cards renamed every testbench of an extracted
+block, changed every deck of one and simulated every post-layout session again,
+once, at step 6, which simulates everything again anyway; the decks are the
+bytes that they were but for the testbench's name and the hashed names of the
+modules (the card writer's lines, the `.subckt` card of the module's ports and
+`.ends`). Tests that write an extracted netlist as text read it as the
+extraction would (ledare/circuit/extraction_testing.rs and .py, by the grammar
+and the card writer), and a test that reads an extraction's text reads the card
+writer's (`extraction_testing.text`). *Rejected:* the message beside the module
+in the compile protocol, with the module's text kept, which 6.2 did so that no
+testbench was renamed before step 6 (every reader held the message to the text,
+and the circuit kept SPICE text, which step 6 takes out); the module's text
+written of the cards and parsed back in the compiler (the text would stay the
+compiler's source of the cards); a card writer of the block under test's own, in
+Python (two writers, which agree only by a test); a test's netlist of text
+turned into cards by a reader of its own in Python (a second grammar, which
+agrees with the extraction's only by a test); a field of the message's per
+reader in the circuit (the circuit would carry the extraction's format, which
+only the readers that read it need).
 
 ## The simulator
 
@@ -342,12 +307,12 @@ to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
 instance M1's net `d`. The walk, `probed` (ledare/sim/compile/probed.rs, which
 `spec_decode::lookup` re-exports), takes the rest of the path as a net if the
 module has a net of that name, and otherwise follows the next instance; in a
-module of SPICE text, such as an extracted layout, the rest names a node of its
-flat netlist. A probe of a net that doesn't exist is an error, not a missing
-vector later, and so is a probe of a port inside an instance (`DUT.y`): ngspice
-has no node of that name, as the port's node is the parent's net. It is the one
-walk: the deck compiler saves a probe's node by it, the runner decodes results
-and builds each fixture's view (`FixtureView`) by it, and `spec_runner plan`
+module of cards, such as an extracted layout, the rest names a node of its flat
+netlist. A probe of a net that doesn't exist is an error, not a missing vector
+later, and so is a probe of a port inside an instance (`DUT.y`): ngspice has no
+node of that name, as the port's node is the parent's net. It is the one walk:
+the deck compiler saves a probe's node by it, the runner decodes results and
+builds each fixture's view (`FixtureView`) by it, and `spec_runner plan`
 resolves each call's bound `ledare.Probe` roles through it and refuses invalid
 probes in its words before any measurement type runs. decode_test holds it to
 the answers of the Python walk that it replaced, recorded before step 8 of
@@ -1254,4 +1219,4 @@ which reduces through the crate, would give it again).
 ## Deferred
 
 - **Simulating a parent with some blocks' extracted netlists** in place of their
-  schematics, which `Block.instance` and `ExternalSpice` modules allow.
+  schematics, which `Block.instance` and modules of cards allow.

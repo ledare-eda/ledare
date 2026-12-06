@@ -1,8 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Holds each PDK's vocabulary of the grammar of a module of SPICE text
-(ledare/circuit/external_spice.py, `vocabulary`) to both of Ledare's
+"""Holds each PDK's vocabulary of the cells of an extracted netlist
+(ledare/circuit/magic_netlist.rs, `vocabulary`), by which the extraction
+reads Magic's netlist and the deck compiler holds a module of cards
+(ledare/toolbox/ngspice/compile/body.rs), to both of Ledare's
 copies of its models, `<pdk>_models` and `<pdk>_mismatch_models`:
 
 - each cell that an X card may instantiate is a subcircuit that each copy
@@ -27,7 +29,7 @@ from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from ledare.circuit import external_spice
+from ledare.circuit import extraction_testing
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 
@@ -132,7 +134,7 @@ class VocabularyTest(unittest.TestCase):
     def test_each_cells_parameters_are_its_interfaces_in_both_copies(self) -> None:
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            vocabulary = external_spice.vocabulary(pdk)
+            vocabulary = extraction_testing.vocabulary(pdk)
             for copy, root in (
                 ("models", pdk_lib.models_root(pdk)),
                 ("mismatch_models", pdk_lib.mismatch_root(pdk)),

@@ -21,7 +21,6 @@ use preparation_rust_proto::ledare::spec::{
 use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 use session_testing::write_session;
 use sha2::{Digest, Sha256};
-use simulation_rust_proto::ledare::Simulation;
 use spec_format::{FileDescriptorSet, MeasurementType};
 
 use crate::compile;
@@ -136,7 +135,7 @@ fn first_with(fixture: &dyn Fn() -> compile::Fixture) -> First {
         for (req, compile_call) in entries {
             if !inputs.fixtures.contains_key(&req.fixture) {
                 let fixture = fixture();
-                let view = fixture_view(&fixture, None, &[]).expect("a view");
+                let view = fixture_view(&fixture, &[]).expect("a view");
                 inputs.fixtures.insert(req.fixture.clone(), fixture);
                 requests.views.insert(req.fixture.clone(), view);
             }
@@ -374,15 +373,8 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     let previous = merged(&round);
     let plans = stage_plans(1, &stage1_responses);
     let (directory, mut found) = results("advance", &previous);
-    let calls = advances(
-        &previous,
-        &first,
-        &plans,
-        &mut found,
-        &BTreeMap::new(),
-        &Simulation::default(),
-    )
-    .expect("advances");
+    let calls =
+        advances(&previous, &first, &plans, &mut found, &BTreeMap::new()).expect("advances");
     assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
     let scan = &calls["scan"];
     assert_eq!(scan.views["bench_tt"].ground, "gnd");
@@ -563,15 +555,8 @@ fn each_call_is_extracted_or_refused_with_why() {
     // The second probe's result is missing.
     let mut missing = plan.clone();
     missing.invocations[2].sessions[0].digest = "f".repeat(64);
-    let (calls, refused) = extractions(
-        &missing,
-        &first,
-        &plans,
-        &mut found,
-        &BTreeMap::new(),
-        &Simulation::default(),
-    )
-    .expect("extractions");
+    let (calls, refused) =
+        extractions(&missing, &first, &plans, &mut found, &BTreeMap::new()).expect("extractions");
     assert_eq!(calls["probe"].requests.len(), 1);
     assert_eq!(calls["probe"].views["bench_tt"].ground, "gnd");
     assert_eq!(calls["scan"].views["bench_tt"].ground, "gnd");
@@ -673,15 +658,8 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     assert!(matches!(found.result(&digest, false), Err(Unread::Io(_))));
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let mut found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-    let why = extractions(
-        &plan,
-        &first,
-        &plans,
-        &mut found,
-        &BTreeMap::new(),
-        &Simulation::default(),
-    )
-    .expect_err("the action fails, refusing no call");
+    let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
+        .expect_err("the action fails, refusing no call");
     assert!(
         why.starts_with(&format!("t/0/a/0: {}: ", path.display())),
         "{why}"
@@ -698,15 +676,8 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         let mut found =
             unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-        let why = extractions(
-            &plan,
-            &first,
-            &plans,
-            &mut found,
-            &BTreeMap::new(),
-            &Simulation::default(),
-        )
-        .expect_err("the action fails, refusing no call");
+        let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
+            .expect_err("the action fails, refusing no call");
         assert!(
             why.starts_with(&format!("t/0/s/0: {}: ", path.display())),
             "{why}"
@@ -776,47 +747,6 @@ fn identity_covers_both_requests_and_compile_inputs() {
         .corner = "ff".to_string();
     assert_eq!(base.calls, changed.calls);
     assert_ne!(base.identity(), changed.identity());
-}
-
-/// The pool's identity binds its fixtures' extracted modules by their texts,
-/// which the deck compiler holds to their extractions, not by the typed
-/// results that ride beside them: a fixture that gives them has the
-/// identity of one that doesn't, an annotation of nothing else but an
-/// extraction included, while what else an annotation holds changes it.
-#[test]
-fn identity_leaves_out_extracted_modules_typed_results() {
-    let annotated = |first: &mut First, scale: f64, extracted: bool| {
-        let inputs = first.compile_inputs.get_mut("probe").expect("probe");
-        let fixture = inputs.fixtures.values_mut().next().expect("a fixture");
-        let mut found = vec![
-            compile::Annotated {
-                module: "amp".to_string(),
-                stress_scale: Some(scale),
-                ..Default::default()
-            },
-            compile::Annotated {
-                module: "other".to_string(),
-                ..Default::default()
-            },
-        ];
-        if extracted {
-            for annotation in &mut found {
-                annotation.extraction.get_or_insert_default().subcircuit = "amp".to_string();
-            }
-        } else {
-            found.pop();
-        }
-        fixture.annotated.extend(found);
-    };
-    let mut base = first();
-    annotated(&mut base, 1.5, false);
-    let mut extracted = first();
-    annotated(&mut extracted, 1.5, true);
-    assert_ne!(base.compile_inputs, extracted.compile_inputs);
-    assert_eq!(base.identity(), extracted.identity());
-    let mut scaled = first();
-    annotated(&mut scaled, 2.0, true);
-    assert_ne!(base.identity(), scaled.identity());
 }
 
 /// The block under test, `tests::dut`'s amplifier, given directly or as

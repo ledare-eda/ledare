@@ -1,19 +1,19 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A PDK's answers to what sign-off checks that a block's own layout or
-// circuit can break: the catalogue of hazards, `Signoff`, and the messages
-// of the answers that only a PDK's sign-off file holds, which only the
-// checks and tests that read them load (signoff.py). The descriptor's
-// answers, which programs that draw or simulate read, are pdk.proto's
-// (`DescriptorSignoff`), which imports nothing of this file, so that a
-// new hazard here, or an edit of one of these messages, reruns no layout
-// and no planning, only the programs that load a sign-off file and the
-// tests of a layout's checks whose verdicts read the PDK's answers, which
-// import it through signoff/answers_reading.py
-// (docs/internal/decisions/pdks_and_tools.md, "A sign-off answer is in a
-// file that only its readers load, ..."). The high-voltage wells' rule,
-// which the check's report holds too, is high_voltage_well_rule.proto's.
+// What sign-off checks that a block's own layout or circuit can break, its
+// hazards, and the messages of their answers: the format of Ledare's
+// estimate of a hazard's figures, `HazardAnswers`, under the hazard's field
+// (`PdkEstimate.signoff`), and of the answers that the checks' tools'
+// configurations hold, which import this file's hazards' messages
+// (decisions/pdks_and_tools.md, "An estimate's figures are a message of
+// their own, ..."). The descriptor's answers, which programs that draw or
+// simulate read, are pdk.proto's (`DescriptorSignoff`), which imports
+// nothing of this file, so that a new hazard here, or an edit of one of
+// these messages, reruns no layout and no planning
+// (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only
+// its readers load, ..."). The high-voltage wells' rule, which the check's
+// report holds too, is high_voltage_well_rule.proto's.
 
 syntax = "proto3";
 
@@ -25,10 +25,15 @@ import "ledare/quantity/quantity.proto";
 import "ledare/spec/holds.proto";
 import "third_party/drc/rules.proto";
 
-// What sign-off checks that a block's own layout or circuit can break, a
-// field for each hazard (docs/proposals/done/signoff.md, "A
-// catalogue of hazards"). A PDK answers every hazard in one of three
-// ways, in this order of preference:
+// A hazard's answer under the hazard's field, a field for each hazard that
+// sign-off checks (docs/proposals/done/signoff.md, "A catalogue of
+// hazards"): the format of an estimate's figures, of which an estimate
+// fills one field (`PdkEstimate.signoff` in estimates.proto), which
+// `check_estimates.filled` (ledare/pdk/check_estimates.py) and the tools'
+// fillers fill a tool's answer from by the field's name, and of the
+// answers that a test gathers of a PDK's files (ledare/pdk/signoff.py's
+// `answers`). A PDK answers every hazard in one of three ways, in this
+// order of preference:
 //
 // * by one of its decks and the rules of it that report the hazard
 //   (`DeckRules`);
@@ -42,19 +47,26 @@ import "third_party/drc/rules.proto";
 //
 // Ledare never presents a figure that it chose as the PDK's: what a PDK
 // doesn't publish, Ledare estimates in a file of its own,
-// <name>_estimates.txtpb (estimates.proto). A PDK answers
+// <name>_estimates.txtpb (estimates.proto), in this message. A PDK answers
 // the hazards that programs which draw or simulate read in its descriptor,
 // `Pdk.signoff`, a `DescriptorSignoff`, each field of which is this
 // message's of the same name, number and message, and every other in its
-// sign-off file, a `Signoff` that answers none of the descriptor's, which
-// only the checks and tests that read them load, so that an edit of one
-// reruns them alone (`IN_DESCRIPTOR` in pdk.py, signoff.py).
-// ledare/layout/tech_test.py fails a PDK that leaves a field unset or
-// an answer empty, finding the fields by reflection, so that a new hazard
-// fails every PDK until each answers it. A floating gate and a floating
-// conductor aren't hazards here but Ledare's invariants on every PDK, as
-// shorts and opens are, which need no figure.
-message Signoff {
+// list and its tools' configurations, which only the checks and tests that
+// read them load. ledare/layout/tech_test.py fails a PDK that leaves a
+// field unset or an answer empty, finding the fields by reflection, so that
+// a new hazard fails every PDK until each answers it. A floating gate and a
+// floating conductor aren't hazards here but Ledare's invariants on every
+// PDK, as shorts and opens are, which need no figure.
+//
+// It was `Signoff`, the catalogue of a PDK's sign-off file, until step 2's
+// 2.18 of proposals/pdk_packages.md gave each answer its home, and kept the
+// catalogue's fields that no estimate fills until step 6 renamed it: what
+// the checks leave out of the PDK's sources (the PDK's list's `left_out`),
+// the DRC package's guidelines that Ledare's checks judge (the DRC tool's
+// judge configuration's `package_guidelines`), poly's resistance (the poly
+// checks' configurations' `poly_resistance`) and the guidelines that a
+// spec's limit holds (the PDK's list's spec-held entries).
+message HazardAnswers {
   // A gate's charge from the conductors on its net while they are etched
   // (GF180MCU's ANT rules, SkyWater's antenna rules).
   Hazard antenna = 1;
@@ -155,41 +167,19 @@ message Signoff {
   // current that a device injects into the substrate.
   Hazard substrate_injection = 15;
 
-  // No hazard, but what the checks that sign-off checks leave out of the
-  // source's rules, and why, which the sign-off table says on their lines
-  // (ledare/signoff/table.py): every field of `Signoff` but this
-  // one, `matching`, `package_guidelines`, `poly_resistance` and
-  // `spec_held_guidelines` is a hazard, a message with an `answer`, which
-  // the hazards' readers find by it
+  // The catalogue's `left_out`, `package_guidelines`, `poly_resistance` and
+  // `spec_held_guidelines`, which no estimate fills, and whose homes are the
+  // PDK's list and its tools' configurations since 2.18.
+  reserved 16, 21, 24, 28;
+  reserved "left_out", "package_guidelines", "poly_resistance", "spec_held_guidelines";
+
+  // No hazard, but what the matching test, whose rules are Ledare's own on
+  // every PDK, holds a PDK's matched devices to by the PDK's own figures
+  // (ledare/signoff/matching/matching.py), which an estimate fills
+  // (`matching.sizes`): every other field is a hazard, a message with an
+  // `answer`, which the hazards' readers find by it
   // (ledare/signoff/hazards.py).
-  LeftOut left_out = 16;
-
-  // No hazard either, but what the matching test, whose rules are Ledare's
-  // own on every PDK, holds a PDK's matched devices to by the PDK's own
-  // figures (ledare/signoff/matching/matching.py).
   MatchingFigures matching = 17;
-
-  // No hazard either, but the guideline IDs of the DRC package's guideline
-  // deck that a check of Ledare's judges in the deck's place, which the DRC
-  // test and the sign-off table leave to it (ledare/signoff/guidelines/guidelines.py).
-  PackageGuidelines package_guidelines = 21;
-
-  // No hazard either, but poly's resistance per square, typical and at the
-  // extraction's high and low corners (its `layer` "poly"), at which the
-  // poly checks mesh poly in each net's network, as the descriptor's
-  // electromigration resistances are its metals' and cuts'
-  // (ledare/signoff/electromigration/poly.py). Here, not in the
-  // descriptor, as no program that draws or simulates reads it.
-  LayerResistance poly_resistance = 24;
-
-  // No hazard either, but the PDK's guidelines that only a limit that a
-  // block's spec states can hold, as what they are for is what the block's
-  // use requires: each a line of the sign-off table's Guidelines part of
-  // every block that has what it is of, OK where the block's spec states a
-  // limit that holds it and Unchecked where it states none
-  // (ledare/signoff/table.py, `spec_held_lines`). None on a PDK
-  // whose sources give no such guideline.
-  repeated SpecHeldGuideline spec_held_guidelines = 28;
 }
 
 // A guideline applied through a spec limit. See GF180MCU §5.4 item 4 for

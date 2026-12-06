@@ -936,7 +936,7 @@ impl Tech {
     /// How far any point of a transistor's diffusion, of `device_class`,
     /// may be from the contacts of the nearest tap of its well or of the
     /// substrate, so that it can't latch up, in nm: the least that the
-    /// class's rules allow (`Signoff.tap_distance`), each rule the distance
+    /// class's rules allow (`HazardAnswers.tap_distance`), each rule the distance
     /// of its last step at or below the least space from an n-well to
     /// n-type diffusion outside n-wells within the rule's reach of the
     /// diffusion (`TapRule.well_space_within_nm`), which `well_space`
@@ -1113,7 +1113,7 @@ impl Tech {
     }
 
     /// Whether the descriptor gives figures for the metal around a matched
-    /// device's cuts (`Signoff.matched_cuts`), by which the rows and the
+    /// device's cuts (`HazardAnswers.matched_cuts`), by which the rows and the
     /// resistors draw them, rather than answering the hazard as unchecked.
     /// An error as `matched_enclosure` gives.
     pub fn holds_matched_cuts(&self) -> Result<bool> {
@@ -1126,7 +1126,7 @@ impl Tech {
 
     /// How far `layer` must enclose `cut` on every side over a matched
     /// device's cuts, in nm, by the descriptor's answer to the matched cuts
-    /// (`Signoff.matched_cuts`), by which the rows and the resistors draw
+    /// (`HazardAnswers.matched_cuts`), by which the rows and the resistors draw
     /// them: its figure for the pair, or 0 where it gives none, or answers
     /// the hazard as unchecked, so that the rows draw the layer's own
     /// enclosure (`enclosure`). An error where it leaves the hazard

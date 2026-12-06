@@ -33,7 +33,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import extraction_testing
 from ledare.layout import cell_pb2
 from ledare.signoff.lvs import lvs_report_pb2
 
@@ -67,7 +68,7 @@ _POWERS = {"gf180mcuD": -6, "sky130A": 0}
 def _um(pdk: str, value: str) -> float:
     """A size of `pdk`'s netlist, `value`, in um, so that a size in the
     other's unit (`c_width=5` on gf180mcuD, 5 m) reads far off."""
-    return external_spice.number(value, _POWERS[pdk])
+    return cards_lib.number(value, _POWERS[pdk])
 
 
 def _runfile(rlocation: str) -> Path:
@@ -141,7 +142,9 @@ class TurnedRcTest(unittest.TestCase):
                 self.assertTrue(lvs.properties_match)
                 self.assertEqual(list(lvs.unlike_sizes), [])
                 self.assertEqual(
-                    _capacitor(pdk, magic, _runfile(extracted).read_text()),
+                    _capacitor(
+                        pdk, magic, extraction_testing.text_of(_runfile(extracted))
+                    ),
                     (5.0, 8.0),
                 )
         self.assertEqual(

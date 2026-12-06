@@ -110,7 +110,7 @@ rust_library(
 )
 
 # The crate `spec_decode`: the fixture/probe lookup (`lookup.rs`, walking
-# circuits and extracted SPICE text via `sim_compile_probed`) and the
+# circuits and modules of cards via `sim_compile_probed`) and the
 # results' reader and decoder (`results.rs`, reading a session's files, its
 # plots' Arrow files with `waveforms_read`, into decoded
 # `protocol::SimulationResult` messages). Apart from `spec_runner` so that
@@ -133,11 +133,8 @@ rust_library(
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit:external_spice_rust",
-        "//ledare/circuit:extraction_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/sim:raw_plot",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:probed",
@@ -155,7 +152,11 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":decode",
     edition = RUST_EDITION,
-    deps = ["//ledare/sim:session_testing_rust"],
+    deps = [
+        "//ledare/circuit:cards_testing_rust",
+        "//ledare/circuit:extraction_rust_proto",
+        "//ledare/sim:session_testing_rust",
+    ],
 )
 
 # The crate `spec_runner`: plans, rounds, extractions, expectations and

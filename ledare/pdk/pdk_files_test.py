@@ -17,7 +17,7 @@ compiled binaries:
    field's declared `(ledare.dimension)` (`quantity.check`).
 2. Conditionally required figures (`_REQUIRED`) are present wherever their
    enclosing message is set, e.g. `high_voltage_wells.limits.above` of an
-   estimate's figures (`ledare.Signoff`) or `limits.above` of the high-voltage
+   estimate's figures (`ledare.HazardAnswers`) or `limits.above` of the high-voltage
    wells' configuration (`ledare.HighVoltageWells`).
 """
 
@@ -71,7 +71,7 @@ _CHECK_CONFIGS: dict[str, type[Message]] = {
 # left out is told apart from 0, and a check reads it only when it measures,
 # after layouts are drawn.
 _REQUIRED: dict[str, tuple[tuple[str, ...], ...]] = {
-    "ledare.Signoff": (("high_voltage_wells", "limits", "above"),),
+    "ledare.HazardAnswers": (("high_voltage_wells", "limits", "above"),),
     "ledare.HighVoltageWells": (("limits", "above"),),
 }
 
@@ -355,7 +355,7 @@ class ValidatorTest(unittest.TestCase):
             '      device_class: "poly"\n'
             '      at_most { value: 1 unit: "mA" }\n'
             "    }\n  }\n}\n",
-            signoff_pb2.Signoff(),
+            signoff_pb2.HazardAnswers(),
         )
         problems = validate(bad, source)
         self.assertEqual(len(problems), 1, problems)
@@ -387,13 +387,13 @@ class ValidatorTest(unittest.TestCase):
         fail validation, rather than the check once it measures."""
         source = "ledare/pdk/toy_estimate.txtpb"
         rule = 'high_voltage_wells {\n  limits { well: "nwell" %s}\n}\n'
-        missing = text_format.Parse(rule % "", signoff_pb2.Signoff())
+        missing = text_format.Parse(rule % "", signoff_pb2.HazardAnswers())
         self.assertEqual(
             validate(missing, source),
             [f"{source}: high_voltage_wells.limits.above is required"],
         )
         present = text_format.Parse(
-            rule % 'above { value: 1.8 unit: "V" } ', signoff_pb2.Signoff()
+            rule % 'above { value: 1.8 unit: "V" } ', signoff_pb2.HazardAnswers()
         )
         self.assertEqual(validate(present, source), [])
 

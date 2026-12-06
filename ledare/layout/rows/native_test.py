@@ -1554,7 +1554,7 @@ def _us(shapes: list[Shape], name: str) -> list[str]:
     package = circuit_pb2.Package(top="taps")
     package.modules.add(name="taps").netlist.SetInParent()
     pdk = pdk_testing.load(name)
-    answers = signoff_pb2.Signoff()
+    answers = signoff_pb2.HazardAnswers()
     answers.CopyFrom(signoff_lib.answers(pdk))
     answers.u_shaped_diffusion.CopyFrom(
         signoff_lib.answers(pdk_testing.load("gf180mcuD")).u_shaped_diffusion

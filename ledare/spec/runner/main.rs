@@ -411,14 +411,7 @@ fn advance_command(flags: &Flags) -> Result<(), String> {
     let first = first(flags)?;
     let plans = stage_plans(flags)?;
     let mut results = results(flags, &previous);
-    let calls = advances(
-        &previous,
-        &first,
-        &plans,
-        &mut results,
-        &cells(&block),
-        &block.simulation,
-    )?;
+    let calls = advances(&previous, &first, &plans, &mut results, &cells(&block))?;
     write_calls(&flags.named("--requests")?, calls)
 }
 
@@ -471,14 +464,7 @@ fn extract_command(flags: &Flags) -> Result<(), String> {
     let first = first(flags)?;
     let plans = stage_plans(flags)?;
     let mut results = results(flags, &plan);
-    let (calls, refused) = extractions(
-        &plan,
-        &first,
-        &plans,
-        &mut results,
-        &cells(&block),
-        &block.simulation,
-    )?;
+    let (calls, refused) = extractions(&plan, &first, &plans, &mut results, &cells(&block))?;
     write_calls(&flags.named("--requests")?, calls)?;
     write(flags.one("--refused")?, &refused.encode_to_vec())
 }

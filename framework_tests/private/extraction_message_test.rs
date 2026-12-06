@@ -1,20 +1,21 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Every block's extraction's SPICE text, `<block>_<pdk>_extracted.spice`, is
-//! the text that the card writer writes of its typed result,
-//! `<block>_<pdk>_extraction.binpb` (ledare/circuit/extraction_cards.rs's
-//! `text`), byte for byte; and parsed by the grammar of external SPICE, with
-//! its PDK's cells, it is the message's netlist (`spice`), each card's words,
-//! line and end comment and the text's head, pins, lines and tail, so that
-//! what the deck compiler will build of the message is what it builds of the
-//! text today (proposals/pdk_packages.md, step 3). Its arguments are
-//! `--layouts=` the rlocation path of a file that lists every block's layout
-//! target, one label a line, as the build's query finds them, `--descriptor=`
-//! each PDK's descriptor's, `<pdk>=<rlocation>`, `--simulation=` its ngspice
-//! simulator's configuration's, alike, then each extraction's two
-//! files' rlocation paths: the files must be those of the layouts listed, so
-//! that a layout left out of the test's list fails it.
+//! Every block's extraction's typed result, `<block>_<pdk>_extraction.binpb`,
+//! is the message of the text that the card writer writes of it
+//! (ledare/circuit/extraction_cards.rs's `text`): that text, parsed by the
+//! grammar of Magic's netlist with its PDK's cells (magic_netlist.rs's
+//! `parse`), is the message's netlist (`spice`), each card's words, line and
+//! end comment and the text's head, pins, lines and tail, so that the cards
+//! that the deck compiler and the symmetry check read of the message are
+//! what the extraction read of Magic's netlist (proposals/pdk_packages.md,
+//! steps 3 and 6). Its arguments are `--layouts=` the rlocation path of a
+//! file that lists every block's layout target, one label a line, as the
+//! build's query finds them, `--descriptor=` each PDK's descriptor's,
+//! `<pdk>=<rlocation>`, `--simulation=` its ngspice simulator's
+//! configuration's, alike, then each extraction's message's rlocation path:
+//! the files must be those of the layouts listed, so that a layout left out
+//! of the test's list fails it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
@@ -25,13 +26,12 @@ use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::Pdk;
 use simulation_rust_proto::ledare::Simulation;
 
-const TEXT: &str = "_extracted.spice";
 const MESSAGE: &str = "_extraction.binpb";
 
 /// The extractions of the layouts in `listed`, one label a line, such as
-/// `//blocks/inverter:inverter_sky130A_layout`: each one's text's and
-/// message's rlocation paths, without their ends (`TEXT`, `MESSAGE`), or
-/// why a line is no layout's label.
+/// `//blocks/inverter:inverter_sky130A_layout`: each one's message's
+/// rlocation path, without its end (`MESSAGE`), or why a line is no
+/// layout's label.
 fn listed_extractions(listed: &str) -> Result<BTreeSet<String>, String> {
     let mut found = BTreeSet::new();
     let repository = ledare_runfiles::own_path("");
@@ -55,21 +55,15 @@ fn listed_extractions(listed: &str) -> Result<BTreeSet<String>, String> {
     Ok(found)
 }
 
-/// The extractions that `files` give, each its text's and its message's
-/// rlocation paths by the paths' common start; or the file that is neither.
-fn given_extractions(files: &[String]) -> Result<BTreeMap<String, [Option<String>; 2]>, String> {
-    let mut given: BTreeMap<String, [Option<String>; 2]> = BTreeMap::new();
+/// The extractions that `files` give, each its message's rlocation path by
+/// the path's start; or the file that isn't an extraction's message.
+fn given_extractions(files: &[String]) -> Result<BTreeMap<String, String>, String> {
+    let mut given = BTreeMap::new();
     for file in files {
-        let (stem, at) = match (file.strip_suffix(TEXT), file.strip_suffix(MESSAGE)) {
-            (Some(stem), _) => (stem, 0),
-            (_, Some(stem)) => (stem, 1),
-            _ => {
-                return Err(format!(
-                    "{file}: neither an extraction's text nor its message"
-                ));
-            }
-        };
-        given.entry(stem.to_string()).or_default()[at] = Some(file.clone());
+        let stem = file
+            .strip_suffix(MESSAGE)
+            .ok_or_else(|| format!("{file}: not an extraction's message"))?;
+        given.insert(stem.to_string(), file.clone());
     }
     Ok(given)
 }
@@ -82,36 +76,24 @@ fn read(runfiles: &runfiles::Runfiles, rlocation: &str) -> Result<Vec<u8>, Strin
     std::fs::read(&path).map_err(|e| format!("{rlocation}: {e}"))
 }
 
-/// What is wrong with the extraction whose text and message are at `text`
-/// and `message`, of the PDK whose cells `vocabulary` gives, if anything:
-/// its card count where nothing is.
+/// What is wrong with the extraction whose message is at `message`, of the
+/// PDK whose cells `vocabulary` gives, if anything: its card count where
+/// nothing is.
 fn check(
     runfiles: &runfiles::Runfiles,
     stem: &str,
-    text: &str,
     message: &str,
-    vocabulary: &external_spice::Vocabulary,
+    vocabulary: &magic_netlist::Vocabulary,
 ) -> Result<usize, String> {
-    let read_text =
-        String::from_utf8(read(runfiles, text)?).map_err(|e| format!("{text}: not UTF-8: {e}"))?;
     let extraction = Extraction::decode_from_slice(&read(runfiles, message)?)
         .map_err(|e| format!("{message}: {e}"))?;
     let written = extraction_cards::text(&extraction).map_err(|e| format!("{message}: {e}"))?;
-    if written != read_text {
-        let line = (written.lines().zip(read_text.lines()))
-            .position(|(a, b)| a != b)
-            .unwrap_or_else(|| written.lines().count().min(read_text.lines().count()));
-        return Err(format!(
-            "{text}: not the text that the card writer writes of {message}, from line {}",
-            line + 1
-        ));
-    }
-    let parsed = external_spice::parse(stem, &read_text, vocabulary, true)
-        .map_err(|e| format!("{text}: {e}"))?;
+    let parsed = magic_netlist::parse(stem, &written, vocabulary, true)
+        .map_err(|e| format!("{message}: its text: {e}"))?;
     let cards = extraction_cards::spice(&extraction).map_err(|e| format!("{message}: {e}"))?;
     if parsed != cards {
         return Err(format!(
-            "{text}: parsed, not the netlist of {message}'s cards"
+            "{message}: its text parsed, not the netlist of its cards"
         ));
     }
     Ok(extraction.cards.len())
@@ -174,8 +156,8 @@ fn main() -> ExitCode {
         }
     };
     let unshared: Vec<String> = (listed.iter())
-        .filter(|stem| !matches!(given.get(*stem), Some([Some(_), Some(_)])))
-        .map(|stem| format!("{stem}: a layout whose extraction's text and message the test isn't given; add its layout to _GDS_LAYOUTS in framework_tests/private/BUILD.bazel"))
+        .filter(|stem| !given.contains_key(*stem))
+        .map(|stem| format!("{stem}: a layout whose extraction's message the test isn't given; add its layout to _GDS_LAYOUTS in framework_tests/private/BUILD.bazel"))
         .chain(
             (given.keys())
                 .filter(|stem| !listed.contains(*stem))
@@ -204,7 +186,7 @@ fn main() -> ExitCode {
             })
             .and_then(|descriptor| Ok((descriptor, simulation.clone()?)))
             .and_then(|(descriptor, simulation)| {
-                external_spice::vocabulary(Some((&descriptor, &simulation)))
+                magic_netlist::vocabulary(Some((&descriptor, &simulation.mosfet_parameters[..])))
             });
         match vocabulary {
             Ok(vocabulary) => {
@@ -219,10 +201,7 @@ fn main() -> ExitCode {
     let start = Instant::now();
     let mut cards = 0;
     let mut failures = Vec::new();
-    for (stem, [text, message]) in &given {
-        let (Some(text), Some(message)) = (text, message) else {
-            unreachable!("held to the listed layouts above");
-        };
+    for (stem, message) in &given {
         let name = stem.rsplit('/').next().unwrap_or(stem);
         let Some(vocabulary) = (vocabularies.iter())
             .find(|(pdk, _)| name.ends_with(&format!("_{pdk}")))
@@ -233,7 +212,7 @@ fn main() -> ExitCode {
             ));
             continue;
         };
-        match check(&runfiles, name, text, message, vocabulary) {
+        match check(&runfiles, name, message, vocabulary) {
             Ok(count) => cards += count,
             Err(failure) => failures.push(failure),
         }
@@ -242,7 +221,7 @@ fn main() -> ExitCode {
         eprintln!("{failure}");
     }
     println!(
-        "{} of {} extractions' texts are their messages' cards, {cards} cards, in {:.2?}",
+        "{} of {} extractions' messages are of their texts, {cards} cards, in {:.2?}",
         given.len() - failures.len(),
         given.len(),
         start.elapsed()

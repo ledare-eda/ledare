@@ -10,7 +10,7 @@
 /// Ok where a hazard's answer gives figures: its oneof `answer` is
 /// `limits` (`answer`, by the field's name, None where unanswered), and
 /// they aren't empty (`empty_limits`). Otherwise the error's words, which
-/// name the PDK and the hazard (`hazard`, as `Signoff` names its field).
+/// name the PDK and the hazard (`hazard`, as `HazardAnswers` names its field).
 /// Unset messages, decks and unchecked answers are not figures; callers
 /// that support those handle them before requiring figures. This judges
 /// the answer's form, not its particular rules, which its reader judges.

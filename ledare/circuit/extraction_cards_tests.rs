@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use external_spice::Vocabulary;
+use magic_netlist::Vocabulary;
 
 use super::*;
 
@@ -34,7 +34,7 @@ C1 y.t1 vss 0.352936f ; **FLOATING
 ";
 
 fn named() -> Spice {
-    external_spice::parse("top", NAMED, &vocabulary(), true).expect("in the grammar")
+    magic_netlist::parse("top", NAMED, &vocabulary(), true).expect("in the grammar")
 }
 
 fn found() -> Found {
@@ -71,7 +71,7 @@ fn the_text_of_the_message_is_the_netlist_after_its_marks_byte_for_byte() {
     let text = text(&message).expect("written");
     assert_eq!(text, written(&spice, &found()));
     // And parsed again, the text is the message's netlist, lines and all.
-    let parsed = external_spice::parse("top", &text, &vocabulary(), true).expect("parsed");
+    let parsed = magic_netlist::parse("top", &text, &vocabulary(), true).expect("parsed");
     assert_eq!(super::spice(&message).expect("written"), parsed);
 }
 

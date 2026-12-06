@@ -7,7 +7,7 @@
 //!
 //!     lvs_program report --gds=<path> --spice=<path>
 //!         (--pdk-manifest=<path> |
-//!          --descriptor=<path> --simulation=<path> --pdk-root=<path>)
+//!          --descriptor=<path> --spice-cards=<path> --pdk-root=<path>)
 //!         --config=<lvs_config.binpb> --magic=<path> --netgen=<path>
 //!         --report=<lvs_report.binpb> --netgen_report=<path>
 //!         [--workdir=<path>]
@@ -29,11 +29,11 @@
 //! bytes, and a script whose paths' bytes aren't UTF-8 refused as Python
 //! refused to write it.
 //!
-//! The PDK's descriptor and root, and for `report` its simulator's
-//! configuration (a binary `ledare.Simulation`, whose unit of length the
+//! The PDK's descriptor and root, and for `report` its cards' facts (a
+//! binary `ledare.toolbox.spice.SpiceCards`, whose unit of length the
 //! capacitors' sizes are read in), are resolved from `--pdk-manifest` (a
 //! binary `ledare.PdkManifest`), or given directly by `--descriptor`,
-//! `--simulation` and `--pdk-root`. Magic's rc file and netgen's setup file are read from
+//! `--spice-cards` and `--pdk-root`. Magic's rc file and netgen's setup file are read from
 //! `--config` (a binary `ledare.toolbox.lvs.LvsConfig`). What it fails with
 //! it writes to stderr, `<class>: <words>`, the class by its traceback's name,
 //! and exits 1, for ledare/signoff/programs.py to raise again. Its command
@@ -55,7 +55,7 @@ use pdk_rust_proto::ledare::Pdk;
 use signoff_command::{
     Arguments, Help, Option_, Program, Refused, Stored, Style, parse_with, refusal,
 };
-use simulation_rust_proto::ledare::Simulation;
+use spice_cards_rust_proto::ledare::toolbox::spice::SpiceCards;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
@@ -99,7 +99,7 @@ fn options(command: &str) -> Vec<Option_> {
         path("--spice", true),
         manifest(),
         path("--descriptor", false).one_of("pdk"),
-        path("--simulation", false),
+        path("--spice-cards", false),
         path("--pdk-root", false),
         path("--config", true).nonempty(),
         path("--magic", true),
@@ -132,22 +132,22 @@ fn arguments(argv: &[OsString]) -> Result<Arguments, Refused> {
             "missing --pdk-root".to_string(),
         ));
     }
-    if given.given("--pdk-manifest") && given.given("--simulation") {
+    if given.given("--pdk-manifest") && given.given("--spice-cards") {
         return Err(refusal(
             "lvs_program",
             LVS,
             STYLE,
             &given.command,
-            "--simulation cannot be combined with --pdk-manifest".to_string(),
+            "--spice-cards cannot be combined with --pdk-manifest".to_string(),
         ));
     }
-    if given.command == "report" && given.given("--descriptor") && !given.given("--simulation") {
+    if given.command == "report" && given.given("--descriptor") && !given.given("--spice-cards") {
         return Err(refusal(
             "lvs_program",
             LVS,
             STYLE,
             &given.command,
-            "missing --simulation".to_string(),
+            "missing --spice-cards".to_string(),
         ));
     }
     Ok(given)
@@ -239,25 +239,24 @@ fn validate_config(
 
 fn run(given: &Arguments) -> Result<(), Stop> {
     let report = given.command == "report";
-    let (descriptor, simulation, pdk_root) =
-        if let Some(manifest_path) = given.path("--pdk-manifest") {
-            let manifest = LoadedManifest::load(Path::new(manifest_path)).map_err(manifest_stop)?;
-            (
-                manifest.descriptor_path().map_err(manifest_stop)?,
-                if report {
-                    Some(manifest.simulation_path().map_err(manifest_stop)?)
-                } else {
-                    None
-                },
-                manifest.root_dir().map_err(manifest_stop)?,
-            )
-        } else {
-            (
-                PathBuf::from(given.path("--descriptor").expect("required")),
-                given.path("--simulation").map(PathBuf::from),
-                PathBuf::from(given.path("--pdk-root").expect("required")),
-            )
-        };
+    let (descriptor, cards, pdk_root) = if let Some(manifest_path) = given.path("--pdk-manifest") {
+        let manifest = LoadedManifest::load(Path::new(manifest_path)).map_err(manifest_stop)?;
+        (
+            manifest.descriptor_path().map_err(manifest_stop)?,
+            if report {
+                Some(manifest.spice_cards_path().map_err(manifest_stop)?)
+            } else {
+                None
+            },
+            manifest.root_dir().map_err(manifest_stop)?,
+        )
+    } else {
+        (
+            PathBuf::from(given.path("--descriptor").expect("required")),
+            given.path("--spice-cards").map(PathBuf::from),
+            PathBuf::from(given.path("--pdk-root").expect("required")),
+        )
+    };
     let bytes = std::fs::read(&descriptor).map_err(|error| eda::os_raised(&error, &descriptor))?;
     let pdk = build_decode::decode::<Pdk>(&bytes).map_err(|error| {
         Stop::Other(format!(
@@ -265,17 +264,17 @@ fn run(given: &Arguments) -> Result<(), Stop> {
             eda::fs_str(descriptor.as_os_str())
         ))
     })?;
-    let simulation = match simulation {
+    let cards = match cards {
         Some(path) => {
             let bytes = std::fs::read(&path).map_err(|error| eda::os_raised(&error, &path))?;
-            build_decode::decode::<Simulation>(&bytes).map_err(|error| {
+            build_decode::decode::<SpiceCards>(&bytes).map_err(|error| {
                 Stop::Other(format!(
-                    "the simulator's configuration {}: {error}",
+                    "the cards' facts {}: {error}",
                     eda::fs_str(path.as_os_str())
                 ))
             })?
         }
-        None => Simulation::default(),
+        None => SpiceCards::default(),
     };
     let config_path = Path::new(given.path("--config").expect("required"));
     let config_bytes =
@@ -316,16 +315,8 @@ fn run(given: &Arguments) -> Result<(), Stop> {
         return Ok(());
     }
     let spice = eda::resolve(path("--spice").expect("required"))?;
-    let report = lvs::lvs_report(
-        &tools,
-        &pdk,
-        &simulation,
-        &config,
-        &gds,
-        &spice,
-        &place.path,
-    )
-    .map_err(|failure| logged(failure, &place))?;
+    let report = lvs::lvs_report(&tools, &pdk, &cards, &config, &gds, &spice, &place.path)
+        .map_err(|failure| logged(failure, &place))?;
     let netgen_report = path("--netgen_report").expect("required");
     let written = place.path.join("lvs.report");
     let text = std::fs::read(&written).map_err(|error| eda::os_raised(&error, &written))?;
@@ -393,7 +384,7 @@ mod tests {
                            --magic=MAGIC --workdir=WORKDIR\n";
     const REPORT: &str = "usage: lvs_program report --gds=GDS --spice=SPICE \
                           (--pdk-manifest=PDK_MANIFEST | --descriptor=DESCRIPTOR) \
-                          [--simulation=SIMULATION] [--pdk-root=PDK_ROOT] --config=CONFIG \
+                          [--spice-cards=SPICE_CARDS] [--pdk-root=PDK_ROOT] --config=CONFIG \
                           --magic=MAGIC --netgen=NETGEN --report=REPORT \
                           --netgen_report=NETGEN_REPORT [--workdir=WORKDIR]\n";
     const MAIN: &str = "usage: lvs_program {report,extract} ...\n";
@@ -556,7 +547,7 @@ mod tests {
                     b"--report=r",
                     b"--netgen_report=n",
                 ],
-                format!("{REPORT}lvs_program report: error: missing --simulation\n"),
+                format!("{REPORT}lvs_program report: error: missing --spice-cards\n"),
             ),
             (
                 &[
@@ -564,7 +555,7 @@ mod tests {
                     b"--gds=g",
                     b"--spice=s",
                     b"--pdk-manifest=m",
-                    b"--simulation=s",
+                    b"--spice-cards=s",
                     b"--config=c",
                     b"--magic=m",
                     b"--netgen=n",
@@ -572,7 +563,7 @@ mod tests {
                     b"--netgen_report=n",
                 ],
                 format!(
-                    "{REPORT}lvs_program report: error: --simulation cannot be combined with \
+                    "{REPORT}lvs_program report: error: --spice-cards cannot be combined with \
                      --pdk-manifest\n"
                 ),
             ),
@@ -605,8 +596,8 @@ mod tests {
         std::fs::create_dir_all(&root).expect("temp dir");
         let descriptor = root.join("pdk.binpb");
         std::fs::write(&descriptor, Pdk::default().encode_to_vec()).expect("write descriptor");
-        let simulation = root.join("simulation.binpb");
-        std::fs::write(&simulation, Simulation::default().encode_to_vec())
+        let simulation = root.join("spice_cards.binpb");
+        std::fs::write(&simulation, SpiceCards::default().encode_to_vec())
             .expect("write the simulator's configuration");
         let missing_gds = root.join("missing.gds");
         let missing_spice = root.join("missing.spice");
@@ -629,7 +620,7 @@ mod tests {
                 OsString::from(format!("--gds={}", missing_gds.display())),
                 OsString::from(format!("--spice={}", missing_spice.display())),
                 OsString::from(format!("--descriptor={}", descriptor.display())),
-                OsString::from(format!("--simulation={}", simulation.display())),
+                OsString::from(format!("--spice-cards={}", simulation.display())),
                 OsString::from(format!("--pdk-root={}", root.display())),
                 OsString::from(format!("--config={}", config_path.display())),
                 OsString::from("--magic=/nonexistent/magic"),
@@ -686,7 +677,7 @@ mod tests {
                     )));
                     argv.push(OsString::from("--netgen=/nonexistent/netgen"));
                     argv.push(OsString::from(format!(
-                        "--simulation={}",
+                        "--spice-cards={}",
                         simulation.display()
                     )));
                     argv.push(OsString::from(format!(

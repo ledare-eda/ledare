@@ -5,7 +5,7 @@
 //! it (ledare/spec/preparation.proto): its request; its session, by the
 //! request's digest, with its analyses' commands and prefixes, what it
 //! shares, what it deals and what it reads back; and, where its netlist's
-//! modules of SPICE text have instances of the PDK's MOSFET classes' cells,
+//! modules of cards have instances of the PDK's MOSFET classes' cells,
 //! what they have of Ledare's estimate of each finger's stress. The one
 //! conversion, which `compile_protocol` writes a spec check's planned
 //! simulations by and the sign-off pools' planners write their stages by.

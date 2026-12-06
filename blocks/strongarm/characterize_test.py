@@ -23,24 +23,16 @@ from blocks.strongarm.characterize import (
     verified,
 )
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.layout import extracted, parasitics
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block
-from ledare.signoff import reports_pb2
 from ledare.sweep import sweep_pb2
 
 _PDK = pdk_testing.load("gf180mcuD")
 
 
-def _parsed(spice: str) -> external_spice.Spice:
-    return external_spice.parse("fixture", spice, external_spice.vocabulary(_PDK))
-
-
-_SPICE = """* ledare: extracted from the GDS with sha256 abc
-* ledare: device X0 at 1 2
-.subckt fixture outn outp clk vdd vss
-C1 outn.n0 clk 1f
+_SPICE = """C1 outn.n0 clk 1f
 C2 clk outn 3f
 C3 outp clk 2f
 C4 outn vdd 3f
@@ -49,7 +41,6 @@ C6 outn vss 1f
 C7 outp vss 7f
 Ckeep outn outp 8f
 Rkeep outn outn.n0 12
-.ends fixture
 """
 
 
@@ -58,7 +49,7 @@ def _fixture() -> Block:
         name="fixture",
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=[circuit_pb2.Port(name=p) for p in ("outn", "outp", "clk", "vdd", "vss")],
-        external_spice=circuit_pb2.ExternalSpice(subckt="fixture", spice=_SPICE),
+        cards=cards_testing.cards(_SPICE),
     )
     return Block(circuit_pb2.Package(top="fixture", modules=[module]))
 
@@ -71,10 +62,10 @@ class DiagnosticTest(unittest.TestCase):
         before = original.package.SerializeToString(deterministic=True)
         known = {p.name for p in original.module.ports}
         for references in (("clk",), ("vdd", "vss"), ("clk", "vdd", "vss")):
-            changed = equal_coupling(original, known, references, _PDK)
-            spice = changed.module.external_spice.spice
-            old = parasitics.capacitances(_parsed(_SPICE), known)
-            new = parasitics.capacitances(_parsed(spice), known)
+            changed = equal_coupling(original, known, references)
+            cards = changed.module.cards
+            old = parasitics.capacitances(original.module.cards, known)
+            new = parasitics.capacitances(cards, known)
             for reference in references:
                 a, b = (frozenset((n, reference)) for n in ("outn", "outp"))
                 self.assertAlmostEqual(new[a] / 1e-15, new[b] / 1e-15)
@@ -86,34 +77,21 @@ class DiagnosticTest(unittest.TestCase):
                 {p: c for p, c in old.items() if p not in selected},
                 {p: c for p, c in new.items() if p not in selected},
             )
-            self.assertIn("Ckeep outn outp 8f\nRkeep outn outn.n0 12", spice)
+            self.assertEqual(cards.cards[-2:], original.module.cards.cards[-2:])
             if "clk" in references:
                 values = {
-                    w[0]: float(w[3])
-                    for line in spice.splitlines()
-                    if (w := line.split()) and w[0] in ("C1", "C2")
+                    card.name: float(card.capacitor.value)
+                    for card in cards.cards
+                    if card.name in ("C1", "C2")
                 }
                 self.assertAlmostEqual(values["C2"] / values["C1"], 3)
             self.assertNotEqual(changed.name, original.name)
-            self.assertNotIn("* ledare:", spice)
-            self.assertIn("UNVERIFIED DIAGNOSTIC ONLY", spice)
-            with self.assertRaisesRegex(extracted.UnverifiedError, "which GDS"):
-                extracted.block(
-                    original,
-                    spice,
-                    reports_pb2.LvsReport(
-                        cell=original.name,
-                        netlists_match=True,
-                        properties_match=True,
-                        gds_sha256="abc",
-                    ),
-                    _PDK,
-                )
+            self.assertIn("_diagnostic_", changed.name)
         self.assertEqual(original.package.SerializeToString(deterministic=True), before)
 
     def test_zero_or_missing_couplings_do_not_silently_equalize(self) -> None:
         with self.assertRaisesRegex(ValueError, "positive coupling"):
-            equal_coupling(_fixture(), (), ("absent",), _PDK)
+            equal_coupling(_fixture(), (), ("absent",))
 
 
 def _built(variable: str) -> Path:
@@ -134,7 +112,7 @@ class BaselineTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.files = VariantFiles(
-            _built("PARAMETERS"), _built("GDS"), _built("EXTRACTED")
+            _built("PARAMETERS"), _built("GDS"), _built("EXTRACTION")
         )
         self.variant = sweep_pb2.VariantReport(name="picture")
         self.variant.lvs.ParseFromString(_built("LVS").read_bytes())
@@ -163,7 +141,7 @@ class BaselineTest(unittest.TestCase):
             folder = Path(directory, "picture")
             folder.mkdir()
             shutil.copyfile(self.files.gds, folder / "layout.gds")
-            shutil.copyfile(self.files.extracted, folder / "extracted.spice")
+            shutil.copyfile(self.files.extraction, folder / "extraction.binpb")
             _, saved, dut = verified(self.variant, Path(directory), None, _PDK)
         self.assertEqual(saved.name, schematic.name)
         self.assertEqual(dut.name, schematic.name + "_extracted")
@@ -174,7 +152,7 @@ class BaselineTest(unittest.TestCase):
         parameters: refused by the record's digest of the variant's, or, of
         an in-process sweep's record, by the parameters that it embeds."""
         other = VariantFiles(
-            _built("OTHER_PARAMETERS"), self.files.gds, self.files.extracted
+            _built("OTHER_PARAMETERS"), self.files.gds, self.files.extraction
         )
         with self.assertRaisesRegex(ValueError, "isn't that of the variant 'picture'"):
             verified(self.variant, Path("."), other, _PDK)
@@ -190,7 +168,7 @@ class BaselineTest(unittest.TestCase):
 
     def test_files_that_the_record_doesnt_hold_are_refused(self) -> None:
         other = VariantFiles(
-            self.files.parameters, self.files.extracted, self.files.extracted
+            self.files.parameters, self.files.extraction, self.files.extraction
         )
         with self.assertRaisesRegex(extracted.UnverifiedError, "GDS sha256"):
             verified(self.variant, Path("."), other, _PDK)

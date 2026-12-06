@@ -53,10 +53,10 @@ SWITCH = {"d": "a", "g": "vdd", "s": "vss", "b": "vss"}
 FIGURE = 100.0
 
 
-def _figure(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
+def _figure(pdk: pdk_lib.Pdk) -> signoff_pb2.HazardAnswers:
     """`pdk`'s catalogue of answers, its MOS capacitors' at most `FIGURE`,
     a guideline, by the tests' own source."""
-    answers = signoff_pb2.Signoff()
+    answers = signoff_pb2.HazardAnswers()
     answers.CopyFrom(signoff_lib.answers(pdk))
     answers.mos_capacitor_area.Clear()
     answers.mos_capacitor_area.limits.at_most.CopyFrom(
@@ -141,7 +141,7 @@ def _spice_top(name: str) -> Fixture:
     package = circuit_pb2.Package()
     package.CopyFrom(_block(("M1", _capacitor(pdk, 4), DECOUPLING)).package)
     (top,) = [m for m in package.modules if m.name == package.top]
-    top.external_spice.subckt = top.name
+    top.cards.SetInParent()
     return Fixture(None, package, pdk)
 
 
@@ -154,7 +154,7 @@ def _spice_child(name: str) -> Fixture:
     package = circuit_pb2.Package()
     package.CopyFrom(parent.package)
     (module,) = [m for m in package.modules if m.name == child.name]
-    module.external_spice.subckt = module.name
+    module.cards.SetInParent()
     return Fixture(None, package, pdk)
 
 
