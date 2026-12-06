@@ -26,7 +26,7 @@ use voltages_report_rust_proto::ledare::{
     VoltageCause, VoltageFinding as Finding, VoltagesReport as Report,
 };
 
-use super::{CHECK, List, NoKind, applied_figure, cause, holds_transients, python_sort};
+use super::{CHECK, List, NoKind, applied_figure, cause, figure_of, holds_transients, python_sort};
 
 /// What the check reads at the declared states and activities.
 pub const READS: &str = "its devices' terminals' voltages";
@@ -333,22 +333,46 @@ fn figure_kind(report: &Report, finding: &Finding) -> FigureKind {
 /// where no `known_violations` entry can accept it: its statement, or, where
 /// its figure is an estimate, a figure of the block's own for it
 /// (`ways_out`). `them` says whether the ways out are of several junctions.
+/// Where junctions of both kinds are covered (a node's entry over a device
+/// class on the estimate and another on the block's own figure), the override
+/// way needs both steps, so it is one way out joined with "and", naming the
+/// figures (class and polarity) that each step is for, every one of which
+/// needs its step.
 fn ways_out(report: &Report, findings: &[&Finding], them: bool) -> String {
     let mut given: Vec<&str> = Vec::new();
     let mut own: Vec<&str> = Vec::new();
+    let mut given_figures: Vec<String> = Vec::new();
+    let mut own_figures: Vec<String> = Vec::new();
     for finding in findings {
-        let names = match figure_kind(report, finding) {
-            FigureKind::Estimate(_) => &mut given,
-            FigureKind::Own => &mut own,
+        let (names, figures) = match figure_kind(report, finding) {
+            FigureKind::Estimate(_) => (&mut given, &mut given_figures),
+            FigureKind::Own => (&mut own, &mut own_figures),
             FigureKind::Pdk => continue,
         };
         if !names.contains(&finding.estimate.as_str()) {
             names.push(&finding.estimate);
         }
+        let figure = figure_of(finding);
+        if !figures.contains(&figure) {
+            figures.push(figure);
+        }
     }
     given.sort_unstable();
     own.sort_unstable();
+    given_figures.sort_unstable();
+    own_figures.sort_unstable();
     let mut text = format!("state {}", if them { "them" } else { "it" });
+    if !given.is_empty() && !own.is_empty() {
+        text += &format!(
+            ", or both give the block's own figure in an estimate_override of {} for {} and \
+             change the block's own figure in its estimate_override of {} for {}, each with why",
+            or(&given.iter().map(|s| (*s).to_string()).collect::<Vec<_>>()),
+            given_figures.join(" and "),
+            or(&own.iter().map(|s| (*s).to_string()).collect::<Vec<_>>()),
+            own_figures.join(" and "),
+        );
+        return text;
+    }
     if !given.is_empty() {
         text += &format!(
             ", or give the block's own figure in an estimate_override of {}, with why",

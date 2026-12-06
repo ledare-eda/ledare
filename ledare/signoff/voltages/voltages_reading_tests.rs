@@ -1603,6 +1603,41 @@ fn a_node_s_entry_can_t_accept_an_unstated_junction() {
 }
 
 #[test]
+fn a_node_s_entry_over_junctions_on_both_kinds_of_figure_asks_for_both_overrides() {
+    let listed = entries_of(&[("y: PMOS forward bias", "a forward bias", Some(1.6))]);
+    let mut report = kicked_unstated();
+    report.transients[3].device_class = "core".into();
+    report.transients[3].estimate = "estimated_forward_bias".into();
+    let mut other = report.transients[3].clone();
+    other.item = "M6: forward V_DB".into();
+    other.device = "M6".into();
+    other.device_class = "thick_oxide".into();
+    other.own_figure = true;
+    report.transients.push(other);
+    report.estimated.push(EstimatedFigure {
+        hazard: "voltages".into(),
+        figure: "core: pmos".into(),
+        field: "forward_bias".into(),
+        estimate: "estimated_forward_bias".into(),
+        firmness: "Ledare's rough estimate".into(),
+        held: 1,
+        ..Default::default()
+    });
+    let words = judged_words(&mut report, "", &listed);
+    assert_eq!(
+        refusals(words),
+        [
+            "known_violations lists y: PMOS forward bias, which can't accept M3: forward V_DB, \
+             M6: forward V_DB on sky130A: y puts them past their figure, and GF180MCU's 14.3 \
+             asks a block to state such a junction (ForwardBiased): remove it from the list, \
+             and state them, or both give the block's own figure in an estimate_override of \
+             estimated_forward_bias for core: pmos and change the block's own figure in its \
+             estimate_override of estimated_forward_bias for thick_oxide: pmos, each with why"
+        ]
+    );
+}
+
+#[test]
 fn an_item_s_entry_can_t_accept_an_unstated_junction() {
     for most in [1.2, 1.6] {
         let listed = entries_of(&[("M3: forward V_DB", "why", Some(most))]);
