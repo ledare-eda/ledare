@@ -127,6 +127,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -138,12 +139,13 @@ _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
 _RAW_DATE_RE = re.compile(rb"^Date:[^\n]*\n", re.MULTILINE)
 _TOTITER_RE = re.compile(r"Total iterations\s*=\s*(\d+)")
-# The second line of the header that `print` writes above every page of a
-# table (frontend/postcoms.c com_print): the plot's name, two spaces and the
-# plot's date, which misc_time.c datestring() takes from the wall clock in
-# asctime's form with a second space before the year, followed by a rule.
+# The second line of the header that `print` writes above each group of
+# columns of a table (frontend/postcoms.c com_print): the plot's name, which
+# may be blank, two spaces and the plot's date, which misc_time.c datestring()
+# takes from the wall clock in asctime's form with a second space before the
+# year, followed by a rule.
 _PRINT_DATE_RE = re.compile(
-    r"^( *\S[^\n]*  )"
+    r"^([^\n]*  )"
     r"[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d  \d{4}\n(?=-+\n)",
     re.MULTILINE,
 )
@@ -161,12 +163,33 @@ def _normalize_raw(data: bytes) -> bytes:
 
 
 def _normalize_print(text: str) -> str:
-    """Normalize only the date in each page header of an ngspice `print` table.
+    """Normalize only the date in each header of an ngspice `print` table.
 
     A `print` of vectors of one point writes `name = value` lines and no
-    header. A table repeats the header, date included, on each page.
+    header. A table repeats the header, date included, above each group of
+    columns that its width holds.
     """
     return _PRINT_DATE_RE.sub(r"\1<normalized>\n", text)
+
+
+# ngspice's warning that its process nears the host's free memory
+# (frontend/resource.c ft_ckspace): it prints its resident size and the host's
+# free memory at the time, at startup and as commands run, so whether it
+# prints is the host's to say and not the deck's.
+_SPACE_WARNING_RE = re.compile(
+    r"^Warning - approaching max data size: current size = [^\n]*, limit = [^\n]*\n",
+    re.MULTILINE,
+)
+
+
+def _without_space_warnings(stderr: str) -> str:
+    """ngspice's error stream without its warnings of the host's free memory.
+
+    Each is written to the test's own error stream, so that the log keeps it.
+    """
+    for warning in _SPACE_WARNING_RE.findall(stderr):
+        sys.stderr.write(f"ngspice (not compared): {warning}")
+    return _SPACE_WARNING_RE.sub("", stderr)
 
 
 def _run_ngspice_with_raw(
@@ -194,6 +217,7 @@ def _run_ngspice_with_raw(
             text=True,
             check=False,
         )
+        ran.stderr = _without_space_warnings(ran.stderr)
         outputs = {
             path.name: _normalize_print(path.read_text())
             for path in directory.iterdir()
@@ -352,6 +376,22 @@ def _two_page_table(date: str, last_value: str) -> str:
         "0.00000000000000000e+00\t\n"
         + f"1\t1.00000000000000006e-01\t4.44444444444444531e-02\t{last_value}\t\n"
     )
+
+
+class SpaceWarningTest(unittest.TestCase):
+    def test_the_host_s_memory_warnings_are_dropped_and_nothing_else(self) -> None:
+        warning = (
+            "Warning - approaching max data size: current size = 48.812 MB,"
+            " limit = 48.828 MB\n"
+        )
+        kept = (
+            "klu_refine: scope=off reason=Switch\n"
+            "Warning: singular matrix:  check node n\n"
+        )
+        self.assertEqual(_without_space_warnings(warning + kept + warning), kept)
+        self.assertEqual(_without_space_warnings(warning), "")
+        self.assertEqual(_without_space_warnings(kept), kept)
+        self.assertEqual(_without_space_warnings(""), "")
 
 
 class NormalizePrintTest(unittest.TestCase):
