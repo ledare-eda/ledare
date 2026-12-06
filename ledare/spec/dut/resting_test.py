@@ -12,9 +12,9 @@ from __future__ import annotations
 import unittest
 from dataclasses import replace
 
-from ledare.circuit import circuit_pb2, extraction_pb2
+from ledare.circuit import cards_testing, circuit_pb2, extraction_pb2
 from ledare.layout import extracted
-from ledare.layout import extracted_marks as marks
+from ledare.layout import extracted_marks as marks_lib
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
@@ -40,21 +40,28 @@ def _schematic(pdk: pdk_lib.Pdk, mosfet: bool) -> Block:
     return netlist.build("dut", [inout("a"), ground("b")])
 
 
-def _extracted(schematic: Block, marks: str = "", body: str = "") -> Block:
-    """`schematic` as an extracted netlist would be, a module of SPICE text
-    whose schematic it is, after `marks` (extracted_marks.py), its devices'
-    lines `body`."""
+def _extracted(
+    schematic: Block, marks: str = "", body: str = ""
+) -> extracted.Extracted:
+    """`schematic` as an extraction's typed result would give it: a module
+    of the cards of its devices' lines `body`, whose schematic it is, and
+    the fields that the extraction's marks `marks` state (extracted_marks.py),
+    its own fill none where they state none."""
     module = circuit_pb2.Module(
         name="dut_extracted",
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=schematic.module.ports,
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="dut_extracted",
-            spice=marks + ".subckt dut_extracted a b\n" + body + ".ends\n",
-        ),
+        cards=cards_testing.cards(body),
     )
     package = circuit_pb2.Package(top="dut_extracted", modules=[module])
-    return Block(package, schematic=schematic)
+    return extracted.Extracted(
+        block=Block(package, schematic=schematic),
+        extraction=extraction_pb2.Extraction(),
+        points={},
+        sizes={},
+        estimated_squares=marks_lib.estimated_squares(marks),
+        own_fill=marks_lib.own_fill(marks) or marks_lib.OwnFill(0, 0),
+    )
 
 
 # An estimate of a finger's stress, as `stress_estimates.load` gives it:
@@ -91,8 +98,8 @@ def _finger(pdk: pdk_lib.Pdk, polarity: str = "nmos") -> str:
 
 def _report(
     pdk: pdk_lib.Pdk,
-    dut: Block,
-    extracted: bool,
+    dut: Block | extracted.Extracted,
+    is_extracted: bool,
     stressed: tuple[estimate_part_pb2.EstimatePart, ...] = (),
     declined: frozenset[str] = frozenset(),
     overrides: dict[str, float] | None = None,
@@ -101,24 +108,28 @@ def _report(
         pdk=pdk.name,
         netlist=(
             spec_report_pb2.SpecReport.EXTRACTED
-            if extracted
+            if is_extracted
             else spec_report_pb2.SpecReport.SCHEMATIC
         ),
     )
-    block.record_resting(dut, pdk, report, stressed, declined, overrides or {})
-    block.record_stressed(dut, pdk, report, stressed, declined, overrides or {})
+    of = dut if isinstance(dut, extracted.Extracted) else None
+    netlist = dut.block if isinstance(dut, extracted.Extracted) else dut
+    block.record_resting(
+        netlist, pdk, report, stressed, declined, overrides or {}, extracted=of
+    )
+    block.record_stressed(netlist, pdk, report, stressed, declined, overrides or {})
     return report
 
 
 def _recorded(
     pdk: pdk_lib.Pdk,
-    dut: Block,
-    extracted: bool,
+    dut: Block | extracted.Extracted,
+    is_extracted: bool,
     stressed: tuple[estimate_part_pb2.EstimatePart, ...] = (),
     declined: frozenset[str] = frozenset(),
     overrides: dict[str, float] | None = None,
 ) -> list[str]:
-    return list(_report(pdk, dut, extracted, stressed, declined, overrides).resting)
+    return list(_report(pdk, dut, is_extracted, stressed, declined, overrides).resting)
 
 
 class RestingTest(unittest.TestCase):
@@ -134,7 +145,7 @@ class RestingTest(unittest.TestCase):
             pdk = pdk_testing.load(name)
             with self.subTest(pdk=name):
                 schematic = _schematic(pdk, True)
-                counted = marks.EstimatedSquares(2, 6, 0.0523416)
+                counted = marks_lib.EstimatedSquares(2, 6, 0.0523416)
                 # The marks as the extraction writes them (the card writer's
                 # `marks`, ledare/circuit/extraction_cards.rs,
                 # which extracted_marks_rust_test.py holds to these lines).
@@ -161,14 +172,14 @@ class RestingTest(unittest.TestCase):
         figures in the unit that keeps one to three digits before the
         point."""
         self.assertEqual(
-            block.estimated_squares(marks.EstimatedSquares(2, 6, 0.0523416)),
+            block.estimated_squares(marks_lib.EstimatedSquares(2, 6, 0.0523416)),
             "with Ledare's rough estimate of the diffusion's resistance where a "
             "source's or a drain's contacts don't span its width, in 2 of its 6 "
             "transistors, adding at most 52 mΩ a terminal",
         )
         self.assertIn(
             ", in its transistor, adding",
-            block.estimated_squares(marks.EstimatedSquares(1, 1, 0.004)),
+            block.estimated_squares(marks_lib.EstimatedSquares(1, 1, 0.004)),
         )
         for ohms, words in (
             (0.0041234, "4.1 mΩ"),
@@ -182,7 +193,7 @@ class RestingTest(unittest.TestCase):
             with self.subTest(ohms=ohms):
                 self.assertTrue(
                     block.estimated_squares(
-                        marks.EstimatedSquares(1, 2, ohms)
+                        marks_lib.EstimatedSquares(1, 2, ohms)
                     ).endswith(f"adding at most {words} a terminal")
                 )
 
@@ -256,12 +267,12 @@ class RestingTest(unittest.TestCase):
         stressed = (_STRESS,)
 
         def recorded(
-            dut: Block,
-            extracted: bool = True,
+            dut: Block | extracted.Extracted,
+            is_extracted: bool = True,
             declined: frozenset[str] = frozenset(),
             overrides: dict[str, float] | None = None,
         ) -> list[tuple[str, int, bool, float]]:
-            report = _report(pdk, dut, extracted, stressed, declined, overrides)
+            report = _report(pdk, dut, is_extracted, stressed, declined, overrides)
             return [
                 (c.estimate, c.fingers, c.declined, c.own_scale)
                 for c in report.stressed
@@ -293,9 +304,9 @@ class RestingTest(unittest.TestCase):
             _recorded(pdk, pmos, True, stressed, frozenset({name})),
             ["without Ledare's roughly estimated diffusion's stress"],
         )
-        self.assertEqual(recorded(schematic, extracted=False), [])
+        self.assertEqual(recorded(schematic, is_extracted=False), [])
         self.assertEqual(
-            recorded(schematic, extracted=False, declined=frozenset({name})), []
+            recorded(schematic, is_extracted=False, declined=frozenset({name})), []
         )
 
     def test_an_extraction_rests_on_the_blocks_own_fill(self) -> None:
@@ -339,10 +350,8 @@ class RestingTest(unittest.TestCase):
 
     def test_of_an_extractions_result_its_fields_and_cards(self) -> None:
         """Of a block of an extraction's typed result
-        (`extracted.of_extraction`), the report records what it records of
-        the block of the result's text, of the message's fields and cards in
-        place of the text's marks and its cards, as its fields say where
-        they say otherwise than the text."""
+        (`extracted.of_extraction`), the report records what the message's
+        fields and cards say."""
         pdk = pdk_testing.load("gf180mcuD")
         schematic = _schematic(pdk, True)
         cell = pdk.device_class("core").descriptor.nmos.cell
@@ -382,40 +391,35 @@ class RestingTest(unittest.TestCase):
             result="Circuits match uniquely.",
             gds_sha256="5c1e",
         )
-        made = extracted.of_extraction(schematic, found, lvs, pdk)
+        made = extracted.of_extraction(schematic, found, lvs)
 
-        def report(
-            dut: Block, of: extracted.Extracted | None
-        ) -> spec_report_pb2.SpecReport:
+        def report(of: extracted.Extracted) -> spec_report_pb2.SpecReport:
             recorded = spec_report_pb2.SpecReport(
                 pdk=pdk.name, netlist=spec_report_pb2.SpecReport.EXTRACTED
             )
-            block.record_resting(dut, pdk, recorded, (_STRESS,), extracted=of)
-            block.record_stressed(dut, pdk, recorded, (_STRESS,), extracted=of)
+            block.record_resting(of.block, pdk, recorded, (_STRESS,), extracted=of)
+            block.record_stressed(of.block, pdk, recorded, (_STRESS,))
             return recorded
 
-        # The block read of its module's text, the card writer's of the
-        # message (extracted_test.py holds it to the text's block).
-        expected = report(made.block, None)
+        # Its estimated squares, its own fill and its finger's stress.
+        expected = report(made)
         self.assertEqual(len(expected.resting), 3)
         self.assertEqual([chosen.fingers for chosen in expected.stressed], [1])
-        self.assertEqual(report(made.block, made), expected)
-        # Its words round the most that the estimate adds as of the text,
-        # whose mark has six figures: 0.05250001 ohms, 0.0525 in the mark,
-        # is 52 mΩ, where its own two figures would be 53.
+        # Its words round the most that the estimate adds as the mark of it
+        # was written, to six figures: 0.05250001 ohms, 0.0525 so, is
+        # 52 mΩ, where its own two figures would be 53.
         found.estimated_squares.ohms = 0.05250001
-        made = extracted.of_extraction(schematic, found, lvs, pdk)
-        expected = report(made.block, None)
-        self.assertIn("adding at most 52 mΩ a terminal", expected.resting[0])
-        self.assertEqual(report(made.block, made), expected)
-        # Its fields and cards, not its text's marks and cards.
+        made = extracted.of_extraction(schematic, found, lvs)
+        self.assertIn("adding at most 52 mΩ a terminal", report(made).resting[0])
+        # Its fields and cards: of none, it rests on nothing.
+        bare = extracted.diagnostic(made.block, "bare", lambda _: circuit_pb2.Cards())
         other = replace(
             made,
-            own_fill=marks.OwnFill(0, 0),
+            block=bare,
+            own_fill=marks_lib.OwnFill(0, 0),
             estimated_squares=None,
-            cards=replace(made.cards, body=()),
         )
-        self.assertEqual(list(report(made.block, other).resting), [])
+        self.assertEqual(list(report(other).resting), [])
 
 
 if __name__ == "__main__":

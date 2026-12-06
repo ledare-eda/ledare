@@ -9,8 +9,8 @@ each sensitive net (`wiring_coupling`)."""
 from __future__ import annotations
 
 import unittest
-from dataclasses import replace
 
+from ledare.circuit import circuit_pb2, extraction_testing
 from ledare.layout import extracted
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.intents import Aggressor, Sensitive, Symmetric
@@ -20,21 +20,24 @@ from ledare.spec.dut import dut as dut_lib
 
 
 def _extracted(source: Block, capacitors: str) -> Block:
+    """The block of the extraction's typed result of `source`'s layout whose
+    cards are `capacitors`' lines, and which passes LVS."""
     spice = (
         "* ledare: extracted from the GDS with sha256 test\n"
         f".subckt {source.name} {' '.join(source.pins)}\n{capacitors}\n.ends\n"
     )
-    return extracted.block(
+    return extracted.of_extraction(
         source,
-        spice,
+        extraction_testing.extraction(
+            spice, pdk_testing.load("gf180mcuD"), list(source.pins)
+        ),
         reports_pb2.LvsReport(
             cell=source.name,
             gds_sha256="test",
             netlists_match=True,
             properties_match=True,
         ),
-        pdk_testing.load("gf180mcuD"),
-    )
+    ).block
 
 
 class CouplingTest(unittest.TestCase):
@@ -111,11 +114,9 @@ Xmos outd.n1 ibias vss vss nfet_03v3 w=1u l=1u
         diagnostic = extracted.diagnostic(
             dut,
             "without_clock",
-            lambda s: replace(
-                s,
-                body=tuple(c for c in s.body if isinstance(c, str) or c.name != "C3"),
+            lambda cards: circuit_pb2.Cards(
+                cards=[card for card in cards.cards if card.name != "C3"]
             ),
-            self.pdk,
         )
         self.assertEqual(self.coupling(diagnostic, "ibias")["clk"], 0)
 

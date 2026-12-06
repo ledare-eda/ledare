@@ -24,12 +24,13 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import devices
+from ledare.circuit import devices, extraction_testing
 from ledare.layout import extraction_check, gds, names, placed_rows_testing
 from ledare.layout.cell import Cell
 from ledare.layout.devices import mos
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
@@ -210,7 +211,7 @@ class ExtractionDevicesTest(unittest.TestCase):
             yield c.name, plates
 
     def test_the_parasitic_extraction_has_lvs_devices(self) -> None:
-        unit = pdk_lib.simulation_of(self.pdk).length_unit_m
+        unit = simulation_lib.simulation_of(self.pdk).length_unit_m
         mosfets = frozenset(
             cell
             for c in self.pdk.descriptor.device_classes
@@ -228,7 +229,10 @@ class ExtractionDevicesTest(unittest.TestCase):
                 )
                 expected = _devices(lvs.read_text(), unit, mosfets)
                 self.assertTrue(expected, f"{name}: LVS extracted no device")
-                self.assertEqual(_devices(pex.read_text(), unit, mosfets), expected)
+                self.assertEqual(
+                    _devices(extraction_testing.text_of(pex), unit, mosfets),
+                    expected,
+                )
 
 
 if __name__ == "__main__":

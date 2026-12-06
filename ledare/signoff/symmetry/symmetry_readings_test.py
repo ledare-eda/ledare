@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests symmetry_readings.py: the extracted netlist through the readings'
-file, every card, comment and line as `external_spice.parse` read it; the
+file, every card, comment and line of the extraction's typed result, as
+the card writer writes its text; the
 calibration's operating point and units through it, each spread looked up
 as the calibration's own reduction looks it up, and refused as it refuses
 one that it didn't calibrate; why the drops go unchecked, as the
 calibration says it (calibration.rs's `drops_unchecked`); the
 calibration's values, read of protobuf's
 maps, the same bytes in every process; and symmetry intents that the check
-can't read, refused in process before the netlist is parsed, as the
+can't read, refused in process before the netlist is read, as the
 report's program refuses them.
 
 The readings' action's program is Rust, ledare/signoff/symmetry:read_rust,
@@ -24,8 +25,7 @@ import struct
 import unittest
 from typing import Any
 
-from ledare.circuit import circuit_pb2
-from ledare.circuit.external_spice import SpiceError, parse, vocabulary
+from ledare.circuit import circuit_pb2, extraction_testing
 from ledare.circuit.symmetry import SymmetryError
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff import fresh_processes
@@ -37,7 +37,7 @@ from ledare.signoff.symmetry.symmetry_readings import (
     declared_part,
     drops_unchecked,
     in_process,
-    netlist_part,
+    netlist_of,
 )
 from ledare.signoff.symmetry.symmetry_readings_pb2 import (
     SymmetryReadings as Message,
@@ -47,13 +47,15 @@ from ledare.spec.spec import Spec
 
 GF180 = pdk_testing.load("gf180mcuD")
 
-# As Magic extracts a block on gf180mcuD: comments before the subcircuit, a
-# `.subckt` card on two lines, cards with end comments and a comment between
-# them, and a comment after `.ends`.
+# As the extraction writes a block on gf180mcuD: the marks of its fields,
+# Magic's comments before the subcircuit, a `.subckt` card on two lines,
+# cards with end comments and a comment between them, and a comment after
+# `.ends`.
 _EXTRACTED = """\
 * ledare: extracted from the GDS with sha256 5c1e
-* NGSPICE file created from dut.ext - technology: gf180mcuD
 * ledare: device X0 at 0 0
+* ledare: own fill 0 squares, 0 stated exclusions
+* NGSPICE file created from dut.ext - technology: gf180mcuD
 
 .subckt dut a y vdd
 + vss b0
@@ -71,17 +73,42 @@ def _bits(value: float) -> bytes:
     return struct.pack("<d", value)
 
 
+def _text(netlist: Message.Netlist) -> list[str]:
+    """The lines of the text of `netlist`, as the readings record it: its
+    head, its `.subckt` card's lines, its cards and comments, its `.ends`
+    card and the lines after it."""
+    lines = list(netlist.head)
+    pins = list(netlist.pins)
+    for index, width in enumerate(netlist.widths):
+        taken, pins = pins[:width], pins[width:]
+        lead = [".subckt", netlist.subckt] if index == 0 else ["+"]
+        lines.append(" ".join([*lead, *taken]))
+    for item in netlist.body:
+        if item.HasField("card"):
+            lines.append(" ".join(item.card.words) + item.card.comment)
+        else:
+            lines.append(item.comment)
+    return [*lines, " ".join(netlist.ends), *netlist.tail]
+
+
 class NetlistTest(unittest.TestCase):
     def test_the_netlist_through_its_file(self) -> None:
-        """The `Spice` that the readings record, read back, is the one that
-        `parse` gave, and writes the text again."""
-        parsed = parse("dut", _EXTRACTED, vocabulary(GF180))
-        found = Message(netlist=netlist_part(parsed))
+        """The netlist that the readings record of the extraction's typed
+        result, read back, is the text that the extraction writes of it,
+        each card at its line."""
+        extraction = extraction_testing.extraction(_EXTRACTED, GF180)
+        found = Message(netlist=netlist_of(extraction))
         read_back = SymmetryReadings(Message.FromString(found.SerializeToString()))
-        self.assertEqual(read_back.spice, parsed)
-        self.assertEqual(read_back.spice.text(), parsed.text())
-        self.assertEqual(read_back.spice.widths, (3, 2))
-        self.assertIn("* between the cards", read_back.spice.body)
+        lines = _text(read_back.netlist)
+        self.assertEqual("\n".join(lines), _EXTRACTED)
+        self.assertEqual(list(read_back.netlist.widths), [3, 2])
+        cards = [item.card for item in read_back.netlist.body if item.HasField("card")]
+        self.assertEqual(len(cards), 4)
+        for card in cards:
+            self.assertEqual(lines[card.line - 1], " ".join(card.words) + card.comment)
+        self.assertIn(
+            "* between the cards", [item.comment for item in read_back.netlist.body]
+        )
 
 
 class _Declaring(Spec[Any, Any], no_activity="a fixture that doesn't switch"):
@@ -178,15 +205,15 @@ class CalibrationTest(unittest.TestCase):
         self.assertIsNotNone(SymmetryReadings(alone).units)
 
     def test_in_process(self) -> None:
-        """A sweep's readings, of the netlist parsed and its spec, give the
-        operating point and the units that it gives them."""
-        parsed = parse("dut", _EXTRACTED, vocabulary(GF180))
+        """A sweep's readings, of the extraction's typed result and its
+        spec, give the operating point and the units that it gives them."""
+        extraction = extraction_testing.extraction(_EXTRACTED, GF180)
         operating = mirror.OperatingPoint({}, lambda unit, amperes: 1e-3)
-        readings = in_process(parsed, _Declaring, operating, None)
+        readings = in_process(extraction, _Declaring, operating, None)
         self.assertIs(readings.operating, operating)
         self.assertIsNone(readings.units)
         self.assertEqual(readings.typical_state, "fed")
-        self.assertEqual(readings.spice, parsed)
+        self.assertEqual(readings.netlist, netlist_of(extraction))
 
 
 # A child process's code: a calibration's currents and voltages read of a
@@ -240,14 +267,14 @@ class OrderTest(unittest.TestCase):
 
 
 class ErrorOrderTest(unittest.TestCase):
-    def test_the_intents_refused_before_the_netlist_is_parsed(self) -> None:
+    def test_the_intents_refused_before_the_netlist_is_read(self) -> None:
         """A circuit whose symmetric pair is a device paired with itself is
-        refused (`SymmetryError`) in process before an extracted netlist
-        that the grammar refuses is parsed, as the report's program refuses
-        them; without the pair, the netlist is what's refused."""
-        spice = (
+        refused (`SymmetryError`) in process before the readings are
+        written, as the report's program refuses it."""
+        extraction = extraction_testing.extraction(
             "* ledare: extracted from the GDS with sha256 123\n"
-            ".subckt dut a b\nR0 a b 4k7\n.ends\n"
+            ".subckt dut a b\nR0 a b 4700\n.ends\n",
+            GF180,
         )
         package = circuit_pb2.Package(top="dut")
         module = package.modules.add(name="dut")
@@ -255,14 +282,9 @@ class ErrorOrderTest(unittest.TestCase):
         module.netlist.intents[0].symmetry.a = "M1"
         module.netlist.intents[0].symmetry.b = "M1"
         with self.assertRaisesRegex(SymmetryError, "^dut: M1 is paired with itself$"):
-            symmetry_program.symmetry_report(GF180, spice, package, spec_class=None)
-        del module.netlist.intents[:]
-        with self.assertRaisesRegex(
-            SpiceError,
-            "^dut: line 3 has a value that isn't a number of the grammar: "
-            "4k7: 'R0 a b 4k7'$",
-        ):
-            symmetry_program.symmetry_report(GF180, spice, package, spec_class=None)
+            symmetry_program.symmetry_report(
+                GF180, extraction, package, spec_class=None
+            )
 
 
 if __name__ == "__main__":

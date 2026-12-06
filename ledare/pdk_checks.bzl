@@ -90,10 +90,10 @@ CHECK_TOOL_SHAPES = ["drc", "signoff", "pool_check"]
 
 ESTIMATE_FILLS = ["mismatch", "stress", "signoff"]
 
-# The fields of an estimate's figures (`PdkEstimate.signoff`, a `ledare.Signoff`,
-# the catalogue's message, which stays the estimates' format until step 6) that
+# The fields of an estimate's figures (`PdkEstimate.signoff`, a
+# `ledare.HazardAnswers`, the estimates' format) that
 # `check_estimates.filled` can fill from `fills = "signoff"` estimates: every
-# field of `ledare.Signoff` (`ledare/pdk/signoff.proto`) outside
+# field of `ledare.HazardAnswers` (`ledare/pdk/signoff.proto`) outside
 # `check_estimates.DRAWN` whose message
 # (directly or through a singular sub-message, such as `matching.sizes`) holds
 # an `answer` or `figure` oneof. Held in exact sync with the proto descriptor
@@ -205,7 +205,7 @@ plain file that fills no hazard) and read by `ledare_check_tool` so
 `ledare_pdk` holds each tool's estimates equal to the PDK's.""",
     fields = {
         "estimates": "Sorted unique list of `PdkEstimateInfo` providers that filled this configuration.",
-        "hazards": "Sorted unique list of `ledare.Signoff` hazard names (`answers` values) that this configuration fills.",
+        "hazards": "Sorted unique list of `ledare.HazardAnswers` hazard names (`answers` values) that this configuration fills.",
     },
 )
 
@@ -264,7 +264,7 @@ PdkCheckToolInfo = provider(
         "circuit_progress_message": "Bazel progress message for circuit-only mode, or empty string.",
         "config": "Depset of configuration Files passed to this tool.",
         "config_estimates": "Sorted unique list of `PdkEstimateInfo` providers taken by this tool's `config` targets (`PdkCheckConfigInfo`) and `block_filler`'s `estimates`.",
-        "config_hazards": "Sorted unique list of `ledare.Signoff` hazard names (`answers` values) filled by this tool's `config` targets (`PdkCheckConfigInfo`) or `block_filler`.",
+        "config_hazards": "Sorted unique list of `ledare.HazardAnswers` hazard names (`answers` values) filled by this tool's `config` targets (`PdkCheckConfigInfo`) or `block_filler`.",
         "decks": "DrcConfigInfo of the configured DRC decks (`shape = \"drc\"`), or None.",
         "estimates": "Of a tool with a `block_filler`, the `PdkEstimateInfo`s of the PDK package's estimates that fill its configuration after those that its pool's planning reads, in their names' order; empty otherwise.",
         "label": "Canonical Label of the `ledare_check_tool` target.",
@@ -313,7 +313,7 @@ the PDK's pool entry, keep no default of their own to hold it to
 PdkEstimateInfo = provider(
     doc = "One estimate declared by a PDK package, returned by `ledare_estimate`.",
     fields = {
-        "answers": "For `fills == \"signoff\"`, the `ledare.Signoff` field whose answer this estimate fills; empty string for `mismatch` and `stress`.",
+        "answers": "For `fills == \"signoff\"`, the `ledare.HazardAnswers` field whose answer this estimate fills; empty string for `mismatch` and `stress`.",
         "coefficients": "For `fills == \"stress\"`, the compiled `_coefficients.binpb` File; otherwise None.",
         "figures": "List of named sub-figure keys when this estimate holds several figures; empty for a single figure or a rule.",
         "file": "Compiled read-part `.binpb` File of this estimate.",
@@ -1363,7 +1363,7 @@ that read it, and its compiled `.binpb` file (plus `coefficients` for
 """,
     attrs = {
         "answers": attr.string(
-            doc = "For `fills = \"signoff\"`, the `ledare.Signoff` field whose answer this estimate fills. Defaults to the sole entry of `readers`; required when `readers` has multiple entries.",
+            doc = "For `fills = \"signoff\"`, the `ledare.HazardAnswers` field whose answer this estimate fills. Defaults to the sole entry of `readers`; required when `readers` has multiple entries.",
         ),
         "coefficients": attr.label(
             allow_single_file = [".binpb"],

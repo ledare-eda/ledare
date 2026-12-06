@@ -402,16 +402,10 @@ def with_parameters(planned_calls: PlannedCalls, parameters: Message) -> Planned
     request.parameters.CopyFrom(pack(parameters))
     compile_inputs = planned_calls.compile_inputs
     if request.fixture in compile_inputs.fixtures:
-        pdk = (
-            pdk_lib.with_simulation(compile_inputs.pdk, planned_calls.simulation)
-            if compile_inputs.HasField("pdk")
-            else None
-        )
         changed.views[request.fixture].CopyFrom(
             fixture_view(
                 compile_inputs.fixtures[request.fixture],
-                pdk,
-                bound_probes(parameters),
+                probes=bound_probes(parameters),
             )
         )
     return PlannedCalls(

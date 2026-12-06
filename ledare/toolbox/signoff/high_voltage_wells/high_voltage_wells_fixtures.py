@@ -170,10 +170,10 @@ def _readings(spec: Spec[Any, Any], read: Read) -> PoolReadings:
 
 def _answered(
     pdk: pdk_lib.Pdk, answer: signoff_pb2.HighVoltageWells
-) -> signoff_pb2.Signoff:
+) -> signoff_pb2.HazardAnswers:
     """`pdk`'s sign-off file, `answer` its answer to the high-voltage
     wells."""
-    found = signoff_pb2.Signoff()
+    found = signoff_pb2.HazardAnswers()
     found.CopyFrom(signoff_lib.answers(pdk))
     found.high_voltage_wells.CopyFrom(answer)
     return found

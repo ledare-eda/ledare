@@ -34,6 +34,7 @@ py_test(
         ":strongarm",
         ":strongarm_description",
         ":strongarm_py_pb2",
+        "//ledare/circuit:extraction_testing",
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/signoff/symmetry:symmetry_program",
@@ -340,7 +341,7 @@ py_binary(
         ":strongarm_description",
         ":strongarm_py_pb2",
         "//ledare:parameters",
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:cards",
         "//ledare/layout:extracted",
         "//ledare/layout:names",
         "//ledare/layout:parasitics",
@@ -371,12 +372,12 @@ py_test(
     data = [
         ":strongarm_four_tracks_gf180mcuD_parameters.binpb",
         ":strongarm_gf180mcuD.gds",
-        ":strongarm_gf180mcuD_extracted.spice",
+        ":strongarm_gf180mcuD_extraction.binpb",
         ":strongarm_gf180mcuD_lvs_report.binpb",
         ":strongarm_gf180mcuD_parameters.binpb",
     ],
     env = {
-        "EXTRACTED": "$(rlocationpath :strongarm_gf180mcuD_extracted.spice)",
+        "EXTRACTION": "$(rlocationpath :strongarm_gf180mcuD_extraction.binpb)",
         "GDS": "$(rlocationpath :strongarm_gf180mcuD.gds)",
         "LVS": "$(rlocationpath :strongarm_gf180mcuD_lvs_report.binpb)",
         # Another variant's, the four-track layout's.
@@ -387,8 +388,8 @@ py_test(
     deps = [
         ":strongarm_characterize",
         ":strongarm_py_pb2",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
         "//ledare/layout:extracted",
         "//ledare/layout:parasitics",
         "//ledare/pdk",
@@ -533,7 +534,7 @@ py_test(
         ]
         for suffix in [
             ".gds",
-            "_extracted.spice",
+            "_extraction.binpb",
             "_lvs_report.binpb",
         ]
     ],

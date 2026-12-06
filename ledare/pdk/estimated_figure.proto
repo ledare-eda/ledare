@@ -13,7 +13,7 @@ syntax = "proto3";
 package ledare;
 
 message EstimatedFigure {
-  // What the check held by it: the field of `Signoff` that the estimate
+  // What the check held by it: the field of `HazardAnswers` that the estimate
   // fills, "well_bias", "voltages", "matching"; the figure, by its key in
   // that field's message, "core: pmos", or "" where the estimate is the
   // whole answer; and the field of the figure, "gate_body", "sizes", or ""

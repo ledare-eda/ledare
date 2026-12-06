@@ -4,9 +4,9 @@
 """Reproduce StrongARM thresholds and explicitly unverified RC interventions.
 
 Consumes a Characterization textproto and completed physical sweep artifacts:
-a sweep's record and its variant's parameters, GDS and extracted netlist,
-each a `ledare_sweep`'s variant's own output, which `--parameters`, `--gds`
-and `--extracted` give, or, without them, of a directory that an in-process
+a sweep's record and its variant's parameters, GDS and extraction's typed
+result, each a `ledare_sweep`'s variant's own output, which `--parameters`,
+`--gds` and `--extraction` give, or, without them, of a directory that an in-process
 sweep saved, the record's parameters and the variant's folder beside it.
 Each threshold is the systematic offset's test's DecisionThreshold, as the
 spec calls it (bench_calls.py), at the case's corner, temperature and
@@ -21,7 +21,7 @@ import argparse
 import hashlib
 import os
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -37,8 +37,8 @@ from blocks.strongarm.measurements.decision_threshold_pb2 import (
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
 from ledare import block as block_lib
 from ledare import parameters
-from ledare.circuit import external_spice
-from ledare.circuit.external_spice import Card, Spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import circuit_pb2
 from ledare.layout import extracted, names, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -54,14 +54,14 @@ strongarm = STRONGARM.generator
 
 
 def equal_coupling(
-    original: Block, known: Collection[str], references: Sequence[str], pdk: Pdk
+    original: Block, known: Collection[str], references: Sequence[str]
 ) -> Block:
     """Equalize output totals to references, preserving their RC distribution.
 
     Only selected wiring capacitors change. This diagnostic copy has no
     extraction identity; it cannot establish acceptance of a physical layout.
     """
-    totals = parasitics.capacitances(extracted.parsed(original, pdk), known)
+    totals = parasitics.capacitances(original.module.cards, known)
     factors: dict[frozenset[str], float] = {}
     for reference in references:
         pairs = [frozenset((reference, net)) for net in ("outn", "outp")]
@@ -70,41 +70,30 @@ def equal_coupling(
         target = sum(totals[pair] for pair in pairs) / 2
         factors.update({pair: target / totals[pair] for pair in pairs})
 
-    def scaled(card: Card) -> Card:
-        if card.kind != "C":
-            return card
-        a, b = card.nodes
-        pair = frozenset((names.net(a, known), names.net(b, known)))
-        if pair not in factors:
-            return card
-        value = external_spice.number(card.value, -15)
-        return replace(
-            card, words=(*card.words[:3], f"{value * factors[pair] * 1e-15:.17g}")
-        )
+    def transform(cards: circuit_pb2.Cards) -> circuit_pb2.Cards:
+        for card in cards.cards:
+            if card.WhichOneof("element") != "capacitor":
+                continue
+            a, b = card.capacitor.nets
+            pair = frozenset((names.net(a, known), names.net(b, known)))
+            if pair in factors:
+                value = cards_lib.number(card.capacitor.value, -15)
+                card.capacitor.value = f"{value * factors[pair] * 1e-15:.17g}"
+        return cards
 
-    def transform(spice: Spice) -> Spice:
-        return replace(
-            spice,
-            body=tuple(
-                scaled(item) if isinstance(item, Card) else item for item in spice.body
-            ),
-        )
-
-    return extracted.diagnostic(
-        original, "equal_" + "_".join(references), transform, pdk
-    )
+    return extracted.diagnostic(original, "equal_" + "_".join(references), transform)
 
 
 @dataclass(frozen=True)
 class VariantFiles:
     """A `ledare_sweep`'s variant's own outputs, which its record doesn't
     hold: its parameters, `<sweep>_<variant>_<pdk>_parameters.binpb`, its
-    GDS, `<sweep>_<variant>_<pdk>.gds`, and its extracted netlist,
-    `<sweep>_<variant>_<pdk>_extracted.spice`."""
+    GDS, `<sweep>_<variant>_<pdk>.gds`, and its extraction's typed result,
+    `<sweep>_<variant>_<pdk>_extraction.binpb`."""
 
     parameters: Path
     gds: Path
-    extracted: Path
+    extraction: Path
 
 
 def _parameters_of(data: bytes, path: Path) -> StrongArmParameters:
@@ -172,27 +161,27 @@ def verified(
     (`extracted.from_files`): of `files`, a `ledare_sweep`'s variant's, or,
     of none, of the in-process sweep's directory `directory`, the record's
     parameters and the variant's folder in it, its `layout.gds` and
-    `extracted.spice`."""
+    `extraction.binpb`."""
     if files is not None:
         params = variants_parameters(variant, files.parameters)
-        gds, spice = files.gds, files.extracted
+        gds, extraction = files.gds, files.extraction
     else:
         if not variant.parameters:
             raise ValueError(
                 f"variant {variant.name!r} records no parameters, as a "
                 "ledare_sweep's record holds none: give its --parameters, "
-                "--gds and --extracted"
+                "--gds and --extraction"
             )
         if Path(variant.name).name != variant.name or variant.name in ("", ".", ".."):
             raise ValueError("variant must be one directory name")
         params = parameters.parse(variant.parameters, StrongArmParameters)
         folder = directory / variant.name
-        gds, spice = folder / "layout.gds", folder / "extracted.spice"
+        gds, extraction = folder / "layout.gds", folder / "extraction.binpb"
     schematic = strongarm(params, pdk)
     return (
         params,
         schematic,
-        extracted.from_files(schematic, spice, gds, variant.lvs, pdk),
+        extracted.from_files(schematic, extraction, gds, variant.lvs).block,
     )
 
 
@@ -249,9 +238,7 @@ def characterize(
             case.EQUAL_CLOCK_AND_SUPPLIES: ("clk", "vdd", "vss"),
         }[case.intervention]
         if references:
-            dut = equal_coupling(
-                dut, names.flat_nets(schematic.package), references, pdk
-            )
+            dut = equal_coupling(dut, names.flat_nets(schematic.package), references)
         result.verified_layout = not references
         result.module = dut.name
         block = bench_calls.under_test(
@@ -305,13 +292,13 @@ def main() -> None:
     for flag, output in (
         ("--parameters", "_parameters.binpb"),
         ("--gds", ".gds"),
-        ("--extracted", "_extracted.spice"),
+        ("--extraction", "_extraction.binpb"),
     ):
         parser.add_argument(
             flag,
             type=Path,
             help=f"of a ledare_sweep's variant, its <sweep>_<variant>_<pdk>{output}, "
-            "with the other two of --parameters, --gds and --extracted",
+            "with the other two of --parameters, --gds and --extraction",
         )
     parser.add_argument(
         "--spec",
@@ -332,14 +319,14 @@ def main() -> None:
     config = text_format.Parse(
         (root / args.config).read_text(), characterize_pb2.Characterization()
     )
-    given = (args.parameters, args.gds, args.extracted)
+    given = (args.parameters, args.gds, args.extraction)
     files = None
     if any(given):
         if not all(given):
-            parser.error("--parameters, --gds and --extracted go together")
+            parser.error("--parameters, --gds and --extraction go together")
         if len({case.variant for case in config.cases}) != 1:
             parser.error(
-                "--parameters, --gds and --extracted are one variant's, and "
+                "--parameters, --gds and --extraction are one variant's, and "
                 "the configuration's cases name more than one"
             )
         files = VariantFiles(*(root / path for path in given))

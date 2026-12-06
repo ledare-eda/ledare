@@ -31,7 +31,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import extraction_testing
 from ledare.signoff.lvs import lvs_report_pb2
 
 # The width and the length that the extraction gives a MIM capacitor, in
@@ -55,7 +56,7 @@ _POWERS = {"gf180mcuD": -6, "sky130A": 0}
 def _um(pdk: str, value: str) -> float:
     """A size of `pdk`'s netlist, `value`, in um, so that a size in the
     other's unit (`c_width=5` on gf180mcuD, 5 m) reads far off."""
-    return external_spice.number(value, _POWERS[pdk])
+    return cards_lib.number(value, _POWERS[pdk])
 
 
 def _runfile(rlocation: str) -> Path:
@@ -85,8 +86,8 @@ class CappedTurnTest(unittest.TestCase):
                 self.assertTrue(lvs.netlists_match)
                 self.assertTrue(lvs.properties_match)
                 self.assertEqual(list(lvs.unlike_sizes), [])
-                own = _capacitor(pdk, _runfile(child).read_text())
-                turned = _capacitor(pdk, _runfile(parent).read_text())
+                own = _capacitor(pdk, extraction_testing.text_of(_runfile(child)))
+                turned = _capacitor(pdk, extraction_testing.text_of(_runfile(parent)))
                 self.assertEqual(own, (5.0, 8.0))
                 self.assertEqual(turned, (5.0, 8.0))
         self.assertEqual(sorted(seen), ["gf180mcuD", "sky130A"])

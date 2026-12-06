@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! `drawn` on a package of a leaf module (a MOSFET, two MIM capacitors and
-//! a resistor), a top module that places it, and a module of SPICE text,
+//! a resistor), a top module that places it, and a module of cards,
 //! each answer what dummies.py's Python gave on the same package before
 //! its port: each package whole, as the Python serialized it, and its
 //! devices in words, as the Python printed them; dummies_test.py tests the
@@ -11,7 +11,7 @@
 use super::*;
 use buffa::Message;
 use circuit_rust_proto::ledare::{
-    ExternalSpice, Instance, Mosfet, PdkCapacitor, PdkResistor, device, module::Body,
+    Instance, Mosfet, PdkCapacitor, PdkResistor, device, module::Body,
 };
 
 fn mosfet(name: &str) -> Device {
@@ -99,10 +99,7 @@ fn package() -> Package {
             ),
             Module {
                 name: "ext".to_owned(),
-                body: Some(Body::ExternalSpice(Box::new(ExternalSpice {
-                    subckt: "ext".to_owned(),
-                    ..Default::default()
-                }))),
+                body: Some(Body::Cards(Box::default())),
                 ..Default::default()
             },
         ],
@@ -113,35 +110,36 @@ fn package() -> Package {
 // The old Python's packages, serialized (deterministic, in hex): the
 // package that `package()` builds, and what its `drawn` gave of it in each
 // test below, for a test to compare whole, every field of every device.
+// The module "ext" was the Python's `ExternalSpice` body, a field now
+// reserved; it is an empty `Cards` body here, the rest as the Python gave.
 const INPUT: &str = "0a690a046c65616622611a1c0a024d3152160a01641201731a016422017340e80748f4035002\
      58011a140a024331620e0a016112016228882730c03e38011a150a0252315a0f0a0161120162\
      1a017330e80738a8461a140a024332620e0a016112016228b81730a01f38010a310a03746f70\
      222a120a0a02583112046c6561661a1c0a024d3952160a01641201731a016422017340e80748\
-     f403500258010a0c0a036578742a050a036578741203746f70";
+     f403500258010a070a0365787432001203746f70";
 const NONE: &str = "0a690a046c65616622611a1c0a024d3152160a01641201731a016422017340e80748f4035002\
      58011a140a024331620e0a016112016228882730c03e38011a150a0252315a0f0a0161120162\
      1a017330e80738a8461a140a024332620e0a016112016228b81730a01f38010a310a03746f70\
      222a120a0a02583112046c6561661a1c0a024d3952160a01641201731a016422017340e80748\
-     f403500258010a0c0a036578742a050a036578741203746f70";
+     f403500258010a070a0365787432001203746f70";
 const ADDED: &str = "0a87010a046c656166227f1a1c0a024d3152160a01641201731a016422017340e80748f40350\
      0258011a140a024331620e0a016112016228882730c03e38011a150a0252315a0f0a01611201\
      621a017330e80738a8461a140a024332620e0a016112016228b81730a01f38011a1c0a024432\
      52160a01641201731a016422017340e80748f403500258010a6d0a03746f702266120a0a0258\
      3112046c6561661a1c0a024d3952160a01641201731a016422017340e80748f403500258011a\
      1c0a02443152160a01641201731a016422017340e80748f403500258011a1c0a02443152160a\
-     01641201731a016422017340e80748f403500258010a0c0a036578742a050a03657874120374\
-     6f70";
+     01641201731a016422017340e80748f403500258010a070a0365787432001203746f70";
 const TURNED: &str = "0a690a046c65616622611a1c0a024d3152160a01641201731a016422017340e80748f4035002\
      58011a140a024331620e0a016112016228c03e30882738011a150a0252315a0f0a0161120162\
      1a017330e80738a8461a140a024332620e0a016112016228b81730a01f38010a310a03746f70\
      222a120a0a02583112046c6561661a1c0a024d3952160a01641201731a016422017340e80748\
-     f403500258010a0c0a036578742a050a036578741203746f70";
+     f403500258010a070a0365787432001203746f70";
 const TURNED_AND_ADDED: &str = "0a7d0a046c65616622751a1c0a024d3152160a01641201731a016422017340e80748f4035002\
      58011a140a024331620e0a016112016228c03e30882738011a150a0252315a0f0a0161120162\
      1a017330e80738a8461a140a024332620e0a016112016228b81730a01f38011a120a02443162\
      0c0a01611201622801300238010a310a03746f70222a120a0a02583112046c6561661a1c0a02\
-     4d3952160a01641201731a016422017340e80748f403500258010a0c0a036578742a050a0365\
-     78741203746f70";
+     4d3952160a01641201731a016422017340e80748f403500258010a070a036578743200120374\
+     6f70";
 const EXTERNAL: &str = "0a690a046c65616622611a1c0a024d3152160a01641201731a016422017340e80748f4035002\
      58011a140a024331620e0a016112016228882730c03e38011a150a0252315a0f0a0161120162\
      1a017330e80738a8461a140a024332620e0a016112016228b81730a01f38010a310a03746f70\
@@ -177,7 +175,7 @@ fn shown(package: &Package) -> Vec<String> {
     for module in &package.modules {
         let (body, devices) = match &module.body {
             Some(Body::Netlist(netlist)) => ("netlist", &netlist.devices[..]),
-            Some(Body::ExternalSpice(_)) => ("external_spice", &[][..]),
+            Some(Body::Cards(_)) => ("cards", &[][..]),
             None => ("none", &[][..]),
         };
         lines.push(format!("{} {body}", module.name));
@@ -231,11 +229,7 @@ fn without_dummies_or_turns_the_circuit_is_the_schematics() {
     assert_eq!(found, python(NONE));
     assert_eq!(
         shown(&found),
-        [
-            &LEAF[..],
-            &["top netlist", "  M9 mosfet", "ext external_spice"]
-        ]
-        .concat()
+        [&LEAF[..], &["top netlist", "  M9 mosfet", "ext cards"]].concat()
     );
 }
 
@@ -294,7 +288,7 @@ fn dummies_are_added_after_the_devices_two_of_one_name_both() {
                 "  M9 mosfet",
                 "  D1 mosfet",
                 "  D1 mosfet",
-                "ext external_spice"
+                "ext cards"
             ]
         ]
         .concat()
@@ -320,7 +314,7 @@ fn the_turned_capacitors_alone_are_swapped() {
             "  C2 pdk_capacitor 3000x4000",
             "top netlist",
             "  M9 mosfet",
-            "ext external_spice",
+            "ext cards",
         ]
     );
 }

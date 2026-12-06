@@ -7,8 +7,8 @@
 
 use std::collections::HashSet;
 
+use crate::body::{self, Body};
 use crate::process::Process;
-use external_spice::Spice;
 use ledare_literals::quoted;
 
 /// The instance parameter of each MOSFET subcircuit carrying Ledare's stress
@@ -79,13 +79,13 @@ pub fn lines(c: &Coefficients, length_unit_m: f64) -> Result<Vec<String>, String
     ])
 }
 
-/// How many fingers of `spice` an estimate of `cells` shifts (or would, where
+/// How many fingers of `written` an estimate of `cells` shifts (or would, where
 /// a block declines it): each `X` card of one of `cells` whose `sa` and `sb`
 /// are above 0 (`ledare/sim/stress.py`'s `fingers`). Refuses any matching
 /// device missing `sa` or `sb`.
-pub fn fingers(spice: &Spice, cells: &HashSet<String>) -> Result<usize, String> {
+pub fn fingers(written: &Body, cells: &HashSet<String>) -> Result<usize, String> {
     let mut found = 0;
-    for card in spice.cards() {
+    for card in written.cards() {
         let Some(kind) = card.kind() else {
             continue;
         };
@@ -99,14 +99,9 @@ pub fn fingers(spice: &Spice, cells: &HashSet<String>) -> Result<usize, String> 
         let params = card.parameters();
         let read_param = |key: &str| -> Result<f64, String> {
             let Some((_, value)) = params.iter().find(|(k, _)| *k == key) else {
-                return Err(format!(
-                    "{}: line {}: {name} has no {}",
-                    spice.subckt,
-                    card.line,
-                    quoted(key),
-                ));
+                return Err(format!("{}: {name} has no {}", written.subckt, quoted(key),));
             };
-            external_spice::number(value, 0).map_err(|error| error.to_string())
+            circuit_cards::number(value, 0).map_err(|error| error.to_string())
         };
         let sa = read_param("sa")?;
         let sb = read_param("sb")?;
@@ -118,7 +113,7 @@ pub fn fingers(spice: &Spice, cells: &HashSet<String>) -> Result<usize, String> 
 }
 
 /// What a netlist writes of Ledare's estimate of each finger's stress in a
-/// module of SPICE text.
+/// module of cards.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stressed {
     pub module: String,
@@ -146,12 +141,12 @@ pub fn class_cells(pdk: &Process) -> HashSet<String> {
 }
 
 /// Writes `scale` of Ledare's estimate of each finger's stress on each of
-/// `cards` (the words of `spice`'s element cards) that instantiates a cell of
+/// `cards` (the words of `body`'s cards) that instantiates a cell of
 /// `pdk`'s MOSFET classes, and appends a [`Stressed`] record to `written` when
 /// any instance was scaled.
 pub fn apply_stress(
     module: &str,
-    spice: &Spice,
+    body: &Body,
     cards: &mut [Vec<String>],
     pdk: Option<&Process>,
     scale: Option<f64>,
@@ -169,25 +164,25 @@ pub fn apply_stress(
     }
     let pdk = pdk.expect("has_stress_subcircuits requires a PDK");
     let cells = class_cells(pdk);
-    if cells.contains(&spice.subckt.to_lowercase()) {
+    if cells.contains(&body.subckt.to_lowercase()) {
         return Err(format!(
-            "{module}'s text defines {}, a MOSFET of the PDK's classes, in place \
+            "{module}'s cards define {}, a MOSFET of the PDK's classes, in place \
              of the subcircuit that holds Ledare's estimate of the stress",
-            spice.subckt
+            body.subckt
         ));
     }
-    let spice_cards: Vec<&external_spice::Card> = spice.cards().collect();
-    if spice_cards.len() != cards.len() {
+    let written_cards: Vec<&body::Card> = body.cards().collect();
+    if written_cards.len() != cards.len() {
         return Err(format!(
             "{module}: expected {} cards to apply stress, got {}",
-            spice_cards.len(),
+            written_cards.len(),
             cards.len()
         ));
     }
     let mut instances = 0usize;
     let mut scaled = 0usize;
     let mut scales: Vec<f64> = Vec::new();
-    for (card, words) in spice_cards.into_iter().zip(cards.iter_mut()) {
+    for (card, words) in written_cards.into_iter().zip(cards.iter_mut()) {
         let name = card.name().unwrap_or("");
         let cell = card.cell().unwrap_or("");
         if !name.starts_with('X') || !cells.contains(&cell.to_lowercase()) {
@@ -195,13 +190,12 @@ pub fn apply_stress(
         }
         let Some(scale) = scale else {
             return Err(format!(
-                "{module}: line {}: {name} is an instance of a MOSFET of the PDK's \
+                "{module}: {name} is an instance of a MOSFET of the PDK's \
                  classes without a scale of Ledare's estimate of the stress, which \
                  the PDK's subcircuits would take as 0, its models without the \
                  estimate, whatever the block chose: give the extracted block the \
                  block's choice (Block.stress_scale; ledare/spec/dut/block.py, \
-                 `with_stress`)",
-                card.line
+                 `with_stress`)"
             ));
         };
         words.push(format!("{PARAMETER}={}", ledare_literals::float(scale)));
@@ -224,15 +218,15 @@ pub fn apply_stress(
     Ok(())
 }
 
-/// What `spice`'s cards write of [`Mosfets`]: each `X` card of a cell of
+/// What `written`'s cards write of [`Mosfets`]: each `X` card of a cell of
 /// `pdk`'s MOSFET classes, and those of them whose `sa` and `sb` are above 0
 /// and whose `nf` (defaulting to 1 when omitted) is
 /// 1.
-pub fn count_mosfets(spice: &Spice, pdk: Option<&Process>) -> Result<Mosfets, String> {
+pub fn count_mosfets(written: &Body, pdk: Option<&Process>) -> Result<Mosfets, String> {
     let cells = pdk.map(class_cells).unwrap_or_default();
     let mut instances = 0usize;
     let mut fingers = 0usize;
-    for card in spice.cards() {
+    for card in written.cards() {
         let name = card.name().unwrap_or("");
         let cell = card.cell().unwrap_or("");
         if !name.starts_with('X') || !cells.contains(&cell.to_lowercase()) {
@@ -242,7 +236,7 @@ pub fn count_mosfets(spice: &Spice, pdk: Option<&Process>) -> Result<Mosfets, St
         let params = card.parameters();
         let find = |key: &str| -> Result<Option<f64>, String> {
             match params.iter().find(|(k, _)| *k == key) {
-                Some((_, value)) => external_spice::number(value, 0)
+                Some((_, value)) => circuit_cards::number(value, 0)
                     .map(Some)
                     .map_err(|error| error.to_string()),
                 None => Ok(None),

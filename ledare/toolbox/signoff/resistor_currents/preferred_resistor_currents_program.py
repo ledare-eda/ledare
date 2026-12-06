@@ -18,7 +18,7 @@ from __future__ import annotations
 from ledare import runfiles as ledare_runfiles
 from ledare.toolbox.signoff.resistor_currents import resistor_currents_program
 
-# The hazard, its field of `Signoff`, which names the check in
+# The hazard, its field of `HazardAnswers`, which names the check in
 # `known_violations` and `unchecked` too.
 HAZARD = "preferred_resistor_currents"
 

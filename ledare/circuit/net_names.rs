@@ -13,8 +13,8 @@
 //! (ledare/signoff/symmetry), and the extraction (ledare/toolbox/extraction).
 //!
 //! It reads an extracted netlist's element cards through `Card`, whatever
-//! holds them: the external SPICE crate's, as the extraction parses Magic's
-//! netlist, or the symmetry check's readings. Each refusal is Python's, by
+//! holds them: Magic's netlist's, as the extraction parses it
+//! (magic_netlist.rs), or the symmetry check's readings. Each refusal is Python's, by
 //! its class and its words (`Raised`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -48,8 +48,9 @@ impl Raised {
 }
 
 /// An element card of an extracted netlist, as external_spice.py's `Card`
-/// reads it of its words: its name, its kind, its nodes and its value, each
-/// Python's IndexError where it has none.
+/// read it of its words, until step 6 of proposals/pdk_packages.md: its name,
+/// its kind, its nodes and its value, each Python's IndexError where it has
+/// none.
 pub trait Card {
     /// Its words, as read.
     fn words(&self) -> &[String];
@@ -94,7 +95,7 @@ pub trait Card {
     }
 }
 
-impl Card for external_spice::Card {
+impl Card for magic_netlist::Card {
     fn words(&self) -> &[String] {
         &self.words
     }
@@ -106,11 +107,11 @@ impl<T: Card + ?Sized> Card for &T {
     }
 }
 
-/// `value`, a number of external SPICE's grammar, in units of 10^`power`
-/// (external_spice.py's `number`), its SpiceError raised as Python raised it.
+/// `value`, a card's number, in units of 10^`power` (cards.rs's `number`),
+/// its refusal raised as external_spice.py's SpiceError was.
 pub fn number(value: &str, power: i32) -> Result<f64, Raised> {
-    external_spice::number(value, power)
-        .map_err(|error| Raised::new(external_spice::SPICE_ERROR, error.0))
+    circuit_cards::number(value, power)
+        .map_err(|error| Raised::new(magic_netlist::SPICE_ERROR, error.0))
 }
 
 /// The name in a flat netlist of net or device `name` of instance

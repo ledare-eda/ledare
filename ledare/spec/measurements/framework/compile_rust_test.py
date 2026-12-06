@@ -39,9 +39,9 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import cell_devices_pb2, pdk_pb2, simulation_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
@@ -119,13 +119,12 @@ def _mos_stage(pdk: Pdk, *, extracted: bool = False) -> Block:
         name="stage_extracted",
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=stage.module.ports,
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="stage_extracted",
-            spice=(
+        cards=cards_testing.cards(
+            (
                 ".subckt stage_extracted g d s\n"
                 f"X0 d g s s {cell} w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
                 ".ends stage_extracted\n"
-            ),
+            )
         ),
     )
     places = (Place("M1", "nmos", 1500.5, -500.25, instance="X0"),)
@@ -319,7 +318,7 @@ def _simulation_of(
     by_name = {pdk.name: pdk for pdk in (_GF, _SKY)}
     named = by_name.get(compile_inputs.pdk.name)
     return (
-        pdk_lib.simulation_of(named)
+        simulation_lib.simulation_of(named)
         if named is not None
         else simulation_pb2.Simulation()
     )
@@ -340,7 +339,7 @@ def _minimal_condition(
 
 
 def _minimal_extracted_fixture(
-    *, external_spice: str, stress_scale: float
+    *, cards_text: str, stress_scale: float
 ) -> compile_pb2.Fixture:
     dut_ports = [circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")]
     dut_conns = [
@@ -364,9 +363,7 @@ def _minimal_extracted_fixture(
             name="dut",
             kind=circuit_pb2.Module.MANUFACTURABLE,
             ports=dut_ports,
-            external_spice=circuit_pb2.ExternalSpice(
-                subckt="dut", spice=external_spice
-            ),
+            cards=cards_testing.cards(cards_text),
         ),
     ]
     fixture = compile_pb2.Fixture(
@@ -611,7 +608,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
             "X1 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
             ".ends\n"
         )
-        fixture = _minimal_extracted_fixture(external_spice=spice, stress_scale=1.0)
+        fixture = _minimal_extracted_fixture(cards_text=spice, stress_scale=1.0)
         ann = fixture.annotated[0]
         ann.units.units.add(instance="X0", device="M1", index=0, cell="nfet")
         ann.units.units.add(instance="X1", device="M1", index=1, cell="nfet")
@@ -739,9 +736,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
                         name="dut",
                         kind=circuit_pb2.Module.MANUFACTURABLE,
                         ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
-                        external_spice=circuit_pb2.ExternalSpice(
-                            subckt="dut", spice=dut_ext_spice
-                        ),
+                        cards=cards_testing.cards(dut_ext_spice),
                     ),
                 ],
             ),
@@ -817,7 +812,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
         self.assertEqual((s1.session.seed, s2.session.seed), (1, 2))
         self.assertEqual(
             s1.session.digest,
-            "06ad761cd1eab0f70b611ac509caa86b890a4200029a48e1896d2a71d1a9129c",
+            "be8d8d6a6788fa2b830805c51e035d3ebd340afcc1c072aa9b5c0b31a5641c5b",
         )
         self.assertEqual(s1.session.digest, s2.session.digest)
         self.assertEqual(s1.request, s2.request)
@@ -834,7 +829,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
             "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
             ".ends\n"
         )
-        fixture = _minimal_extracted_fixture(external_spice=spice, stress_scale=1.0)
+        fixture = _minimal_extracted_fixture(cards_text=spice, stress_scale=1.0)
         tb = next(
             m for m in fixture.testbench.modules if m.name == fixture.testbench.top
         )
@@ -901,8 +896,8 @@ class CompileRustEndToEndTest(unittest.TestCase):
         self.assertEqual(
             [s.stressed.digest for s in compiled.responses[0].planned.simulations],
             [
-                "5b82fdcc2ed3098d9315aec49c945871dcc3350f0dd048201c2342c58d3ba8e7",
-                "c9ccfe43b3f9af7e874f191e341619f91a68be4e9f37b0bcfb7b25b7739d8935",
+                "da82999e478b7db308c93f074ec13930499ac5e81ba5b335ae86580bfb9bba43",
+                "d2fdcaa289a3361b8cc63008659c5e43dd85233b1ee3315100dfa209459e7c43",
             ],
         )
 

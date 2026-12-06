@@ -488,6 +488,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff:pool",

@@ -3,10 +3,9 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
@@ -39,51 +38,109 @@ py_library(
     ],
 )
 
-# The grammar of a module of external SPICE's text, which Ledare parses and
-# writes into the decks that ngspice reads (external_spice.py).
-py_library(
-    name = "external_spice",
-    srcs = ["external_spice.py"],
-    deps = ["//ledare/pdk"],
-)
-
-# The grammar in Rust (external_spice.rs, proposals/done/layout_in_rust.md, step
-# 11b), which the extraction in Rust reads Magic's netlist by and writes
-# its text with; held to the Python by the parity test and aspect.
+# A module's body of cards (cards.rs; circuit.proto's `Cards`), as its readers
+# read it, without a PDK's vocabulary: its cards' parts, its nodes, a value's
+# number, and the body of an extraction's typed result.
 rust_library(
-    name = "external_spice_rust",
+    name = "cards_rust",
     srcs = [
-        "external_spice.rs",
-        "external_spice_tests.rs",
+        "cards.rs",
+        "cards_tests.rs",
     ],
-    crate_name = "external_spice",
-    crate_root = "external_spice.rs",
+    crate_name = "circuit_cards",
+    crate_root = "cards.rs",
     edition = RUST_EDITION,
     deps = [
+        ":circuit_rust_proto",
+        ":extraction_rust_proto",
+        "//ledare:literals_rust",
+    ],
+)
+
+rust_test(
+    name = "cards_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cards_rust",
+    edition = RUST_EDITION,
+)
+
+# A body of typed cards of card lines, for tests (cards_testing.rs).
+rust_library(
+    name = "cards_testing_rust",
+    testonly = True,
+    srcs = ["cards_testing.rs"],
+    crate_name = "circuit_cards_testing",
+    crate_root = "cards_testing.rs",
+    edition = RUST_EDITION,
+    deps = [":circuit_rust_proto"],
+)
+
+# A value's number of a body of cards in Python (cards.py), which the
+# readers of an extracted block's cards read its values by.
+py_library(
+    name = "cards",
+    srcs = ["cards.py"],
+)
+
+# A body of typed cards of card lines, for tests (cards_testing.py).
+py_library(
+    name = "cards_testing",
+    testonly = True,
+    srcs = ["cards_testing.py"],
+    deps = [":circuit_py_pb2"],
+)
+
+py_test(
+    name = "cards_test",
+    size = "small",
+    srcs = ["cards_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [":cards"],
+)
+
+# Magic's netlist as the extraction reads it (magic_netlist.rs): the grammar
+# of what Magic writes, which the extraction in Rust reads Magic's netlist
+# by, and the text of it that the extraction's typed result records line for
+# line, which the symmetry check's readings record too
+# (proposals/done/layout_in_rust.md, step 11b; step 6 of
+# proposals/pdk_packages.md, which took SPICE text out of the circuit).
+rust_library(
+    name = "magic_netlist_rust",
+    srcs = [
+        "magic_netlist.rs",
+        "magic_netlist_tests.rs",
+    ],
+    crate_name = "magic_netlist",
+    crate_root = "magic_netlist.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":cards_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
     ],
 )
 
 # Small: its tests took 0.0 s in a run of their own, the 8,000 pins' header
 # among them in milliseconds.
 rust_test(
-    name = "external_spice_rust_test",
+    name = "magic_netlist_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":external_spice_rust",
+    crate = ":magic_netlist_rust",
     edition = RUST_EDITION,
 )
 
 # The schematic's net names in an extracted netlist (net_names.rs), as
-# ledare/layout's names.py reads them: of its cards, of the external SPICE
-# crate's or of the symmetry check's readings, and of the schematic's
-# Package, so beside the grammar, which the extraction and the symmetry
-# check both depend on (proposals/done/layout_in_rust.md, step 11c).
+# ledare/layout's names.py reads them: of its cards, of Magic's netlist's
+# or of the symmetry check's readings, and of the schematic's Package, so
+# beside the grammar, which the extraction and the symmetry check both
+# depend on (proposals/done/layout_in_rust.md, step 11c).
 rust_library(
     name = "net_names_rust",
     srcs = [
@@ -99,9 +156,10 @@ rust_library(
         "//ledare/toolbox/extraction:__pkg__",
     ],
     deps = [
+        ":cards_rust",
         ":circuit_rust",
         ":circuit_rust_proto",
-        ":external_spice_rust",
+        ":magic_netlist_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
     ],
@@ -135,11 +193,10 @@ py_proto_library(
 )
 
 # The card writer of the extraction's result (extraction_cards.rs): its
-# cards as the grammar parses a netlist, the SPICE text written of them,
-# and the message of a netlist that the extraction parsed and named, which
-# the extraction's program writes its text by, the deck compiler and the
-# symmetry check build their cards by, and the block under test writes its
-# module's text by (`extraction_cards_extension`).
+# cards as the grammar parses Magic's netlist, the text written of them, and
+# the message of a netlist that the extraction parsed and named, which the
+# extraction's program builds and the symmetry check's readings record the
+# netlist of.
 rust_library(
     name = "extraction_cards_rust",
     srcs = [
@@ -150,8 +207,8 @@ rust_library(
     crate_root = "extraction_cards.rs",
     edition = RUST_EDITION,
     deps = [
-        ":external_spice_rust",
         ":extraction_rust_proto",
+        ":magic_netlist_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "@crates//:buffa",
@@ -168,116 +225,64 @@ rust_test(
     edition = RUST_EDITION,
 )
 
-# ledare.circuit._extraction_cards: the card writer's text of an extraction's
-# result, which the block under test writes its module's text by
-# (ledare/layout/extracted.py, `of_extraction`).
-pyo3_module(
-    name = "extraction_cards_extension",
-    srcs = ["extraction_cards_extension.rs"],
-    module = "_extraction_cards",
-    visibility = ["//ledare/layout:__pkg__"],
+# The typed result of an extracted netlist that a test writes as text, by
+# the extraction's own reading of Magic's netlist (extraction_testing.rs),
+# so that the tests of the typed result's readers keep their netlists of
+# text: in Rust, and in Python through `_extraction_testing`
+# (extraction_testing.py).
+rust_library(
+    name = "extraction_testing_rust",
+    testonly = True,
+    srcs = [
+        "extraction_testing.rs",
+        "extraction_testing_tests.rs",
+    ],
+    crate_name = "extraction_testing",
+    crate_root = "extraction_testing.rs",
+    edition = RUST_EDITION,
     deps = [
         ":extraction_cards_rust",
         ":extraction_rust_proto",
-        "//ledare:build_decode_rust",
-        "@crates//:buffa",
+        ":magic_netlist_rust",
     ],
 )
 
-# What the parity compares: texts and values, and what each language made
-# of them.
-proto_library(
-    name = "external_spice_probe_proto",
-    srcs = ["external_spice_probe.proto"],
-)
-
-py_proto_library(
-    name = "external_spice_probe_py_pb2",
-    deps = [":external_spice_probe_proto"],
-)
-
-buffa_rust_library(
-    name = "external_spice_probe_rust_proto",
-    proto = ":external_spice_probe_proto",
-)
-
-# What the crate makes of the probe's texts and values.
-rust_binary(
-    name = "external_spice_probe",
-    srcs = ["external_spice_probe.rs"],
+rust_test(
+    name = "extraction_testing_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":extraction_testing_rust",
     edition = RUST_EDITION,
+)
+
+pyo3_module(
+    name = "extraction_testing_extension",
+    testonly = True,
+    srcs = ["extraction_testing_extension.rs"],
+    module = "_extraction_testing",
+    visibility = ["//visibility:private"],
     deps = [
-        ":external_spice_probe_rust_proto",
-        ":external_spice_rust",
+        ":extraction_cards_rust",
+        ":extraction_rust_proto",
+        ":extraction_testing_rust",
+        ":magic_netlist_rust",
         "//ledare:build_decode_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "@crates//:buffa",
     ],
 )
 
-# The parity of the crate with external_spice.py, of a text and mutations of
-# it, which the test runs on fixtures and the aspect on every block's
-# extracted netlist (//ledare/layout:external_spice_parity.bzl). The aspect
-# is applied by hand, as a gate of an MR that changes either grammar, not by
-# every build: it parses each netlist some 470 times in each language, 2.5
-# minutes over the 217 at 7 jobs with one mode, the largest netlist's
-# 2,980 lines alone 2 minutes, and no block's action needs it.
 py_library(
-    name = "external_spice_parity",
-    srcs = ["external_spice_parity.py"],
-    data = [":external_spice_probe"],
+    name = "extraction_testing",
+    testonly = True,
+    srcs = ["extraction_testing.py"],
     deps = [
-        ":external_spice",
-        ":external_spice_probe_py_pb2",
-        "//ledare:runfiles",
+        ":extraction_py_pb2",
+        ":extraction_testing_extension",
         "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_binary(
-    name = "external_spice_parity_program",
-    srcs = ["external_spice_parity.py"],
-    main = "external_spice_parity.py",
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":external_spice_parity",
-        "//ledare:runfiles",
-    ],
-)
-
-# Small: it took 0.2 s at d073f5130 with its cases in one mode, and stays
-# within seconds with each in both and the line ends' files end to end.
-py_test(
-    name = "external_spice_parity_test",
-    size = "small",
-    srcs = ["external_spice_parity_test.py"],
-    data = glob(["testdata/*.spice"]),
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":external_spice_parity",
-        "//ledare:runfiles",
-        "//ledare/pdk",
-        "//ledare/pdk:simulation_py_pb2",
-        "//ledare/pdk:testing",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_test(
-    name = "external_spice_test",
-    size = "small",
-    srcs = ["external_spice_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":external_spice",
-        "//ledare/pdk",
-        "//ledare/pdk:simulation_py_pb2",
-        "//ledare/pdk:testing",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
+        "//ledare/toolbox/spice:card_format_py_pb2",
     ],
 )
 

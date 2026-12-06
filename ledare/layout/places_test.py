@@ -22,19 +22,21 @@ import re
 import tempfile
 import unittest
 from collections import Counter, defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from ledare import units as ledare_units
-from ledare.circuit import circuit_pb2, external_spice
-from ledare.circuit.external_spice import Spice
-from ledare.layout import placed_rows_testing, places
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import cards_testing, circuit_pb2
+from ledare.layout import extracted_marks, placed_rows_testing, places
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.fingers import fingers
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
@@ -165,13 +167,28 @@ def _extracted(
     )
 
 
-def _parsed(pdk: Pdk, spice: str) -> Spice:
-    """`spice`, an extracted netlist, as the grammar parses it with the
-    cells of `pdk`'s classes."""
-    return external_spice.parse("pair", spice, external_spice.vocabulary(pdk))
+@dataclass(frozen=True)
+class _Extracted:
+    """What the extraction's typed result gives of an extracted netlist that
+    a test writes as text: its cards (circuit.proto's `Cards`), and the
+    points of its devices that the text's marks state."""
+
+    cards: circuit_pb2.Cards
+    points: Mapping[str, tuple[int, int]]
 
 
-def _sizes(pdk: Pdk, spice: Spice) -> dict[str, tuple[int, int]]:
+def _parsed(spice: str) -> _Extracted:
+    """`spice`, an extracted netlist of text, as the extraction's typed
+    result gives it: its cards and its devices' points."""
+    return _Extracted(cards_testing.cards(spice), extracted_marks.device_points(spice))
+
+
+def _found(spice: _Extracted, cell: Cell, package: circuit_pb2.Package) -> list[Place]:
+    """`places.extracted` of `spice`'s cards and points."""
+    return places.extracted(spice.cards, cell, package, spice.points)
+
+
+def _sizes(pdk: Pdk, spice: _Extracted) -> dict[str, tuple[int, int]]:
     """The sizes that the extraction's typed result gives the passives of
     `spice`, by their cards' names, which the tests' netlists of text
     state: each PDK resistor's and capacitor's width and length parameters,
@@ -179,7 +196,7 @@ def _sizes(pdk: Pdk, spice: Spice) -> dict[str, tuple[int, int]]:
     netlists' unit of length, in whole nm, rounded half to even, where both
     are at least 1 nm, as the extraction measures them
     (ledare/toolbox/extraction/sizes.rs, which these tests stand in for)."""
-    unit_m = pdk_lib.simulation_of(pdk).length_unit_m
+    unit_m = simulation_lib.simulation_of(pdk).length_unit_m
     geometry: dict[str, tuple[str, str, int]] = {}
     for resistor in pdk.descriptor.resistor_classes:
         geometry[resistor.cell] = (
@@ -199,15 +216,15 @@ def _sizes(pdk: Pdk, spice: Spice) -> dict[str, tuple[int, int]]:
     def nm(value: str | None) -> int | None:
         if value is None:
             return None
-        found = round(external_spice.number(value, 0) * unit_m * 1e9)
+        found = round(cards_lib.number(value) * unit_m * 1e9)
         return found if found >= 1 else None
 
     found: dict[str, tuple[int, int]] = {}
-    for card in spice.cards:
-        if card.kind != "X" or card.cell not in geometry:
+    for card in spice.cards.cards:
+        if not card.name.upper().startswith("X") or card.device.cell not in geometry:
             continue
-        width, length, fixed = geometry[card.cell]
-        parameters = {name.lower(): value for name, value in card.parameters.items()}
+        width, length, fixed = geometry[card.device.cell]
+        parameters = {p.name.lower(): p.value for p in card.device.parameters}
         width_nm = (fixed or None) if not width else nm(parameters.get(width))
         length_nm = nm(parameters.get(length)) if length else None
         if width_nm is not None and length_nm is not None:
@@ -216,7 +233,7 @@ def _sizes(pdk: Pdk, spice: Spice) -> dict[str, tuple[int, int]]:
 
 
 def _units(
-    spice: Spice,
+    spice: _Extracted,
     package: circuit_pb2.Package,
     pdk: Pdk,
     found: Sequence[Place],
@@ -224,7 +241,7 @@ def _units(
 ) -> list[Unit]:
     """`places.units` of `spice`, a netlist of text, with the sizes that the
     extraction's typed result would give its passives (`_sizes`)."""
-    return places.units(spice, package, pdk, found, estimated, _sizes(pdk, spice))
+    return places.units(spice.cards, package, pdk, found, estimated, _sizes(pdk, spice))
 
 
 class DrawnTest(unittest.TestCase):
@@ -271,8 +288,8 @@ class ExtractedTest(unittest.TestCase):
         self.fingers = fingers(self.cell, self.block.package)
 
     def test_each_device_is_the_finger_whose_channel_holds_it(self) -> None:
-        found = places.extracted(
-            _parsed(self.pdk, _extracted(self.block, self.cell)),
+        found = _found(
+            _parsed(_extracted(self.block, self.cell)),
             self.cell,
             self.block.package,
         )
@@ -295,9 +312,7 @@ class ExtractedTest(unittest.TestCase):
         pair's three devices of four fingers each, each listed MOSFET is a
         finger of one, and each device has its four."""
         spice = _extracted(self.block, self.cell)
-        found = places.extracted(
-            _parsed(self.pdk, spice), self.cell, self.block.package
-        )
+        found = _found(_parsed(spice), self.cell, self.block.package)
         name = f"{self.block.name}_extracted"
         lines = spice.splitlines()
         cards = [line for line in lines if line.startswith("X")]
@@ -320,7 +335,7 @@ class ExtractedTest(unittest.TestCase):
             name=name,
             kind=circuit_pb2.Module.MANUFACTURABLE,
             ports=self.block.module.ports,
-            external_spice=circuit_pb2.ExternalSpice(subckt=name, spice=text + "\n"),
+            cards=cards_testing.cards(text),
         )
         extracted = Block(
             circuit_pb2.Package(top=name, modules=[module]),
@@ -370,8 +385,8 @@ class ExtractedTest(unittest.TestCase):
         among its device's fingers, y then x, which a netlist's order
         doesn't change."""
         spice = _extracted(self.block, self.cell)
-        parsed = _parsed(self.pdk, spice)
-        extracted = places.extracted(parsed, self.cell, self.block.package)
+        parsed = _parsed(spice)
+        extracted = _found(parsed, self.cell, self.block.package)
         found = _units(parsed, self.block.package, self.pdk, extracted)
         where = {p.instance: (p.y, p.x) for p in extracted}
         self.assertEqual(len(found), 12)
@@ -388,14 +403,12 @@ class ExtractedTest(unittest.TestCase):
         lines = spice.splitlines()
         devices = [line for line in lines if line.startswith("X")]
         others = [line for line in lines if not line.startswith("X")]
-        shuffled = _parsed(
-            self.pdk, "\n".join([*others[:-1], *devices[::-1], others[-1]])
-        )
+        shuffled = _parsed("\n".join([*others[:-1], *devices[::-1], others[-1]]))
         again = _units(
             shuffled,
             self.block.package,
             self.pdk,
-            places.extracted(shuffled, self.cell, self.block.package),
+            _found(shuffled, self.cell, self.block.package),
         )
         self.assertEqual(sorted(again, key=str), sorted(found, key=str))
 
@@ -408,9 +421,7 @@ class ExtractedTest(unittest.TestCase):
         pair_block = _pair(pdk)
         cell = _drawn(pair_block, pdk, QUAD)
         spice = _extracted(pair_block, cell).splitlines()
-        fingers = places.extracted(
-            _parsed(pdk, "\n".join(spice)), cell, pair_block.package
-        )
+        fingers = _found(_parsed("\n".join(spice)), cell, pair_block.package)
         resistor = "sky130_fd_pr__res_high_po_0p35 l=5"
         passives = [
             f"X20 outn.t1 bias.t1 vss.t9 {resistor}",
@@ -420,7 +431,7 @@ class ExtractedTest(unittest.TestCase):
             "X24 outn.t5 outp.t5 sky130_fd_pr__cap_mim_m3_1 l=2 w=2",
         ]
         text = "\n".join([*spice[:-1], *passives, spice[-1]])
-        found = _units(_parsed(pdk, text), block.package, pdk, fingers)
+        found = _units(_parsed(text), block.package, pdk, fingers)
         by_instance = {u.instance: (u.device, u.index) for u in found}
         self.assertEqual(
             {u.cell for u in found if u.device == "R1"},
@@ -434,7 +445,7 @@ class ExtractedTest(unittest.TestCase):
         with self.assertRaisesRegex(places.PlacesError, "R2 has 2 units"):
             _units(
                 _parsed(
-                    pdk, "\n".join([*spice[:-1], *passives[:3], passives[4], spice[-1]])
+                    "\n".join([*spice[:-1], *passives[:3], passives[4], spice[-1]])
                 ),
                 block.package,
                 pdk,
@@ -453,9 +464,7 @@ class ExtractedTest(unittest.TestCase):
         pair_block = _pair(pdk)
         cell = _drawn(pair_block, pdk, QUAD)
         spice = _extracted(pair_block, cell).splitlines()
-        fingers = places.extracted(
-            _parsed(pdk, "\n".join(spice)), cell, pair_block.package
-        )
+        fingers = _found(_parsed("\n".join(spice)), cell, pair_block.package)
         resistor = "ppolyf_u_1k r_width=1u r_length=5u"
         passives = [
             f"X20 outn.t1 bias.t1 vss.t9 {resistor}",
@@ -465,7 +474,7 @@ class ExtractedTest(unittest.TestCase):
             "X24 outn.t5 outp.t5 cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
         ]
         text = "\n".join([*spice[:-1], *passives, spice[-1]])
-        parsed = _parsed(pdk, text)
+        parsed = _parsed(text)
         estimated = _units(parsed, block.package, pdk, fingers, ["ppolyf_u_1k"])
         by_instance = {u.instance: (u.device, u.index, u.cell) for u in estimated}
         self.assertEqual(by_instance["X20"], ("R1", 0, "ppolyf_u_1k"))
@@ -485,13 +494,13 @@ class ExtractedTest(unittest.TestCase):
         with self.assertRaisesRegex(
             places.PlacesError, r"X3 \(.*\) at \(1000, 1000\) um is in no channel"
         ):
-            places.extracted(_parsed(self.pdk, spice), self.cell, self.block.package)
+            _found(_parsed(spice), self.cell, self.block.package)
 
     def test_two_devices_in_one_channel(self) -> None:
         first = self.fingers[0].channel
         spice = _extracted(self.block, self.cell, {1: (first.x0 + 5, first.y0 + 5)})
         with self.assertRaises(places.PlacesError) as caught:
-            places.extracted(_parsed(self.pdk, spice), self.cell, self.block.package)
+            _found(_parsed(spice), self.cell, self.block.package)
         self.assertTrue(
             any("X1 and X0 are both in" in p for p in caught.exception.problems)
             or any("X0 and X1 are both in" in p for p in caught.exception.problems),
@@ -517,7 +526,7 @@ class ExtractedTest(unittest.TestCase):
         with self.assertRaisesRegex(
             places.PlacesError, rf"X{m1} \(.* on outn inp.*\) is in the channel of M2"
         ):
-            places.extracted(_parsed(self.pdk, spice), self.cell, self.block.package)
+            _found(_parsed(spice), self.cell, self.block.package)
 
     def test_a_device_without_a_point(self) -> None:
         spice = "\n".join(
@@ -526,7 +535,7 @@ class ExtractedTest(unittest.TestCase):
             if not line.startswith("* ledare: device X2 ")
         )
         with self.assertRaises(places.PlacesError) as caught:
-            places.extracted(_parsed(self.pdk, spice), self.cell, self.block.package)
+            _found(_parsed(spice), self.cell, self.block.package)
         self.assertIn("X2", caught.exception.problems[0])
         self.assertIn("has no point", caught.exception.problems[0])
 
@@ -546,8 +555,8 @@ class DummiesTest(unittest.TestCase):
         self.assertEqual(sum(f.dummy for f in self.fingers), 4)
         drawn = places.drawn(self.cell, self.block.package)
         self.assertEqual(len(drawn), 12)
-        found = places.extracted(
-            _parsed(self.pdk, _extracted(self.block, self.cell)),
+        found = _found(
+            _parsed(_extracted(self.block, self.cell)),
             self.cell,
             self.block.package,
         )
@@ -567,8 +576,8 @@ class DummiesTest(unittest.TestCase):
             places.PlacesError,
             rf"X{m1} \(.* on outn inp.*\) is in the channel of dummy\d",
         ):
-            places.extracted(
-                _parsed(self.pdk, _extracted(self.block, self.cell, moved)),
+            _found(
+                _parsed(_extracted(self.block, self.cell, moved)),
                 self.cell,
                 self.block.package,
             )
@@ -650,13 +659,9 @@ class AttachTest(unittest.TestCase):
             block.places()
 
 
-def _passive_spice(
-    pdk: Pdk, name: str, pins: Sequence[str], cards: Sequence[str]
-) -> Spice:
-    """An extracted subcircuit of `cards` on `pins`, parsed with `pdk`'s
-    vocabulary."""
-    text = "\n".join([f".subckt {name} {' '.join(pins)}", *cards, f".ends {name}"])
-    return external_spice.parse(name, text + "\n", external_spice.vocabulary(pdk))
+def _passive_spice(cards: Sequence[str]) -> _Extracted:
+    """An extracted netlist of `cards`, of no devices' points."""
+    return _parsed("\n".join(cards))
 
 
 def _cap_card(
@@ -665,7 +670,7 @@ def _cap_card(
     """An extracted MIM capacitor card in `pdk`'s syntax."""
     cap = pdk.capacitor_class("mim").descriptor
     cell = cap.extracted_cell or cap.cell
-    suffix = "u" if pdk_lib.simulation_of(pdk).length_unit_m == 1 else ""
+    suffix = "u" if simulation_lib.simulation_of(pdk).length_unit_m == 1 else ""
     return (
         f"{instance} {top} {bottom} {cell} "
         f"{cap.spice.width}={w_um:g}{suffix} {cap.spice.length}={l_um:g}{suffix}"
@@ -684,7 +689,7 @@ def _res_card(
 ) -> str:
     """An extracted resistor card of `class_name` in `pdk`'s syntax."""
     res = pdk.resistor_class(class_name).descriptor
-    suffix = "u" if pdk_lib.simulation_of(pdk).length_unit_m == 1 else ""
+    suffix = "u" if simulation_lib.simulation_of(pdk).length_unit_m == 1 else ""
     params: list[str] = []
     if res.spice.width:
         width = (res.min_width_nm / 1000) if w_um is None else w_um
@@ -724,9 +729,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 netlist.add("C1", cap, a="top", b="bot")
                 block = netlist.build("caps", [inout("top"), inout("bot")])
                 spice = _passive_spice(
-                    pdk,
-                    block.name,
-                    ("top", "bot"),
                     [
                         _cap_card(pdk, "X10", "top.t1", "bot.t1", side, side),
                         _cap_card(pdk, "X11", "top.t2", "bot.t2", side, side),
@@ -767,9 +769,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 )
                 block = netlist.build("caps", [inout("top"), inout("bot")])
                 spice = _passive_spice(
-                    pdk,
-                    block.name,
-                    ("top", "bot"),
                     [
                         _cap_card(pdk, "X0", "top.t0", "bot.t0", big, small),
                         _cap_card(pdk, "X1", "top.t1", "bot.t1", small, big),
@@ -794,9 +793,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 netlist.add("C2", cap, a="y", b="x")
                 block = netlist.build("back_to_back", [inout("x"), inout("y")])
                 spice = _passive_spice(
-                    pdk,
-                    block.name,
-                    ("x", "y"),
                     [
                         _cap_card(pdk, "X0", "y.t0", "x.t0", side, side),
                         _cap_card(pdk, "X1", "x.t1", "y.t1", side, side),
@@ -828,9 +824,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 netlist.add("R3", r8, a="a", b="b", body="vss")
                 block = netlist.build("res", [inout("a"), inout("b"), ground("vss")])
                 spice = _passive_spice(
-                    pdk,
-                    block.name,
-                    ("a", "b", "vss"),
                     [
                         _res_card(
                             pdk, "X0", cls_name, "b.t0", "a.t0", "vss.t0", 8, width_um
@@ -862,9 +855,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             "bodies", [inout("a"), inout("b"), ground("vss"), inout("vdd")]
         )
         spice = _passive_spice(
-            self.gf,
-            block.name,
-            ("a", "b", "vss", "vdd"),
             [
                 _res_card(self.gf, "X0", "poly_p", "b.t0", "a.t0", "vdd.t0", 5, 1.0),
                 _res_card(self.gf, "X1", "poly_p", "a.t1", "b.t1", "vss.t1", 5, 1.0),
@@ -898,9 +888,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         )
         block2 = netlist2.build("cells", [inout("a"), inout("b"), ground("vss")])
         spice2 = _passive_spice(
-            self.gf,
-            block2.name,
-            ("a", "b", "vss"),
             [
                 _res_card(self.gf, "X0", "poly_high", "b.t0", "a.t0", "vss.t0", 5, 1.0),
                 _res_card(self.gf, "X1", "poly_p", "a.t1", "b.t1", "vss.t1", 5, 1.0),
@@ -941,9 +928,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         )
         block = netlist.build("cap_dummies", [ground("vss")])
         spice = _passive_spice(
-            self.gf,
-            block.name,
-            ("vss",),
             [
                 _cap_card(self.gf, "X0", "vss.t0", "vss.t1", 5, 8),
                 _cap_card(self.gf, "X1", "vss.t2", "vss.t3", 5, 5),
@@ -973,9 +957,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 rnet.add("RD1", r, a="vss", b="vss", body="vss")
                 rblock = rnet.build("res_dummies", [ground("vss")])
                 rspice = _passive_spice(
-                    pdk,
-                    rblock.name,
-                    ("vss",),
                     [
                         _res_card(
                             pdk,
@@ -1021,9 +1002,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         parent = parent_net.build("joined", [ground("vss")])
 
         spice = _passive_spice(
-            self.gf,
-            parent.name,
-            ("vss",),
             [
                 _cap_card(self.gf, "X0", "vss.t0", "vss.t1", 5, 5),
                 _cap_card(self.gf, "X1", "vss.t2", "vss.t3", 5, 5),
@@ -1058,17 +1036,17 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     b="bot",
                 )
                 block = netlist.build("exact", [inout("top"), inout("bot")])
-                spice = _passive_spice(pdk, block.name, ("top", "bot"), [card])
+                spice = _passive_spice([card])
                 self.assertEqual(
                     places.units(
-                        spice, block.package, pdk, (), (), {"X0": (5000, 5000)}
+                        spice.cards, block.package, pdk, (), (), {"X0": (5000, 5000)}
                     ),
                     [Unit("X0", "C1", 0, spec.cell)],
                 )
                 # A nanometre off in either dimension matches no candidate.
                 with self.assertRaises(places.PlacesError) as raised:
                     places.units(
-                        spice, block.package, pdk, (), (), {"X0": (5000, 5001)}
+                        spice.cards, block.package, pdk, (), (), {"X0": (5000, 5001)}
                     )
                 joined = "\n".join(raised.exception.problems)
                 self.assertIn("X0", joined)
@@ -1078,7 +1056,9 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 # result could give, is refused, as a missing one is.
                 for refused in ((0, 0), (5000, 0), (-5000, 5000)):
                     with self.assertRaises(places.PlacesError) as raised:
-                        places.units(spice, block.package, pdk, (), (), {"X0": refused})
+                        places.units(
+                            spice.cards, block.package, pdk, (), (), {"X0": refused}
+                        )
                     self.assertEqual(
                         raised.exception.problems[0],
                         f"X0 ({spec.cell} on top bot) has a size of {refused[0]} by "
@@ -1088,7 +1068,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 # Without the typed result's sizes, as of a netlist of text:
                 # the card is refused, and its capacitor has no unit.
                 with self.assertRaises(places.PlacesError) as raised:
-                    places.units(spice, block.package, pdk, ())
+                    places.units(spice.cards, block.package, pdk, ())
                 self.assertEqual(
                     raised.exception.problems,
                     [
@@ -1108,9 +1088,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         rnet.add("R1", res, a="a", b="b", body="vss")
         rblock = rnet.build("res_exact", [inout("a"), inout("b"), ground("vss")])
         rspice = _passive_spice(
-            self.gf,
-            rblock.name,
-            ("a", "b", "vss"),
             ["X0 a.t0 b.t0 vss.t0 ppolyf_u r_width=1u r_length=5.005u"],
         )
         with self.assertRaises(places.PlacesError) as raised_res:
@@ -1134,9 +1111,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         parent = parent_net.build("children", [inout("top"), inout("b0")])
 
         spice = _passive_spice(
-            self.gf,
-            parent.name,
-            ("top", "b0"),
             [
                 _cap_card(self.gf, "X10", "top.t0", "b0.t0", 5, 5),
                 _cap_card(self.gf, "X11", "top.t1", "b0.t1", 5, 5),
@@ -1197,9 +1171,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     )
                     + "\n"
                 )
-                parsed = external_spice.parse(
-                    ext_name, ext_text, external_spice.vocabulary(pdk)
-                )
+                parsed = _parsed(ext_text)
                 dealt_units = _units(parsed, schematic.package, pdk, ())
                 self.assertEqual(
                     [(u.instance, u.device, u.index) for u in dealt_units],
@@ -1230,7 +1202,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                         *c.parameters,
                         *([c.added.parameter] if c.HasField("added") else []),
                     ]
-                    for c in pdk_lib.simulation_of(pdk).mismatch_cells
+                    for c in simulation_lib.simulation_of(pdk).mismatch_cells
                 }
                 after_ids = {
                     f"DUT/{u.device}#{u.index}:{param}"
@@ -1243,9 +1215,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     name=ext_name,
                     kind=circuit_pb2.Module.MANUFACTURABLE,
                     ports=schematic.module.ports,
-                    external_spice=circuit_pb2.ExternalSpice(
-                        subckt=ext_name, spice=ext_text
-                    ),
+                    cards=cards_testing.cards(ext_text),
                 )
                 extracted = Block(
                     circuit_pb2.Package(top=ext_name, modules=[ext_module]),
@@ -1253,7 +1223,9 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     units=Units(lambda: dealt_units),
                     stress_scale=(
                         0.0
-                        if pdk_lib.simulation_of(pdk).HasField("stress_subcircuits")
+                        if simulation_lib.simulation_of(pdk).HasField(
+                            "stress_subcircuits"
+                        )
                         else None
                     ),
                 )
@@ -1308,9 +1280,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
 
         # Too few cards (3 instead of 4): one error naming the pool.
         few = _passive_spice(
-            self.gf,
-            block.name,
-            ("top", "bot"),
             [_cap_card(self.gf, f"X{k}", "top.t0", "bot.t0", 5, 5) for k in range(3)],
         )
         with self.assertRaises(places.PlacesError) as caught:
@@ -1322,9 +1291,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
 
         # Too many cards (5 instead of 4): one error naming the pool.
         many = _passive_spice(
-            self.gf,
-            block.name,
-            ("top", "bot"),
             [_cap_card(self.gf, f"X{k}", "top.t0", "bot.t0", 5, 5) for k in range(5)],
         )
         with self.assertRaises(places.PlacesError) as caught:
@@ -1350,9 +1316,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         )
         sized_block = sized_net.build("sized", [inout("top"), inout("bot")])
         only_first = _passive_spice(
-            self.gf,
-            sized_block.name,
-            ("top", "bot"),
             [_cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5)],
         )
         with self.assertRaises(places.PlacesError) as caught:
@@ -1377,9 +1340,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         )
         flip_block = flip_net.build("flip", [inout("top"), inout("bot")])
         only_forward = _passive_spice(
-            self.gf,
-            flip_block.name,
-            ("top", "bot"),
             [_cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5)],
         )
         with self.assertRaises(places.PlacesError) as caught:
@@ -1414,7 +1374,7 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             f"X2 top.t0 bot.t0 {cap_cell}",
         ):
             with self.subTest(card=card):
-                spice = _passive_spice(self.gf, block.name, ("top", "bot"), [card])
+                spice = _passive_spice([card])
                 with self.assertRaises(places.PlacesError) as caught:
                     _units(spice, block.package, self.gf, ())
                 name = card.split()[0]
@@ -1439,9 +1399,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             "sky_res", [inout("a"), inout("b"), ground("vss")]
         )
         no_len = _passive_spice(
-            self.sky,
-            sky_res_block.name,
-            ("a", "b", "vss"),
             ["X7 a.t0 b.t0 vss.t0 sky130_fd_pr__res_high_po_0p35"],
         )
         with self.assertRaises(places.PlacesError) as caught:
@@ -1453,9 +1410,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
 
         # Card of no candidate's size: refused naming the card and the sizes.
         wrong_size = _passive_spice(
-            self.gf,
-            block.name,
-            ("top", "bot"),
             [
                 _cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5),
                 _cap_card(self.gf, "X9", "top.t1", "bot.t1", 5, 6),
@@ -1473,9 +1427,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
 
         # Extra capacitor card with plates reversed beside valid cards: refused by card name.
         reversed_extra = _passive_spice(
-            self.gf,
-            block.name,
-            ("top", "bot"),
             [
                 _cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5),
                 _cap_card(self.gf, "X1", "top.t1", "bot.t1", 5, 8),
@@ -1491,9 +1442,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
 
         # Card that no schematic device's key matches: left to the names check.
         unmatched = _passive_spice(
-            self.gf,
-            block.name,
-            ("top", "bot"),
             [
                 _cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5),
                 _cap_card(self.gf, "X1", "top.t1", "bot.t1", 5, 8),
@@ -1517,9 +1465,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
             "non_varying", [inout("a"), inout("b"), ground("vss")]
         )
         non_varying_spice = _passive_spice(
-            self.gf,
-            non_varying.name,
-            ("a", "b", "vss"),
             [
                 "X0 a.t0 b.t0 vss.t0 ppolyf_u_1k",
                 "X1 a.t1 b.t1 vss.t1 ppolyf_u_1k",

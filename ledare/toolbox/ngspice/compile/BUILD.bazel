@@ -29,10 +29,10 @@ rust_library(
     srcs = [
         "adapt.rs",
         "adapt_tests.rs",
+        "body.rs",
+        "body_tests.rs",
         "deck.rs",
         "deck_tests.rs",
-        "extracted.rs",
-        "extracted_tests.rs",
         "gradient.rs",
         "leaves_tests.rs",
         "lib.rs",
@@ -56,11 +56,11 @@ rust_library(
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit:external_spice_rust",
         "//ledare/circuit:extraction_cards_rust",
-        "//ledare/circuit:extraction_rust_proto",
+        "//ledare/circuit:magic_netlist_rust",
         "//ledare/pdk:cell_devices_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:simulation_rust_proto",
@@ -99,7 +99,10 @@ rust_test(
         "SKY130A_PDK": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
         "SKY130A_SIMULATION": "$(rlocationpath //pdks/sky130A:sky130A_simulation_binpb)",
     },
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//ledare/circuit:cards_testing_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # What the deck compiler compiled of a simulation as a plan holds it, its
@@ -250,6 +253,7 @@ py_library(
         ":subcircuits_extension",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:simulation",
     ],
 )
 
@@ -280,6 +284,7 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:cell_devices_py_pb2",
+        "//ledare/pdk:simulation",
         "//third_party/python:protobuf",
     ],
 )
@@ -304,8 +309,10 @@ py_test(
         ":netlister_testing",
         ":netlister_testing_extension",
         "//ledare:runfiles",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -342,8 +349,10 @@ py_test(
         ":subcircuits",
         ":subcircuits_extension",
         "//ledare:runfiles",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//pdks/gf180mcuD:gf180mcuD_library",

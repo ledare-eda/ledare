@@ -9,7 +9,7 @@
 //! and its pool:
 //!
 //!     read_rust --block=<target> --pdk=<name> --descriptor=<path>
-//!         (--extraction=<path> | --extracted=<path>) --circuit=<path>
+//!         --extraction=<path> --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
@@ -17,15 +17,15 @@
 //!         --simulation-manifest=<path> [--simulation-results=<path> ...]
 //!         [--simulation-mismatch-results=<path> ...] --readings=<path>
 //!
-//! The netlist extracted from the layout is a block's extraction's typed
-//! result (`--extraction`), or a test's fixture's text (`--extracted`). It
+//! The netlist extracted from the layout is the extraction's typed result
+//! (`--extraction`), a block's or a test's fixture's. It
 //! refuses an extracted netlist that doesn't name its nets as the
 //! schematic does, as the pool's planning does (plan_rust.rs); reduces the
 //! calibration that the pool measured, from its terminal plan,
 //! `--simulation-manifest`, and its results, each session held to what it
 //! read back; records what the spec says of its typical DC state; and
-//! records the netlist, a block's extraction's cards or a fixture's text
-//! parsed with the PDK's vocabulary, in read.py's order (the crate's
+//! records the netlist, the extraction's cards, in read.py's order (the
+//! crate's
 //! `written`). What it fails with it writes to stderr,
 //! `<class>: <words>`, and exits 1; a command line that it doesn't read,
 //! its usage, exiting 2.
@@ -93,20 +93,13 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
 fn read(given: &Given) -> Result<(), Fault> {
     let files = &given.files;
     let (pdk, pdk_bytes, simulation_bytes) = calibration_files::pdk(files)?;
-    let (spice, unnamed, extraction) = calibration_files::extracted(files)?;
+    let (unnamed, extraction) = calibration_files::extracted(files)?;
     if let Some(problem) = unnamed {
         return Err(value_error(format!("{UNNAMED}{problem}")));
     }
     let (package, circuit) = calibration_files::circuit(files)?;
-    let found = calibration_files::given(
-        files,
-        pdk_bytes,
-        simulation_bytes,
-        circuit,
-        &spice,
-        extraction,
-    )?;
-    let calibration = Calibration::new(&found, pdk.clone(), package, spice)?;
+    let found = calibration_files::given(files, pdk_bytes, simulation_bytes, circuit, extraction)?;
+    let calibration = Calibration::new(&found, pdk.clone(), package)?;
     let planned: Preparation = decoded(&calibration_files::read(&given.manifest)?)?;
     // SAFETY: the results' directories that the command line names are the
     // action's inputs, the solver target's outputs, which no build modifies

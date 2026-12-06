@@ -19,6 +19,7 @@ from pathlib import Path
 
 from ledare.pdk import cell_devices_pb2, simulation_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.protocol import ProtocolError
 from ledare.toolbox.ngspice.compile import _compile
@@ -81,7 +82,7 @@ def compile_bytes(
     Resolves `<pdk>_cell_devices.binpb` from Bazel runfiles (or `pdk`'s
     manifest when provided) only when `cell_devices` is `None` and `plans`
     contains a `Noise` analysis. Compiles on `simulation`, the PDK's
-    simulator's configuration, else `pdk`'s (`pdk.simulation_of`), which
+    simulator's configuration, else `pdk`'s (`simulation.simulation_of`), which
     the compiler takes beside the compile inputs' descriptor. Raises
     `ProtocolError` on invalid `read_back`, undecodable protobufs, call-id
     pairing failures, or compile inputs that name a PDK without a
@@ -89,7 +90,7 @@ def compile_bytes(
     file is missing.
     """
     if simulation is None and pdk is not None:
-        simulation = pdk_lib.simulation_of(pdk)
+        simulation = simulation_lib.simulation_of(pdk)
     try:
         cell_devices_bytes = _serialize_cell_devices(
             cell_devices, compile_inputs, plans, pdk=pdk

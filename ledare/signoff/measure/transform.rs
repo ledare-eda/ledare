@@ -65,7 +65,7 @@ pub(crate) fn top(package: &Package) -> Result<&Module, Raised> {
         .ok_or_else(|| Raised::new(Class::StopIteration, ""))
 }
 
-/// `module`'s netlist; none of a module of SPICE text.
+/// `module`'s netlist; none of a module of cards.
 fn netlist(module: &Module) -> Option<&Netlist> {
     match &module.body {
         Some(module::Body::Netlist(netlist)) => Some(netlist),

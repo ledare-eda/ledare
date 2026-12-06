@@ -144,14 +144,15 @@ py_test(
     srcs = ["turned_test.py"],
     args = [
         "--cells=$(rlocationpath :turned_gf180mcuD_cells.binpb)",
-        "--extracted=$(rlocationpath :turned_gf180mcuD_extracted.spice)",
+        "--extraction=$(rlocationpath :turned_gf180mcuD_extraction.binpb)",
     ],
     data = [
         ":turned_gf180mcuD_cells.binpb",
-        ":turned_gf180mcuD_extracted.spice",
+        ":turned_gf180mcuD_extraction.binpb",
     ],
     python_version = PYTHON_VERSION,
     deps = [
+        "//ledare/circuit:extraction_testing",
         "//ledare/layout:cell_py_pb2",
         "@rules_python//python/runfiles",
     ],

@@ -28,12 +28,12 @@ def _figure(volts: float | None = None) -> pdk_pb2.VoltageFigure:
     return pdk_pb2.VoltageFigure(at_most=Quantity(value=volts, unit="V"))
 
 
-def _answers() -> signoff_pb2.Signoff:
+def _answers() -> signoff_pb2.HazardAnswers:
     """A catalogue: the well bias unchecked, the voltages by their figures,
     the core NMOS's |V_GB| unchecked and its V_GS 1.95 V, the redundant
     cuts by their rule, the tap distance by its figure, and the matched
     sizes unchecked."""
-    return signoff_pb2.Signoff(
+    return signoff_pb2.HazardAnswers(
         well_bias=signoff_pb2.WellBias(unchecked=_UNCHECKED),
         voltages=pdk_pb2.Voltages(
             source="the PDK's ranges",
@@ -60,7 +60,9 @@ def _answers() -> signoff_pb2.Signoff:
     )
 
 
-def _estimate(name: str, signoff: signoff_pb2.Signoff) -> estimates_pb2.PdkEstimate:
+def _estimate(
+    name: str, signoff: signoff_pb2.HazardAnswers
+) -> estimates_pb2.PdkEstimate:
     return estimates_pb2.PdkEstimate(
         name=name,
         phrase="a test's",
@@ -72,9 +74,9 @@ def _estimate(name: str, signoff: signoff_pb2.Signoff) -> estimates_pb2.PdkEstim
     )
 
 
-def _gate_body(volts: float = 1.95) -> signoff_pb2.Signoff:
+def _gate_body(volts: float = 1.95) -> signoff_pb2.HazardAnswers:
     """An estimate's fill of the core NMOS's |V_GB|."""
-    return signoff_pb2.Signoff(
+    return signoff_pb2.HazardAnswers(
         voltages=pdk_pb2.Voltages(
             limits=pdk_pb2.VoltageFigures(
                 mosfets=[
@@ -116,10 +118,10 @@ def _limit(
     return found
 
 
-def _electromigration() -> signoff_pb2.Signoff:
+def _electromigration() -> signoff_pb2.HazardAnswers:
     """A catalogue whose electromigration limits are one column, at 90 °C,
     of `m1` and `via1`, with `contact` and `capm` unlimited, as sky130A's."""
-    return signoff_pb2.Signoff(
+    return signoff_pb2.HazardAnswers(
         electromigration=pdk_pb2.Electromigration(
             source="the PDK's source",
             limits=pdk_pb2.ElectromigrationRules(
@@ -130,9 +132,9 @@ def _electromigration() -> signoff_pb2.Signoff:
     )
 
 
-def _columns(*columns: pdk_pb2.CurrentLimits) -> signoff_pb2.Signoff:
+def _columns(*columns: pdk_pb2.CurrentLimits) -> signoff_pb2.HazardAnswers:
     """An estimate's fill of the electromigration limits by `columns`."""
-    return signoff_pb2.Signoff(
+    return signoff_pb2.HazardAnswers(
         electromigration=pdk_pb2.Electromigration(
             limits=pdk_pb2.ElectromigrationRules(columns=list(columns))
         )
@@ -147,7 +149,7 @@ _CONTACT = _columns(
 )
 
 
-_WELL_BIAS = signoff_pb2.Signoff(
+_WELL_BIAS = signoff_pb2.HazardAnswers(
     well_bias=signoff_pb2.WellBias(
         source="another PDK's manual",
         limits=signoff_pb2.WellBiasRules(n_well="LU.9", substrate="LU.10"),
@@ -162,7 +164,7 @@ class FilledTest(unittest.TestCase):
         `matching.sizes`; each fill said, the PDK's answers untouched."""
         answers = _answers()
         before = answers.SerializeToString(deterministic=True)
-        sizes = signoff_pb2.Signoff(
+        sizes = signoff_pb2.HazardAnswers(
             matching=signoff_pb2.MatchingFigures(
                 sizes=signoff_pb2.MatchedSizes(least_multiple=2, source="MP.9")
             )
@@ -202,7 +204,7 @@ class FilledTest(unittest.TestCase):
             ),
         )
 
-    def _refuses(self, signoff: signoff_pb2.Signoff, message: str) -> None:
+    def _refuses(self, signoff: signoff_pb2.HazardAnswers, message: str) -> None:
         with self.assertRaisesRegex(check_estimates.FillError, message):
             check_estimates.filled(_answers(), [_estimate("estimated_x", signoff)])
 
@@ -210,23 +212,23 @@ class FilledTest(unittest.TestCase):
         """A figure that the PDK gives, at another figure or the same, is
         refused, as is an answer by its figures that the estimate gives
         again, and a field of the answer beside its figures."""
-        refused = signoff_pb2.Signoff()
+        refused = signoff_pb2.HazardAnswers()
         refused.voltages.limits.mosfets.add(
             device_class="core"
         ).nmos.gate_source.CopyFrom(_figure(2.5))
         self._refuses(refused, "which the PDK answers by at_most")
-        source = signoff_pb2.Signoff()
+        source = signoff_pb2.HazardAnswers()
         source.CopyFrom(_gate_body())
         source.voltages.source = "the estimate's"
         self._refuses(source, "voltages's source, which the PDK answers by its figures")
-        kind = signoff_pb2.Signoff()
+        kind = signoff_pb2.HazardAnswers()
         kind.CopyFrom(_gate_body())
         kind.voltages.limits.kind = pdk_pb2.VoltageFigures.RELIABILITY
         self._refuses(kind, "which the PDK answers: its own figure always wins")
 
     def test_it_refuses_what_drawing_reads(self) -> None:
         self._refuses(
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 tap_distance=pdk_pb2.TapDistance(
                     source="a figure",
                     limits=pdk_pb2.TapDistances(),
@@ -236,7 +238,7 @@ class FilledTest(unittest.TestCase):
         )
 
     def test_it_refuses_a_key_that_the_pdk_lacks(self) -> None:
-        refused = signoff_pb2.Signoff()
+        refused = signoff_pb2.HazardAnswers()
         refused.voltages.limits.mosfets.add(
             device_class="other"
         ).nmos.gate_body.CopyFrom(_figure(1.0))
@@ -244,7 +246,7 @@ class FilledTest(unittest.TestCase):
 
     def test_it_refuses_a_list_that_the_pdk_answers(self) -> None:
         self._refuses(
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 redundant_cuts=signoff_pb2.RedundantCuts(
                     limits=signoff_pb2.RedundantCutRules(cuts=["via1"])
                 )
@@ -261,13 +263,15 @@ class FilledTest(unittest.TestCase):
     def test_it_refuses_an_estimate_that_states_nothing(self) -> None:
         """An estimate of no hazard, of an answer unchecked itself or of
         none, or of a mismatch."""
-        self._refuses(signoff_pb2.Signoff(), "fills nothing")
+        self._refuses(signoff_pb2.HazardAnswers(), "fills nothing")
         self._refuses(
-            signoff_pb2.Signoff(well_bias=signoff_pb2.WellBias(unchecked=_UNCHECKED)),
+            signoff_pb2.HazardAnswers(
+                well_bias=signoff_pb2.WellBias(unchecked=_UNCHECKED)
+            ),
             "as unchecked: an estimate gives a figure or a rule",
         )
         self._refuses(
-            signoff_pb2.Signoff(well_bias=signoff_pb2.WellBias(source="nothing")),
+            signoff_pb2.HazardAnswers(well_bias=signoff_pb2.WellBias(source="nothing")),
             "as nothing",
         )
         mismatch = estimates_pb2.PdkEstimate(
@@ -311,7 +315,7 @@ class FilledTest(unittest.TestCase):
         figure is. `filled` reaches neither today, as no answer that it
         fills whole holds figures, nor one with figures is unchecked; so
         this test fills from made-up earlier fills."""
-        descriptor = signoff_pb2.Signoff.DESCRIPTOR
+        descriptor = signoff_pb2.HazardAnswers.DESCRIPTOR
         assert descriptor is not None
         signoff = descriptor.fields_by_name["voltages"]
         earlier = _estimate("estimated_a", _gate_body())
@@ -346,12 +350,12 @@ class FilledTest(unittest.TestCase):
         """A later estimate fills a figure that an earlier one, which filled
         the whole answer, left unchecked, as a poly guideline's drop; one
         that the earlier estimate gave is still refused as its."""
-        answers = signoff_pb2.Signoff(
+        answers = signoff_pb2.HazardAnswers(
             narrow_poly=signoff_pb2.PolyCurrents(unchecked=_UNCHECKED)
         )
         whole = _estimate(
             "estimated_a",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 narrow_poly=signoff_pb2.PolyCurrents(
                     source="s",
                     guideline=True,
@@ -366,7 +370,7 @@ class FilledTest(unittest.TestCase):
         def drop(name: str, mv: float) -> estimates_pb2.PdkEstimate:
             return _estimate(
                 name,
-                signoff_pb2.Signoff(
+                signoff_pb2.HazardAnswers(
                     narrow_poly=signoff_pb2.PolyCurrents(
                         limits=signoff_pb2.PolyFigures(
                             drop=signoff_pb2.PolyFigure(
@@ -399,7 +403,7 @@ class FilledTest(unittest.TestCase):
             )
         figure = _estimate(
             "estimated_d",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 narrow_poly=signoff_pb2.PolyCurrents(
                     limits=signoff_pb2.PolyFigures(
                         figure=signoff_pb2.PolyFigure(least_width_multiple=3)
@@ -437,8 +441,8 @@ class ElectromigrationTest(unittest.TestCase):
     above the PDK's hottest, and an unlimited layer's figures."""
 
     def filled(
-        self, *estimates: tuple[str, signoff_pb2.Signoff]
-    ) -> check_estimates.Filled[signoff_pb2.Signoff]:
+        self, *estimates: tuple[str, signoff_pb2.HazardAnswers]
+    ) -> check_estimates.Filled[signoff_pb2.HazardAnswers]:
         return check_estimates.filled(
             _electromigration(), [_estimate(name, given) for name, given in estimates]
         )
@@ -519,7 +523,7 @@ class ElectromigrationTest(unittest.TestCase):
                 "bidirectional figure",
             ),
             (
-                signoff_pb2.Signoff(
+                signoff_pb2.HazardAnswers(
                     electromigration=pdk_pb2.Electromigration(
                         limits=pdk_pb2.ElectromigrationRules(unlimited=["li"])
                     )
@@ -527,7 +531,7 @@ class ElectromigrationTest(unittest.TestCase):
                 "an estimate gives columns of limits alone",
             ),
             (
-                signoff_pb2.Signoff(
+                signoff_pb2.HazardAnswers(
                     electromigration=pdk_pb2.Electromigration(
                         source="Ledare's", limits=_COLUMN.electromigration.limits
                     )

@@ -32,7 +32,7 @@ use signoff_rust_proto::ledare::resistor_current_figure::Figure;
 use signoff_rust_proto::ledare::resistor_currents::Answer;
 use signoff_rust_proto::ledare::{ResistorCurrentFigure, ResistorCurrentFigures, ResistorCurrents};
 
-/// The resistor current check's hazard, its field of `Signoff`.
+/// The resistor current check's hazard, its field of `HazardAnswers`.
 pub const RESISTOR_CURRENTS: &str = "resistor_currents";
 
 /// The guideline's, the current that the PDK prefers.

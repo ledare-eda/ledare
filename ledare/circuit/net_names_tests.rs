@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The net names held to what names.py gives of the same inputs, of the
-//! external SPICE crate's cards; and `number`, external_spice.py's.
+//! Magic's netlist's cards; and `number`, a card's value's.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,9 +14,9 @@ use circuit_rust_proto::ledare::{
 use super::*;
 
 /// The cards of `lines`, each its words split at blanks.
-fn netlist(lines: &[&str]) -> Vec<external_spice::Card> {
+fn netlist(lines: &[&str]) -> Vec<magic_netlist::Card> {
     (lines.iter())
-        .map(|line| external_spice::Card {
+        .map(|line| magic_netlist::Card {
             words: line.split(' ').map(String::from).collect(),
             line: 0,
             comment: String::new(),
@@ -24,7 +24,7 @@ fn netlist(lines: &[&str]) -> Vec<external_spice::Card> {
         .collect()
 }
 
-fn cards(read: &[external_spice::Card]) -> Vec<&external_spice::Card> {
+fn cards(read: &[magic_netlist::Card]) -> Vec<&magic_netlist::Card> {
     read.iter().collect()
 }
 
@@ -44,7 +44,7 @@ fn a_cards_parts_are_python_s() {
         Err(index("string index out of range"))
     );
     assert_eq!(Card::nodes(&read[2]), Vec::<&str>::new());
-    let empty = external_spice::Card {
+    let empty = magic_netlist::Card {
         words: Vec::new(),
         line: 0,
         comment: String::new(),
@@ -58,7 +58,7 @@ fn set(nets: &[&str]) -> HashSet<String> {
 }
 
 #[test]
-fn a_number_is_external_spice_s() {
+fn a_number_is_a_cards_value() {
     assert_eq!(number("1", 0), Ok(1.0));
     assert_eq!(number("2.5f", -15), Ok(2.5));
     assert_eq!(number("12e-3", 0), Ok(0.012));

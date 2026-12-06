@@ -225,7 +225,7 @@ modules {
 }
 modules {
   name: "spice"
-  external_spice { subckt: "spice" }
+  cards {}
 }
 """
 

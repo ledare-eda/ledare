@@ -53,7 +53,7 @@ from ledare.quantity import quantity
 _Answers = TypeVar("_Answers", bound=Message)
 _Estimate = TypeVar("_Estimate", bound=Message)
 
-# The `Signoff` catalogue hazards whose estimates the combined `signoff`
+# The `HazardAnswers` catalogue hazards whose estimates the combined `signoff`
 # action fills (`ANSWERS["signoff"]` in answers.bzl).
 SIGNOFF_ANSWERS = (
     "contact_coverage",
@@ -194,7 +194,7 @@ def load(
 
 
 def filled(answers: _Answers, estimated: Sequence[Message]) -> Filled[_Answers]:
-    """`answers`, a PDK's catalogue (`Signoff`) or its descriptor's answers
+    """`answers`, a PDK's catalogue (`HazardAnswers`) or its descriptor's answers
     (`DescriptorSignoff`), with each figure that it leaves out that one of
     `estimated` gives filled from it, and the fills.
 

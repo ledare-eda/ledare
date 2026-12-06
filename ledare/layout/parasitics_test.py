@@ -7,17 +7,13 @@ from __future__ import annotations
 
 import unittest
 
-from ledare.circuit import external_spice
-from ledare.circuit.external_spice import Spice
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.layout import parasitics
-from ledare.pdk import testing as pdk_testing
 
 
-def _parsed(cards: str) -> Spice:
-    """`cards`, an extracted netlist's, as gf180mcuD's grammar parses them."""
-    text = f".subckt t a\n{cards}.ends\n"
-    pdk = pdk_testing.load("gf180mcuD")
-    return external_spice.parse("t", text, external_spice.vocabulary(pdk))
+def _parsed(cards: str) -> circuit_pb2.Cards:
+    """`cards`, an extracted netlist's lines, as typed cards."""
+    return cards_testing.cards(cards)
 
 
 class CapacitancesTest(unittest.TestCase):

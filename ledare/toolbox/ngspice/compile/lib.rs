@@ -9,8 +9,8 @@
 //! walk, carrying no dependency on `//ledare/spec`.
 
 pub mod adapt;
+pub mod body;
 pub mod deck;
-pub mod extracted;
 pub mod gradient;
 pub mod mismatch;
 pub mod netlister;
@@ -26,9 +26,9 @@ pub use sim_compile_probed as probed;
 #[cfg(test)]
 mod adapt_tests;
 #[cfg(test)]
-mod deck_tests;
+mod body_tests;
 #[cfg(test)]
-mod extracted_tests;
+mod deck_tests;
 #[cfg(test)]
 mod leaves_tests;
 #[cfg(test)]

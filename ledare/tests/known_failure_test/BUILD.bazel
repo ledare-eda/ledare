@@ -990,7 +990,6 @@ layout_action_test(
     mnemonic = "LedareExtract",
     outputs = {
         "--extraction": "ledare/tests/known_failure_test/unfinished_gf180mcuD_extraction.binpb",
-        "--out": "ledare/tests/known_failure_test/unfinished_gf180mcuD_extracted.spice",
     },
     target_under_test = ":unfinished_gf180mcuD_extraction",
     tools = {"--magic": "+http_archive+magic/magic"},
@@ -1017,7 +1016,6 @@ layout_action_test(
     mnemonic = "LedareExtract",
     outputs = {
         "--extraction": "ledare/tests/known_failure_test/unfinished_gf180mcuD_extraction.binpb",
-        "--out": "ledare/tests/known_failure_test/unfinished_gf180mcuD_extracted.spice",
     },
     target_under_test = ":unfinished_gf180mcuD_extraction",
     tools = {"--magic": "+http_archive+magic/magic"},

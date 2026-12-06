@@ -6,7 +6,7 @@ build's action (fixture_pools.bzl's `_signoff_fixture`): of the case
 `--case` of the module `--module`'s `POOLS`, on the PDK `--pdk`, its block
 under test's circuit, its parameters and its use's requirements, each
 message's bytes as a block's actions are given them, and, of a symmetry
-check's fixture, its extracted netlist and what it takes of Ledare's
+check's fixture, its extraction's typed result and what it takes of Ledare's
 estimates of a mismatch, which is none declined or overridden. Its spec of
 data's hooks are a build's target, `--spec-file`, which it holds the case's
 spec's class to, so that the BUILD file and the module name one spec.
@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from ledare import taken_estimates
+from ledare.circuit import extraction_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.spec import data_spec, data_spec_pb2
@@ -35,12 +36,14 @@ from ledare.spec.spec import Spec
 @dataclass(frozen=True)
 class Pool:
     """A fixture's pools' case: its block's spec on a PDK, an instance of a
-    spec of data's class, and, of a symmetry check's fixture, its extracted
-    netlist on a PDK, given Magic's path where the BUILD file gives it
-    Magic (`magic` of `signoff_fixture_symmetry`)."""
+    spec of data's class, and, of a symmetry check's fixture, its
+    extraction's typed result on a PDK, given Magic's path where the BUILD
+    file gives it Magic (`magic` of `signoff_fixture_symmetry`)."""
 
     spec: Callable[[pdk_lib.Pdk], Spec[Any, Any]]
-    extracted: Callable[[pdk_lib.Pdk, Path | None], str] | None = None
+    extraction: (
+        Callable[[pdk_lib.Pdk, Path | None], extraction_pb2.Extraction] | None
+    ) = None
 
 
 def written(
@@ -52,10 +55,10 @@ def written(
 ) -> None:
     """Writes `pool`'s files on `pdk` into `outputs`, by their names:
     `circuit`, `parameters` and `requirements`, and, of a symmetry check's
-    fixture, `extracted` and `taken_estimates`. Raises ValueError where its
+    fixture, `extraction` and `taken_estimates`. Raises ValueError where its
     spec's class isn't the spec of data in `spec_file`, or of a spec of
-    another PDK, or where it is asked for an extracted netlist that it
-    hasn't, or not asked for one that it has."""
+    another PDK, or where it is asked for an extraction that it hasn't, or
+    not asked for one that it has."""
     spec = pool.spec(pdk)
     if spec.pdk.name != pdk.name:
         raise ValueError(f"the case's spec is on {spec.pdk.name}, not on {pdk.name}")
@@ -66,12 +69,12 @@ def written(
             f"the case's spec is {type(spec).__name__}, not the spec of data "
             f"in {spec_file}"
         )
-    symmetric = "extracted" in outputs
-    if symmetric != (pool.extracted is not None):
+    symmetric = "extraction" in outputs
+    if symmetric != (pool.extraction is not None):
         raise ValueError(
-            "the case has an extracted netlist, which the BUILD file doesn't ask for"
-            if pool.extracted is not None
-            else "the BUILD file asks for an extracted netlist, which the case hasn't"
+            "the case has an extraction, which the BUILD file doesn't ask for"
+            if pool.extraction is not None
+            else "the BUILD file asks for an extraction, which the case hasn't"
         )
     outputs["circuit"].write_bytes(spec.dut.package.SerializeToString())
     outputs["parameters"].write_bytes(
@@ -80,8 +83,10 @@ def written(
     outputs["requirements"].write_bytes(
         spec.requirements.SerializeToString(deterministic=True)
     )
-    if pool.extracted is not None:
-        outputs["extracted"].write_bytes(pool.extracted(pdk, magic).encode())
+    if pool.extraction is not None:
+        outputs["extraction"].write_bytes(
+            pool.extraction(pdk, magic).SerializeToString(deterministic=True)
+        )
         outputs["taken_estimates"].write_bytes(
             taken_estimates.message([], {}).SerializeToString(deterministic=True)
         )
@@ -96,7 +101,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--magic", type=Path)
     for name in ("circuit", "parameters", "requirements"):
         parser.add_argument(f"--{name}", required=True, type=Path)
-    for name in ("extracted", "taken-estimates"):
+    for name in ("extraction", "taken-estimates"):
         parser.add_argument(f"--{name}", type=Path)
     known = parser.parse_args(argv)
     pools = importlib.import_module(known.module).POOLS
@@ -108,13 +113,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             "circuit",
             "parameters",
             "requirements",
-            "extracted",
+            "extraction",
             "taken_estimates",
         )
         if getattr(known, name) is not None
     }
-    if ("extracted" in outputs) != ("taken_estimates" in outputs):
-        parser.error("--extracted and --taken-estimates go together")
+    if ("extraction" in outputs) != ("taken_estimates" in outputs):
+        parser.error("--extraction and --taken-estimates go together")
     written(
         pools[known.case],
         pdk_testing.load(known.pdk),

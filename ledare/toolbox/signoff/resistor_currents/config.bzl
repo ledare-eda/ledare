@@ -115,7 +115,7 @@ of Ledare's internal schema targets.""",
         "hazard": attr.string(
             default = "resistor_currents",
             values = _HAZARDS,
-            doc = "Which `ledare.Signoff` hazard this configuration answers: `\"resistor_currents\"` (default) or `\"preferred_resistor_currents\"`.",
+            doc = "Which `ledare.HazardAnswers` hazard this configuration answers: `\"resistor_currents\"` (default) or `\"preferred_resistor_currents\"`.",
         ),
         "out": attr.string(
             doc = "Output `.binpb` filename (defaults to `<name>.binpb`).",

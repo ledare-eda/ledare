@@ -19,7 +19,7 @@ LedareProgramInfo = provider(
 
 PdkCheckProgramInfo = provider(
     doc = """Which pool readings a toolbox check report program reads and which
-    `ledare.Signoff` hazards its configuration answers, which it states
+    `ledare.HazardAnswers` hazards its configuration answers, which it states
     (`check_program`) and `ledare_check_tool` (`ledare/pdk_checks.bzl`) holds a
     `pool_check` or `signoff` tool to: a pool-check program given another
     check's readings, of the same message, would find nothing in them and pass
@@ -28,7 +28,7 @@ PdkCheckProgramInfo = provider(
     (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14). Forwarded
     through `exec_program`.""",
     fields = {
-        "hazards": "Sorted unique list of `ledare.Signoff` hazard names (`answers` values) that this program's configuration answers.",
+        "hazards": "Sorted unique list of `ledare.HazardAnswers` hazard names (`answers` values) that this program's configuration answers.",
         "program": "Label: the toolbox program target that states `readings` and `hazards`.",
         "readings": "For a `pool_check` program, the key of the pool's readings file (`POOL_READINGS`) that this program reads; empty string for a `signoff` program.",
         "runner": "Optional `FilesToRunProvider` run by the report action instead of the wrapper's own symlink, preserving the wrapped binary's action inputs.",

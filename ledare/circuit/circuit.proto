@@ -47,9 +47,17 @@ message Module {
 
   oneof body {
     Netlist netlist = 4;
-    // A module defined by SPICE text, e.g. a post-layout extracted netlist.
-    ExternalSpice external_spice = 5;
+    // A module of cards that Ledare didn't write, a post-layout extracted
+    // netlist's (`Cards`).
+    Cards cards = 6;
   }
+
+  // Was `external_spice`, a module's SPICE text, until step 6 of
+  // proposals/pdk_packages.md: a circuit holds no SPICE text, and the
+  // simulator writes its own of the cards (decisions/netlists_and_simulation.md,
+  // "Ledare writes the external SPICE that ngspice reads, ...").
+  reserved 5;
+  reserved "external_spice";
 }
 
 message Port {
@@ -111,17 +119,63 @@ message Netlist {
   repeated Intent intents = 4;
 }
 
-message ExternalSpice {
-  // Name of the subcircuit in `spice`. Its pins are the module's ports, in
-  // order.
-  string subckt = 1;
+// The body of a module whose netlist Ledare didn't write, a block extracted
+// from its layout (ledare/layout/extracted.py) or a fixture's: its cards, as
+// the extraction's typed result holds an extracted block's
+// (ledare/circuit/extraction.proto), each keeping its own name, without
+// comment lines. The module's ports are its subcircuit's pins, in order, and
+// its name is the subcircuit's. A simulator writes its own text of the cards
+// and checks each card's cell and parameters against what the PDK's cells
+// take (ledare/toolbox/ngspice/compile/body.rs); every other reader reads them
+// as they are, a node as the cards name it, whole (`XX1.mid`, the net `mid`
+// of the block's instance `X1`; proposals/pdk_packages.md, "The user's
+// decisions", 26).
+message Cards {
+  // In their order.
+  repeated Card cards = 1;
 
-  // SPICE text defining `subckt`, in the strict grammar of what the
-  // extraction writes, which the netlister parses and writes into the decks
-  // that ngspice reads, never as it is (ledare/circuit/external_spice.py):
-  // one subcircuit of R, C, X and D cards, of the PDK's cells and their
-  // parameters, and comment lines.
-  string spice = 2;
+  message Card {
+    // Its name, whose first letter is its element's, as an X or a D card's
+    // of a device, an R card's of a resistor and a C card's of a capacitor
+    // (`X0`, `DD1`, `R12`, `Ckeep`).
+    string name = 1;
+
+    oneof element {
+      Device device = 2;
+      Ideal resistor = 3;
+      Ideal capacitor = 4;
+    }
+  }
+
+  // An instance of one of the PDK's cells: of a subcircuit's (an X card) or
+  // of a diode's model (a D card).
+  message Device {
+    // The PDK's cell, by its name.
+    string cell = 1;
+
+    // The nets on its terminals, in the cell's order.
+    repeated string nets = 2;
+
+    // What the extraction measured of it, by the names that the cell takes
+    // them by, in their order.
+    repeated Parameter parameters = 3;
+  }
+
+  // A value of a device's: a number, as the extraction wrote it.
+  message Parameter {
+    string name = 1;
+    string value = 2;
+  }
+
+  // A resistor or a capacitor of a value, an extraction's parasitic or a
+  // fixture's own: its two nets and its value, in ohms, or in farads with its
+  // scale's suffix, a number as the extraction wrote it (`8.6086`,
+  // `0.786142f`), which ledare/circuit/cards.rs's `number` reads, so that a
+  // deck writes the same digits.
+  message Ideal {
+    repeated string nets = 1;
+    string value = 2;
+  }
 }
 
 // An instance of another module of the same Package.

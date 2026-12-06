@@ -17,6 +17,7 @@ use circuit_rust_proto::ledare::{
     PdkResistor, Polarity, Port, device, intent, module, port,
 };
 use compile_rust_proto::ledare::sim as compile;
+use extraction_rust_proto::ledare::Extraction;
 use parameters_rust_proto::ledare::Lifetime;
 use pdk_rust_proto::ledare::Pdk;
 use raw_plot::Plot;
@@ -330,16 +331,44 @@ pub fn chain(pdk: &Pdk) -> (Package, String) {
     (found, lines.join("\n"))
 }
 
+/// The extraction's typed result of `spice`, an extracted netlist of
+/// `package`'s top module on the PDK `pdk`, its ports in the module's order
+/// (extraction_testing.rs); of no text, an extraction of the module's ports
+/// and no card.
+pub fn extraction(pdk: &Process, package: &Package, spice: &str) -> Extraction {
+    let vocabulary = magic_netlist::vocabulary(Some((
+        &pdk.descriptor,
+        &pdk.simulation.mosfet_parameters[..],
+    )))
+    .expect("the PDK's vocabulary");
+    let ports: Vec<String> = (package.modules.iter())
+        .find(|module| module.name == package.top)
+        .map(|module| module.ports.iter().map(|port| port.name.clone()).collect())
+        .unwrap_or_default();
+    let bare = format!(".subckt {} {}\n.ends\n", package.top, ports.join(" "));
+    let spice = if spice.is_empty() { &bare } else { spice };
+    extraction_testing::extraction(spice, &vocabulary, Some(&ports))
+        .expect("a netlist of the grammar")
+}
+
+/// The card writer's text of the extraction of `spice` (`extraction`), which
+/// a calibration of it binds into its pool's identity (symmetry_plan.rs's
+/// `validated_cards`).
+pub fn bound_text(pdk: &Process, package: &Package, spice: &str) -> String {
+    extraction_cards::text(&extraction(pdk, package, spice)).expect("the card writer's text")
+}
+
 /// What a pool of `package`, extracted as `spice`, on the PDK `pdk` is of,
 /// without a spec, and of Ledare's estimates `estimates`, each a part's
-/// bytes.
+/// bytes: the extraction's typed result of `spice`, whose card writer's
+/// text the pool's identity binds.
 pub fn given(pdk: &Process, package: &Package, spice: &str, estimates: Vec<Vec<u8>>) -> Given {
     Given {
         block: format!("//tests:{}", package.top),
         pdk: pdk.descriptor.encode_to_vec(),
         simulation: pdk.simulation.encode_to_vec(),
         circuit: package.encode_to_vec(),
-        extracted: spice.to_string(),
+        extraction: extraction(pdk, package, spice),
         estimates,
         ..Default::default()
     }

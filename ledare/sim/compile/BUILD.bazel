@@ -26,7 +26,6 @@ proto_library(
     srcs = ["compile.proto"],
     deps = [
         "//ledare/circuit:circuit_proto",
-        "//ledare/circuit:extraction_proto",
         "//ledare/quantity:quantity_proto",
     ],
 )
@@ -47,7 +46,6 @@ buffa_rust_library(
     proto = ":compile_proto",
     deps = [
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit:extraction_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
     ],
 )
@@ -61,12 +59,10 @@ buffa_rust_library(
     proto = "//ledare/sim:session_proto",
 )
 
-# Pure probe walk shared by the deck compiler and `spec_decode::lookup`, and
-# what every reader of an extraction's typed result holds it to: its pins,
-# the module's ports, and its cards, those that the grammar parses of its
-# module's text. The framework's: the runner, the views and the symmetry
-# calibration link it, and step 6 of proposals/pdk_packages.md keeps the
-# probe walk Ledare's.
+# Pure probe walk shared by the deck compiler and `spec_decode::lookup`,
+# which reads a module of cards' nodes from its cards' nets and no PDK's
+# vocabulary. The framework's: the runner and the views link it, and step 6
+# of proposals/pdk_packages.md keeps the probe walk Ledare's.
 rust_library(
     name = "probed",
     srcs = ["probed.rs"],
@@ -74,13 +70,8 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
-        "//ledare:python_format_rust",
+        "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit:external_spice_rust",
-        "//ledare/circuit:extraction_cards_rust",
-        "//ledare/circuit:extraction_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
     ],
 )
 

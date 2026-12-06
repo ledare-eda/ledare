@@ -266,7 +266,7 @@ fn a_placed_module_of_spice_text_names_its_path() {
     let spice: Vec<&str> = package
         .modules
         .iter()
-        .filter(|m| matches!(m.body, Some(module::Body::ExternalSpice(_))))
+        .filter(|m| matches!(m.body, Some(module::Body::Cards(_))))
         .map(|m| m.name.as_str())
         .collect();
     assert_eq!(spice.len(), 1);

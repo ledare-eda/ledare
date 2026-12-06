@@ -38,8 +38,9 @@ from pathlib import Path
 
 import numpy as np
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
@@ -168,7 +169,7 @@ def _extracted_multilevel_dut() -> Block:
                 role=circuit_pb2.Port.SIGNAL,
             ),
         ],
-        external_spice=circuit_pb2.ExternalSpice(subckt="top_extracted", spice=spice),
+        cards=cards_testing.cards(spice),
     )
     return Block(circuit_pb2.Package(top=module.name, modules=[module]))
 
@@ -686,7 +687,7 @@ class DecoderParityTest(unittest.TestCase):
                     )
                 ],
             ),
-            simulation=pdk_lib.simulation_of(_PDK),
+            simulation=simulation_lib.simulation_of(_PDK),
         )
         answered = data_run.answered_alone(_RecordingSearch, planned_calls, _PDK)
         self.assertEqual(answered["search"].WhichOneof("outcome"), "result", answered)

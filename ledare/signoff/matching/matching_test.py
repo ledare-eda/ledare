@@ -1131,11 +1131,11 @@ class ShapesTest(unittest.TestCase):
         cell.freeze()
 
         def report(sheet: float) -> reports_pb2.MatchingReport:
-            signoff = signoff_pb2.Signoff()
-            signoff.CopyFrom(signoff_lib.answers(self.pdk))
-            signoff.poly_resistance.typical.value = sheet
+            resistance = signoff_lib.poly_resistance(self.pdk)
+            assert resistance is not None
+            resistance.typical.value = sheet
             return matching_program.report(
-                cell, block.package, self.pdk, signoff=signoff
+                cell, block.package, self.pdk, poly_resistance=resistance
             )
 
         # An infinite sheet, and one so thin that its conductance is
@@ -1201,7 +1201,7 @@ class ShapesTest(unittest.TestCase):
         def rule(multiple: float | None) -> list[reports_pb2.MatchingRule]:
             filled = None
             if multiple is not None:
-                answers = signoff_pb2.Signoff()
+                answers = signoff_pb2.HazardAnswers()
                 answers.matching.sizes.least_multiple = multiple
                 filled = check_estimates.Filled(answers, ())
             report = matching_program.report(
@@ -3085,7 +3085,7 @@ class ReportTest(unittest.TestCase):
                 cell,
                 block.package,
                 Pdk(descriptor),
-                signoff=signoff_lib.answers(self.pdk),
+                poly_resistance=signoff_lib.poly_resistance(self.pdk),
             )
 
     def test_unrecognised(self) -> None:

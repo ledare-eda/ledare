@@ -43,7 +43,7 @@ use series::Series;
 
 pub use signoff_devices::{Placed, STATIC_RELTOL, TRANSIENT_RELTOL, Terminals, VNTOL, placed};
 
-/// The hazard, its field of `Signoff`.
+/// The hazard, its field of `HazardAnswers`.
 pub const HAZARD: &str = "voltages";
 
 /// A MOSFET's quantities, in the order that the report lists them, each

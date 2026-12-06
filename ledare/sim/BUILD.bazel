@@ -179,7 +179,10 @@ py_library(
 py_library(
     name = "stress",
     srcs = ["stress.py"],
-    deps = ["//ledare/circuit:external_spice"],
+    deps = [
+        "//ledare/circuit:cards",
+        "//ledare/circuit:circuit_py_pb2",
+    ],
 )
 
 # What ngspice simulated of Ledare's estimate of each finger's stress, read
@@ -200,7 +203,9 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":stress",
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:cards",
+        "//ledare/circuit:cards_testing",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
@@ -399,22 +404,24 @@ py_test(
     deps = [":tolerances"],
 )
 
-# What the netlister writes of a module of SPICE text, held to ngspice: a
-# deck of the written cards simulates with the nodes, values and instance
-# parameters that Ledare parsed, for every character of the grammar's
-# alphabet in every position of a word (external_spice_ngspice_test.py).
+# What the netlister writes of a module of cards, held to ngspice: a deck of
+# the written cards simulates with the nodes, values and instance parameters
+# that the cards give, for every character of a name's alphabet in every
+# position of a word (cards_ngspice_test.py).
 py_test(
-    name = "external_spice_ngspice_test",
+    name = "cards_ngspice_test",
     size = "small",
-    srcs = ["external_spice_ngspice_test.py"],
+    srcs = ["cards_ngspice_test.py"],
     data = ["//third_party/ngspice"],
     python_version = PYTHON_VERSION,
     deps = [
         ":kernel_lib",
+        "//ledare/circuit:cards",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
         "//ledare/pdk",
         "//ledare/pdk:section_files",
+        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -433,6 +440,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/toolbox/ngspice/compile:subcircuits",
         "//pdks/gf180mcuD:gf180mcuD_library",

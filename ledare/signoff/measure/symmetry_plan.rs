@@ -39,8 +39,8 @@ use circuit_rust_proto::ledare::{Device, Mosfet, Package, device};
 use compile_rust_proto::ledare::sim as compile;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use estimate_part_rust_proto::ledare::EstimatePart;
-use external_spice::Spice;
 use extraction_rust_proto::ledare::Extraction;
+use magic_netlist::Spice;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use quantity_rust_proto::ledare::Quantity;
@@ -54,8 +54,10 @@ use signoff_measure::transform::{
 use signoff_prepared::Process;
 use signoff_symmetry::calibration::Request;
 use signoff_symmetry::{Sizes, groups, report, sizes};
-use sim_compile_probed::{extraction_ports, same_cards};
 use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulation_rust_proto::ledare::mismatch_cell::Form;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
+use simulator_facts_rust_proto::ledare::simulator_facts::Added;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{
     Card, Item, Netlist, Terminals as Recorded, item,
@@ -147,6 +149,28 @@ pub fn session_seeds(simulation: &SimulatorConfig, sample: u32) -> Vec<u32> {
     let size = session_size(simulation);
     let first = (sample - 1) / size * size + 1;
     (first..first + size).collect()
+}
+
+/// What the passive units' words read of the simulator (`resting_of_cell`
+/// in the crate `estimates`), the cells whose mismatch its models add, of
+/// `simulation`, its configuration, which the calibration reads in place of
+/// the PDK's `SimulatorFacts` until step 6 of proposals/pdk_packages.md gives
+/// it the PDK's compile program: as the facts' program writes them
+/// (ledare/toolbox/ngspice/facts), each with its coefficient.
+fn added_mismatch(simulation: &SimulatorConfig) -> SimulatorFacts {
+    SimulatorFacts {
+        added: (simulation.mismatch_cells.iter())
+            .filter_map(|cell| match &cell.form {
+                Some(Form::Added(added)) => Some(Added {
+                    cell: cell.cell.clone(),
+                    coefficient: added.coefficient.clone(),
+                    ..Default::default()
+                }),
+                Some(Form::Restored(_)) | None => None,
+            })
+            .collect(),
+        ..Default::default()
+    }
 }
 
 /// What binds a calibration's plan to the PDK, its descriptor and its
@@ -274,9 +298,9 @@ pub(crate) fn estimate_error(error: estimates::Error) -> Fault {
 
 /// What a block's symmetry pool is of, as its planner and its readings'
 /// writer are given it: the block's target; the PDK's descriptor and the
-/// circuit that the layout action drew, each as read; the netlist
-/// extracted from the layout, its text, and of a block, the extraction's
-/// typed result, which the text is the card writer's of; the spec of data's
+/// circuit that the layout action drew, each as read; the extraction's typed
+/// result, of which the calibration renders the text that the pool's
+/// identity binds (`validated_cards`); the spec of data's
 /// hooks, the block's parameters and its use's requirements, the first and
 /// last of a block with a spec; Ledare's estimates of a mismatch on the
 /// process, each the part that programs read, in order; the names of those
@@ -288,8 +312,7 @@ pub struct Given {
     pub pdk: Vec<u8>,
     pub simulation: Vec<u8>,
     pub circuit: Vec<u8>,
-    pub extracted: String,
-    pub extraction: Option<Extraction>,
+    pub extraction: Extraction,
     pub spec: Option<Vec<u8>>,
     pub parameters: Vec<u8>,
     pub requirements: Option<Vec<u8>>,
@@ -313,15 +336,16 @@ pub struct Calibration {
     /// The PDK's descriptor with its simulator's configuration.
     pub pdk: Process,
     pub package: Package,
+    /// The card writer's text of the extraction, which the pool's identity
+    /// binds (`PoolIdentity.extracted` and `identity_digest`), as rendered
+    /// and held to the cards once (`validated_cards`).
     pub spice: String,
-    /// Of a block, its extraction's cards, of which `spice` is the card
-    /// writer's text, those that the grammar parses of it
-    /// (`validated_cards`), which the readings record; none of a fixture's
-    /// netlist, which is its text alone.
-    pub cards: Option<Spice>,
-    /// Of a block, its extracted passives' sizes, its extraction's typed
-    /// result's (`signoff_symmetry::sizes`), by which the comparison tells
-    /// parallel passives apart; none of a fixture's netlist of text.
+    /// The extraction's cards, as the card writer gives them
+    /// (`validated_cards`), which the readings record.
+    pub cards: Spice,
+    /// The extracted passives' sizes, the extraction's typed result's
+    /// (`signoff_symmetry::sizes`), by which the comparison tells parallel
+    /// passives apart.
     pub sizes: Sizes,
     /// The spec's hooks, of a block whose groups ask for the drops, which
     /// alone read its DC states (plan.py's `instance`): a spec of data's
@@ -344,31 +368,62 @@ pub struct Calibration {
     pub(crate) needs_units: bool,
 }
 
-/// The cards of a block's extraction, `extraction`, of which `spice` is the
-/// card writer's text, of `package`'s top module on `pdk`, as the deck
-/// compiler and the runner's probe walk hold an extraction
-/// (ledare/sim/compile/probed.rs): refused where its ports or its `.subckt`
-/// card's pins aren't the schematic's ports (`extraction_ports`), or where
-/// its cards aren't those that the grammar parses of the text with the PDK's
-/// vocabulary (`same_cards`), so that the readings record the cards that the
-/// pool's identity, which binds the text, is of, and none of a pin that the
-/// schematic hasn't.
+/// The cards of a block's extraction, `extraction`, of `package`'s top
+/// module on `pdk`, as the card writer gives them (`extraction_cards::spice`):
+/// refused where its ports or its `.subckt` card's pins aren't the
+/// schematic's ports, so that the readings record none of a pin that the
+/// schematic hasn't; and where they aren't the cards that the grammar parses
+/// of the card writer's text of them (`extraction_cards::text`), which a
+/// block's pool's identity binds (calibration_files.rs's `extracted`). A
+/// comment line of a card's words writes the card's line, so that two
+/// extractions, one of the card and one of the comment, would share a pool
+/// whose readings record the cards of one of them. Returns the cards and
+/// their text, rendered once, the text that the pool's identity binds.
 fn validated_cards(
     pdk: &Process,
     package: &Package,
-    spice: &str,
     extraction: &Extraction,
-) -> Result<Spice, Fault> {
+) -> Result<(Spice, String), Fault> {
     let top = (package.modules.iter())
         .find(|module| module.name == package.top)
         .ok_or_else(|| value_error(format!("the circuit has no module {}", package.top)))?;
-    extraction_ports(top, extraction).map_err(value_error)?;
+    let ports: Vec<&str> = top.ports.iter().map(|port| port.name.as_str()).collect();
+    let mut own = ports.clone();
+    own.sort_unstable();
+    let given = |what: &str, names: &[String]| {
+        let mut sorted: Vec<&str> = names.iter().map(String::as_str).collect();
+        sorted.sort_unstable();
+        if sorted == own {
+            return Ok(());
+        }
+        Err(value_error(format!(
+            "{}: its extraction's {what} {} aren't its ports {}",
+            top.name,
+            names.join(" "),
+            ports.join(" ")
+        )))
+    };
+    given("ports", &extraction.ports)?;
+    if let Some(text) = extraction.text.as_option() {
+        given(".subckt card's pins", &text.pins)?;
+    }
     let cards = extraction_cards::spice(extraction).map_err(|found| value_error(found.0))?;
-    let vocabulary = external_spice::vocabulary(Some(pdk.parts())).map_err(value_error)?;
-    let parsed = external_spice::parse(&package.top, spice, &vocabulary, false)
+    // The card writer's text (`extraction_cards::text`), of the cards as given.
+    let text = cards.text();
+    let vocabulary = magic_netlist::vocabulary(Some((
+        &pdk.descriptor,
+        &pdk.simulation.mosfet_parameters[..],
+    )))
+    .map_err(value_error)?;
+    let parsed = magic_netlist::parse(&package.top, &text, &vocabulary, false)
         .map_err(|error| raised(Class::SpiceError, error.0))?;
-    same_cards(&package.top, &cards, &parsed).map_err(value_error)?;
-    Ok(cards)
+    if cards != parsed {
+        return Err(value_error(format!(
+            "{}: its extraction's cards aren't the cards that the grammar parses of its text",
+            package.top
+        )));
+    }
+    Ok((cards, text))
 }
 
 /// Whether the comparison asks anything of `package`'s groups: the drops,
@@ -400,8 +455,8 @@ pub fn data_spec_hooks(
 }
 
 impl Calibration {
-    /// The calibration of `given`, whose descriptor, circuit and extracted
-    /// netlist `pdk`, `package` and `spice` are, as plan.py builds it after
+    /// The calibration of `given`, whose descriptor and circuit `pdk` and
+    /// `package` are, as plan.py builds it after
     /// it holds the netlist's naming: the spec's hooks, of a block whose
     /// groups the comparison asks of, for the drops or for passive units;
     /// what the block takes of the estimates; and the catalog, which builds
@@ -414,19 +469,14 @@ impl Calibration {
     /// (calibration_test.py's `test_the_specs_declarations_are_read_of_its_class`);
     /// plan.py gave `plan` the spec of a block whose groups ask for the drops
     /// alone, and read.py refused the others' later.
-    pub fn new(
-        given: &Given,
-        pdk: Process,
-        package: Package,
-        spice: String,
-    ) -> Result<Calibration, Fault> {
+    pub fn new(given: &Given, pdk: Process, package: Package) -> Result<Calibration, Fault> {
         let hooks: Option<Box<dyn HooksSource>> = match &given.spec {
             Some(spec) if compared(&package)? => {
                 Some(Box::new(data_spec_hooks(spec, &pdk, &package, given)?))
             }
             _ => None,
         };
-        Calibration::of(given, pdk, package, spice, hooks, SAMPLES)
+        Calibration::of(given, pdk, package, hooks, SAMPLES)
     }
 
     /// The calibration of `given` as `new` makes it, of the spec's `hooks`,
@@ -437,15 +487,11 @@ impl Calibration {
         given: &Given,
         pdk: Process,
         package: Package,
-        spice: String,
         hooks: Option<Box<dyn HooksSource>>,
         samples: u32,
     ) -> Result<Calibration, Fault> {
-        let cards = match &given.extraction {
-            Some(extraction) => Some(validated_cards(&pdk, &package, &spice, extraction)?),
-            None => None,
-        };
-        let sizes = given.extraction.as_ref().map(sizes).unwrap_or_default();
+        let (cards, spice) = validated_cards(&pdk, &package, &given.extraction)?;
+        let sizes = sizes(&given.extraction);
         let needs_operating_point = groups::needs_operating_point(&package).map_err(of_symmetry)?;
         let hooks = if compared(&package)? { hooks } else { None };
         // What the block takes of Ledare's estimates (taken.py's
@@ -565,18 +611,10 @@ impl Calibration {
         Ok(found)
     }
 
-    /// The extracted netlist as the readings record it (`netlist_part`): of
-    /// a block, its extraction's cards, those that the grammar parses of its
-    /// text (`validated_cards`); of a fixture, its text parsed with the
-    /// PDK's vocabulary (`external_spice.parse`).
+    /// The extracted netlist as the readings record it (`netlist_part`), the
+    /// extraction's cards (`validated_cards`).
     pub fn netlist(&self) -> Result<Netlist, Fault> {
-        if let Some(cards) = &self.cards {
-            return Ok(netlist_part(cards));
-        }
-        let vocabulary = external_spice::vocabulary(Some(self.pdk.parts())).map_err(value_error)?;
-        let parsed = external_spice::parse(&self.package.top, &self.spice, &vocabulary, false)
-            .map_err(|error| raised(Class::SpiceError, error.0))?;
-        Ok(netlist_part(&parsed))
+        Ok(netlist_part(&self.cards))
     }
 
     /// The calibration's plan: the units and the currents per finger that
@@ -665,7 +703,7 @@ impl Calibration {
                     };
                     let resting = estimates::resting_of_cell(
                         &self.pdk,
-                        &self.pdk.simulation,
+                        &added_mismatch(&self.pdk.simulation),
                         &cell,
                         &self.estimated,
                         &self.declined,
@@ -1028,7 +1066,7 @@ pub fn declared_part(declared: Option<&DeclaredSpec>, into: &mut SymmetryReading
 
 /// `spice` as the readings record it (symmetry_readings.py's
 /// `netlist_part`).
-pub fn netlist_part(spice: &external_spice::Spice) -> Netlist {
+pub fn netlist_part(spice: &Spice) -> Netlist {
     let count = |n: usize| u32::try_from(n).expect("a netlist of u32 lines");
     Netlist {
         head: spice.head.clone(),
@@ -1040,13 +1078,13 @@ pub fn netlist_part(spice: &external_spice::Spice) -> Netlist {
             .iter()
             .map(|found| Item {
                 item: Some(match found {
-                    external_spice::Item::Card(card) => item::Item::Card(Box::new(Card {
+                    magic_netlist::Item::Card(card) => item::Item::Card(Box::new(Card {
                         words: card.words.clone(),
                         line: count(card.line),
                         comment: card.comment.clone(),
                         ..Default::default()
                     })),
-                    external_spice::Item::Comment(comment) => item::Item::Comment(comment.clone()),
+                    magic_netlist::Item::Comment(comment) => item::Item::Comment(comment.clone()),
                 }),
                 ..Default::default()
             })

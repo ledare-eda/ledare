@@ -28,9 +28,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
@@ -130,7 +130,7 @@ def _pair(pdk: Pdk) -> Block:
 
 
 def _finger(pdk: Pdk) -> Block:
-    """A module of SPICE text of a finger of `pdk`'s core NMOS, at the
+    """A module of cards of a finger of `pdk`'s core NMOS, at the
     estimate's scale of its stress."""
     cell = pdk.device_class("core").descriptor.nmos.cell
     module = circuit_pb2.Module(
@@ -140,11 +140,10 @@ def _finger(pdk: Pdk) -> Block:
             circuit_pb2.Port(name=port, direction=circuit_pb2.Port.INOUT)
             for port in "dgsb"
         ],
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="finger",
-            spice=".subckt finger d g s b\n"
+        cards=cards_testing.cards(
+            ".subckt finger d g s b\n"
             f"X0 d g s b {cell} w=1e-06 l=5e-07 sa=9.4e-07 sb=3e-06\n"
-            ".ends finger\n",
+            ".ends finger\n"
         ),
     )
     return Block(circuit_pb2.Package(top="finger", modules=[module]), stress_scale=1.0)
@@ -287,14 +286,14 @@ _CASES: dict[
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 2, 2, 822, []),
+        ("show", 2, 2, 815, []),
     ),
     "pairs_gf": (
         lambda: _pairs(_GF),
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 7, 4, 1107, []),
+        ("show", 7, 4, 1100, []),
     ),
 }
 
@@ -401,7 +400,7 @@ class DecksTest(unittest.TestCase):
         )
         for pdk in (_GF, _SKY):
             with self.subTest(pdk=pdk.name):
-                spiceinit = pdk_lib.simulation_of(pdk).spiceinit
+                spiceinit = simulation_lib.simulation_of(pdk).spiceinit
                 self.assertNotIn("vntol", " ".join(spiceinit).lower())
 
     def test_the_tolerances_that_the_checks_read_are_the_decks(self) -> None:

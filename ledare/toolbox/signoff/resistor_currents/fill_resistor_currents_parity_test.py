@@ -86,7 +86,7 @@ def _limits(
 
 def _make_estimate(
     name: str,
-    signoff: signoff_pb2.Signoff | None = None,
+    signoff: signoff_pb2.HazardAnswers | None = None,
     *,
     firmness: estimate_part_pb2.Firmness = estimate_part_pb2.ROUGH,
     basis: estimate_part_pb2.Basis = estimate_part_pb2.OTHER_PDK_FIGURE,
@@ -109,7 +109,7 @@ def _run_python(
     own: signoff_pb2.ResistorCurrents,
     estimates: Sequence[estimates_pb2.PdkEstimate],
 ) -> bytes | str:
-    catalogue = signoff_pb2.Signoff()
+    catalogue = signoff_pb2.HazardAnswers()
     getattr(catalogue, hazard).CopyFrom(own)
     try:
         filled = check_estimates.filled(catalogue, estimates)
@@ -331,11 +331,11 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         own = _unchecked_own()
         whole = _make_estimate(
             "estimated_whole",
-            signoff_pb2.Signoff(resistor_currents=_limits(ma_per_um=0.5)),
+            signoff_pb2.HazardAnswers(resistor_currents=_limits(ma_per_um=0.5)),
         )
         empty = _make_estimate(
             "estimated_empty",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 resistor_currents=signoff_pb2.ResistorCurrents(
                     limits=signoff_pb2.ResistorCurrentFigures()
                 )
@@ -350,11 +350,11 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         # Duplicate whole-hazard fill via inner resistor entry after whole fill.
         whole = _make_estimate(
             "estimated_first",
-            signoff_pb2.Signoff(resistor_currents=_limits(ma_per_um=0.5)),
+            signoff_pb2.HazardAnswers(resistor_currents=_limits(ma_per_um=0.5)),
         )
         inner = _make_estimate(
             "estimated_second",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 resistor_currents=signoff_pb2.ResistorCurrents(
                     limits=signoff_pb2.ResistorCurrentFigures(
                         resistors=[
@@ -377,7 +377,7 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         # Duplicate whole-hazard fill via second whole-hazard estimate (stray source).
         second_whole = _make_estimate(
             "estimated_second",
-            signoff_pb2.Signoff(resistor_currents=_limits(ma_per_um=0.3)),
+            signoff_pb2.HazardAnswers(resistor_currents=_limits(ma_per_um=0.3)),
         )
         self._assert_same_refusal(
             "resistor_currents",
@@ -397,7 +397,7 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         # Stray source on limits-answered PDK.
         stray_source = _make_estimate(
             "estimated_stray",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 resistor_currents=signoff_pb2.ResistorCurrents(
                     source="override", limits=signoff_pb2.ResistorCurrentFigures()
                 )
@@ -413,7 +413,7 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         # Kind set on ResistorCurrentFigures.
         with_kind = _make_estimate(
             "estimated_kind",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 resistor_currents=signoff_pb2.ResistorCurrents(
                     limits=signoff_pb2.ResistorCurrentFigures(
                         kind=pdk_pb2.VoltageFigures.MODEL_VALIDITY
@@ -428,7 +428,7 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         # Unknown resistor device class.
         unknown_class = _make_estimate(
             "estimated_unknown",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 resistor_currents=signoff_pb2.ResistorCurrents(
                     limits=signoff_pb2.ResistorCurrentFigures(
                         resistors=[
@@ -464,7 +464,7 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         # Estimate giving unchecked.
         unchecked_est = _make_estimate(
             "estimated_unchecked",
-            signoff_pb2.Signoff(resistor_currents=_unchecked_own()),
+            signoff_pb2.HazardAnswers(resistor_currents=_unchecked_own()),
         )
         self._assert_same_refusal(
             "resistor_currents",
@@ -483,7 +483,9 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         )
 
         # Empty signoff.
-        empty_signoff = _make_estimate("estimated_empty_signoff", signoff_pb2.Signoff())
+        empty_signoff = _make_estimate(
+            "estimated_empty_signoff", signoff_pb2.HazardAnswers()
+        )
         self._assert_same_refusal(
             "resistor_currents", own_unchecked, [empty_signoff], "fills nothing"
         )
@@ -491,7 +493,7 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         # Drawn hazard (`tap_distance`).
         drawn_est = _make_estimate(
             "estimated_tap",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 tap_distance=pdk_pb2.TapDistance(
                     unchecked=pdk_pb2.Unchecked(reason="r")
                 )
@@ -507,7 +509,7 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
         # Foreign hazard (`preferred_resistor_currents` in a `resistor_currents` fill).
         foreign_est = _make_estimate(
             "estimated_foreign",
-            signoff_pb2.Signoff(
+            signoff_pb2.HazardAnswers(
                 preferred_resistor_currents=_limits(ma_per_um=0.5, guideline=True)
             ),
         )

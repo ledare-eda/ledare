@@ -509,8 +509,9 @@ py_test(
         python_version = PYTHON_VERSION,
         deps = [
             ":fixture_goldens",
+            "//ledare/circuit:cards",
             "//ledare/circuit:circuit_py_pb2",
-            "//ledare/circuit:external_spice",
+            "//ledare/circuit:extraction_testing",
             "//ledare/layout:cells",
             "//ledare/layout:dummies",
             "//ledare/layout:extraction_check",
@@ -597,7 +598,9 @@ py_test(
         python_version = PYTHON_VERSION,
         deps = [
             ":fixture_goldens",
-            "//ledare/circuit:external_spice",
+            "//ledare/circuit:cards",
+            "//ledare/circuit:cards_testing",
+            "//ledare/circuit:extraction_testing",
             "//ledare/layout:cells",
             "//ledare/layout:dummies",
             "//ledare/layout:extracted_marks",
@@ -933,6 +936,7 @@ py_test(
         shard_count = 9,
         deps = [
             ":fixture_goldens",
+            "//ledare/circuit:extraction_py_pb2",
             "//ledare/layout:cells",
             "//ledare/layout:dummies",
             "//ledare/layout:extracted_marks",

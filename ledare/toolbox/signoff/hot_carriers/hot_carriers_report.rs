@@ -51,7 +51,7 @@ use signoff_pool_program::{
     Arguments, Part, Pooled, Takes, descriptor, fail, limited, message, refuse, uncovered, write,
 };
 use signoff_readings::{At, Class, Dict, Plots, PoolPart, PoolReadings, Raised, Readings};
-use signoff_rust_proto::ledare::Signoff;
+use signoff_rust_proto::ledare::HazardAnswers;
 use toolbox_pool_config::{arguments_with_config, held_kind};
 
 /// The program's name, as its usage names it.
@@ -112,7 +112,7 @@ fn report(given: &Arguments, config_path: &Path, plots: &Plots) -> Result<(), Ra
     let pool: PoolReadings = pool.into_option().unwrap_or_default();
     // The catalogue of the hazard's answer alone, which is all that the
     // crate reads of it.
-    let answers = Signoff {
+    let answers = HazardAnswers {
         hot_carriers: config.answers.clone(),
         ..Default::default()
     };

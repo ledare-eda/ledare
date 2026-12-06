@@ -1329,11 +1329,9 @@ pub fn problems(package: &Package) -> Result<Vec<String>, Unsupported> {
             Some(module::Body::Netlist(netlist)) => {
                 check_netlist(module, netlist, &modules, &mut found)?;
             }
-            Some(module::Body::ExternalSpice(spice)) => {
-                if spice.subckt.is_empty() {
-                    found.push(format!("{name}: external SPICE module names no subckt"));
-                }
-            }
+            // A module of cards is the simulator's to check, where it writes
+            // its cards (ledare/toolbox/ngspice/compile/body.rs).
+            Some(module::Body::Cards(_)) => {}
             None => found.push(format!("{name}: module has no body")),
         }
     }

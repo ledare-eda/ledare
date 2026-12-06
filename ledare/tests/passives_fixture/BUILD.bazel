@@ -270,11 +270,11 @@ fixture_block(
             "--block_gds=$(rlocationpath :rc_%s.gds)" % pdk,
             "--fill_removed=$(rlocationpath :crossed_%s_fill_removed)" % pdk,
             "--signoff=$(rlocationpath :crossed_%s_signoff_report)" % pdk,
-            "--extracted=$(rlocationpath :crossed_%s_extracted.spice)" % pdk,
+            "--extraction=$(rlocationpath :crossed_%s_extraction.binpb)" % pdk,
         ],
         data = [
             ":crossed_%s.gds" % pdk,
-            ":crossed_%s_extracted.spice" % pdk,
+            ":crossed_%s_extraction.binpb" % pdk,
             ":crossed_%s_fill_removed" % pdk,
             ":crossed_%s_signoff_report" % pdk,
             ":rc_%s.gds" % pdk,
@@ -283,6 +283,7 @@ fixture_block(
         main = "crossed_test.py",
         python_version = PYTHON_VERSION,
         deps = [
+            "//ledare/circuit:extraction_testing",
             "//ledare/layout:extraction_check",
             "//ledare/layout/fill:fill_removed_py_pb2",
             "//ledare/pdk",
@@ -300,7 +301,7 @@ fixture_block(
 
 # What the build wrote of two_diodes, which passives_check_test reads: the
 # post-layout extraction on each process, as its spec checks read it.
-_BUILT = ["two_diodes_%s_extracted.spice" % pdk for pdk in _PDKS]
+_BUILT = ["two_diodes_%s_extraction.binpb" % pdk for pdk in _PDKS]
 
 # testing.py's module of the paths that Bazel gives those files in the
 # runfiles, by each file's name.
@@ -392,7 +393,8 @@ _CHECK_SCRIPTS = [
             "//ledare:parameters_py_pb2",
             "//ledare:units",
             "//ledare:units_py_pb2",
-            "//ledare/circuit:external_spice",
+            "//ledare/circuit:cards",
+            "//ledare/circuit:extraction_testing",
             "//ledare/layout:cells",
             "//ledare/layout:child_cells",
             "//ledare/layout:extracted_marks",

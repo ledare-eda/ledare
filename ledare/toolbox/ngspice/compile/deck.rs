@@ -17,7 +17,6 @@ use buffa::Message;
 use cell_devices_rust_proto::ledare::CellDevices;
 use circuit::canonical;
 use circuit_rust_proto::ledare::{Device, Module, Package, SourceValue, device, module, port};
-use external_spice::{Item, Spice};
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::ResistorClass;
 use simulation_rust_proto::ledare::{Corner, PassiveCorner};
@@ -30,6 +29,7 @@ use crate::adapt::{
     Analysis, Condition, ExtractedFixture, MatrixSolver, Simulation, SimulatorConfig,
     TYPICAL_PASSIVE_CORNER, device_kind_label, driven,
 };
+use crate::body::Body;
 use crate::gradient::Place;
 use crate::mismatch::{Dealer, SIGN};
 use crate::netlister::{self, CircuitContext};
@@ -326,12 +326,12 @@ fn cornered_passive(device: &Device) -> bool {
 }
 
 /// Whether `package` may hold the PDK's resistors or
-/// capacitors: any `external_spice` module or any
+/// capacitors: any module of cards or any
 /// `pdk_resistor` / `pdk_capacitor` device across `package.modules`.
 pub fn pdk_passives(package: &Package) -> bool {
     for module in &package.modules {
         match &module.body {
-            Some(module::Body::ExternalSpice(_)) => return true,
+            Some(module::Body::Cards(_)) => return true,
             Some(module::Body::Netlist(netlist))
                 if netlist.devices.iter().any(cornered_passive) =>
             {
@@ -344,7 +344,7 @@ pub fn pdk_passives(package: &Package) -> bool {
 }
 
 /// Whether `package` holds one of `pdk`'s diodes:
-/// any `pdk_diode` device or any `X`/`D` card in an `external_spice` module
+/// any `pdk_diode` device or any `X`/`D` card in a module of cards
 /// naming one of `pdk.diode_classes`'s exact cells.
 pub fn pdk_diodes(
     package: &Package,
@@ -354,11 +354,10 @@ pub fn pdk_diodes(
     let cells: HashSet<&str> = pdk.diode_classes.iter().map(|c| c.cell.as_str()).collect();
     for module in &package.modules {
         match &module.body {
-            Some(module::Body::ExternalSpice(ext)) => {
-                let spice = cache.get_or_parse(&module.name, &ext.spice, Some(pdk))?;
-                for item in &spice.body {
-                    if let Item::Card(card) = item
-                        && matches!(card.kind(), Some('X' | 'D'))
+            Some(module::Body::Cards(_)) => {
+                let written = cache.body(module, Some(pdk))?;
+                for card in written.cards() {
+                    if matches!(card.kind(), Some('X' | 'D'))
                         && card.cell().is_some_and(|c| cells.contains(c))
                     {
                         return Ok(true);
@@ -590,28 +589,26 @@ pub fn check_noise_resistors(
             continue;
         };
         match &module.body {
-            Some(module::Body::ExternalSpice(ext)) => {
-                let spice = cache.get_or_parse(&module.name, &ext.spice, Some(pdk))?;
-                for item in &spice.body {
-                    if let Item::Card(card) = item {
-                        if card.kind() != Some('X') {
-                            continue;
-                        }
-                        if let Some(cell) = card.cell()
-                            && let Some(&rc) = by_cell.get(&cell.to_lowercase())
-                            && !rc.noise.thermal.unwrap_or(false)
-                        {
-                            let card_name = card.name().unwrap_or("");
-                            return Err(format!(
-                                "noise analysis refused: {}.{} is a resistor of {}'s class {} \
-                                 ({}), whose models do not give its thermal noise",
-                                module.name,
-                                card_name,
-                                pdk.name,
-                                quoted(&rc.name),
-                                rc.cell,
-                            ));
-                        }
+            Some(module::Body::Cards(_)) => {
+                let written = cache.body(module, Some(pdk))?;
+                for card in written.cards() {
+                    if card.kind() != Some('X') {
+                        continue;
+                    }
+                    if let Some(cell) = card.cell()
+                        && let Some(&rc) = by_cell.get(&cell.to_lowercase())
+                        && !rc.noise.thermal.unwrap_or(false)
+                    {
+                        let card_name = card.name().unwrap_or("");
+                        return Err(format!(
+                            "noise analysis refused: {}.{} is a resistor of {}'s class {} \
+                             ({}), whose models do not give its thermal noise",
+                            module.name,
+                            card_name,
+                            pdk.name,
+                            quoted(&rc.name),
+                            rc.cell,
+                        ));
                     }
                 }
             }
@@ -661,13 +658,13 @@ pub fn check_noise_resistors(
     Ok(())
 }
 
-fn spice_nodes_from(spice: &Spice) -> HashSet<String> {
-    let mut nodes: HashSet<String> = spice.pins.iter().cloned().collect();
-    for item in &spice.body {
-        if let Item::Card(card) = item {
-            for node in card.nodes() {
-                nodes.insert(node.to_string());
-            }
+/// The nodes of a module of cards as the netlister writes it: its pins and
+/// its cards' nets.
+fn nodes_from(written: &Body) -> HashSet<String> {
+    let mut nodes: HashSet<String> = written.pins.iter().cloned().collect();
+    for card in written.cards() {
+        for node in card.nodes() {
+            nodes.insert(node.to_string());
         }
     }
     nodes
@@ -708,9 +705,8 @@ pub fn saved(
         }
     }
     for probe in probes {
-        let found = sim_compile_probed::probed_with(package, probe, |module_name, spice_text| {
-            let parsed = cache.get_or_parse(module_name, spice_text, pdk)?;
-            Ok(spice_nodes_from(&parsed))
+        let found = sim_compile_probed::probed_with(package, probe, |module| {
+            Ok(nodes_from(&*cache.body(module, pdk)?))
         })?;
         vectors.push(found.vector);
     }
@@ -793,7 +789,6 @@ pub fn inner_nets(
     pdk: Option<&Process>,
     cache: &mut SpiceCache,
 ) -> Result<Vec<String>, String> {
-    cache.extracted(&fixture.extracted);
     let modules: HashMap<&str, &Module> = fixture
         .testbench
         .modules
@@ -820,10 +815,9 @@ pub fn inner_nets(
         vectors: &mut Vec<String>,
     ) -> Result<(), String> {
         match &module.body {
-            Some(module::Body::ExternalSpice(ext)) => {
+            Some(module::Body::Cards(_)) => {
                 if let Some(schem_pkg) = schematics.get(&module.name) {
-                    let parsed = cache.get_or_parse(&module.name, &ext.spice, pdk)?;
-                    let nodes = spice_nodes_from(&parsed);
+                    let nodes = nodes_from(&*cache.body(module, pdk)?);
                     let own: HashMap<&str, &Module> = schem_pkg
                         .modules
                         .iter()
@@ -1031,9 +1025,6 @@ pub fn emit_deck(
             quoted(&fixture.testbench.top),
         ));
     };
-    // Every reader below takes an extracted module's cards of its block's
-    // extraction.
-    cache.extracted(&fixture.extracted);
     // Each switch's band holds its current within the tightest tolerance of
     // the deck's operating points.
     spice_writer::switch_bands(

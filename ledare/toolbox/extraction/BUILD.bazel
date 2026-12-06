@@ -71,10 +71,11 @@ rust_library(
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit:external_spice_rust",
         "//ledare/circuit:extraction_rust_proto",
+        "//ledare/circuit:magic_netlist_rust",
         "//ledare/circuit:net_names_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
@@ -82,9 +83,9 @@ rust_library(
         "//ledare/layout/gds",
         "//ledare/layout/gds:gdstk_held",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/toolbox/spice:card_format_rust_proto",
         "//third_party/cpython:math",
         "@crates//:buffa",
         "@crates//:sha2",
@@ -105,7 +106,7 @@ rust_test(
         "testdata/python_strips.binpb",
         ":python_cases",
     ] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
-        PDK_TARGETS[pdk].simulation_binpb
+        PDK_TARGETS[pdk].spice_card_format_binpb
         for pdk in PDKS
     ] + [
         PDK_TARGETS[pdk].magic_extraction
@@ -116,7 +117,7 @@ rust_test(
         pdk.upper(): "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
         for pdk in PDKS
     } | {
-        pdk.upper() + "_SIMULATION": "$(rlocationpath %s)" % PDK_TARGETS[pdk].simulation_binpb
+        pdk.upper() + "_SPICE_CARD_FORMAT": "$(rlocationpath %s)" % PDK_TARGETS[pdk].spice_card_format_binpb
         for pdk in PDKS
     } | {
         "PYTHON_CASES": "$(rlocationpath :python_cases)",
@@ -150,9 +151,10 @@ rust_binary(
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit:external_spice_rust",
         "//ledare/circuit:extraction_cards_rust",
+        "//ledare/circuit:magic_netlist_rust",
         "//ledare/circuit:net_names_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
@@ -160,9 +162,9 @@ rust_binary(
         "//ledare/layout/gds",
         "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/toolbox/spice:card_format_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
         "@crates//:sha2",
@@ -178,6 +180,7 @@ rust_test(
     data = [
         ":extract_program",
         "//pdks/gf180mcuD:gf180mcuD_physical_verification",
+        "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
         "//pdks/gf180mcuD:runfiles_manifest",
         PDK_TARGETS["gf180mcuD"].extraction_config,
     ],

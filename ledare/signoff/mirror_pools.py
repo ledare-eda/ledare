@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A 1 : 2 current mirror of the symmetry check's tests, whose calibration
-its tests read: its schematic, its extracted netlist written out as Magic
-names its nets and devices, and its cases, each its spec on a PDK and its
+its tests read: its schematic, its extraction's typed result written out as
+Magic names its nets and devices, and its cases, each its spec on a PDK and its
 netlist, of which the package's generator writes what its calibration is
 planned of (pool_inputs.py), whose pools are the pool rules' targets
 (fixture_pools.bzl's `signoff_fixture_symmetry`): `mirror`, of the spec
@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ledare import units
+from ledare.circuit import extraction_pb2
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.procedural.testing import schematic_script
@@ -39,24 +40,36 @@ mirrored = schematic_script(
 )
 
 
-def extracted(pdk: pdk_lib.Pdk) -> str:
-    """The mirror's extracted netlist, as Magic names its nets and devices:
-    each MOSFET of the PDK's core NMOS cell, M2's two units apart, and
-    their sources through the wiring's resistance to vss."""
+def extraction(pdk: pdk_lib.Pdk) -> extraction_pb2.Extraction:
+    """The mirror's extraction's typed result, as Magic names its nets and
+    devices: each MOSFET of the PDK's core NMOS cell, M2's two units apart,
+    and their sources through the wiring's resistance to vss."""
     cell = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1)).cell
-    return "\n".join(
-        [
-            ".subckt mirrored iin iout vss",
-            f"X0 iin iin vss.s0 vss {cell}",
-            f"X1 iout iin vss.s1 vss {cell}",
-            f"X2 iout iin vss.s2 vss {cell}",
-            "R0 vss vss.s0 1",
-            "R1 vss vss.s1 2",
-            "R2 vss vss.s2 3",
-            ".ends",
-            "",
-        ]
+    pins = ["iin", "iout", "vss"]
+    found = extraction_pb2.Extraction(
+        subcircuit="mirrored",
+        ports=pins,
+        own_fill=extraction_pb2.Extraction.OwnFill(),
+        text=extraction_pb2.Extraction.Text(
+            pins=pins, widths=[len(pins)], ends=[".ends"], tail=[""]
+        ),
     )
+    for name, nets in (
+        ("X0", ["iin", "iin", "vss.s0", "vss"]),
+        ("X1", ["iout", "iin", "vss.s1", "vss"]),
+        ("X2", ["iout", "iin", "vss.s2", "vss"]),
+    ):
+        found.cards.add(
+            name=name, device=extraction_pb2.Extraction.Device(cell=cell, nets=nets)
+        )
+    for index, value in enumerate(("1", "2", "3")):
+        found.cards.add(
+            name=f"R{index}",
+            resistor=extraction_pb2.Extraction.Parasitic(
+                nets=["vss", f"vss.s{index}"], value=value
+            ),
+        )
+    return found
 
 
 def spec_of(name: str) -> Callable[[pdk_lib.Pdk], Spec[Any, Any]]:
@@ -73,10 +86,10 @@ def spec_of(name: str) -> Callable[[pdk_lib.Pdk], Spec[Any, Any]]:
     return spec
 
 
-def _extracted(pdk: pdk_lib.Pdk, magic: Path | None) -> str:
-    return extracted(pdk)
+def _extraction(pdk: pdk_lib.Pdk, magic: Path | None) -> extraction_pb2.Extraction:
+    return extraction(pdk)
 
 
 POOLS: Mapping[str, Pool] = {
-    name: Pool(spec_of(name), _extracted) for name in ("mirror", "mirror_unbiased")
+    name: Pool(spec_of(name), _extraction) for name in ("mirror", "mirror_unbiased")
 }

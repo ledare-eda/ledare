@@ -9,6 +9,7 @@ import unittest
 
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare import block as block_lib
+from ledare.circuit import extraction_testing
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.symmetry import symmetry_program
 
@@ -31,8 +32,11 @@ class ElectricalContractTest(unittest.TestCase):
                     spice = f".subckt {block.name} {ports}\nC0 outp {net} 1f\n.ends\n"
                     # The pairs' comparison, by the check's program, as a
                     # sweep runs it.
+                    extraction = extraction_testing.extraction(
+                        spice, pdk, [port.name for port in block.module.ports]
+                    )
                     result = symmetry_program.symmetry_report(
-                        pdk, spice, block.package, spec_class=None
+                        pdk, extraction, block.package, spec_class=None
                     )
                     self.assertEqual(
                         len(result.mismatches), 0 if net in ("vdd", "vss") else 1

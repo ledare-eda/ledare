@@ -19,9 +19,11 @@ from pathlib import Path
 import numpy as np
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2, external_spice, extraction_pb2
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import circuit_pb2, extraction_pb2
+from ledare.layout import extracted as extracted_lib
 from ledare.layout import names
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.symmetry import (
     group_comparisons,
@@ -41,17 +43,12 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def _card_params(card: external_spice.Card) -> dict[str, str]:
-    params: dict[str, str] = {}
-    for word in card.words:
-        if "=" in word:
-            key, val = word.split("=", 1)
-            params[key.lower()] = val
-    return params
+def _card_params(card: circuit_pb2.Cards.Card) -> dict[str, str]:
+    return {p.name.lower(): p.value for p in card.device.parameters}
 
 
 def _length_nm(raw: str, length_unit_m: float) -> int:
-    return round(external_spice.number(raw) * length_unit_m * 1e9)
+    return round(cards_lib.number(raw) * length_unit_m * 1e9)
 
 
 def _solve_potentials(
@@ -123,7 +120,6 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 pdk_name,
                 circuit_loc,
                 _descriptor_loc,
-                extracted_loc,
                 extraction_loc,
                 readings_loc,
                 report_loc,
@@ -134,7 +130,6 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 package = circuit_pb2.Package.FromString(
                     _runfile(circuit_loc).read_bytes()
                 )
-                spice_text = _runfile(extracted_loc).read_text()
                 extraction = extraction_pb2.Extraction.FromString(
                     _runfile(extraction_loc).read_bytes()
                 )
@@ -157,11 +152,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 # Parse the real Magic-extracted netlist and confirm XX1.R and XX2.R
                 # are pooled as parallel devices on `(tail, vss, vss)` with the real
                 # PDK resistor card spelling.
-                parsed = external_spice.parse(
-                    package.top,
-                    spice_text,
-                    external_spice.vocabulary(pdk),
-                )
+                parsed = extracted_lib.cards_of(extraction)
                 extracted_cells = {
                     c.extracted_cell: c.cell
                     for c in pdk.descriptor.capacitor_classes
@@ -174,7 +165,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 )
                 length_param = res_spec.spice.length.lower()
                 width_param = res_spec.spice.width.lower()
-                length_unit_m = pdk_lib.simulation_of(pdk).length_unit_m
+                length_unit_m = simulation_lib.simulation_of(pdk).length_unit_m
 
                 parallel_cards: list[tuple[names.Device, int, str]] = []
                 tail_terminals: list[tuple[str, str]] = []
@@ -241,11 +232,11 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 # Extract the `tail` parasitic resistor network from the extracted netlist.
                 tail_resistors: list[tuple[str, str, float]] = []
                 for card in parsed.cards:
-                    if card.kind == "R":
-                        a, b = card.nodes
+                    if card.HasField("resistor"):
+                        a, b = card.resistor.nets
                         if names.net(a, flat_nets) == "tail":
                             tail_resistors.append(
-                                (a, b, external_spice.number(card.value))
+                                (a, b, cards_lib.number(card.resistor.value))
                             )
                 self.assertGreater(len(tail_resistors), 0)
 
@@ -317,7 +308,6 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 pdk_name,
                 circuit_loc,
                 descriptor_loc,
-                extracted_loc,
                 extraction_loc,
                 readings_loc,
                 _report_loc,
@@ -328,14 +318,13 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 circuit_path = _runfile(circuit_loc)
                 descriptor_path = _runfile(descriptor_loc)
                 package = circuit_pb2.Package.FromString(circuit_path.read_bytes())
-                spice_text = _runfile(extracted_loc).read_text()
                 readings = symmetry_readings_pb2.SymmetryReadings.FromString(
                     _runfile(readings_loc).read_bytes()
                 )
-                parsed = external_spice.parse(
-                    package.top,
-                    spice_text,
-                    external_spice.vocabulary(pdk),
+                parsed = extracted_lib.cards_of(
+                    extraction_pb2.Extraction.FromString(
+                        _runfile(extraction_loc).read_bytes()
+                    )
                 )
                 extracted_cells = {
                     c.extracted_cell: c.cell
@@ -423,7 +412,6 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 pdk_name,
                 circuit_loc,
                 _descriptor_loc,
-                _extracted_loc,
                 extraction_loc,
                 readings_loc,
                 report_loc,
@@ -472,7 +460,6 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 pdk_name,
                 circuit_loc,
                 descriptor_loc,
-                _extracted_loc,
                 _extraction_loc,
                 readings_loc,
                 _report_loc,

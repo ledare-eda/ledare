@@ -34,6 +34,7 @@ PdkSimulatorInfo = provider(
         "models": "Directory File of the ordinary copy of the PDK's models, or None.",
         "models_label": "Canonical Label of the `models` target, or None.",
         "solve": "DefaultInfo.files_to_run of the solver executable (in exec configuration).",
+        "spice_card_format": "The PDK's compiled cards' facts `.binpb` File, how its devices are written as SPICE cards, which the simulator shares with the PDK's extraction and LVS tools and `ledare_pdk` holds them to, or None of a simulator whose configuration states them itself.",
     },
 )
 
@@ -113,6 +114,17 @@ def _ledare_simulator_impl(ctx):
         [est.coefficients for est in estimates if est.coefficients != None]
     )
 
+    # The cards' facts that the simulator shares, at most one file: a target
+    # of none is a simulator whose configuration states them itself, as
+    # `ngspice_simulator` gives one.
+    cards = ctx.attr.spice_card_format[DefaultInfo].files.to_list() if ctx.attr.spice_card_format != None else []
+    if len(cards) > 1 or [f for f in cards if f.extension != "binpb"]:
+        fail("%s: `spice_card_format` gives %s, where a simulator takes one compiled file of its cards' facts (`.binpb`), or none" % (
+            ctx.label,
+            [f.short_path for f in cards],
+        ))
+    spice_card_format = cards[0] if cards else None
+
     default_files = (
         [f for f in (cell_devices, config, facts, ctx.file.models, ctx.file.mismatch_models) if f != None] +
         estimate_files
@@ -134,6 +146,7 @@ def _ledare_simulator_impl(ctx):
             models = ctx.file.models,
             models_label = ctx.attr.models.label if ctx.attr.models != None else None,
             solve = ctx.attr.solve[DefaultInfo].files_to_run,
+            spice_card_format = spice_card_format,
         ),
     ]
 
@@ -147,8 +160,9 @@ sets (`models` and `mismatch_models`), compiled cell devices (`cell_devices`),
 its configuration (`config`, a `ledare.Simulation`, which the descriptor held
 until step 4 of proposals/pdk_packages.md), what Ledare's planning reads of it
 (`facts`, a `ledare.SimulatorFacts`, which the simulator's package writes of
-its configuration, as `ngspice_simulator` does), and mismatch/stress
-`ledare_estimate` targets (`estimates`).
+its configuration, as `ngspice_simulator` does), the cards' facts that it
+shares with the PDK's extraction and LVS tools (`spice_card_format`), and
+mismatch/stress `ledare_estimate` targets (`estimates`).
 """,
     attrs = {
         "cell_devices": attr.label(
@@ -197,6 +211,9 @@ its configuration, as `ngspice_simulator` does), and mismatch/stress
             executable = True,
             cfg = "exec",
             doc = "Solver executable (in exec configuration).",
+        ),
+        "spice_card_format": attr.label(
+            doc = "The PDK's compiled cards' facts (`<pdk>_spice_card_format.binpb`), how its devices are written as SPICE cards, which the simulator's configuration is filled from and the PDK's extraction and LVS tools take too, the one file (`ledare_pdk` refuses two); none, or a target of no files, of a simulator whose configuration states them itself, which `ledare_pdk` refuses beside layout tools that take a file of them.",
         ),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_cell_devices_proto": attr.label(

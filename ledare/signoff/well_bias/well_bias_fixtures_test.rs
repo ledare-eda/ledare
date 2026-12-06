@@ -402,7 +402,7 @@ fn spice_text_is_its_error() {
 }
 
 /// The well bias of a sweep's report of the circuit alone, which has no
-/// cell: a module of SPICE text is its error where it runs.
+/// cell: a module of cards is its error where it runs.
 #[test]
 fn spice_text_is_its_error_where_it_runs() {
     let found = circuit_report(PACKAGE, "spice_gf180mcuD");
@@ -411,7 +411,7 @@ fn spice_text_is_its_error_where_it_runs() {
 }
 
 /// Where the PDK answers the hazard unchecked or by its deck, the check of
-/// the circuit alone walks none of its modules, so a module of SPICE text
+/// the circuit alone walks none of its modules, so a module of cards
 /// is no error of it.
 #[test]
 fn an_answer_that_doesnt_run_it_reads_no_spice_text() {
@@ -424,7 +424,7 @@ fn an_answer_that_doesnt_run_it_reads_no_spice_text() {
 }
 
 /// The action's report, of a cell, counts the circuit's bodies whatever the
-/// PDK answers, so that a module of SPICE text is its error even where the
+/// PDK answers, so that a module of cards is its error even where the
 /// answer doesn't run the check.
 #[test]
 fn a_cells_report_counts_its_bodies_whatever_the_answer() {

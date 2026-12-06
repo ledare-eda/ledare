@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of the crate `external_spice`: a text of the grammar read and
-//! written again, its cards' parts, and refusals in external_spice.py's
-//! words. The parity test (external_spice_parity_test.py) holds the crate
-//! to the Python on texts and mutations of them, and the parity aspect on
-//! every block's extracted netlist.
+//! Tests of the crate `magic_netlist`: a text of the grammar read and
+//! written again, its cards' parts, and refusals in the words that
+//! external_spice.py refused in.
 
 use super::*;
 
@@ -48,41 +46,6 @@ fn a_text_of_the_grammar_is_written_again_as_it_was_read() {
     assert_eq!(x1.parameters(), [("w", "1u"), ("l", "0.5u")]);
     assert_eq!(x1.comment, " ; end");
     assert_eq!(x1.line, 4);
-}
-
-#[test]
-fn a_number_is_read_as_the_python_reads_it() {
-    assert_eq!(number("5", 0), Ok(5.0));
-    assert_eq!(number("2f", 0), Ok(2.0 * 1e-15));
-    assert_eq!(number("1.5e+3p", -12), Ok(1.5e3 * 1e0));
-    // Each scale that Magic writes a parameter in, by its magnitude.
-    assert_eq!(number("93.59999f", 0), Ok(93.59999 * 1e-15));
-    assert_eq!(number("2n", 0), Ok(2.0 * 1e-9));
-    assert_eq!(number("8u", 0), Ok(8.0 * 1e-6));
-    assert_eq!(number("3m", 0), Ok(3.0 * 1e-3));
-    for refused in [
-        "",
-        "x",
-        "1.",
-        "1e5",
-        "-1",
-        "1k",
-        "1meg",
-        "1a",
-        "1e+123",
-        "1234567890123456789012",
-        "\u{0665}",
-        "\u{0661}.\u{0665}e-\u{0663}",
-    ] {
-        assert_eq!(
-            number(refused, 0),
-            Err(SpiceError(format!(
-                "{} isn't a number",
-                ledare_literals::quoted(refused)
-            ))),
-            "{refused}"
-        );
-    }
 }
 
 #[test]
@@ -156,13 +119,10 @@ fn a_configuration_that_gives_a_cell_the_netlisters_parameter_is_refused() {
         name: "p".into(),
         ..Default::default()
     };
-    let simulation = Simulation {
-        mosfet_parameters: vec!["Ledare_Stress_x".into()],
-        ..Default::default()
-    };
+    let mosfet_parameters = vec!["Ledare_Stress_x".to_string()];
     pdk.device_classes.push(Default::default());
     assert_eq!(
-        vocabulary(Some((&pdk, &simulation))),
+        vocabulary(Some((&pdk, &mosfet_parameters))),
         Err(
             "p:  may be given Ledare_Stress_x, but only the netlister writes a parameter whose \
              name begins with ledare_stress"

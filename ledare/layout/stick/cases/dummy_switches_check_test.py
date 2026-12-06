@@ -38,7 +38,8 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import circuit_pb2, extraction_testing
 from ledare.layout import dummies, extraction_check, gds, reference_netlist
 from ledare.layout.cell import Cell
 from ledare.layout.stick.cases import fixture_goldens
@@ -207,9 +208,7 @@ def parameters(words: Sequence[str]) -> dict[str, float]:
         if equals:
             power = -12 if key.startswith("a") else -6
             scaled = value[-1:].isalpha()
-            values[key] = (
-                external_spice.number(value, power) if scaled else float(value)
-            )
+            values[key] = cards_lib.number(value, power) if scaled else float(value)
     return values
 
 
@@ -242,13 +241,15 @@ def extracted(
     network's nodes (`rnode` lines of the `.res.ext` file) and devices
     (the netlist's marks), in Magic's units."""
     pdk = pdk_testing.load(PDK)
-    spice = extraction_check.extract_parasitics(
-        runfile(MAGIC),
-        pdk,
-        path,
-        files,
-        package,
-    ).read_text()
+    spice = extraction_testing.text_of(
+        extraction_check.extract_parasitics(
+            runfile(MAGIC),
+            pdk,
+            path,
+            files,
+            package,
+        )
+    )
     nodes = {}
     for res_ext in files.glob("*.res.ext"):
         for words in map(str.split, res_ext.read_text().splitlines()):

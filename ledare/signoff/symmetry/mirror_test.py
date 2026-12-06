@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import os
 import tempfile
@@ -15,7 +16,14 @@ from unittest import mock
 from google.protobuf import text_format
 
 from ledare import exceptions_pb2, units
-from ledare.circuit import canonical, circuit_pb2, symmetry, validate
+from ledare.circuit import (
+    canonical,
+    circuit_pb2,
+    extraction_pb2,
+    extraction_testing,
+    symmetry,
+    validate,
+)
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -177,6 +185,16 @@ def _ota(pdk: pdk_lib.Pdk, load: Level | None = None) -> Block:
     )
 
 
+def _typed(
+    pdk: pdk_lib.Pdk, spice: str, package: circuit_pb2.Package
+) -> extraction_pb2.Extraction:
+    """`spice`, an extracted netlist on `pdk` of `package`'s top module, as
+    the extraction's typed result gives it, its ports in the module's order
+    (extraction_testing.py)."""
+    (top,) = (m for m in package.modules if m.name == package.top)
+    return extraction_testing.extraction(spice, pdk, [p.name for p in top.ports])
+
+
 def _compared(
     spice: str, package: circuit_pb2.Package
 ) -> symmetry_report_pb2.SymmetryReport:
@@ -185,7 +203,9 @@ def _compared(
     sweep runs it (symmetry_program.py's `symmetry_report`), of a block
     without a spec."""
     pdk = pdk_testing.load("gf180mcuD")
-    return symmetry_program.symmetry_report(pdk, spice, package, spec_class=None)
+    return symmetry_program.symmetry_report(
+        pdk, _typed(pdk, spice, package), package, spec_class=None
+    )
 
 
 # A resistance's tolerance, absolute in ohms and relative: compare.rs's
@@ -673,7 +693,7 @@ class SymmetryReportTest(unittest.TestCase):
         pair = _pair(pdk)
         spice = _netlist(pair, (50, 50.5)).replace("C1 o2 vss 1f", "C1 o2 vss 1.012f")
         report = symmetry_program.symmetry_report(
-            pdk, spice, pair.package, spec_class=None
+            pdk, _typed(pdk, spice, pair.package), pair.package, spec_class=None
         )
         self.assertEqual(list(report.mismatches), [])
         self.assertEqual(len(report.comparisons), report.compared)
@@ -695,7 +715,10 @@ class SymmetryReportTest(unittest.TestCase):
         pdk = pdk_testing.load("gf180mcuD")
         ota = _ota(pdk)
         report = symmetry_program.symmetry_report(
-            pdk, _ota_netlist(ota, tail_ohms=20), ota.package, spec_class=None
+            pdk,
+            _typed(pdk, _ota_netlist(ota, tail_ohms=20), ota.package),
+            ota.package,
+            spec_class=None,
         )
         self.assertEqual(list(report.unmirrored), ["out", "x"])
         self.assertEqual((report.compared, len(report.mismatches)), (3, 1))
@@ -723,7 +746,9 @@ class SymmetryReportTest(unittest.TestCase):
             + "\n"
         )
         reports = [
-            symmetry_program.symmetry_report(pdk, spice, pair.package, spec_class=None)
+            symmetry_program.symmetry_report(
+                pdk, _typed(pdk, spice, pair.package), pair.package, spec_class=None
+            )
             for spice in (with_zero, without_zero)
         ]
         self.assertEqual(reports[0], reports[1])
@@ -977,7 +1002,7 @@ def _grouped(
     the report's (group_comparisons.py)."""
     return group_comparisons.groups(
         pdk_testing.load("gf180mcuD"),
-        spice,
+        _typed(pdk_testing.load("gf180mcuD"), spice, package),
         package,
         operating,
         spec_class=spec_class,
@@ -1725,7 +1750,7 @@ class PassiveGroupsTest(unittest.TestCase):
         block = _array(self.pdk)
         report = symmetry_program.symmetry_report(
             self.pdk,
-            _array_netlist(block, (0.3, 0.2)),
+            _typed(self.pdk, _array_netlist(block, (0.3, 0.2)), block.package),
             block.package,
             spec_class=None,
             units=lambda unit: _spread(0.01, 50e-15),
@@ -1811,7 +1836,9 @@ class PassiveGroupsTest(unittest.TestCase):
             r"ledare\.circuit\.symmetry\.SymmetryError: .*C1 and C2 differ, so are "
             "no mirror images",
         ):
-            group_comparisons.comparison_alone(self.pdk, spice, package)
+            group_comparisons.comparison_alone(
+                self.pdk, _typed(self.pdk, spice, package), package
+            )
 
     def test_capacitors_in_series_ask_for_no_units(self) -> None:
         """Three capacitors in series share no net that every member is on:
@@ -1909,7 +1936,7 @@ class GroupReportTest(unittest.TestCase):
         """A block without pairs compares its groups."""
         report = symmetry_program.symmetry_report(
             self.pdk,
-            self.spice,
+            _typed(self.pdk, self.spice, self.block.package),
             self.block.package,
             self.operating,
             spec_class=_BiasedSpec,
@@ -1953,7 +1980,11 @@ class GroupReportTest(unittest.TestCase):
         operating = _operating({f"M{k}": 1e-5 for k in range(4)})
         spice = _bank_netlist(bank, [10] * 4, [0, 1.0, 1.0, 2.0])
         report = symmetry_program.symmetry_report(
-            self.pdk, spice, bank.package, operating, spec_class=None
+            self.pdk,
+            _typed(self.pdk, spice, bank.package),
+            bank.package,
+            operating,
+            spec_class=None,
         )
         lines = _summary(report)
         self.assertIn(
@@ -1984,7 +2015,11 @@ class GroupReportTest(unittest.TestCase):
         current_mirror = _mirror(self.pdk, level="precise")
         report = symmetry_program.symmetry_report(
             self.pdk,
-            _mirror_netlist(current_mirror, [10], [10, 10]),
+            _typed(
+                self.pdk,
+                _mirror_netlist(current_mirror, [10], [10, 10]),
+                current_mirror.package,
+            ),
             current_mirror.package,
             _operating({"M1": 10e-6, "M2": 20e-6}),
             spec_class=None,
@@ -2002,7 +2037,7 @@ class GroupReportTest(unittest.TestCase):
         rules under `symmetry`, by group and rule."""
         report = symmetry_program.symmetry_report(
             self.pdk,
-            self.spice,
+            _typed(self.pdk, self.spice, self.block.package),
             self.block.package,
             self.operating,
             spec_class=_BiasedSpec,
@@ -2046,7 +2081,11 @@ class GroupReportTest(unittest.TestCase):
         )
         alike = symmetry_program.symmetry_report(
             self.pdk,
-            _mirror_netlist(self.block, [10], [10, 10]),
+            _typed(
+                self.pdk,
+                _mirror_netlist(self.block, [10], [10, 10]),
+                self.block.package,
+            ),
             self.block.package,
             self.operating,
             spec_class=_BiasedSpec,
@@ -2063,7 +2102,7 @@ class GroupReportTest(unittest.TestCase):
         # target lists the group, with why, as it would a shortfall.
         off = symmetry_program.symmetry_report(
             self.pdk,
-            self.spice,
+            _typed(self.pdk, self.spice, self.block.package),
             self.block.package,
             _operating({"M1": 1e-12, "M2": 2e-12}),
             spec_class=_BiasedSpec,
@@ -2119,7 +2158,7 @@ class GroupReportTest(unittest.TestCase):
         ) -> reports_pb2.SymmetryReport:
             return symmetry_program.symmetry_report(
                 self.pdk,
-                self.spice,
+                _typed(self.pdk, self.spice, (block or self.block).package),
                 (block or self.block).package,
                 spec_class=spec_class,
             )
@@ -2215,7 +2254,7 @@ class SymmetryProgramTest(unittest.TestCase):
         with self.assertRaisesRegex(mirror.MirrorError, "o1"):
             symmetry_program.symmetry_report(
                 self.pdk,
-                spice,
+                _typed(self.pdk, spice, self.bank.package),
                 self.bank.package,
                 self.operating(lambda k: 5e-3),
                 spec_class=None,
@@ -2237,7 +2276,7 @@ class SymmetryProgramTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             symmetry_program.symmetry_report(
                 self.pdk,
-                self.spice,
+                _typed(self.pdk, self.spice, self.bank.package),
                 self.bank.package,
                 self.operating(sigma),
                 spec_class=None,
@@ -2249,7 +2288,7 @@ class SymmetryProgramTest(unittest.TestCase):
         self.asked.clear()
         report = symmetry_program.symmetry_report(
             self.pdk,
-            self.spice,
+            _typed(self.pdk, self.spice, self.bank.package),
             self.bank.package,
             self.operating(lambda k: 5e-3),
             spec_class=None,
@@ -2286,7 +2325,7 @@ class SymmetryProgramTest(unittest.TestCase):
         with mock.patch.object(symmetry_program, "_run", wraps=run) as runs:
             report = symmetry_program.symmetry_report(
                 self.pdk,
-                spice,
+                _typed(self.pdk, spice, block.package),
                 block.package,
                 operating,
                 spec_class=None,
@@ -2303,7 +2342,10 @@ class SymmetryProgramTest(unittest.TestCase):
         them, or one that answers no request, is refused."""
         operating = self.operating(lambda k: 5e-3)
         readings = symmetry_program._readings(
-            self.pdk, self.spice, self.bank.package, operating, None
+            _typed(self.pdk, self.spice, self.bank.package),
+            self.bank.package,
+            operating,
+            None,
         )
         _, answers = symmetry_program._asked(
             self.pdk, self.bank.package, readings, operating, None
@@ -2330,9 +2372,12 @@ class SymmetryProgramTest(unittest.TestCase):
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)
         descriptor.name = "été{PDK}"
-        renamed = pdk_lib.with_simulation(descriptor, pdk_lib.simulation_of(self.pdk))
+        renamed = dataclasses.replace(self.pdk, descriptor=descriptor)
         report = symmetry_program.symmetry_report(
-            renamed, self.spice, self.bank.package, spec_class=None
+            renamed,
+            _typed(self.pdk, self.spice, self.bank.package),
+            self.bank.package,
+            spec_class=None,
         )
         self.assertEqual(report.pdk, "été{PDK}")
 

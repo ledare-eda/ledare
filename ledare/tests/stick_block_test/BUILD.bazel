@@ -1556,8 +1556,8 @@ py_test(
     args = [
         "|".join([pdk] + ["$(rlocationpath :%s)" % f for f in (
             "capped_%s_lvs_report.binpb" % pdk,
-            "capped_%s_extracted.spice" % pdk,
-            "mim_%s_extracted.spice" % pdk,
+            "capped_%s_extraction.binpb" % pdk,
+            "mim_%s_extraction.binpb" % pdk,
         )])
         for pdk in ("gf180mcuD", "sky130A")
     ],
@@ -1566,13 +1566,14 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
         for name, output in (
             ("capped", "lvs_report.binpb"),
-            ("capped", "extracted.spice"),
-            ("mim", "extracted.spice"),
+            ("capped", "extraction.binpb"),
+            ("mim", "extraction.binpb"),
         )
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:cards",
+        "//ledare/circuit:extraction_testing",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "@rules_python//python/runfiles",
     ],

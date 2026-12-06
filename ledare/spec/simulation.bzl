@@ -83,15 +83,15 @@ SignoffFixtureInfo = provider(
 plan and simulate in a block's place (`fixture`): a circuit that a test's
 Python builds, not a block, with its spec of data's hooks, its parameters and
 its use's requirements on a process, as a block's actions are given them
-(`signoff_block_files`), and, of the symmetry check's, its extracted netlist
-and what it takes of Ledare's estimates of a mismatch
+(`signoff_block_files`), and, of the symmetry check's, its extraction's typed
+result and what it takes of Ledare's estimates of a mismatch
 (ledare/signoff/fixture_pools.bzl).""",
     fields = {
         "block": """The target that the programs name it by (`--block`), a
 string, as a block's label names it.""",
         "circuit": "The File of its circuit, a binary `Package`.",
-        "extracted": """The File of its extracted netlist, or None of a
-fixture of no symmetry check.""",
+        "extraction": """The File of its extraction's typed result, a binary
+`ledare.Extraction`, or None of a fixture of no symmetry check.""",
         "parameters": "The File of its parameters on the process.",
         "pdk": "Its process's name.",
         "pdk_info": "The `PdkInfo` provider of its process.",
@@ -1657,8 +1657,8 @@ def symmetry_inputs(ctx):
       A struct of `args`, the arguments that name what the programs plan and
       read: the block and the layout's process; `files`, a list of (flag,
       File) pairs: the PDK's files (`signoff_pdk_files`), the netlist
-      extracted from the layout, a block's extraction's typed result
-      (`--extraction`) or a fixture's text (`--extracted`), the block's files
+      extracted from the layout, the extraction's typed result
+      (`--extraction`), a block's or a fixture's, the block's files
       (`signoff_block_files`), the estimates (`--estimate`) and the
       block's extraction's file of what it takes of them there
       (`--taken-estimates`), the names and the figures alone, which its
@@ -1672,9 +1672,9 @@ def symmetry_inputs(ctx):
             fail("%s: a fixture gives its own extracted netlist, not `extraction`" % ctx.label)
         if planned.args:
             fail("%s: the symmetry check's planner plans every condition, so max_conditions is none of its" % ctx.label)
-        if not (fixture.extracted and fixture.taken_estimates):
-            fail("%s: %s is a fixture of no symmetry check, without an extracted netlist" % (ctx.label, ctx.attr.fixture.label))
-        extracted = ("--extracted", fixture.extracted)
+        if not (fixture.extraction and fixture.taken_estimates):
+            fail("%s: %s is a fixture of no symmetry check, without an extraction" % (ctx.label, ctx.attr.fixture.label))
+        extracted = ("--extraction", fixture.extraction)
         taken = fixture.taken_estimates
         schedule = _CALIBRATION_SCHEDULE
     else:

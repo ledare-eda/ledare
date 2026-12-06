@@ -168,7 +168,7 @@ pub fn canonicalize(package: &Package) -> Result<Package, Unsupported> {
         // oneof's other field.
         let mut netlist = match module.body.take() {
             Some(module::Body::Netlist(netlist)) => netlist,
-            Some(module::Body::ExternalSpice(_)) | None => Box::<Netlist>::default(),
+            Some(module::Body::Cards(_)) | None => Box::<Netlist>::default(),
         };
         let mut intents = std::mem::take(&mut netlist.intents);
         intents.extend(united);

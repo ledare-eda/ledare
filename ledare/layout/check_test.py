@@ -27,13 +27,13 @@ from python.runfiles import runfiles
 
 from ledare import block as block_lib
 from ledare import exceptions_pb2, units, units_pb2
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import circuit_pb2, extraction_pb2, extraction_testing
 from ledare.layout import (
     cell_pb2,
     check_mirror,
     connectivity,
     extracted,
-    extracted_marks,
     extraction_check,
     gds,
     magic_testing,
@@ -52,6 +52,7 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, simulation_pb2
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -342,7 +343,7 @@ def _junctions(spice: str) -> dict[str, tuple[float, float]]:
         # in whichever suffix its magnitude takes (`93.59999f` for an area
         # under 0.1 um^2), read in 10^power; one without is in um^2 or um.
         if text[-1:].isalpha():
-            return external_spice.number(text, power)
+            return cards_lib.number(text, power)
         return float(text)
 
     junctions: dict[str, tuple[float, float]] = {}
@@ -366,22 +367,20 @@ def _compared(
     pdk: pdk_lib.Pdk, spice: str, package: circuit_pb2.Package
 ) -> symmetry_report_pb2.SymmetryReport:
     """The pairs' comparison of `spice`, an extracted netlist on `pdk` of
-    `package`'s top module, as `_parsed` parses it, by the check's program,
-    run on readings built in process (symmetry_readings.py's `in_process`),
-    of a block without a spec."""
-    readings = symmetry_readings.in_process(_parsed(pdk, spice), None, None, None)
+    `package`'s top module, of its typed result (`_typed`), by the check's
+    program, run on readings built in process (symmetry_readings.py's
+    `in_process`), of a block without a spec."""
+    readings = symmetry_readings.in_process(_typed(pdk, spice), None, None, None)
     return symmetry_program.report_of(
         pdk, package, readings.message.SerializeToString()
     )
 
 
-def _parsed(pdk: pdk_lib.Pdk, spice: str) -> external_spice.Spice:
-    """`spice`, an extracted netlist on `pdk`, as the grammar parses it,
-    with the names that Magic made up, where the extraction couldn't name a
-    net."""
-    return external_spice.parse(
-        "extracted", spice, external_spice.vocabulary(pdk), generated=True
-    )
+def _typed(pdk: pdk_lib.Pdk, spice: str) -> extraction_pb2.Extraction:
+    """`spice`, an extracted netlist on `pdk`, as the extraction's typed
+    result gives it, with the names that Magic made up, where the
+    extraction couldn't name a net (extraction_testing.py)."""
+    return extraction_testing.extraction(spice, pdk)
 
 
 def _capacitances(spice: str) -> dict[frozenset[str], float]:
@@ -390,7 +389,7 @@ def _capacitances(spice: str) -> dict[frozenset[str], float]:
     for line in spice.splitlines():
         words = line.split()
         if words and words[0].startswith("C"):
-            femtofarads = external_spice.number(words[3], -15)
+            femtofarads = cards_lib.number(words[3], -15)
             nets = frozenset(_net(node) for node in words[1:3])
             capacitances[nets] = capacitances.get(nets, 0.0) + femtofarads
     return capacitances
@@ -760,7 +759,7 @@ class CheckTest(unittest.TestCase):
         # at the estimate's own scale, as a spec check gives an extracted
         # block that takes it: the netlister refuses an extracted finger
         # without a scale.
-        if pdk_lib.simulation_of(self.pdk).HasField("stress_subcircuits"):
+        if simulation_lib.simulation_of(self.pdk).HasField("stress_subcircuits"):
             dut = replace(dut, stress_scale=1.0)
         (condition,) = nominal.resolve(self.pdk)
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -809,10 +808,11 @@ class CheckTest(unittest.TestCase):
         transistor's drain terminals, with `length` nm of minimum-width wire
         between them."""
         gds = self._drain_wire(length)
-        spice = extraction_check.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / f"pex_{length}"
+        text = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, gds, self.directory / f"pex_{length}"
+            )
         )
-        text = spice.read_text()
         terminals = {
             node
             for line in text.splitlines()
@@ -884,7 +884,7 @@ ext2spice -o {netlist}
         # x's resistor network replaced it.
         networks = (workdir / f"{block.name}.res.ext").read_text()
         self.assertIn("killnode", networks)
-        with_resistance = _capacitances(spice.read_text())
+        with_resistance = _capacitances(extraction_testing.text_of(spice))
         without = _capacitances(self._lumped(gds, self.directory / "c"))
         self.assertEqual(
             sorted(map(sorted, with_resistance)), sorted(map(sorted, without))
@@ -1009,8 +1009,8 @@ extract all
             raw = (self.directory / "scaled" / f"{block.name}{suffix}").read_text()
             (scale,) = _records(raw, "scale")
             self.assertEqual(float(scale[2]), 7, "the copied cscale must be loaded")
-        expected = _capacitances(normal.read_text())
-        actual = _capacitances(netlist.read_text())
+        expected = _capacitances(extraction_testing.text_of(normal))
+        actual = _capacitances(extraction_testing.text_of(netlist))
         self.assertEqual(expected.keys(), actual.keys())
         self.assertGreater(sum(expected.values()), 0)
         for nets, value in expected.items():
@@ -1062,9 +1062,11 @@ ext2spice -o small.spice small
         netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
         block = netlist.build("mirror", [out("y"), ground("s")])
         gds = self._write(_cell(block, self.pdk, MIRROR), "mirror.gds")
-        spice = extraction_check.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / "mirror"
-        ).read_text()
+        spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, gds, self.directory / "mirror"
+            )
+        )
         # M2's gate, at its drain y.
         (gate,) = {
             words[2]
@@ -1165,9 +1167,10 @@ ext2spice -o small.spice small
         post_layout = verified.extract_verified(
             self.magic, self.netgen, self.pdk, gds, block, self.directory
         )
-        spice, dut = post_layout.netlist, post_layout.block
+        spice = extraction_testing.text(post_layout.extraction)
+        dut = post_layout.block
         self.assertEqual(sorted(dut.pins), ["a", "vss", "y"])
-        flat = _capacitances(spice.read_text())
+        flat = _capacitances(spice)
         self.assertGreater(sum(flat.values()), 1.0)
         # The flat copy that the extraction named its nets of, with every
         # net's label, as the program left it in its working directory.
@@ -1215,6 +1218,7 @@ ext2spice -o small.spice small
                 }
             )
         self.assertIn("extracted.spice", runs[0])
+        self.assertIn("extraction.binpb", runs[0])
         for run in runs[1:]:
             self.assertEqual(sorted(run), sorted(runs[0]))
             for name, contents in run.items():
@@ -1241,9 +1245,15 @@ ext2spice -o small.spice small
                     block,
                     self.directory / block.name,
                 )
-                spice = post_layout.netlist.read_text()
+                spice = extraction_testing.text(post_layout.extraction)
                 found = places.extracted(
-                    extracted.parsed(post_layout.block, self.pdk), cell, block.package
+                    post_layout.block.module.cards,
+                    cell,
+                    block.package,
+                    {
+                        point.device: (point.x_nm, point.y_nm)
+                        for point in post_layout.extraction.points
+                    },
                 )
                 drawn = places.drawn(cell, block.package)
                 self.assertEqual(
@@ -1275,9 +1285,11 @@ ext2spice -o small.spice small
         self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
         # The names check: each transistor is on the nets the schematic names.
-        spice = extraction_check.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / "pex", block.package
-        ).read_text()
+        spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, gds, self.directory / "pex", block.package
+            )
+        )
         nets = {_net(word) for line in spice.splitlines() for word in line.split()[1:3]}
         self.assertLessEqual({"a", "y", "vss", "mid", "XX1.x", "XX2.x"}, nets)
         # Each net has a node with its name, where simulations probe it.
@@ -1300,9 +1312,11 @@ ext2spice -o small.spice small
         self.assertTrue(result.netlists_match, result.result)
         self.assertTrue(result.properties_match)
 
-        spice = extraction_check.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / "pex", block.package
-        ).read_text()
+        spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, gds, self.directory / "pex", block.package
+            )
+        )
         comparison = _compared(self.pdk, spice, block.package)
         self.assertEqual(list(comparison.mismatches), [])
         self.assertGreater(comparison.compared, 10)
@@ -1469,11 +1483,13 @@ ext2spice -o small.spice small
         library.write_gds(str(stripped))
 
         def values(path: Path, workdir: str) -> list[tuple[str, float]]:
-            spice = extraction_check.extract_parasitics(
-                self.magic, self.pdk, path, self.directory / workdir
-            ).read_text()
+            spice = extraction_testing.text_of(
+                extraction_check.extract_parasitics(
+                    self.magic, self.pdk, path, self.directory / workdir
+                )
+            )
             return sorted(
-                (words[0][0], external_spice.number(words[3]))
+                (words[0][0], cards_lib.number(words[3]))
                 for line in spice.splitlines()
                 for words in [line.split()]
                 if len(words) >= 4 and words[0][0] in "RC"
@@ -1490,9 +1506,11 @@ ext2spice -o small.spice small
         gds = self._write(
             _pair_layout(block, self.pdk, stub_nm=5000), "asymmetric_pair.gds"
         )
-        spice = extraction_check.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / "pex", block.package
-        ).read_text()
+        spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, gds, self.directory / "pex", block.package
+            )
+        )
         quantities = {
             m.quantity for m in _compared(self.pdk, spice, block.package).mismatches
         }
@@ -1506,7 +1524,7 @@ ext2spice -o small.spice small
         spice = extraction_check.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
         )
-        layout = _junctions(spice.read_text())
+        layout = _junctions(extraction_testing.text_of(spice))
         schematic = _junctions(subcircuits(block.package, self.pdk))
         self.assertEqual(sorted(layout), sorted(schematic))
         for net, (area, perimeter) in schematic.items():
@@ -1529,7 +1547,7 @@ ext2spice -o small.spice small
     def test_lvs_finds_a_different_connection(self) -> None:
         # The MOSFET's card, an X card where the PDK's models make each a
         # subcircuit, else an M card.
-        form = pdk_lib.simulation_of(self.pdk).mosfet_form
+        form = simulation_lib.simulation_of(self.pdk).mosfet_form
         letter = "X" if form == simulation_pb2.Simulation.SUBCIRCUIT else "M"
         name = letter + self.block.module.netlist.devices[0].name
         reference = self._reference(self.block).replace(
@@ -1545,7 +1563,7 @@ ext2spice -o small.spice small
         )
         self.assertEqual(post_layout.lvs.gds_sha256, magic_testing.gds_sha256(self.gds))
         self.assertEqual(
-            extracted_marks.extracted_from(post_layout.netlist.read_text()),
+            post_layout.extraction.gds_sha256,
             post_layout.lvs.gds_sha256,
         )
 

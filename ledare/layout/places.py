@@ -10,8 +10,9 @@ ledare/layout/fingers.py recognises in the cell that the block's layout
 generator draws: in a spec check, the cells that the block's layout action
 drew, which the check reads; in a sweep, the cell drawn in process,
 without PDK files. After layout, every finger
-is a device of the extracted netlist, which says where Magic found a point
-of its channel (`extracted_marks.device_points`); the device's place is that
+is a device of the extracted netlist, whose extraction says where Magic
+found a point of its channel (extraction.proto's `points`); the device's
+place is that
 of the drawn finger whose channel holds the point, which must be a finger of the
 same schematic device, on the same nets. A device in no channel, two
 devices in one, a device of other nets than its channel's, a device
@@ -33,16 +34,14 @@ doesn't draw the layout or build its cell from the cells read.
 from __future__ import annotations
 
 import dataclasses
-import functools
 import threading
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from typing import Literal, assert_never
 
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
-from ledare.circuit.external_spice import Spice
-from ledare.layout import dummies, extracted_marks, fingers, names
+from ledare.layout import dummies, fingers, names
 from ledare.layout.cell import Cell
 from ledare.layout.fingers import Finger
 from ledare.pdk import pdk as pdk_lib
@@ -101,21 +100,19 @@ def drawn(cell: Cell, package: circuit_pb2.Package) -> list[Place]:
 
 
 def extracted(
-    spice: Spice,
+    cards: circuit_pb2.Cards,
     cell: Cell,
     package: circuit_pb2.Package,
-    points: Mapping[str, tuple[int, int]] | None = None,
+    points: Mapping[str, tuple[int, int]],
 ) -> list[Place]:
-    """The places of the transistors of the extracted netlist `spice`,
-    parsed (ledare/circuit/external_spice.py), each
-    a finger of the drawn `cell` (finished, of `package`'s top module): the
-    place of the finger whose channel holds the device's point, by its
-    name in the netlist (`Place.instance`); a device in the channel of a
-    dummy that the cell reports must be that dummy, and has no place.
-    The points are `points`, of the extraction's typed result where it
-    gives them (`extracted.of_extraction`), else the marks of `spice`'s
-    comment lines. Raises a PlacesError if they aren't one to one, with
-    their nets."""
+    """The places of the transistors of the extracted netlist's `cards`
+    (circuit.proto's `Cards`), each a finger of the drawn `cell` (finished,
+    of `package`'s top module): the place of the finger whose channel holds
+    the device's point, by its name in the netlist (`Place.instance`); a
+    device in the channel of a dummy that the cell reports must be that
+    dummy, and has no place. The points are `points`, of the extraction's
+    typed result (`extracted.of_extraction`). Raises a PlacesError if they
+    aren't one to one, with their nets."""
     mosfets = names.mosfet_cells(package)
     schematic = {d.name: d for d in names.schematic_devices(package)}
     schematic |= {
@@ -123,11 +120,9 @@ def extracted(
     }
     devices = {
         d.name: d
-        for d in names.extracted_devices(spice, names.flat_nets(package))
+        for d in names.extracted_devices(cards, names.flat_nets(package))
         if d.cell in mosfets
     }
-    if points is None:
-        points = extracted_marks.device_points(spice.comments)
     polarity = _polarities(package)
     found = fingers.fingers(cell, package)
     problems: list[str] = []
@@ -263,7 +258,7 @@ def _passive_kinds(pdk: Pdk) -> dict[str, _PassiveKind]:
 
 
 def units(
-    spice: Spice,
+    cards: circuit_pb2.Cards,
     package: circuit_pb2.Package,
     pdk: Pdk,
     places: Sequence[Place],
@@ -274,7 +269,7 @@ def units(
     sizes: Mapping[str, tuple[int, int]] | None = None,
 ) -> list[Unit]:
     """Which unit of which schematic device of `package` each device of the
-    extracted netlist `spice`, parsed, of a cell that varies is, those of
+    extracted netlist's `cards`, of a cell that varies is, those of
     `estimated` too, the cells whose mismatch Ledare estimates (see
     ledare/sim/mismatch.py): a MOSFET's finger by its rank among its
     device's fingers by its place (`extracted`'s `places`), y then x; a
@@ -282,7 +277,7 @@ def units(
     netlist's order, Magic's order, as the netlist gives no place of them.
     A passive's size is `sizes`', by its card's name, its width and length
     in whole nm, as the extraction's typed result gives them
-    (extraction.proto's `Device.size`); a netlist of text gives none.
+    (extraction.proto's `Device.size`).
 
     Passives in the flat netlist are pooled among the schematic devices that
     an extracted card can't be told apart among: a capacitor by its cell,
@@ -374,7 +369,7 @@ def units(
 
     pool_cards: dict[_PoolKey, list[str]] = defaultdict(list)
     problems: list[str] = []
-    for device, candidates in names.matched(spice, package, extracted_cells):
+    for device, candidates in names.matched(cards, package, extracted_cells):
         if device.cell in mosfets or device.cell not in varying:
             continue
         kind = passive_kinds.get(device.cell)
@@ -480,7 +475,6 @@ def attach(
     # ledare/spec/dut/block.py, which states the estimates that its check
     # loaded.
     estimated: Collection[str] = (),
-    cards: Spice | None = None,
     points: Mapping[str, tuple[int, int]] | None = None,
     sizes: Mapping[str, tuple[int, int]] | None = None,
 ) -> Block:
@@ -489,16 +483,14 @@ def attach(
     first called (the cells that the block's layout action drew, read; or
     the cell that its layout generator draws), whose modules are
     `package`'s, the schematic's; and after layout, from the extracted
-    netlist that `dut` is (`extracted.block`) too; and an extracted `dut`
-    with its units, which a Monte Carlo sample deals its mismatch by (see
+    netlist that `dut` is (`extracted.of_extraction`) too, its module's
+    cards, with its devices' points, `points`; and an extracted `dut` with
+    its units, which a Monte Carlo sample deals its mismatch by (see
     ledare/sim/mismatch.py), those of the cells of `estimated`, whose
-    mismatch Ledare estimates, too. `cell` is called once, for both. A cell
-    or a `dut` before layout of another module than `package`'s top is an
-    error. Of a block of an extraction's typed result, the cards, the
-    devices' points and the passives' sizes are `cards`, `points` and
-    `sizes`, the extraction's (`extracted.of_extraction`), in place of
-    `dut`'s module's text, parsed, and its marks; a block of text gives no
-    passive's size (`units`)."""
+    mismatch Ledare estimates, too, by its passives' sizes, `sizes`, the
+    extraction's. `cell` is called once, for both. A cell or a `dut` before
+    layout of another module than `package`'s top is an error, as is a
+    `dut` of cards without its devices' points."""
     lock = threading.Lock()
     cells: list[Cell] = []
 
@@ -514,21 +506,19 @@ def attach(
                 cells.append(made)
             return cells[0]
 
-    is_extracted = dut.module.WhichOneof("body") == "external_spice"
-
-    @functools.cache
-    def spice() -> Spice:
-        if cards is not None:
-            return cards
-        return external_spice.parse(
-            dut.module.name,
-            dut.module.external_spice.spice,
-            external_spice.vocabulary(pdk),
-        )
+    is_extracted = dut.module.WhichOneof("body") == "cards"
 
     def find() -> Sequence[Place]:
         if is_extracted:
-            return extracted(spice(), draw(), package, points)
+            if points is None:
+                raise PlacesError(
+                    dut.name,
+                    [
+                        "its cards come without their devices' points, which "
+                        "the extraction's typed result gives"
+                    ],
+                )
+            return extracted(dut.module.cards, draw(), package, points)
         if dut.name != package.top:
             raise ValueError(
                 f"{dut.name} isn't the block whose cell this is, {package.top}"
@@ -536,7 +526,7 @@ def attach(
         return drawn(draw(), package)
 
     def find_units() -> Sequence[Unit]:
-        return units(spice(), package, pdk, found(), estimated, sizes)
+        return units(dut.module.cards, package, pdk, found(), estimated, sizes)
 
     found = Places(find)
 

@@ -13,16 +13,16 @@
 //!     extract_program --gds=<path> [--cells=<path>] [--dummies=<path>]
 //!         [--circuit=<path>]
 //!         (--pdk-manifest=<path> |
-//!          --descriptor=<path> --simulation=<path> --pdk-root=<path>)
+//!          --descriptor=<path> --spice-card-format=<path> --pdk-root=<path>)
 //!         (--config=<path> | --magicrc=<path>) --magic=<path>
-//!         --out=<extracted.spice> [--extraction=<extraction.binpb>]
-//!         [--workdir=<path>]
+//!         --extraction=<extraction.binpb> [--workdir=<path>]
 //!
-//! It builds the extraction's typed result first (a binary
-//! `ledare.Extraction`, ledare/circuit/extraction.proto), which it writes to
-//! `--extraction` where that is given, and then the SPICE text of it,
-//! `--out`, by the card writer (ledare/circuit/extraction_cards.rs), so that
-//! the two agree by construction.
+//! It writes the extraction's typed result (a binary `ledare.Extraction`,
+//! ledare/circuit/extraction.proto) to `--extraction`, and no SPICE text of
+//! it: a block of the extraction is a module of its cards
+//! (ledare/layout/extracted.py), which the simulator writes its own text of
+//! (decisions/netlists_and_simulation.md, "Ledare writes the external SPICE
+//! that ngspice reads, ...").
 //!
 //! Without `--circuit`, the nets' names are checked against no schematic,
 //! and the message's ports are in Magic's order; without `--cells`, the
@@ -40,11 +40,12 @@
 //! action reads, which Bazel doesn't track. `--magicrc`, in its place, is the
 //! rc file by its own path, anywhere: for a test that starts Magic with a
 //! changed copy of the PDK's (ledare/layout/check_test.py's scaled
-//! technology), which no action does. The PDK's descriptor, its simulator's
-//! configuration (a binary `ledare.Simulation`, in whose unit of length the
-//! netlist states sizes) and its root are resolved from `--pdk-manifest` (a
-//! binary `ledare.PdkManifest`), or given directly by `--descriptor`,
-//! `--simulation` and `--pdk-root`, as the extraction's action gives them.
+//! technology), which no action does. The PDK's descriptor, its cards'
+//! facts (a binary `ledare.toolbox.spice.CardFormat`, by which it reads
+//! Magic's netlist, in whose unit of length the netlist states sizes) and its
+//! root are resolved from `--pdk-manifest` (a binary `ledare.PdkManifest`), or
+//! given directly by `--descriptor`, `--spice-card-format` and `--pdk-root`, as the
+//! extraction's action gives them.
 //! Magic runs in `--workdir`, which is kept; else in a temporary
 //! directory of the owner's alone, removed after, whose logs it prints where a
 //! tool fails, as extract.py printed them. The GDS is resolved as Python's
@@ -62,6 +63,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use buffa::Message;
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use cell_rust_proto::ledare::Library as Cells;
 use circuit_rust_proto::ledare::Package;
 use config_rust_proto::ledare::toolbox::extraction::ExtractionConfig;
@@ -69,7 +71,6 @@ use extraction::extract::{self, Schematic, Stop, Tools, reported_dummies};
 use lexopt::Arg;
 use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
@@ -80,11 +81,11 @@ const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
 
 const USAGE: &str = "usage: extract_program --gds=GDS [--cells=CELLS] [--dummies=DUMMIES] \
                      [--circuit=CIRCUIT] (--pdk-manifest=MANIFEST | --descriptor=DESCRIPTOR \
-                     --simulation=SIMULATION --pdk-root=PDK_ROOT) \
+                     --spice-card-format=SPICE_CARD_FORMAT --pdk-root=PDK_ROOT) \
                      (--config=CONFIG | --magicrc=MAGICRC) \
-                     --magic=MAGIC --out=OUT [--extraction=EXTRACTION] [--workdir=WORKDIR]";
+                     --magic=MAGIC --extraction=EXTRACTION [--workdir=WORKDIR]";
 
-const REQUIRED: [&str; 3] = ["gds", "magic", "out"];
+const REQUIRED: [&str; 3] = ["gds", "magic", "extraction"];
 
 fn next_is_double_dash(parser: &mut lexopt::Parser) -> bool {
     parser
@@ -112,12 +113,11 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
                     "circuit" => "circuit",
                     "pdk-manifest" => "pdk-manifest",
                     "descriptor" => "descriptor",
-                    "simulation" => "simulation",
+                    "spice-card-format" => "spice-card-format",
                     "pdk-root" => "pdk-root",
                     "config" => "config",
                     "magicrc" => "magicrc",
                     "magic" => "magic",
-                    "out" => "out",
                     "extraction" => "extraction",
                     "workdir" => "workdir",
                     other => {
@@ -171,14 +171,15 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
         (false, true, false) => return Err("missing --pdk-root".to_string()),
         (false, false, true) => return Err("missing --descriptor".to_string()),
     }
-    // The simulator's configuration goes with the descriptor, as the
-    // manifest names both.
+    // The cards' facts go with the descriptor, as the manifest names both.
     match (
         options.contains_key("pdk-manifest"),
-        options.contains_key("simulation"),
+        options.contains_key("spice-card-format"),
     ) {
-        (true, true) => Err("--pdk-manifest cannot be combined with --simulation".to_string()),
-        (false, false) => Err("missing --simulation".to_string()),
+        (true, true) => {
+            Err("--pdk-manifest cannot be combined with --spice-card-format".to_string())
+        }
+        (false, false) => Err("missing --spice-card-format".to_string()),
         _ => Ok(options),
     }
 }
@@ -295,25 +296,25 @@ fn user_path(raw: &OsStr) -> PathBuf {
 
 fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     let path = |name: &str| given.get(name).map(|value| user_path(value.as_os_str()));
-    let (descriptor, simulation, pdk_root) = if let Some(manifest_path) = path("pdk-manifest") {
+    let (descriptor, cards, pdk_root) = if let Some(manifest_path) = path("pdk-manifest") {
         let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_stop)?;
         (
             manifest.descriptor_path().map_err(manifest_stop)?,
-            manifest.simulation_path().map_err(manifest_stop)?,
+            manifest.spice_card_format_path().map_err(manifest_stop)?,
             manifest.root_dir().map_err(manifest_stop)?,
         )
     } else {
         (
             path("descriptor").expect("required"),
-            path("simulation").expect("required"),
+            path("spice-card-format").expect("required"),
             path("pdk-root").expect("required"),
         )
     };
     let pdk: Pdk = decoded(&read(&descriptor)?, &descriptor)?;
-    let simulation: Simulation = decoded(&read(&simulation)?, &simulation)?;
+    let cards: CardFormat = decoded(&read(&cards)?, &cards)?;
     // The netlists' unit of length, in which the extraction reads its
     // passives' sizes, refused before Magic runs where it is none.
-    extraction::sizes::unit(simulation.length_unit_m).map_err(refused)?;
+    extraction::sizes::unit(cards.length_unit_m).map_err(refused)?;
     let package: Option<Package> = match path("circuit") {
         Some(circuit) => Some(decoded(&read(&circuit)?, &circuit)?),
         None => None,
@@ -370,11 +371,9 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         },
     };
     let extracted =
-        extract::extract_parasitics(&tools, &pdk, &simulation, &gds, &place.path, &schematic)
+        extract::extract_parasitics(&tools, &pdk, &cards, &gds, &place.path, &schematic)
             .map_err(|stop| logged(stop, &place))?;
-    // The message first, its ports in the schematic's order where it has
-    // them, then its text, which replaces Magic's netlist where Magic wrote
-    // it, so that the pins' refusal names it as before.
+    // The message, its ports in the schematic's order where it has them.
     let ports: Option<Vec<String>> = (package.as_ref())
         .and_then(|package| (package.modules.iter()).find(|module| module.name == package.top))
         .map(|module| module.ports.iter().map(|port| port.name.clone()).collect());
@@ -397,17 +396,12 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     // Each passive's size in nanometres, which its readers take in place of
     // its parameters in the netlists' unit of length, and which its text
     // doesn't hold.
-    extraction::sizes::sized(&mut message, &pdk, simulation.length_unit_m).map_err(refused)?;
-    let text = extraction_cards::text(&message).map_err(malformed)?;
-    eda::write_text(&extracted.netlist, &text)?;
+    extraction::sizes::sized(&mut message, &pdk, cards.length_unit_m).map_err(refused)?;
     extract::connected(&extracted.spice, &gds, &extracted.netlist)
         .map_err(|stop| logged(stop, &place))?;
-    let out = path("out").expect("required");
-    std::fs::copy(&extracted.netlist, &out).map_err(|error| eda::os_raised(&error, &out))?;
-    if let Some(written) = path("extraction") {
-        std::fs::write(&written, message.encode_to_vec())
-            .map_err(|error| eda::os_raised(&error, &written))?;
-    }
+    let written = path("extraction").expect("required");
+    std::fs::write(&written, message.encode_to_vec())
+        .map_err(|error| eda::os_raised(&error, &written))?;
     Ok(())
 }
 
@@ -489,7 +483,7 @@ mod tests {
             b"--circuit=p",
             b"--config=k-\xfb.binpb",
             b"--magic=m",
-            b"--out=o-\xfd.spice",
+            b"--extraction=o-\xfd.binpb",
         ];
         let mut with_manifest = all.to_vec();
         with_manifest.push(b"--pdk-manifest=m-\xfc.binpb");
@@ -497,7 +491,7 @@ mod tests {
         assert_eq!(found["gds"].as_bytes(), b"bad-\xff.gds");
         assert_eq!(found["cells"].as_bytes(), b"c-\xfe.binpb");
         assert_eq!(found["config"].as_bytes(), b"k-\xfb.binpb");
-        assert_eq!(found["out"].as_bytes(), b"o-\xfd.spice");
+        assert_eq!(found["extraction"].as_bytes(), b"o-\xfd.binpb");
         assert_eq!(found["pdk-manifest"].as_bytes(), b"m-\xfc.binpb");
         assert_eq!(found["circuit"], "p");
         // Values starting with `-`, holding spaces, or empty work when attached with `=`.
@@ -505,9 +499,8 @@ mod tests {
             b"--gds=-1",
             b"--config=-k",
             b"--magic=-a b",
-            b"--out=",
             b"--descriptor=d-\xff.binpb",
-            b"--simulation=s-\xfd.binpb",
+            b"--spice-card-format=s-\xfd.binpb",
             b"--pdk-root=r-\xfe",
             b"--workdir=w-\xff",
             b"--dummies=u-\xff.binpb",
@@ -517,24 +510,23 @@ mod tests {
         assert_eq!(found["gds"], "-1");
         assert_eq!(found["config"], "-k");
         assert_eq!(found["magic"], "-a b");
-        assert_eq!(found["out"], "");
         assert_eq!(found["descriptor"].as_bytes(), b"d-\xff.binpb");
-        assert_eq!(found["simulation"].as_bytes(), b"s-\xfd.binpb");
+        assert_eq!(found["spice-card-format"].as_bytes(), b"s-\xfd.binpb");
         assert_eq!(found["pdk-root"].as_bytes(), b"r-\xfe");
         assert_eq!(found["workdir"].as_bytes(), b"w-\xff");
         assert_eq!(found["dummies"].as_bytes(), b"u-\xff.binpb");
         assert_eq!(found["extraction"].as_bytes(), b"e-\xfa.binpb");
-        // The cells, the dummies, the circuit and the message, each optional.
+        // The cells, the dummies and the circuit, each optional.
         let found = given(&[
             b"--gds=g",
             b"--config=c",
             b"--magic=m",
-            b"--out=o",
+            b"--extraction=o",
             b"--pdk-manifest=m",
         ])
         .expect("read");
         assert!(
-            ["cells", "dummies", "circuit", "extraction"]
+            ["cells", "dummies", "circuit"]
                 .iter()
                 .all(|name| !found.contains_key(name))
         );
@@ -543,7 +535,7 @@ mod tests {
             b"--gds=g",
             b"--magicrc=/x/r-\xf9.magicrc",
             b"--magic=m",
-            b"--out=o",
+            b"--extraction=o",
             b"--pdk-manifest=m",
         ])
         .expect("read");
@@ -554,7 +546,7 @@ mod tests {
             b"--gds=g",
             b"--config=c",
             b"--magic=m",
-            b"--out=o",
+            b"--extraction=o",
             b"--pdk-manifest=a.binpb",
             b"--pdk-manifest=b.binpb",
         ])
@@ -568,12 +560,12 @@ mod tests {
             b"--gds=g",
             b"--config=c",
             b"--magic=m",
-            b"--out=o",
+            b"--extraction=o",
             b"--pdk-manifest=m.binpb",
         ];
         // Missing required flags and `--pdk-manifest` vs `--descriptor`+`--pdk-root` exclusivity.
         assert_eq!(
-            given(&[b"--gds=g", b"--config=c", b"--magic=m", b"--out=o"]),
+            given(&[b"--gds=g", b"--config=c", b"--magic=m", b"--extraction=o"]),
             Err("missing --pdk-manifest or --descriptor and --pdk-root".to_string())
         );
         assert_eq!(
@@ -581,7 +573,7 @@ mod tests {
                 b"--gds=g",
                 b"--config=c",
                 b"--magic=m",
-                b"--out=o",
+                b"--extraction=o",
                 b"--descriptor=d"
             ]),
             Err("missing --pdk-root".to_string())
@@ -591,39 +583,44 @@ mod tests {
                 b"--gds=g",
                 b"--config=c",
                 b"--magic=m",
-                b"--out=o",
+                b"--extraction=o",
                 b"--pdk-root=r"
             ]),
             Err("missing --descriptor".to_string())
         );
-        // The simulator's configuration with the descriptor and the root,
-        // and not with the manifest, which names it.
+        // The cards' facts with the descriptor and the root, and not with
+        // the manifest, which names them.
         assert_eq!(
             given(&[
                 b"--gds=g",
                 b"--config=c",
                 b"--magic=m",
-                b"--out=o",
+                b"--extraction=o",
                 b"--descriptor=d",
                 b"--pdk-root=r"
             ]),
-            Err("missing --simulation".to_string())
+            Err("missing --spice-card-format".to_string())
         );
         assert_eq!(
             given(&[
                 b"--gds=g",
                 b"--config=c",
                 b"--magic=m",
-                b"--out=o",
+                b"--extraction=o",
                 b"--pdk-manifest=m",
-                b"--simulation=s"
+                b"--spice-card-format=s"
             ]),
-            Err("--pdk-manifest cannot be combined with --simulation".to_string())
+            Err("--pdk-manifest cannot be combined with --spice-card-format".to_string())
         );
         // The tool's configuration or an rc file of its own path, one of
         // them, whatever names the PDK.
         assert_eq!(
-            given(&[b"--gds=g", b"--magic=m", b"--out=o", b"--pdk-manifest=m"]),
+            given(&[
+                b"--gds=g",
+                b"--magic=m",
+                b"--extraction=o",
+                b"--pdk-manifest=m"
+            ]),
             Err("missing --config or --magicrc".to_string())
         );
         assert_eq!(
@@ -632,16 +629,19 @@ mod tests {
                 b"--config=c",
                 b"--magicrc=r",
                 b"--magic=m",
-                b"--out=o",
+                b"--extraction=o",
                 b"--pdk-manifest=m"
             ]),
             Err("--config cannot be combined with --magicrc".to_string())
         );
         assert_eq!(
             given(&[b"--gds=g"]),
-            Err("missing --magic, --out".to_string())
+            Err("missing --magic, --extraction".to_string())
         );
-        assert_eq!(given(&[]), Err("missing --gds, --magic, --out".to_string()));
+        assert_eq!(
+            given(&[]),
+            Err("missing --gds, --magic, --extraction".to_string())
+        );
         let mut both = base.to_vec();
         both.push(b"--descriptor=d");
         assert_eq!(
@@ -662,7 +662,7 @@ mod tests {
                 b"--circuit",
                 b"p",
                 b"--magic=m",
-                b"--out=o",
+                b"--extraction=o",
                 b"--pdk-manifest=m"
             ]),
             Err("--circuit requires --circuit=<value>".to_string())
@@ -672,7 +672,7 @@ mod tests {
                 b"--gds",
                 b"-1",
                 b"--magic=m",
-                b"--out=o",
+                b"--extraction=o",
                 b"--pdk-manifest=m"
             ]),
             Err("--gds requires --gds=<value>".to_string())
@@ -681,7 +681,7 @@ mod tests {
             given(&[
                 b"--gds=g",
                 b"--magic=m",
-                b"--out=o",
+                b"--extraction=o",
                 b"--pdk-manifest=m",
                 b"--workdir"
             ]),
@@ -770,7 +770,7 @@ mod tests {
                     &b"--gds"[..],
                     &b"g"[..],
                     &b"--magic=m"[..],
-                    &b"--out=o"[..],
+                    &b"--extraction=o"[..],
                     &b"--pdk-manifest=m"[..],
                 ],
                 "--gds requires --gds=<value>",
@@ -780,7 +780,7 @@ mod tests {
                     &b"--gds=g"[..],
                     &b"--config=c"[..],
                     &b"--magic=m"[..],
-                    &b"--out=o"[..],
+                    &b"--extraction=o"[..],
                     &b"--descriptor=d"[..],
                 ],
                 "missing --pdk-root",
@@ -789,7 +789,7 @@ mod tests {
                 vec![
                     &b"--gds=g"[..],
                     &b"--magic=m"[..],
-                    &b"--out=o"[..],
+                    &b"--extraction=o"[..],
                     &b"--pdk-manifest=m"[..],
                 ],
                 "missing --config or --magicrc",
@@ -819,9 +819,9 @@ mod tests {
             b"--gds=g.gds",
             b"--config=c.binpb",
             b"--magic=m",
-            b"--out=o.spice",
+            b"--extraction=o.binpb",
             descriptor_arg.as_bytes(),
-            b"--simulation=s.binpb",
+            b"--spice-card-format=s.binpb",
             b"--pdk-root=/tmp",
         ]);
         assert_eq!(output.status.code(), Some(1));
@@ -838,7 +838,7 @@ mod tests {
     fn a_unit_of_length_that_is_none_is_refused_before_any_tool_runs() {
         // The netlists' unit of length, which the passives' sizes are read
         // in (sizes.rs): none of 0, below it or not finite, refused after
-        // the configuration of the simulator is read.
+        // the cards' facts are read.
         use std::process::Command;
 
         let binary =
@@ -851,21 +851,21 @@ mod tests {
             ("negative", -1e-6),
             ("infinite", f64::INFINITY),
         ] {
-            let simulation = dir.join(format!("{name}_simulation.binpb"));
-            let given = Simulation {
+            let cards = dir.join(format!("{name}_spice_card_format.binpb"));
+            let given = CardFormat {
                 length_unit_m: unit,
                 ..Default::default()
             };
-            std::fs::write(&simulation, given.encode_to_vec()).expect("written");
+            std::fs::write(&cards, given.encode_to_vec()).expect("written");
             let output = Command::new(&binary)
                 .args([
                     "--gds=g.gds",
                     "--config=c.binpb",
                     "--magic=m",
-                    "--out=o.spice",
+                    "--extraction=o.binpb",
                 ])
                 .arg(format!("--descriptor={}", descriptor.display()))
-                .arg(format!("--simulation={}", simulation.display()))
+                .arg(format!("--spice-card-format={}", cards.display()))
                 .arg("--pdk-root=/tmp")
                 .output()
                 .expect("spawn extract_program");
@@ -989,7 +989,7 @@ mod tests {
                 .args([
                     "--gds=g.gds",
                     "--magic=m",
-                    "--out=o.spice",
+                    "--extraction=o.binpb",
                     &manifest_arg,
                     &config_arg,
                 ])
@@ -1036,7 +1036,7 @@ mod tests {
             (&missing, "FileNotFoundError: ".to_string()),
         ] {
             let output = Command::new(&binary)
-                .args(["--gds=g.gds", "--magic=m", "--out=o.spice"])
+                .args(["--gds=g.gds", "--magic=m", "--extraction=o.binpb"])
                 .arg(format!("--pdk-manifest={}", Path::new(&manifest).display()))
                 .arg(format!("--config={}", config.display()))
                 .output()
@@ -1085,7 +1085,7 @@ mod tests {
             };
             std::fs::write(&config, given.encode_to_vec()).expect("written");
             let output = Command::new(&binary)
-                .args(["--gds=g.gds", "--magic=m", "--out=o.spice"])
+                .args(["--gds=g.gds", "--magic=m", "--extraction=o.binpb"])
                 .arg(format!("--pdk-manifest={}", Path::new(&manifest).display()))
                 .arg(format!("--config={}", config.display()))
                 .output()

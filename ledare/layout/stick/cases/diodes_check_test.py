@@ -29,7 +29,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import cards_testing, extraction_testing
 from ledare.layout import (
     dummies,
     extracted_marks,
@@ -59,10 +60,10 @@ def runfile(name: str) -> Path:
 
 def _sizes(line: str) -> dict[str, float]:
     """The numbers of a netlist's line's parameters, by name, as the grammar
-    reads them (`external_spice.number`), each with its SI prefix ("4p",
+    reads them (`cards.number`), each with its SI prefix ("4p",
     "9u") or none, as passives_check_test reads them."""
     return {
-        name: external_spice.number(value)
+        name: cards_lib.number(value)
         for name, value in re.findall(r"(\w+)=(\S+)", line)
     }
 
@@ -113,13 +114,12 @@ class DiodesCheckTest(unittest.TestCase):
         each diode's two swapped exactly the diodes are no schematic device,
         which the check refuses (the reviewer's swapped-terminal case). Both
         by `names.matched`, apart from the extraction's own verdict."""
-        vocabulary = external_spice.vocabulary(pdk)
         cells = {
             c.extracted_cell: c.cell
             for c in pdk.descriptor.capacitor_classes
             if c.extracted_cell
         }
-        parsed = external_spice.parse(block.name, spice, vocabulary)
+        parsed = cards_testing.cards(spice)
         flat = names.flat_nets(block.package)
         # As the names check holds an extraction (the crate `net_names`):
         # each of its devices is a schematic device, and each schematic
@@ -148,9 +148,7 @@ class DiodesCheckTest(unittest.TestCase):
         for nets, group in matched:
             for name in group:
                 self.assertEqual(nets, schematic[name], name)
-        swapped = external_spice.parse(
-            block.name, self._swapped(pdk, spice), vocabulary
-        )
+        swapped = cards_testing.cards(self._swapped(pdk, spice))
         # Exactly the swapped diodes match no schematic device, each on the
         # schematic's nets, which the check names "no schematic device";
         # every other device still matches one.
@@ -200,9 +198,11 @@ class DiodesCheckTest(unittest.TestCase):
                 self._diodes(
                     pdk, block, (directory / "lvs" / "extracted.spice").read_text()
                 )
-                rc = extraction_check.extract_parasitics(
-                    runfile(MAGIC), pdk, drawing, directory / "rc", block.package
-                ).read_text()
+                rc = extraction_testing.text_of(
+                    extraction_check.extract_parasitics(
+                        runfile(MAGIC), pdk, drawing, directory / "rc", block.package
+                    )
+                )
                 self.assertIsNone(extracted_marks.naming_error(rc))
                 self._diodes(pdk, block, rc)
                 self._polarity(pdk, block, rc)

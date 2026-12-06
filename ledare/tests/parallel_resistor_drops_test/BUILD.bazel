@@ -157,8 +157,8 @@ fixture_block(
     for pdk in _PDKS
 ]
 
-# End-to-end planner-to-report check: reads the real Magic-extracted netlist,
-# its typed result, SymmetryReadings, and SymmetryReport on gf180mcuD and
+# End-to-end planner-to-report check: reads the real extraction's typed
+# result, SymmetryReadings, and SymmetryReport on gf180mcuD and
 # sky130A, confirming XX1.R+XX2.R are attributed by the sizes that the
 # extraction measured of them, that M1/M2's reported wiring drops on `tail`
 # match an independent solve using each resistor's own simulated current
@@ -177,7 +177,6 @@ py_test(
             pdk,
             "$(rlocationpath :parallel_resistor_drops_%s_schematic_circuit.binpb)" % pdk,
             "$(rlocationpath %s)" % pdk_target(pdk, "descriptor_binpb"),
-            "$(rlocationpath :parallel_resistor_drops_%s_extracted.spice)" % pdk,
             "$(rlocationpath :parallel_resistor_drops_%s_extraction_binpb)" % pdk,
             "$(rlocationpath :parallel_resistor_drops_%s_symmetry_readings)" % pdk,
             "$(rlocationpath :parallel_resistor_drops_%s_symmetry_report)" % pdk,
@@ -196,7 +195,6 @@ py_test(
         for pdk in _PDKS
         for suffix in (
             "_schematic_circuit.binpb",
-            "_extracted.spice",
             "_extraction_binpb",
             "_symmetry_readings",
             "_symmetry_report",
@@ -208,11 +206,13 @@ py_test(
     },
     python_version = PYTHON_VERSION,
     deps = [
+        "//ledare/circuit:cards",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
         "//ledare/circuit:extraction_py_pb2",
+        "//ledare/layout:extracted",
         "//ledare/layout:names",
         "//ledare/pdk",
+        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/signoff/symmetry:group_comparisons",
         "//ledare/signoff/symmetry:symmetry_program",

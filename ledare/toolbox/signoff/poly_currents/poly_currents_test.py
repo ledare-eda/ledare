@@ -199,7 +199,7 @@ def _made_up(
     return read
 
 
-def _answers(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
+def _answers(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.HazardAnswers]:
     """`pdk`'s catalogue, filled from Ledare's estimates of the poly checks'
     figures, as their programs fill it."""
     return check_estimates.filled(
@@ -210,7 +210,7 @@ def _answers(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
 
 def _measured(
     hazard: str,
-    answers: check_estimates.Filled[signoff_pb2.Signoff] | None = None,
+    answers: check_estimates.Filled[signoff_pb2.HazardAnswers] | None = None,
     spec: Spec[Any, Any] | None = None,
     read: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]]
     | None = None,
@@ -243,7 +243,7 @@ def _given(
     package: circuit_pb2.Package,
     pdk: pdk_lib.Pdk,
     readings: Readings,
-    answers: check_estimates.Filled[signoff_pb2.Signoff] | None,
+    answers: check_estimates.Filled[signoff_pb2.HazardAnswers] | None,
 ) -> poly_currents_report_pb2.PolyCurrentsReport:
     """The report of the hazard's program, run as a process as a sweep runs
     it, of `cell`, the layout of `package`, on `pdk`, of `readings`, its
@@ -259,7 +259,7 @@ def _given(
                 poly_currents_config_pb2.PolyCurrentsConfig(
                     own=getattr(own, hazard),
                     answers=getattr(answers.answers, hazard),
-                    poly_resistance=answers.answers.poly_resistance,
+                    poly_resistance=signoff_lib.poly_resistance(pdk),
                     fills=records,
                 ).SerializeToString()
             )

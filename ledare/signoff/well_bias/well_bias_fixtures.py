@@ -190,17 +190,19 @@ def _placed_grandparent(name: str) -> Fixture:
 
 
 def _spiced(package: circuit_pb2.Package) -> circuit_pb2.Package:
-    """`package`, its top module of SPICE text."""
+    """`package`, its top module of cards."""
     changed = circuit_pb2.Package()
     changed.CopyFrom(package)
     (top,) = [m for m in changed.modules if m.name == changed.top]
-    top.external_spice.subckt = top.name
+    top.cards.SetInParent()
     return changed
 
 
-def _answered(pdk: pdk_lib.Pdk, answer: signoff_pb2.WellBias) -> signoff_pb2.Signoff:
+def _answered(
+    pdk: pdk_lib.Pdk, answer: signoff_pb2.WellBias
+) -> signoff_pb2.HazardAnswers:
     """The PDK's catalogue with `answer` of the well bias."""
-    answers = signoff_pb2.Signoff()
+    answers = signoff_pb2.HazardAnswers()
     answers.CopyFrom(signoff_lib.answers(pdk))
     answers.well_bias.CopyFrom(answer)
     return answers

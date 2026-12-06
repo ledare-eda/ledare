@@ -27,7 +27,7 @@ use estimates_rust_proto::ledare::pdk_estimate::Fills;
 use signoff_command::{Help, Option_, Stored, Style, Table, parse_table};
 use signoff_rust_proto::ledare::resistor_current_figure::Figure;
 use signoff_rust_proto::ledare::resistor_currents::Answer;
-use signoff_rust_proto::ledare::{ResistorCurrentFigures, ResistorCurrents, Signoff};
+use signoff_rust_proto::ledare::{HazardAnswers, ResistorCurrentFigures, ResistorCurrents};
 
 const PROGRAM: &str = "fill_resistor_currents";
 const RESISTOR_CURRENTS: &str = "resistor_currents";
@@ -336,7 +336,7 @@ pub fn fill_resistor_currents(
                 estimate.name
             ));
         };
-        let Signoff {
+        let HazardAnswers {
             antenna,
             tap_distance,
             well_bias,
@@ -352,19 +352,15 @@ pub fn fill_resistor_currents(
             density_gradients,
             self_heating,
             substrate_injection,
-            left_out,
             matching,
             preferred_resistor_currents,
             matched_cuts,
             device_sizes,
-            package_guidelines,
             poly_currents,
             narrow_poly,
-            poly_resistance,
             mos_capacitor_area,
             hot_carriers,
             speed_critical_fanout,
-            spec_held_guidelines,
             butted_taps,
             diode_bias,
             guard_rings,
@@ -375,7 +371,7 @@ pub fn fill_resistor_currents(
         } = &**signoff;
 
         // Checked in ascending proto field-number order to match Python `ListFields()`.
-        let fields: [(&str, bool); 34] = [
+        let fields: [(&str, bool); 30] = [
             ("antenna", antenna.is_set()),
             ("tap_distance", tap_distance.is_set()),
             ("well_bias", well_bias.is_set()),
@@ -391,7 +387,6 @@ pub fn fill_resistor_currents(
             ("density_gradients", density_gradients.is_set()),
             ("self_heating", self_heating.is_set()),
             ("substrate_injection", substrate_injection.is_set()),
-            ("left_out", left_out.is_set()),
             ("matching", matching.is_set()),
             (
                 "preferred_resistor_currents",
@@ -399,14 +394,11 @@ pub fn fill_resistor_currents(
             ),
             ("matched_cuts", matched_cuts.is_set()),
             ("device_sizes", device_sizes.is_set()),
-            ("package_guidelines", package_guidelines.is_set()),
             ("poly_currents", poly_currents.is_set()),
             ("narrow_poly", narrow_poly.is_set()),
-            ("poly_resistance", poly_resistance.is_set()),
             ("mos_capacitor_area", mos_capacitor_area.is_set()),
             ("hot_carriers", hot_carriers.is_set()),
             ("speed_critical_fanout", speed_critical_fanout.is_set()),
-            ("spec_held_guidelines", !spec_held_guidelines.is_empty()),
             ("butted_taps", butted_taps.is_set()),
             ("diode_bias", diode_bias.is_set()),
             ("guard_rings", guard_rings.is_set()),
@@ -578,7 +570,7 @@ mod tests {
         }
     }
 
-    fn make_estimate(name: &str, signoff: Signoff) -> PdkEstimate {
+    fn make_estimate(name: &str, signoff: HazardAnswers) -> PdkEstimate {
         PdkEstimate {
             name: name.to_string(),
             phrase: "resistor current".to_string(),
@@ -597,7 +589,7 @@ mod tests {
         let rc = sample_limits(false, 0.5);
         let est_rc = make_estimate(
             "estimated_resistor_currents",
-            Signoff {
+            HazardAnswers {
                 resistor_currents: MessageField::some(rc.clone()),
                 ..Default::default()
             },
@@ -609,7 +601,7 @@ mod tests {
         let prc = sample_limits(true, 0.5);
         let est_prc = make_estimate(
             "estimated_preferred_resistor_currents",
-            Signoff {
+            HazardAnswers {
                 preferred_resistor_currents: MessageField::some(prc.clone()),
                 ..Default::default()
             },
@@ -631,7 +623,7 @@ mod tests {
         let own = sample_limits(false, 1.0);
         let est = make_estimate(
             "estimated_overwrite",
-            Signoff {
+            HazardAnswers {
                 resistor_currents: MessageField::some(sample_limits(false, 0.5)),
                 ..Default::default()
             },
@@ -642,14 +634,14 @@ mod tests {
         let unchecked = unchecked_own();
         let first = make_estimate(
             "estimated_first",
-            Signoff {
+            HazardAnswers {
                 resistor_currents: MessageField::some(sample_limits(false, 0.5)),
                 ..Default::default()
             },
         );
         let second = make_estimate(
             "estimated_second",
-            Signoff {
+            HazardAnswers {
                 resistor_currents: MessageField::some(ResistorCurrents {
                     answer: Some(Answer::Limits(Box::new(ResistorCurrentFigures {
                         resistors: vec![ResistorCurrentFigure {
@@ -684,7 +676,7 @@ mod tests {
         };
         let est = make_estimate(
             "estimated_rc",
-            Signoff {
+            HazardAnswers {
                 resistor_currents: MessageField::some(sample_limits(false, 0.5)),
                 ..Default::default()
             },

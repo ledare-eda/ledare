@@ -24,12 +24,14 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.circuit.external_spice import Card, number, parse, vocabulary
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import extraction_pb2
 from ledare.layout import (
     dummies,
     extraction_check,
@@ -43,6 +45,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -108,6 +111,26 @@ def _column(net, stops):
 """
 
 
+@dataclass(frozen=True)
+class _Device:
+    """A device card of an extraction's typed result: its cell and its
+    parameters by name."""
+
+    cell: str
+    parameters: dict[str, str]
+
+
+def _devices(path: Path) -> list[_Device]:
+    """The device cards of the extraction's typed result in the file
+    `path`, a binary `ledare.Extraction`, in their order."""
+    extraction = extraction_pb2.Extraction.FromString(path.read_bytes())
+    return [
+        _Device(card.device.cell, {p.name: p.value for p in card.device.parameters})
+        for card in extraction.cards
+        if card.WhichOneof("element") == "device"
+    ]
+
+
 class TurnedPassivesTest(unittest.TestCase):
     pdk: pdk_lib.Pdk
     tech: Tech
@@ -125,7 +148,7 @@ class TurnedPassivesTest(unittest.TestCase):
         cell: Cell,
         work: Path,
         turned: frozenset[str] | None = None,
-    ) -> tuple[lvs_report_pb2.LvsReport, list[Card]]:
+    ) -> tuple[lvs_report_pb2.LvsReport, list[_Device]]:
         """`cell`'s LVS report against the reference of `block`, which
         swaps the sizes of the capacitors that the cell turns a quarter
         where `turned` is None, and of those that `turned` names
@@ -154,8 +177,7 @@ class TurnedPassivesTest(unittest.TestCase):
             block.package,
             cells=cell.library(self.pdk.name),
         )
-        spice = parse(block.name, extracted.read_text(), vocabulary(self.pdk))
-        return report, list(spice.cards)
+        return report, _devices(extracted)
 
     def test_every_resistor_extracts_at_its_size_at_every_turn(self) -> None:
         for c in self.pdk.descriptor.resistor_classes:
@@ -219,7 +241,7 @@ class TurnedPassivesTest(unittest.TestCase):
             rail_row="r",
         )
 
-    def _size(self, cards: list[Card], cell: str) -> tuple[str, str]:
+    def _size(self, cards: list[_Device], cell: str) -> tuple[str, str]:
         """The width and the length of the netlist's one capacitor."""
         (card,) = [k for k in cards if k.cell == cell]
         (descriptor,) = [
@@ -272,20 +294,14 @@ class TurnedPassivesTest(unittest.TestCase):
                     Path(work) / name,
                     block.package,
                     cells=cells,
-                ).read_text()
+                )
                 for name, cells in (
                     ("told", cell.library(self.pdk.name)),
                     ("untold", None),
                 )
             )
-        vocabulary_ = vocabulary(self.pdk)
-        width, length = self._size(
-            list(parse(block.name, told, vocabulary_).cards), cell_name
-        )
-        self.assertEqual(
-            self._size(list(parse(block.name, untold, vocabulary_).cards), cell_name),
-            (length, width),
-        )
+            width, length = self._size(_devices(told), cell_name)
+            self.assertEqual(self._size(_devices(untold), cell_name), (length, width))
         self.assertNotEqual(width, length)
 
     def _stacked(
@@ -391,7 +407,7 @@ def layout():
         mim = self.pdk.capacitor_class("mim")
         spice = mim.descriptor.spice
         cell_name = mim.descriptor.extracted_cell or mim.descriptor.cell
-        unit_m = pdk_lib.simulation_of(self.pdk).length_unit_m
+        unit_m = simulation_lib.simulation_of(self.pdk).length_unit_m
         for c2 in ((6, 9), (8, 5)):
             with self.subTest(c2=c2):
                 netlist = Netlist()
@@ -425,7 +441,7 @@ def layout():
                 # Each card's width and length, in um.
                 sizes = sorted(
                     tuple(
-                        round(number(k.parameters[name]) * unit_m * 1e6, 3)
+                        round(cards_lib.number(k.parameters[name]) * unit_m * 1e6, 3)
                         for name in (spice.width, spice.length)
                     )
                     for k in cards

@@ -79,11 +79,10 @@ message Pdk {
   reserved 12;
 
   // What sign-off checks that a block can break, as far as a program that
-  // draws or simulates reads it: the hazards of the catalogue (`Signoff` in
-  // ledare/pdk/signoff.proto) that the descriptor answers. The PDK's
-  // sign-off file, `<name>_signoff.txtpb`, a `Signoff`, answers every
-  // other, which only the checks and tests that read it load
-  // (ledare/pdk/signoff.py).
+  // draws or simulates reads it: the hazards (`HazardAnswers` in
+  // ledare/pdk/signoff.proto) that the descriptor answers. The PDK's list
+  // and its tools' configurations answer every other, which only the checks
+  // and tests that read them load.
   DescriptorSignoff signoff = 13;
 }
 
@@ -901,7 +900,7 @@ message LengthMarker {
   int64 depth_nm = 2;
 }
 
-// The hazards of the catalogue (`Signoff` in ledare/pdk/signoff.proto)
+// The hazards (`HazardAnswers` in ledare/pdk/signoff.proto)
 // that a PDK answers in its descriptor, as programs that draw or simulate
 // read them: the tap distance and the metal around a matched device's
 // cuts, by which the rows draw (`Tech.tap_distance`,
@@ -1078,7 +1077,7 @@ message VoltageFigures {
     // A use that the PDK's source prefers, without saying why, within the
     // range where its models are valid: SKY130's "preferred use" of
     // res_high_po's current, which no voltage figure is
-    // (`Signoff.preferred_resistor_currents` in signoff.proto).
+    // (`HazardAnswers.preferred_resistor_currents` in signoff.proto).
     PREFERRED_USE = 3;
   }
   Kind kind = 1;

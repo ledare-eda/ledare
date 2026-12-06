@@ -368,8 +368,8 @@ Under `--keep_going`, how far a failure reaches depends on what failed:
 - Each variant's own reports and outputs, which are its targets', under
   `bazel-bin/<package>/<name>_<variant>_<pdk>_*`: the spec reports
   (`_report_0.txtpb`, `_postlayout_report_0.txtpb`), the GDS (`.gds`), the
-  extracted netlist (`_extracted.spice`), DRC, LVS and every sign-off check's
-  report.
+  extraction's typed result (`_extraction.binpb`), DRC, LVS and every sign-off
+  check's report.
 - Each variant's views, which are its manual targets, as a block's:
   `bazel build //scratch/sweeps/inverter:widths_wn1p2um_wp3p0um_gf180mcuD_signoff_view`,
   `_parameters_view`, `_verification_view`, `_render`, and `_signoff_reports`,

@@ -53,7 +53,7 @@ def _signoff_fixture_impl(ctx):
         for name in ("circuit", "parameters", "requirements")
     }
     if ctx.attr.symmetry:
-        outputs["extracted"] = ctx.actions.declare_file(directory + "extracted.spice")
+        outputs["extraction"] = ctx.actions.declare_file(directory + "extraction.binpb")
         outputs["taken_estimates"] = ctx.actions.declare_file(directory + "taken_estimates.binpb")
     elif ctx.attr.magic:
         fail("%s: Magic extracts a symmetry check's fixture's netlist alone" % ctx.label)
@@ -88,7 +88,7 @@ def _signoff_fixture_impl(ctx):
             parameters = outputs["parameters"],
             spec = ctx.file.spec,
             requirements = outputs["requirements"],
-            extracted = outputs.get("extracted"),
+            extraction = outputs.get("extraction"),
             taken_estimates = outputs.get("taken_estimates"),
         ),
     ]
@@ -97,8 +97,9 @@ def _signoff_fixture_impl(ctx):
 # planned of, as a block's actions are given it, `<name>/<file>`: the circuit,
 # the parameters and the requirements of the case `case` of the generator's
 # module `module` on `pdk` (pool_inputs.py), and, of a symmetry check's
-# fixture, its extracted netlist and what it takes of Ledare's estimates of a
-# mismatch; and its spec of data's hooks, `spec`, which the generator holds
+# fixture, its extraction's typed result and what it takes of Ledare's
+# estimates of a mismatch; and its spec of data's hooks, `spec`, which the
+# generator holds
 # its case's spec's class to.
 _signoff_fixture = rule(
     implementation = _signoff_fixture_impl,
@@ -120,8 +121,8 @@ _signoff_fixture = rule(
         # The spec of data's hooks, a fixture spec's
         # `//ledare/signoff/fixture_specs:<spec>_verification_hooks_spec`.
         "spec": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-        # Whether it is a symmetry check's fixture, with an extracted
-        # netlist and what it takes of the estimates.
+        # Whether it is a symmetry check's fixture, with an extraction's
+        # typed result and what it takes of the estimates.
         "symmetry": attr.bool(default = False),
     },
 )
@@ -292,7 +293,7 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
 def signoff_fixture_symmetry(name, generator, module, case, pdk, block, spec, magic = None):
     """A sign-off fixture's symmetry calibration and its readings.
 
-    The fixture, `<name>_inputs`, with its extracted netlist
+    The fixture, `<name>_inputs`, with its extraction
     (`_signoff_fixture`); the symmetry check's calibration of it,
     `<name>_simulations`, the rule that a block's is
     (`symmetry_simulations`), of Ledare's estimates of a mismatch on `pdk`;

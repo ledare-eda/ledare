@@ -250,7 +250,7 @@ def _measured(
             pdk = dataclasses.replace(pdk, descriptor=changed)
         signoff = None
         if answer is not None:
-            signoff = signoff_pb2.Signoff()
+            signoff = signoff_pb2.HazardAnswers()
             signoff.CopyFrom(signoff_lib.answers(pdk))
             signoff.diode_bias.CopyFrom(answer)
         return PoolFixture(made.dut.package, pdk, readings, signoff, target=TARGET)

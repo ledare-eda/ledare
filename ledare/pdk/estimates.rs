@@ -32,8 +32,7 @@ use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use estimate_part_rust_proto::ledare::{DiffusionStress, EstimatePart, Firmness};
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
-use simulation_rust_proto::ledare::mismatch_cell::Form;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 /// Why what a block takes of Ledare's estimates can't be dealt.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -312,7 +311,7 @@ pub struct Dealt {
 
 /// `estimated`, estimates of a mismatch, as a Monte Carlo sample's netlist
 /// deals them, in their order: each one's coefficient in the netlists' unit
-/// of length, `length_unit_m` (the PDK's `Simulation.length_unit_m`), or,
+/// of length, `length_unit_m` (the PDK's cards' facts', `length_unit_m`), or,
 /// where the block gives its own in its place (`overrides`, in % um), the
 /// block's; or none of those that it declines (`declined`). Refuses first
 /// what `taken` refuses, then, estimate by estimate, one of no mismatch, or
@@ -423,14 +422,14 @@ pub fn resting_words(resting: Resting<'_>) -> String {
 /// of the cell, as the block takes it, declined where `declined` holds it,
 /// its own figure where `overridden`, the names of the estimates that it
 /// gives its own figures for, holds it; else Ledare's
-/// reading of the PDK's documented matching where `simulation`, its
-/// simulator's configuration, adds the cell's mismatch, named by the first
-/// capacitor class of `pdk` of the cell, or by the cell where none is;
-/// empty where the PDK's models alone deal it. Refuses an estimate of the
-/// cell that states no firmness.
+/// reading of the PDK's documented matching where `facts`, what Ledare reads
+/// of its simulator, say that its models add the cell's mismatch (`added`),
+/// named by the first capacitor class of `pdk` of the cell, or by the cell
+/// where none is; empty where the PDK's models alone deal it. Refuses an
+/// estimate of the cell that states no firmness.
 pub fn resting_of_cell(
     pdk: &Pdk,
-    simulation: &Simulation,
+    facts: &SimulatorFacts,
     cell: &str,
     estimated: &[EstimatePart],
     declined: &BTreeSet<String>,
@@ -472,8 +471,8 @@ pub fn resting_of_cell(
         };
         return Ok(resting_words(resting));
     }
-    for found in &simulation.mismatch_cells {
-        if found.cell.to_lowercase() == lower && matches!(found.form, Some(Form::Added(_))) {
+    for found in &facts.added {
+        if found.cell.to_lowercase() == lower {
             let device_class = pdk
                 .capacitor_classes
                 .iter()

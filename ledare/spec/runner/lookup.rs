@@ -3,20 +3,17 @@
 
 //! What a simulation's fixture and plan name of the vectors that ngspice saves
 //! for it (`Lookup`), and the walk that finds a probed net inside a circuit's
-//! instances or extracted SPICE text (`probed`, re-exported from
-//! ledare/sim/compile/probed.rs): of a module whose block carries its
-//! extraction, inside its nodes of the extraction's typed result
-//! (`Annotated.extraction`, `extraction_nodes`), which the deck compiler
-//! writes its cards of.
+//! instances or a module of cards (`probed`, re-exported from
+//! ledare/sim/compile/probed.rs), inside a module of cards among its ports and
+//! its cards' nets, which reads no PDK's vocabulary: the deck compiler checks
+//! the cards against it where it writes them, so that a body that it refuses
+//! fails the compile, not the runner's planning.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use circuit_rust_proto::ledare::{Package, device, module, port};
-use external_spice::Vocabulary;
-use pdk_rust_proto::ledare::Pdk;
+use circuit_rust_proto::ledare::{Module, Package, device, module, port};
+use sim_compile_probed::probed_with;
 pub use sim_compile_probed::{Probed, probed};
-use sim_compile_probed::{extraction_nodes, probed_with, spice_nodes};
-use simulation_rust_proto::ledare::Simulation;
 
 use crate::compile;
 use crate::protocol::{self, response::Outcome};
@@ -52,31 +49,12 @@ struct BaseLookup {
     sources: Vec<String>,
 }
 
-/// The nodes of `module`, an external SPICE module of `fixture`'s testbench
-/// `package`, whose text is `spice`: of its block's extraction's cards, where
-/// the fixture carries it (`Annotated.extraction`), refused where its pins
-/// aren't the module's ports or its cards aren't those that the grammar
-/// parses of the text with `vocabulary` (`extraction_nodes`), else its
-/// text's.
-fn module_nodes(
-    fixture: &compile::Fixture,
-    package: &Package,
-    module: &str,
-    spice: &str,
-    vocabulary: &Vocabulary,
-) -> Result<HashSet<String>, String> {
-    let extraction = (fixture.annotated.iter())
-        .find(|found| found.module == module)
-        .and_then(|found| found.extraction.as_option());
-    match extraction {
-        Some(extraction) => {
-            let own = (package.modules.iter())
-                .find(|found| found.name == module)
-                .ok_or_else(|| format!("the testbench has no module {module:?}"))?;
-            extraction_nodes(own, extraction, spice, vocabulary)
-        }
-        None => spice_nodes(module, spice, vocabulary),
-    }
+/// The nodes of `module`, a module of cards: its ports and its cards' nets
+/// (ledare/circuit/cards.rs's `nodes`).
+fn module_nodes(module: &Module) -> HashSet<String> {
+    circuit_cards::body(module)
+        .map(|cards| circuit_cards::nodes(module, cards))
+        .unwrap_or_default()
 }
 
 /// Extracts `package`'s top module's single GROUND port name and netlist body.
@@ -165,11 +143,10 @@ pub fn insert_view_probe(view: &mut protocol::FixtureView, probe: protocol::Prob
     }
 }
 
-/// Builds a [`protocol::FixtureView`] for `fixture` on `pdk` with every probe
-/// in `probes` resolved (deduplicated and sorted by `path`).
+/// Builds a [`protocol::FixtureView`] for `fixture` with every probe in
+/// `probes` resolved (deduplicated and sorted by `path`).
 pub fn fixture_view(
     fixture: &compile::Fixture,
-    pdk: Option<(&Pdk, &Simulation)>,
     probes: &[String],
 ) -> Result<protocol::FixtureView, String> {
     let mut view = base_fixture_view(fixture)?;
@@ -180,18 +157,15 @@ pub fn fixture_view(
         .testbench
         .as_option()
         .ok_or_else(|| "a fixture without its testbench".to_string())?;
-    let vocabulary = external_spice::vocabulary(pdk)?;
     let mut nodes_cache: HashMap<String, HashSet<String>> = HashMap::new();
     let unique: BTreeSet<&str> = probes.iter().map(String::as_str).collect();
     view.probes.reserve(unique.len());
     for probe in unique {
-        let found = probed_with(package, probe, |module, spice| {
-            if let Some(cached) = nodes_cache.get(module) {
-                return Ok(cached.clone());
-            }
-            let parsed = module_nodes(fixture, package, module, spice, &vocabulary)?;
-            nodes_cache.insert(module.to_string(), parsed.clone());
-            Ok(parsed)
+        let found = probed_with(package, probe, |module| {
+            Ok(nodes_cache
+                .entry(module.name.clone())
+                .or_insert_with(|| module_nodes(module))
+                .clone())
         })?;
         view.probes.push(protocol::Probe {
             path: probe.to_string(),
@@ -241,13 +215,8 @@ fn base_lookup(package: &Package) -> Result<BaseLookup, String> {
 }
 
 impl Lookup {
-    /// Builds a [`Lookup`] for one simulation on `fixture` and `pdk` with
-    /// `probes`.
-    pub fn for_fixture(
-        fixture: &compile::Fixture,
-        pdk: Option<(&Pdk, &Simulation)>,
-        probes: &[String],
-    ) -> Result<Lookup, String> {
+    /// Builds a [`Lookup`] for one simulation on `fixture` with `probes`.
+    pub fn for_fixture(fixture: &compile::Fixture, probes: &[String]) -> Result<Lookup, String> {
         let package = fixture
             .testbench
             .as_option()
@@ -261,7 +230,6 @@ impl Lookup {
                 probes: Vec::new(),
             });
         }
-        let vocabulary = external_spice::vocabulary(pdk)?;
         let mut nodes_cache: HashMap<String, HashSet<String>> = HashMap::new();
         let mut seen = BTreeSet::new();
         let mut resolved = Vec::with_capacity(probes.len());
@@ -269,13 +237,11 @@ impl Lookup {
             if !seen.insert(probe.as_str()) {
                 continue;
             }
-            let found = probed_with(package, probe, |module, spice| {
-                if let Some(cached) = nodes_cache.get(module) {
-                    return Ok(cached.clone());
-                }
-                let parsed = module_nodes(fixture, package, module, spice, &vocabulary)?;
-                nodes_cache.insert(module.to_string(), parsed.clone());
-                Ok(parsed)
+            let found = probed_with(package, probe, |module| {
+                Ok(nodes_cache
+                    .entry(module.name.clone())
+                    .or_insert_with(|| module_nodes(module))
+                    .clone())
             })?;
             resolved.push(ResolvedProbe {
                 path: probe.clone(),
@@ -294,13 +260,12 @@ impl Lookup {
 }
 
 /// Memoized lookup builder for a pool round (`advances` or `extractions`), so
-/// that an extracted fixture's SPICE text is parsed at most once across all
-/// calls that share that fixture.
+/// that a module of cards' nodes are read at most once across all calls that
+/// share its fixture.
 #[derive(Default)]
 pub struct LookupCache {
-    vocabularies: HashMap<String, Vocabulary>,
     bases: HashMap<(String, String), BaseLookup>,
-    spice_nodes: HashMap<(String, String, String), HashSet<String>>,
+    card_nodes: HashMap<(String, String, String), HashSet<String>>,
     probes: HashMap<(String, String, String), ResolvedProbe>,
 }
 
@@ -310,14 +275,13 @@ impl LookupCache {
     }
 
     /// Resolves `probe` against `fixture` (named `fixture_name` within type
-    /// `type_name`), on `pdk`, reusing cached vocabularies, external-SPICE node
-    /// sets and resolved probes.
+    /// `type_name`), reusing cached node sets of modules of cards and resolved
+    /// probes.
     pub fn resolve_probe(
         &mut self,
         type_name: &str,
         fixture_name: &str,
         fixture: &compile::Fixture,
-        pdk: Option<(&Pdk, &Simulation)>,
         probe: &str,
     ) -> Result<ResolvedProbe, String> {
         let probe_key = (
@@ -332,27 +296,17 @@ impl LookupCache {
             .testbench
             .as_option()
             .ok_or_else(|| "a fixture without its testbench".to_string())?;
-        let vocabulary = match self.vocabularies.get(type_name) {
-            Some(found) => found.clone(),
-            None => {
-                let built = external_spice::vocabulary(pdk)?;
-                self.vocabularies
-                    .insert(type_name.to_string(), built.clone());
-                built
-            }
-        };
-        let found = probed_with(package, probe, |module, spice| {
+        let found = probed_with(package, probe, |module| {
             let nodes_key = (
                 type_name.to_string(),
                 fixture_name.to_string(),
-                module.to_string(),
+                module.name.clone(),
             );
-            if let Some(cached) = self.spice_nodes.get(&nodes_key) {
-                return Ok(cached.clone());
-            }
-            let parsed = module_nodes(fixture, package, module, spice, &vocabulary)?;
-            self.spice_nodes.insert(nodes_key, parsed.clone());
-            Ok(parsed)
+            Ok(self
+                .card_nodes
+                .entry(nodes_key)
+                .or_insert_with(|| module_nodes(module))
+                .clone())
         })?;
         let entry = ResolvedProbe {
             path: probe.to_string(),
@@ -365,14 +319,13 @@ impl LookupCache {
     }
 
     /// Builds a [`Lookup`] for `fixture` (named `fixture_name` within type
-    /// `type_name`), on `pdk`, with `probes`, reusing cached base lookups,
-    /// external-SPICE node sets and resolved probes.
+    /// `type_name`) with `probes`, reusing cached base lookups, node sets of
+    /// modules of cards and resolved probes.
     pub fn lookup(
         &mut self,
         type_name: &str,
         fixture_name: &str,
         fixture: &compile::Fixture,
-        pdk: Option<(&Pdk, &Simulation)>,
         probes: &[String],
     ) -> Result<Lookup, String> {
         let package = fixture
@@ -402,7 +355,7 @@ impl LookupCache {
             if !seen.insert(probe.as_str()) {
                 continue;
             }
-            resolved.push(self.resolve_probe(type_name, fixture_name, fixture, pdk, probe)?);
+            resolved.push(self.resolve_probe(type_name, fixture_name, fixture, probe)?);
         }
         Ok(Lookup {
             nets: base.nets,

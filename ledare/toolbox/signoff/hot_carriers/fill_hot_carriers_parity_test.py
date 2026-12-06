@@ -44,7 +44,7 @@ def _python(
 ) -> bytes | str:
     """The tool's configuration as Python's fill makes it of `own` and
     `estimates`, or its refusal's words."""
-    catalogue = signoff_pb2.Signoff(hot_carriers=own)
+    catalogue = signoff_pb2.HazardAnswers(hot_carriers=own)
     try:
         filled = check_estimates.filled(catalogue, estimates)
         records = [fill.record for fill in filled.fills]
@@ -110,7 +110,7 @@ def _estimate(
         basis=estimate_part_pb2.RULE_OF_THUMB,
         firmness=firmness,
         source="a source",
-        signoff=signoff_pb2.Signoff(hot_carriers=hot_carriers),
+        signoff=signoff_pb2.HazardAnswers(hot_carriers=hot_carriers),
     )
 
 

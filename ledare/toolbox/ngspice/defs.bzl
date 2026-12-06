@@ -14,6 +14,7 @@ def ngspice_simulator(
         mismatch_models,
         cell_devices,
         config,
+        spice_card_format = None,
         estimates = [],
         compile = Label("//ledare/toolbox/ngspice:compile"),
         merge = Label("//ledare/toolbox/ngspice:merge"),
@@ -24,7 +25,12 @@ def ngspice_simulator(
     Beside it, `<name>_facts`, what Ledare's planning reads of the
     simulator (`ledare.SimulatorFacts`, ledare/pdk/simulator_facts.proto),
     which an action writes of `config`, so that each fact is stated once,
-    in the configuration, and which the simulator takes as its `facts`.
+    in the configuration, and which the simulator takes as its `facts`; and
+    `<name>_spice_card_format`, the simulator's cards' facts, which it takes as its
+    `spice_card_format`: those that `ngspice_config` (config/config.bzl) filled
+    `config` from, or none of a configuration that states them itself
+    (`ledare_pdk` refuses such a simulator beside layout tools that take a
+    file of them).
 
     Args:
       name: The simulator's target name.
@@ -33,9 +39,16 @@ def ngspice_simulator(
         models.
       cell_devices: Compiled `ledare.CellDevices` `.binpb` (or `.txtpb`) file
         for the PDK's subcircuit cell devices.
-      config: The simulator's configuration, the PDK's
-        `<pdk>_simulation.txtpb` (`ledare.Simulation`,
-        ledare/pdk/simulation.proto), or its compiled `.binpb`.
+      config: The simulator's compiled configuration (`ledare.Simulation`,
+        ledare/pdk/simulation.proto), the PDK's `<pdk>_simulation.txtpb`
+        filled from its cards' facts by `ngspice_config`, or a configuration
+        that states them itself, `.txtpb` or `.binpb`.
+      spice_card_format: The PDK's compiled cards' facts
+        (`<pdk>_spice_card_format.binpb`, `ledare.toolbox.spice.CardFormat`), which
+        the PDK's extraction and LVS tools take too. Optional: a configuration
+        that `ngspice_config` filled gives the file that it was filled from,
+        which this must be where it is given; a configuration that states the
+        facts itself may not be given one.
       estimates: The PDK's mismatch and stress `ledare_estimate` targets.
       compile: The deck compiler executable.
       merge: The stage merge executable.
@@ -46,6 +59,18 @@ def ngspice_simulator(
     ngspice_simulator_facts(
         name = name + "_facts",
         config = config,
+        spice_card_format = spice_card_format,
+        tags = kwargs.get("tags"),
+        testonly = kwargs.get("testonly"),
+        visibility = kwargs.get("visibility"),
+    )
+
+    # The simulator's cards' facts, as `<name>_facts` derives them of
+    # `config`: none of a configuration that states them itself.
+    native.filegroup(
+        name = name + "_spice_card_format",
+        srcs = [":" + name + "_facts"],
+        output_group = "spice_card_format",
         tags = kwargs.get("tags"),
         testonly = kwargs.get("testonly"),
         visibility = kwargs.get("visibility"),
@@ -60,6 +85,7 @@ def ngspice_simulator(
         mismatch_models = mismatch_models,
         cell_devices = cell_devices,
         config = config,
+        spice_card_format = ":" + name + "_spice_card_format",
         facts = ":" + name + "_facts",
         estimates = estimates,
         **kwargs

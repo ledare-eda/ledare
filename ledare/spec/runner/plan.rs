@@ -359,13 +359,9 @@ impl Planner<'_> {
         }
         let mut resolved_probes = Vec::with_capacity(call_probes.len());
         for probe in &call_probes {
-            let found = self.lookups.resolve_probe(
-                &measurement.name,
-                &fixture_name,
-                &testbench,
-                Some((pdk, &check.block.simulation)),
-                probe,
-            )?;
+            let found =
+                self.lookups
+                    .resolve_probe(&measurement.name, &fixture_name, &testbench, probe)?;
             resolved_probes.push(protocol::Probe {
                 path: found.path,
                 inside: found.inside,

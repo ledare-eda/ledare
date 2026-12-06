@@ -6,9 +6,8 @@ use std::collections::{BTreeSet, HashMap};
 use buffa::Message;
 use cell_devices_rust_proto::ledare::CellDevices;
 use circuit_rust_proto::ledare::{
-    Connection, Device, ExternalSpice, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,
-    PdkResistor, Polarity as CircuitPolarity, Port, SourceValue, VoltageSource, device, module,
-    port,
+    Connection, Device, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor, PdkResistor,
+    Polarity as CircuitPolarity, Port, SourceValue, VoltageSource, device, module, port,
 };
 use pdk_rust_proto::ledare::Pdk;
 use simulation_rust_proto::ledare::Simulation;
@@ -213,17 +212,15 @@ fn buffer_of_two_inverters() -> Package {
     pkg
 }
 
-fn set_external_inverter(pkg: &mut Package, subckt: &str, spice: &str) {
+fn set_external_inverter(pkg: &mut Package, spice: &str) {
     let inv = pkg
         .modules
         .iter_mut()
         .find(|m| m.name == "inverter")
         .expect("inverter");
-    inv.body = Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
-        subckt: subckt.into(),
-        spice: spice.into(),
-        ..Default::default()
-    })));
+    inv.body = Some(module::Body::Cards(Box::new(circuit_cards_testing::cards(
+        spice,
+    ))));
 }
 
 fn nmos_grad(size: f64) -> Gradient {
@@ -574,7 +571,6 @@ fn monte_carlo_per_instance_and_gradient_combined() {
     // External SPICE placed twice under mismatch fails.
     set_external_inverter(
         &mut twin_pkg,
-        "inverter",
         ".subckt inverter a y vdd vss\nR0 a y 1000\n.ends\n",
     );
     assert_eq!(
@@ -587,7 +583,7 @@ fn monte_carlo_per_instance_and_gradient_combined() {
             },
         )
         .unwrap_err(),
-        "inverter, a module of SPICE text, is placed 2 times, but a Monte Carlo sample deals each instance's random values on its devices' lines"
+        "inverter, a module of cards, is placed 2 times, but a Monte Carlo sample deals each instance's random values on its devices' lines"
     );
 
     // Per-instance name colliding with an existing circuit module fails.
@@ -839,7 +835,6 @@ fn extracted_mc_units_stress_and_extracted_capacitor_cell() {
     let mut pkg = inverter_package();
     set_external_inverter(
         &mut pkg,
-        "inverter",
         concat!(
             ".subckt inverter a y vdd vss\n",
             "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n",
@@ -947,7 +942,6 @@ fn extracted_mc_units_stress_and_extracted_capacitor_cell() {
     // GF180MCU extracted MIM capacitor maps `cap_mim_2f0_m4m5_noshield` -> `cap_mim_2f0fF`.
     set_external_inverter(
         &mut pkg,
-        "inverter",
         concat!(
             ".subckt inverter a y vdd vss\n",
             "X0 y vss cap_mim_2f0_m4m5_noshield c_width=5e-06 c_length=5e-06\n",
@@ -1001,7 +995,6 @@ fn extracted_mc_units_stress_and_extracted_capacitor_cell() {
     // GF180MCU stress scale + gradient + MC + Stressed + unused stress_scales refusal.
     set_external_inverter(
         &mut pkg,
-        "inverter",
         concat!(
             ".subckt inverter a y vdd vss\n",
             "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
@@ -1054,7 +1047,7 @@ fn extracted_mc_units_stress_and_extracted_capacitor_cell() {
             },
         )
         .unwrap_err(),
-        "the circuit has no module of SPICE text other, which has a scale of the estimate of the stress"
+        "the circuit has no module of cards other, which has a scale of the estimate of the stress"
     );
 }
 
@@ -1225,7 +1218,6 @@ fn added_and_estimated_and_declined_mismatch() {
     // Extracted declined estimate: noted when a unit is present, NOT for dummies alone.
     set_external_inverter(
         &mut res_pkg,
-        "inverter",
         concat!(
             ".subckt inverter a y vdd vss\n",
             "XR0 y vss vss ppolyf_u_1k r_width=1e-06 r_length=1e-05\n",
@@ -1297,7 +1289,6 @@ fn flattened_noise_devices_schematic_and_extracted() {
     let mut ext_pkg = inverter_package();
     set_external_inverter(
         &mut ext_pkg,
-        "inv_subckt",
         concat!(
             ".subckt inv_subckt a y vdd vss\n",
             "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n",
@@ -1669,7 +1660,6 @@ fn netlister_pys_recorded_cases() {
     let mut units_pkg = recorded_inverter();
     set_external_inverter(
         &mut units_pkg,
-        "inverter",
         ".subckt inverter a y vdd vss\n\
          X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n\
          X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n\
@@ -1709,7 +1699,7 @@ fn netlister_pys_recorded_cases() {
              X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 mm_nfactor={{ledare_sign*ledare_mm_4}} mm_toxe={{ledare_sign*ledare_mm_5}} mm_voff={{ledare_sign*ledare_mm_6}} mm_vth0={{ledare_sign*ledare_mm_7}}\n\
              X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n\
              R0 a a.t0 2.0\n\
-             .ends inverter\n\n{RECORDED_BENCH}"
+             .ends\n\n{RECORDED_BENCH}"
         )
     );
     let parameters = ["nfactor", "toxe", "voff", "vth0"];
@@ -1730,7 +1720,6 @@ fn netlister_pys_recorded_cases() {
     let mut stressed_pkg = recorded_inverter();
     set_external_inverter(
         &mut stressed_pkg,
-        "inverter",
         ".subckt inverter a y vdd vss\n\
          X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n\
          X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n\
@@ -1743,7 +1732,7 @@ fn netlister_pys_recorded_cases() {
              {x0}{gradient}\n\
              X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress={scale}\n\
              R0 a y 2.0\n\
-             .ends inverter\n\n{RECORDED_BENCH}"
+             .ends\n\n{RECORDED_BENCH}"
         )
     };
     let scales = |scale: f64| HashMap::from([("inverter".to_string(), scale)]);

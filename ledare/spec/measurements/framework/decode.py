@@ -97,17 +97,6 @@ def _owned(prefix: str = "ledare-session-") -> Iterator[_Owned]:
         yield _Owned(session)
 
 
-def _process(pdk: pdk_lib.Pdk | None) -> tuple[bytes | None, bytes | None]:
-    """`pdk`'s descriptor and its simulator's configuration
-    (`pdk.simulation_of`), each serialized, or neither without a PDK."""
-    if pdk is None:
-        return (None, None)
-    return (
-        pdk.descriptor.SerializeToString(deterministic=True),
-        pdk_lib.simulation_of(pdk).SerializeToString(deterministic=True),
-    )
-
-
 def simulation_result(
     session: preparation_pb2.PreparedSession,
     result: _Owned | Path,
@@ -118,9 +107,12 @@ def simulation_result(
     """The decoded results of the simulation that `session` plans, from the
     solver's result, the session's files in the directory `result`, where the
     kernel wrote them (`kernel.execute`), decoded by the runner's Rust
-    decoder using `fixture`, `pdk` and `probes`; raises `ProtocolError` where
-    the result is another request's, lacks an output or expected vector, or
-    doesn't decode.
+    decoder using `fixture` and `probes`; raises `ProtocolError` where the
+    result is another request's, lacks an output or expected vector, or
+    doesn't decode. `pdk` is read no more: a probe inside a module of cards
+    resolves among its cards' nets (ledare/sim/compile/probed.rs); it stays
+    for its callers until step 6 of proposals/pdk_packages.md rewrites the
+    facade.
 
     The decoder maps the plots' files that it reads, which another writer
     mustn't change while it does: a directory that the framework owns
@@ -130,15 +122,14 @@ def simulation_result(
     file that another writer may change is mapped and what it refuses, and
     in what words, is what it refuses of the directory in place."""
     if isinstance(result, _Owned):
-        return _decoded(session, result.path, fixture, pdk, probes, in_place=True)
-    return _decoded(session, result, fixture, pdk, probes, in_place=False)
+        return _decoded(session, result.path, fixture, probes, in_place=True)
+    return _decoded(session, result, fixture, probes, in_place=False)
 
 
 def _decoded(
     session: preparation_pb2.PreparedSession,
     directory: Path,
     fixture: compile_pb2.Fixture,
-    pdk: pdk_lib.Pdk | None,
     probes: Sequence[str],
     *,
     in_place: bool,
@@ -151,7 +142,6 @@ def _decoded(
             session.SerializeToString(deterministic=True),
             directory,
             fixture.SerializeToString(deterministic=True),
-            *_process(pdk),
             list(probes),
             in_place=in_place,
         )
@@ -165,13 +155,12 @@ def probed(
     probe: str,
     pdk: pdk_lib.Pdk | None = None,
 ) -> Probed:
-    """Resolves `probe` inside `package` (on `pdk`, for external SPICE
-    modules) through the runner's Rust probe walk, returning a `Probed`."""
+    """Resolves `probe` inside `package` through the runner's Rust probe
+    walk, returning a `Probed`. `pdk` is read no more (`simulation_result`)."""
     try:
         inside, net, vector = _decode.probed(
             package.SerializeToString(deterministic=True),
             probe,
-            *_process(pdk),
         )
     except ValueError as error:
         raise ProtocolError(str(error)) from None
@@ -183,14 +172,13 @@ def fixture_view(
     pdk: pdk_lib.Pdk | None = None,
     probes: Sequence[str] = (),
 ) -> protocol_pb2.FixtureView:
-    """Builds the `FixtureView` of `fixture` (on `pdk`, for external SPICE
-    modules) with every probe path in `probes` resolved through the runner's
-    Rust walk; raises `ProtocolError` where the fixture is invalid or any probe
-    fails to resolve."""
+    """Builds the `FixtureView` of `fixture` with every probe path in
+    `probes` resolved through the runner's Rust walk; raises `ProtocolError`
+    where the fixture is invalid or any probe fails to resolve. `pdk` is read
+    no more (`simulation_result`)."""
     try:
         raw = _decode.fixture_view(
             fixture.SerializeToString(deterministic=True),
-            *_process(pdk),
             list(probes),
         )
     except ValueError as error:

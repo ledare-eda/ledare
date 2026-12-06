@@ -30,7 +30,7 @@ use signoff_rust_proto::ledare::diode_bias::Answer;
 use signoff_voltages::series;
 use signoff_voltages::{Filled, Late, Placed, STATIC_RELTOL, TRANSIENT_RELTOL, Terminals, VNTOL};
 
-/// The hazard, its field of `Signoff`.
+/// The hazard, its field of `HazardAnswers`.
 pub const HAZARD: &str = "diode_bias";
 
 /// The voltage check's hazard, whose figures hold a diode.

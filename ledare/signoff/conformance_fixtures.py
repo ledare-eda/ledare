@@ -9,7 +9,7 @@ the suite measured them in its own process before step 15j, the antenna's
 among them, which a deck answers, so that the program's failure on it fails
 the suite as it did:
 
-- `<hazard>`: the hazard's fixture, by its field of `Signoff`;
+- `<hazard>`: the hazard's fixture, by its field of `HazardAnswers`;
 - `redundant_cuts_two`: the redundant cuts' fixture with a second cut on its
   pad, a pitch in from its one;
 - `redundant_cuts_stated`: the redundant cuts' fixture, its cell stating

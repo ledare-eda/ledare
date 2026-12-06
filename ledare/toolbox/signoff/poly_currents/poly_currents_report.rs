@@ -36,7 +36,7 @@ use signoff_pool_program::{
 use signoff_readings::{Failure, PoolReadings, Raised};
 use toolbox_pool_config::{arguments_with_config, held_kind};
 
-/// The hazard that this program holds, its field of `Signoff`.
+/// The hazard that this program holds, its field of `HazardAnswers`.
 const HAZARD: &str = env!("HAZARD");
 
 /// The program's name, as its usage names it.

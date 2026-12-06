@@ -10,7 +10,7 @@ visibility("public")
 def magic_extraction(
         name,
         config,
-        simulation,
+        spice_card_format,
         files = [],
         program = Label("//ledare/toolbox/extraction:extract_program"),
         tools = None,
@@ -23,10 +23,11 @@ def magic_extraction(
         `ledare.toolbox.extraction.ExtractionConfig`
         (`//ledare/toolbox/extraction:config.proto`), whose paths are relative
         to the PDK's root: the Magic rc file that the extraction starts with.
-      simulation: The PDK's compiled `ledare.Simulation`
-        (`<pdk>_simulation.binpb`), in whose unit of length the extraction
-        writes its netlist: the file that the PDK's simulator, if it has one,
-        takes as `config`.
+      spice_card_format: The PDK's compiled cards' facts
+        (`<pdk>_spice_card_format.binpb`, `ledare.toolbox.spice.CardFormat`), by
+        which the extraction reads Magic's netlist and its passives' sizes:
+        the file that the PDK's SPICE simulator, if it has one, takes as
+        `spice_card_format`.
       files: The PDK's files that the tool reads, by label, never a copy.
       program: The extraction's program.
       tools: Magic, in place of the toolbox's.
@@ -41,7 +42,7 @@ def magic_extraction(
         },
         files = files,
         config = [config],
-        simulation = simulation,
+        spice_card_format = spice_card_format,
         mnemonic = "LedareExtract",
         progress_message = "Extracting the layout of %{label}",
         **kwargs

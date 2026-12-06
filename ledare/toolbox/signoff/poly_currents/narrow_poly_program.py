@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The program of the check of the runs of poly narrower than a width whose
-DC drop is critical, a guideline (`Signoff.narrow_poly`), as a sweep and a
+DC drop is critical, a guideline (`HazardAnswers.narrow_poly`), as a sweep and a
 test measure a block with it: the poly current check's program,
 poly_currents_program.py, of this hazard and of Ledare's estimates of its
 figures, whose Rust program (poly_currents_report.rs, built of this hazard)

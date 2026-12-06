@@ -3,7 +3,7 @@
 
 use super::*;
 use circuit_rust_proto::ledare::{
-    Aggressor, CurrentSource, ExternalSpice, IdealCapacitor, IdealInductor, IdealResistor, Intent,
+    Aggressor, Cards, CurrentSource, IdealCapacitor, IdealInductor, IdealResistor, Intent,
     MatchGroup, Mosfet, Netlist, PdkCapacitor, PdkDiode, PdkResistor, Port, ResistanceCritical,
     Sensitive, SpeedCritical, Vccs, Vcvs, VoltageSource, device,
 };
@@ -102,10 +102,10 @@ fn a_port_of_a_role_that_the_enum_doesnt_name_is_neither() {
 }
 
 #[test]
-fn a_module_of_external_spice_has_its_ports_classified_alone() {
+fn a_module_of_cards_has_its_ports_classified_alone() {
     let cell = Module {
         ports: vec![port("vb", port::Role::BIAS, "")],
-        body: Some(ExternalSpice::default().into()),
+        body: Some(Cards::default().into()),
         ..Default::default()
     };
     assert_eq!(

@@ -24,6 +24,7 @@ from python.runfiles import runfiles
 from blocks.miller_ota import sky130_overlap_sensitivity as tool
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ledare import block as block_lib
+from ledare.circuit import extraction_pb2
 from ledare.layout import extracted
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
@@ -35,7 +36,7 @@ miller_ota = MILLER_OTA.generator
 
 # The block's extraction on sky130A, with its LVS report, by their paths in
 # the runfiles.
-_EXTRACTED = own_path("blocks/miller_ota/miller_ota_sky130A_extracted.spice")
+_EXTRACTION = own_path("blocks/miller_ota/miller_ota_sky130A_extraction.binpb")
 _LVS = own_path("blocks/miller_ota/miller_ota_sky130A_lvs_report.binpb")
 
 # The first round's merged plan, by its path in the runfiles.
@@ -56,10 +57,11 @@ class OverlapPlanTest(unittest.TestCase):
         params = MILLER_OTA.parameters(pdk.name, MillerOtaParameters)
         schematic = miller_ota(params, pdk)
         lvs = lvs_report_pb2.LvsReport.FromString(_runfile(_LVS).read_bytes())
-        original = extracted.block(
-            schematic, _runfile(_EXTRACTED).read_text(), lvs, pdk
+        extraction = extraction_pb2.Extraction.FromString(
+            _runfile(_EXTRACTION).read_bytes()
         )
-        _, _, removed, capacitance = tool.derived(original, pdk, params.cc_multiplier)
+        original = extracted.of_extraction(schematic, extraction, lvs).block
+        _, removed, capacitance = tool.derived(original, params.cc_multiplier)
         self.assertTrue(removed)
         self.assertGreater(capacitance, 0.0)
 

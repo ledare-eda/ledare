@@ -140,14 +140,8 @@ fn run() -> Result<(), String> {
             &plan.combined,
         )
     };
-    let (extracted_calls, _) = extractions(
-        &own,
-        &first,
-        &plans,
-        &mut results,
-        &coefficients(&block),
-        &block.simulation,
-    )?;
+    let (extracted_calls, _) =
+        extractions(&own, &first, &plans, &mut results, &coefficients(&block))?;
     let extracted: Responses = decoded(one("--extracted")?)?;
     let results_of: BTreeMap<&str, &Outcome> = extracted
         .responses

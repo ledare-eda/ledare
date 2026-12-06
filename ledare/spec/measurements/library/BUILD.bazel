@@ -511,6 +511,7 @@ py_test(
         ":switched_capacitor_step_library",
         ":switched_capacitor_step_py_pb2",
         "//ledare:runfiles",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:testing",

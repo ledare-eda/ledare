@@ -9,7 +9,7 @@
 // file, a spec check's planner, the copy of the models or the voltage
 // check, reads it so, and imports nothing of signoff.proto: a check's
 // figures of a hazard that the descriptor answers are its
-// `DescriptorSignoff`, whose fields are the catalogue's (`Signoff` in
+// `DescriptorSignoff`, whose fields are the catalogue's (`HazardAnswers` in
 // signoff.proto) by name, number and message (pdk_test.py), as a program
 // that draws or simulates reads the descriptor's half of the catalogue
 // (decisions/pdks_and_tools.md, "A sign-off answer is in a file that only

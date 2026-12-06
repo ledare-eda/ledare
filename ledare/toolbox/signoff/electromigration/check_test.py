@@ -28,7 +28,7 @@ from python.runfiles import runfiles
 from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.runfiles import own_path
 from ledare.signoff import pool_readings
 from ledare.signoff.electromigration import electromigration_report_pb2
@@ -176,9 +176,10 @@ class CheckTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sorted(corners), [c.name for c in pdk_lib.simulation_of(GF180).corners]
+            sorted(corners),
+            [c.name for c in simulation_lib.simulation_of(GF180).corners],
         )
-        for corner in pdk_lib.simulation_of(GF180).corners:
+        for corner in simulation_lib.simulation_of(GF180).corners:
             self.assertEqual(sorted(passives), [p.name for p in corner.passive_corners])
         given: list[Condition] = []
 

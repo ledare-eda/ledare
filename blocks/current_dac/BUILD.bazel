@@ -298,7 +298,7 @@ py_binary(
         ":current_dac_description",
         ":current_dac_py_pb2",
         "//ledare:parameters",
-        "//ledare/circuit:external_spice",
+        "//ledare/circuit:cards",
         "//ledare/layout:extracted",
         "//ledare/layout:names",
         "//ledare/layout:parasitics",
@@ -328,12 +328,12 @@ py_test(
     srcs = ["characterize_test.py"],
     data = [
         ":current_dac_gf180mcuD.gds",
-        ":current_dac_gf180mcuD_extracted.spice",
+        ":current_dac_gf180mcuD_extraction.binpb",
         ":current_dac_gf180mcuD_lvs_report.binpb",
         ":current_dac_gf180mcuD_parameters.binpb",
     ],
     env = {
-        "EXTRACTED": "$(rlocationpath :current_dac_gf180mcuD_extracted.spice)",
+        "EXTRACTION": "$(rlocationpath :current_dac_gf180mcuD_extraction.binpb)",
         "GDS": "$(rlocationpath :current_dac_gf180mcuD.gds)",
         "LVS": "$(rlocationpath :current_dac_gf180mcuD_lvs_report.binpb)",
         "PARAMETERS": "$(rlocationpath :current_dac_gf180mcuD_parameters.binpb)",
@@ -342,6 +342,7 @@ py_test(
     deps = [
         ":current_dac_characterize",
         ":current_dac_py_pb2",
+        "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:extracted",
         "//ledare/pdk",

@@ -14,7 +14,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
-use external_spice::{Card as Parsed, Item, Spice};
+use magic_netlist::{Card as Parsed, Item, Spice};
 use net_names::{Card, Raised};
 
 /// What `eliminate` took out: the floating nodes, and the pairs of the

@@ -1,10 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Holds what the netlister writes of a module of SPICE text, from the
-grammar that it parses the text by (ledare/circuit/external_spice.py),
-to ngspice itself, and what the grammar refuses to what ngspice would make
-of it.
+"""Holds what the netlister writes of a module of cards (circuit.proto's
+`Cards`, ledare/toolbox/ngspice/compile/body.rs) to ngspice itself, and what
+it refuses to what ngspice would make of it.
 
 - Names and nodes: an R card's name with each letter, digit and "_", and
   a node with each of them, one name of a node joined to another by ".",
@@ -12,23 +11,23 @@ of it.
   through which hold it to be a node of its own; letters in lower case in
   one module and in upper case in another, as ngspice reads them
   regardless of case.
-- Numbers, in each position, of each form that the grammar has there and
-  at its bounds, 21 digits and an exponent of two: ngspice reads an R or a
+- Numbers, in each position, of each form that a card has there and at
+  its bounds, 21 digits and an exponent of two: ngspice reads an R or a
   C card's value and a D card's parameter as the integer of its digits
   times a power of ten (`_evaluated`), which the test holds to the bit,
-  within 2e-15 of Ledare's reading (`external_spice.number`); and an X
-  card's parameter as Ledare reads it, to the bit, which a device of the
-  subcircuit takes through 16 digits (`_substituted`), to the bit too.
-  Past the bounds, ngspice's readings part, a NaN in a C card's value
-  and 0 in a parameter, or 0 in one and not in the other, which the
-  grammar refuses.
-- The cells and parameters of each PDK's descriptor (`vocabulary`): each
+  within 2e-15 of Ledare's reading (ledare/circuit/cards.py's `number`);
+  and an X card's parameter as Ledare reads it, to the bit, which a
+  device of the subcircuit takes through 16 digits (`_substituted`), to
+  the bit too. Past the bounds, ngspice's readings part, a NaN in a C
+  card's value and 0 in a parameter, or 0 in one and not in the other,
+  which the netlister refuses.
+- The cells and parameters of each PDK's descriptor (`_vocabulary`): each
   MOSFET class's cell with each of its parameters, held at the model's
   instance, gf180mcuD's to the bit, sky130A's, which its models scale
   (`.option scale`), within 1e-15; each passive's cell, with each of its
   parameters, held to change the device that it sets; and each diode's,
   a subcircuit's X card or a model's D card, held to the bit.
-- What the grammar refuses, as ngspice would read it: a parameter that
+- What the netlister refuses, as ngspice would read it: a parameter that
   overrides one that the subcircuit computes (`ledare_stress_on`), a node
   that joins one inside an instance (`x0.11`), an R or a C card's
   parameter, which changes it (`m=`, `r=`, `scale=`), and `temper`, on
@@ -46,10 +45,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.circuit import circuit_pb2, external_spice
-from ledare.circuit.external_spice import number
+from ledare.circuit import cards_testing, circuit_pb2
+from ledare.circuit.cards import number
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import section_files
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
@@ -162,28 +162,54 @@ def _printing(vectors: list[str]) -> str:
 
 
 def _block(name: str, pins: list[str], cards: list[str]) -> Block:
-    """A block of module `name`, of SPICE text, of `cards`."""
+    """A block of module `name`, of `cards`, each a card's words."""
     module = circuit_pb2.Module(
         name=name,
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=[
             circuit_pb2.Port(name=pin, direction=circuit_pb2.Port.INOUT) for pin in pins
         ],
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt=name,
-            spice="\n".join(
-                ["* a comment", f".subckt {name} {' '.join(pins)}", *cards, ".ends"]
-            )
-            + "\n",
-        ),
+        cards=cards_testing.cards("\n".join(cards)),
     )
     return Block(circuit_pb2.Package(top=name, modules=[module]))
+
+
+def _vocabulary(
+    pdk: pdk_lib.Pdk,
+) -> tuple[dict[str, frozenset[str]], dict[str, frozenset[str]]]:
+    """The cells that `pdk`'s cards may instantiate, each with the parameters
+    that a card may give it, as the netlister holds a body to them
+    (ledare/circuit/magic_netlist.rs's `vocabulary`): the subcircuits, of X
+    cards, and the models, of D cards."""
+    subcircuits: dict[str, frozenset[str]] = {}
+    models: dict[str, frozenset[str]] = {}
+    mosfets = frozenset(simulation_lib.simulation_of(pdk).mosfet_parameters)
+    descriptor = pdk.descriptor
+    for c in descriptor.device_classes:
+        for mosfet in (c.nmos, c.pmos):
+            subcircuits.setdefault(mosfet.cell, mosfets)
+    for r in descriptor.resistor_classes:
+        subcircuits.setdefault(
+            r.cell, frozenset(n for n in (r.spice.width, r.spice.length) if n)
+        )
+    for c in descriptor.capacitor_classes:
+        for cell in (c.cell, c.extracted_cell):
+            if cell:
+                subcircuits.setdefault(
+                    cell, frozenset(n for n in (c.spice.width, c.spice.length) if n)
+                )
+    for d in descriptor.diode_classes:
+        found = subcircuits if d.spice.subcircuit else models
+        found.setdefault(
+            d.cell, frozenset(n for n in (d.spice.area, d.spice.perimeter) if n)
+        )
+    return subcircuits, models
 
 
 def _models(pdk: pdk_lib.Pdk) -> str:
     """The lines that include Ledare's copy of `pdk`'s models, at its typical
     corners, with its diodes'."""
-    simulation = pdk_lib.simulation_of(pdk)
+    simulation = simulation_lib.simulation_of(pdk)
     root = pdk_lib.models_root(pdk)
     (typical,) = [c for c in simulation.corners if c.name == "tt"]
     files = [
@@ -237,15 +263,20 @@ def _numbers(kind: str) -> list[str]:
     ]
 
 
-def _refused(module: str, cards: list[str], pdk: pdk_lib.Pdk | None) -> str:
-    """The netlister's refusal of module `module` of `cards`."""
+def _refused(
+    module: str,
+    cards: list[str],
+    pdk: pdk_lib.Pdk | None,
+    pins: tuple[str, str] = ("a", "b"),
+) -> str:
+    """The netlister's refusal of module `module` of `cards`, of `pins`."""
     try:
         netlister_testing.circuit(
-            _deck_package(_block(module, ["a", "b"], cards)),
+            _deck_package(_block(module, list(pins), cards), pins),
             pdk,
             stress_scales={module: 1.0}
             if pdk is not None
-            and pdk_lib.simulation_of(pdk).HasField("stress_subcircuits")
+            and simulation_lib.simulation_of(pdk).HasField("stress_subcircuits")
             else None,
         )
     except ValueError as error:
@@ -253,10 +284,13 @@ def _refused(module: str, cards: list[str], pdk: pdk_lib.Pdk | None) -> str:
     raise AssertionError(f"the netlister writes {cards}")
 
 
-def _deck_package(dut: Block) -> circuit_pb2.Package:
+def _deck_package(
+    dut: Block, pins: tuple[str, str] = ("a", "b")
+) -> circuit_pb2.Package:
+    """A testbench of `dut`, its first pin driven and its second grounded."""
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     bench.add("VA", parts.vsource(1.0), p="a", n="gnd")
-    bench.add("DUT", dut, a="a", b="gnd")
+    bench.place("DUT", dut, {pins[0]: "a", pins[1]: "gnd"})
     return bench.build("bench", [ground("gnd")]).package
 
 
@@ -462,9 +496,9 @@ class VocabularyTest(unittest.TestCase):
         `passives`' parameters doubled in a card of its own, which changes
         the device that it names; a diode's, a subcircuit's or a model's,
         at its D device, to the bit."""
-        vocabulary = external_spice.vocabulary(pdk)
+        subcircuits, models = _vocabulary(pdk)
         self.assertEqual(
-            set(vocabulary.subcircuits) - set(passives),
+            set(subcircuits) - set(passives),
             {
                 *(
                     cell
@@ -477,7 +511,7 @@ class VocabularyTest(unittest.TestCase):
         cards: list[str] = []
         checks: list[tuple[str, str, float]] = []
         changed: list[tuple[str, str]] = []
-        unit = pdk_lib.simulation_of(pdk).length_unit_m
+        unit = simulation_lib.simulation_of(pdk).length_unit_m
         powers = {"ad": 2, "as": 2, "nrd": 0, "nrs": 0}
         # Each MOSFET cell's least length, in the netlists' unit, at which
         # a bin of its models takes it.
@@ -486,7 +520,7 @@ class VocabularyTest(unittest.TestCase):
             for c in pdk.descriptor.device_classes
             for m in (c.nmos, c.pmos)
         }
-        for index, (cell, allowed) in enumerate(sorted(vocabulary.subcircuits.items())):
+        for index, (cell, allowed) in enumerate(sorted(subcircuits.items())):
             name = f"x{index}"
             if allowed == frozenset(mosfet):
                 given = {**mosfet, "l": least[cell]}
@@ -539,9 +573,7 @@ class VocabularyTest(unittest.TestCase):
                             _substituted(number(value)),
                         )
                     )
-        for index, (model_name, allowed) in enumerate(
-            sorted(vocabulary.models.items())
-        ):
+        for index, (model_name, allowed) in enumerate(sorted(models.items())):
             values = dict(zip(sorted(allowed), ("1p", "4u"), strict=True))
             cards.append(
                 f"D{index} b a {model_name} "
@@ -552,7 +584,9 @@ class VocabularyTest(unittest.TestCase):
                     (f"@d.xdut.d{index}[{parameter}]", parameter, _evaluated(value))
                 )
         scale = (
-            1.0 if pdk_lib.simulation_of(pdk).HasField("stress_subcircuits") else None
+            1.0
+            if simulation_lib.simulation_of(pdk).HasField("stress_subcircuits")
+            else None
         )
         vectors = [vector for vector, _, _ in checks]
         vectors += [vector for pair in changed for vector in pair]
@@ -576,7 +610,7 @@ def _doubled(value: str) -> str:
 
 
 class RefusedTest(unittest.TestCase):
-    """What the grammar refuses, held to what ngspice would make of it."""
+    """What the netlister refuses, held to what ngspice would make of it."""
 
     def test_a_parameter_that_the_subcircuit_computes(self) -> None:
         """gf180mcuD's MOSFET subcircuit computes its estimate of the stress
@@ -635,7 +669,8 @@ class RefusedTest(unittest.TestCase):
 
     def test_a_parameter_of_an_r_or_a_c_card(self) -> None:
         """ngspice takes a capacitor's `m=` and a resistor's `m=`, `r=` and
-        `scale=` as changing it, which the grammar refuses."""
+        `scale=` as changing it, which the grammar refuses, and which a typed
+        card of a resistor or a capacitor can't hold."""
         cards = {
             "C0 a b 1f m=1000": ("@c.xdut.c0[capacitance]", 1e-12),
             "R1 a b 1000 m=2": ("@r.xdut.r1[i]", 2e-3),
@@ -650,34 +685,31 @@ class RefusedTest(unittest.TestCase):
         for card, (vector, value) in cards.items():
             with self.subTest(card=card):
                 self.assertAlmostEqual(_printed(output, vector) / value, 1, delta=1e-12)
-                self.assertRegex(_refused("dut", [card], None), "parameter")
+                with self.assertRaisesRegex(ValueError, "parameter"):
+                    cards_testing.card(card)
 
     def test_temper(self) -> None:
         """ngspice fails on a node, a pin or a subcircuit named `temper`, in
         any case, as the netlister would write it: it crashes, or now and
         then stops with an error instead, so the test holds it to failing,
-        not to how; the grammar refuses each."""
+        not to how; the netlister refuses each."""
         for name in ("temper", "TEMPER"):
             for subckt, pins, card in (
-                ("dut", "a b", f"R0 a {name} 1000"),
-                ("dut", f"a {name}", f"R0 a {name} 1000"),
-                (name, "a b", "R0 a b 1000"),
+                ("dut", ("a", "b"), f"R0 a {name} 1000"),
+                ("dut", ("a", name), f"R0 a {name} 1000"),
+                (name, ("a", "b"), "R0 a b 1000"),
             ):
                 with self.subTest(name=name, subckt=subckt, pins=pins):
                     ran = _run(
-                        f"* temper\n.subckt {subckt} {pins}\n{card}\nR1 a b 1000\n"
-                        f".ends\nVA a 0 1\nXdut a 0 {subckt}\n"
+                        f"* temper\n.subckt {subckt} {' '.join(pins)}\n{card}\n"
+                        f"R1 a b 1000\n.ends\nVA a 0 1\nXdut a 0 {subckt}\n"
                         ".control\nop\n.endc\n.end\n"
                     )
                     self.assertNotEqual(ran.returncode, 0)
-                    with self.assertRaisesRegex(
-                        external_spice.SpiceError, "temperature|outside"
-                    ):
-                        external_spice.parse(
-                            subckt,
-                            f".subckt {subckt} {pins}\n{card}\n.ends\n",
-                            external_spice.vocabulary(None),
-                        )
+                    self.assertRegex(
+                        _refused(subckt, [card, "R1 a b 1000"], None, pins),
+                        "temperature",
+                    )
 
     def test_a_subcircuit_named_as_the_ground(self) -> None:
         """ngspice reads a subcircuit's name `gnd`, in any case, as the global
@@ -693,12 +725,7 @@ class RefusedTest(unittest.TestCase):
                 self.assertIn(
                     "Too few parameters for subcircuit", ran.stdout + ran.stderr
                 )
-                with self.assertRaisesRegex(external_spice.SpiceError, "global ground"):
-                    external_spice.parse(
-                        name,
-                        f".subckt {name} a b\nR0 a b 1000\n.ends\n",
-                        external_spice.vocabulary(None),
-                    )
+                self.assertRegex(_refused(name, ["R0 a b 1000"], None), "global ground")
 
 
 class DiodeTest(unittest.TestCase):

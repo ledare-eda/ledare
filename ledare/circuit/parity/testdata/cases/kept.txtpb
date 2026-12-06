@@ -10,7 +10,7 @@
 # where the pairs are no symmetry, and where the symmetry's lookup fails;
 # intents stated twice that are invalid so; and modules of a name that
 # comes twice, whose mirror parasitics go to the last of the name, which
-# becomes a netlist where it is of external SPICE or of no body. Not valid.
+# becomes a netlist where it is of cards or of no body. Not valid.
 
 top: "unknown_net"
 # Of a net that the module lacks, stated twice, its nets out of order.
@@ -745,7 +745,7 @@ modules {
   }
 }
 # A module of a name that comes twice, whose mirror parasitics go
-# to the last of the name, of external SPICE.
+# to the last of the name, of cards.
 modules {
   name: "dup_spice"
   kind: MANUFACTURABLE
@@ -816,11 +816,11 @@ modules {
     intents { mirror_parasitics { resistance: true nets: "o1" } }
   }
 }
-# The last of the name, of external SPICE, a netlist of them once canonical.
+# The last of the name, of cards, a netlist of them once canonical.
 modules {
   name: "dup_spice"
   kind: MANUFACTURABLE
-  external_spice { subckt: "dup" }
+  cards {}
 }
 # A module of a name that comes twice, whose mirror parasitics go
 # to the last of the name, of no body.

@@ -322,7 +322,7 @@ fn holding(holds_it: Holds, checked: &Checked) -> (BTreeSet<Key>, Vec<Sentence>)
 /// The classes of the resistors of the circuit `package`, its top module
 /// the block's, and of the modules that it places at every level, each
 /// with its cell, the last that the walk meets, in the order of the
-/// classes' names (`_resistors`). A module of SPICE text has none. Each
+/// classes' names (`_resistors`). A module of cards has none. Each
 /// module's are found once, as the last of its walk's are its own walk's
 /// last, with how deep its walk nests, so that a module found again counts
 /// its nesting where it is placed again, as Python's walk, which walks it

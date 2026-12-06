@@ -276,7 +276,7 @@ modules {
   name: "extracted"
   kind: MANUFACTURABLE
   ports { name: "a" direction: INPUT role: SIGNAL }
-  external_spice { subckt: "extracted" spice: ".subckt extracted a\n.ends\n" }
+  cards {}
 }
 modules {
   name: "tb"

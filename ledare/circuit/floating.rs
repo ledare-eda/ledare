@@ -11,7 +11,7 @@
 //! In a graph of a module's nets, each MOSFET's drain and source and each
 //! resistor's ends are joined, and the module's ports are driven; a module
 //! is checked with the modules that it places, which join their ports as
-//! their own channels and resistors do, and a module of SPICE text joins
+//! their own channels and resistors do, and a module of cards joins
 //! all of its ports. See floating.py for what each means.
 //!
 //! The Python's `_reach` recurses into each module that a module places;

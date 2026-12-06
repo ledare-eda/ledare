@@ -151,7 +151,7 @@ def _spice(name: str) -> Fixture:
     package = circuit_pb2.Package()
     package.CopyFrom(parent.package)
     (module,) = [m for m in package.modules if m.name == child.name]
-    module.external_spice.subckt = module.name
+    module.cards.SetInParent()
     return _circuit(package, pdk)
 
 

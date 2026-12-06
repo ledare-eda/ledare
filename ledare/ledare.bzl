@@ -5262,8 +5262,8 @@ With a layout, also for each PDK:
   LedareLvsInfo.
 * `name_<pdk>_extraction`: the netlist extracted from the layout, with
   parasitic capacitances and wire resistance, and with the schematic's
-  net names, `name_<pdk>_extracted.spice`. It runs at the same time as
-  LVS.
+  net names, the extraction's typed result, `name_<pdk>_extraction.binpb`.
+  It runs at the same time as LVS.
 
 Each of the checks below is a build action, a run of
 `name_<pdk>_signoff_reports` (or, for Ledare's own invariants, the symmetry
@@ -7982,14 +7982,13 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = private,
     )
 
-    # framework_tests reads every block's extraction, its text and its typed
-    # result, which it holds to each other
+    # framework_tests reads every block's extraction's typed result
     # (framework_tests/private/extraction_message_test.rs).
     layout_extraction(
         name = name + "_extraction",
         testonly = testonly,
         layout = layout,
-        extracted = name + "_extracted.spice",
+        extraction = name + "_extraction.binpb",
         tags = built_tags,
         visibility = [Label("//framework_tests/private:__pkg__")] + private,
     )

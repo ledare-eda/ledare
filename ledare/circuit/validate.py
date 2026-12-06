@@ -761,11 +761,10 @@ def problems(package: circuit_pb2.Package) -> list[str]:
         body = module.WhichOneof("body")
         if body == "netlist":
             _check_netlist(module, modules, found)
-        elif body == "external_spice":
-            if not module.external_spice.subckt:
-                found.append(f"{module.name}: external SPICE module names no subckt")
-        else:
+        elif body is None:
             found.append(f"{module.name}: module has no body")
+        # A module of cards is the simulator's to check, where it writes its
+        # cards (ledare/toolbox/ngspice/compile/body.rs).
 
     _check_cycles(modules, found)
     if not found:

@@ -162,7 +162,7 @@ def _whole(spec: Spec[Any, Any]) -> HotCarriersReadings:
 
 
 def _answers(
-    filled: check_estimates.Filled[signoff_pb2.Signoff],
+    filled: check_estimates.Filled[signoff_pb2.HazardAnswers],
 ) -> hot_carriers_config_pb2.HotCarriersConfig:
     """`filled` as the tool's configuration file keeps it, of its own answer
     unfilled, each fill's record made (hot_carriers_program.py's

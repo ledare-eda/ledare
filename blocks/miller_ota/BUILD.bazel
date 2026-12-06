@@ -209,8 +209,8 @@ py_library(
         ":miller_ota_description",
         ":miller_ota_py_pb2",
         "//ledare:parameters",
+        "//ledare/circuit:cards",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
         "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:extracted",
         "//ledare/pdk",
@@ -250,11 +250,8 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":sky130_overlap_sensitivity",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout:extracted_marks",
-        "//ledare/pdk",
-        "//ledare/pdk:testing",
-        "//pdks/sky130A:sky130A_descriptor",
+        "//ledare/circuit:cards_testing",
+        "//ledare/circuit:circuit_py_pb2",
     ],
 )
 
@@ -268,7 +265,7 @@ py_test(
     srcs = ["sky130_overlap_sensitivity_plan_test.py"],
     args = ["$(rlocationpath :sky130_overlap_sensitivity_sky130A_simulations_plan_0)"],
     data = [
-        ":miller_ota_sky130A_extracted.spice",
+        ":miller_ota_sky130A_extraction.binpb",
         ":miller_ota_sky130A_lvs_report.binpb",
         ":sky130_overlap_sensitivity_sky130A_simulations_plan_0",
     ],
@@ -279,6 +276,7 @@ py_test(
         ":miller_ota_py_pb2",
         ":sky130_overlap_sensitivity",
         "//ledare:runfiles",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:testing",

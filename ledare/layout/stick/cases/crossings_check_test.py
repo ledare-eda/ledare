@@ -30,9 +30,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.circuit import extraction_pb2
 from ledare.layout import (
     dummies,
-    extracted_marks,
     extraction_check,
     gds,
     reference_netlist,
@@ -88,15 +88,17 @@ class CrossingsCheckTest(unittest.TestCase):
             directory / "lvs",
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
-        extracted = extraction_check.extract_parasitics(
-            runfile(MAGIC),
-            pdk,
-            drawing,
-            directory / "pex",
-            block.package,
-            cell.library(pdk.name),
-        ).read_text()
-        self.assertEqual(extracted_marks.naming_error(extracted) or "", "")
+        extracted = extraction_pb2.Extraction.FromString(
+            extraction_check.extract_parasitics(
+                runfile(MAGIC),
+                pdk,
+                drawing,
+                directory / "pex",
+                block.package,
+                cell.library(pdk.name),
+            ).read_bytes()
+        )
+        self.assertEqual(extracted.naming_problem, "")
         report = symmetry_program.symmetry_report(
             pdk, extracted, block.package, spec_class=None
         )

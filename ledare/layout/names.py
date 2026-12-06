@@ -35,8 +35,8 @@ from collections.abc import (
 )
 from dataclasses import dataclass, replace
 
-from ledare.circuit import circuit_pb2, devices, external_spice
-from ledare.circuit.external_spice import Spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import circuit_pb2, devices
 
 # The GDS property of a reference that names the instance; Magic reads it as
 # the instance's name.
@@ -196,28 +196,31 @@ _EXTRACTED_PREFIXES = "".join(
 )
 
 
-def extracted_devices(spice: Spice, nets: Collection[str]) -> list[Device]:
-    """The devices (not resistors or capacitors) of an extracted netlist,
-    parsed (ledare/circuit/external_spice.py), whose nets are `nets`,
-    with the nets of their terminals: its subcircuits, MOSFETs and
-    diodes."""
+def extracted_devices(cards: circuit_pb2.Cards, nets: Collection[str]) -> list[Device]:
+    """The devices (not resistors or capacitors) of an extracted netlist's
+    cards (circuit.proto's `Cards`), whose nets are `nets`, with the nets of
+    their terminals: its subcircuits, MOSFETs and diodes."""
     return [
         Device(
-            card.name, card.cell, tuple(net(n, nets) for n in card.nodes), card.nodes
+            card.name,
+            card.device.cell,
+            tuple(net(n, nets) for n in card.device.nets),
+            tuple(card.device.nets),
         )
-        for card in spice.cards
-        if card.kind in _EXTRACTED_PREFIXES
+        for card in cards.cards
+        if card.WhichOneof("element") == "device"
+        and card.name[:1] in _EXTRACTED_PREFIXES
     ]
 
 
-def capacitors(spice: Spice) -> list[tuple[str, str, float]]:
-    """The capacitors of an extracted netlist, parsed: their nodes, and
+def capacitors(cards: circuit_pb2.Cards) -> list[tuple[str, str, float]]:
+    """The capacitors of an extracted netlist's cards: their nodes, and
     femtofarads."""
     found: list[tuple[str, str, float]] = []
-    for card in spice.cards:
-        if card.kind == "C":
-            a, b = card.nodes
-            found.append((a, b, external_spice.number(card.value, -15)))
+    for card in cards.cards:
+        if card.WhichOneof("element") == "capacitor":
+            a, b = card.capacitor.nets
+            found.append((a, b, cards_lib.number(card.capacitor.value, -15)))
     return found
 
 
@@ -255,20 +258,22 @@ def _by_key(package: circuit_pb2.Package) -> dict[tuple[object, ...], list[Devic
 
 
 def _extracted(
-    spice: Spice, nets: Collection[str], cells: Mapping[str, str] | None
+    cards: circuit_pb2.Cards, nets: Collection[str], cells: Mapping[str, str] | None
 ) -> list[Device]:
     """`extracted_devices`, with the schematic's cells for those that Magic
     extracts as `cells`' keys."""
     return [
         replace(device, cell=(cells or {}).get(device.cell, device.cell))
-        for device in extracted_devices(spice, nets)
+        for device in extracted_devices(cards, nets)
     ]
 
 
 def matched(
-    spice: Spice, package: circuit_pb2.Package, cells: Mapping[str, str] | None = None
+    cards: circuit_pb2.Cards,
+    package: circuit_pb2.Package,
+    cells: Mapping[str, str] | None = None,
 ) -> list[tuple[Device, list[Device]]]:
-    """Each device of the extracted netlist `spice`, parsed, that is a device of
+    """Each device of the extracted netlist's `cards` that is a device of
     `package`, with the schematic devices it can be: those on the same nets.
     (A schematic device with multipliers is several devices of the netlist,
     and devices in parallel can't be told apart.) `cells` maps the cells
@@ -278,6 +283,6 @@ def matched(
     schematic = _by_key(package)
     return [
         (device, schematic[device.key(mosfets, diodes)])
-        for device in _extracted(spice, flat_nets(package), cells)
+        for device in _extracted(cards, flat_nets(package), cells)
         if device.key(mosfets, diodes) in schematic
     ]

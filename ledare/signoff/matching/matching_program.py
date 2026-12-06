@@ -23,7 +23,7 @@ from collections.abc import Collection, Mapping
 from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
-from ledare.pdk import check_estimates, estimates_pb2, signoff_pb2
+from ledare.pdk import check_estimates, estimates_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
 from ledare.signoff import programs
@@ -53,13 +53,13 @@ METALS = ("li", "m1", "m2", "m3", "m4", "m5", "capm")
 UNDER_METALS = ("diff", "tap", "poly")
 
 
-def answers(pdk: Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
+def answers(pdk: Pdk) -> check_estimates.Filled[signoff_pb2.HazardAnswers]:
     """`pdk`'s own figures of the matching check filled from Ledare's
     estimates of them, as its matching configuration keeps them
     (ledare/pdk_matching.bzl), for a sweep and a test: the non-minimum
     size's multiple, the PDK's or its estimate's."""
     estimated = check_estimates.load(pdk, ("matching",), estimates_pb2.PdkEstimate)
-    own = signoff_pb2.Signoff()
+    own = signoff_pb2.HazardAnswers()
     own.matching.CopyFrom(signoff_lib.matching_figures(pdk))
     return check_estimates.filled(own, estimated)
 
@@ -129,8 +129,8 @@ def report(
     pdk: Pdk,
     tested: Collection[Cell] = (),
     foreign: Mapping[str, str] | None = None,
-    filled: check_estimates.Filled[signoff_pb2.Signoff] | None = None,
-    signoff: signoff_pb2.Signoff | None = None,
+    filled: check_estimates.Filled[signoff_pb2.HazardAnswers] | None = None,
+    poly_resistance: pdk_pb2.LayerResistance | None = None,
 ) -> matching_report_pb2.MatchingReport:
     """How well finished `cell` meets the levels of its module's matched
     groups and those of the blocks placed in it, as the program writes it:
@@ -142,8 +142,8 @@ def report(
     which a sweep gives; `filled` the matching figures filled from Ledare's
     estimates (`answers`), whose `matching.sizes` the non-minimum size holds
     the groups to and whose fills of it the report names, none where it is
-    None, so that the rule isn't measured or reported; `signoff` answers
-    whose poly's resistance the same wiring meshes a net's poly at, by
+    None, so that the rule isn't measured or reported; `poly_resistance`
+    the poly's resistance that the same wiring meshes a net's poly at, by
     default `pdk`'s matching configuration's. The program reads them as the
     PDK's matching configuration (`--config`). Two cells of one name that
     draw alike in other orders are refused (`one_cell_per_name`); what the
@@ -155,9 +155,8 @@ def report(
         config.fills.extend(
             fill.record for fill in filled.fills if fill.hazard == "matching"
         )
-    if signoff is not None:
-        if signoff.HasField("poly_resistance"):
-            config.poly_resistance.CopyFrom(signoff.poly_resistance)
+    if poly_resistance is not None:
+        config.poly_resistance.CopyFrom(poly_resistance)
     else:
         given = signoff_lib.matching(pdk)
         if given.HasField("poly_resistance"):

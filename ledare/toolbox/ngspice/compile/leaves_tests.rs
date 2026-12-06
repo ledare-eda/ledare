@@ -96,10 +96,31 @@ fn gf180_pdk(with_stress_subcircuits: bool) -> Process {
     Process::new(descriptor, simulation)
 }
 
-fn parse_gf180(text: &str) -> external_spice::Spice {
-    let pdk = gf180_pdk(true);
-    let vocab = external_spice::vocabulary(Some(pdk.parts())).expect("valid vocabulary");
-    external_spice::parse("c", text, &vocab, false).expect("valid external spice")
+/// The written cards of the module of `text`, a netlist whose `.subckt`
+/// card names the module and its ports, on `pdk`.
+fn written_of(text: &str, pdk: &Process) -> crate::body::Body {
+    let header = (text.lines())
+        .find(|line| line.starts_with(".subckt"))
+        .expect("a .subckt card");
+    let mut words = header.split(' ').skip(1);
+    let name = words.next().expect("a subcircuit");
+    let module = circuit_rust_proto::ledare::Module {
+        name: name.to_string(),
+        ports: words
+            .map(|pin| circuit_rust_proto::ledare::Port {
+                name: pin.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let cards = circuit_cards_testing::cards(text);
+    let vocab = crate::body::vocabulary(Some(pdk)).expect("valid vocabulary");
+    crate::body::body(&module, &cards, &vocab).expect("valid cards")
+}
+
+fn parse_gf180(text: &str) -> crate::body::Body {
+    written_of(text, &gf180_pdk(true))
 }
 
 #[test]
@@ -467,9 +488,9 @@ fn stress_shift_matches_bsim4_form_and_reference() {
 
 #[test]
 fn stress_lines_match_python_exact_param_text_and_netlister_prefix() {
-    assert!(PARAMETER.starts_with(external_spice::NETLISTER));
-    assert!(THRESHOLD.starts_with(external_spice::NETLISTER));
-    assert!(MOBILITY.starts_with(external_spice::NETLISTER));
+    assert!(PARAMETER.starts_with(magic_netlist::NETLISTER));
+    assert!(THRESHOLD.starts_with(magic_netlist::NETLISTER));
+    assert!(MOBILITY.starts_with(magic_netlist::NETLISTER));
 
     let emitted = stress::lines(&SKY_N, 1.0).unwrap();
     for line in &emitted {
@@ -479,7 +500,7 @@ fn stress_lines_match_python_exact_param_text_and_netlister_prefix() {
             .split_once('=')
             .expect("=")
             .0;
-        assert!(name.starts_with(external_spice::NETLISTER), "{name}");
+        assert!(name.starts_with(magic_netlist::NETLISTER), "{name}");
     }
     assert_eq!(
         emitted,
@@ -740,7 +761,7 @@ fn stress_fingers_counts_eligible_and_refuses_missing_sa_sb() {
     let nfet: HashSet<String> = ["nfet_03v3".to_string()].into_iter().collect();
     assert_eq!(
         stress::fingers(&missing_sa, &nfet).unwrap_err(),
-        "c: line 2: X0 has no 'sa'"
+        "c: X0 has no 'sa'"
     );
 
     let missing_sb = parse_gf180(
@@ -750,7 +771,7 @@ fn stress_fingers_counts_eligible_and_refuses_missing_sa_sb() {
     );
     assert_eq!(
         stress::fingers(&missing_sb, &nfet).unwrap_err(),
-        "c: line 2: X0 has no 'sb'"
+        "c: X0 has no 'sb'"
     );
 }
 
@@ -763,8 +784,7 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
                 X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=0 sb=4.4e-7\n\
                 R0 a y 2.0\n\
                 .ends inverter\n";
-    let vocab = external_spice::vocabulary(Some(pdk.parts())).unwrap();
-    let spice = external_spice::parse("inverter", text, &vocab, false).unwrap();
+    let spice = written_of(text, &pdk);
 
     // count_mosfets: 2 MOSFET X cards, only X0 has sa > 0 && sb > 0 && nf == 1.
     assert_eq!(
@@ -783,49 +803,40 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
     );
 
     // count_mosfets excludes nf != 1 from eligible fingers while counting it in instances.
-    let multi_nf_spice = external_spice::Spice {
-        head: Vec::new(),
+    let card = |words: &[&str]| crate::body::Card {
+        words: words.iter().map(|word| word.to_string()).collect(),
+    };
+    let multi_nf_spice = crate::body::Body {
         subckt: "multi".into(),
         pins: vec!["d".into(), "g".into(), "s".into(), "b".into()],
-        widths: vec![4],
-        body: vec![
-            external_spice::Item::Card(external_spice::Card {
-                words: vec![
-                    "X0".into(),
-                    "d".into(),
-                    "g".into(),
-                    "s".into(),
-                    "b".into(),
-                    "nfet_03v3".into(),
-                    "w=1u".into(),
-                    "l=0.28u".into(),
-                    "sa=1u".into(),
-                    "sb=1u".into(),
-                    "nf=2".into(),
-                ],
-                line: 2,
-                comment: String::new(),
-            }),
-            external_spice::Item::Card(external_spice::Card {
-                words: vec![
-                    "X1".into(),
-                    "d".into(),
-                    "g".into(),
-                    "s".into(),
-                    "b".into(),
-                    "nfet_03v3".into(),
-                    "w=1u".into(),
-                    "l=0.28u".into(),
-                    "sa=1u".into(),
-                    "sb=1u".into(),
-                    "nf=1".into(),
-                ],
-                line: 3,
-                comment: String::new(),
-            }),
+        cards: vec![
+            card(&[
+                "X0",
+                "d",
+                "g",
+                "s",
+                "b",
+                "nfet_03v3",
+                "w=1u",
+                "l=0.28u",
+                "sa=1u",
+                "sb=1u",
+                "nf=2",
+            ]),
+            card(&[
+                "X1",
+                "d",
+                "g",
+                "s",
+                "b",
+                "nfet_03v3",
+                "w=1u",
+                "l=0.28u",
+                "sa=1u",
+                "sb=1u",
+                "nf=1",
+            ]),
         ],
-        ends: vec![".ends".into()],
-        tail: Vec::new(),
     };
     assert_eq!(
         stress::count_mosfets(&multi_nf_spice, Some(&pdk)).unwrap(),
@@ -836,13 +847,7 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
     );
 
     // apply_stress on a module with zero MOSFETs leaves `written` empty.
-    let resistor_only = external_spice::parse(
-        "res_only",
-        ".subckt res_only a b\nR0 a b 10\n.ends\n",
-        &vocab,
-        false,
-    )
-    .unwrap();
+    let resistor_only = written_of(".subckt res_only a b\nR0 a b 10\n.ends\n", &pdk);
     let mut res_cards: Vec<Vec<String>> = resistor_only.cards().map(|c| c.words.clone()).collect();
     let mut res_written = Vec::new();
     stress::apply_stress(
@@ -909,7 +914,7 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
         .unwrap_err();
     assert!(
         err.contains(
-            "inverter: line 2: X0 is an instance of a MOSFET of the PDK's classes without a scale"
+            "inverter: X0 is an instance of a MOSFET of the PDK's classes without a scale"
         ),
         "unexpected error: {err}"
     );
@@ -943,15 +948,12 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
     );
 
     // Subcircuit named after a PDK MOSFET cell -> refused.
-    let shadowed = external_spice::parse(
-        "inverter",
+    let shadowed = written_of(
         ".subckt nfet_03v3 a y vdd vss\n\
          X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n\
          .ends\n",
-        &vocab,
-        false,
-    )
-    .unwrap();
+        &pdk,
+    );
     let mut shadowed_cards: Vec<Vec<String>> = shadowed.cards().map(|c| c.words.clone()).collect();
     let err = stress::apply_stress(
         "inverter",
@@ -962,7 +964,7 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
         None,
     )
     .unwrap_err();
-    assert!(err.contains("defines nfet_03v3"), "unexpected error: {err}");
+    assert!(err.contains("define nfet_03v3"), "unexpected error: {err}");
 }
 
 /// Replaces `ledare/sim/compile/compare_test.py::test_stress_dedup_distinguishes_positive_and_negative_zero_scale`:
@@ -974,8 +976,7 @@ fn stress_apply_distinguishes_positive_and_negative_zero_scale() {
     let text = ".subckt dut a y\n\
                 X0 y a a a nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n\
                 .ends dut\n";
-    let vocab = external_spice::vocabulary(Some(pdk.parts())).unwrap();
-    let spice = external_spice::parse("dut", text, &vocab, false).unwrap();
+    let spice = written_of(text, &pdk);
 
     for (scale, expected_param, expected_bits) in [
         (0.0_f64, "ledare_stress=0.0", 0.0_f64.to_bits()),

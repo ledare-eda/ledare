@@ -27,7 +27,7 @@ mod _estimates {
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::{PyBytes, PyType};
-    use simulation_rust_proto::ledare::Simulation;
+    use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
     /// An exception of `class`, the caller's, of `words`.
     fn of_class(class: &Bound<'_, PyType>, words: String) -> PyErr {
@@ -190,7 +190,7 @@ mod _estimates {
 
     /// Where a unit of `cell`'s spread rests on a mismatch of Ledare's
     /// choosing, in the words that the results give it, of the descriptor
-    /// `pdk`'s bytes and its simulator's configuration, `simulation`'s, as
+    /// `pdk`'s bytes and what Ledare reads of its simulator, `facts`'s, as
     /// the block takes `estimated`: `declined`, and
     /// `overridden`, the names of those that it gives its own figures for;
     /// empty where the PDK's models alone deal it. Raises `ValueError` for
@@ -198,7 +198,7 @@ mod _estimates {
     #[pyfunction]
     fn resting(
         pdk: Bound<'_, PyBytes>,
-        simulation: Bound<'_, PyBytes>,
+        facts: Bound<'_, PyBytes>,
         cell: &str,
         estimated: Vec<Bound<'_, PyBytes>>,
         declined: BTreeSet<String>,
@@ -206,13 +206,12 @@ mod _estimates {
     ) -> PyResult<String> {
         let pdk = build_decode::decode::<Pdk>(pdk.as_bytes())
             .map_err(|e| PyValueError::new_err(format!("the descriptor doesn't decode: {e}")))?;
-        let simulation =
-            build_decode::decode::<Simulation>(simulation.as_bytes()).map_err(|e| {
-                PyValueError::new_err(format!("the simulator's configuration doesn't decode: {e}"))
-            })?;
+        let facts = build_decode::decode::<SimulatorFacts>(facts.as_bytes()).map_err(|e| {
+            PyValueError::new_err(format!("the simulator's facts don't decode: {e}"))
+        })?;
         estimates::resting_of_cell(
             &pdk,
-            &simulation,
+            &facts,
             cell,
             &decoded(&estimated)?,
             &declined,

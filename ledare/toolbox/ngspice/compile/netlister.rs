@@ -17,14 +17,13 @@ use std::collections::{HashMap, HashSet};
 
 use cell_devices_rust_proto::ledare::CellDevices;
 use circuit_rust_proto::ledare::{Module, Package, device, module};
-use external_spice::Spice;
 use ledare_literals::quoted;
 use simulation_rust_proto::ledare::mismatch_cell;
 
-use crate::process::Process;
-
+use crate::body::Body;
 use crate::gradient::{Gradient, Place};
 use crate::mismatch::{self, Dealer, Estimated, Unit};
+use crate::process::Process;
 use crate::spice_writer::{self, ModuleLinesContext, Sample, SpiceCache};
 use crate::stress::{Mosfets, Stressed};
 
@@ -215,12 +214,12 @@ impl Sample for Mismatch<'_> {
     fn deal(
         &mut self,
         module: &str,
-        spice: &Spice,
+        written: &Body,
         cards: &mut [Vec<String>],
         prefix: &str,
     ) -> Result<(), String> {
         let Some(units) = self.units.get(module) else {
-            let varying: Vec<&str> = spice
+            let varying: Vec<&str> = written
                 .cards()
                 .filter_map(|card| {
                     let name = card.name()?;
@@ -243,7 +242,7 @@ impl Sample for Mismatch<'_> {
         };
         let mut by_instance: HashMap<&str, &Unit> =
             units.iter().map(|u| (u.instance.as_str(), u)).collect();
-        for (index, card) in spice.cards().enumerate() {
+        for (index, card) in written.cards().enumerate() {
             let Some(card_name) = card.name() else {
                 continue;
             };
@@ -286,7 +285,7 @@ impl Sample for Mismatch<'_> {
 }
 
 /// Whether `module`, or a module it places, has devices of a cell that varies;
-/// a module of SPICE text may.
+/// a module of cards may.
 pub fn varies(
     module: &Module,
     modules: &HashMap<&str, &Module>,
@@ -384,7 +383,7 @@ pub fn per_instance(
         if placed_count > 1 {
             if !matches!(&module.body, Some(module::Body::Netlist(_))) {
                 return Err(format!(
-                    "{}, a module of SPICE text, is placed {placed_count} times, but a Monte Carlo sample deals each instance's random values on its devices' lines",
+                    "{}, a module of cards, is placed {placed_count} times, but a Monte Carlo sample deals each instance's random values on its devices' lines",
                     module.name,
                 ));
             }
@@ -473,7 +472,7 @@ pub fn per_instance(
 }
 
 /// Whether `module`, or a module it places, has MOSFETs as far as its netlist
-/// says (a module of SPICE text says nothing).
+/// says (a module of cards says nothing).
 pub fn has_mosfets(module: &Module, modules: &HashMap<&str, &Module>) -> Result<bool, String> {
     let Some(module::Body::Netlist(netlist)) = &module.body else {
         return Ok(false);
@@ -664,7 +663,7 @@ pub fn load_cell_devices(proto: &CellDevices) -> HashMap<String, Vec<String>> {
 }
 
 /// The SPICE name and cell of each element or instance written by `module`'s
-/// `lines`, `""` for a primitive SPICE element; for an `ExternalSpice` module,
+/// `lines`, `""` for a primitive SPICE element; for a module of cards,
 /// only its `X` and `D` cards, never its parasitic `R` and `C`
 /// cards.
 pub fn lines_devices(
@@ -673,10 +672,10 @@ pub fn lines_devices(
     pdk: Option<&Process>,
     cache: Option<&mut SpiceCache>,
 ) -> Result<Vec<(String, String)>, String> {
-    if let Some(module::Body::ExternalSpice(ext)) = &module.body {
-        let spice = spice_writer::parsed(&module.name, &ext.spice, pdk, cache)?;
+    if let Some(module::Body::Cards(_)) = &module.body {
+        let written = spice_writer::body_of(module, pdk, cache)?;
         let mut out = Vec::new();
-        for card in spice.cards() {
+        for card in written.cards() {
             let Some(kind) = card.kind().map(|c| c.to_ascii_uppercase()) else {
                 continue;
             };
@@ -940,7 +939,7 @@ pub fn circuit(
         let mut extra: Vec<&str> = scales.keys().map(String::as_str).collect();
         extra.sort_unstable();
         return Err(format!(
-            "the circuit has no module of SPICE text {}, which has a scale of the estimate of the stress",
+            "the circuit has no module of cards {}, which has a scale of the estimate of the stress",
             extra.join(", "),
         ));
     }

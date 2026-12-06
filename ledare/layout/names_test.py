@@ -6,19 +6,16 @@ from __future__ import annotations
 import unittest
 
 from ledare import units
-from ledare.circuit import circuit_pb2, external_spice
-from ledare.circuit.external_spice import Spice
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.layout import names
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
 
 
-def _parsed(pdk: pdk_lib.Pdk, name: str, pins: str, cards: list[str]) -> Spice:
-    """Subcircuit `name` with `pins` of `cards`, an extracted netlist, as
-    the grammar parses it with the cells of `pdk`'s classes."""
-    text = "\n".join([f".subckt {name} {pins}", *cards, ".ends"]) + "\n"
-    return external_spice.parse(name, text, external_spice.vocabulary(pdk))
+def _parsed(cards: list[str]) -> circuit_pb2.Cards:
+    """`cards`, an extracted netlist's lines, as typed cards."""
+    return cards_testing.cards("\n".join(cards))
 
 
 def _stack(pdk: pdk_lib.Pdk) -> Block:
@@ -114,7 +111,7 @@ class NamesTest(unittest.TestCase):
         block = netlist.build("diode", [inout("g"), ground("vss")])
         cell = block.module.netlist.devices[0].pdk_diode.cell
         self.assertEqual(names.diode_cells(block.package), frozenset({cell}))
-        good = _parsed(self.pdk, "diode", "g vss", [f"D0 vss.t0 g.t0 {cell} area=1p"])
+        good = _parsed([f"D0 vss.t0 g.t0 {cell} area=1p"])
         self.assertEqual(
             [
                 (d.name, [s.name for s in group])
@@ -122,9 +119,7 @@ class NamesTest(unittest.TestCase):
             ],
             [("D0", ["D"])],
         )
-        swapped = _parsed(
-            self.pdk, "diode", "g vss", [f"D0 g.t0 vss.t0 {cell} area=1p"]
-        )
+        swapped = _parsed([f"D0 g.t0 vss.t0 {cell} area=1p"])
         self.assertEqual(names.matched(swapped, block.package), [])
 
     def test_devices_in_parallel_are_one(self) -> None:
@@ -135,9 +130,6 @@ class NamesTest(unittest.TestCase):
         block = netlist.build("split", [inout("d"), inp("g"), ground("s")])
         cell = block.module.netlist.devices[0].mosfet.cell
         spice = _parsed(
-            self.pdk,
-            "split",
-            "d g s",
             [f"X0 d.t0 g.t0 s.t0 s.t1 {cell}", f"X1 s.t2 g.t1 d.t1 s.t3 {cell}"],
         )
         groups = {

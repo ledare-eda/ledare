@@ -23,7 +23,6 @@ there before step 8 of proposals/done/measurement_api.md deleted it:
 from __future__ import annotations
 
 import os
-import re
 import unittest
 from collections.abc import Iterator
 from pathlib import Path
@@ -34,9 +33,8 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from blocks.strongarm.measurements import decision_threshold_pb2
-from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import testing as pdk_testing
+from ledare.circuit import circuit_pb2, extraction_pb2
+from ledare.layout import extracted
 from ledare.sim.compile import compile_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.decode import Probed, probed
@@ -93,7 +91,7 @@ _PORT = (
     "probe '{path}': '{name}' is a port of {module}; probe the net that it is "
     "connected to"
 )
-# Of a module of SPICE text, such as an extraction.
+# Of a module of cards, such as an extraction.
 _NO_NET = "probe '{path}': {module} has no net '{name}'"
 # Of a schematic's module.
 _NO_INSTANCE_OR_NET = (
@@ -227,9 +225,9 @@ def _nets_inside(
 ) -> Iterator[tuple[str, Probed]]:
     """Each net inside `module`, an instance at `inside` that ngspice names
     `names`, by its schematic's names, and the walk's answer of it: through
-    a module of SPICE text, by the schematic that annotates it, inside which
+    a module of cards, by the schematic that annotates it, inside which
     ngspice names an instance `X<name>`, not `x<name>`."""
-    if module.WhichOneof("body") == "external_spice":
+    if module.WhichOneof("body") == "cards":
         schematic = schematics[module.name]
         own = {m.name: m for m in schematic.modules}
         yield from _nets_inside(
@@ -275,7 +273,7 @@ def _walks(fixture: compile_pb2.Fixture) -> dict[str, Probed | str]:
         for port in child.ports[:3]:
             path = f"{instance.name}.{port.name}"
             walks[path] = _PORT.format(path=path, name=port.name, module=child.name)
-        in_spice = child.WhichOneof("body") == "external_spice"
+        in_spice = child.WhichOneof("body") == "cards"
         if not in_spice:
             for nested in child.netlist.instances:
                 path = f"{instance.name}.{nested.name}"
@@ -293,18 +291,21 @@ def _walks(fixture: compile_pb2.Fixture) -> dict[str, Probed | str]:
 
 
 def _dac_comparator(
-    spice: str, schematic: circuit_pb2.Package, *, wrapped: bool
+    extraction: extraction_pb2.Extraction,
+    schematic: circuit_pb2.Package,
+    *,
+    wrapped: bool,
 ) -> compile_pb2.Fixture:
-    """A testbench of dac_comparator's extraction `spice`, annotated by its
-    `schematic`: placed as `DUT`, or as `DUT` inside a schematic `XWRAP`."""
+    """A testbench of dac_comparator's extraction's typed result
+    `extraction`, a module of its cards named as its subcircuit, annotated
+    by its `schematic`: placed as `DUT`, or as `DUT` inside a schematic
+    `XWRAP`."""
     (top,) = [m for m in schematic.modules if m.name == schematic.top]
-    match = re.search(r"(?im)^\.subckt\s+(\S+)", spice)
-    assert match is not None
     dut = circuit_pb2.Module(
-        name=match.group(1),
+        name=extraction.subcircuit,
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=list(top.ports),
-        external_spice=circuit_pb2.ExternalSpice(subckt=match.group(1), spice=spice),
+        cards=extracted.cards_of(extraction),
     )
     nets = [port.name for port in top.ports]
     connections = [circuit_pb2.Connection(port=net, net=net) for net in nets]
@@ -345,17 +346,16 @@ class PoolViewsTest(unittest.TestCase):
     def _assert_walks(
         self,
         package: circuit_pb2.Package,
-        pdk: pdk_lib.Pdk,
         walks: dict[str, Probed | str],
         label: str,
     ) -> None:
         for path, want in walks.items():
             with self.subTest(label=label, path=path):
                 if isinstance(want, Probed):
-                    self.assertEqual(probed(package, path, pdk), want)
+                    self.assertEqual(probed(package, path), want)
                     continue
                 with self.assertRaises(ProtocolError) as raised:
-                    probed(package, path, pdk)
+                    probed(package, path)
                 self.assertEqual(str(raised.exception), want)
 
     def test_views_and_walks_of_real_pools(self) -> None:
@@ -394,9 +394,7 @@ class PoolViewsTest(unittest.TestCase):
                     if source.value.ac_magnitude:
                         values.add("ac")
                 walks = _walks(fixture)
-                in_spice = any(
-                    m.HasField("external_spice") for m in fixture.testbench.modules
-                )
+                in_spice = any(m.HasField("cards") for m in fixture.testbench.modules)
                 dotted.update(
                     in_spice
                     for want in walks.values()
@@ -406,15 +404,7 @@ class PoolViewsTest(unittest.TestCase):
                     self.assertEqual(
                         walks[path], Probed(*_BOUND[block][path], f"v(x{path})")
                     )
-                self._assert_walks(
-                    fixture.testbench,
-                    pdk_lib.with_simulation(
-                        inputs.pdk,
-                        pdk_lib.simulation_of(pdk_testing.load(inputs.pdk.name)),
-                    ),
-                    walks,
-                    label,
-                )
+                self._assert_walks(fixture.testbench, walks, label)
         registered: set[str] = set()
         for message in _PARAMETER_MESSAGES:
             assert message.DESCRIPTOR is not None
@@ -431,13 +421,14 @@ class PoolViewsTest(unittest.TestCase):
     def test_walks_inside_dac_comparators_extractions(self) -> None:
         for pdk_name in ("gf180mcuD", "sky130A"):
             prefix = f"DAC_COMPARATOR_{pdk_name.upper()}"
-            spice = _located(os.environ[f"{prefix}_SPICE"]).read_text(encoding="utf-8")
+            extraction = extraction_pb2.Extraction.FromString(
+                _located(os.environ[f"{prefix}_EXTRACTION"]).read_bytes()
+            )
             schematic = circuit_pb2.Package.FromString(
                 _located(os.environ[f"{prefix}_SCHEMATIC"]).read_bytes()
             )
-            pdk = pdk_testing.load(pdk_name)
             for wrapped in (False, True):
-                fixture = _dac_comparator(spice, schematic, wrapped=wrapped)
+                fixture = _dac_comparator(extraction, schematic, wrapped=wrapped)
                 at = "XWRAP.DUT" if wrapped else "DUT"
                 module = fixture.testbench.modules[0].name
                 walks = _walks(fixture)
@@ -467,7 +458,7 @@ class PoolViewsTest(unittest.TestCase):
                     path=f"{at}.topp", name="topp", module=module
                 )
                 self._assert_walks(
-                    fixture.testbench, pdk, walks, f"dac_comparator {pdk_name} {at}"
+                    fixture.testbench, walks, f"dac_comparator {pdk_name} {at}"
                 )
 
 

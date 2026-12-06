@@ -374,7 +374,7 @@ fn a_pdk_that_doesnt_answer_by_its_classes_finds_nothing() {
     );
 }
 
-/// What the check can't see is its error: a module of SPICE text, a class
+/// What the check can't see is its error: a module of cards, a class
 /// that the answer doesn't name, and a cell without bins.
 #[test]
 fn what_it_cant_see_is_its_error() {

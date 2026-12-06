@@ -75,7 +75,7 @@ from functools import cache, partial
 from pathlib import Path
 
 from ledare import units
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import (
     estimates,
@@ -87,6 +87,7 @@ from ledare.pdk import (
     stress_estimates,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
@@ -168,7 +169,9 @@ def _corner_sections(
 ) -> tuple[simulation_pb2.Corner, simulation_pb2.PassiveCorner]:
     """The descriptor's MOSFET corner `corner` and its passive corner
     `passive_corner`, whose sections a deck includes in that order."""
-    (mosfets,) = [c for c in pdk_lib.simulation_of(pdk).corners if c.name == corner]
+    (mosfets,) = [
+        c for c in simulation_lib.simulation_of(pdk).corners if c.name == corner
+    ]
     (passives,) = [c for c in mosfets.passive_corners if c.name == passive_corner]
     return mosfets, passives
 
@@ -182,7 +185,11 @@ def _estimated(pdk: pdk_lib.Pdk) -> Condition:
     """The nominal condition, with Ledare's estimates of a mismatch that the
     PDK's models don't draw, which a spec check's samples deal."""
     return replace(
-        _nominal(pdk), estimated=estimates.dealt(pdk, mismatch_estimates.load(pdk))
+        _nominal(pdk),
+        estimated=estimates.dealt(
+            simulation_lib.simulation_of(pdk).length_unit_m,
+            mismatch_estimates.load(pdk),
+        ),
     )
 
 
@@ -511,7 +518,7 @@ def _drawn(condition: Condition) -> Condition:
     take none of (ledare/toolbox/ngspice/compile/readback.rs). The models that it
     simulates with are the PDK's, and its netlist the same."""
     simulation = simulation_pb2.Simulation()
-    simulation.CopyFrom(pdk_lib.simulation_of(condition.pdk))
+    simulation.CopyFrom(simulation_lib.simulation_of(condition.pdk))
     params = [
         *(simulation.mismatch_params if condition.mismatch else ()),
         *(simulation.process_params if condition.process else ()),
@@ -522,7 +529,7 @@ def _drawn(condition: Condition) -> Condition:
     simulation.ClearField("stress_subcircuits")
     return replace(
         condition,
-        pdk=replace(condition.pdk, _simulation=simulation),
+        pdk=simulation_lib.with_simulation(condition.pdk, simulation),
         mismatch=False,
         process=True,
     )
@@ -611,7 +618,7 @@ def _finger_current(
     extracted finger (`Block.stress_scale`): 0, the models without it, by
     default, as the netlister refuses an extracted finger without one."""
     core = pdk.device_class("core")
-    simulation = pdk_lib.simulation_of(pdk)
+    simulation = simulation_lib.simulation_of(pdk)
     unit = 1e-9 / simulation.length_unit_m
     w, l = 4 * core.min_width_nm * unit, 2 * core.min_length_nm * unit
     lengths = f" sa={sa_nm * unit:.6g} sb={sa_nm * unit:.6g}" if sa_nm else ""
@@ -629,7 +636,7 @@ def _finger_current(
             circuit_pb2.Port(name=name, direction=circuit_pb2.Port.INOUT)
             for name in "dgsb"
         ],
-        external_spice=circuit_pb2.ExternalSpice(subckt="finger", spice=spice),
+        cards=cards_testing.cards(spice),
     )
     takes = simulation.HasField("stress_subcircuits")
     finger = Block(
@@ -1115,7 +1122,7 @@ class ConformanceTest(unittest.TestCase):
         draws vary it not at all."""
         runs = _dealt_runs(self.pdk.name)
         capacitor = self.pdk.capacitor_class("mim").descriptor
-        cells = pdk_lib.simulation_of(self.pdk).mismatch_cells
+        cells = simulation_lib.simulation_of(self.pdk).mismatch_cells
         added = {c.cell: c.added for c in cells if c.HasField("added")}
         # A unit's coefficient, in % um, and the parameter by whose name its
         # units are dealt, of each resistor cell whose mismatch the copy
@@ -1285,7 +1292,7 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(
             [p.session.mismatch_models for p in planned], [False] * 26 + [True]
         )
-        simulation = pdk_lib.simulation_of(pdk)
+        simulation = simulation_lib.simulation_of(pdk)
         ngspice, environment = kernel.ngspice()
         # Each request, and whether it loads its sections from the libraries.
         cases: list[tuple[session_pb2.SessionRequest, bool]] = []
@@ -1408,7 +1415,7 @@ class ConformanceTest(unittest.TestCase):
         if not cells:
             self.assertEqual(estimated, [])
             self.assertFalse(
-                pdk_lib.simulation_of(self.pdk).HasField("stress_subcircuits")
+                simulation_lib.simulation_of(self.pdk).HasField("stress_subcircuits")
             )
             return
         condition = _nominal(self.pdk)

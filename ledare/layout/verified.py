@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from ledare.circuit import extraction_pb2
 from ledare.layout import (
     cell_pb2,
     extracted,
@@ -37,8 +38,9 @@ class PostLayout:
     # The extracted netlist, as a block to simulate in place of the schematic.
     block: Block
     lvs: lvs_report_pb2.LvsReport
-    # The extracted netlist's file.
-    netlist: Path
+    # The extraction's typed result, and its file.
+    extraction: extraction_pb2.Extraction
+    path: Path
 
 
 def extract_verified(
@@ -91,5 +93,6 @@ def extract_verified(
     report, path = map_conditions(lambda task: task(), tasks)
     assert isinstance(report, lvs_report_pb2.LvsReport)
     assert isinstance(path, Path)
-    block = extracted.block(schematic, path.read_text(), report, pdk)
-    return PostLayout(block=block, lvs=report, netlist=path)
+    extraction = extraction_pb2.Extraction.FromString(path.read_bytes())
+    block = extracted.of_extraction(schematic, extraction, report).block
+    return PostLayout(block=block, lvs=report, extraction=extraction, path=path)

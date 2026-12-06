@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The card writer of an extraction's typed result (extraction.proto): the
-//! cards of the message as the grammar of external SPICE parses a netlist
-//! (external_spice.rs's `Spice`), and the SPICE text written of them; and
-//! the message of a netlist that the extraction parsed and named
+//! cards of the message as the grammar of Magic's netlist parses one
+//! (magic_netlist.rs's `Spice`), and the text written of them; and the
+//! message of a netlist that the extraction parsed and named
 //! (proposals/pdk_packages.md, step 3). The extraction's program builds the
-//! message first and writes its text from the message by `text`; the deck
-//! compiler builds its cards from the message by `spice`, so that the two
-//! agree by construction (decisions/signoff.md, "The extraction writes a
-//! typed result, ...").
+//! message of Magic's netlist and checks Magic's connectivity of the text
+//! that it writes of the message (`text`); the symmetry check's readings
+//! record the netlist of the message (`spice`). A circuit holds the
+//! message's cards as a body of typed cards (ledare/circuit/cards.rs's
+//! `of_extraction`), which the deck compiler writes (decisions/signoff.md,
+//! "The extraction writes a typed result, ...").
 //!
 //! The marks of the message's fields are the comment lines that the text
 //! has before Magic's (`marks`), each of them as extracted_marks.py reads
@@ -18,11 +20,11 @@
 use std::collections::BTreeSet;
 
 use buffa::MessageField;
-use external_spice::{Card, Item, Spice};
 use extraction_rust_proto::ledare::Extraction;
 use extraction_rust_proto::ledare::extraction::{
     self, Device, EstimatedSquares, OwnFill, Parameter, Parasitic, Point, Text, card,
 };
+use magic_netlist::{Card, Item, Spice};
 
 #[cfg(test)]
 #[path = "extraction_cards_tests.rs"]
@@ -372,7 +374,7 @@ pub fn message(
     })
 }
 
-/// The netlist of `extraction` as `external_spice::parse` parses the text
+/// The netlist of `extraction` as `magic_netlist::parse` parses the text
 /// that `text` writes of it: its head, the marks of its fields (`marks`)
 /// and then Magic's comment lines; its subcircuit, with the `.subckt`
 /// card's pins and lines; its cards, each with its words, the number of its
@@ -433,8 +435,10 @@ pub fn spice(extraction: &Extraction) -> Result<Spice, Malformed> {
     })
 }
 
-/// The SPICE text of `extraction`, the extraction's `<name>_extracted.spice`:
-/// `spice`'s netlist written as `Spice::text` writes it.
+/// The SPICE text of `extraction`, the marks of its fields and its netlist,
+/// as the extraction wrote it, `<name>_extracted.spice`, until step 6 of
+/// proposals/pdk_packages.md: `spice`'s netlist written as `Spice::text`
+/// writes it.
 ///
 /// # Errors
 ///

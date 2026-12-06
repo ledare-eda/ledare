@@ -33,7 +33,8 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare import parameters_pb2
-from ledare.circuit import devices, external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import cards_testing, devices, extraction_testing
 from ledare.layout import (
     cell_pb2,
     extraction_check,
@@ -48,6 +49,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import rules_index, rules_pb2
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -270,12 +272,7 @@ def _capacitance(spice: str, net: str, other: str | None = None) -> float:
     netlist on the PDK, or every other net, in fF: of the names that Magic
     made up too, where the extraction couldn't name a net, as a cell's
     unlabelled wells."""
-    parsed = external_spice.parse(
-        "extracted",
-        spice,
-        external_spice.vocabulary(pdk_testing.load(PDK)),
-        generated=True,
-    )
+    parsed = cards_testing.cards(spice)
     return sum(
         femtofarads
         for a, b, femtofarads in names.capacitors(parsed)
@@ -344,7 +341,7 @@ class _Fixtures:
             netlist = extraction_check.extract_parasitics(
                 self.magic, self.pdk, path, self.directory / name
             )
-            self._extracted[name] = netlist.read_text()
+            self._extracted[name] = extraction_testing.text_of(netlist)
         return self._extracted[name]
 
     # --- Transistors ---------------------------------------------------
@@ -996,7 +993,7 @@ class ExtractionRulesTest(unittest.TestCase):
         enclosure = self.fixtures.tech.enclosure("diff", "contact")
         gap = (self.pdk.descriptor.source_drain.shared_nm - cut.size_nm) // 2
         extra = _DRAIN_GAPS_NM[0]
-        unit = pdk_lib.simulation_of(self.pdk).length_unit_m
+        unit = simulation_lib.simulation_of(self.pdk).length_unit_m
         odd = self.fixtures.widths()[0]
         for width in (odd, odd - cut.size_nm - cut.space_nm):
             count = (width - 2 * enclosure.sides - cut.size_nm) // (
@@ -1021,19 +1018,19 @@ class ExtractionRulesTest(unittest.TestCase):
                 drain, source = _net(device[1]), _net(device[3])
                 with self.subTest(width=width, placing=placing):
                     self.assertAlmostEqual(
-                        external_spice.number(values["nrd"]), squares[drain], places=5
+                        cards_lib.number(values["nrd"]), squares[drain], places=5
                     )
                     self.assertAlmostEqual(
-                        external_spice.number(values["nrs"]), squares[source], places=5
+                        cards_lib.number(values["nrs"]), squares[source], places=5
                     )
                     # The source is the low side, sa's.
                     self.assertAlmostEqual(
-                        external_spice.number(values["sa"]) * unit,
+                        cards_lib.number(values["sa"]) * unit,
                         depths[source] * 1e-9,
                         places=12,
                     )
                     self.assertAlmostEqual(
-                        external_spice.number(values["sb"]) * unit,
+                        cards_lib.number(values["sb"]) * unit,
                         depths[drain] * 1e-9,
                         places=12,
                     )
@@ -1049,8 +1046,8 @@ class ExtractionRulesTest(unittest.TestCase):
             spice = self.fixtures.resistor(name, length)
             (device,) = _devices(spice)
             parameters = dict(word.split("=") for word in device if "=" in word)
-            extracted = external_spice.number(parameters[descriptor.spice.length])
-            unit = pdk_lib.simulation_of(self.pdk).length_unit_m
+            extracted = cards_lib.number(parameters[descriptor.spice.length])
+            unit = simulation_lib.simulation_of(self.pdk).length_unit_m
             width = descriptor.fixed_width_nm or descriptor.min_width_nm
             body = value_in(descriptor.sheet_resistance, "ohm/sq") * length / width
             wiring = max(_to_terminal(spice, end, k) for k, end in ((1, "a"), (2, "b")))

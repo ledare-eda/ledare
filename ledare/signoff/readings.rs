@@ -79,9 +79,11 @@ pub enum Class {
     /// ledare/layout/tech.py's `TechError`, of a descriptor whose rules
     /// don't read, as the electromigration check's program reads them.
     TechError,
-    /// ledare/circuit/external_spice.py's `SpiceError`, of an extracted
-    /// netlist that doesn't parse, as the symmetry check's planner and
-    /// readings parse it.
+    /// The grammar's `SpiceError` (ledare/circuit/magic_netlist.rs), recorded
+    /// under the name of external_spice.py's, which it was until step 6 of
+    /// proposals/pdk_packages.md (`SPICE_ERROR`): of an extraction whose card
+    /// writer's text the grammar refuses, as the symmetry check's planner
+    /// parses it.
     SpiceError,
     /// ledare/signoff/symmetry/mirror.py's `MirrorError`, of matched groups
     /// that the symmetry check can't compare.

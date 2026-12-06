@@ -508,8 +508,8 @@ Each `ledare_estimate` declares:
 - `readers`: `["simulator"]` for `"mismatch"` and `"stress"` estimates, or the
   check entry key(s) (or `"matching"`) that read a `"signoff"` estimate.
 - `answers`: for `"signoff"` estimates, the field of the estimate's figures
-  (`ledare.Signoff`) filled by this estimate (defaults to the sole entry of
-  `readers`; required when `readers` has multiple entries, such as
+  (`ledare.HazardAnswers`) filled by this estimate (defaults to the sole entry
+  of `readers`; required when `readers` has multiple entries, such as
   `["diode_bias", "voltages"]`). Must be a fillable field (any hazard field not
   read by drawing — excluding `tap_distance` and `matched_cuts` — or
   `matching`).
@@ -595,17 +595,21 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
   the LVS tool's configuration ([below](#the-lvs-tools-configuration)); for
   `fill`, exactly one file, the fill tool's configuration
   ([below](#the-fill-tools-configuration)).
-- **`simulation`** (required for `kind = "extraction"` and `kind = "lvs"`,
-  refused for `fill`): the PDK's compiled `ledare.Simulation`
-  (`<pdk>_simulation.binpb`, [below](#simulator)), the facts of its cells and
-  the netlists' unit of length, which the extraction writes its netlist in, and
-  reads each resistor's and capacitor's size in to give it in whole nanometres
-  on its typed result, and LVS reads the capacitors' sizes and writes its
-  reference netlist by. A PDK that runs no simulation still states it for these
-  tools. A PDK with a simulator gives its tools the file that the simulator
-  takes as `config`: `ledare_pdk` refuses a PDK whose simulator and tools take
-  different files, as the simulator reads the extraction's netlists in that
-  unit.
+- **`spice_card_format`** (required for `kind = "extraction"` and
+  `kind = "lvs"`, refused for `fill`): the PDK's compiled cards' facts, a
+  `ledare.toolbox.spice.CardFormat`
+  (`@ledare//ledare/toolbox/spice:card_format.proto`), written as
+  `<pdk>_spice_card_format.txtpb` in the PDK's package: how its devices are
+  written as SPICE cards (its MOSFETs' form, fingers written as devices, the
+  parameter that counts devices in parallel and the parameters that an extracted
+  MOSFET may carry) and the netlists' unit of length, which the extraction reads
+  Magic's netlist by, and reads each resistor's and capacitor's size in to give
+  it in whole nanometres on its typed result, and LVS reads the capacitors'
+  sizes and writes its reference netlist by. A PDK that runs no simulation still
+  states it for these tools. A PDK with a SPICE simulator gives its tools the
+  file that the simulator takes as `spice_card_format` ([below](#simulator)):
+  `ledare_pdk` refuses a PDK whose simulator and tools take different files, as
+  the extraction reads the netlists that the simulator writes by them.
 - **`mnemonic`**, **`progress_message`** (and **`reference_netlist_mnemonic`**,
   **`reference_netlist_progress_message`** for `kind = "lvs"`,
   **`mirrored_mnemonic`**, **`mirrored_progress_message`** for `kind = "fill"`):
@@ -619,12 +623,12 @@ execution platform isn't supported yet.
 
 Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
 package passes only its PDK files, the tool's configuration and, for the
-extraction and LVS, the PDK's `ledare.Simulation`:
+extraction and LVS, the PDK's cards' facts:
 
 | Macro | Package | Kind / shape | Purpose |
 | -- | -- | -- | -- |
-| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` (`ledare_layout_tool`) | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config`, and the PDK's `simulation` |
-| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` (`ledare_layout_tool`) | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config`, and the PDK's `simulation` |
+| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` (`ledare_layout_tool`) | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config`, and the PDK's `spice_card_format` |
+| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` (`ledare_layout_tool`) | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config`, and the PDK's `spice_card_format` |
 | `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` (`ledare_layout_tool`) | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic, with the tool's configuration, `config` |
 | `drc_tool` | `@ledare//ledare/toolbox/drc:defs.bzl` | `drc` (`ledare_check_tool`) | Wraps the PDK-independent DRC runner and Ledare's report adapter, with `decks` (`drc_config`, read by the runner) and `judge` (the PDK's `ledare.DrcJudgeConfig`, read only by the judge and the tables) |
 
@@ -653,11 +657,19 @@ binary_proto(
     proto = "@ledare//ledare/toolbox/lvs:config_proto",
 )
 
+# The PDK's cards' facts, which its simulator takes too ([below](#simulator)).
+binary_proto(
+    name = "my_pdk_spice_card_format_binpb",
+    src = "my_pdk_spice_card_format.txtpb",
+    out = "my_pdk_spice_card_format.binpb",
+    message = "ledare.toolbox.spice.CardFormat",
+    proto = "@ledare//ledare/toolbox/spice:card_format_proto",
+)
+
 magic_extraction(
     name = "extraction",
     config = ":my_pdk_extraction_binpb",
-    # The PDK's `ledare.Simulation`, compiled ([below](#simulator)).
-    simulation = ":my_pdk_simulation_binpb",
+    spice_card_format = ":my_pdk_spice_card_format_binpb",
     files = [
         "@my_pdk//:PDK_ROOT",
         "@my_pdk//:magic_setup",
@@ -667,7 +679,7 @@ magic_extraction(
 netgen_lvs(
     name = "lvs",
     config = ":my_pdk_lvs_binpb",
-    simulation = ":my_pdk_simulation_binpb",
+    spice_card_format = ":my_pdk_spice_card_format_binpb",
     files = [
         "@my_pdk//:PDK_ROOT",
         "@my_pdk//:magic_setup",
@@ -731,11 +743,11 @@ through `..`, as Bazel tracks only the files that the tool lists, under the
 root.
 
 The extraction writes its typed result, `<block>_<pdk>_extraction.binpb`, a
-`ledare.Extraction` (`@ledare//ledare/circuit:extraction.proto`), in the
-extraction target's `extraction` output group, and the SPICE text written of it,
-`<block>_<pdk>_extracted.spice`, as the target's file. The spec check after
-layout and the symmetry check read the typed result; the text is for scripts and
-tests that read it.
+`ledare.Extraction` (`@ledare//ledare/circuit:extraction.proto`), as the
+extraction target's file and in its `extraction` output group. The spec check
+after layout and the symmetry check read it: an extracted block's module is its
+cards, which the simulator writes in its decks. No SPICE text of it is written
+beside it.
 
 The typed result gives each device of a PDK resistor's or capacitor's cell (a
 capacitor's `extracted_cell` too) its size, `Device.size`: its width and length
@@ -852,8 +864,8 @@ drc_tool(
 A PDK that runs circuit simulations declares its simulator on `ledare_pdk`
 through the optional `simulator` attribute (exposed as `PdkInfo.simulator`). A
 PDK that only renders layouts or runs non-simulating checks needs none (its
-extraction and LVS take the PDK's `ledare.Simulation` themselves, as their
-tools' `simulation`, [above](#layout-tools)); any active simulation pool
+extraction and LVS take the PDK's cards' facts themselves, as their tools'
+`spice_card_format`, [above](#layout-tools)); any active simulation pool
 (`spec_pool`, `symmetry_pool`, or a listed layout pool such as
 `electromigration_pool` or `channel_pool`) on a PDK that omits `simulator` fails
 at analysis, naming the PDK, while unlisted layout pools still declare zero
@@ -883,21 +895,20 @@ A simulator is a `ledare_simulator` target (loaded from
   `<pdk>_simulation.txtpb` in the PDK's package. `config` takes either a
   `.txtpb` (compiled to binary under the simulator target's name,
   `<simulator>_simulation.binpb`) or a compiled `.binpb`, exposed as
-  `PdkInfo.simulator.config` and named by the PDK's manifest. When the PDK also
-  declares `extraction` or `lvs`, compile `<pdk>_simulation.txtpb` once with
-  `binary_proto` and pass that same `.binpb` to both
-  `ngspice_simulator(config = ...)` and the layout tools' `simulation`
-  ([above](#layout-tools)), since `ledare_pdk` refuses different files. It holds
-  how the simulator reads the PDK's models: the model files and their libraries'
-  sections at each corner, `spiceinit` lines, the cells' parameters and forms,
-  the netlists' unit of length, the cells whose mismatch the model copy deals,
-  adds, or restores, the subcircuits rewritten for diffusion stress, and how
-  many Monte Carlo samples a session takes. The facts about the models that
-  aren't the simulator's (`nominal_temperature`, `diffusion_stress` and
-  `diffusion_sheet_resistance`) stay in the descriptor, which the layout and its
-  checks read, so that an edit of the configuration reruns no drawing, DRC or
-  fill. Name the PDK's model files by their paths under its root; never copy
-  model text into the configuration or the PDK's package.
+  `PdkInfo.simulator.config` and named by the PDK's manifest. It holds how the
+  simulator reads the PDK's models: the model files and their libraries'
+  sections at each corner, `spiceinit` lines, the cells whose mismatch the model
+  copy deals, adds, or restores, the subcircuits rewritten for diffusion stress,
+  and how many Monte Carlo samples a session takes. How the PDK's devices are
+  written as cards, the parameters that its MOSFET cells take, and the netlists'
+  unit of length aren't in it: they are the PDK's cards' facts, which its layout
+  tools take too, and which `ngspice_config` fills into the compiled
+  configuration (below). The facts about the models that aren't the simulator's
+  (`nominal_temperature`, `diffusion_stress` and `diffusion_sheet_resistance`)
+  stay in the descriptor, which the layout and its checks read, so that an edit
+  of the configuration reruns no drawing, DRC or fill. Name the PDK's model
+  files by their paths under its root; never copy model text into the
+  configuration or the PDK's package.
 - **`facts`**: required for `kind = "ngspice"`; what Ledare's planning reads of
   the simulator, a `ledare.SimulatorFacts`
   (`@ledare//ledare/pdk:simulator_facts.proto`): how many Monte Carlo samples a
@@ -907,6 +918,15 @@ A simulator is a `ledare_simulator` target (loaded from
   `ngspice_simulator` writes it of `config` (as `<name>_facts`), so that each
   fact is stated once, in the configuration; a `ledare_simulator` of your own
   takes a `.txtpb` (compiled to binary) or a compiled `.binpb`.
+- **`spice_card_format`**: the PDK's compiled cards' facts
+  (`ledare.toolbox.spice.CardFormat`, `<pdk>_spice_card_format.binpb`), how its
+  devices are written as SPICE cards and the netlists' unit of length, which the
+  simulator's configuration is filled from and the PDK's extraction and LVS
+  tools take too, exposed as `PdkInfo.simulator.spice_card_format` and named by
+  the PDK's manifest. `ledare_pdk` refuses a PDK whose simulator and tools take
+  two files, and a simulator without one, whose configuration states the facts
+  itself, beside tools that take one. `ngspice_simulator` gives the file that
+  `ngspice_config` filled its configuration from.
 - **`estimates`**: the PDK's `"mismatch"` and `"stress"` `ledare_estimate`
   targets (`"signoff"` estimates are refused here). `ledare_pdk` gathers them
   alongside `ledare_pdk.estimates` into `PdkInfo.estimates` (ordered by name)
@@ -921,28 +941,35 @@ platform isn't supported yet.
 Ledare's toolbox provides `ngspice_simulator` in
 `@ledare//ledare/toolbox/ngspice:defs.bzl`, wrapping the bundled
 `@ledare//ledare/toolbox/ngspice:compile`, `:merge`, and `:kernel` executables
-so a PDK package passes only its model sets, cell devices, configuration
-(`<pdk>_simulation.txtpb`, compiled with `binary_proto` or passed directly), and
+so a PDK package passes only its model sets, cell devices, configuration, cards'
+facts (`spice_card_format`, the file that its extraction and LVS take), and
 mismatch/stress estimates; it declares `<name>_facts` beside the simulator,
-written of the configuration, as its `facts`:
+written of the configuration, as its `facts`. Compile the configuration,
+`<pdk>_simulation.txtpb`, with `ngspice_config`
+(`@ledare//ledare/toolbox/ngspice/config:config.bzl`), which fills it from the
+cards' facts and refuses one that states any of them. The simulator's cards'
+facts are the file that `ngspice_config` filled its configuration from, so
+`spice_card_format` may be left out, and is refused where it names another; a
+configuration that states the facts itself, not filled by `ngspice_config`,
+takes none:
 
 ```starlark
 load("@ledare//ledare:pdk.bzl", "ledare_pdk")
 load("@ledare//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
-load("@ledare//tools/proto:binary_proto.bzl", "binary_proto")
+load("@ledare//ledare/toolbox/ngspice/config:config.bzl", "ngspice_config")
 
-binary_proto(
+ngspice_config(
     name = "my_pdk_simulation_binpb",
     src = "my_pdk_simulation.txtpb",
     out = "my_pdk_simulation.binpb",
-    message = "ledare.Simulation",
-    proto = "@ledare//ledare/pdk:simulation_proto",
+    spice_card_format = ":my_pdk_spice_card_format_binpb",
 )
 
 ngspice_simulator(
     name = "ngspice",
     cell_devices = ":my_pdk_cell_devices_binpb",
     config = ":my_pdk_simulation_binpb",
+    spice_card_format = ":my_pdk_spice_card_format_binpb",
     estimates = [
         ":estimated_diffusion_stress",
         ":estimated_resistor_mismatch",

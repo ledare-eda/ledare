@@ -5,9 +5,10 @@
 
 Block code uses `Pdk` to get devices by class. Only the framework's simulation
 and physical verification code uses `root`, which locates the PDK's files,
-`simulation_of`, the simulator's configuration (ledare/pdk/simulation.proto),
 and `simulator_facts_of`, what Ledare's planning reads of the simulator
-(ledare/pdk/simulator_facts.proto).
+(ledare/pdk/simulator_facts.proto). The simulator's configuration
+(ledare/pdk/simulation.proto) is simulation.py's, which only its readers in
+a program's own process link.
 A PDK's answers to what sign-off checks beyond its descriptor's, which only
 checks and tests read, are signoff.py's.
 """
@@ -22,7 +23,7 @@ from python.runfiles import runfiles
 from ledare import parameters_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.literals import spelled
-from ledare.pdk import manifest_pb2, pdk_pb2, simulation_pb2, simulator_facts_pb2
+from ledare.pdk import manifest_pb2, pdk_pb2, simulator_facts_pb2
 from ledare.quantity import quantity
 from ledare.schematic import parts
 
@@ -44,11 +45,6 @@ class Pdk:
 
     descriptor: pdk_pb2.Pdk
     _manifest: manifest_pb2.PdkManifest | None = field(
-        default=None, repr=False, compare=False, hash=False
-    )
-    # The simulator's configuration, where it is given, else loaded from the
-    # manifest on first use (`simulation_of`).
-    _simulation: simulation_pb2.Simulation | None = field(
         default=None, repr=False, compare=False, hash=False
     )
     # What Ledare's planning reads of the simulator, loaded from the
@@ -361,31 +357,18 @@ def cell_devices_path(pdk: Pdk) -> Path:
     return _resolve_manifest_path(manifest, manifest.cell_devices, "cell_devices")
 
 
-def with_simulation(
-    descriptor: pdk_pb2.Pdk, simulation: simulation_pb2.Simulation
-) -> Pdk:
-    """A PDK of `descriptor` and `simulation`, its simulator's configuration,
-    without a manifest: of what a program was given, as the runner's
-    files give them, or of a test's own."""
-    return Pdk(descriptor, _simulation=simulation)
-
-
-def simulation_of(pdk: Pdk) -> simulation_pb2.Simulation:
-    """The simulator's configuration of `pdk` (ledare/pdk/simulation.proto,
-    `PdkInfo.simulator.config`), which its descriptor held until step 4 of
-    proposals/pdk_packages.md: the one that `pdk` was made with, else the
-    one that its manifest names, loaded on first use, so that a program that
-    reads none of it needs no such file among its inputs.
+def spice_card_format_path(pdk: Pdk) -> Path:
+    """The PDK's compiled cards' facts (`<pdk>_spice_card_format.binpb`, a
+    `ledare.toolbox.spice.CardFormat`), how its devices are written as SPICE
+    cards and the netlists' unit of length, which its extraction and LVS
+    tools take (`--spice-card-format`), as tests run their programs in process.
 
     For framework code only: block code must not read files.
     """
-    given = pdk._simulation
-    if given is None:
-        manifest = manifest_of(pdk)
-        path = _resolve_manifest_path(manifest, manifest.simulation, "simulation")
-        given = simulation_pb2.Simulation.FromString(path.read_bytes())
-        object.__setattr__(pdk, "_simulation", given)
-    return given
+    manifest = manifest_of(pdk)
+    return _resolve_manifest_path(
+        manifest, manifest.spice_card_format, "spice_card_format"
+    )
 
 
 def simulator_facts_of(pdk: Pdk) -> simulator_facts_pb2.SimulatorFacts:
@@ -426,7 +409,7 @@ def _in_descriptor() -> tuple[str, ...]:
     return tuple(field.name for field in message.fields)
 
 
-# The hazards of the catalogue (`Signoff` in signoff.proto) that a PDK
+# The hazards of the catalogue (`HazardAnswers` in signoff.proto) that a PDK
 # answers in its descriptor, the fields of `DescriptorSignoff` (pdk.proto),
 # as programs that draw or simulate read them: the tap distance and the
 # metal around a matched device's cuts, by which the rows draw
@@ -436,11 +419,10 @@ def _in_descriptor() -> tuple[str, ...]:
 # and the electromigration limits, which the pool's planner reads
 # (`conditions_of` in ledare/signoff/measure/hooks.rs), as
 # every check of the pool plans by it. It answers every other hazard, which
-# only checks and tests read, in its sign-off file,
-# `<name>_signoff.txtpb`, which only they load (signoff.py), with the
-# messages of signoff.proto, which this module doesn't import, so that an
-# edit of one of those answers, or a new hazard, reruns them alone, no
-# layout and no planning (decisions/pdks_and_tools.md, "A sign-off answer is
+# only checks and tests read, in its checks' own configurations, which only
+# they load (a test through signoff.py), with the messages of signoff.proto,
+# which this module doesn't import, so that an edit of one of those answers,
+# or a new hazard, reruns them alone, no layout and no planning (decisions/pdks_and_tools.md, "A sign-off answer is
 # in a file that only its readers load").
 IN_DESCRIPTOR = _in_descriptor()
 

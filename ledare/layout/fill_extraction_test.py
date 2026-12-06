@@ -25,7 +25,8 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.circuit import external_spice
+from ledare.circuit import cards as cards_lib
+from ledare.circuit import extraction_testing
 from ledare.layout import extracted_marks, extraction_check
 from ledare.layout import gds as gds_lib
 from ledare.pdk import testing as pdk_testing
@@ -111,7 +112,7 @@ def _caps(spice: str) -> dict[frozenset[str], float]:
         if not words or not words[0].upper().startswith("C"):
             continue
         key = frozenset((words[1].split(".")[0], words[2].split(".")[0]))
-        value = external_spice.number(words[3])
+        value = cards_lib.number(words[3])
         found[key] = found.get(key, 0.0) + value
     return found
 
@@ -124,7 +125,7 @@ class FillExtractionTest(unittest.TestCase):
             netlist = extraction_check.extract_parasitics(
                 MAGIC, PDK, gds, Path(directory) / "pex"
             )
-            return netlist.read_text(), squares
+            return extraction_testing.text_of(netlist), squares
 
     def test_floating_fill(self) -> None:
         none, _ = self.extract("none")

@@ -25,6 +25,7 @@ from ledare.pdk import (
     simulation_pb2,
     simulator_facts_pb2,
 )
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.spec import conditions
@@ -42,7 +43,7 @@ class DescriptorTest(unittest.TestCase):
         for name in _PDKS:
             loaded = pdk_testing.load(name)
             descriptor = loaded.descriptor
-            simulation = pdk.simulation_of(loaded)
+            simulation = simulation_lib.simulation_of(loaded)
             for field in (
                 [c.name for c in descriptor.device_classes],
                 [c.name for c in descriptor.resistor_classes],
@@ -59,7 +60,7 @@ class DescriptorTest(unittest.TestCase):
         `conditions.passive_corners()` names."""
         for name in _PDKS:
             loaded = pdk_testing.load(name)
-            corners = pdk.simulation_of(loaded).corners
+            corners = simulation_lib.simulation_of(loaded).corners
             self.assertEqual([c.name for c in corners], sorted(conditions.ALL_CORNERS))
             for corner in corners:
                 with self.subTest(pdk=name, corner=corner.name):
@@ -72,7 +73,7 @@ class DescriptorTest(unittest.TestCase):
     def test_library_sections_are_files_of_the_copies(self) -> None:
         for name in _PDKS:
             loaded = pdk_testing.load(name)
-            simulation = pdk.simulation_of(loaded)
+            simulation = simulation_lib.simulation_of(loaded)
             libraries: list[simulation_pb2.LibSection] = list(simulation.always)
             for corner in simulation.corners:
                 libraries.extend(corner.libs)
@@ -125,7 +126,7 @@ class DescriptorTest(unittest.TestCase):
         there fails here, while its ngspice models keep their 0."""
         for name in _PDKS:
             loaded = pdk_testing.load(name)
-            simulation = pdk.simulation_of(loaded)
+            simulation = simulation_lib.simulation_of(loaded)
             for cell in simulation.mismatch_cells:
                 if not cell.HasField("restored"):
                     continue
@@ -290,12 +291,12 @@ class DescriptorSignoffTest(unittest.TestCase):
 
     def test_the_descriptor_s_hazards_are_the_estimates_messages(self) -> None:
         """Each field of the descriptor's `DescriptorSignoff`,
-        `IN_DESCRIPTOR`, is the field of an estimate's figures (`Signoff`) of
+        `IN_DESCRIPTOR`, is the field of an estimate's figures (`HazardAnswers`) of
         the same name, as the protos declare them: its number, label, type,
         message and oneof, so that an estimate's read part, which reads it as
         a `DescriptorSignoff`, keeps its figures."""
         held = pdk_pb2.DescriptorSignoff.DESCRIPTOR
-        figures = signoff_pb2.Signoff.DESCRIPTOR
+        figures = signoff_pb2.HazardAnswers.DESCRIPTOR
         assert held is not None and figures is not None
 
         def declared(field: FieldDescriptor) -> tuple[object, ...]:
@@ -335,7 +336,7 @@ class SimulatorFactsTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 loaded = pdk_testing.load(name)
                 facts = pdk.simulator_facts_of(loaded)
-                simulation = pdk.simulation_of(loaded)
+                simulation = simulation_lib.simulation_of(loaded)
                 self.assertEqual(facts.samples, simulation.monte_carlo_session or 1)
                 self.assertEqual(
                     [(c.name, list(c.passive_corners)) for c in facts.corners],

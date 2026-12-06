@@ -17,8 +17,8 @@ use estimate_part_rust_proto::ledare::{
 };
 use pdk_rust_proto::ledare::{CapacitorClass, DeviceClass, MosfetCell, Pdk};
 use quantity_rust_proto::ledare::Quantity;
-use simulation_rust_proto::ledare::mismatch_cell::Form;
-use simulation_rust_proto::ledare::{MismatchCell, Simulation};
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
+use simulator_facts_rust_proto::ledare::simulator_facts::Added;
 
 use super::*;
 
@@ -487,27 +487,20 @@ fn pdk() -> Pdk {
     }
 }
 
-/// The test PDK's simulator's configuration: a cell whose mismatch it
-/// restores and two whose mismatch it adds, one of them the first
-/// capacitor class's cell in another case.
-fn simulation() -> Simulation {
-    Simulation {
+/// What Ledare reads of the test PDK's simulator: a cell with modelled
+/// mismatch, which its models restore, and two whose mismatch they add, one
+/// of them the first capacitor class's cell in another case.
+fn facts() -> SimulatorFacts {
+    let added = |cell: &str| Added {
+        cell: cell.to_string(),
+        ..Default::default()
+    };
+    SimulatorFacts {
+        added: vec![added("Cap_Mim"), added("cap_bare")],
         mismatch_cells: vec![
-            MismatchCell {
-                cell: "ppolyf_u".to_string(),
-                form: Some(Form::Restored(Box::default())),
-                ..Default::default()
-            },
-            MismatchCell {
-                cell: "Cap_Mim".to_string(),
-                form: Some(Form::Added(Box::default())),
-                ..Default::default()
-            },
-            MismatchCell {
-                cell: "cap_bare".to_string(),
-                form: Some(Form::Added(Box::default())),
-                ..Default::default()
-            },
+            "ppolyf_u".to_string(),
+            "Cap_Mim".to_string(),
+            "cap_bare".to_string(),
         ],
         ..Default::default()
     }
@@ -533,7 +526,7 @@ fn resting_of_a_cell_as_the_block_takes_its_estimate() {
     let resting = |cell: &str, declined: &[&str], overridden: &[&str]| {
         resting_of_cell(
             &pdk(),
-            &simulation(),
+            &facts(),
             cell,
             &estimated,
             &names(declined),
@@ -590,7 +583,7 @@ fn resting_of_a_cell_refuses_an_estimate_without_a_firmness() {
     assert_eq!(
         resting_of_cell(
             &pdk(),
-            &simulation(),
+            &facts(),
             "cell",
             &[unstated],
             &names(&[]),

@@ -6,7 +6,7 @@
 //! is, of the crate `symmetry_measure`:
 //!
 //!     plan_rust --block=<target> --pdk=<name> --descriptor=<path>
-//!         (--extraction=<path> | --extracted=<path>) --circuit=<path>
+//!         --extraction=<path> --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
@@ -16,9 +16,9 @@
 //!         [--simulation-mismatch-results=<path> ...]
 //!         [--simulation-stages=<n>] [--simulation-final]
 //!
-//! The netlist extracted from the layout is a block's extraction's typed
-//! result (`--extraction`), or a test's fixture's text (`--extracted`)
-//! (calibration_files.rs, `extracted`). It plans a stage of the calibration
+//! The netlist extracted from the layout is the extraction's typed result
+//! (`--extraction`), a block's or a test's fixture's (calibration_files.rs,
+//! `extracted`). It plans a stage of the calibration
 //! of the drops at the typical DC state that the block's spec of data
 //! declares, and of the passive units of its groups of resistors and
 //! capacitors, whose samples deal Ledare's
@@ -125,19 +125,12 @@ fn plan(given: &Given) -> Result<(), Fault> {
     let files = &given.files;
     let (pdk, pdk_bytes, simulation_bytes) = calibration_files::pdk(files)?;
     let (package, circuit) = calibration_files::circuit(files)?;
-    let (spice, unnamed, extraction) = calibration_files::extracted(files)?;
+    let (unnamed, extraction) = calibration_files::extracted(files)?;
     if let Some(problem) = unnamed {
         return Err(value_error(problem));
     }
-    let found = calibration_files::given(
-        files,
-        pdk_bytes,
-        simulation_bytes,
-        circuit,
-        &spice,
-        extraction,
-    )?;
-    let calibration = Calibration::new(&found, pdk.clone(), package, spice)?;
+    let found = calibration_files::given(files, pdk_bytes, simulation_bytes, circuit, extraction)?;
+    let calibration = Calibration::new(&found, pdk.clone(), package)?;
     let previous: Option<Preparation> = match &given.previous {
         Some(path) => Some(decoded(&calibration_files::read(path)?)?),
         None => None,

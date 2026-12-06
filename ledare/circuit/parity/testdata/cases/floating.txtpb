@@ -96,7 +96,7 @@ modules {
   kind: MANUFACTURABLE
   ports { name: "a" direction: INPUT role: SIGNAL }
   ports { name: "b" direction: INPUT role: SIGNAL }
-  external_spice { subckt: "spice" }
+  cards {}
 }
 modules {
   name: "parent"

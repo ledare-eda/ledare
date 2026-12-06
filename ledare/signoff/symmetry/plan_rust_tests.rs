@@ -22,7 +22,6 @@ use extraction_rust_proto::ledare::extraction::{
 };
 
 use super::*;
-use crate::calibration_files::Extracted;
 
 fn argv(words: &[&str]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
@@ -34,7 +33,7 @@ const REQUIRED: [&str; 9] = [
     "--pdk=gf180mcuD",
     "--descriptor=d",
     "--simulation=n",
-    "--extracted=e",
+    "--extraction=e",
     "--circuit=c",
     "--parameters-file=p",
     "--simulation-plan-out=o",
@@ -77,7 +76,7 @@ fn its_command_line_is_read_strictly() {
                 pdk: "gf180mcuD".to_string(),
                 descriptor: path("d"),
                 simulation: path("n"),
-                extracted: Extracted::Text(path("e")),
+                extraction: path("e"),
                 circuit: path("c"),
                 parameters: path("p"),
                 spec: Some(path("s")),
@@ -197,9 +196,29 @@ fn array() -> (Package, String) {
     (found, spice.to_string())
 }
 
+/// The extraction's typed result of `spice`, an extracted netlist on
+/// gf180mcuD, by the extraction's own reading (extraction_testing.rs).
+fn typed(spice: &str) -> Extraction {
+    let descriptor =
+        pdk_rust_proto::ledare::Pdk::decode_from_slice(&runfile("GF180MCUD_DESCRIPTOR")).unwrap();
+    let simulation = simulation_rust_proto::ledare::Simulation::decode_from_slice(&runfile(
+        "GF180MCUD_SIMULATION",
+    ))
+    .unwrap();
+    let vocabulary =
+        magic_netlist::vocabulary(Some((&descriptor, &simulation.mosfet_parameters[..]))).unwrap();
+    extraction_testing::extraction(spice, &vocabulary, None).unwrap()
+}
+
 /// The planning of the array in `here`, its extracted netlist `spice`, at
 /// the stage `last` or not.
 fn planned(here: &Path, spice: &str, last: bool) -> Given {
+    given_of(here, &typed(spice), last)
+}
+
+/// The planning of the array in `here`, of its extraction's typed result
+/// `message`, at the stage `last` or not.
+fn given_of(here: &Path, message: &Extraction, last: bool) -> Given {
     let (array, _) = array();
     let file = |name: &str, bytes: &[u8]| {
         let path = here.join(name);
@@ -212,7 +231,7 @@ fn planned(here: &Path, spice: &str, last: bool) -> Given {
             pdk: "gf180mcuD".to_string(),
             descriptor: file("descriptor.binpb", &runfile("GF180MCUD_DESCRIPTOR")),
             simulation: file("simulation.binpb", &runfile("GF180MCUD_SIMULATION")),
-            extracted: Extracted::Text(file("extracted.spice", spice.as_bytes())),
+            extraction: file("extraction.binpb", &message.encode_to_vec()),
             circuit: file("circuit.binpb", &array.encode_to_vec()),
             parameters: file("parameters.binpb", b""),
             ..Default::default()
@@ -293,10 +312,11 @@ fn array_extraction() -> Extraction {
     }
 }
 
-/// A block's extraction plans what the SPICE text that the extraction
-/// writes of it planned, the plan and every request the same bytes, as the
-/// pool's identity binds the text's bytes and the readings record its
-/// cards.
+/// A block's extraction plans what the extraction's typed result of its
+/// text plans (extraction_testing.rs), the plan and every request the same
+/// bytes, as the pool's identity binds the text's bytes and the readings
+/// record its cards: the message that the tests' netlists of text stand
+/// for.
 #[test]
 fn a_blocks_extraction_plans_what_its_text_planned() {
     let (_, spice) = array();
@@ -306,14 +326,11 @@ fn a_blocks_extraction_plans_what_its_text_planned() {
     );
     let message = array_extraction();
     assert_eq!(extraction_cards::text(&message).unwrap(), marked);
+    assert_eq!(typed(&marked), message);
     let of_text = directory("of_text");
     plan(&planned(&of_text, &marked, false)).unwrap();
     let of_message = directory("of_message");
-    let mut given = planned(&of_message, "", false);
-    let path = of_message.join("extraction.binpb");
-    std::fs::write(&path, message.encode_to_vec()).unwrap();
-    given.files.extracted = Extracted::Extraction(path);
-    plan(&given).unwrap();
+    plan(&planned_of(&of_message, &message)).unwrap();
     let read = |here: &Path, name: &str| std::fs::read(here.join(name)).unwrap();
     assert_eq!(
         read(&of_message, "plan.binpb"),
@@ -338,11 +355,7 @@ fn a_blocks_extraction_plans_what_its_text_planned() {
 /// The planning of the array of its block's extraction, `message`, in
 /// `here`, at its first stage.
 fn planned_of(here: &Path, message: &Extraction) -> Given {
-    let mut given = planned(here, "", false);
-    let path = here.join("extraction.binpb");
-    std::fs::write(&path, message.encode_to_vec()).unwrap();
-    given.files.extracted = Extracted::Extraction(path);
-    given
+    given_of(here, message, false)
 }
 
 /// The review of 3.3's case: the array's MIMs as comment lines of their

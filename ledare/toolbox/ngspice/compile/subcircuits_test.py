@@ -15,8 +15,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Netlist, inout
@@ -96,13 +97,13 @@ def empty_module() -> circuit_pb2.Package:
 
 
 def external() -> circuit_pb2.Package:
-    """A module of SPICE text, as an extraction writes one."""
+    """A module of cards, as an extraction writes one."""
     spice = ".subckt ext a b\nR1 a mid 1000\nC1 mid b 1e-12\n.ends\n"
     module = circuit_pb2.Module(
         name="ext",
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="b")],
-        external_spice=circuit_pb2.ExternalSpice(subckt="ext", spice=spice),
+        cards=cards_testing.cards(spice),
     )
     return circuit_pb2.Package(top=module.name, modules=[module])
 
@@ -198,7 +199,7 @@ class SubcircuitsTest(unittest.TestCase):
     def test_messages_that_dont_decode_are_refused(self) -> None:
         pdk = pdk_testing.load("gf180mcuD")
         descriptor = pdk.descriptor.SerializeToString()
-        simulation = pdk_lib.simulation_of(pdk).SerializeToString()
+        simulation = simulation_lib.simulation_of(pdk).SerializeToString()
         with self.assertRaisesRegex(ValueError, "^the circuit doesn't decode: "):
             _subcircuits.subcircuits(b"\x0a", descriptor, simulation)
         package = cell(pdk).SerializeToString()

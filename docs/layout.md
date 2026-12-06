@@ -2081,10 +2081,10 @@ on the layout's drawn circuit, writing the reference netlist
 (`<block>_<pdk>.spice`) and comparing the layout against it
 (`<block>_<pdk>_lvs_report.binpb` and `<block>_<pdk>_lvs.report`); and
 extraction (`:<block>_<pdk>_extraction`) runs the PDK's `extraction` tool to
-write its typed result (`<block>_<pdk>_extraction.binpb`, in the `extraction`
-output group, read by the post-layout spec and symmetry checks) and its SPICE
-text (`<block>_<pdk>_extracted.spice`, as the target's file). LVS, symmetry and
-matching have a report and test target each (`:<block>_<pdk>_lvs_report` /
+write its typed result (`<block>_<pdk>_extraction.binpb`, as the target's file
+and in its `extraction` output group, read by the post-layout spec and symmetry
+checks, which simulate the block's extracted cards). LVS, symmetry and matching
+have a report and test target each (`:<block>_<pdk>_lvs_report` /
 `:<block>_<pdk>_lvs`, ...). The checks that the PDK lists are runs of one
 reports target on the PDK, `:<block>_<pdk>_signoff_reports`, one run of each
 tool that the PDK lists, with an output group of each check that a run answers,

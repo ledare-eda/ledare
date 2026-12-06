@@ -35,12 +35,14 @@ use matching_config_rust_proto::ledare::MatchingConfig;
 use pdk_rust_proto::ledare::LayerResistance;
 use signoff_command::{Help, Option_, Stored, Style, Table, parse_table};
 use signoff_rust_proto::ledare::matched_sizes::Answer;
-use signoff_rust_proto::ledare::{MatchedSizes, MatchingFigures, MatchingGuidelineRule, Signoff};
+use signoff_rust_proto::ledare::{
+    HazardAnswers, MatchedSizes, MatchingFigures, MatchingGuidelineRule,
+};
 
 const PROGRAM: &str = "fill_matching";
 
 /// The hazard whose figures the configuration holds, as an estimate names
-/// it (`Signoff.matching`).
+/// it (`HazardAnswers.matching`).
 const HAZARD: &str = "matching";
 
 /// The figure of `MatchingFigures` that an estimate fills whole.
@@ -220,7 +222,7 @@ pub fn filled(
 /// drawing reads (`DRAWN`).
 fn given_matching<'a>(
     estimate: &PdkEstimate,
-    signoff: &'a Signoff,
+    signoff: &'a HazardAnswers,
 ) -> Result<&'a MatchingFigures, String> {
     // Every field that the estimate sets, in the order of their numbers,
     // as Python's `ListFields` lists them.
@@ -249,7 +251,6 @@ fn given_matching<'a>(
         "substrate_injection",
         signoff.substrate_injection.is_set(),
     );
-    note(16, "left_out", signoff.left_out.is_set());
     note(17, HAZARD, signoff.matching.is_set());
     note(
         18,
@@ -258,14 +259,8 @@ fn given_matching<'a>(
     );
     note(19, "matched_cuts", signoff.matched_cuts.is_set());
     note(20, "device_sizes", signoff.device_sizes.is_set());
-    note(
-        21,
-        "package_guidelines",
-        signoff.package_guidelines.is_set(),
-    );
     note(22, "poly_currents", signoff.poly_currents.is_set());
     note(23, "narrow_poly", signoff.narrow_poly.is_set());
-    note(24, "poly_resistance", signoff.poly_resistance.is_set());
     note(
         25,
         "mos_capacitor_area",
@@ -276,11 +271,6 @@ fn given_matching<'a>(
         27,
         "speed_critical_fanout",
         signoff.speed_critical_fanout.is_set(),
-    );
-    note(
-        28,
-        "spec_held_guidelines",
-        !signoff.spec_held_guidelines.is_empty(),
     );
     note(29, "butted_taps", signoff.butted_taps.is_set());
     note(30, "diode_bias", signoff.diode_bias.is_set());
@@ -425,7 +415,7 @@ mod tests {
             basis: EnumValue::from(Basis::OTHER_PDK_RULE),
             firmness: EnumValue::from(Firmness::ROUGH),
             source: "GF180MCU's MP.9".to_string(),
-            fills: Some(Fills::Signoff(Box::new(Signoff {
+            fills: Some(Fills::Signoff(Box::new(HazardAnswers {
                 matching: MessageField::some(matching),
                 ..Default::default()
             }))),

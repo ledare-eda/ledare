@@ -89,9 +89,9 @@ from ledare.toolbox.signoff.program import measuring
 ITEM_3 = signoff_lib.answers(pdk_testing.load("gf180mcuD")).source_tap_distance
 
 
-def _rules(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
+def _rules(pdk: pdk_lib.Pdk) -> signoff_pb2.HazardAnswers:
     """`pdk`'s catalogue of answers, its source taps' the tests' `ITEM_3`."""
-    answers = signoff_pb2.Signoff()
+    answers = signoff_pb2.HazardAnswers()
     answers.CopyFrom(signoff_lib.answers(pdk))
     answers.source_tap_distance.CopyFrom(ITEM_3)
     return answers

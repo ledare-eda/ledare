@@ -70,7 +70,7 @@ impl<'a> Modules<'a> {
 pub(crate) fn netlist(module: &Module) -> Option<&Netlist> {
     match &module.body {
         Some(module::Body::Netlist(netlist)) => Some(&**netlist),
-        Some(module::Body::ExternalSpice(_)) | None => None,
+        Some(module::Body::Cards(_)) | None => None,
     }
 }
 

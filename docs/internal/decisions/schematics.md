@@ -167,7 +167,7 @@ outputs), which the difference cancels. Missing capacitances and schematic
 wiring are zero; a query of an unclassified victim is an error even before
 layout. Extracted `Block`s retain their source schematic as non-circuit
 metadata, so declarations, internal and flat net names and structural images
-survive the ExternalSpice replacement. Diagnostic copies keep that
+survive the replacement by a module of cards. Diagnostic copies keep that
 correspondence while still discarding physical provenance. The metadata neither
 alters the simulated circuit nor claims that a diagnostic is verified. A bare
 external block without that source cannot silently report zero. Child
@@ -1096,7 +1096,7 @@ them (`X1/M2` for a child's).
   its own channels and resistors do, so a parent finds a child's input that only
   the parent's capacitor feeds. A child's own floating gate is the child's
   problem alone, not repeated in each parent.
-- **The check can't see through SPICE text.** A module of SPICE text, as an
+- **The check can't see through a module of cards.** A module of cards, as an
   extracted layout is, joins all of its ports, the most that what it holds could
   join, as it makes no potential of its own. So a parent's gate that only such a
   child's port reaches passes wherever another of its ports reaches a parent's

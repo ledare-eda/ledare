@@ -1231,7 +1231,7 @@ fn the_same_metal_is_of_a_matched_group_that_asks_for_it() {
     );
     let names: Vec<String> = mosfets(&module).into_iter().map(|(n, _)| n).collect();
     assert_eq!(names, ["M1", "M2", "M4"]);
-    // A module of SPICE text has no netlist: no MOSFETs.
+    // A module of cards has no netlist: no MOSFETs.
     let spice = Module {
         name: "x".into(),
         ..Default::default()

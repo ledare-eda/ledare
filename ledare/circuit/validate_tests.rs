@@ -196,7 +196,7 @@ fn the_package_and_each_module_have_their_problems_in_the_pythons_order() {
     let spice = Module {
         name: "spice".to_string(),
         kind: module::Kind::MANUFACTURABLE.into(),
-        body: Some(circuit_rust_proto::ledare::ExternalSpice::default().into()),
+        body: Some(circuit_rust_proto::ledare::Cards::default().into()),
         ..Default::default()
     };
     let bodiless = Module {
@@ -210,7 +210,6 @@ fn the_package_and_each_module_have_their_problems_in_the_pythons_order() {
             "module 'spice' is defined more than once",
             "invalid module name '_first' (names start with a letter)",
             "_first: port 'i1' is declared more than once",
-            "spice: external SPICE module names no subckt",
             "spice: module has no body",
         ]
     );

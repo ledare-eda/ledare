@@ -53,7 +53,7 @@ from pathlib import Path
 import numpy as np
 from google.protobuf.message import Message
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
@@ -296,14 +296,13 @@ def _extracted() -> Block:
             circuit_pb2.Port(name=pin, direction=circuit_pb2.Port.INOUT)
             for pin in ("top", "bottom")
         ],
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt="divider_extracted",
-            spice=(
+        cards=cards_testing.cards(
+            (
                 ".subckt divider_extracted top bottom\n"
                 "X0 top XX1.mid bottom ppolyf_u_1k r_width=1u r_length=10u\n"
                 "X1 XX1.mid bottom bottom ppolyf_u_1k r_width=1u r_length=10u\n"
                 ".ends\n"
-            ),
+            )
         ),
     )
     netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)

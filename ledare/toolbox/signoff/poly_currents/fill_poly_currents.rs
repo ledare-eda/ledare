@@ -34,7 +34,7 @@ use poly_currents_config_rust_proto::ledare::PolyCurrentsConfig;
 use signoff_command::{Help, Option_, Stored, Style, Table, parse_table};
 use signoff_rust_proto::ledare::poly_currents::Answer;
 use signoff_rust_proto::ledare::poly_figure::Figure;
-use signoff_rust_proto::ledare::{PolyCurrents, PolyFigure, PolyFigures, Signoff};
+use signoff_rust_proto::ledare::{HazardAnswers, PolyCurrents, PolyFigure, PolyFigures};
 
 const PROGRAM: &str = "fill_poly_currents";
 const POLY_CURRENTS: &str = "poly_currents";
@@ -356,7 +356,7 @@ pub fn fill_poly_currents(
                 estimate.name
             ));
         };
-        let Signoff {
+        let HazardAnswers {
             antenna,
             tap_distance,
             well_bias,
@@ -372,19 +372,15 @@ pub fn fill_poly_currents(
             density_gradients,
             self_heating,
             substrate_injection,
-            left_out,
             matching,
             preferred_resistor_currents,
             matched_cuts,
             device_sizes,
-            package_guidelines,
             poly_currents,
             narrow_poly,
-            poly_resistance: signoff_poly_resistance,
             mos_capacitor_area,
             hot_carriers,
             speed_critical_fanout,
-            spec_held_guidelines,
             butted_taps,
             diode_bias,
             guard_rings,
@@ -395,7 +391,7 @@ pub fn fill_poly_currents(
         } = &**signoff;
 
         // Checked in ascending proto field-number order to match Python `ListFields()`.
-        let fields: [(&str, bool); 34] = [
+        let fields: [(&str, bool); 30] = [
             ("antenna", antenna.is_set()),
             ("tap_distance", tap_distance.is_set()),
             ("well_bias", well_bias.is_set()),
@@ -411,7 +407,6 @@ pub fn fill_poly_currents(
             ("density_gradients", density_gradients.is_set()),
             ("self_heating", self_heating.is_set()),
             ("substrate_injection", substrate_injection.is_set()),
-            ("left_out", left_out.is_set()),
             ("matching", matching.is_set()),
             (
                 "preferred_resistor_currents",
@@ -419,14 +414,11 @@ pub fn fill_poly_currents(
             ),
             ("matched_cuts", matched_cuts.is_set()),
             ("device_sizes", device_sizes.is_set()),
-            ("package_guidelines", package_guidelines.is_set()),
             ("poly_currents", poly_currents.is_set()),
             ("narrow_poly", narrow_poly.is_set()),
-            ("poly_resistance", signoff_poly_resistance.is_set()),
             ("mos_capacitor_area", mos_capacitor_area.is_set()),
             ("hot_carriers", hot_carriers.is_set()),
             ("speed_critical_fanout", speed_critical_fanout.is_set()),
-            ("spec_held_guidelines", !spec_held_guidelines.is_empty()),
             ("butted_taps", butted_taps.is_set()),
             ("diode_bias", diode_bias.is_set()),
             ("guard_rings", guard_rings.is_set()),
@@ -613,7 +605,7 @@ mod tests {
         }
     }
 
-    fn make_estimate(name: &str, signoff: Signoff) -> PdkEstimate {
+    fn make_estimate(name: &str, signoff: HazardAnswers) -> PdkEstimate {
         PdkEstimate {
             name: name.to_string(),
             phrase: "narrow poly".to_string(),
@@ -632,7 +624,7 @@ mod tests {
         let res = sample_resistance();
         let whole = make_estimate(
             "estimated_narrow_poly",
-            Signoff {
+            HazardAnswers {
                 narrow_poly: MessageField::some(PolyCurrents {
                     source: "GF180MCU design manual, 5.3 item 4".to_string(),
                     guideline: true,
@@ -651,7 +643,7 @@ mod tests {
         );
         let drop_est = make_estimate(
             "estimated_narrow_poly_drop",
-            Signoff {
+            HazardAnswers {
                 narrow_poly: MessageField::some(PolyCurrents {
                     answer: Some(Answer::Limits(Box::new(PolyFigures {
                         drop: MessageField::some(PolyFigure {
@@ -700,7 +692,7 @@ mod tests {
         // A third estimate trying to fill `drop` cites `estimated_narrow_poly_drop`.
         let dup_drop = make_estimate(
             "estimated_c",
-            Signoff {
+            HazardAnswers {
                 narrow_poly: MessageField::some(PolyCurrents {
                     answer: Some(Answer::Limits(Box::new(PolyFigures {
                         drop: MessageField::some(PolyFigure {
@@ -731,7 +723,7 @@ mod tests {
         // A third estimate trying to fill `figure` cites `estimated_narrow_poly`.
         let dup_figure = make_estimate(
             "estimated_d",
-            Signoff {
+            HazardAnswers {
                 narrow_poly: MessageField::some(PolyCurrents {
                     answer: Some(Answer::Limits(Box::new(PolyFigures {
                         figure: MessageField::some(PolyFigure {
@@ -770,7 +762,7 @@ mod tests {
         let res = sample_resistance();
         let width = make_estimate(
             "estimated_narrow_poly",
-            Signoff {
+            HazardAnswers {
                 narrow_poly: MessageField::some(PolyCurrents {
                     answer: Some(Answer::Limits(Box::new(PolyFigures {
                         figure: MessageField::some(PolyFigure {
@@ -786,7 +778,7 @@ mod tests {
         );
         let drop = make_estimate(
             "estimated_narrow_poly_drop",
-            Signoff {
+            HazardAnswers {
                 narrow_poly: MessageField::some(PolyCurrents {
                     answer: Some(Answer::Limits(Box::new(PolyFigures {
                         drop: MessageField::some(PolyFigure {
@@ -831,7 +823,7 @@ mod tests {
         let res = sample_resistance();
         let overwrite = make_estimate(
             "estimated_overwrite",
-            Signoff {
+            HazardAnswers {
                 poly_currents: MessageField::some(PolyCurrents {
                     answer: Some(Answer::Limits(Box::new(PolyFigures {
                         figure: MessageField::some(PolyFigure {

@@ -7,12 +7,11 @@ decisions/specs.md, "What only Python builds of a spec check's block,
 ..."): the block under test, built from its generator and parameters on
 the PDK, or extracted from its layout, with the places of its fingers
 from the cells that its layout action drew, and of an extracted block its
-units, the scale of Ledare's estimate of each finger's stress
-(ledare/spec/dut/block.py, `with_places`, `with_stress`) and the
-extraction's typed result, whose cards the deck compiler writes
-(`Annotated.extraction`), and of whose cards and fields the block's
-places, units, coupling and what its netlist rests on are read
-(`extracted.Extracted`);
+units and the scale of Ledare's estimate of each finger's stress
+(ledare/spec/dut/block.py, `with_places`, `with_stress`), its module the
+extraction's typed result's cards (circuit.proto's `Cards`), which the
+deck compiler writes, and of whose fields the block's places, units and
+what its netlist rests on are read (`extracted.Extracted`);
 its parameters and its use's requirements in binary; the PDK's
 descriptor; Ledare's estimates of a mismatch that a Monte Carlo sample
 deals, of the block's choices (`estimates.dealt`); the coefficients of its
@@ -70,12 +69,13 @@ from google.protobuf import descriptor_pb2, message_factory, symbol_database
 from google.protobuf.message import Message
 
 from ledare import child, parameters, taken_estimates
-from ledare.circuit import external_spice, extraction_pb2, symmetry
+from ledare.circuit import extraction_pb2, symmetry
 from ledare.layout import cell_pb2, extracted, names, parasitics
 from ledare.layout.cell import Cell
 from ledare.pdk import estimate_part_pb2, stress_estimates
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation as simulation_lib
 from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block, Generator
@@ -207,7 +207,6 @@ def coupling(
     net: str,
     *,
     difference: bool = True,
-    cards: external_spice.Spice | None = None,
 ) -> dict[str, float]:
     """The capacitance that `dut`'s extracted wiring couples into `net`, a
     sensitive net of its source schematic, in farads by aggressor.
@@ -219,9 +218,8 @@ def coupling(
     latch's outputs. The victim and its image are excluded as aggressors.
     Before layout, every contribution is zero. Intrinsic device
     capacitances are excluded. Classification supplies no limit or swing:
-    the spec states those (`layout().coupling`). The wiring is `cards`, an
-    extraction's typed result's (`extracted.Extracted`), where they're
-    given, else `dut`'s module's text, parsed.
+    the spec states those (`layout().coupling`). The wiring is `dut`'s
+    module's cards, an extraction's (`extracted.of_extraction`).
     """
     source = dut.schematic or dut
     if not source.module.HasField("netlist"):
@@ -233,16 +231,9 @@ def coupling(
     aggressors = sorted(source.aggressors - {net, image})
     if dut.module.HasField("netlist"):
         return dict.fromkeys(aggressors, 0.0)
-    spice = (
-        cards
-        if cards is not None
-        else external_spice.parse(
-            dut.module.name,
-            dut.module.external_spice.spice,
-            external_spice.vocabulary(pdk),
-        )
+    capacitances = parasitics.capacitances(
+        dut.module.cards, names.flat_nets(source.package)
     )
-    capacitances = parasitics.capacitances(spice, names.flat_nets(source.package))
     return {
         aggressor: capacitances.get(frozenset((aggressor, net)), 0.0)
         - (
@@ -254,17 +245,15 @@ def coupling(
     }
 
 
-def wiring_coupling(
-    dut: Block, pdk: pdk_lib.Pdk, cards: external_spice.Spice | None = None
-) -> dict[str, dut_pb2.Coupling]:
+def wiring_coupling(dut: Block, pdk: pdk_lib.Pdk) -> dict[str, dut_pb2.Coupling]:
     """The capacitance that `dut`'s extracted wiring couples into each
     sensitive net of its source schematic, by aggressor (`coupling`): of a
     mirrored net, less what couples into its image; before layout, 0 of
-    each. The wiring is `cards` where they're given (`coupling`)."""
+    each."""
     found: dict[str, dut_pb2.Coupling] = {}
     for net in sorted(dut.sensitive):
         into = dut_pb2.Coupling()
-        for aggressor, farads in coupling(dut, pdk, net, cards=cards).items():
+        for aggressor, farads in coupling(dut, pdk, net).items():
             into.aggressors[aggressor].CopyFrom(Quantity(value=farads, unit="F"))
         found[net] = into
     return found
@@ -304,11 +293,9 @@ def block_under_test(
     with the cases of its code, that its generator is deterministic and
     that its extracted fingers can be placed, where `cases` (a check's, not
     a sweep's). Where `dut` is a block of an extraction's typed result
-    (`extracted.of_extraction`), its places, its units, what its netlist
-    rests on, its stressed fingers and its coupling are read of the
-    message's cards and fields, in place of its module's text and marks,
-    and the message is carried beside its module (`Annotated.extraction`),
-    whose cards the deck compiler writes."""
+    (`extracted.of_extraction`), its module is the message's cards, which
+    the deck compiler writes, and its places, its units and what its
+    netlist rests on are read of the message's fields too."""
     if isinstance(dut, extracted.Extracted):
         of_extraction: extracted.Extracted | None = dut
         dut = dut.block
@@ -337,7 +324,7 @@ def block_under_test(
         overrides,
     )
     record_resting(dut, pdk, report, stressed, declined, overrides, of_extraction)
-    record_stressed(dut, pdk, report, stressed, declined, overrides, of_extraction)
+    record_stressed(dut, pdk, report, stressed, declined, overrides)
     found_cases: list[Case] = []
     if cases:
         found_cases.append(
@@ -348,7 +335,7 @@ def block_under_test(
         run_cases(found_cases, report)
     found = dut_pb2.BlockUnderTest(
         pdk=pdk.descriptor,
-        simulation=pdk_lib.simulation_of(pdk),
+        simulation=simulation_lib.simulation_of(pdk),
         facts=pdk_lib.simulator_facts_of(pdk),
         dut=fixture_proto(dut),
         parameters=parameters.SerializeToString(deterministic=True),
@@ -365,30 +352,21 @@ def block_under_test(
         # layout alike.
         schematic=schematic.package,
     )
-    if of_extraction is not None:
-        annotated = [
-            entry for entry in found.dut.annotated if entry.module == dut.module.name
-        ]
-        entry = (
-            annotated[0]
-            if annotated
-            else found.dut.annotated.add(module=dut.module.name)
-        )
-        entry.extraction.CopyFrom(of_extraction.extraction)
     size = layout_size(area)
     if size is not None:
         found.area.CopyFrom(size().area)
         found.width.CopyFrom(size().width)
     if coupling:
-        cards = None if of_extraction is None else of_extraction.cards
-        for net, into in wiring_coupling(dut, pdk, cards).items():
+        for net, into in wiring_coupling(dut, pdk).items():
             found.coupling[net].CopyFrom(into)
     if process:
         threshold, current_factor = gradients(process, pdk.name)
         found.threshold_gradient.CopyFrom(threshold)
         found.current_factor_gradient.CopyFrom(current_factor)
     for dealt in estimates_lib.dealt(
-        pdk, estimated, *mismatch_choices(estimated, declined, overrides)
+        simulation_lib.simulation_of(pdk).length_unit_m,
+        estimated,
+        *mismatch_choices(estimated, declined, overrides),
     ):
         estimate = compile_pb2.Estimate(
             name=dealt.name,
@@ -473,7 +451,7 @@ def main(argv: Sequence[str]) -> int:
             Path(args.extraction).read_bytes()
         )
         try:
-            dut = extracted.of_extraction(schematic, extraction, lvs, pdk)
+            dut = extracted.of_extraction(schematic, extraction, lvs)
         except extracted.UnverifiedError as error:
             print(
                 f"Not simulated: {error}. See {args.block}_{pdk.name}_lvs for "

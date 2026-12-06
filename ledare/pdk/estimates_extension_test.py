@@ -22,7 +22,7 @@ from ledare.pdk import (
     estimate_part_pb2,
     estimates,
     pdk_pb2,
-    simulation_pb2,
+    simulator_facts_pb2,
     stress_estimates,
 )
 from ledare.pdk import pdk as pdk_lib
@@ -67,13 +67,6 @@ LOADED_WORDS = (
     "it loaded estimated_diffusion_stress, estimated_mim_mismatch, "
     "estimated_resistor_mismatch"
 )
-
-
-def _pdk(length_unit_m: float) -> pdk_lib.Pdk:
-    return pdk_lib.with_simulation(
-        pdk_pb2.Pdk(name="test"),
-        simulation_pb2.Simulation(length_unit_m=length_unit_m),
-    )
 
 
 class ExtensionTest(unittest.TestCase):
@@ -247,7 +240,7 @@ class DealtTest(unittest.TestCase):
         coefficient isn't read."""
         other = _mismatch("estimated_other", "other", Quantity(value=1.0, unit="V"))
         found = estimates.dealt(
-            _pdk(1e-6),
+            1e-6,
             [RESISTOR, MIM, other],
             ["estimated_other"],
             {"estimated_mim_mismatch": 2.5},
@@ -273,10 +266,10 @@ class DealtTest(unittest.TestCase):
                 mismatch.Estimated("estimated_other", "other", "other_p", "par", None),
             ),
         )
-        (metres,) = estimates.dealt(_pdk(1.0), [RESISTOR])
+        (metres,) = estimates.dealt(1.0, [RESISTOR])
         self.assertEqual(metres.scale, 3.47 / 100 * 1e-6 / 1.0)
-        self.assertEqual(estimates.dealt(_pdk(0.0), []), ())
-        (nan,) = estimates.dealt(_pdk(math.nan), [RESISTOR])
+        self.assertEqual(estimates.dealt(0.0, []), ())
+        (nan,) = estimates.dealt(math.nan, [RESISTOR])
         assert nan.scale is not None
         self.assertTrue(math.isnan(nan.scale))
 
@@ -284,39 +277,37 @@ class DealtTest(unittest.TestCase):
         """`taken`'s first, then estimate by estimate one of no mismatch or
         a unit not above 0, then a coefficient that doesn't convert."""
         with self.assertRaises(ValueError) as raised:
-            estimates.dealt(_pdk(0.0), [RESISTOR, STRESS], ["unknown"])
+            estimates.dealt(0.0, [RESISTOR, STRESS], ["unknown"])
         self.assertEqual(
             str(raised.exception),
             "unknown is no estimate that the run loaded; it loaded "
             "estimated_diffusion_stress, estimated_resistor_mismatch",
         )
-        for pdk, estimated, words in (
+        for unit, estimated, words in (
             (
-                _pdk(1e-6),
+                1e-6,
                 [RESISTOR, STRESS],
                 "estimated_diffusion_stress is no mismatch that a netlist deals",
             ),
             (
-                _pdk(0.0),
+                0.0,
                 [RESISTOR],
                 "estimated_resistor_mismatch is no mismatch that a netlist deals",
             ),
             (
-                _pdk(-1e-6),
+                -1e-6,
                 [RESISTOR],
                 "estimated_resistor_mismatch is no mismatch that a netlist deals",
             ),
         ):
-            with self.subTest(
-                words=words, unit=pdk_lib.simulation_of(pdk).length_unit_m
-            ):
+            with self.subTest(words=words, unit=unit):
                 with self.assertRaises(ValueError) as raised:
-                    estimates.dealt(pdk, estimated)
+                    estimates.dealt(unit, estimated)
                 self.assertIs(type(raised.exception), ValueError)
                 self.assertEqual(str(raised.exception), words)
         with self.assertRaises(quantity.QuantityError) as quantity_raised:
             estimates.dealt(
-                _pdk(1e-6),
+                1e-6,
                 [_mismatch("estimated_other", "other", Quantity(unit="%*um"))],
             )
         self.assertEqual(str(quantity_raised.exception), "a quantity without its value")
@@ -328,20 +319,14 @@ class RestingTest(unittest.TestCase):
         takes it; of Ledare's reading of the PDK's documented matching where
         the PDK adds the cell's mismatch, by its capacitor class; and none
         where the models deal it."""
-        pdk = pdk_lib.with_simulation(
+        pdk = pdk_lib.Pdk(
             pdk_pb2.Pdk(
                 name="test",
                 capacitor_classes=[pdk_pb2.CapacitorClass(name="mim", cell="cap_mim")],
             ),
-            simulation_pb2.Simulation(
-                mismatch_cells=[
-                    simulation_pb2.MismatchCell(
-                        cell="CAP_MIM", added=simulation_pb2.AddedMismatch()
-                    ),
-                    simulation_pb2.MismatchCell(
-                        cell="ppolyf_u", restored=simulation_pb2.RestoredMismatch()
-                    ),
-                ]
+            _facts=simulator_facts_pb2.SimulatorFacts(
+                added=[simulator_facts_pb2.SimulatorFacts.Added(cell="CAP_MIM")],
+                mismatch_cells=["CAP_MIM", "ppolyf_u"],
             ),
         )
         name = "estimated_resistor_mismatch"
@@ -434,9 +419,7 @@ class FiguresAreFloatsTest(unittest.TestCase):
                 ),
                 (
                     "dealt",
-                    lambda: estimates.dealt(
-                        _pdk(1e-6), [RESISTOR, MIM], declined, overrides
-                    ),
+                    lambda: estimates.dealt(1e-6, [RESISTOR, MIM], declined, overrides),
                 ),
             ):
                 with self.subTest(name=name, words=words):
@@ -454,7 +437,7 @@ class FiguresAreFloatsTest(unittest.TestCase):
             (
                 "dealt",
                 lambda: estimates.dealt(
-                    _pdk(1e-6), [RESISTOR], (), {"estimated_resistor_mismatch": huge}
+                    1e-6, [RESISTOR], (), {"estimated_resistor_mismatch": huge}
                 ),
             ),
         ):
@@ -470,7 +453,7 @@ class FiguresAreFloatsTest(unittest.TestCase):
         division gave it, 90071992.54740994."""
         big = 2**53 + 1
         (found,) = estimates.dealt(
-            _pdk(1.0), [RESISTOR], (), {"estimated_resistor_mismatch": big}
+            1.0, [RESISTOR], (), {"estimated_resistor_mismatch": big}
         )
         self.assertEqual(found.scale, 90071992.54740992)
         self.assertEqual(found.scale, float(big) / 100 * 1e-6 / 1.0)
@@ -487,7 +470,7 @@ class FiguresAreFloatsTest(unittest.TestCase):
         held = Held(1.0)
         estimates.taken(LOADED, (), {"estimated_resistor_mismatch": held})
         (found,) = estimates.dealt(
-            _pdk(1e-6), [RESISTOR], (), {"estimated_resistor_mismatch": held}
+            1e-6, [RESISTOR], (), {"estimated_resistor_mismatch": held}
         )
         self.assertEqual(found.scale, 1.0 / 100 * 1e-6 / 1e-6)
 

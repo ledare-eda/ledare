@@ -16,7 +16,7 @@ import "ledare/pdk/estimated_figure.proto";
 
 // What the checks of the hazards that sign-off checks found in a block's
 // layout and circuit on a PDK (ledare/signoff), the hazards of
-// the descriptor's catalogue (`Signoff` in ledare/pdk/signoff.proto),
+// the descriptor's hazards (`HazardAnswers` in ledare/pdk/signoff.proto),
 // and each hazard that the descriptor answers as unchecked, with its
 // reason; see docs/proposals/done/signoff.md, "The generic
 // checks". A hazard that a deck answers is DRC's (DrcReport,
@@ -42,7 +42,7 @@ message SignoffReport {
   // has no bins.
   repeated SignoffError errors = 6;
   // The hazards whose check ran without error, by their fields of
-  // `Signoff`, in the catalogue's order: those that the descriptor answers
+  // `HazardAnswers`, in the catalogue's order: those that the descriptor answers
   // by what Ledare's check reads, and that no error kept from measuring.
   // So a check of a rule that finds nothing reads as passed, not as one
   // that didn't run.
@@ -300,7 +300,7 @@ message StatedSingleCuts {
 
 // Why a check couldn't measure the cell.
 message SignoffError {
-  // The hazard, by its field of `Signoff`, e.g. "tap_distance".
+  // The hazard, by its field of `HazardAnswers`, e.g. "tap_distance".
   string hazard = 1;
   string reason = 2;
 }
@@ -308,7 +308,7 @@ message SignoffError {
 // An item that a check measured: where it is, its worst value against the
 // figure that holds it, and where it is that.
 message SignoffFinding {
-  // The hazard, by its field of `Signoff`, e.g. "voltages".
+  // The hazard, by its field of `HazardAnswers`, e.g. "voltages".
   string hazard = 1;
   // What the check measures there, as a block lists it in
   // known_violations: a device and a quantity ("M3: V_GS"), a device's
@@ -380,7 +380,7 @@ message SignoffFinding {
 
 // A hazard that the descriptor answers as unchecked.
 message UncheckedHazard {
-  // By its field of `Signoff`, e.g. "well_bias".
+  // By its field of `HazardAnswers`, e.g. "well_bias".
   string hazard = 1;
   // The descriptor's reason.
   string reason = 2;

@@ -400,7 +400,7 @@ fn grouped_by(entry: &Entry) -> Grouped {
 
 /// Whether every package that `simulations` submit passes the deck
 /// compiler's own test of placing no PDK passive (`deck::pdk_passives`,
-/// which takes a module of SPICE text, as an extracted netlist, as one
+/// which takes a module of cards, as an extracted netlist, as one
 /// that may), of the package that the compiler tests: the fixture's
 /// testbench, which no drive of a sign-off pool's simulations replaces. A
 /// fixture without one may place one.

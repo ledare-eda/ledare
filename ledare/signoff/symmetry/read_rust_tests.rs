@@ -15,7 +15,6 @@ use extraction_rust_proto::ledare::Extraction;
 use extraction_rust_proto::ledare::extraction::{OwnFill, Text};
 
 use super::*;
-use crate::calibration_files::Extracted;
 
 fn argv(words: &[&str]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
@@ -27,7 +26,7 @@ const REQUIRED: [&str; 9] = [
     "--pdk=gf180mcuD",
     "--descriptor=d",
     "--simulation=n",
-    "--extracted=e",
+    "--extraction=e",
     "--circuit=c",
     "--parameters-file=p",
     "--simulation-manifest=m",
@@ -50,7 +49,7 @@ fn its_command_line_is_read_strictly() {
                 pdk: "gf180mcuD".to_string(),
                 descriptor: path("d"),
                 simulation: path("n"),
-                extracted: Extracted::Text(path("e")),
+                extraction: path("e"),
                 circuit: path("c"),
                 parameters: path("p"),
                 results: vec![path("r0")],
@@ -70,24 +69,15 @@ fn its_command_line_is_read_strictly() {
         refused.lines().last(),
         Some("read_rust: error: missing --readings")
     );
-    // A block's extraction in place of a fixture's text, and one of them.
-    let mut words = REQUIRED.to_vec();
-    words[4] = "--extraction=x";
-    let found = arguments(&argv(&words)).unwrap();
-    assert_eq!(found.files.extracted, Extracted::Extraction(path("x")));
-    for (words, refusal) in [
-        (
-            [&REQUIRED[..], &["--extraction=x"]].concat(),
-            "read_rust: error: give one of --extraction and --extracted, not both",
-        ),
-        (
-            [&REQUIRED[..4], &REQUIRED[5..]].concat(),
-            "read_rust: error: missing --extraction or --extracted",
-        ),
-    ] {
-        let refused = arguments(&argv(&words)).unwrap_err().printed();
-        assert_eq!(refused.lines().last(), Some(refusal), "{refused}");
-    }
+    // Without its extraction's typed result, refused.
+    let refused = arguments(&argv(&[&REQUIRED[..4], &REQUIRED[5..]].concat()))
+        .unwrap_err()
+        .printed();
+    assert_eq!(
+        refused.lines().last(),
+        Some("read_rust: error: missing --extraction"),
+        "{refused}"
+    );
 }
 
 /// The bytes of the runfile that the environment's `variable` names.
@@ -118,11 +108,11 @@ fn unnamed(problem: &str) -> Extraction {
 }
 
 /// Replaces symmetry_readings_test.py's `NamingErrorTest
-/// .test_a_netlist_that_isnt_named_as_the_schematic`: the extracted
-/// netlist's naming, a fixture's text's or a block's extraction's, is
-/// refused after the PDK's descriptor is read and before the circuit, the
-/// spec or the pool, none of which exists, in the words that the report's
-/// program refused it in; no readings written.
+/// .test_a_netlist_that_isnt_named_as_the_schematic`: the extraction's
+/// naming, a fixture's or a block's, is refused after the PDK's descriptor
+/// is read and before the circuit, the spec or the pool, none of which
+/// exists, in the words that the report's program refused it in; no
+/// readings written.
 #[test]
 fn a_netlist_that_isnt_named_as_the_schematic() {
     let here = std::env::var_os("TEST_TMPDIR")
@@ -133,41 +123,31 @@ fn a_netlist_that_isnt_named_as_the_schematic() {
     std::fs::write(&descriptor, runfile("GF180MCUD_DESCRIPTOR")).unwrap();
     let simulation = here.join("simulation.binpb");
     std::fs::write(&simulation, runfile("GF180MCUD_SIMULATION")).unwrap();
-    let text = here.join("extracted.spice");
-    std::fs::write(
-        &text,
-        "* ledare: extracted from the GDS with sha256 123\n\
-         * ledare: not named as the schematic: net a is missing\n\
-         .subckt dut a b\n.ends\n",
-    )
-    .unwrap();
     let extraction = here.join("extraction.binpb");
     std::fs::write(&extraction, unnamed("net a is missing").encode_to_vec()).unwrap();
     let unread = here.join("unread.binpb");
-    for extracted in [Extracted::Text(text), Extracted::Extraction(extraction)] {
-        let given = Given {
-            files: Files {
-                block: "//b:b".to_string(),
-                pdk: "gf180mcuD".to_string(),
-                descriptor: descriptor.clone(),
-                simulation: simulation.clone(),
-                extracted,
-                circuit: unread.clone(),
-                parameters: unread.clone(),
-                ..Default::default()
-            },
-            manifest: unread.clone(),
-            readings: here.join("readings.binpb"),
-        };
-        assert_eq!(
-            read(&given).unwrap_err(),
-            value_error(
-                "The extracted netlist doesn't name its nets as the schematic does: net a is \
-                 missing"
-            )
-        );
-        assert!(!here.join("readings.binpb").exists());
-    }
+    let given = Given {
+        files: Files {
+            block: "//b:b".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            descriptor,
+            simulation,
+            extraction,
+            circuit: unread.clone(),
+            parameters: unread.clone(),
+            ..Default::default()
+        },
+        manifest: unread,
+        readings: here.join("readings.binpb"),
+    };
+    assert_eq!(
+        read(&given).unwrap_err(),
+        value_error(
+            "The extracted netlist doesn't name its nets as the schematic does: net a is \
+             missing"
+        )
+    );
+    assert!(!here.join("readings.binpb").exists());
 }
 
 /// A block's extraction's naming problem of several lines is refused in
@@ -185,58 +165,13 @@ fn an_extractions_naming_problem_of_several_lines() {
     )
     .unwrap();
     let files = Files {
-        extracted: Extracted::Extraction(extraction),
+        extraction,
         ..Default::default()
     };
-    let (text, problem, found) = calibration_files::extracted(&files).unwrap();
+    let (problem, found) = calibration_files::extracted(&files).unwrap();
     assert_eq!(
         problem.as_deref(),
         Some("net a is missing\nnet b is missing")
     );
-    assert_eq!(
-        calibration_files::naming_error(&text).as_deref(),
-        problem.as_deref()
-    );
-    assert_eq!(found, Some(unnamed("net a is missing\nnet b is missing\n")));
-}
-
-/// Replaces extracted_marks_test.py's
-/// `test_naming_problem_keeps_all_its_lines`, of a fixture's text: every
-/// line of the problem, in order, without its mark, whatever marks lie
-/// between; a mark on the first line is the GDS's line's place, not the
-/// problem's.
-#[test]
-fn a_naming_problem_keeps_all_its_lines() {
-    assert_eq!(
-        calibration_files::naming_error(
-            "* ledare: extracted from the GDS with sha256 123\n\
-             * ledare: not named as the schematic: net a is missing\n\
-             * ledare: device X4 at -9820 17420\n\
-             * ledare: not named as the schematic: net b is missing\n\
-             .subckt cell a b\n"
-        ),
-        Some("net a is missing\nnet b is missing".to_string())
-    );
-    assert_eq!(
-        calibration_files::naming_error(
-            "* ledare: not named as the schematic: on the first line\r\n\
-             * ledare: not named as the schematic: after a CRLF\r\n\
-             * ledare: not named as the schematic: \n"
-        ),
-        Some("after a CRLF\n".to_string())
-    );
-}
-
-/// Replaces extracted_marks_test.py's `test_unmarked_netlists`, of the
-/// naming problem: none where no line after the first is marked.
-#[test]
-fn an_unmarked_netlist_has_no_naming_problem() {
-    for spice in [
-        "",
-        ".subckt cell a y\nR0 a y 1k\n.ends\n",
-        "* ledare: not named as the schematic: net a is missing\n.subckt cell a\n",
-        "* ledare: extracted\n  * ledare: not named as the schematic: indented\n",
-    ] {
-        assert_eq!(calibration_files::naming_error(spice), None, "{spice:?}");
-    }
+    assert_eq!(found, unnamed("net a is missing\nnet b is missing\n"));
 }
