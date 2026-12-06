@@ -410,13 +410,15 @@ title, its `echo` and its warnings can print too, and exits by its last
 analysis's `sim_status` alone. A deck's title, `echo` and `print` go to
 ngspice's output stream, so that only a deck or a model that writes to the error
 stream itself can print a line like these, which Ledare's compiled decks and its
-pinned models don't. The solver's kernel sets LEDARE_STATUS and fails a session
-in which an analysis that started didn't state that it completed, or was
-interrupted, or in which any `resume` started, as Ledare's decks never pause or
-resume an analysis, naming it by the plots that `write` wrote before and after
-it ([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A session
-fails where ngspice didn't complete an analysis, ..."). Without LEDARE_STATUS,
-nothing that ngspice prints or writes changes.
+pinned models don't, and the kernel refuses a deck of any command that the
+compiler doesn't write, before ngspice runs. The solver's kernel sets
+LEDARE_STATUS and fails a session in which an analysis that started didn't state
+that it completed, or was interrupted, or in which any `resume` started, as
+Ledare's decks never pause or resume an analysis, naming it by the plots that
+`write` wrote before and after it
+([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A session fails
+where ngspice didn't complete an analysis, ..."). Without LEDARE_STATUS, nothing
+that ngspice prints or writes changes.
 [`analysis_status_test`](analysis_status_test.py), which fails without the
 patch, holds the lines and their order for a transient that completes, one that
 aborts, and one that a breakpoint interrupts, which one `resume` interrupts
