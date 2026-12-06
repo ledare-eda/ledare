@@ -113,9 +113,10 @@ is what the rule takes first:
 | gf180mcuD, metal 1 to metal 2 | 260 + 2 × 120 + 230 = 730 nm | 960 nm |
 | sky130A, metal 1 to metal 2 | 150 + 2 × 55 + 140 = 400 nm | 540 nm |
 
-The figure is of vias as the lowering draws them where no `cuts` is stated, on a
-wire of its net's width. Stated `cuts` and a wider wire draw larger, and aren't
-in it.
+These are reference distances from the descriptor, for the hand-off. They are
+not what the lowering draws: it may choose a second cut and a larger pad of its
+own accord, as the one turn that drew had two cuts in its stack, and a stated
+`cuts` or a wire's width changes the pads either way.
 
 A wire more than one metal above the escapes isn't taken until it is qualified
 ([Open](#open)). Its figure would be the largest over every metal below the
@@ -154,12 +155,14 @@ it has today: the refusal where two vias can't stand, and a via each elsewhere.
   the same. The shared via takes the one stated, as an aligned one does today,
   where two that differ are refused at both joins (expansion/written.rs). A pair
   whose two joins state different `cuts` keeps today's rule.
-- **No symmetry statement maps the one row onto the other.** The via stands at
-  the upper join, so its image under such a statement would stand at the lower
-  one.
-- **Its images reach too.** Where a symmetry statement pairs either join with an
-  image, the image's pair is judged by these conditions as well, and if either
-  pair isn't taken neither reaches.
+- **Its images are pairs that reach the same way.** For every symmetry statement
+  that maps either join, the two joins map to the two joins of one pair that
+  these conditions take, the upper to its upper and the lower to its lower. The
+  via stands at the upper join, so a statement that maps a pair's upper join to
+  a lower one, of the same pair or of another, would ask for the via at two
+  places across: a `mirror_y` of four rows maps the wire of one channel to the
+  wire of another with the two rows' parts exchanged. Where this fails of any
+  pair among those that the statements link, all of them keep today's rule.
 
 For the symmetry statements each of the two joins is the shared via, one point,
 as two aligned joins are today. The symmetry pass pairs the nodes that joins
@@ -373,58 +376,78 @@ prototype the second first.
    never a smaller. The bound holds of two pads that the proof keeps a space
    apart, which two rows' joins are where nothing joins them on the escapes'
    metal; where the expansion can't tell that, it keeps today's bound. So it
-   refuses nothing that draws. Its gate is end to end, on both PDKs, with both
-   joins marked, with the upper alone and the lower alone, with neither, and
-   with a device that `no_matched_enclosures` names: each sampled offset that it
-   newly refuses is asserted refused by the expansion, in its words and with its
-   figures, and is one that the lowering refuses today; and each one that draws
-   today is asserted drawn. A test holds the figure that `PdkLayers` reads equal
-   to `Tech::matched_enclosure`'s for each metal and cut. This step stands
+   refuses nothing that draws. Its gate is end to end, on fixtures of such
+   separate pads, sampled as the scan was, and what it expects is written from
+   the figures before the new expansion runs. On gf180mcuD the expansion refuses
+   every sample from 520 to 720 nm with both joins marked and from 520 to 600 nm
+   with the upper alone marked and with the lower alone, in the refusal's words
+   and with those figures. On sky130A, and with neither join marked or a device
+   that `no_matched_enclosures` names on either PDK, it refuses no sample that
+   it doesn't refuse today. Each newly refused sample is shown to be one that
+   the lowering refuses today, and each sample that draws today is asserted
+   drawn; if a sample that the figures refuse draws today, the bound is wrong
+   and the step stops there. A test holds the figure that `PdkLayers` reads
+   equal to `Tech::matched_enclosure`'s for each metal and cut. This step stands
    without the others.
+
 2. **The lowering draws a reaching via.** Prototypes of the constructions, the
    second first, and the one chosen built, with what the graph, the lane's proof
-   and a script's words need if it is the third. It applies to this joint alone,
-   by a mark in the graph or by a pattern that no graph has today: turns of
-   junctions and segments are drawn already, and every layout golden is
-   unchanged by this step. Its gate is graphs written by hand in the lowering's
-   cases, each as step 3's expansion will emit it, the upper join's access and
-   what the lower join gets among it: every offset on the grid from the first
-   where the ranges part to the hand-off, and the grid points at and each side
-   of both hand-offs, where two vias draw from the hand-off on; the lower strap
-   on each side; both joins marked, one, and neither; both PDKs. Each asserts
-   one stack of vias, continuous metal from it to both native terminals, and the
-   proof's clearance of everything else. One case has another net's escape that
-   the piece blocks, which the lowering refuses, and one is a whole fixture
-   reflected, which draws as its image. Short, long, reflected and marked
-   placements then pass finish, DRC and LVS on both PDKs, in a fixture block in
+   and a script's words need. It applies to this joint alone, by a mark in the
+   graph or by a pattern that no graph has today: turns of junctions and
+   segments are drawn already, an unmarked one keeps its drawing, and every
+   layout golden is unchanged by this step. Whichever construction is chosen,
+   the step gives a script a way to write the exact graph that it qualifies, a
+   mark among it if the construction has one.
+
+   Its gate is graphs written by hand in the lowering's cases, each as step 3's
+   expansion will emit it, the upper join's access and what the lower join gets
+   among it: every offset on the grid from the first where the ranges part to
+   the hand-off, and the grid points at and each side of both hand-offs; the
+   lower strap on each side; both joins marked, the upper alone, the lower
+   alone, and neither; both PDKs. Under the hand-off each asserts one stack of
+   vias, continuous metal from it to both native terminals, the proof's
+   clearance of everything else, and, where either terminal is marked, the
+   matched enclosure of the stack's first cut as drawn on both of its metals.
+   From the hand-off on, with no `cuts` stated and the wire at its net's width,
+   each asserts two stacks. Cases with a `cuts` stated assert the cuts as drawn,
+   how many and along which axis. One case has another net's escape that the
+   piece blocks, which the lowering refuses, and one is a whole fixture
+   reflected, which draws as its image.
+
+   Short, long, reflected and marked placements then pass finish, DRC, LVS and
+   the matched cuts' check on both PDKs, in a fixture block in
    framework_tests/private of a 2-finger device under a 4-finger one, written as
-   a script: a script writes a turn today, and writes an access beside its pin
-   once this step has changed that word, if it is the third construction. The
-   same gate, run with windows wider than an escape, the upper alone among them,
-   and with a wire on the top metal, lifts each of those two conditions of
-   [the rule](#which-pairs-it-takes) if it passes, and leaves it if not. The
-   construction and its reasons are recorded under "The lowering" of
-   decisions/routing.md, and a change to a script's words under "Procedural
-   layouts" there.
+   a script. The same gate, run with windows wider than an escape, the upper
+   alone among them, lifts that condition of [the rule](#which-pairs-it-takes)
+   if it passes; run for a wire more than one metal above the escapes, at that
+   wire's own hand-off, it lifts the other for the pairs of escapes' and wire's
+   layers that pass, and for no others. The construction and its reasons are
+   recorded under "The lowering" of decisions/routing.md, and a change to a
+   script's words under "Procedural layouts" there.
+
 3. **A diagram's gate straps use it.** The expansion makes the reaching via for
    each pair of gate straps that [the rule takes](#which-pairs-it-takes), in
    place of the refusal or of two vias, and records no such pair in
    `Expanded.apart`. Every other pair does what it does today. Its tests are the
-   cases of that list, each both taken and kept: the latch's wire, with a column
-   beside both joins, end to end; three joins with two of them aligned and with
-   none; several lower joins near one upper; a column between the joins and one
-   in their brackets; no `cuts`, one stated, which the shared via takes, two
-   that agree and two that differ; joins on two layers; a `mirror_x` that pairs
-   two pairs, both taken, and one whose image isn't, where neither reaches; a
-   statement that maps one row onto the other; the grid points at each side of
-   the hand-off, reaching under it and a via each from it on; and the failure of
-   a crossing escape in its words. The fixture of step 2 is written as a
-   diagram. stick_format.md's "Wires and joins" says the rule as [What](#what)
-   does, and the routing decision "Two rows' contacts, or two rows' gate straps,
-   that face each other on one wire share one via, ..." under "Stick diagrams"
-   of decisions/routing.md is rewritten to it, with what was measured. The
-   goldens that change are listed in the change and are the ones that the rule
-   means.
+   cases of that list, each both taken and kept, lowered and not expanded alone:
+   the latch's wire, with a column beside both joins; three joins with two of
+   them aligned and with none; several lower joins near one upper; a column
+   between the joins and one in their brackets; no `cuts`, one stated, which the
+   shared via takes and draws, two that agree and two that differ, the drawn
+   cuts asserted, how many and along which axis; joins on two layers; a
+   `mirror_x` that pairs two pairs, both taken, and one whose image isn't, where
+   neither reaches; a `mirror_y` of four rows whose two wires' pairs are each
+   other's images with their upper and lower joins exchanged, where neither
+   reaches; the grid points at each side of the hand-off, one stack under it and
+   two from it on; a pair with the lower join alone marked, its matched
+   enclosure drawn on both metals; and the failure of a crossing escape in its
+   words. The fixture of step 2 is written as a diagram. stick_format.md's
+   "Wires and joins" says the rule as [What](#what) does, and the routing
+   decision "Two rows' contacts, or two rows' gate straps, that face each other
+   on one wire share one via, ..." under "Stick diagrams" of
+   decisions/routing.md is rewritten to it, with what was measured. The goldens
+   that change are listed in the change and are the ones that the rule means.
+
 4. **Contacts** that the [decision](#decided) doesn't except, as step 3 did gate
    straps, once the expansion can read the exception. Its tests add a pair with
    one contact of a matched group's device and one not, one whose device a
@@ -497,7 +520,7 @@ says nothing of a piece in one row's leg.
   leaves it on today's rule.
 - **The pairs that the rule doesn't take**
   ([Which pairs it takes](#which-pairs-it-takes)): several candidates, a column
-  in brackets, `cuts` that differ, rows that a statement maps onto each other.
+  in brackets, `cuts` that differ, pairs whose images don't reach the same way.
   Each keeps the band until a later change gives it a rule.
 
 ## To watch
