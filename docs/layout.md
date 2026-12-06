@@ -2788,8 +2788,9 @@ a `LayoutError` with its traceback.
   whole. A cell can run `m1` on from such a pin of a subcell, which its `finish`
   measures with the pad as one piece. The lowering keeps the metal that a via
   lands on a pin within the pin's window, so it refuses a via on the window of
-  one contact at the rows' usual enclosure, which is shorter than that metal
-  (0.34 um tall on gf180mcuD, 0.29 um on sky130A).
+  one contact at the rows' usual enclosure, which is shorter than that metal:
+  0.34 um tall against 0.38 um on gf180mcuD, and on sky130A 0.29 um as first
+  drawn, 0.305 um where the pad grew along its fingers, against 0.32 um.
 - Raised by `finish`, it lists every problem: ports without pins, devices with
   the wrong number of fingers, unplaced instances, pins off their net's shapes;
   once those are fixed, shorts

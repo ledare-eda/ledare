@@ -678,8 +678,9 @@ class UntakenScriptTest(unittest.TestCase):
 
     def test_a_cell_lands_no_via_on_a_subcells_pad_of_one_contact(self) -> None:
         # The block lands on m4 on e's pin, the subcell's contact's window,
-        # 0.34 um tall on gf180mcuD and 0.29 um on sky130A, shorter than a
-        # via's pad: the lowering refuses it, grown pad or not.
+        # 0.34 um tall on gf180mcuD and 0.305 um on sky130A as the pad grew,
+        # shorter than the m1 that a via lands on it, 0.38 and 0.32 um: the
+        # lowering refuses it.
         layout = _script_on_both("cut_landed", scripts.cut_untaken)
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):

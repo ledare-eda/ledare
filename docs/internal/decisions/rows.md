@@ -1797,20 +1797,22 @@ turn where the net crosses its own cut, up to the cell that holds the net whole
 (layout_library.md, "Every piece of a finished cell's merged routing metal holds
 its layer's least area, ..."). The lowering keeps the metal that a via lands on
 a pin within the pin's window, so it refuses the placing cell's via on a pad of
-one contact at the rows' usual enclosure: its window, 0.34 um tall on gf180mcuD
-and 0.29 um on sky130A, is shorter than that metal (a resistance-critical net's
-wider enclosure draws it 0.46 um tall on gf180mcuD, and the review's probe had
-the landing refused for its width). It can run m1 from it, a segment from the
-pin along the layer to a via or an edge, which joins the pad as one piece; that
-piece, grown pad or not, is the placing cell's to hold, and its `finish`
-measures the merged piece as the decks do. A subcell's net that one of its
-contacts' routing takes keeps its other pads as drawn, which may be under the
-least (0.0884 um^2 on gf180mcuD and 0.0754 um^2 on sky130A in the review's case,
-of narrow fingers at the usual enclosure), and which the subcell's `finish` then
-passes as its net crosses the cut; a placing cell that runs m1 from such a pad
-passes where the merged piece holds the least (the review's case joined it on m1
-to a via up to m3 and on to the other drain's column, which passed `finish` and
-DRC on both PDKs), and one that lands a via on it is refused.
+one contact at the rows' usual enclosure: its window is shorter than that metal,
+0.34 um tall against 0.38 um on gf180mcuD, and on sky130A 0.29 um as first drawn
+and 0.305 um where the pad grew along its fingers, against 0.32 um (a
+resistance-critical net's wider enclosure draws it 0.46 um tall on gf180mcuD,
+and the review's probe had the landing refused for its width). It can run m1
+from it, a segment from the pin along the layer to a via or an edge, which joins
+the pad as one piece; that piece, grown pad or not, is the placing cell's to
+hold, and its `finish` measures the merged piece as the decks do. A subcell's
+net that one of its contacts' routing takes keeps its other pads as drawn, which
+may be under the least (0.0884 um^2 on gf180mcuD and 0.0754 um^2 on sky130A in
+the review's case, of narrow fingers at the usual enclosure), and which the
+subcell's `finish` then passes as its net crosses the cut; a placing cell that
+runs m1 from such a pad passes where the merged piece holds the least (the
+review's case joined it on m1 to a via up to m3 and on to the other drain's
+column, which passed `finish` and DRC on both PDKs), and one that lands a via on
+it is refused.
 
 The tests: untaken_check_test\_<pdk> draws the series pair of
 untaken_series.stk, its sources and drains down and up, with its gap pinned

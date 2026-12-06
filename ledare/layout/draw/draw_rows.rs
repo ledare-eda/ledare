@@ -258,9 +258,10 @@ pub fn untaken(
 /// that pin: a segment that ends at it, a via that stands at it or an access
 /// that leaves it; an export that names it alone draws none, its pin the
 /// contact's own window (docs/lowering.md). A subcell's own drawing grows
-/// the pads of the nets that cross its cut alike, as the cell that places
-/// it lands no via on a pad of one contact, whose window is shorter than a
-/// via's pad (decisions/rows.md, "A row draws the pad of a source's or
+/// the pads of the nets that cross its cut alike, as the lowering keeps the
+/// metal that a via of the placing cell lands on a pin within the pin's
+/// window, which a pad of one contact's doesn't hold at the rows' usual
+/// enclosure (decisions/rows.md, "A row draws the pad of a source's or
 /// drain's contact that nothing takes ..."). The metal is measured only of the
 /// contacts that nothing takes, each window through a spatial index of the
 /// rows' metal, so that a layout whose every contact is taken reads none of

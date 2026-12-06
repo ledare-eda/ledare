@@ -1630,11 +1630,12 @@ above), and a piece under the least passed `finish`, the lowering and LVS, to
 fail at sign-off alone: a row's source or drain contact that no wire, rail or
 strap takes keeps the pad of its contacts, which the rows draw without the least
 area, as the routing runs on from it (devices/mos.rs's `strap_stack`): one
-contact's, under the least on fingers narrower than hold two (one mcon's on
-sky130A), 0.83 um on gf180mcuD and 0.63 um on sky130A, as drawing the series
-pair of untaken_series.stk every 10 nm found, 0.0936 um^2 of m1 against 0.1444
-and 0.0754 against 0.083; a NAND's inner node, a comparator's tail banks and a
-split slow PMOS downstream each took a track of their own to pass.
+contact's, under the least at the rows' usual enclosure, on fingers narrower
+than hold two (one mcon's on sky130A), 0.83 um on gf180mcuD and 0.63 um on
+sky130A, as drawing the series pair of untaken_series.stk every 10 nm found,
+0.0936 um^2 of m1 against 0.1444 and 0.0754 against 0.083; a NAND's inner node,
+a comparator's tail banks and a split slow PMOS downstream each took a track of
+their own to pass.
 
 The check (the crate `areas`, finishing_checks.rs's `areas`) is not the judge:
 the decks are, and it refuses no layout that they pass; where it can't see the
