@@ -47,20 +47,34 @@ def _diagram() -> str:
     return Path(located).read_text()
 
 
-def _pinned(text: str, *words: str, saved: str | None = None) -> tuple[int, str, str]:
+def _pinned(
+    text: str,
+    *words: str,
+    saved: str | None = None,
+    moved: bool = False,
+    bounded: bool = True,
+) -> tuple[int, str, str]:
     """The exit status, the run's output, and the diagram's copy's text
-    after a run on `text` with the user's `words`; where `saved` is given,
-    the copy saved as it while the run draws the pinned text, after its
-    steps on the text."""
+    after a run on `text` with the user's `words`. Where `saved` is given,
+    the copy is saved as it while the run draws the pinned text, after its
+    steps on the text; and where `moved`, its directory is moved aside
+    first, out of its place, so that `saved` stands in a new directory at
+    the declared path. Where not `bounded`, the steps on the text run
+    without the run's deadline."""
     with tempfile.TemporaryDirectory() as workspace:
         copy = Path(workspace, _SOURCE)
         copy.parent.mkdir(parents=True)
         copy.write_bytes(text.encode())
         ran = pin._ran
 
-        def saving(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-            found = ran(argv)
+        def saving(
+            argv: Sequence[str], deadline: float
+        ) -> subprocess.CompletedProcess[str]:
+            found = ran(argv, deadline if bounded else 3600.0)
             if saved is not None and argv[1] == "pin":
+                if moved:
+                    os.replace(copy.parent, Path(workspace, "moved"))
+                    copy.parent.mkdir()
                 copy.write_bytes(saved.encode())
             return found
 
@@ -142,17 +156,45 @@ class PinTest(unittest.TestCase):
         saved = text.replace("\n", "\r\n")
         code, said, after = _pinned(text, "--pdk=gf180mcuD", saved=saved)
         self.assertEqual(code, 1, said)
-        self.assertIn("changed since the run read it", said)
+        self.assertIn("changed or moved since the run read it", said)
         self.assertEqual(after, saved)
 
     def test_a_drawing_past_its_deadline_is_stopped(self) -> None:
+        # The steps on the text left their own deadline, so that the free
+        # drawing's is the one that stops the run.
         text = _diagram()
-        code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=0.001")
+        code, said, after = _pinned(
+            text, "--pdk=gf180mcuD", "--deadline=0.001", bounded=False
+        )
         self.assertEqual(code, 1, said)
         self.assertIn("The free lowering was stopped, so nothing is pinned", said)
         self.assertEqual(after, text)
         code, said, _ = _pinned(text, "--pdk=gf180mcuD", "--deadline=0")
         self.assertEqual(code, 2, said)
+
+    def test_a_step_on_the_text_past_its_deadline_is_stopped(self) -> None:
+        text = _diagram()
+        code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=0.001")
+        self.assertEqual(code, 1, said)
+        self.assertIn(
+            "Nothing is pinned: `stick_pin strip` was stopped at its deadline, "
+            "0.001 s of wall-clock time",
+            said,
+        )
+        self.assertEqual(after, text)
+
+    def test_a_diagram_moved_away_is_no_success_with_nothing_to_write(self) -> None:
+        # An already pinned diagram has nothing to write, but its directory
+        # moved and another text stands at its path: the run doesn't say
+        # that the path holds its pins.
+        _, said, pinned = _pinned(_diagram(), "--pdk=gf180mcuD")
+        self.assertIn("Wrote", said)
+        other = _diagram()
+        code, said, after = _pinned(pinned, "--pdk=gf180mcuD", saved=other, moved=True)
+        self.assertEqual(code, 1, said)
+        self.assertIn("changed or moved since the run read it", said)
+        self.assertNotIn("holds these pins already", said)
+        self.assertEqual(after, other)
 
     def test_a_users_source_or_other_declared_flag_is_refused(self) -> None:
         # The diagram's path, and all that the block's target declares, are

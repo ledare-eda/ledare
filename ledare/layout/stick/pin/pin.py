@@ -15,9 +15,11 @@ block's own variant on the PDK at raised limits (`--limits`, by default
 `RAISED`), writes the rooms of vias' cuts and the gaps that the lowering
 chose back as pins under the switch (`stick_pin pin`), and draws the
 pinned text at the build's limits, which must draw the same cell. Each
-run of the drawing program, of either drawing and of each subcell's, is
-stopped at `--deadline`, in seconds of wall-clock time, by default
-`DEADLINE`, as no Bazel timeout bounds a tool that `bazel run` runs. It
+run of Stick's front end, its expansion, the drawing program and the
+steps on the text, of either drawing, of each subcell's and of each
+declared child's, is stopped at `--deadline`, in seconds of wall-clock
+time, by default `DEADLINE`, as no Bazel timeout bounds a tool that `bazel
+run` runs. It
 prints what it pinned and what it left to the lowering, and why, and the
 CP-SAT work of the free lowering and of the pinned one.
 
@@ -87,8 +89,8 @@ from ledare.pdk import pdk as pdk_lib
 # build's.
 RAISED = Limits(1000.0, 10_000_000, 11_000.0)
 
-# The deadline of each run of the drawing program, in seconds of wall-clock
-# time, where `--deadline` gives none: an hour, as the draw report's
+# The deadline of each run of Stick's programs, the drawing program and the
+# steps on the text, in seconds of wall-clock time, where `--deadline` gives none: an hour, as the draw report's
 # (framework_tests' stick_draw_report.py, `DEADLINE`; decisions/routing.md,
 # "Budget the metric solve's work ..."), far past any drawing that its
 # limits let finish, so that only a hang meets it.
@@ -354,9 +356,12 @@ class Source:
         os.close(self.directory)
 
 
-def _ran(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
-    """A step of the text's, its output captured."""
-    return subprocess.run(list(argv), capture_output=True, text=True, check=False)
+def _ran(argv: Sequence[str], deadline: float) -> subprocess.CompletedProcess[str]:
+    """A step of the text's, `stick_pin strip` or `stick_pin pin`, its output
+    captured, stopped at the run's `deadline`, in seconds of wall-clock time,
+    as Stick's other programs are (`stick_diagram.bounded`), a
+    `stick_diagram.Stopped`."""
+    return stick_diagram.bounded(list(argv), deadline, f"`stick_pin {argv[1]}`")
 
 
 def bounded_children(
@@ -524,9 +529,14 @@ def _pinned(
         ]
         stripped = work / "stripped" / source.name
         stripped.parent.mkdir()
-        ran = _ran(
-            [program, "strip", *schema, switch, f"--output={stripped}", str(read)]
-        )
+        try:
+            ran = _ran(
+                [program, "strip", *schema, switch, f"--output={stripped}", str(read)],
+                args.deadline,
+            )
+        except stick_diagram.Stopped as stopped:
+            print(f"Nothing is pinned: {stopped}", file=sys.stderr)
+            return 1
         sys.stdout.write(ran.stdout)
         if ran.returncode != 0:
             sys.stderr.write(ran.stderr)
@@ -564,19 +574,27 @@ def _pinned(
         pinned = work / "pinned" / source.name
         pinned.parent.mkdir()
         report = work / "report.binpb"
-        ran = _ran(
-            [
-                program,
-                "pin",
-                *schema,
-                switch,
-                f"--stripped={stripped}",
-                *scopes,
-                f"--output={pinned}",
-                f"--report={report}",
-                str(read),
-            ]
-        )
+        try:
+            ran = _ran(
+                [
+                    program,
+                    "pin",
+                    *schema,
+                    switch,
+                    f"--stripped={stripped}",
+                    *scopes,
+                    f"--output={pinned}",
+                    f"--report={report}",
+                    str(read),
+                ],
+                args.deadline,
+            )
+        except stick_diagram.Stopped as stopped:
+            print(
+                f"Nothing is pinned, and {args.source} is left as it was: {stopped}",
+                file=sys.stderr,
+            )
+            return 1
         sys.stdout.write(ran.stdout)
         if ran.returncode != 0:
             sys.stderr.write(ran.stderr)
@@ -624,10 +642,13 @@ def _pinned(
             )
             return 1
         print("The pinned diagram draws the same cell.")
-        if source.read() != original:
+        # The declared path must still name the diagram that the run read,
+        # in its directory beneath the workspace, before any success, the
+        # run's that has nothing to write among them.
+        if not source.here() or source.read() != original:
             print(
-                f"{args.source} changed since the run read it, so the pins, of the text "
-                "that it read, aren't written: run again.",
+                f"{args.source} changed or moved since the run read it, so the pins, of "
+                "the text that it read, aren't written: run again.",
                 file=sys.stderr,
             )
             return 1

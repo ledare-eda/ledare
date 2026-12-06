@@ -11166,37 +11166,38 @@ directory moves, as the track search's `--apply` writes only the text that it
 read; a save or a move in the instant between those checks and what they guard
 is still not seen, and a second run at once may race the first, which nothing
 serializes. Each run of Stick's front end, its expansion and the drawing
-program, of either drawing and of each subcell's, is stopped at a deadline of
-wall-clock time, an hour unless `--deadline` gives another, as no Bazel timeout
-bounds a tool that `bazel run` runs ("Budget the metric solve's work ..."). A
-room is pinned whole or not at all, as a statement of two cuts that names some
-of a group's vias is refused ("A via's group follows from the IR by a fixed
-rule, ..."), and a join's `cuts` names every via that it makes, so a run leaves
-open, and lists with why, a join that writes its own `cuts`, one that the report
-writes no join for (a part of a set), one whose vias' rooms chose different
-ways, one that makes a via that no room is of, and every room of such a join's
-vias. The switch binds `True` at the top of the file where nothing binds it; a
-run that writes no pin drops that binding, its own, where only the earlier pins
-read it, as a formula that nothing reads is refused, and leaves the file as it
-is where they alone read anything else, the designer's formula of the switch,
-which a later run would bind `True`, its pins then holding in every variant, a
-formula that it reads, or a frame's label; the designer may change its formula
-to keep the pins to some variants, and a second set of pins is a run with
-another switch, to which the first's pins are joins with their own `cuts` and
-gaps that the diagram states, so that it pins only what the first left open. A
-run refuses a switch that is false in the variant that it draws, as its pins
-wouldn't hold in their own drawing, and draws that variant alone: another
-variant where the switch holds takes the same pins, which may fail there with a
-conflict at a pinned line or draw a little worse, which is accepted. A diagram's
-subcells are pinned in their own scopes, each by its own lowering's choices,
-read in its own expansion (`DrawnLayout.expansions`); the work that a run
-reports is the block's own lowering's, as a subcell's drawing writes none
-(`--drawn`). A pinned gap that a later parameter or rule leaves wider than the
-rows need wastes the area until a run again, which the guide says. Rooms of one
-cut's room are left to the designer, as that pin would state a single cut, a
-shortfall that the block accepts only with its exceptions entry ("The redundant
-cuts hold every connection to two cuts: ...", signoff.md), an opt-out that is
-made in the open, as two reviews agreed. *Rejected:* a lockfile
+program, of either drawing, of each subcell's and of each declared child's, and
+of the run's own steps on the text, `stick_pin strip` and `stick_pin pin`, is
+stopped at a deadline of wall-clock time, an hour unless `--deadline` gives
+another, as no Bazel timeout bounds a tool that `bazel run` runs ("Budget the
+metric solve's work ..."). A room is pinned whole or not at all, as a statement
+of two cuts that names some of a group's vias is refused ("A via's group follows
+from the IR by a fixed rule, ..."), and a join's `cuts` names every via that it
+makes, so a run leaves open, and lists with why, a join that writes its own
+`cuts`, one that the report writes no join for (a part of a set), one whose
+vias' rooms chose different ways, one that makes a via that no room is of, and
+every room of such a join's vias. The switch binds `True` at the top of the file
+where nothing binds it; a run that writes no pin drops that binding, its own,
+where only the earlier pins read it, as a formula that nothing reads is refused,
+and leaves the file as it is where they alone read anything else, the designer's
+formula of the switch, which a later run would bind `True`, its pins then
+holding in every variant, a formula that it reads, or a frame's label; the
+designer may change its formula to keep the pins to some variants, and a second
+set of pins is a run with another switch, to which the first's pins are joins
+with their own `cuts` and gaps that the diagram states, so that it pins only
+what the first left open. A run refuses a switch that is false in the variant
+that it draws, as its pins wouldn't hold in their own drawing, and draws that
+variant alone: another variant where the switch holds takes the same pins, which
+may fail there with a conflict at a pinned line or draw a little worse, which is
+accepted. A diagram's subcells are pinned in their own scopes, each by its own
+lowering's choices, read in its own expansion (`DrawnLayout.expansions`); the
+work that a run reports is the block's own lowering's, as a subcell's drawing
+writes none (`--drawn`). A pinned gap that a later parameter or rule leaves
+wider than the rows need wastes the area until a run again, which the guide
+says. Rooms of one cut's room are left to the designer, as that pin would state
+a single cut, a shortfall that the block accepts only with its exceptions entry
+("The redundant cuts hold every connection to two cuts: ...", signoff.md), an
+opt-out that is made in the open, as two reviews agreed. *Rejected:* a lockfile
 (proposals/done/lowering.md, step 7, which this supersedes: too heavyweight in
 its workflow and its implementation for a niche problem, the owner's decision of
 2026-12-05; a large single solve isn't an intended use, and this tool, subcells
