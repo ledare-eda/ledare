@@ -2595,3 +2595,117 @@ fn gate_straps_far_apart_take_a_via_each_that_a_lowering_failure_names() {
          two tracks' wires of \"bias\" by the net's column."
     );
 }
+
+/// GATES_FACING expanded with each row's gate straps of "bias" those of
+/// `straps`, each its row, `upper` or `lower`, its index and its window's
+/// left edge, 230 nm wide, one escape on gf180mcuD's m1, each a copy of
+/// the row's own strap as placed.
+fn gates_at(straps: &[(&str, usize, i64)]) -> Result<Expanded, Vec<String>> {
+    let text = layout("upper, lower, ground", GATES_FACING);
+    expanded_on_edited_rows(&text, |rows| {
+        for row in &mut rows.rows {
+            let name = format!("{}.bias.gate.0", row.name);
+            let Some(at) = row.contacts.iter().position(|c| c.name == name) else {
+                continue;
+            };
+            let strap = row.contacts.remove(at);
+            for &(_, k, x0) in straps.iter().filter(|(r, ..)| *r == row.name) {
+                let mut copy = strap.clone();
+                copy.name = format!("{}.bias.gate.{k}", row.name);
+                let rect = copy
+                    .shape
+                    .get_or_insert_default()
+                    .rect
+                    .get_or_insert_default();
+                rect.x0 = x0;
+                rect.x1 = x0 + 230;
+                row.contacts.insert(at + k, copy);
+            }
+        }
+    })
+    .map(|(expanded, _)| expanded)
+}
+
+/// The words of a refusal of `upper`'s and `lower`'s gate straps of "bias",
+/// `most` nm apart at most, whose windows don't overlap.
+fn too_near_words(most: i64) -> String {
+    format!(
+        "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \"bias\", \
+         which the wire of \"bias\" on `t_bias` takes, stand too near across for a via each and \
+         not aligned for one via that both share: their vias can stand at most {most} nm apart \
+         across, and two vias need 520 nm, as their via1 cuts are 260 nm with 260 nm between \
+         them; and one via that both share needs their windows to overlap across by 230 nm, the \
+         width of its escapes on m1, and they don't overlap: put each row's gate straps on a \
+         track of its own, and join the two tracks' wires of \"bias\" by the net's column"
+    )
+}
+
+#[test]
+fn a_lower_strap_with_its_own_via_is_judged_against_an_upper_strap_whose_via_another_shares() {
+    // The upper strap at 0 faces the lower one at 0, which shares its via.
+    // The lower one at 2000 takes a via of its own: recorded against the
+    // upper one, by the via that each uses.
+    let found = gates_at(&[("upper", 0, 0), ("lower", 0, 0), ("lower", 1, 2000)]).unwrap();
+    closed(&found);
+    assert_eq!(
+        landings(&found),
+        [
+            "t_bias.bias/lower.bias.gate.1.via".to_string(),
+            "t_bias.bias/upper.bias.gate.0.via".to_string(),
+        ]
+        .into()
+    );
+    assert_eq!(found.apart.len(), 1, "{:?}", found.apart);
+    assert_eq!(
+        found.apart[0].upper,
+        [
+            "t_bias.bias/upper.bias.gate.0.via",
+            "t_bias.bias/upper.bias.gate.0.escape",
+        ]
+    );
+    assert_eq!(
+        found.apart[0].lower,
+        [
+            "t_bias.bias/lower.bias.gate.1.via",
+            "t_bias.bias/lower.bias.gate.1.escape",
+        ]
+    );
+    // At 490 nm, two vias' cuts can't stand apart: refused at both joins.
+    let refused = gates_at(&[("upper", 0, 0), ("lower", 0, 0), ("lower", 1, 490)])
+        .err()
+        .unwrap_or_default();
+    let message = too_near_words(490);
+    assert_eq!(refused, [message.clone(), message], "{refused:#?}");
+}
+
+#[test]
+fn a_lower_strap_that_shares_a_via_is_judged_by_it_against_another_upper_strap() {
+    // The lower strap at 0 shares the via of the upper one at 0; the upper
+    // one at 2000 takes a via of its own: recorded against the lower one,
+    // whose side lists the via that it uses, the upper one's, and its own
+    // escape.
+    let found = gates_at(&[("upper", 0, 0), ("upper", 1, 2000), ("lower", 0, 0)]).unwrap();
+    closed(&found);
+    assert_eq!(found.apart.len(), 1, "{:?}", found.apart);
+    assert_eq!(
+        found.apart[0].upper,
+        [
+            "t_bias.bias/upper.bias.gate.1.via",
+            "t_bias.bias/upper.bias.gate.1.escape",
+        ]
+    );
+    assert_eq!(
+        found.apart[0].lower,
+        [
+            "t_bias.bias/upper.bias.gate.0.via",
+            "t_bias.bias/lower.bias.gate.0.escape",
+        ]
+    );
+    // At 490 nm, the shared via and the other upper strap's can't stand
+    // apart: refused at both joins.
+    let refused = gates_at(&[("upper", 0, 0), ("upper", 1, 490), ("lower", 0, 0)])
+        .err()
+        .unwrap_or_default();
+    let message = too_near_words(490);
+    assert_eq!(refused, [message.clone(), message], "{refused:#?}");
+}

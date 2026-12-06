@@ -344,8 +344,8 @@ pub fn block(desc: PdkDescriptor, mirrored: bool, pairs: &[(&str, &str)]) -> Pac
         .expect("stick_lowered")
 }
 
-/// A block of two NMOS, MG0 and MG1, whose gates are the net "g", and two
-/// more, MH0 and MH1, whose gates are "h", each beside a device of its
+/// A block of three NMOS, MG0, MG1 and MG2, whose gates are the net "g",
+/// and two more, MH0 and MH1, whose gates are "h", each beside a device of its
 /// own, its spacer, in `spacers`, each a name and a gate length in nm,
 /// whose lengths place two rows' gate straps of one net at different places
 /// across where a diagram writes each spacer before its gate's device in a
@@ -366,11 +366,11 @@ pub fn gates_block(desc: PdkDescriptor, spacers: &[(&str, i64)], critical: bool)
         .expect("nmos 1um")
     };
     let mut netlist = Netlist::default();
-    for (gate, devices) in [("g", ["MG0", "MG1"]), ("h", ["MH0", "MH1"])] {
+    for (gate, devices) in [("g", &["MG0", "MG1", "MG2"][..]), ("h", &["MH0", "MH1"])] {
         // A resistance-critical net carries a source or drain: its devices
         // are diode-connected there.
         let drain = if critical { gate } else { "tail" };
-        for name in devices {
+        for &name in devices {
             netlist
                 .place_device(name, nmos(500), &mos_pins(drain, gate, "vss", "vss"))
                 .expect(name);

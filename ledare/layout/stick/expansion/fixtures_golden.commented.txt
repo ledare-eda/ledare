@@ -152,6 +152,9 @@ orders:
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
 abut: top, bottom
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: abut.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: abut.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
@@ -249,6 +252,9 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
 statements:
   allow unrelated conductors [M1, M2]: the outputs' wires pass over the pair's gates
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: allow_unrelated.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: allow_unrelated.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
@@ -3634,6 +3640,9 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
 statements:
   cleared [pair, tail, ground]
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: clear.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: clear.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
@@ -3993,6 +4002,9 @@ orders:
   above(t_outp, tail)/t_outp.outp/pair.outp.sd.3.via/row.tail: t_outp.outp/pair.outp.sd.3.via above row.tail, own, labelled above(t_outp, tail)
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: contacts.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: contacts.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
@@ -4152,6 +4164,9 @@ withins:
   left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 statements:
   single cuts [tail] at [c@t_tail]: the block's stick diagram states it; the block's exceptions file gives the reason
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against c@t_tail, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against c@t_tail, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   c.bottom: cuts_alike.stk:9:17: the end of `c` at the cell's bottom edge
   pair.tail.sd.4: cuts_alike.stk:18:29: one of `pair`'s contacts of "tail"
@@ -4240,6 +4255,9 @@ withins:
   left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 statements:
   single cuts [tail] at [c@t_tail]: the block's stick diagram states it; the block's exceptions file gives the reason
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against c@t_tail, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against c@t_tail, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   c.bottom: cuts_shared.stk:9:17: the end of `c` at the cell's bottom edge
   pair.tail.sd.4: cuts_shared.stk:15:35: one of `pair`'s contacts of "tail"
@@ -7040,6 +7058,9 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
 statements:
   least spaces of [tail] on [m2]: the tail's wire stands near the outputs' wires
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: least_spaces.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: least_spaces.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
@@ -10007,6 +10028,9 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
 statements:
   no end pads of [tail] on [m2]: the tail's wire ends near the outputs' wires
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: no_end_pads.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: no_end_pads.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
@@ -11578,6 +11602,9 @@ orders:
 withins:
   left_end(tail), c, right_end(tail)/c/bottom-t_tail: c/bottom-t_tail within row.tail, by its points, labelled left_end(tail), c, right_end(tail)
   left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against c@t_tail, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against c@t_tail, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   c.bottom: over_shared.stk:9:17: the end of `c` at the cell's bottom edge
   pair.tail.sd.4: over_shared.stk:14:47: one of `pair`'s contacts of "tail"
@@ -13353,6 +13380,9 @@ orders:
 pins at:
   inp at 1000 nm
   inn at 1000 nm
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.inp.gate.1: pins_at.stk:13:33: one of `pair`'s gate straps of "inp"
   t_in.inp/pair.inp.gate.1.via: pins_at.stk:13:33: the via of the wire of "inp" on `t_in` over one of `pair`'s gate straps of "inp"
@@ -14452,6 +14482,9 @@ orders:
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
 statements:
   cut choices heuristic
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: single_cuts.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: single_cuts.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
@@ -14551,6 +14584,9 @@ spacings:
   spacing(["outn"], ["tail"], times = 2): [outn] from [tail] times 2, labelled spacing(["outn"], ["tail"], times = 2)
 statements:
   spaced [outn] from [tail] times 2
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: spacing.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: spacing.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"
@@ -15523,6 +15559,9 @@ widths:
   width(["tail"], 600, layers = ["m2"]): [tail] 600 nm on m2, labelled width(["tail"], 600, layers = ["m2"])
 statements:
   widened [tail] 600 nm on [m2]
+apart joins:
+  t_tail.tail/pair.tail.sd.4.via, t_tail.tail/pair.tail.sd.4.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
+  t_tail.tail/pair.tail.sd.6.via, t_tail.tail/pair.tail.sd.6.escape against t_tail.tail/pair.tail.sd.5.via, t_tail.tail/tail.tail.sd.1.escape on m1, via1: One of `pair`'s contacts of "tail" and one of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` takes, stand too near across for a via each, as the lowering can't keep their vias and escapes apart, and not aligned for one via that both share: their vias can stand at most 2040 nm apart across, and one via that both share needs their windows to overlap across by 230 nm, the width of its escapes on m1, and they don't overlap: put each row's contacts on a track of its own, and join the two tracks' wires of "tail" by the net's column.
 provenance:
   pair.outn.sd.2: width.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: width.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"

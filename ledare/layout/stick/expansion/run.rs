@@ -525,16 +525,21 @@ impl<'a> Expander<'a> {
                 shared.insert(k, u);
             }
         }
-        // The row above's joins whose vias the row below's share, once.
-        let sharing: BTreeSet<usize> = shared.values().copied().collect();
-        // Two of them that share no via and that can't share one: refused
-        // where two vias can't stand that near either, which the lowering
-        // would fail to draw, and else each with its own via, which a
-        // lowering's failure to keep apart names (`Expanded.apart`).
+        // Each pair of the two rows' joins, judged by the vias that they
+        // use: a join of the row below that shares a via uses the upper
+        // one's, and a join of the row above keeps its own, whether or not
+        // others share it. A pair on one via is one via's; two on two vias
+        // that can't stand that near are refused, which the lowering would
+        // fail to draw, and else recorded, which a lowering's failure to
+        // keep apart names (`Expanded.apart`). Each via stands within its
+        // own join's window, as its escape holds it, and a shared one
+        // within both of its joins' (facing.rs), so the farthest apart that
+        // the two joins' points can stand bounds the two vias' distance,
+        // however each of them is shared.
         let mut near: Vec<(usize, usize, facing::Near)> = Vec::new();
         let mut said: BTreeSet<(u32, u32)> = BTreeSet::new();
         for (k, lower) in taken.iter().enumerate() {
-            if !below(lower) || shared.contains_key(&k) {
+            if !below(lower) {
                 continue;
             }
             let layer = layer_of(lower.contact);
@@ -542,7 +547,7 @@ impl<'a> Expander<'a> {
                 .metal(layer)
                 .is_some_and(|bottom| top.is_some_and(|top| top > bottom));
             for (u, upper) in taken.iter().enumerate() {
-                if sharing.contains(&u) {
+                if shared.get(&k) == Some(&u) {
                     continue;
                 }
                 match judged(lower, upper) {

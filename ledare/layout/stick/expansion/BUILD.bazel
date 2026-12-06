@@ -880,6 +880,8 @@ filegroup(
         "fixtures/library.txtpb",
         "testdata/gates_offset.stk",
         "testdata/gates_offset_twice.stk",
+        "testdata/gates_shared_and_apart.stk",
+        "testdata/gates_shared_and_apart_wide.stk",
         "testdata/subcell_mixed.stk",
         "testdata/subcell_reserved.stk",
     ],

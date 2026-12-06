@@ -11878,17 +11878,24 @@ mod cell_spaces {
         let Err(Stopped::Failed(failure)) = &found else {
             panic!("a refusal: {found:?}");
         };
-        let text = format!("{failure:?}");
-        assert!(
-            text.contains("first: \"vp\", first_layer: \"via4\"")
-                && text.contains("second: \"metal.cells.X1.0\""),
-            "{text}"
-        );
-        // The drawing's check marks the pair that it lists a separation,
-        // as the solve's proof does (`Lack.unseparated`).
         let Failure::Unproven(u) = &**failure else {
             panic!("unproven: {failure:?}");
         };
+        // The first pair: the via's cut against the cell's object.
+        let failures::Lacking::Unseparated(first) = &u.lacking else {
+            panic!("a separation: {:?}", u.lacking);
+        };
+        assert_eq!(
+            (
+                first.first.as_str(),
+                first.first_layer.as_str(),
+                first.second.as_str()
+            ),
+            ("vp", "via4", "metal.cells.X1.0"),
+            "{first:?}"
+        );
+        // The drawing's check marks the pair that it lists a separation,
+        // as the solve's proof does (`Lack.unseparated`).
         let marked: Vec<(&str, &str, bool)> = u
             .lacks
             .iter()
