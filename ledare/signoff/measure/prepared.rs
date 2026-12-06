@@ -78,6 +78,7 @@ impl std::ops::Deref for Process {
 #[cfg(test)]
 use signoff_measure::extract;
 #[cfg(test)]
+#[allow(dead_code)]
 mod stage_testing;
 #[cfg(test)]
 #[allow(dead_code)]
@@ -498,7 +499,7 @@ pub fn plan_stage(
     };
     let mut planned: Vec<(PreparedInvocation, Vec<Simulation>)> = Vec::new();
     for id in &ids {
-        let (mut invocation, simulations) = match old.get(id.as_str()) {
+        let (invocation, simulations) = match old.get(id.as_str()) {
             None => {
                 let mut invocation = PreparedInvocation {
                     id: id.clone(),
@@ -553,7 +554,6 @@ pub fn plan_stage(
                 catalog.named(id)
             )));
         }
-        invocation.sessions.clear();
         planned.push((invocation, simulations));
     }
     // The stage's simulations in its invocations' order, the order of their

@@ -3,9 +3,7 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare/tests:pdks.bzl", "pdk_estimate", estimates_of = "test_estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -28,10 +26,10 @@ pyo3_module(
     deps = [
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/waveforms:reader",
         "//ledare/spec/measurements:plots_rust",
         "//ledare/spec/runner:decode",
-        "//ledare/spec/runner:preparation_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -44,7 +42,6 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//third_party/python:protobuf",
@@ -65,65 +62,33 @@ py_library(
     ],
 )
 
-# Thin Python wrapper over the ngspice simulator's compile extension
-# (`//ledare/toolbox/ngspice/compile:compile_extension`) with lazy Noise-only
-# runfiles resolution for `<pdk>_cell_devices.binpb` (carries neither
-# `//pdks:cell_devices` nor `//third_party/ngspice`). Testonly, as only
-# tests, `data_run.py` and `measured.py` compile in process, and the
-# extension is the toolbox's (decisions/pdks_and_tools.md, "Ledare's non-test
-# code names no PDK or PDK package, ...").
+# A type's planned responses compiled in process by the PDK's compile
+# program, each call's simulations as a stage of its own (compile_rust.py).
+# Testonly, as only tests, `data_run.py` and `measured.py` compile in process
+# (//ledare/sim:kernel_lib), each with its PDK's simulator in its runfiles.
 py_library(
     name = "compile_rust_library",
     testonly = True,
     srcs = ["compile_rust.py"],
     deps = [
-        "//ledare:runfiles",
+        ":decode",
+        ":decode_extension",
         "//ledare/pdk",
-        "//ledare/pdk:cell_devices_py_pb2",
-        "//ledare/pdk:simulation",
-        "//ledare/pdk:simulation_py_pb2",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulations_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
-        "//ledare/toolbox/ngspice/compile:compile_extension",
-        "@rules_python//python/runfiles",
     ],
 )
 
-# The deck compiler takes the target PDK's compiled cell-device file
-# explicitly via `--cell-devices` (or lazily from the caller's runfiles for
-# Noise analyses in `compile_rust.py`), so it must not carry every PDK's
-# cell-device file in its runfiles (which would couple every PDK's
-# LedareMeasurementCompile actions to every other PDK's cell devices).
-no_dependency_test(
-    name = "compile_rust_cell_devices_test",
-    size = "small",
-    forbidden_targets = [
-        "//pdks:cell_devices",
-        "//third_party/ngspice",
-    ],
-    programs = [
-        ":compile_rust_library",
-        "//ledare/toolbox/ngspice/compile:compile_extension",
-        "//ledare/toolbox/ngspice/compile:compile_rust",
-    ],
-    why = "the Rust deck compiler CLI, PyO3 extension and wrapper may not carry //pdks:cell_devices or //third_party/ngspice in their runfiles",
-)
-
-no_dependency_test(
-    name = "compile_cell_devices_found_test",
-    size = "small",
-    expected = True,
-    forbidden_targets = ["//pdks:cell_devices"],
-    programs = ["//ledare/spec:data_run"],
-)
-
-# A call's planned simulations simulated in process, each alone: on the
-# models that its session takes, held to what ngspice read back of Ledare's
-# estimate of each finger's stress, and decoded, naming their plots, the
-# vectors that they name held in memory or their files kept for a type's
-# program (sessions.py), the one way that `data_run.answered_alone` and
-# measured.py simulate a call's plan.
-# Testonly, as only tests simulate in process (//ledare/sim:kernel_lib).
+# A call's planned simulations simulated in process: written into one file
+# of simulations, compiled and solved by the PDK's two programs, held to
+# their sessions' read-backs, and decoded through the compile program's
+# index, naming their plots, the vectors that they name held in memory or
+# their files kept for a type's program (sessions.py), the one way that
+# `data_run.answered_alone`, measured.py and the testing facade simulate a
+# call's plan. Testonly, as only tests simulate in process
+# (//ledare/sim:kernel_lib).
 py_library(
     name = "sessions",
     testonly = True,
@@ -131,20 +96,18 @@ py_library(
     data = ["//third_party/ngspice"],
     deps = [
         ":decode",
+        ":decode_extension",
         "//ledare/pdk",
-        "//ledare/pdk:stress_estimates",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec:preparation",
+        "//ledare/sim:readback",
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
     ],
 )
 
-# A call's session held to the read-back of each of its seeds: one
-# GF180MCU Monte Carlo session of eight seeds.
+# A call's session held to the records of each of its seeds' read-backs:
+# one GF180MCU Monte Carlo session of eight seeds, solved once.
 py_test(
     name = "sessions_test",
     size = "small",
@@ -155,8 +118,6 @@ py_test(
         ":protocol",
         ":sessions",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:stress_estimates",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -164,13 +125,8 @@ py_test(
         "//ledare/sim:readback",
         "//ledare/sim:session_py_pb2",
         "//ledare/spec:conditions",
-        "//ledare/spec:preparation",
         "//ledare/spec/measurements",
         "//pdks/gf180mcuD:gf180mcuD_library",
-    ] + [
-        # Its estimate of the stress, which the read-back holds.
-        pdk_estimate("gf180mcuD", name)
-        for name in estimates_of("gf180mcuD", "stress")
     ],
 )
 
@@ -180,7 +136,6 @@ py_library(
     name = "measured",
     testonly = True,
     srcs = ["measured.py"],
-    data = ["//pdks:cell_devices"],
     deps = [
         ":compile_rust_library",
         ":decode",
@@ -190,7 +145,9 @@ py_library(
         "//ledare:units",
         "//ledare/pdk",
         "//ledare/schematic",
+        "//ledare/sim:index_py_pb2",
         "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulations_py_pb2",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec:preparation_py_pb2",
@@ -198,6 +155,7 @@ py_library(
         "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
     ],
 )
 
@@ -209,11 +167,13 @@ py_test(
     deps = [
         ":compile_rust_library",
         ":decode",
+        ":decode_extension",
+        ":measured",
         ":protocol",
+        ":sessions",
         "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -222,6 +182,7 @@ py_test(
         "//ledare/sim:raw_testing",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:session_testing",
+        "//ledare/sim/waveforms:writer_extension",
         "//ledare/spec:conditions",
         "//ledare/spec:data_run",
         "//ledare/spec:preparation_py_pb2",
@@ -229,14 +190,16 @@ py_test(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
         "//ledare/spec/measurements/library:amplifier_offset_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "@pypi//numpy",
     ],
 )
 
-# The deck compiler's decks of the simulations whose decks
-# ledare/sim/simulator_test.py held, held to what ledare/sim/simulator.py wrote
-# of them on main before step 8 deleted it (testdata/decks/<case>.cir).
+# The PDK's compile program's decks, each simulation compiled alone, of the
+# simulations whose decks ledare/sim/simulator_test.py held, held to what
+# ledare/sim/simulator.py wrote of them on main before step 8 deleted it
+# (testdata/decks/<case>.cir). It simulates nothing.
 py_test(
     name = "decks_test",
     size = "small",
@@ -260,7 +223,7 @@ py_test(
         "//ledare/sim:tolerances",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
         "@rules_python//python/runfiles",
@@ -274,21 +237,18 @@ py_test(
     name = "decks_ngspice_test",
     size = "medium",
     srcs = ["decks_ngspice_test.py"],
-    data = [
-        "//pdks:cell_devices",
-        "//third_party/ngspice",
-    ],
+    data = ["//third_party/ngspice"],
     python_version = PYTHON_VERSION,
     deps = [
         ":measured",
         ":protocol",
+        ":sessions",
         "//ledare:parameters_py_pb2",
         "//ledare/circuit:cards_testing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:simulation",
         "//ledare/pdk:simulation_py_pb2",
-        "//ledare/pdk:stress_estimates",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -297,14 +257,13 @@ py_test(
         "//ledare/sim:gradient",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:raw_testing",
-        "//ledare/sim:readback",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:session_testing",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
-        "//ledare/spec:preparation",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
         "@pypi//numpy",
@@ -339,11 +298,10 @@ py_test(
         "//ledare/schematic/procedural:testing",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:raw_testing",
-        "//ledare/sim:session_py_pb2",
         "//ledare/sim:session_testing",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "//ledare/toolbox/ngspice/compile:netlister_testing",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
@@ -494,10 +452,10 @@ py_test(
         "//ledare/schematic:parts",
         "//ledare/sim:mismatch",
         "//ledare/sim:raw_testing",
-        "//ledare/sim:session_py_pb2",
         "//ledare/sim:session_testing",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "@pypi//numpy",
         "@rules_python//python/runfiles",
@@ -510,127 +468,6 @@ py_test(
 py_library(
     name = "allowlist_subpackage_fixture",
     testonly = True,
-)
-
-py_test(
-    name = "compile_rust_test",
-    size = "small",
-    srcs = ["compile_rust_test.py"],
-    data = [
-        "testdata/explicit_cell_devices_golden.txtpb",
-        "testdata/matrix_golden.txtpb",
-        "testdata/mc_sample30_golden.txtpb",
-        "testdata/mc_shared_digest_golden.txtpb",
-        "testdata/program_to_compile_golden.txtpb",
-        "testdata/subset_golden.txtpb",
-        "testdata/two_drive_stressed_golden.txtpb",
-        "//ledare/spec/measurements/library:amplifier_offset_program",
-        "//ledare/toolbox/ngspice/compile:compile_rust",
-        "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
-        "//pdks/sky130A:sky130A_cell_devices_binpb",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":decode",
-        ":protocol",
-        "//ledare:runfiles",
-        "//ledare/circuit:cards_testing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:cell_devices_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:simulation",
-        "//ledare/pdk:simulation_py_pb2",
-        "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/sim:gradient",
-        "//ledare/sim:mismatch",
-        "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec:conditions",
-        "//ledare/spec:measurement_py_pb2",
-        "//ledare/spec/measurements",
-        "//ledare/spec/measurements:figure_py_pb2",
-        "//ledare/spec/measurements:harness_library",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "//ledare/spec/measurements:roles_py_pb2",
-        "//ledare/spec/measurements/library:amplifier_offset_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
-        "//third_party/python:protobuf",
-    ],
-)
-
-py_test(
-    name = "compile_extension_test",
-    size = "small",
-    srcs = ["compile_extension_test.py"],
-    data = [
-        "//ledare/spec/measurements/library:amplifier_offset_program",
-        "//ledare/toolbox/ngspice/compile:compile_rust",
-        "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
-        "//pdks/sky130A:sky130A_cell_devices_binpb",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":compile_rust_library",
-        ":decode",
-        ":protocol",
-        "//ledare:runfiles",
-        "//ledare/circuit:cards_testing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:cell_devices_py_pb2",
-        "//ledare/pdk:simulation",
-        "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/sim:gradient",
-        "//ledare/sim:mismatch",
-        "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec:conditions",
-        "//ledare/spec:measurement_py_pb2",
-        "//ledare/spec/measurements",
-        "//ledare/spec/measurements:harness_library",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "//ledare/spec/measurements:roles_py_pb2",
-        "//ledare/spec/measurements/library:amplifier_offset_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# Deliberately carries NO `//pdks:cell_devices` in `deps` or `data`,
-# proving in a real sandbox that non-Noise compilation via
-# `:compile_rust_library` requires no cell-devices runfile while Noise fails
-# loudly with `FileNotFoundError` pointing to `//pdks:cell_devices`.
-py_test(
-    name = "compile_extension_no_cell_devices_test",
-    size = "small",
-    srcs = ["compile_extension_no_cell_devices_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":compile_rust_library",
-        ":decode",
-        ":protocol",
-        "//ledare:runfiles",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/spec:conditions",
-        "//ledare/spec/measurements",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "//ledare/spec/measurements:roles_py_pb2",
-        "//ledare/spec/measurements/library:amplifier_offset_py_pb2",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 license_check(name = "license_query")

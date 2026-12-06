@@ -28,10 +28,8 @@ from ledare.spec.conditions import (
     monte_carlo,
     nominal,
 )
-from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.framework.measured import analysed, compiled
+from ledare.spec.measurements.framework.measured import Alone, alone, analysed, compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
-from ledare.spec.measurements.framework.sessions import Execute
 from ledare.spec.measurements.measurement_type import Op, Simulation
 from ledare.spec.measurements.protocol import simulation_proto
 
@@ -48,29 +46,38 @@ def _pair_bench(pdk: pdk_lib.Pdk) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
-def _compiled(condition: Condition) -> protocol_pb2.PlannedSimulation:
-    """The operating point of the pair at `condition`, compiled."""
+def _compiled(condition: Condition) -> Alone:
+    """The operating point of the pair at `condition`, compiled by the PDK's
+    compile program: its session's request and its member."""
     (planned,) = compiled(
         fixture_proto(_pair_bench(condition.pdk)),
         [simulation_proto(Simulation(analyses=(Op(),)))],
         condition,
     )
-    return planned
+    return alone(planned, condition.pdk)
 
 
-def _seeds(planned: protocol_pb2.PlannedSimulation) -> tuple[int, ...]:
-    """The seeds of the session that simulates `planned`, in their order,
-    as its deck sets them."""
-    return tuple(
+def _seeds(compiled_: Alone) -> tuple[int, ...]:
+    """The seeds of the session that simulates `compiled_`, in their order,
+    as its deck sets them, which its member states too."""
+    seeds = tuple(
         int(line.split()[1])
-        for line in planned.request.deck.splitlines()
+        for line in compiled_.request.deck.splitlines()
         if line.startswith("setseed ")
     )
+    assert seeds == tuple(compiled_.member.seeds), (seeds, compiled_.member.seeds)
+    return seeds
 
 
-def _current(condition: Condition, execute: Execute = kernel.execute) -> float:
-    """The pair's drain current at `condition`, simulated by `execute`."""
-    (result,) = analysed(_pair_bench(condition.pdk), [Op()], condition, execute=execute)
+def _mismatch(compiled_: Alone) -> bool:
+    """Whether `compiled_`'s session simulates with the models that deal
+    mismatch."""
+    return compiled_.member.set == "mismatch"
+
+
+def _current(condition: Condition, solve: kernel.Solve = kernel.solve) -> float:
+    """The pair's drain current at `condition`, solved by `solve`."""
+    (result,) = analysed(_pair_bench(condition.pdk), [Op()], condition, solve=solve)
     return result.scalar_i("VD")
 
 
@@ -98,11 +105,11 @@ class MonteCarloTest(unittest.TestCase):
         )
         # Both PDKs simulate eight samples per session.
         self.assertEqual(
-            (planned.session.seed, _seeds(planned)), (2, tuple(range(1, 9)))
+            (planned.located.seed, _seeds(planned)), (2, tuple(range(1, 9)))
         )
         sky130 = pdk_testing.load("sky130A")
         tenth = _compiled(list(monte_carlo(10).resolve(sky130))[9])
-        self.assertEqual((tenth.session.seed, _seeds(tenth)), (10, tuple(range(9, 17))))
+        self.assertEqual((tenth.located.seed, _seeds(tenth)), (10, tuple(range(9, 17))))
         # A configuration that sets no session simulates one sample per
         # session, which its facts state.
         simulation = simulation_pb2.Simulation()
@@ -116,8 +123,8 @@ class MonteCarloTest(unittest.TestCase):
         )
         second = list(monte_carlo(3).resolve(unbatched))[1]
         self.assertEqual(second.monte_carlo_session, (1, 0))
-        alone = _compiled(second)
-        self.assertEqual((alone.session.seed, _seeds(alone)), (2, (2,)))
+        single = _compiled(second)
+        self.assertEqual((single.located.seed, _seeds(single)), (2, (2,)))
 
     def test_a_sky130_population_in_whole_sessions_of_its_seeds(self) -> None:
         """Replaces preparation_test.py's
@@ -134,22 +141,22 @@ class MonteCarloTest(unittest.TestCase):
         samples = _monte_carlo_conditions(nominal_sky130, 12)
         alike, *planned = [_compiled(c) for c in (nominal_sky130, *samples)]
         self.assertEqual(
-            [(p.session.seed, p.session.mismatch_models) for p in planned],
+            [(p.located.seed, _mismatch(p)) for p in planned],
             [(k, True) for k in range(1, 13)],
         )
-        self.assertEqual((alike.session.mismatch_models, _seeds(alike)), (False, ()))
+        self.assertEqual((_mismatch(alike), _seeds(alike)), (False, ()))
         sessions: dict[str, tuple[int, ...]] = {}
         for p in planned:
-            sessions.setdefault(p.session.digest, _seeds(p))
+            sessions.setdefault(p.member.session, _seeds(p))
         self.assertEqual(
-            [p.session.digest for p in planned],
-            [planned[0].session.digest] * 8 + [planned[8].session.digest] * 4,
+            [p.member.session for p in planned],
+            [planned[0].member.session] * 8 + [planned[8].member.session] * 4,
         )
         self.assertEqual(
             list(sessions.values()), [tuple(range(1, 9)), tuple(range(9, 17))]
         )
         self.assertEqual(
-            len({alike.session.digest, *(p.session.digest for p in planned)}), 3
+            len({alike.member.session, *(p.member.session for p in planned)}), 3
         )
 
     def test_samples_vary_and_repeat(self) -> None:
@@ -173,12 +180,12 @@ class MonteCarloTest(unittest.TestCase):
         samples = _monte_carlo_conditions(nominal_sky130, 3)
         with (
             tempfile.TemporaryDirectory() as directory,
-            mock.patch.object(kernel, "execute", wraps=kernel.execute) as executed,
+            mock.patch.object(kernel, "solve", wraps=kernel.solve) as executed,
         ):
             session_cache.share(Path(directory))
             try:
                 batch = map_conditions(
-                    lambda c: _current(c, session_cache.execute), samples
+                    lambda c: _current(c, session_cache.solve), samples
                 )
             finally:
                 session_cache.share(None)

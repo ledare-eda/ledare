@@ -3,19 +3,25 @@
 
 //! The held-equal listing (held.proto): what step 6 of
 //! proposals/pdk_packages.md holds equal of the pools across a change of
-//! their results' format, listed of today's format (`held_pool`) and compared
-//! by place (`compare_held`) (docs/internal/simulations.md, "The held-equal
-//! listing").
+//! their results' format, listed of the format of step 6 (`held_pool`) and
+//! compared by place (`compare_held`) (docs/internal/simulations.md, "The
+//! held-equal listing").
 //!
-//! Of today's format, a pool's stage is its merged plan, `stage_<n>.binpb`,
-//! which holds its planner's plan whole, its invocations sorted by their ids,
-//! and the sessions of the stage, those of the requests that it saw first
-//! (`seen_requests` and `seen_mismatch_requests`), several of which share a
-//! session where `combined` says so; each session's request in
-//! `requests_<n>` or `mismatch_requests_<n>`; and each session's result, a
+//! Of this format, a pool's stage is its plan, `stage_<n>_plan.binpb`, whose
+//! invocations' history names the stage's simulations by their positions in
+//! its file of simulations, `simulations_<n>.binpb`; the index that the
+//! PDK's compile program wrote of them, `compiled_<n>.binpb`, which places
+//! each simulation in its member and each member in its session, of its set,
+//! named by its request's SHA-256; each session's request, in the ngspice
+//! simulator's format, in `<set>_requests_<n>`; and each session's result, a
 //! directory of its `session.binpb` and its plots' Arrow files, which the
-//! build gives. The lister reads them all, and of each plot gives each column
-//! its identity by the gate's resolver (resolve.rs), of the session's deck.
+//! build gives. The last stage plans nothing, and its round compiles
+//! nothing. The lister reads them all, and of each plot gives each column
+//! the identity that its request's table gives the label that names it.
+//!
+//! The listing of the format before (format 1), of each stage's merged plan,
+//! its requests and its results, whose columns the gate's own resolver named
+//! (resolve.rs), was written by this lister's version of that commit.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
@@ -23,201 +29,60 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Message, MessageField};
-use cell_devices_rust_proto::ledare::CellDevices;
-use estimate_part_rust_proto::ledare::EstimatePart;
 use gate_rust_proto::ledare::spec::gate::held_file::Content;
 use gate_rust_proto::ledare::spec::gate::{
     HeldColumn, HeldCount, HeldDevice, HeldDevices, HeldFile, HeldKind, HeldNetlisted, HeldPlace,
-    HeldPlot, HeldPool, HeldRead, HeldReadBack, HeldRecord, HeldSeeds, HeldSession, HeldSimulation,
-    HeldStage, HeldTable, PoolKind,
+    HeldPlot, HeldPool, HeldRead, HeldRecord, HeldSeeds, HeldSession, HeldSimulation, HeldStage,
+    HeldTable, PoolKind,
 };
-use pdk_rust_proto::ledare::Pdk;
-use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
-use session_buffa_proto::ledare::sim::{SessionRequest, SessionResult};
+use index_rust_proto::ledare::sim::{Compiled, Located, Member};
+use preparation_rust_proto::ledare::spec::Preparation;
+use request_rust_proto::ledare::toolbox::ngspice::{SessionRequest, Table, output};
+use result_rust_proto::ledare::sim::{Devices, Record};
+use session_buffa_proto::ledare::sim::SessionResult;
 use sha2::{Digest, Sha256};
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use waveforms_read::{Series, Waveforms};
 
-use crate::{
-    CALIBRATION_STATE, decode_plan, plan_without_bound_identity, sha256_hex, stage_request_names,
-};
-use pool_gate_resolve::{Cells, Deck, Identity, Resolved, Role, unit};
-use spec_runner::readback::{self, Coefficients};
+use crate::{CALIBRATION_STATE, decode_plan, plan_without_bound_identity, sha256_hex};
 
-/// The format of the results that a listing of today's pools lists.
-pub const HELD_FORMAT: u32 = 1;
+/// The format of the results that a listing of this commit's pools lists:
+/// step 6's, of the PDK's compile and solve programs. Format 1 was the
+/// merged plans' and the kernel's, before step 6.
+pub const HELD_FORMAT: u32 = 2;
 
-/// The set of the PDK's own models, and of the copy that deals each device's
-/// mismatch (`PreparedSession.mismatch_models`).
+/// The format before step 6's, which `compare_held` holds a listing of this
+/// format to (`compare_held::cross_format`).
+pub const HELD_FORMAT_BEFORE: u32 = 1;
+
+/// The sets of the ngspice simulator: the PDK's own models, and the copy that
+/// deals each device's mismatch.
 pub const ORDINARY: &str = "ordinary";
 pub const MISMATCH: &str = "mismatch";
 
-/// The set of a session of `mismatch` models.
-fn set_of(mismatch: bool) -> &'static str {
-    if mismatch { MISMATCH } else { ORDINARY }
+/// Bazel `--remote_download_regex` of `held`: each stage's plan, simulations,
+/// index and requests, and every session's result of the solver target.
+pub const HELD_DOWNLOAD_REGEX: &str = r".*/(stage_[0-9]+_plan\.binpb|simulations_[0-9]+\.binpb|compiled_[0-9]+\.binpb|[a-z][a-z0-9]*_requests_[0-9]+(/.*)?)$|.*/ledare/sim/sessions/solve/[a-z][a-z0-9]*_results/.*";
+
+/// The order of a stage's sets: the simulator's two, as the listing before
+/// listed them, then any other by its name.
+fn set_order(set: &str) -> (u8, &str) {
+    match set {
+        ORDINARY => (0, ""),
+        MISMATCH => (1, ""),
+        other => (2, other),
+    }
 }
 
-/// The target whose files are the PDKs' facts that the gate reads: each
-/// PDK's descriptor, of its cells' classes, its cell devices, and its stress
-/// estimate's coefficients, where it has one.
-pub const PDK_FACTS: &str = "//ledare/spec/gate:pdk_facts";
-
-/// Bazel `--remote_download_regex` of `held`: what `list` downloads, every
-/// session's result of the solver target, and the PDKs' facts.
-pub const HELD_DOWNLOAD_REGEX: &str = r".*/(stage_[0-9]+\.binpb|(mismatch_)?requests_[0-9]+(/.*)?)$|.*/ledare/sim/sessions/solve/(mismatch_)?results/.*|.*/pdks/[^/]+/[^/]+\.binpb";
-
-/// What the gate reads of the PDKs: the cells that the resolver knows, and
-/// the coefficients of the stress estimates, by the cells that they shift,
-/// which read-backs are held to.
-#[derive(Clone, Debug, Default)]
-pub struct Facts {
-    pub cells: Cells,
-    pub coefficients: BTreeMap<String, Coefficients>,
-}
-
-/// The PDKs' facts of `files`: of each `<pdk>_cell_devices.binpb`, a
-/// `ledare.CellDevices`, the devices of each cell; of each
-/// `<...>_coefficients.binpb`, a stress estimate's `ledare.EstimatePart`, the
-/// coefficients of each cell that it shifts, by the descriptor of its own
-/// PDK's directory, as `estimates::stress_cells` reads them; and of each
-/// other file, a descriptor (`ledare.Pdk`), each cell's class.
-pub fn load_facts(files: &[PathBuf]) -> Result<Facts, String> {
-    let mut facts = Facts::default();
-    let mut devices = 0usize;
-    let mut descriptors: BTreeMap<PathBuf, Pdk> = BTreeMap::new();
-    let mut parts: Vec<(&PathBuf, EstimatePart)> = Vec::new();
-    for path in files {
-        let bytes =
-            std::fs::read(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        let refused = |e: buffa::DecodeError| format!("can't decode {}: {e}", path.display());
-        if name.ends_with("_cell_devices.binpb") {
-            let found: CellDevices = build_decode::decode(&bytes).map_err(refused)?;
-            for cell in &found.cells {
-                facts.cells.add_devices(&cell.cell, &cell.devices)?;
-            }
-            devices += 1;
-        } else if name.ends_with("_coefficients.binpb") {
-            parts.push((path, build_decode::decode(&bytes).map_err(refused)?));
-        } else {
-            let pdk: Pdk = build_decode::decode(&bytes).map_err(refused)?;
-            for class in &pdk.device_classes {
-                for cell in [&class.nmos, &class.pmos] {
-                    if let Some(cell) = cell.as_option() {
-                        facts.cells.add_class(&cell.cell, "mosfet")?;
-                    }
-                }
-            }
-            for class in &pdk.resistor_classes {
-                facts.cells.add_class(&class.cell, "resistor")?;
-            }
-            for class in &pdk.capacitor_classes {
-                facts.cells.add_class(&class.cell, "capacitor")?;
-                facts.cells.add_class(&class.extracted_cell, "capacitor")?;
-            }
-            for class in &pdk.diode_classes {
-                facts.cells.add_class(&class.cell, "diode")?;
-            }
-            let directory = path.parent().map(Path::to_path_buf).unwrap_or_default();
-            descriptors.insert(directory, pdk);
-        }
-    }
-    if devices == 0 || descriptors.is_empty() {
-        return Err(format!(
-            "{PDK_FACTS} gave {devices} file(s) of cell devices and {} descriptor(s), where it gives each PDK's",
-            descriptors.len()
-        ));
-    }
-    for (path, part) in parts {
-        let directory = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        let Some(pdk) = descriptors.get(&directory) else {
-            return Err(format!(
-                "{}: no descriptor of its PDK beside it",
-                path.display()
-            ));
-        };
-        let found = estimates::stress_cells(pdk, &estimates::stresses(std::slice::from_ref(&part)))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        for (cell, _, c) in found {
-            let coefficients = Coefficients {
-                kvth0: c.kvth0,
-                ku0: c.ku0,
-                wkvth0: c.wkvth0,
-                wku0: c.wku0,
-                reference: c.reference,
-            };
-            if facts
-                .coefficients
-                .insert(cell.clone(), coefficients)
-                .is_some_and(|known| known != coefficients)
-            {
-                return Err(format!("two stress estimates shift the cell {cell} apart"));
-            }
-        }
-    }
-    Ok(facts)
-}
-
-/// A session that a stage simulated, as its merged plan names it: its set,
-/// its request's digest, its members' digests in order, and the outputs that
-/// its members share.
+/// A session that a stage simulated, as its index names it: its set, its
+/// name, the SHA-256 of its request, and its members' keys and their indexes
+/// in the index, in their ranks' order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StageSession {
-    pub mismatch: bool,
-    pub digest: String,
+    pub set: String,
+    pub name: String,
     pub members: Vec<String>,
-    pub shared: BTreeSet<String>,
-}
-
-/// The sessions that the stage of merged plan `current` simulated, after the
-/// stage of `previous`: of each set, `ordinary` and then `mismatch`, its
-/// sessions of several of `combined` that the stage added, and a session of
-/// each other request that it saw first, in the order of their members, as
-/// the merge orders them (`sessions` in ledare/toolbox/ngspice/merge).
-pub fn stage_sessions(
-    previous: Option<&Preparation>,
-    current: &Preparation,
-) -> Result<Vec<StageSession>, String> {
-    stage_request_names(previous, current)?;
-    let earlier = previous.map_or(0, |p| p.combined.len());
-    let mut found = Vec::new();
-    for mismatch in [false, true] {
-        let seen = |plan: &Preparation| -> BTreeSet<String> {
-            if mismatch {
-                plan.seen_mismatch_requests.iter().cloned().collect()
-            } else {
-                plan.seen_requests.iter().cloned().collect()
-            }
-        };
-        let before = previous.map(&seen).unwrap_or_default();
-        let fresh: BTreeSet<String> = seen(current).difference(&before).cloned().collect();
-        let mut sessions: Vec<StageSession> = Vec::new();
-        let mut covered: BTreeSet<&str> = BTreeSet::new();
-        for combined in &current.combined[earlier..] {
-            if combined.mismatch_models != mismatch {
-                continue;
-            }
-            covered.extend(combined.members.iter().map(String::as_str));
-            sessions.push(StageSession {
-                mismatch,
-                digest: combined.digest.clone(),
-                members: combined.members.clone(),
-                shared: combined.shared_outputs.iter().cloned().collect(),
-            });
-        }
-        for digest in &fresh {
-            if !covered.contains(digest.as_str()) {
-                sessions.push(StageSession {
-                    mismatch,
-                    digest: digest.clone(),
-                    members: vec![digest.clone()],
-                    shared: BTreeSet::new(),
-                });
-            }
-        }
-        sessions.sort_by(|a, b| a.members.cmp(&b.members));
-        found.extend(sessions);
-    }
-    Ok(found)
+    pub indexes: Vec<usize>,
 }
 
 /// A canonical decimal number's value: `0`, or digits without a leading 0.
@@ -231,30 +96,95 @@ fn number(text: &str) -> Option<u32> {
     text.parse().ok()
 }
 
-/// Where the output `name` of `session` is in it: of a session of several, a
-/// member's own by the prefix `m<rank>_`, or one that its members share, as
-/// the merge names them; then what it is by its name, as the deck compiler
-/// names it: `<seed>_<k>.raw`, `<seed>_<k>_noise.raw`, `<seed>_op.raw`,
-/// `<seed>_devices.show`, or `stress_<seed>.show` and `stress_<seed>n.show`.
-pub fn place_of(name: &str, session: &StageSession) -> Result<HeldPlace, String> {
-    let refused = || {
-        format!(
-            "session {}: no output that the gate reads: {name:?}",
-            session.digest
-        )
-    };
-    let (rank, shared, own) = if session.members.len() > 1 {
-        if session.shared.contains(name) {
-            (0, true, name)
-        } else {
-            let (prefix, rest) = name
-                .strip_prefix('m')
-                .and_then(|rest| rest.split_once('_'))
-                .ok_or_else(refused)?;
-            let rank = number(prefix)
-                .filter(|&rank| (rank as usize) < session.members.len())
-                .ok_or_else(refused)?;
-            (rank, false, rest)
+/// The rank that the file `name` of a simulation's outputs gives its member
+/// in its session: of a session of several, its prefix `m<rank>_`, as the
+/// compile program names a member's own outputs; none of an unprefixed name.
+fn rank_of(name: &str) -> Option<u32> {
+    let (prefix, _) = name.strip_prefix('m')?.split_once('_')?;
+    number(prefix)
+}
+
+/// The sessions that the stage of `compiled` simulated: those of the members
+/// that it compiled first, each of its set and name, its members in the
+/// ranks that their simulations' outputs give them, of each set, the
+/// simulator's first, in the order of their members' keys, as the listing
+/// before ordered them. Refused: a member of no simulation of the stage, or
+/// two members of one rank.
+pub fn stage_sessions(compiled: &Compiled) -> Result<Vec<StageSession>, String> {
+    let mut ranks: HashMap<usize, u32> = HashMap::new();
+    for located in &compiled.simulations {
+        let file = located
+            .outputs
+            .as_option()
+            .and_then(|outputs| outputs.analyses.first())
+            .map(String::as_str)
+            .unwrap_or("");
+        ranks
+            .entry(located.member as usize)
+            .or_insert_with(|| rank_of(file).unwrap_or(0));
+    }
+    let mut grouped: BTreeMap<(String, String), BTreeMap<u32, usize>> = BTreeMap::new();
+    for (index, member) in compiled.members.iter().enumerate() {
+        if member.stage != compiled.stage {
+            continue;
+        }
+        let rank = *ranks.get(&index).ok_or_else(|| {
+            format!(
+                "the member {} of the stage has no simulation of it",
+                member.key
+            )
+        })?;
+        let found = grouped
+            .entry((member.set.clone(), member.session.clone()))
+            .or_default();
+        if found.insert(rank, index).is_some() {
+            return Err(format!(
+                "session {}: two members of rank {rank}",
+                member.session
+            ));
+        }
+    }
+    let mut sessions: Vec<StageSession> = grouped
+        .into_iter()
+        .map(|((set, name), by_rank)| {
+            let indexes: Vec<usize> = by_rank.into_values().collect();
+            StageSession {
+                set,
+                name,
+                members: indexes
+                    .iter()
+                    .map(|&index| compiled.members[index].key.clone())
+                    .collect(),
+                indexes,
+            }
+        })
+        .collect();
+    sessions.sort_by(|a, b| {
+        set_order(&a.set)
+            .cmp(&set_order(&b.set))
+            .then_with(|| a.members.cmp(&b.members))
+    });
+    Ok(sessions)
+}
+
+/// Where the output `name` of a session of `members` members is in it: of a
+/// session of several, a member's own by the prefix `m<rank>_`, or one that
+/// its members share, which has none; then what it is by its name, as the
+/// compile program names it: `<seed>_<k>.raw`, `<seed>_<k>_noise.raw`,
+/// `<seed>_op.raw`, `<seed>_devices.show`, or `stress_<seed>.show` and
+/// `stress_<seed>n.show`. The names are those that the deck compiler gave
+/// before step 6, which the listing before placed alike.
+pub fn place_of(name: &str, session: &str, members: usize) -> Result<HeldPlace, String> {
+    let refused = || format!("session {session}: no output that the gate reads: {name:?}");
+    let (rank, shared, own) = if members > 1 {
+        match name
+            .strip_prefix('m')
+            .and_then(|rest| rest.split_once('_'))
+            .and_then(|(prefix, rest)| Some((number(prefix)?, rest)))
+        {
+            Some((rank, rest)) if (rank as usize) < members => (rank, false, rest),
+            Some(_) => return Err(refused()),
+            None => (0, true, name),
         }
     } else {
         (0, false, name)
@@ -278,6 +208,10 @@ pub fn place_of(name: &str, session: &StageSession) -> Result<HeldPlace, String>
         };
         let seed = number(seed).ok_or_else(refused)?;
         return Ok(place(HeldKind::READ_BACK, seed, 0, negated));
+    }
+    // Only a read-back is shared by a session's members.
+    if shared {
+        return Err(refused());
     }
     if let Some(seed) = own.strip_suffix("_devices.show") {
         return Ok(place(
@@ -375,18 +309,13 @@ impl PoolTables {
     }
 }
 
-/// Each name's identity in a session's plots, by their roles, which the
-/// resolver gives once of the session's deck.
-type Resolutions = HashMap<(Role, String), Resolved>;
-
-/// The plot of `path`, a session's file at `place`, with each column's
-/// identity of `deck`, its table among its pool's `tables`.
+/// The plot of `path`, a session's plot of the output `role` whose vectors
+/// `table` names: each column by the identity that the table gives its
+/// label, its table among its pool's `tables`.
 fn held_plot(
     path: &Path,
-    place: &HeldPlace,
-    deck: &Deck,
-    cells: &Cells,
-    resolved: &mut Resolutions,
+    role: &str,
+    table: &Table,
     tables: &mut PoolTables,
 ) -> Result<HeldPlot, String> {
     // SAFETY: a Bazel output, which no build modifies while `held` reads it:
@@ -394,68 +323,50 @@ fn held_plot(
     // output base meanwhile (docs/internal/simulations.md).
     let plot = unsafe { Waveforms::open(path) }.map_err(|e| format!("{}: {e}", path.display()))?;
     let name = plot.plot().to_string();
-    let lower = name.to_lowercase();
-    let role = match kind_of(place) {
-        HeldKind::CAPTURE if lower.starts_with("operating point") => Role::Capture,
-        HeldKind::NOISE_TOTALS if lower == "integrated noise" => Role::NoiseTotals,
-        HeldKind::ANALYSIS => Role::of_analysis(&name)
-            .ok_or_else(|| format!("{}: no analysis's plot: {name:?}", path.display()))?,
-        _ => {
-            return Err(format!(
-                "{}: its plot {name:?} isn't its output's",
-                path.display()
-            ));
-        }
-    };
-    for column in plot.columns() {
-        if let std::collections::hash_map::Entry::Vacant(entry) =
-            resolved.entry((role, column.name.clone()))
-        {
-            entry.insert(
-                deck.vector(cells, role, &column.name)
-                    .map_err(|e| format!("{}: {e}", path.display()))?,
-            );
-        }
+    if name != role {
+        return Err(format!(
+            "{}: its plot {name:?} isn't its output's, of {role:?}",
+            path.display()
+        ));
     }
-    // No two of ngspice's names in a plot are one vector; one name that the
-    // plot repeats is one vector twice.
-    let mut names: HashMap<&Identity, &str> = HashMap::new();
-    for column in plot.columns() {
-        let found = &resolved[&(role, column.name.clone())];
-        if let Some(other) = names.insert(&found.identity, &column.name)
-            && other != column.name
-        {
+    let mut by_label: HashMap<String, (&str, &vector_rust_proto::ledare::sim::Vector)> =
+        HashMap::new();
+    for named in &table.vectors {
+        let Some(vector) = named.vector.as_option() else {
             return Err(format!(
-                "{}: {other} and {} are one vector, {} of [{}]",
+                "{}: its table names {} with no vector",
                 path.display(),
-                column.name,
-                found.identity.quantity,
-                found.identity.path.join(", ")
+                named.ngspice
             ));
-        }
+        };
+        let label = sim_label::label(&vector.quantity, &vector.path)
+            .map_err(|e| format!("{}: {}: {e}", path.display(), named.ngspice))?;
+        by_label.insert(label, (named.ngspice.as_str(), vector));
     }
-    let columns = plot
-        .columns()
-        .iter()
-        .map(|column| {
-            let found = &resolved[&(role, column.name.clone())];
-            HeldColumn {
-                quantity: found.identity.quantity.clone(),
-                path: found.identity.path.clone(),
-                kind: found.kind.to_string(),
-                unit: unit(found.kind).to_string(),
-                part: column
-                    .part
-                    .map(|part| part.as_str().to_string())
-                    .unwrap_or_default(),
-                written: column.name.clone(),
-                written_kind: column.kind.clone(),
-                ..Default::default()
-            }
-        })
-        .collect();
+    let mut columns = Vec::with_capacity(plot.columns().len());
+    for column in plot.columns() {
+        let (ngspice, vector) = by_label.get(&column.name).ok_or_else(|| {
+            format!(
+                "{}: its column {} is no vector of its table",
+                path.display(),
+                column.name
+            )
+        })?;
+        columns.push(HeldColumn {
+            quantity: vector.quantity.clone(),
+            path: vector.path.clone(),
+            kind: column.kind.clone(),
+            unit: column.unit.clone(),
+            part: column
+                .part
+                .map(|part| part.as_str().to_string())
+                .unwrap_or_default(),
+            written: (*ngspice).to_string(),
+            ..Default::default()
+        });
+    }
     let table = tables.table(HeldTable {
-        role: role.as_str().to_string(),
+        role: role.to_string(),
         columns,
         ..Default::default()
     });
@@ -468,7 +379,7 @@ fn held_plot(
     }
     Ok(HeldPlot {
         plot: name,
-        role: role.as_str().to_string(),
+        role: role.to_string(),
         table,
         points: plot.points() as u64,
         values,
@@ -476,29 +387,17 @@ fn held_plot(
     })
 }
 
-/// The listing of a captured operating point's devices, `text`, each device
-/// by the card that holds it, of `deck`, among its pool's `tables`.
-fn held_devices(
-    text: &str,
-    deck: &Deck,
-    cells: &Cells,
-    tables: &mut PoolTables,
-) -> Result<HeldDevices, String> {
-    let found = match op_point::devices(text).map_err(|e| e.0)? {
-        op_point::Captured::NoOperatingPoint => {
-            return Ok(HeldDevices::default());
-        }
-        op_point::Captured::Values(found) => found,
-    };
+/// A captured operating point's listing, `found`, each device by the card
+/// that holds it, among its pool's `tables`.
+fn held_devices(found: &Devices, tables: &mut PoolTables) -> HeldDevices {
     let mut held = HeldDevices {
-        solved: true,
+        solved: found.solved,
         ..Default::default()
     };
-    for device in found {
-        let card = deck.device(cells, &device.name)?;
+    for device in &found.devices {
         let mut hasher = Sha256::new();
-        for (_, value) in &device.values {
-            match value {
+        for value in &device.values {
+            match value.value {
                 Some(value) => {
                     hasher.update([1u8]);
                     hasher.update(value.to_le_bytes());
@@ -508,64 +407,16 @@ fn held_devices(
         }
         held.values.push(hasher.finalize().to_vec());
         held.devices.push(tables.device(HeldDevice {
-            card: card.card,
-            piece: card.piece,
-            device_class: card.device_class.to_string(),
-            kind: device.kind,
-            model: device.model.unwrap_or_default(),
-            written: device.name,
-            quantities: device.values.into_iter().map(|(name, _)| name).collect(),
+            card: device.card.clone(),
+            piece: device.piece.clone(),
+            device_class: device.device_class.clone(),
+            kind: device.kind.clone(),
+            model: device.model.clone(),
+            quantities: device.values.iter().map(|v| v.quantity.clone()).collect(),
             ..Default::default()
         }));
     }
-    Ok(held)
-}
-
-/// A read-back's file, `text`, named `name`, as the runner's `shown` reads
-/// it.
-fn held_read_back(text: &str, name: &str) -> HeldReadBack {
-    let instances = match spec_runner::readback::shown(text, name) {
-        Ok(instances) => instances,
-        Err(words) => {
-            return HeldReadBack {
-                unread: words,
-                ..Default::default()
-            };
-        }
-    };
-    let mut hasher = Sha256::new();
-    let mut bsim4 = 0u64;
-    let mut fingers = 0u64;
-    for instance in &instances {
-        for word in [&instance.name, &instance.device, &instance.model] {
-            hasher.update(word.as_bytes());
-            hasher.update(b"\n");
-        }
-        for value in [
-            instance.w,
-            instance.l,
-            instance.sa,
-            instance.sb,
-            instance.nf,
-            instance.delvto,
-            instance.mulu0,
-        ] {
-            hasher.update(value.to_le_bytes());
-        }
-        if instance.device.starts_with("BSIM4") {
-            bsim4 += 1;
-            if instance.sa > 0.0 && instance.sb > 0.0 && instance.nf == 1.0 {
-                fingers += 1;
-            }
-        }
-    }
-    HeldReadBack {
-        instances: instances.len() as u64,
-        bsim4,
-        fingers,
-        instances_sha256: hasher.finalize().to_vec(),
-        ..Default::default()
-    }
+    held
 }
 
 /// The SHA-256 of `lines`, each after a NUL byte, as the merge's `key` of a
@@ -579,84 +430,53 @@ fn lines_sha256(lines: &[String]) -> String {
     sha256_hex(&text)
 }
 
-/// What a member's netlist states of its read-backs, of its simulations'
-/// plan: the source that its deck reads back by, whether a sample's
-/// read-backs read its circuit with every dealt value negated too (its
-/// models deal mismatch, `check_read_back`'s `negated`), the scales of the
-/// stress estimate that its modules carry, each distinct one once, in
-/// order, as the runner's `check` reads them, and its MOSFET instances and
-/// the fingers that the estimate applies to.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Expected {
-    pub read_back: String,
-    pub negated: bool,
-    pub scales: Vec<f64>,
-    pub mosfets: u32,
-    pub fingers: u32,
+/// The record `name` of `records`, the session's, as the listing holds it at
+/// `place`.
+fn held_record(
+    records: &HashMap<&str, &Record>,
+    name: &str,
+    place: HeldPlace,
+    whole: bool,
+    session: &str,
+) -> Result<HeldRecord, String> {
+    let record = records
+        .get(name)
+        .ok_or_else(|| format!("session {session}: no record {name:?} in its result"))?;
+    Ok(HeldRecord {
+        place: MessageField::some(place),
+        whole,
+        unread: record.unread.clone(),
+        counts: record
+            .counts
+            .iter()
+            .map(|count| HeldCount {
+                name: count.name.clone(),
+                count: count.count,
+                ..Default::default()
+            })
+            .collect(),
+        scales: record
+            .values
+            .iter()
+            .filter(|values| values.name == "scale")
+            .flat_map(|values| values.values.iter().filter_map(|value| value.value))
+            .collect(),
+        problems: record.problems.clone(),
+        ..Default::default()
+    })
 }
 
-/// The members' `Expected`, by their sets and keys.
-pub type Expectations = HashMap<(bool, String), Expected>;
-
-/// Each count of `found`, in their names' order.
-fn counts(found: &readback::Checked) -> Vec<HeldCount> {
-    [("fingers", found.fingers), ("instances", found.instances)]
-        .into_iter()
-        .map(|(name, count)| HeldCount {
-            name: name.to_string(),
-            count: count as u64,
-            ..Default::default()
-        })
-        .collect()
-}
-
-/// The records of `session`'s read-backs, of the texts `read`, by their
-/// places (whether shared, rank, seed, and whether of the negated circuit):
-/// its whole netlist's, then each seed's, held to its members' netlist,
-/// `expected`, by `coefficients`, as the runner's `check` holds them. Refused:
-/// members that state their netlists apart, a read-back of a member whose
-/// deck reads nothing back, a seed that lacks one of its read-backs, or a
-/// read-back of no seed's record.
+/// The records of `session`'s read-backs, as its members' index entries name
+/// them in its result's `records`: its whole netlist's, then each seed's, a
+/// record that its members share once, each by its place. Refused: members
+/// that name the whole netlist's record apart, or a seed's record of one
+/// place two.
 fn held_records(
     session: &StageSession,
-    read: &BTreeMap<(bool, u32, u32, bool), &str>,
-    expected: &Expectations,
-    coefficients: &BTreeMap<String, Coefficients>,
+    members: &[&Member],
+    records: &HashMap<&str, &Record>,
 ) -> Result<Vec<HeldRecord>, String> {
-    let mut stated: Option<&Expected> = None;
-    for member in &session.members {
-        let Some(found) = expected.get(&(session.mismatch, member.clone())) else {
-            return Err(format!(
-                "session {}: no simulation of its stage states the netlist of its member {member}",
-                session.digest
-            ));
-        };
-        match stated {
-            Some(first) if first != found => {
-                return Err(format!(
-                    "session {}: its members state their netlists' stress apart",
-                    session.digest
-                ));
-            }
-            _ => stated = Some(found),
-        }
-    }
-    let Some(stated) = stated.filter(|found| !found.read_back.is_empty()) else {
-        if let Some(((_, _, seed, _), _)) = read.iter().next() {
-            return Err(format!(
-                "session {}: a read-back of seed {seed}, where its deck reads nothing back",
-                session.digest
-            ));
-        }
-        return Ok(Vec::new());
-    };
-    if stated.read_back != readback::SOURCE {
-        return Err(format!(
-            "session {}: read back by {:?}, which isn't the runner's source of ngspice's instances",
-            session.digest, stated.read_back
-        ));
-    }
-    let several = session.members.len() > 1;
+    let several = members.len() > 1;
     let place = |seed: u32, shared: bool, rank: u32| HeldPlace {
         kind: EnumValue::from(HeldKind::READ_BACK),
         seed,
@@ -664,210 +484,193 @@ fn held_records(
         rank,
         ..Default::default()
     };
-    let whole = readback::check(
-        &BTreeMap::new(),
-        &[],
-        stated.negated,
-        &stated.scales,
-        coefficients,
-        None,
-        None,
-    );
-    let mut records = vec![HeldRecord {
-        place: MessageField::some(place(0, several, 0)),
-        whole: true,
-        problems: whole.problems.clone(),
-        ..Default::default()
-    }];
-    let seeds: BTreeSet<(bool, u32, u32)> = read
-        .keys()
-        .map(|&(shared, rank, seed, _)| (shared, rank, seed))
-        .collect();
-    let mut held = 0usize;
-    for (shared, rank, seed) in seeds {
-        let mut record = HeldRecord {
-            place: MessageField::some(place(seed, shared, rank)),
-            ..Default::default()
-        };
-        let mut instances = BTreeMap::new();
-        for tag in readback::tags(seed, stated.negated) {
-            let negated = tag.ends_with(readback::NEGATED);
-            let Some(text) = read.get(&(shared, rank, seed, negated)) else {
+    let mut wholes: BTreeSet<&str> = BTreeSet::new();
+    let mut seeded: BTreeMap<(bool, u32, u32), &str> = BTreeMap::new();
+    for (rank, member) in members.iter().enumerate() {
+        if let Some(whole) = member.whole.as_option() {
+            wholes.insert(whole.record.as_str());
+        }
+        for covered in &member.records {
+            let key = (
+                covered.shared,
+                if covered.shared { 0 } else { rank as u32 },
+                covered.seed,
+            );
+            if let Some(other) = seeded.insert(key, covered.record.as_str())
+                && other != covered.record
+            {
                 return Err(format!(
-                    "session {}: seed {seed} lacks its read-back stress_{tag}.show",
-                    session.digest
+                    "session {}: seed {}'s records {other:?} and {:?} of one place",
+                    session.name, covered.seed, covered.record
                 ));
-            };
-            held += 1;
-            if record.unread.is_empty() {
-                match readback::shown(text, &format!("stress_{tag}.show")) {
-                    Ok(found) => {
-                        instances.insert(tag, found);
-                    }
-                    Err(words) => record.unread = words,
-                }
             }
         }
-        if record.unread.is_empty() && whole.problems.is_empty() {
-            let found = readback::check(
-                &instances,
-                &[seed],
-                stated.negated,
-                &stated.scales,
-                coefficients,
-                Some(stated.mosfets),
-                Some(stated.fingers),
-            );
-            record.counts = counts(&found);
-            record.scales = found.scales;
-            record.problems = found.problems;
-        }
-        records.push(record);
     }
-    if held != read.len() {
+    if wholes.len() > 1 {
         return Err(format!(
-            "session {}: {} read-back(s) of no seed's record",
-            session.digest,
-            read.len() - held
+            "session {}: its members name the whole netlist's record apart",
+            session.name
         ));
     }
-    Ok(records)
+    let mut held = Vec::with_capacity(wholes.len() + seeded.len());
+    for whole in wholes {
+        held.push(held_record(
+            records,
+            whole,
+            place(0, several, 0),
+            true,
+            &session.name,
+        )?);
+    }
+    for ((shared, rank, seed), name) in seeded {
+        held.push(held_record(
+            records,
+            name,
+            place(seed, shared, rank),
+            false,
+            &session.name,
+        )?);
+    }
+    Ok(held)
 }
 
-/// What the lister reads of a session of today's format: `session`, its
-/// request in `request`, and its result in `result`, the directory of its
-/// `session.binpb` and its plots' files; its plots' tables and its listings'
-/// devices among its pool's `tables`; and its read-backs' records, held to
-/// its members' netlists, of `expected`, by the PDKs' `facts`.
+/// What the lister reads of a session of this format: `session`, of the
+/// members `members`, its request in `request`, and its result in `result`,
+/// the directory of its `session.binpb` and its plots' files; its plots'
+/// tables and its listings' devices among its pool's `tables`; and its
+/// read-backs' records. With it, what its request states of its netlist's
+/// MOSFETs and fingers.
 pub fn held_session(
     session: &StageSession,
+    members: &[&Member],
     request: &Path,
     result: &Path,
-    facts: &Facts,
-    expected: &Expectations,
     tables: &mut PoolTables,
-) -> Result<HeldSession, String> {
-    let cells = &facts.cells;
+) -> Result<(HeldSession, u32, u32), String> {
     let bytes =
         std::fs::read(request).map_err(|e| format!("can't read {}: {e}", request.display()))?;
-    if sha256_hex(&bytes) != session.digest {
+    if sha256_hex(&bytes) != session.name {
         return Err(format!(
-            "{}: its bytes aren't the session's digest {}",
+            "{}: its bytes aren't the session's name {}",
             request.display(),
-            session.digest
+            session.name
         ));
     }
     let request: SessionRequest = build_decode::decode(&bytes)
         .map_err(|e| format!("can't decode {}: {e}", request.display()))?;
-    let deck =
-        Deck::parse(&request.deck).map_err(|e| format!("session {}: {e}", session.digest))?;
     let found = result.join("session.binpb");
     let bytes =
         std::fs::read(&found).map_err(|e| format!("can't read {}: {e}", found.display()))?;
     let outcome: SessionResult = build_decode::decode(&bytes)
         .map_err(|e| format!("can't decode {}: {e}", found.display()))?;
-    if outcome.request_digest != session.digest {
+    if outcome.request_digest != session.name {
         return Err(format!(
             "{}: the result of {}, not of {}",
             found.display(),
             outcome.request_digest,
-            session.digest
+            session.name
         ));
     }
-    let mut texts: HashMap<&str, &[u8]> = HashMap::new();
-    for waveform in &outcome.waveforms {
-        if texts
-            .insert(waveform.name.as_str(), waveform.raw.as_slice())
-            .is_some()
-        {
+    let mut listings: HashMap<&str, &Devices> = HashMap::new();
+    for devices in &outcome.devices {
+        if listings.insert(devices.name.as_str(), devices).is_some() {
             return Err(format!(
-                "{}: two outputs {:?}",
+                "{}: two listings {:?}",
                 found.display(),
-                waveform.name
+                devices.name
             ));
         }
     }
-    let mut resolved = Resolutions::new();
-    let mut read: BTreeMap<(bool, u32, u32, bool), &str> = BTreeMap::new();
+    let mut records: HashMap<&str, &Record> = HashMap::new();
+    for record in &outcome.records {
+        if records.insert(record.name.as_str(), record).is_some() {
+            return Err(format!(
+                "{}: two records {:?}",
+                found.display(),
+                record.name
+            ));
+        }
+    }
     let mut files = Vec::with_capacity(request.outputs.len());
     let mut seeds: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); session.members.len()];
-    for output in &request.outputs {
-        let place = place_of(&output.name, session)?;
+    for given in &request.outputs {
+        let place = place_of(&given.name, &session.name, session.members.len())?;
         let kind = kind_of(&place);
-        let is_plot = matches!(
-            kind,
-            HeldKind::ANALYSIS | HeldKind::NOISE_TOTALS | HeldKind::CAPTURE
-        );
-        if is_plot == output.text {
+        let declared = given.kind.as_known();
+        let expected = match kind {
+            HeldKind::ANALYSIS | HeldKind::NOISE_TOTALS | HeldKind::CAPTURE => output::Kind::PLOT,
+            HeldKind::DEVICES => output::Kind::LISTING,
+            _ => output::Kind::READ_BACK,
+        };
+        if declared != Some(expected) {
             return Err(format!(
-                "session {}: its output {:?} is {}a text output",
-                session.digest,
-                output.name,
-                if output.text { "" } else { "not " }
+                "session {}: its output {:?} is of kind {:?}, where its name is of {expected:?}",
+                session.name, given.name, given.kind
             ));
         }
         if kind == HeldKind::ANALYSIS && !place.shared {
             seeds[place.rank as usize].insert(place.seed);
         }
-        let content = if is_plot {
-            let stem = output.name.strip_suffix(".raw").expect("a plot's name");
-            let path = result.join(format!("{stem}.arrow"));
-            Content::Plot(Box::new(held_plot(
-                &path,
-                &place,
-                &deck,
-                cells,
-                &mut resolved,
-                tables,
-            )?))
-        } else {
-            let raw = texts
-                .get(output.name.as_str())
-                .ok_or_else(|| format!("{}: no output {:?}", found.display(), output.name))?;
-            let text = std::str::from_utf8(raw)
-                .map_err(|e| format!("{}: {:?} isn't UTF-8: {e}", found.display(), output.name))?;
-            if kind == HeldKind::DEVICES {
-                Content::Devices(Box::new(
-                    held_devices(text, &deck, cells, tables)
-                        .map_err(|e| format!("{}: {:?}: {e}", found.display(), output.name))?,
-                ))
-            } else {
-                read.insert((place.shared, place.rank, place.seed, place.negated), text);
-                Content::ReadBack(Box::new(held_read_back(text, &output.name)))
+        let content = match expected {
+            output::Kind::PLOT => {
+                let table = request.tables.get(given.table as usize).ok_or_else(|| {
+                    format!(
+                        "session {}: its output {:?} names table {}, of {}",
+                        session.name,
+                        given.name,
+                        given.table,
+                        request.tables.len()
+                    )
+                })?;
+                Content::Plot(Box::new(held_plot(
+                    &result.join(&given.result),
+                    &given.role,
+                    table,
+                    tables,
+                )?))
             }
+            output::Kind::LISTING => {
+                let devices = listings
+                    .get(given.result.as_str())
+                    .ok_or_else(|| format!("{}: no listing {:?}", found.display(), given.result))?;
+                Content::Devices(Box::new(held_devices(devices, tables)))
+            }
+            // A read-back's file is its seed's record's, which `records`
+            // lists; the solve program keeps nothing else of it.
+            _ => Content::ReadBack(Box::default()),
         };
         files.push(HeldFile {
             place: MessageField::some(place),
-            name: output.name.clone(),
+            name: given.name.clone(),
             content: Some(content),
             ..Default::default()
         });
     }
-    if texts.len() != request.outputs.iter().filter(|o| o.text).count() {
-        return Err(format!(
-            "{}: {} text outputs, where its request names {}",
-            found.display(),
-            texts.len(),
-            request.outputs.iter().filter(|o| o.text).count()
-        ));
-    }
-    Ok(HeldSession {
-        set: set_of(session.mismatch).to_string(),
-        members: session.members.clone(),
-        seeds: seeds
-            .into_iter()
-            .map(|seeds| HeldSeeds {
-                seeds: seeds.into_iter().collect(),
-                ..Default::default()
-            })
-            .collect(),
-        deck_sha256: sha256_hex(request.deck.as_bytes()),
-        spiceinit_sha256: lines_sha256(&request.spiceinit),
-        outputs: request.outputs.iter().map(|o| o.name.clone()).collect(),
-        files,
-        records: held_records(session, &read, expected, &facts.coefficients)?,
-        ..Default::default()
-    })
+    let (mosfets, fingers) = request
+        .read_back
+        .as_option()
+        .map_or((0, 0), |found| (found.mosfets, found.fingers));
+    Ok((
+        HeldSession {
+            set: session.set.clone(),
+            members: session.members.clone(),
+            seeds: seeds
+                .into_iter()
+                .map(|seeds| HeldSeeds {
+                    seeds: seeds.into_iter().collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            deck_sha256: sha256_hex(request.deck.as_bytes()),
+            spiceinit_sha256: lines_sha256(&request.spiceinit),
+            outputs: request.outputs.iter().map(|o| o.name.clone()).collect(),
+            files,
+            records: held_records(session, members, &records)?,
+            ..Default::default()
+        },
+        mosfets,
+        fingers,
+    ))
 }
 
 /// The order of a simulation's reads: each analysis's plot, then its noise
@@ -883,105 +686,87 @@ fn read_order(place: &HeldPlace) -> (u32, u32, u32) {
     }
 }
 
-/// What `session`'s netlist states of its read-backs, of `invocation`'s plan.
-fn expected_of(session: &PreparedSession, invocation: &PreparedInvocation) -> Expected {
-    // Every module's scales of every entry of it, as `check_read_back`
-    // gathers them, each distinct one once, in order, as `check` reads
-    // them: an invocation keeps an entry of each of its simulations, so
-    // that two invocations of one member may keep it a different number of
-    // times.
-    let mut scales: Vec<f64> = Vec::new();
-    for scale in invocation
-        .stressed
-        .iter()
-        .filter(|found| {
-            (found.digest.as_str(), found.mismatch_models)
-                == (session.digest.as_str(), session.mismatch_models)
-        })
-        .flat_map(|found| &found.modules)
-        .flat_map(|module| module.scales.iter().copied())
-    {
-        if !scales.contains(&scale) {
-            scales.push(scale);
-        }
-    }
-    scales.sort_by(f64::total_cmp);
-    Expected {
-        read_back: session.read_back.clone(),
-        negated: session.mismatch_models,
-        scales,
-        mosfets: session.mosfets,
-        fingers: session.fingers,
-    }
-}
-
-/// What `session`'s netlist holds of the stress, which its invocation's
-/// `stressed` gives of it; none where it reads nothing back and holds none.
-fn netlisted(session: &PreparedSession, invocation: &PreparedInvocation) -> Option<HeldNetlisted> {
-    let stressed: Vec<_> = invocation
-        .stressed
-        .iter()
-        .filter(|found| {
-            (found.digest.as_str(), found.mismatch_models)
-                == (session.digest.as_str(), session.mismatch_models)
-        })
-        .collect();
-    if session.read_back.is_empty() && stressed.is_empty() {
+/// What `member`'s netlist holds of the stress, as its index states it, with
+/// its request's MOSFETs and fingers; none where it reads nothing back and
+/// holds none.
+fn netlisted(member: &Member, mosfets: u32, fingers: u32) -> Option<HeldNetlisted> {
+    let stressed = member.netlisted.as_option();
+    if member.whole.as_option().is_none() && stressed.is_none() {
         return None;
     }
     let mut held = HeldNetlisted {
-        read_back: session.read_back.clone(),
-        mosfets: session.mosfets,
-        fingers: session.fingers,
+        read_back: if member.whole.is_set() {
+            "show".to_string()
+        } else {
+            String::new()
+        },
+        mosfets,
+        fingers,
         ..Default::default()
     };
-    if let Some(found) = stressed.first() {
-        for module in &found.modules {
-            held.instances += module.instances;
-            held.scaled += module.scaled;
-            held.scales.extend(module.scales.iter().copied());
+    if let Some(found) = stressed {
+        for count in &found.counts {
+            match count.name.as_str() {
+                "instances" => held.instances = count.count as u32,
+                "scaled" => held.scaled = count.count as u32,
+                _ => {}
+            }
         }
+        held.scales = found
+            .values
+            .iter()
+            .filter(|values| values.name == "scale")
+            .flat_map(|values| values.values.iter().filter_map(|value| value.value))
+            .collect();
     }
     Some(held)
 }
 
-/// The simulation at `position` of `invocation`, of `session`, whose member's
-/// session is `located` (its stage, its position there, and the member's
-/// rank), and whose files are those of `found`, the session.
+/// A simulated member's place: its stage, its session's position among
+/// that stage's, its rank, and what its request states of its MOSFETs and
+/// fingers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Placed {
+    stage: u32,
+    session: u32,
+    rank: u32,
+    mosfets: u32,
+    fingers: u32,
+}
+
+/// The simulation at `position` of `invocation`, of its file's `analyses`
+/// and noise analyses, `located` in `member`, whose session is `placed`, and
+/// whose files are those of `found`, the session.
 fn held_simulation(
-    invocation: &PreparedInvocation,
+    invocation: &str,
     position: usize,
-    session: &PreparedSession,
-    located: (u32, u32, u32),
+    analyses: (usize, usize),
+    located: &Located,
+    member: &Member,
+    placed: Placed,
     found: &HeldSession,
 ) -> Result<HeldSimulation, String> {
-    let (stage, at, rank) = located;
     let mut reads: Vec<(&HeldPlace, &str)> = found
         .files
         .iter()
         .filter_map(|file| {
             let place = file.place.as_option()?;
-            ((place.shared || place.rank == rank) && place.seed == session.seed)
+            ((place.shared || place.rank == placed.rank) && place.seed == located.seed)
                 .then_some((place, file.name.as_str()))
         })
         .collect();
     reads.sort_by_key(|(place, _)| read_order(place));
     let count = |kind: HeldKind| reads.iter().filter(|(p, _)| kind_of(p) == kind).count();
-    let noise = session
-        .plot_prefixes
-        .iter()
-        .filter(|prefix| prefix.as_str() == "noise spectral density curves")
-        .count();
-    let read_backs = if session.read_back.is_empty() {
+    let read_backs = if member.whole.as_option().is_none() {
         0
-    } else if session.mismatch_models && session.seed > 0 {
+    } else if member.set == MISMATCH && located.seed > 0 {
         2
     } else {
         1
     };
     let expected = [
-        (HeldKind::ANALYSIS, session.commands.len()),
-        (HeldKind::NOISE_TOTALS, noise),
+        (HeldKind::ANALYSIS, analyses.0),
+        (HeldKind::NOISE_TOTALS, analyses.1),
         (HeldKind::CAPTURE, 1),
         (HeldKind::DEVICES, 1),
         (HeldKind::READ_BACK, read_backs),
@@ -989,23 +774,22 @@ fn held_simulation(
     for (kind, wanted) in expected {
         if count(kind) != wanted {
             return Err(format!(
-                "{} simulation {position}: its session gives it {} file(s) of kind {kind:?}, where its plan gives {wanted}",
-                invocation.id,
+                "{invocation} simulation {position}: its session gives it {} file(s) of kind {kind:?}, where its simulation gives {wanted}",
                 count(kind)
             ));
         }
     }
     Ok(HeldSimulation {
-        invocation: invocation.id.clone(),
+        invocation: invocation.to_string(),
         position: position as u32,
-        set: set_of(session.mismatch_models).to_string(),
-        key: session.digest.clone(),
-        seed: session.seed,
-        estimates: session.estimates.clone(),
-        added: session.added.clone(),
-        session_stage: stage,
-        session: at,
-        rank,
+        set: member.set.clone(),
+        key: member.key.clone(),
+        seed: located.seed,
+        estimates: located.estimates.clone(),
+        added: located.added.clone(),
+        session_stage: placed.stage,
+        session: placed.session,
+        rank: placed.rank,
         reads: reads
             .into_iter()
             .map(|(place, file)| HeldRead {
@@ -1014,7 +798,7 @@ fn held_simulation(
                 ..Default::default()
             })
             .collect(),
-        netlisted: match netlisted(session, invocation) {
+        netlisted: match netlisted(member, placed.mosfets, placed.fingers) {
             Some(found) => MessageField::some(found),
             None => MessageField::default(),
         },
@@ -1023,32 +807,36 @@ fn held_simulation(
 }
 
 /// Where a pool's sessions' results are: each session's directory, by its
-/// set (whether it deals mismatch) and its request's digest.
-pub type SessionDirectories = BTreeMap<(bool, String), PathBuf>;
+/// set and its name.
+pub type SessionDirectories = BTreeMap<(String, String), PathBuf>;
 
-/// The held-equal listing of pool `label`, of rule `kind`, of today's
-/// format: its stages `0..=final_stage` of `pool_dir`, which holds each
-/// stage's merged plan and requests, its sessions' results in `results`, and
-/// each column's identity of the PDKs' `cells`. Each stage's merged plan is
-/// held to its embedded calibration batches as the symmetry readings hold
-/// them (#178's check), before anything else of it is read.
+/// The message of the file `path`.
+fn decoded<M: Message>(path: &Path) -> Result<M, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    build_decode::decode(&bytes).map_err(|e| format!("can't decode {}: {e}", path.display()))
+}
+
+/// The held-equal listing of pool `label`, of rule `kind`, of this format:
+/// its stages `0..=final_stage` of `pool_dir`, which holds each stage's plan,
+/// and of each stage but the last its simulations, index and requests, and
+/// its sessions' results in `results`. Each stage's plan is held to its
+/// embedded calibration batches as the symmetry readings hold them (#178's
+/// check), before anything else of it is read.
 pub fn held_pool(
     label: &str,
     kind: PoolKind,
     pool_dir: &Path,
     final_stage: u32,
     results: &SessionDirectories,
-    facts: &Facts,
 ) -> Result<HeldPool, String> {
     let mut stages: Vec<HeldStage> = Vec::new();
     let mut tables = PoolTables::default();
-    let mut previous: Option<Preparation> = None;
-    // Each member's session, by its set and key: its stage, its position
-    // there, and its rank.
-    let mut located: HashMap<(bool, String), (u32, u32, u32)> = HashMap::new();
+    // Each member's session, by its set and key.
+    let mut located: HashMap<(String, String), Placed> = HashMap::new();
     for stage in 0..=final_stage {
         let at = |e: String| format!("{label} stage_{stage}: {e}");
-        let plan = decode_plan(&pool_dir.join(format!("stage_{stage}.binpb"))).map_err(at)?;
+        let plan: Preparation =
+            decode_plan(&pool_dir.join(format!("stage_{stage}_plan.binpb"))).map_err(at)?;
         plan_without_bound_identity(&plan).map_err(at)?;
         let calibration_batches = plan
             .invocations
@@ -1062,104 +850,129 @@ pub fn held_pool(
                 .is_ok_and(|found| found.batch.is_set())
             })
             .count() as u32;
-        // What each member that the stage's simulations are states of its
-        // netlist, alike of each simulation; an invocation that claims more
-        // stages than the plan's is refused, as `list` refuses it.
-        let mut expected = Expectations::new();
-        for invocation in &plan.invocations {
-            if invocation.stages > stage + 1 {
-                return Err(at(format!(
-                    "invocation {:?} has stages={} in stage_{stage}",
-                    invocation.id, invocation.stages
-                )));
+        let planned: Vec<(&str, &[u32])> = plan
+            .invocations
+            .iter()
+            .filter_map(|invocation| {
+                let last = invocation.history.last()?;
+                (last.stage == stage)
+                    .then_some((invocation.id.as_str(), last.simulations.as_slice()))
+            })
+            .collect();
+        if stage == final_stage {
+            if !planned.is_empty() {
+                return Err(at("the last stage simulates".to_string()));
             }
-            if invocation.stages != stage + 1 {
-                continue;
-            }
-            for session in &invocation.sessions {
-                let found = expected_of(session, invocation);
-                let key = (session.mismatch_models, session.digest.clone());
-                match expected.get(&key) {
-                    Some(known) if *known != found => {
-                        return Err(at(format!(
-                            "simulations of {} state its netlist's stress apart",
-                            session.digest
-                        )));
-                    }
-                    Some(_) => {}
-                    None => {
-                        expected.insert(key, found);
-                    }
-                }
-            }
+            stages.push(HeldStage {
+                stage: Some(stage),
+                calibration_batches,
+                ..Default::default()
+            });
+            continue;
+        }
+        let compiled: Compiled =
+            decoded(&pool_dir.join(format!("compiled_{stage}.binpb"))).map_err(at)?;
+        let simulations: StageSimulations =
+            decoded(&pool_dir.join(format!("simulations_{stage}.binpb"))).map_err(at)?;
+        if compiled.stage != stage || compiled.simulations.len() != simulations.simulations.len() {
+            return Err(at(format!(
+                "its index, of stage {} and {} simulations, isn't of its {} simulations",
+                compiled.stage,
+                compiled.simulations.len(),
+                simulations.simulations.len()
+            )));
         }
         let mut sessions = Vec::new();
-        for (index, session) in stage_sessions(previous.as_ref(), &plan)
-            .map_err(at)?
-            .iter()
-            .enumerate()
-        {
-            let requests = if session.mismatch {
-                "mismatch_requests"
-            } else {
-                "requests"
-            };
+        for (index, session) in stage_sessions(&compiled).map_err(at)?.iter().enumerate() {
             let request = pool_dir
-                .join(format!("{requests}_{stage}"))
-                .join(format!("{}.binpb", session.digest));
+                .join(format!("{}_requests_{stage}", session.set))
+                .join(format!("{}.binpb", session.name));
             let result = results
-                .get(&(session.mismatch, session.digest.clone()))
+                .get(&(session.set.clone(), session.name.clone()))
                 .ok_or_else(|| {
                     at(format!(
                         "no result of the {} session {} in the build's outputs",
-                        set_of(session.mismatch),
-                        session.digest
+                        session.set, session.name
                     ))
                 })?;
-            sessions.push(
-                held_session(session, &request, result, facts, &expected, &mut tables)
-                    .map_err(at)?,
-            );
+            let members: Vec<&Member> = session
+                .indexes
+                .iter()
+                .map(|&index| &compiled.members[index])
+                .collect();
+            let (held, mosfets, fingers) =
+                held_session(session, &members, &request, result, &mut tables).map_err(at)?;
+            sessions.push(held);
             for (rank, member) in session.members.iter().enumerate() {
-                let key = (session.mismatch, member.clone());
-                if located
-                    .insert(key, (stage, index as u32, rank as u32))
-                    .is_some()
-                {
+                let key = (session.set.clone(), member.clone());
+                let placed = Placed {
+                    stage,
+                    session: index as u32,
+                    rank: rank as u32,
+                    mosfets,
+                    fingers,
+                };
+                if located.insert(key, placed).is_some() {
                     return Err(at(format!("two sessions simulate {member}")));
                 }
             }
         }
-        let mut simulations = Vec::new();
-        for invocation in &plan.invocations {
-            if invocation.stages != stage + 1 {
-                continue;
-            }
-            for (position, session) in invocation.sessions.iter().enumerate() {
-                let key = (session.mismatch_models, session.digest.clone());
-                let &found = located.get(&key).ok_or_else(|| {
+        let mut held_simulations = Vec::new();
+        for (invocation, positions) in planned {
+            for (position, &at_file) in positions.iter().enumerate() {
+                let (Some(found), Some(planned)) = (
+                    compiled.simulations.get(at_file as usize),
+                    simulations.simulations.get(at_file as usize),
+                ) else {
+                    return Err(at(format!(
+                        "{invocation} simulation {position}: no simulation {at_file} of the stage"
+                    )));
+                };
+                let member = compiled.members.get(found.member as usize).ok_or_else(|| {
                     at(format!(
-                        "{} simulation {position}: no session of the stage or an earlier one simulates {}",
-                        invocation.id, session.digest
+                        "{invocation} simulation {position}: no member {}",
+                        found.member
                     ))
                 })?;
-                let held = if found.0 == stage {
-                    &sessions[found.1 as usize]
+                let &placed = located
+                    .get(&(member.set.clone(), member.key.clone()))
+                    .ok_or_else(|| {
+                        at(format!(
+                            "{invocation} simulation {position}: no session of the stage or an earlier one simulates {}",
+                            member.key
+                        ))
+                    })?;
+                let held = if placed.stage == stage {
+                    &sessions[placed.session as usize]
                 } else {
-                    &stages[found.0 as usize].sessions[found.1 as usize]
+                    &stages[placed.stage as usize].sessions[placed.session as usize]
                 };
-                simulations
-                    .push(held_simulation(invocation, position, session, found, held).map_err(at)?);
+                let analyses = planned.simulation.as_option().map_or((0, 0), |simulation| {
+                    let noise = simulation
+                        .analyses
+                        .iter()
+                        .filter(|analysis| {
+                            matches!(
+                                analysis.kind,
+                                Some(compile_rust_proto::ledare::sim::analysis::Kind::Noise(_))
+                            )
+                        })
+                        .count();
+                    (simulation.analyses.len(), noise)
+                });
+                held_simulations.push(
+                    held_simulation(invocation, position, analyses, found, member, placed, held)
+                        .map_err(at)?,
+                );
             }
         }
         stages.push(HeldStage {
             stage: Some(stage),
-            simulations,
+            simulations: held_simulations,
             sessions,
             calibration_batches,
             ..Default::default()
         });
-        previous = Some(plan);
     }
     Ok(HeldPool {
         label: label.to_string(),
@@ -1173,17 +986,16 @@ pub fn held_pool(
 
 /// What `held` reads of its build's events beyond what `list` reads: each
 /// pool's sessions' results, of its `default` output group, which holds every
-/// stage's results, and the files of the PDKs' facts (`PDK_FACTS`).
+/// stage's results.
 #[derive(Debug, Default)]
 pub struct HeldBuildEvents {
     pub sessions: BTreeMap<String, SessionDirectories>,
-    pub facts: Vec<PathBuf>,
 }
 
 /// Reads Bazel's `--build_event_json_file` for `held`: of each pool of
 /// `pools` its `default` output group's sessions' results under the solver
-/// target's `results` and `mismatch_results`, each session's directory by
-/// the file of its `session.binpb`, and the files of `PDK_FACTS`.
+/// target's `<set>_results`, each session's directory by the file of its
+/// `session.binpb`.
 pub fn parse_held_build_events(
     events_path: &Path,
     pools: &[String],
@@ -1218,9 +1030,8 @@ pub fn parse_held_build_events(
                 .into_iter()
                 .filter_map(|f| Some((f.name?, f.uri?)))
                 .filter(|(name, _)| {
-                    (name.starts_with(crate::SOLVER_OUTPUT_PREFIX)
-                        && name.ends_with("/session.binpb"))
-                        || name.starts_with("pdks/")
+                    name.starts_with(crate::SOLVER_OUTPUT_PREFIX)
+                        && name.ends_with("/session.binpb")
                 })
                 .collect();
             named.insert(set, (children, kept));
@@ -1230,7 +1041,7 @@ pub fn parse_held_build_events(
             && let Some(label) = completed.label
         {
             let label = crate::normalize_label(&label).to_string();
-            if !wanted.contains(label.as_str()) && label != PDK_FACTS {
+            if !wanted.contains(label.as_str()) {
                 continue;
             }
             let mut sets = Vec::new();
@@ -1280,12 +1091,10 @@ pub fn parse_held_build_events(
             let Some((kind, child)) = rest.split_once('/') else {
                 continue;
             };
-            let mismatch = match kind {
-                "results" => false,
-                "mismatch_results" => true,
-                _ => continue,
+            let Some(set) = kind.strip_suffix("_results") else {
+                continue;
             };
-            let Some(digest) = child.strip_suffix("/session.binpb") else {
+            let Some(session) = child.strip_suffix("/session.binpb") else {
                 continue;
             };
             let path = local(&name, &uri)?;
@@ -1293,11 +1102,12 @@ pub fn parse_held_build_events(
                 .parent()
                 .ok_or_else(|| format!("{name}: no directory"))?
                 .to_path_buf();
-            if let Some(other) = sessions.insert((mismatch, digest.to_string()), directory.clone())
+            if let Some(other) =
+                sessions.insert((set.to_string(), session.to_string()), directory.clone())
                 && other != directory
             {
                 return Err(format!(
-                    "{pool}: the session {digest} is in two directories, {} and {}",
+                    "{pool}: the {set} session {session} is in two directories, {} and {}",
                     other.display(),
                     directory.display()
                 ));
@@ -1305,13 +1115,6 @@ pub fn parse_held_build_events(
         }
         found.sessions.insert((*pool).to_string(), sessions);
     }
-    for (name, uri) in files_of(PDK_FACTS)? {
-        if name.starts_with("pdks/") {
-            found.facts.push(local(&name, &uri)?);
-        }
-    }
-    found.facts.sort();
-    found.facts.dedup();
     Ok(found)
 }
 

@@ -50,10 +50,8 @@ buffa_rust_library(
         ":figure_rust_proto",
         ":preparation_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
-        "//ledare/sim/compile:session_buffa_proto",
     ],
 )
 
@@ -131,7 +129,6 @@ rust_library(
     crate_root = "decode.rs",
     edition = RUST_EDITION,
     deps = [
-        ":preparation_rust_proto",
         ":protocol_rust_proto",
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
@@ -189,6 +186,7 @@ rust_test(
         ":stages_testing",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/sim:result_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -204,7 +202,6 @@ rust_test(
     deps = [
         "//ledare/circuit:cards_testing_rust",
         "//ledare/circuit:extraction_rust_proto",
-        "//ledare/sim:session_testing_rust",
     ],
 )
 

@@ -7,6 +7,8 @@ proposals/done/bazel_sweeps.md ("The table") and proposals/pdk_packages.md
 ("Acceptance") attribute each failure:
 - each report's into its own column, the variant's other columns standing;
 - a shared stage's into each report that waited on it;
+- a stage's compile action's, whose simulation fails to compile, into the
+  report that waited on it, the variant's other columns standing;
 - a variant's own target's once, as its error;
 - each sweep's variants alone, whatever another's names;
 - Case 1 (run_fails): one failing run action of signoff_reports fails the
@@ -46,6 +48,10 @@ _SIGNOFF = "signoff stopped: a stand-in for a sign-off action that fails"
 _ANALYSIS = "a stand-in for an LVS report whose analysis fails"
 _STAGE = "ngspice stopped: a stand-in for a solver stage that two variants share"
 _POST_STAGE = "ngspice stopped: a stand-in for a solver stage after layout"
+_COMPILE = (
+    "ngspice_compile stopped: a stand-in for a stage's compile action whose "
+    "simulation fails to compile"
+)
 _OWN = "a stand-in for a variant's own target whose analysis fails"
 _PARTIAL = (
     "merge stopped: a stand-in for an own target of the variant whose action fails"
@@ -300,6 +306,7 @@ def check_attr(checks: Checks, directory: Path) -> None:
         variant_names
         == [
             "analysis",
+            "compile",
             "drc",
             "lvs",
             "ok",
@@ -310,7 +317,7 @@ def check_attr(checks: Checks, directory: Path) -> None:
             "two",
             "whole",
         ],
-        "attr has its ten variants, in its order",
+        "attr has its eleven variants, in its order",
     )
     for name, variant in variants.items():
         if name != "whole":
@@ -381,6 +388,18 @@ def check_attr(checks: Checks, directory: Path) -> None:
             bool(shared.extracted.expectations) and shared.HasField("drc"),
             f"{name}'s other checks stand",
         )
+
+    compiled = variants["compile"]
+    checks.that(
+        _COMPILE in _errors(compiled.schematic),
+        "compile's compile action's words are its spec report's before layout",
+    )
+    checks.that(
+        bool(compiled.extracted.expectations)
+        and compiled.HasField("drc")
+        and compiled.lvs.netlists_match,
+        "compile's DRC, LVS and spec report after layout stand",
+    )
 
     two = variants["two"]
     checks.that(

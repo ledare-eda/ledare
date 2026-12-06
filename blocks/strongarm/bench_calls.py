@@ -141,13 +141,11 @@ def call(
             else {},
         ),
         compile_inputs=protocol_pb2.CompileInputs(
-            pdk=planned_type.compile_inputs.pdk
-            if planned_type.compile_inputs.HasField("pdk")
-            else None,
             fixtures={
                 picked.fixture: planned_type.compile_inputs.fixtures[picked.fixture]
             },
             calls=[picked_compile],
+            estimates=planned_type.compile_inputs.estimates,
         ),
         simulation=planned_type.simulation,
     )

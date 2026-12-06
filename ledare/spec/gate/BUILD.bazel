@@ -7,12 +7,12 @@ load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
-# The solver-gate tool (docs/internal/simulations.md, "Measuring a pool"): lists every
-# selected simulation pool's merged stage plans (decoded, with
-# Preparation.identity held apart) and solver request files by digest, and
-# compares two listings across commits; and lists and compares what step 6 of
-# proposals/pdk_packages.md holds equal of the pools (held.proto;
-# docs/internal/simulations.md, "The held-equal listing").
+# The solver-gate tool (docs/internal/simulations.md, "Comparing pools across
+# commits"): lists every selected simulation pool's stage plans (decoded,
+# with Preparation.identity held apart) and its compile actions' files by
+# digest, and compares two listings across commits; and lists and compares
+# what step 6 of proposals/pdk_packages.md holds equal of the pools
+# (held.proto; docs/internal/simulations.md, "The held-equal listing").
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],
@@ -24,21 +24,12 @@ proto_library(
         "gate.proto",
         "held.proto",
     ],
-    deps = ["//ledare/spec:preparation_proto"],
 )
 
 buffa_rust_library(
     name = "gate_rust_proto",
     ordered_maps = True,
     proto = ":gate_proto",
-    deps = ["//ledare/spec/runner:preparation_rust_proto"],
-)
-
-rust_library(
-    name = "dealt_mc",
-    srcs = ["dealt_mc.rs"],
-    edition = RUST_EDITION,
-    deps = ["//ledare/sim/compile:session_buffa_proto"],
 )
 
 # The gate's resolver, its own second implementation of Ledare's names
@@ -53,11 +44,10 @@ rust_library(
     edition = RUST_EDITION,
 )
 
-# Testonly, as the tool and its test are: it links the ngspice simulator's
-# merge (`//ledare/toolbox/ngspice/merge`), to merge a session's members
-# again, which only a testonly target of the framework may depend on
-# (decisions/pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
-# package, ..."). Step 6 of proposals/pdk_packages.md rewrites the gate.
+# Testonly, as the tool and its test are: it reads the ngspice simulator's
+# requests (`//ledare/toolbox/ngspice:request_rust_proto`), which only a
+# testonly target of the framework may depend on (decisions/pdks_and_tools.md,
+# "Ledare's non-test code names no PDK or PDK package, ...").
 rust_library(
     name = "pool_gate_lib",
     testonly = True,
@@ -74,45 +64,26 @@ rust_library(
     crate_name = "pool_gate",
     edition = RUST_EDITION,
     deps = [
-        ":dealt_mc",
         ":gate_rust_proto",
         ":resolve",
         "//ledare:build_decode_rust",
-        "//ledare/pdk:cell_devices_rust_proto",
-        "//ledare/pdk:estimate_part_rust_proto",
-        "//ledare/pdk:estimates_rust",
-        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/symmetry:calibration_rust_proto",
-        "//ledare/sim:op_point",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/names:label",
         "//ledare/sim/waveforms:reader",
-        "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",
-        "//ledare/toolbox/ngspice/compile:lowered_prost_proto",
-        "//ledare/toolbox/ngspice/merge",
+        "//ledare/toolbox/ngspice:request_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
         "@crates//:libc",
         "@crates//:sha2",
-        "@rrprd//:prost",
         "@view_crates//:serde",
         "@view_crates//:serde_json",
-    ],
-)
-
-# What `pool_gate held` reads of the PDKs, which it builds beside the pools
-# (`PDK_FACTS` in held.rs): each PDK's descriptor, of its cells' classes; its
-# cell devices, by which the gate's resolver names the devices that a cell
-# builds; and the coefficients of the PDK's stress estimate, where it has one
-# (gf180mcuD's, sky130A's models having their own), to which the gate holds
-# what read-backs show. No action: the files of the PDKs' own targets.
-filegroup(
-    name = "pdk_facts",
-    testonly = True,
-    srcs = [
-        "//pdks:cell_devices",
-        "//pdks:descriptors",
-        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
     ],
 )
 
@@ -144,6 +115,7 @@ rust_test(
     rustc_env = {"NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)"},
     deps = [
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff/measure:prepared_rust",
         "//ledare/signoff/measure:symmetry_measure_rust",
         "//ledare/sim/waveforms:writer",

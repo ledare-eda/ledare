@@ -1,135 +1,100 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""In-process Python interface to the Rust deck compiler, the ngspice
-simulator's (`_compile`, `compile_extension.rs`, in
-`//ledare/toolbox/ngspice/compile`), used by `data_run.py`, `measured.py`, and
-tests (proposals/done/measurement_api.md Step 4i).
-
-When `cell_devices` is omitted (`None`), this wrapper checks
-`_compile.needs_cell_devices(plans)` first and only resolves `cell_devices`
-from `pdk`'s manifest when a planned simulation actually contains a `Noise`
-analysis, so non-Noise callers never require `cell_devices` in their runfiles.
-"""
+"""A type's planned responses compiled in process by the PDK's compile
+program, as the testing facade, `data_run.py` and `measured.py` compile a
+call (proposals/pdk_packages.md, "In-process callers"): each planned
+simulation written as a file of simulations of it alone, with its fixture
+and its choices of estimates (`PlannedSimulation.simulation`), and each
+call's simulations compiled together, as its own stage, so that a
+simulation that doesn't compile, the compile program's exit 1, is that
+call's `Response.error`, in the compile program's words, and fails no other
+call. Simulating them (sessions.py) compiles them again, merged with what
+else is simulated."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import tempfile
 from pathlib import Path
 
-from ledare.pdk import cell_devices_pb2, simulation_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
+from ledare.sim import kernel, simulations_pb2
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework import _decode
 from ledare.spec.measurements.protocol import ProtocolError
-from ledare.toolbox.ngspice.compile import _compile
-
-_DEFAULT_READ_BACK = "show"
-
-CellDevicesInput = (
-    Mapping[str, Sequence[str]] | cell_devices_pb2.CellDevices | Path | bytes | None
-)
 
 
-def _serialize_cell_devices(
-    cell_devices: CellDevicesInput,
-    compile_inputs: bytes,
-    plans: bytes,
-    pdk: pdk_lib.Pdk | None = None,
-) -> bytes | None:
-    """Converts an explicit `cell_devices` argument to serialized
-    `ledare.CellDevices` bytes, or lazily loads `pdk`'s `cell_devices` from
-    its manifest when `cell_devices` is `None` and `plans` contains a `Noise`
-    analysis."""
-    if cell_devices is None:
-        if not _compile.needs_cell_devices(plans):
-            return None
-        if pdk is not None:
-            return pdk_lib.cell_devices_path(pdk).read_bytes()
-        name = _compile.pdk_name(compile_inputs)
-        if name is None:
-            return None
-        raise FileNotFoundError(
-            f"{name} has no cell_devices given; pass cell_devices or pdk loaded from a manifest"
+def _planned(
+    compile_inputs: protocol_pb2.CompileInputs,
+    response: protocol_pb2.Response,
+    simulator: kernel.Simulator,
+) -> protocol_pb2.Response:
+    """`response`, a call's plan of a stage, compiled: each of its plans as
+    a `PlannedSimulation` of it alone, or its `error`, in the compile
+    program's words, where the call's simulations don't compile."""
+    planned = response.planned
+    if planned.simulations:
+        raise ProtocolError(
+            f"response {response.id} already holds compiled simulations"
         )
-    if isinstance(cell_devices, bytes):
-        return cell_devices
-    if isinstance(cell_devices, Path):
-        return cell_devices.read_bytes()
-    if isinstance(cell_devices, cell_devices_pb2.CellDevices):
-        return cell_devices.SerializeToString(deterministic=True)
-    message = cell_devices_pb2.CellDevices(
-        cells=[
-            cell_devices_pb2.SubcircuitDevices(cell=cell, devices=list(devices))
-            for cell, devices in sorted(cell_devices.items())
-        ]
-    )
-    return message.SerializeToString(deterministic=True)
-
-
-def compile_bytes(
-    compile_inputs: bytes,
-    plans: bytes,
-    *,
-    read_back: str = _DEFAULT_READ_BACK,
-    cell_devices: CellDevicesInput = None,
-    pdk: pdk_lib.Pdk | None = None,
-    simulation: simulation_pb2.Simulation | None = None,
-    subset: bool = False,
-) -> bytes:
-    """Byte-in, byte-out Rust deck compilation for in-process runners.
-
-    Resolves `<pdk>_cell_devices.binpb` from Bazel runfiles (or `pdk`'s
-    manifest when provided) only when `cell_devices` is `None` and `plans`
-    contains a `Noise` analysis. Compiles on `simulation`, the PDK's
-    simulator's configuration, else `pdk`'s (`simulation.simulation_of`), which
-    the compiler takes beside the compile inputs' descriptor. Raises
-    `ProtocolError` on invalid `read_back`, undecodable protobufs, call-id
-    pairing failures, or compile inputs that name a PDK without a
-    configuration, and `FileNotFoundError` if a required `cell_devices`
-    file is missing.
-    """
-    if simulation is None and pdk is not None:
-        simulation = simulation_lib.simulation_of(pdk)
+    if not planned.plans:
+        return protocol_pb2.Response(
+            id=response.id, error="a stage must plan simulations"
+        )
     try:
-        cell_devices_bytes = _serialize_cell_devices(
-            cell_devices, compile_inputs, plans, pdk=pdk
+        alone = _decode.alone(
+            compile_inputs.SerializeToString(deterministic=True),
+            response.id,
+            [plan.SerializeToString(deterministic=True) for plan in planned.plans],
         )
-        return _compile.compile_bytes(
-            compile_inputs,
-            plans,
-            read_back=read_back,
-            cell_devices=cell_devices_bytes,
-            simulation=(
-                simulation.SerializeToString(deterministic=True)
-                if simulation is not None
-                else None
-            ),
-            subset=subset,
-        )
+        batch = _decode.batch(list(alone))
     except ValueError as error:
         raise ProtocolError(str(error)) from None
+    with tempfile.TemporaryDirectory(prefix="ledare-compile-") as temporary:
+        try:
+            kernel.compile_batch(batch, simulator, Path(temporary))
+        except kernel.SimulationError as error:
+            return protocol_pb2.Response(id=response.id, error=str(error))
+    compiled = protocol_pb2.Planned(
+        simulations=[
+            protocol_pb2.PlannedSimulation(
+                simulation=simulations_pb2.StageSimulations.FromString(found),
+                probes=plan.probes,
+            )
+            for found, plan in zip(alone, planned.plans, strict=True)
+        ]
+    )
+    if planned.HasField("state"):
+        compiled.state.CopyFrom(planned.state)
+    return protocol_pb2.Response(id=response.id, planned=compiled)
 
 
 def compile_responses(
     compile_inputs: protocol_pb2.CompileInputs,
     plans: protocol_pb2.Responses,
     *,
-    read_back: str = _DEFAULT_READ_BACK,
-    cell_devices: CellDevicesInput = None,
-    pdk: pdk_lib.Pdk | None = None,
-    simulation: simulation_pb2.Simulation | None = None,
-    subset: bool = False,
+    pdk: pdk_lib.Pdk,
 ) -> protocol_pb2.Responses:
-    """Compiles every planned response in `plans` against `compile_inputs` into
-    `PlannedSimulation`s through the Rust `_compile` extension."""
-    compiled = compile_bytes(
-        compile_inputs.SerializeToString(deterministic=True),
-        plans.SerializeToString(deterministic=True),
-        read_back=read_back,
-        cell_devices=cell_devices,
-        pdk=pdk,
-        simulation=simulation,
-        subset=subset,
-    )
-    return protocol_pb2.Responses.FromString(compiled)
+    """Compiles every planned response in `plans`, a type's, of its calls'
+    fixtures and conditions in `compile_inputs`, with `pdk`'s compile
+    program (`_planned`), passing `done` and `error` through and giving any
+    other outcome its error. Raises ProtocolError where a response names a
+    call that `compile_inputs` doesn't give, ValueError where the compile
+    program refuses its command line, and OSError where its I/O fails."""
+    simulator = kernel.simulator(pdk)
+    compiled = protocol_pb2.Responses()
+    for response in plans.responses:
+        outcome = response.WhichOneof("outcome")
+        if outcome in ("done", "error"):
+            compiled.responses.append(response)
+        elif outcome == "planned":
+            compiled.responses.append(_planned(compile_inputs, response, simulator))
+        else:
+            compiled.responses.append(
+                protocol_pb2.Response(
+                    id=response.id,
+                    error=f'response "{response.id}" has outcome "{outcome or "none"}", '
+                    "expected planned, done or error",
+                )
+            )
+    return compiled

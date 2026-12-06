@@ -10,124 +10,21 @@ message WorkflowState {
   bytes payload = 2;
 }
 
-message PreparedSession {
-  string digest = 1;
-  uint32 seed = 2;
-  repeated string commands = 3;
-  repeated string plot_prefixes = 4;
-  // The session simulates with the copy of the PDK's models that takes each
-  // device's mismatch from its instance
-  // (ledare/toolbox/ngspice/models/mismatch_models.py), not with the PDK's own.
-  // With the digest, it names the session's result: the request doesn't say
-  // which models it simulates with.
-  bool mismatch_models = 5;
-  // The length of its request's deck's lines that the requests of
-  // testbenches that differ from its own only in their own sources' DC
-  // values share, after which each sets them; a solver session simulates
-  // every request of a stage that shares them (ledare/spec/merge/lib.rs).
-  // 0 for a request that simulates alone: one with a transient or a DC
-  // sweep. It is the request's, in every session that names it, as `seams`
-  // is.
-  uint32 shared = 6;
-  // Of a Monte Carlo sample's that shares its lines, whose deck runs each
-  // seed's analyses in lines of its own between lines that it shares (its
-  // read-back of the seed, and the next seed's start): where, in characters
-  // as `shared` counts them, the first seed's own lines end, the shared
-  // lines after them end, the next seed's own lines end, and so on, to where
-  // the last seed's own lines end, before the deck's shared end. Empty
-  // where its own lines are the rest of the deck but its end, as those of a
-  // deck without Monte Carlo seeds are.
-  repeated uint32 seams = 13;
-  // Of a Monte Carlo sample's: the mismatches of Ledare's choosing whose
-  // units its netlist has, which no model of the PDK's draws, by which a
-  // spec's report says which tests rest on each (the runner's
-  // `record_chosen`, ledare/spec/runner/report.rs):
-  // Ledare's estimates whose cells' units it has, by their names
-  // (ledare/pdk/estimates.proto), which it varies, or leaves at their
-  // nominal values where the block declines the estimate, and the cells
-  // whose mismatch the copy of the models adds from the PDK's documented
-  // matching (`MismatchCell.added` in pdk.proto), as the descriptor names
-  // them, each in order.
-  repeated string estimates = 7;
-  repeated string added = 8;
-  // What its netlist's modules of SPICE text had of Ledare's estimate of each
-  // finger's stress is its invocation's (`PreparedInvocation.stressed`).
-  reserved 9;
-  reserved "stressed";
-  // The source by which its deck reads back what ngspice simulated of Ledare's
-  // estimate of each finger's stress after each seed's analyses
-  // (ledare/toolbox/ngspice/compile/readback.rs, `Source::name`), by which a
-  // reader parses what it wrote; "" where it reads nothing back.
-  string read_back = 10;
-  // How many MOSFET instances its netlist writes, each module's times the times
-  // that it is placed, and of them, the fingers that Ledare's estimate of each
-  // finger's stress applies to, sa and sb above 0 and nf 1
-  // (ledare/toolbox/ngspice/compile/stress.rs, `Mosfets`), to which a reader
-  // holds ngspice's counts of what it read back, so that a finger whose
-  // geometry didn't reach ngspice fails.
-  uint32 mosfets = 11;
-  uint32 fingers = 12;
-}
-
-// A session that an invocation's stage simulated whose netlist's modules of
-// SPICE text, an extracted netlist's, have instances of the PDK's MOSFET
-// classes' cells: by its request's digest and its models, as `PreparedSession`
-// names it, what they have of Ledare's estimate of each finger's stress, as the
-// netlister wrote them (ledare/toolbox/ngspice/compile/stress.rs, `Stressed`),
-// each module by its name.
-message StressedSession {
-  string digest = 1;
-  bool mismatch_models = 2;
-  repeated StressedModule modules = 3;
-  // As `PreparedSession.read_back`, by which a spec's report holds what
-  // ngspice simulated, at every stage (the runner's `record_read_back`,
-  // ledare/spec/runner/report.rs).
-  string read_back = 4;
-  // As `PreparedSession.mosfets` and `fingers`.
-  uint32 mosfets = 5;
-  uint32 fingers = 6;
-}
-
-// A module of SPICE text in a session's netlist: its instances of the PDK's
-// MOSFET classes' cells, how many of them carry a scale of Ledare's
-// estimate of the stress, and the scales that they carry, in order.
-message StressedModule {
-  string module = 1;
-  uint32 instances = 2;
-  uint32 scaled = 3;
-  repeated double scales = 4;
-}
-
-// A solver session that simulates several requests: by its own request's
-// digest, its members' digests, in their order in it, whose results are its
-// result's (ledare/spec/merge/lib.rs).
-message CombinedSession {
-  string digest = 1;
-  repeated string members = 2;
-  // It simulates with the models that deal mismatch, as its members'
-  // sessions do (`PreparedSession.mismatch_models`).
-  bool mismatch_models = 3;
-  // The outputs that its members' shared lines write, once for them all,
-  // under their own names, each of which is every member's: a Monte Carlo
-  // seed's read-back of what ngspice simulated of Ledare's estimate of each
-  // finger's stress (ledare/sim/readback.py).
-  repeated string shared_outputs = 4;
-}
-
+// An invocation of a pool's plan: a call of a measurement type, its state
+// and whether it is complete, the stages that it planned, and of each stage
+// that it simulated, its simulations' places in that stage's file of
+// simulations. What a session simulated of them is the stage's index's
+// (ledare/sim/index.proto), which the PDK's compile program writes, not the
+// plan's, since step 6 of proposals/pdk_packages.md.
 message PreparedInvocation {
   string id = 1;
   WorkflowState state = 2;
   bool complete = 3;
-  // The sessions of its last stage, whose results its measurement reads.
-  repeated PreparedSession sessions = 4;
+  // Were the sessions of its last stage and the stress of each stage's,
+  // as the deck compiler and the merge wrote them.
+  reserved 4, 6;
+  reserved "sessions", "stressed";
   uint32 stages = 5;
-  // Of every stage that it simulated, the last's and each earlier one's,
-  // whose sessions `sessions` no longer holds once an adaptive measurement
-  // advances, each session with instances of the PDK's MOSFET classes'
-  // cells, in order: the evidence from which a spec's report says what its
-  // sessions simulated (the runner's `record_netlisted_stress`,
-  // ledare/spec/runner/report.rs), which every stage keeps.
-  repeated StressedSession stressed = 6;
   // Each stage that it simulated, earliest first, with its simulations'
   // positions in that stage's file of simulations (`StageSimulations`), in
   // order (proposals/pdk_packages.md, "The index"): its last entry is the
@@ -145,12 +42,9 @@ message Simulated {
 message Preparation {
   string identity = 1;
   repeated PreparedInvocation invocations = 2;
-  // The digests of the requests simulated so far, with the PDK's models and
-  // with the copy that deals mismatch (`PreparedSession.mismatch_models`).
-  repeated string seen_requests = 3;
-  repeated string seen_mismatch_requests = 4;
-  // The solver sessions so far that simulate several requests, this
-  // stage's and the earlier ones', by which a reader reads a request's
-  // result from its session's.
-  repeated CombinedSession combined = 5;
+  // Were the requests simulated so far and the sessions of several, which
+  // the merge kept of the stages before; the compile program's state keeps
+  // what it compiled so far (ledare/toolbox/ngspice/compile/state.proto).
+  reserved 3, 4, 5;
+  reserved "seen_requests", "seen_mismatch_requests", "combined";
 }

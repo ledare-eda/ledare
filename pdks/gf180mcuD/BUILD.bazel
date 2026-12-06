@@ -1058,6 +1058,9 @@ py_library(
     data = [
         ":gf180mcuD_mismatch_models",
         ":gf180mcuD_models",
+        # Its simulator's files and programs, which a test that simulates in
+        # process runs (ledare/sim/kernel.py).
+        ":ngspice",
     ],
     deps = [
         ":gf180mcuD_fill",

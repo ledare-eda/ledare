@@ -17,9 +17,11 @@ use circuit_rust_proto::ledare::{
     port,
 };
 use compile_rust_proto::ledare::sim as compile;
+use lowered_rust_proto::ledare::toolbox::ngspice::{
+    LoweredOutput as Output, LoweredRequest as SessionRequest,
+};
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
-use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 use simulation_rust_proto::ledare::Simulation as SimulationFile;
 
 use crate::adapt::{

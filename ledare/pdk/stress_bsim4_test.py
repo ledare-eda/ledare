@@ -34,7 +34,7 @@ import dataclasses
 import re
 import tempfile
 import unittest
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 from ledare.circuit import cards_testing, circuit_pb2
@@ -49,7 +49,6 @@ from ledare.sim import kernel, session_pb2, stress
 from ledare.sim.gradient import Polarity
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements.framework.measured import analysed
-from ledare.spec.measurements.framework.sessions import Execute
 from ledare.spec.measurements.measurement_type import Op
 from ledare.toolbox.ngspice.models import model_cards, stress_models
 
@@ -78,23 +77,25 @@ _MULU0 = "1"
 _OWN = "ledare_test"
 
 
-def _with_model(execute: Execute, library: Path) -> Execute:
-    """`execute` with a model root of its own: the given root's files, by
+def _with_model(solve: kernel.Solve, library: Path) -> kernel.Solve:
+    """`solve` with a model root of its own: the given root's files, by
     symbolic links, and `library` in `_OWN`, which a deck includes as the
     compiler includes a PDK's model file, relative to the model root
     (`f"{_OWN}/{library.name}"` among the PDK's `Simulation.includes`): the
-    deck compiler refuses an include of a file outside the model root, and
-    the solver kernel runs no deck of one
+    compile program refuses an include of a file outside the model root, and
+    the solve program runs no deck of one
     (ledare/toolbox/ngspice/solver/commands.rs)."""
 
-    def executed(
-        request: session_pb2.SessionRequest,
+    def solved(
+        request: bytes,
+        plots: Sequence[str],
         model_root: Path,
         ngspice: str,
         environment: Mapping[str, str],
         *,
         timeout: int | None,
         directory: Path,
+        program: str | None = None,
     ) -> session_pb2.SessionResult:
         with tempfile.TemporaryDirectory(prefix="stress-root-") as own:
             root = Path(own)
@@ -102,16 +103,18 @@ def _with_model(execute: Execute, library: Path) -> Execute:
                 (root / entry.name).symlink_to(entry)
             (root / _OWN).mkdir()
             (root / _OWN / library.name).symlink_to(library)
-            return execute(
+            return solve(
                 request,
+                plots,
                 root,
                 ngspice,
                 environment,
                 timeout=timeout,
                 directory=directory,
+                program=program,
             )
 
-    return executed
+    return solved
 
 
 def _definition(condition: Condition, cell: str) -> list[str]:
@@ -283,7 +286,7 @@ def _currents(
             bench.build("stress", [ground("gnd")]),
             [Op()],
             including,
-            execute=_with_model(kernel.execute, library),
+            solve=_with_model(kernel.solve, library),
         )
     return {name: abs(result.scalar_i(f"V{name}")) for name in cases}
 

@@ -529,16 +529,12 @@ class ToleranceTest(unittest.TestCase):
             with self.subTest(analysis=type(analysis).__name__):
                 switch_law.compiled(block, (analysis,), gradient=True)
 
-    def test_an_empty_save_list_saves_the_control_under_a_name_no_net_has(self) -> None:
+    def test_an_empty_save_list_is_refused(self) -> None:
         """A deck whose every pin is its ground saves no vector of its own,
-        so that ngspice saves every vector: a switch's control's node, whose
-        name holds a `#`, which no net of a circuit does, and which the spec
-        view's reader leaves out (ledare/view/spec/op.rs). Its control's
-        resistor and source have no branch, so no current of theirs is
-        saved. ngspice's `write <file> all` of a plot of one vector writes it
-        again as `v(all)`; a switch's deck writes each plot, the analysis's
-        and the operating point's capture, with `plainwrite` set, which
-        writes the one vector alone (deck.rs, `plotted`)."""
+        so that ngspice would save every vector, a switch's control's node
+        and its source's current among them, whose names hold a `#`, which
+        Ledare can't name: the PDK's compile program refuses it, a
+        simulation that doesn't compile, in its words."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add(
             "S1",
@@ -548,28 +544,15 @@ class ToleranceTest(unittest.TestCase):
             cp=GROUND,
             cn=GROUND,
         )
-        planned = switch_law.compiled(
-            netlist.build("grounded", [ground(GROUND)]), (Op(),)
-        )
-        lines = planned.request.deck.splitlines()
-        self.assertIn("save ", [line for line in lines if line.startswith("save")])
-        for write in ("write @LEDARE_OUTPUT@/0_0.raw all", "write $ledare_point all"):
-            written = lines.index(write)
-            self.assertEqual(lines[written - 1], "set plainwrite", write)
-            self.assertEqual(lines[written + 1], "unset plainwrite", write)
-        outputs = switch_law.outputs(planned)
-        for name in ("0_0.raw", "0_op.raw"):
-            (plot,) = raw_testing.plots(outputs[name])
-            self.assertEqual(sorted(plot.variables), ["v(s1#control)"], name)
+        with self.assertRaisesRegex(ProtocolError, "bare `save` line"):
+            switch_law.compiled(netlist.build("grounded", [ground(GROUND)]), (Op(),))
 
     def test_a_net_named_all_is_captured_beside_another_at_its_voltage(
         self,
     ) -> None:
         """A switch's deck whose nets `all` and `out` stand at 1 V captures
         both: `plainwrite` writes a plot's vectors as they are, and the
-        spec view's reader keeps `v(all)` for the net that it is. A capture
-        of no block's inner nets saves every vector, the switch's control's
-        node among them, which the reader leaves out for its `#`."""
+        spec view's reader keeps `v(all)` for the net that it is."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("VA", parts.vsource(1.0), p="all", n=GROUND)
         netlist.add("R1", parts.resistor(1e3), a="all", b="out")
@@ -586,9 +569,8 @@ class ToleranceTest(unittest.TestCase):
         )
         self.assertIn("set plainwrite", planned.request.deck.splitlines())
         (plot,) = raw_testing.plots(switch_law.outputs(planned)["0_op.raw"])
-        self.assertEqual(
-            sorted(plot.variables), ["i(vva)", "v(all)", "v(out)", "v(s1#control)"]
-        )
+        self.assertIn("v(all)", plot.variables)
+        self.assertIn("v(out)", plot.variables)
         self.assertEqual(float(np.real(plot.vectors["v(all)"])[0]), 1.0)
         self.assertAlmostEqual(
             float(np.real(plot.vectors["v(out)"])[0]), 1.0, delta=1e-6

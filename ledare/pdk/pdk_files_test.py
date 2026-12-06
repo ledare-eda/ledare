@@ -274,6 +274,20 @@ class CompiledPdkFilesTest(unittest.TestCase):
                     [],
                 )
 
+    def test_the_simulators_sets_are_ordinary_then_mismatch(self) -> None:
+        """Each PDK's manifest lists the ngspice simulator's sets of models in
+        the simulator's order, `ordinary` and then `mismatch`, which a
+        reader's list of a pool's results follows, so that a `Stored`
+        reading's position names the directory that it named before step 6
+        (proposals/pdk_packages.md, "The map of model sets"): not in their
+        names' order, which a formatter's sorting of a dict would give."""
+        for pdk in _pdks():
+            with self.subTest(pdk=pdk):
+                manifest = pdk_lib.manifest_of(pdk_testing.load(pdk))
+                self.assertEqual(
+                    [found.name for found in manifest.sets], ["ordinary", "mismatch"]
+                )
+
     def test_estimates_files_and_split_parts_are_valid(self) -> None:
         for pdk in _pdks():
             with self.subTest(pdk=pdk):

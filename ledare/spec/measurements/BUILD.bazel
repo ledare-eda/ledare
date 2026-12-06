@@ -56,8 +56,6 @@ proto_library(
     deps = [
         ":figure_proto",
         "//ledare/circuit:circuit_proto",
-        "//ledare/pdk:pdk_proto",
-        "//ledare/sim:session_proto",
         "//ledare/sim:simulations_proto",
         "//ledare/sim/compile:compile_proto",
         "//ledare/spec:preparation_proto",
@@ -557,7 +555,6 @@ py_test(
     data = [
         "//ledare/spec/measurements/library:amplifier_offset_description",
         "//ledare/spec/measurements/library:amplifier_offset_program",
-        "//pdks:cell_devices",
     ],
     python_version = PYTHON_VERSION,
     deps = [
@@ -578,11 +575,14 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements/framework:compile_rust_library",
         "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/framework:protocol",
         "//ledare/spec/measurements/library:amplifier_offset_library",
         "//ledare/spec/measurements/library:operating_point_library",
         "//ledare/spec/measurements/testing",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ],

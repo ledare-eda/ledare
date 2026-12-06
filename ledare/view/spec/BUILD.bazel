@@ -299,30 +299,15 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    compile_data = [
-        "//ledare/sim:testdata/ota_noise_0_0_noise.raw",
-        "//ledare/sim:testdata/ota_noise_0_devices.show",
-        "//ledare/sim:testdata/ota_noise_0_op.raw",
-        # A capture's noise totals of a buffer's devices inside its two
-        # instances, by their listed paths, and of a load outside it,
-        # written by hand in the capture's format: op_tests.rs, "inside an
-        # instance, its devices' noise shares by their paths".
-        "testdata/buffer_noise_0_0_noise.raw",
-    ],
     crate = ":bench_view_library",
     data = [":bench_view_test_descriptors"],
     edition = RUST_EDITION,
     env = {"BENCH_VIEW_TEST_DESCRIPTORS": "$(rlocationpath :bench_view_test_descriptors)"},
-    rustc_env = {
-        "BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)",
-        "OP_POINT_NOISE": "$(execpath //ledare/sim:testdata/ota_noise_0_0_noise.raw)",
-        "OP_POINT_OP": "$(execpath //ledare/sim:testdata/ota_noise_0_op.raw)",
-        "OP_POINT_SHOW": "$(execpath //ledare/sim:testdata/ota_noise_0_devices.show)",
-    },
+    rustc_env = {"BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)"},
     deps = [
         "//ledare/quantity:quantity_rust_proto",
-        "//ledare/sim:session_testing_rust",
         "//ledare/spec:holds_rust_proto",
+        "//ledare/spec/runner:stages_testing",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",
     ],

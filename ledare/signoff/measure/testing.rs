@@ -3,9 +3,7 @@
 
 //! The crate's tests' fixtures: circuits built as operating_point_test.py's
 //! are, each module named by hand, as the transforms read a circuit by its
-//! modules' names alone; binary raw plots, as ngspice writes them, of
-//! vectors given by name, which the raw files' reader reads; and analyses
-//! of vectors given by label, each name that a reader binds its own path
+//! modules' names alone; and analyses of vectors given by label, each name that a reader binds its own path
 //! (`names_of`), which `Analysis` reads.
 
 use buffa::{EnumValue, MessageField};
@@ -307,34 +305,6 @@ pub fn pulsed(clash: bool) -> Package {
         ],
         devices,
     )
-}
-
-/// A binary raw file of one plot, `name`, of `vectors`, each a name and
-/// its values, point by point: complex where any value has an imaginary
-/// part given, as ngspice writes each kind.
-pub fn raw(name: &str, vectors: &[(&str, Vec<(f64, f64)>)], complex: bool) -> Vec<u8> {
-    let points = vectors.first().map_or(0, |(_, values)| values.len());
-    let mut header = format!(
-        "Title: * test\nDate: now\nPlotname: {name}\nFlags: {}\nNo. Variables: {}\n\
-         No. Points: {points}\nVariables:\n",
-        if complex { "complex" } else { "real" },
-        vectors.len()
-    );
-    for (index, (vector, _)) in vectors.iter().enumerate() {
-        header.push_str(&format!("\t{index}\t{vector}\tvoltage\n"));
-    }
-    header.push_str("Binary:\n");
-    let mut bytes = header.into_bytes();
-    for point in 0..points {
-        for (_, values) in vectors {
-            let (re, im) = values[point];
-            bytes.extend_from_slice(&re.to_le_bytes());
-            if complex {
-                bytes.extend_from_slice(&im.to_le_bytes());
-            }
-        }
-    }
-    bytes
 }
 
 /// The real vectors `vectors`, each of its values.

@@ -7,16 +7,17 @@
 //! currents too.
 
 use preparation_rust_proto::ledare::spec::{
-    Preparation, PreparedInvocation, PreparedSession, WorkflowState,
+    Preparation, PreparedInvocation, Simulated, WorkflowState,
 };
-use signoff_prepared::{Fault, last_stage, plan_stage};
+use signoff_prepared::{Fault, Stage, last_stage, plan_stage};
 use signoff_readings::{Class, Raised};
-use spec_decode::results::Results;
+use spec_decode::stages::Stages;
+use spec_fixtures::compile;
 
 use super::{Channels, EXCEEDED, catalog};
-use crate::em_plan::conditions;
+use crate::em_plan::{CHANNEL_CURRENT, conditions, kept_channels};
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
-use crate::pools_testing::{Fixed, Scratch, given};
+use crate::pools_testing::{Fixed, given};
 use crate::testing::mirror;
 
 /// The first `most` conditions of the mirror's use.
@@ -51,14 +52,19 @@ fn a_bench_of_the_activities_at_each_condition() {
     assert_eq!(catalog(None, &at), []);
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
+/// The pool's planning of no stage before.
+fn no_stages() -> Stages {
+    // SAFETY: no results directory, so nothing to read.
+    unsafe { Stages::new(Vec::new(), Vec::new(), Vec::new()) }.expect("no stages")
+}
+
 /// Replaces channels_test.py's `PartsTest.test_a_channels_deck_saves_each_devices_currents`,
 /// of the pool: its one stage, each activity's transient of the metered
-/// testbench, complete, whose deck saves every BSIM4 device's currents
-/// (`.options savecurrents_bsim4` before its control section).
+/// testbench, complete, which keeps every metered MOSFET's static drain
+/// current, its channel current (`kept_channels`), as the compile program
+/// saves it of every BSIM4 device (`.options savecurrents_bsim4`).
 #[test]
-fn its_stage_saves_every_devices_currents() {
+fn its_stage_keeps_every_devices_channel_current() {
     let at = planned_at(1);
     let dut = mirror();
     let pool = Channels {
@@ -66,63 +72,82 @@ fn its_stage_saves_every_devices_currents() {
         dut: &dut,
     };
     let entries = Pooled::apart(catalog(pool.hooks.as_deref(), &at));
-    let given = given(Some(1));
-    let scratch = Scratch::new("channels_stage");
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(Vec::new(), Vec::new(), &[]) };
     let stage = plan_stage(
         &Catalog::new(&entries, &pool, ""),
         "channels",
         &[],
         None,
-        &mut results,
-        &given.cells,
+        &no_stages(),
         1,
         0,
     )
     .expect("the stage's plan");
-    let plan = stage.plan;
-    let digest = plan.invocations[0].sessions[0].digest.clone();
     assert_eq!(
-        plan,
+        stage.plan,
         Preparation {
             identity: "channels".to_string(),
             invocations: vec![PreparedInvocation {
                 id: "bench/0".to_string(),
                 complete: true,
-                sessions: vec![PreparedSession {
-                    digest: digest.clone(),
-                    commands: vec![
-                        "option reltol=1e-3\noption method=trap\noption sparse\n\
-                         tran 1e-11 2e-08 9.98e-09 1e-11\noption klu"
-                            .to_string()
-                    ],
-                    plot_prefixes: vec!["transient analysis".to_string()],
-                    read_back: "show".to_string(),
-                    mosfets: 2,
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![0],
                     ..Default::default()
                 }],
-                stages: 1,
                 ..Default::default()
             }],
             ..Default::default()
         }
     );
-    assert_eq!(stage.requests.keys().collect::<Vec<_>>(), [&digest]);
-    let deck = String::from_utf8_lossy(&stage.requests[&digest]);
-    assert!(deck.contains("\n.options savecurrents_bsim4\n.control\n"));
-    assert_eq!(deck.matches("savecurrents_bsim4").count(), 1);
+    let [simulation] = stage.simulations.simulations.as_slice() else {
+        panic!("one simulation: {:?}", stage.simulations.simulations);
+    };
+    assert_eq!(
+        (simulation.invocation.as_str(), simulation.position),
+        ("bench/0", 0)
+    );
+    let plan = simulation.simulation.as_option().expect("its simulation");
+    assert!(matches!(
+        plan.analyses.as_slice(),
+        [compile::Analysis {
+            kind: Some(compile::analysis::Kind::Tran(_)),
+            ..
+        }]
+    ));
+    let fixture = &stage.simulations.fixtures[simulation.fixture as usize];
+    let testbench = fixture.testbench.as_option().expect("its testbench");
+    assert_eq!(plan.kept, kept_channels(testbench));
+    assert!(!plan.kept.is_empty());
+    assert!(
+        plan.kept
+            .iter()
+            .all(|kept| kept.quantity == CHANNEL_CURRENT && kept.device[0].starts_with("METERED"))
+    );
     // Its last stage, which plans nothing more, passes; an open measurement
     // fails it, in the planner's words.
-    let empty = scratch.0.join("empty");
-    std::fs::create_dir_all(&empty).expect("a directory");
-    assert_eq!(last_stage(&plan, &empty, EXCEEDED), Ok(()));
-    let open = Preparation {
-        invocations: vec![PreparedInvocation::default()],
+    let done = Stage {
+        plan: stage.plan.clone(),
+        ..Default::default()
+    };
+    assert_eq!(last_stage(&done, EXCEEDED), Ok(()));
+    let open = Stage {
+        plan: Preparation {
+            invocations: vec![PreparedInvocation::default()],
+            ..Default::default()
+        },
         ..Default::default()
     };
     assert_eq!(
-        last_stage(&open, &empty, EXCEEDED),
+        last_stage(&open, EXCEEDED),
+        Err(Fault::Raised(Raised::new(
+            Class::ValueError,
+            "the activities' channels exceeded their allocated stages"
+        )))
+    );
+    // And so does one that plans a simulation.
+    assert_eq!(
+        last_stage(&stage, EXCEEDED),
         Err(Fault::Raised(Raised::new(
             Class::ValueError,
             "the activities' channels exceeded their allocated stages"

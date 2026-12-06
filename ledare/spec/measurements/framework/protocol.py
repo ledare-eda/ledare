@@ -50,15 +50,6 @@ def condition_proto(condition: Condition) -> compile_pb2.Condition:
                 message.gradient.current_factor.CopyFrom(
                     Quantity(value=gradient.size, unit="1/m")
                 )
-    for estimated in condition.estimated:
-        estimate = message.estimated.add(
-            name=estimated.name,
-            cell=estimated.cell,
-            parameter=estimated.parameter,
-            parallel=estimated.parallel,
-        )
-        if estimated.scale is not None:
-            estimate.scale = estimated.scale
     return message
 
 

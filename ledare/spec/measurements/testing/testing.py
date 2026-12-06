@@ -10,7 +10,7 @@ analysis results (`analysis_result`, `plot_reader`, `ResultDirectories`,
 simulation (`simulate`, `simulate_plans`), the results that they give read in
 the test's process (`results_of`), and end-to-end execution (`Executed`,
 `executed`, `measured`, `shown`) without exposing Ledare's internal simulator,
-PDK, or deck-compiler packages directly.
+PDK, or compile program directly.
 
 Both simulated results (`simulate`, `simulate_plans`) and synthetic results
 (`analysis_result`) name their plots, as a spec check's do, among directories
@@ -19,11 +19,11 @@ that the framework keeps for as long as the test's process lives
 `executed`, `measured` and `shown`) gives a type's program those directories,
 in which it maps the plots in place. That is sound because nothing modifies or
 truncates a file of them while the process lives: they are the process's own,
-each session is written once in a directory of its own that no other session
-shares (for `analysis_result`, staged outside the kept directories and moved
-into place once both the plot and `session.binpb` are complete), and never
-again; nothing is reused, so every simulation runs, as it did before results
-named their plots.
+each session is moved in whole, once its programs wrote it, into a directory
+of its own that no other session shares (for `analysis_result`, staged
+outside the kept directories and moved into place once both the plot and
+`session.binpb` are complete), and never written again; nothing is reused, so
+every simulation runs, as it did before results named their plots.
 
 Their limits (`decode.Kept`): they live until the process exits, and every
 session simulated or built stays on disk until then; they are removed as the
@@ -50,14 +50,12 @@ from typing import Any, Literal, TypeVar
 import numpy as np
 from google.protobuf.message import Message
 
-from ledare.pdk import pdk as _pdk_lib
 from ledare.pdk import testing as _pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel as _kernel
 from ledare.sim import session_pb2 as _session_pb2
 from ledare.sim.waveforms import _writer
-from ledare.spec import preparation_pb2 as _preparation_pb2
 from ledare.spec.conditions import nominal as _nominal
 from ledare.spec.measurements import protocol_pb2 as _protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure as _Figure
@@ -73,14 +71,14 @@ from ledare.spec.measurements.framework.decode import (
 from ledare.spec.measurements.framework.decode import (
     kept_results as _kept_results,
 )
-from ledare.spec.measurements.framework.decode import (
-    named as _named,
-)
 from ledare.spec.measurements.framework.protocol import (
     condition_proto as _condition_proto,
 )
 from ledare.spec.measurements.framework.protocol import (
     fixture_proto as _fixture_proto,
+)
+from ledare.spec.measurements.framework.sessions import (
+    kept as _kept,
 )
 from ledare.spec.measurements.harness import (
     program as _program,
@@ -136,6 +134,10 @@ __all__ = [
 _DEFAULT_PDK = "gf180mcuD"
 _FIXTURE_NAME = "fixture"
 _SYNTHETIC_PLOT_FILE = "0_0.arrow"
+
+# The set of the kept directories that `analysis_result` writes its sessions
+# in, the facade's own, apart from any simulator's.
+_SYNTHETIC_SET = "synthetic"
 
 _AnalysisKind = Literal["op", "dc", "ac", "tran", "noise"]
 _Series = Sequence[int | float | complex] | np.ndarray[Any, Any]
@@ -577,9 +579,9 @@ def analysis_result(
         ground=ground,
         sweep=_protocol_pb2.Series(vector=0),
         plot=_protocol_pb2.Plot(
-            # The set of the kept session of a plan that deals no
-            # mismatch, in which `write` below publishes it (`Kept.session`).
-            set="ordinary",
+            # The facade's own set of its synthetic sessions, in which
+            # `write` below publishes it (`Kept.session`).
+            set=_SYNTHETIC_SET,
             session="",
             file=_SYNTHETIC_PLOT_FILE,
             points=points,
@@ -630,7 +632,7 @@ def analysis_result(
             shutil.rmtree(staging, ignore_errors=True)
             raise
 
-    kept.session(_preparation_pb2.PreparedSession(digest="synthetic"), write)
+    kept.session(_SYNTHETIC_SET, "synthetic", write)
     return result
 
 
@@ -664,10 +666,11 @@ def call(
     probes: Sequence[str] = (),
 ) -> _protocol_pb2.Response:
     """Runs `program_path` on `request` against `testbench`, compiling `plan`
-    and `advance` responses through Ledare's deck compiler at the PDK's
-    nominal condition. The program reads the plots that the request's
-    results name, as `simulate` or `analysis_result` gives them, of the
-    facade's directories.
+    and `advance` responses with the PDK's compile program at its nominal
+    condition, that call's simulations alone: a simulation that doesn't
+    compile is the response's `error`, in the compile program's words. The
+    program reads the plots that the request's results name, as `simulate`
+    or `analysis_result` gives them, of the facade's directories.
 
     If `request.fixture` is empty, a copy with `fixture = "fixture"` is sent.
     """
@@ -692,7 +695,6 @@ def call(
     if sent.WhichOneof("call") in ("plan", "advance"):
         (condition,) = _nominal.resolve(loaded)
         compile_inputs = _protocol_pb2.CompileInputs(
-            pdk=loaded.descriptor,
             fixtures={name: proto},
             calls=[
                 _protocol_pb2.CompileCall(
@@ -714,38 +716,20 @@ def simulate(
     pdk: str = _DEFAULT_PDK,
     timeout: int = 60,
 ) -> list[_protocol_pb2.SimulationResult]:
-    """Simulates `simulations` on `testbench` with ngspice, on the PDK's
-    models or on the copy of them that deals mismatch where a session's plan
-    says so, and decodes each into a `SimulationResult` that names its plots
-    among the facade's directories, which `call` gives a type's program and
-    `results_of` reads in the test's process. Every simulation runs, and
-    its session is its own: a request that the facade simulated before in
-    this process is simulated again, into another directory."""
-    loaded = _pdk_testing.load(pdk)
-    ngspice, environment = _kernel.ngspice()
-    proto = _fixture_proto(testbench)
-    kept = _kept_results()
-    found = []
-    for simulation in simulations:
-
-        def write(
-            directory: Path,
-            simulation: _protocol_pb2.PlannedSimulation = simulation,
-        ) -> None:
-            _kernel.execute(
-                simulation.request,
-                _pdk_lib.mismatch_root(loaded)
-                if simulation.session.mismatch_models
-                else _pdk_lib.models_root(loaded),
-                ngspice,
-                environment,
-                timeout=timeout,
-                directory=directory,
-            )
-
-        place = kept.session(simulation.session, write)
-        found.append(_named(simulation.session, place, proto, simulation.probes))
-    return found
+    """Simulates `simulations`, a call's or several calls' planned
+    simulations of `testbench`, with ngspice and decodes each into a
+    `SimulationResult` that names its plots among the facade's directories,
+    in their order, which `call` gives a type's program and `results_of`
+    reads in the test's process: written into one file of simulations,
+    compiled and solved by the PDK's two programs, each session within
+    `timeout` seconds. Every simulation runs."""
+    return _kept(
+        simulations,
+        _pdk_testing.load(pdk),
+        testbench.name,
+        timeout=timeout,
+        into=_kept_results(),
+    )
 
 
 def results_of(
@@ -774,7 +758,6 @@ def simulate_plans(
     (condition,) = _nominal.resolve(loaded)
     (compiled_resp,) = _compile_responses(
         _protocol_pb2.CompileInputs(
-            pdk=loaded.descriptor,
             fixtures={_FIXTURE_NAME: proto},
             calls=[
                 _protocol_pb2.CompileCall(

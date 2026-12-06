@@ -70,7 +70,6 @@ py_library(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//ledare/sim:gradient",
-        "//ledare/sim:mismatch",
     ],
 )
 
@@ -1017,52 +1016,44 @@ py_proto_library(
     deps = [":preparation_proto"],
 )
 
-# Simulates a session of several requests and each alone, on no PDK and
-# on both: three sessions alone and one combined a PDK, about 1 s each on
-# sky130A, and as many of a chunk of three Monte Carlo seeds.
+# Simulations compiled together into sessions of several members, as a
+# pool's stage merges them, and each alone, on both PDKs: each member's key
+# and decoded values the same in both, Monte Carlo samples' too. A few
+# operating points, transients and AC analyses of ideal parts and of an
+# inverter, about 1 s each.
 py_test(
     name = "combined_test",
     size = "small",
     srcs = ["combined_test.py"],
-    data = [
-        "testdata/source_updates.txtpb",
-        "//ledare/toolbox/ngspice/merge:preparation_merge",
-        "//third_party/ngspice",
-    ],
+    data = ["//third_party/ngspice"],
     python_version = PYTHON_VERSION,
     deps = [
         ":conditions",
-        ":preparation_py_pb2",
-        ":recorded_plans",
-        ":runner_extension",
         "//ledare:parameters_py_pb2",
-        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",
+        "//ledare/sim:index_py_pb2",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/framework:sessions",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
-        "@rules_python//python/runfiles",
     ],
 )
 
-# A session's read-back held to Ledare's estimate of each finger's stress
-# (preparation.py), which sessions simulated in process take. Testonly, as
-# only tests simulate in process (//ledare/sim:kernel_lib).
+# The runner's check of a session's read-back of Ledare's estimate of each
+# finger's stress (preparation.py), which readback_test.py holds. Testonly.
 py_library(
     name = "preparation",
     testonly = True,
     srcs = ["preparation.py"],
     deps = [
-        ":preparation_py_pb2",
         ":readback_extension",
         "//ledare/sim:readback",
         "//ledare/sim:stress",
@@ -1103,37 +1094,6 @@ py_test(
     ],
 )
 
-# Pools' stages as the Python catalog planned them, recorded before step 8
-# of proposals/done/measurement_api.md deleted it, which `combined_test`
-# and `merge/copy_test` read (recorded_plans.py).
-proto_library(
-    name = "recorded_plans_proto",
-    testonly = True,
-    srcs = ["recorded_plans.proto"],
-    deps = [
-        ":preparation_proto",
-        "//ledare/sim:session_proto",
-    ],
-)
-
-py_proto_library(
-    name = "recorded_plans_py_pb2",
-    testonly = True,
-    deps = [":recorded_plans_proto"],
-)
-
-py_library(
-    name = "recorded_plans",
-    testonly = True,
-    srcs = ["recorded_plans.py"],
-    deps = [
-        ":recorded_plans_py_pb2",
-        "//ledare/sim:kernel_lib",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # ledare.spec._hooks, which data_spec.py imports: a spec of data's DC states
 # and activities, each testbench built by the runner's `spec_fixtures`, the
 # one crate of the runner's that it links, so that an edit of the runner's
@@ -1153,10 +1113,9 @@ pyo3_module(
     ],
 )
 
-# ledare.spec._runner, which data_run.py and combined_test.py import: the
-# runner's first-round planning, spec queries, and stage-result lookup in
-# process. No check's program imports it, so an edit of the runner reruns no
-# check's program.
+# ledare.spec._runner, which data_run.py imports: the runner's first-round
+# planning and spec queries in process. No check's program imports it, so an
+# edit of the runner reruns no check's program.
 pyo3_module(
     name = "runner_extension",
     srcs = ["runner_extension.rs"],
@@ -1166,7 +1125,6 @@ pyo3_module(
         "//ledare:build_decode_rust",
         "//ledare/spec/format",
         "//ledare/spec/runner",
-        "//ledare/spec/runner:preparation_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -1212,7 +1170,6 @@ py_library(
     name = "data_run",
     testonly = True,
     srcs = ["data_run.py"],
-    data = ["//pdks:cell_devices"],
     deps = [
         ":conditions",
         ":data_spec_py_pb2",
@@ -1221,7 +1178,6 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:simulation_py_pb2",
         "//ledare/quantity",
-        "//ledare/sim:kernel_lib",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/spec/measurements",
@@ -1275,6 +1231,7 @@ py_test(
         "//ledare/spec/measurements:description_py_pb2",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:sessions",
         "//ledare/spec/measurements/library:operating_point_library",
         "//ledare/spec/measurements/library:operating_point_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",

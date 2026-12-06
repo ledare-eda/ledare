@@ -35,7 +35,7 @@ use super::{
 use crate::symmetry_readings::{calibration_part, reduce};
 use crate::symmetry_testing::{
     Fixed, Hooks, a_sample_a_session, array, bank, bank_currents, chain, fed, given, lower, mirror,
-    mirror_bank, operating_point, pdk, poly, raw, runfile, terminals, unit_of_member, words,
+    mirror_bank, operating_point, pdk, poly, runfile, terminals, unit_of_member, words,
 };
 use signoff_prepared::Process;
 use signoff_prepared::upb_maps::upb_order;

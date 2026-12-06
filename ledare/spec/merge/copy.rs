@@ -40,7 +40,6 @@ pub fn copied(previous: &Preparation) -> Option<Preparation> {
     Some(Preparation {
         identity: previous.identity.clone(),
         invocations,
-        ..Default::default()
     })
 }
 

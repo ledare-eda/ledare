@@ -63,12 +63,12 @@ pub mod commands;
 #[cfg(test)]
 mod tests;
 
-/// The placeholder for the models' directory in a deck (`kernel.MODELS` in
-/// ledare/sim/kernel.py).
+/// The placeholder for the models' directory in a deck (`MODELS` in
+/// ledare/sim/session_testing.py, which replays a request's deck).
 pub const MODELS: &str = deck_words::MODELS;
 
 /// The placeholder for the directory that a deck writes its outputs to
-/// (`kernel.OUTPUT`).
+/// (`OUTPUT` in ledare/sim/session_testing.py).
 pub const OUTPUT: &str = deck_words::OUTPUT;
 
 /// What the kernel puts in `OUTPUT`'s place: the session's directory, in
@@ -2185,7 +2185,7 @@ fn outputs(
 /// publishing nothing ([`Session::create_file`]).
 ///
 /// The command line is an interface of the kernel's two callers, the
-/// solver's action and `kernel.execute`. What the kernel promises of any
+/// solver's action and `kernel.solve` (ledare/sim/kernel.py). What the kernel promises of any
 /// command line is what it checks itself before it exits 0: the session's
 /// directory appears whole, by one rename of the directory that it wrote,
 /// which it checked, by identity, not to be the session's directory
@@ -2198,7 +2198,7 @@ fn outputs(
 /// directory that the kernel's cleanup removes. A solver action
 /// gives these and the models alone, each path a file that its template
 /// declares, and the kernel runs the ngspice of its runfiles with their
-/// environment; an in-process caller (`kernel.execute`) gives its ngspice
+/// environment; an in-process caller (`kernel.solve`) gives its ngspice
 /// and environment, and a deadline.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Arguments {

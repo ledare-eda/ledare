@@ -146,13 +146,11 @@ def call(
             else {},
         ),
         compile_inputs=protocol_pb2.CompileInputs(
-            pdk=planned_type.compile_inputs.pdk
-            if planned_type.compile_inputs.HasField("pdk")
-            else None,
             fixtures={
                 picked.fixture: planned_type.compile_inputs.fixtures[picked.fixture]
             },
             calls=[picked_compile],
+            estimates=planned_type.compile_inputs.estimates,
         ),
         simulation=planned_type.simulation,
     )
@@ -193,7 +191,6 @@ def on_fixture_of(
         fixture=other.fixture,
         condition=other_compile.condition,
     )
-    pdk = of.compile_inputs.pdk if of.compile_inputs.HasField("pdk") else None
     view = fixture_view(
         of.compile_inputs.fixtures[other.fixture],
         probes=packed_bound_probes(moved.parameters),
@@ -204,9 +201,9 @@ def on_fixture_of(
             views={other.fixture: view},
         ),
         compile_inputs=protocol_pb2.CompileInputs(
-            pdk=pdk,
             fixtures={other.fixture: of.compile_inputs.fixtures[other.fixture]},
             calls=[moved_compile],
+            estimates=of.compile_inputs.estimates,
         ),
         simulation=of.simulation,
     )

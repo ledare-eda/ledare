@@ -202,7 +202,6 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
                 let entry = PlannedType {
                     requests: protocol::Requests::default(),
                     compile_inputs: protocol::CompileInputs {
-                        pdk: check.block.pdk.clone(),
                         // The block's choices of its simulator's estimates,
                         // which `gather` gives each Monte Carlo sample
                         // (`StageSimulations.estimates`), so that the pool's
@@ -406,7 +405,7 @@ impl Planner<'_> {
         entry.compile_inputs.calls.push(protocol::CompileCall {
             id: id.to_string(),
             fixture: fixture_name,
-            condition: MessageField::some(condition.proto(&[])),
+            condition: MessageField::some(condition.proto()),
             ..Default::default()
         });
         Ok(())

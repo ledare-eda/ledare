@@ -12,10 +12,10 @@ input_recovery_test.py, comparator_cycles_test.py; and a block's tests of
 the library's types on its fixtures).
 
 And a test's own simulations of a testbench, without a type: compiled by
-the deck compiler at a condition (`compiled`), simulated by the solver
-(`simulated`), and of one simulation, its analyses read as a type reads
-them (`analysed`), as the PDKs' conformance tests and Ledare's tests of
-what ngspice makes of a deck simulate theirs.
+the PDK's compile program at a condition (`compiled`), simulated by its two
+programs (`simulated`), and of one simulation, its analyses read as a type
+reads them (`analysed`), as the PDKs' conformance tests and Ledare's tests
+of what ngspice makes of a deck simulate theirs.
 
 What it reads in this process names its plots and reads their vectors of
 memory, held of the sessions' files before they were removed
@@ -26,7 +26,10 @@ program."""
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
 
 from google.protobuf.message import Message
 
@@ -34,8 +37,9 @@ from ledare import runfiles as ledare_runfiles
 from ledare import units
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp
-from ledare.sim import kernel
+from ledare.sim import index_pb2, kernel
 from ledare.sim.compile import compile_pb2
+from ledare.sim.simulations_pb2 import TakenEstimate
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure
@@ -47,7 +51,6 @@ from ledare.spec.measurements.framework.decode import (
     kept_results,
 )
 from ledare.spec.measurements.framework.protocol import condition_proto, fixture_proto
-from ledare.spec.measurements.framework.sessions import Execute
 from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Analysis, Result, Simulation
 from ledare.spec.measurements.protocol import (
@@ -56,6 +59,7 @@ from ledare.spec.measurements.protocol import (
     simulation_proto,
 )
 from ledare.spec.preparation_pb2 import WorkflowState
+from ledare.toolbox.ngspice import request_pb2
 
 _FIXTURE = "fixture"
 
@@ -76,9 +80,10 @@ def _call(
 ) -> protocol_pb2.Response:
     """The response of the program `kind`, a library type's name or a
     program's runfiles path, to `request`, of `testbench` as the
-    fixture, with `plan` and `advance` responses compiled through the deck
-    compiler; its results, which name their plots among this process's kept
-    directories (`decode.kept_results`), read of them."""
+    fixture, with `plan` and `advance` responses compiled by the PDK's
+    compile program (`compile_responses`); its results, which name their
+    plots among this process's kept directories (`decode.kept_results`),
+    read of them."""
     path = kind if "/" in kind else library_program(kind)
     fixture = fixture_proto(testbench)
     view = fixture_view(fixture, pdk, probes)
@@ -95,7 +100,7 @@ def _call(
     if request.WhichOneof("call") in ("plan", "advance"):
         assert condition is not None
         responses = compile_responses(
-            _compile_inputs(fixture, pdk, request.id, condition),
+            _compile_inputs(fixture, request.id, condition),
             responses,
             pdk=pdk,
         )
@@ -105,21 +110,22 @@ def _call(
 
 def _compile_inputs(
     fixture: compile_pb2.Fixture,
-    pdk: pdk_lib.Pdk,
     call: str,
     condition: Condition,
     session_seeds: Sequence[int] = (),
+    estimates: Sequence[TakenEstimate] = (),
 ) -> protocol_pb2.CompileInputs:
-    """What the deck compiler compiles the call `call`'s plans with: `pdk`'s
-    descriptor, `fixture`, and `condition`, of a Monte Carlo sample in the
-    session of `session_seeds` where they are given, and otherwise in the
-    session of the PDK's size that holds it."""
+    """What the PDK's compile program compiles the call `call`'s plans
+    with: `fixture`, and `condition`, of a Monte Carlo sample in the session
+    of `session_seeds` where they are given, and otherwise in the session of
+    the PDK's size that holds it, dealing `estimates`, the block's choices of
+    the simulator's estimates of a mismatch, where it is a sample."""
     message = condition_proto(condition)
     message.session_seeds.extend(session_seeds)
     return protocol_pb2.CompileInputs(
-        pdk=pdk.descriptor,
         fixtures={_FIXTURE: fixture},
         calls=[protocol_pb2.CompileCall(id=call, fixture=_FIXTURE, condition=message)],
+        estimates=estimates,
     )
 
 
@@ -129,14 +135,16 @@ def compiled(
     condition: Condition,
     *,
     session_seeds: Sequence[int] = (),
+    estimates: Sequence[TakenEstimate] = (),
 ) -> list[protocol_pb2.PlannedSimulation]:
     """`simulations` of `fixture` at `condition`, on its PDK, compiled by
-    the deck compiler as a type's plan is: each one's request, and what its
-    session's plan records of it, in their order; of a Monte Carlo sample,
-    in the session of `session_seeds` where they are given, as the symmetry
-    calibration's planner gives its samples'. Raises ProtocolError with the
-    deck compiler's words where it refuses them, as a noise analysis of a
-    resistor whose models don't give its thermal noise."""
+    its compile program as a type's plan is: each one a file of simulations
+    of it alone, in their order; of a Monte Carlo sample, in the session of
+    `session_seeds` where they are given, as the symmetry calibration's
+    planner gives its samples', dealing `estimates`, the block's choices of
+    the simulator's estimates. Raises ProtocolError with the compile
+    program's words where it refuses them, as a noise analysis of a resistor
+    whose models don't give its thermal noise."""
     call = "compiled"
     plans = protocol_pb2.Responses(
         responses=[
@@ -146,7 +154,7 @@ def compiled(
         ]
     )
     (response,) = compile_responses(
-        _compile_inputs(fixture, condition.pdk, call, condition, session_seeds),
+        _compile_inputs(fixture, call, condition, session_seeds, estimates),
         plans,
         pdk=condition.pdk,
     ).responses
@@ -155,24 +163,60 @@ def compiled(
     return list(response.planned.simulations)
 
 
+@dataclass(frozen=True)
+class Alone:
+    """A simulation compiled alone by its PDK's compile program, as a test
+    reads what the compile program made of it: its session's request, in the
+    simulator's format, its member, of its set, its key and its seeds, and
+    where the stage's index places it, its seed, its outputs' files, its
+    estimates and its added cells."""
+
+    request: request_pb2.SessionRequest
+    member: index_pb2.Member
+    located: index_pb2.Located
+
+
+def alone(planned: protocol_pb2.PlannedSimulation, pdk: pdk_lib.Pdk) -> Alone:
+    """`planned`, one simulation of a call's plan (`compiled`), compiled alone
+    by `pdk`'s compile program, as its own stage. Raises
+    kernel.SimulationError with the compile program's words where it doesn't
+    compile."""
+    with tempfile.TemporaryDirectory(prefix="ledare-alone-") as temporary:
+        directory = Path(temporary)
+        found, _ = kernel.compile_batch(
+            planned.simulation.SerializeToString(deterministic=True),
+            kernel.simulator(pdk),
+            directory,
+        )
+        index = index_pb2.Compiled.FromString(found.index.read_bytes())
+        (located,) = index.simulations
+        member = index.members[located.member]
+        request = request_pb2.SessionRequest.FromString(
+            (
+                directory / "_requests" / member.set / f"{member.session}.binpb"
+            ).read_bytes()
+        )
+    return Alone(request=request, member=member, located=located)
+
+
 def simulated(
     planned: Sequence[protocol_pb2.PlannedSimulation],
     fixture: compile_pb2.Fixture,
     pdk: pdk_lib.Pdk,
     *,
-    execute: Execute = kernel.execute,
+    solve: kernel.Solve = kernel.solve,
     timeout: int = 60,
 ) -> sessions.Simulated:
     """The decoded results of `planned`'s simulations, of `fixture` on
-    `pdk`, the solver's, in their order, and the vectors that they name, as
-    a script's call's are (`sessions.simulated`), each within `timeout`
-    seconds, which `Simulated.read` reads as a type reads them."""
+    `pdk`, in their order, and the vectors that they name, as a script's
+    call's are (`sessions.simulated`), each session solved by `solve` within
+    `timeout` seconds, naming the call by its testbench, which
+    `Simulated.read` reads as a type reads them."""
     return sessions.simulated(
         planned,
-        fixture,
         pdk,
         fixture.testbench.top,
-        execute=execute,
+        solve=solve,
         timeout=timeout,
     )
 
@@ -183,7 +227,7 @@ def analysed(
     condition: Condition,
     *,
     probes: Sequence[str] = (),
-    execute: Execute = kernel.execute,
+    solve: kernel.Solve = kernel.solve,
     timeout: int = 60,
 ) -> tuple[Result, ...]:
     """Each of `analyses`, the API's, of `testbench` at `condition`, in one
@@ -195,7 +239,7 @@ def analysed(
         [simulation_proto(Simulation(analyses=tuple(analyses), probes=tuple(probes)))],
         condition,
     )
-    found = simulated(planned, fixture, condition.pdk, execute=execute, timeout=timeout)
+    found = simulated(planned, fixture, condition.pdk, solve=solve, timeout=timeout)
     (session,) = found.read().sessions
     return session
 
@@ -248,10 +292,8 @@ def _executed(
         their plots among the directories that its program reads."""
         return sessions.kept(
             planned,
-            fixture,
             pdk,
             fixture.testbench.top,
-            execute=kernel.execute,
             timeout=60,
             into=kept_results(),
         )

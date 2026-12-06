@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import math
 import re
-import tempfile
 import unittest
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
@@ -50,11 +49,11 @@ from ledare.schematic.schematic import (
     inp,
     out,
 )
-from ledare.sim import kernel
+from ledare.sim import session_testing
 from ledare.sim.gradient import Place
 from ledare.sim.mismatch import Unit, Units
 from ledare.spec.conditions import Condition, nominal
-from ledare.spec.measurements.framework.measured import compiled
+from ledare.spec.measurements.framework.measured import alone, compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import Op, Simulation
 from ledare.spec.measurements.protocol import simulation_proto
@@ -358,17 +357,12 @@ class ExtractedTest(unittest.TestCase):
             [simulation_proto(Simulation(analyses=(Op(),)))],
             condition,
         )
-        ngspice, environment = kernel.ngspice()
-        with tempfile.TemporaryDirectory() as directory:
-            result = kernel.execute(
-                planned.request,
-                pdk_lib.models_root(self.pdk),
-                ngspice,
-                environment,
-                timeout=300,
-                directory=Path(directory),
-            )
-        listing = next(w.raw for w in result.waveforms if w.name == "0_devices.show")
+        # ngspice's listing of the devices, as ngspice writes it.
+        ran = session_testing.ran(
+            alone(planned, self.pdk).request, pdk_lib.models_root(self.pdk)
+        )
+        self.assertEqual(ran.status, 0, ran.stdout + ran.stderr)
+        listing = ran.outputs["0_devices.show"]
         listed = [
             device
             for line in listing.decode().split("\n")
@@ -1243,8 +1237,8 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     cond,
                     session_seeds=(1,),
                 )
-                pre_draws = _alterparams(pre_planned.request.deck)
-                post_draws = _alterparams(post_planned.request.deck)
+                pre_draws = _alterparams(alone(pre_planned, pdk).request.deck)
+                post_draws = _alterparams(alone(post_planned, pdk).request.deck)
                 self.assertEqual(len(pre_draws), 2)
                 self.assertEqual(len(post_draws), 4)
                 # Pre-layout C1 (m=3) is the sum of its three unit draws over sqrt(3);

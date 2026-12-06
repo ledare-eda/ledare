@@ -264,6 +264,7 @@ py_test(
         "//ledare/spec:data_spec",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:compile_rust_library",
+        "//ledare/spec/measurements/framework:measured",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
     ],

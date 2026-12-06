@@ -10,14 +10,9 @@ vectors that they name, held in memory."""
 
 from __future__ import annotations
 
-import shutil
-import tempfile
 import unittest
 from dataclasses import replace
-from pathlib import Path
 from typing import Any, cast
-
-import numpy as np
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import testing as pdk_testing
@@ -25,10 +20,9 @@ from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.sim import session_testing
 from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Place, Places
-from ledare.sim.mismatch import Estimated, Unit, Units
+from ledare.sim.mismatch import Unit, Units
 from ledare.spec.conditions import (
     Condition,
     corners,
@@ -39,7 +33,6 @@ from ledare.spec.conditions import (
     temperatures,
 )
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.framework.decode import held
 from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
@@ -61,7 +54,7 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 from ledare.spec.measurements.testing import testing
-from ledare.spec.preparation_pb2 import PreparedSession, WorkflowState
+from ledare.spec.preparation_pb2 import WorkflowState
 
 
 def _pdk() -> Pdk:
@@ -83,13 +76,9 @@ def _conditions(pdk: Pdk) -> list[Condition]:
         ),
     ]
     (base,) = nominal.resolve(pdk)
-    estimated = (
-        Estimated("estimated_resistor_mismatch", "ppolyf_u_1k", "rsh", "par", 3.47e-08),
-        Estimated("estimated_capacitor_mismatch", "cap_mim", "c", "m", None),
-    )
     return [
         *found,
-        replace(base, sample=3, mismatch=True, estimated=estimated),
+        replace(base, sample=3, mismatch=True),
         replace(base, sample=9, mismatch=True, process=True, supply_class="core"),
         replace(base, gradient=Gradient("threshold", "nmos", 0.6, 0.8, 10.0)),
         replace(base, gradient=Gradient("current_factor", "pmos", -1.0, 0.0, 10.0 / 3)),
@@ -175,22 +164,9 @@ class ConditionTest(unittest.TestCase):
                         expected.gradient.current_factor.CopyFrom(
                             Quantity(value=condition.gradient.size, unit="1/m")
                         )
-                for est in condition.estimated:
-                    item = expected.estimated.add(
-                        name=est.name,
-                        cell=est.cell,
-                        parameter=est.parameter,
-                        parallel=est.parallel,
-                    )
-                    if est.scale is not None:
-                        item.scale = est.scale
                 self.assertEqual(again, expected)
                 self.assertEqual(
                     again.HasField("gradient"), condition.gradient is not None
-                )
-                self.assertEqual(
-                    [item.HasField("scale") for item in again.estimated],
-                    [est.scale is not None for est in condition.estimated],
                 )
 
 
@@ -263,190 +239,27 @@ class PackedTest(unittest.TestCase):
         packed = pack(Quantity(value=1.0, unit="V"))
         self.assertEqual(unpack(packed, Quantity), Quantity(value=1.0, unit="V"))
         with self.assertRaisesRegex(
-            ProtocolError, "a ledare.Quantity, where a ledare.spec.PreparedSession"
+            ProtocolError, "a ledare.Quantity, where a ledare.spec.WorkflowState"
         ):
-            unpack(packed, PreparedSession)
+            unpack(packed, WorkflowState)
 
 
-def _raw_plot(
-    name: str,
-    flags: str,
-    variables: list[tuple[str, str]],
-    values: list[float],
-    points: int,
-) -> bytes:
-    header = (
-        f"Title: * test\nDate: now\nPlotname: {name}\nFlags: {flags}\n"
-        f"No. Variables: {len(variables)}\nNo. Points: {points}\nVariables:\n"
-        + "".join(f"\t{i}\t{var}\t{kind}\n" for i, (var, kind) in enumerate(variables))
-        + "Binary:\n"
-    ).encode("ascii")
-    return header + np.asarray(values, dtype="<f8").tobytes()
+class ResultTest(unittest.TestCase):
+    """A result as a type reads it (`results_of`), of plots that the testing
+    facade writes (`testing.analysis_result`); the reader of a stage's
+    results, which names them, is ledare/spec/runner/stages_tests.rs's."""
 
-
-class SimulationResultTest(unittest.TestCase):
-    def _session(self, digest: str, outputs: dict[str, bytes]) -> Path:
-        """A session's files of `outputs`, raw plots and text by their
-        names, as the kernel writes them, of the request `digest`, in a
-        directory of the test's own."""
-        directory = Path(tempfile.mkdtemp(prefix="protocol-test-"))
-        self.addCleanup(shutil.rmtree, directory)
-        session_testing.write_session(directory, digest, outputs)
-        return directory
-
-    def _bench(self, ground_name: str = "gnd") -> compile_pb2.Fixture:
-        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-        netlist.add("DD", parts.vsource(1.8), p="vdd", n=ground_name)
-        return fixture_proto(netlist.build("bench", [ground(ground_name)]))
-
-    def test_it_decodes_the_seeds_analyses_and_refuses_bad_results(self) -> None:
-        fixture = self._bench("vss")
-        op_raw = _raw_plot(
-            "Operating Point",
-            "real",
-            [("v(vdd)", "voltage"), ("i(vdd)", "current")],
-            [1.8, -1e-3],
-            1,
+    def test_a_result_that_names_no_ground_is_refused(self) -> None:
+        noise = testing.analysis_result(
+            ground="gnd",
+            sweep=[10.0, 100.0],
+            output_noise=[2e-9, 4e-9],
+            input_noise=[1e-9, 3e-9],
         )
-        ac_raw = _raw_plot(
-            "AC Analysis",
-            "complex",
-            [
-                ("frequency", "frequency"),
-                ("v(vdd)", "voltage"),
-                ("i(vdd)", "current"),
-            ],
-            [1e3, 0.0, 1.0, -0.5, -1e-3, 2e-4],
-            1,
-        )
-        session = PreparedSession(
-            digest="abc",
-            seed=3,
-            commands=["op", "ac"],
-            plot_prefixes=["operating point", "ac analysis"],
-        )
-        result = self._session(
-            "abc",
-            {
-                "3_1.raw": ac_raw,
-                "4_0.raw": op_raw,
-                "3_0.raw": op_raw,
-                "readback_3": b"ok",
-            },
-        )
-        decoded = held(session, result, fixture)
-        found = decoded.result
-        self.assertEqual(len(found.analyses), 2)
-        op, ac = results_of([found], WorkflowState(), decoded.plots).sessions[0]
-        self.assertEqual(op.scalar_v("vdd"), 1.8)
-        self.assertEqual(op.scalar_i("DD"), -1e-3)
-        # Ground has no voltage vector and returns read-only zeros of sweep length.
-        self.assertEqual(found.analyses[0].ground, "vss")
-        self.assertNotIn("vss", [n.name for n in found.analyses[0].voltages])
-        gnd = op.v("vss")
-        self.assertEqual(gnd.tolist(), [0.0])
-        self.assertFalse(gnd.flags.writeable)
-        self.assertFalse(op.x.flags.writeable)
-        self.assertFalse(op.v("vdd").flags.writeable)
-        self.assertFalse(op.i("DD").flags.writeable)
-        # Unsaved net / probe / noise raises KeyError.
-        with self.assertRaises(KeyError):
-            op.v("missing")
-        with self.assertRaises(KeyError):
-            op.v("mid", inside=["DUT"])
-        with self.assertRaises(KeyError):
-            _ = op.onoise
-        # Complex AC values preserve exact real and imaginary parts.
-        self.assertEqual(ac.x.tolist(), [1e3])
-        self.assertEqual(ac.v("vdd").tolist(), [1.0 - 0.5j])
-        self.assertEqual(ac.i("DD").tolist(), [-1e-3 + 2e-4j])
-        self.assertEqual(ac.v("vss").tolist(), [0.0])
-
-        # Wrong digest and missing waveform refused.
-        with self.assertRaisesRegex(ProtocolError, "where abc's is expected"):
-            held(session, self._session("x", {}), fixture)
-        (result / "3_1.arrow").unlink()
-        with self.assertRaisesRegex(ProtocolError, "has no output 3_1.raw"):
-            held(session, result, fixture)
-
-    def test_noise_analysis_decodes_spectra_and_refuses_voltages(self) -> None:
-        fixture = self._bench()
-        noise_raw = _raw_plot(
-            "Noise Spectral Density Curves",
-            "real",
-            [
-                ("frequency", "frequency"),
-                ("onoise_spectrum", "voltage"),
-                ("inoise_spectrum", "voltage"),
-            ],
-            [10.0, 2e-9, 1e-9, 100.0, 4e-9, 3e-9],
-            2,
-        )
-        session = PreparedSession(
-            digest="n1",
-            seed=0,
-            commands=["noise ..."],
-            plot_prefixes=["noise spectral density curves"],
-        )
-        result = self._session("n1", {"0_0.raw": noise_raw})
-        decoded = held(session, result, fixture)
-        found = decoded.result
-        (analysis,) = found.analyses
-        self.assertEqual(list(analysis.voltages), [])
-        self.assertEqual(list(analysis.currents), [])
-        self.assertEqual(list(analysis.probes), [])
-        self.assertEqual(analysis.ground, "gnd")
-        (noise,) = results_of([found], WorkflowState(), decoded.plots).sessions[0]
-        self.assertEqual(noise.x.tolist(), [10.0, 100.0])
-        self.assertEqual(noise.onoise.tolist(), [2e-9, 4e-9])
-        self.assertEqual(noise.inoise.tolist(), [1e-9, 3e-9])
-        self.assertFalse(noise.onoise.flags.writeable)
-        self.assertFalse(noise.inoise.flags.writeable)
-        # Ground returns sweep-length read-only zeros on Noise analyses too,
-        # matching case variants of the declared ground.
-        for name in ("gnd", "GND"):
-            zeros = noise.v(name)
-            self.assertEqual(zeros.tolist(), [0.0, 0.0])
-            self.assertFalse(zeros.flags.writeable)
-        with self.assertRaises(KeyError):
-            noise.v("gnd", inside=("DUT",))
-        with self.assertRaises(KeyError):
-            noise.v("vdd")
-        with self.assertRaises(KeyError):
-            noise.i("DD")
-
-        # Custom ground name works on Noise results; an unset ground is refused.
-        vss_found = held(session, result, self._bench("vss"))
-        self.assertEqual(vss_found.result.analyses[0].ground, "vss")
-        (vss_noise,) = results_of(
-            [vss_found.result], WorkflowState(), vss_found.plots
-        ).sessions[0]
-        self.assertEqual(vss_noise.v("vss").tolist(), [0.0, 0.0])
-        self.assertEqual(vss_noise.v("VSS").tolist(), [0.0, 0.0])
-        with self.assertRaises(KeyError):
-            vss_noise.v("gnd")
-
-        no_ground_msg = protocol_pb2.SimulationResult()
-        no_ground_msg.CopyFrom(found)
-        no_ground_msg.analyses[0].ground = ""
+        unground = protocol_pb2.SimulationResult(analyses=[noise])
+        unground.analyses[0].ground = ""
         with self.assertRaisesRegex(ProtocolError, "names no ground"):
-            results_of([no_ground_msg], WorkflowState(), decoded.plots)
-
-    def test_missing_lookup_vector_is_refused(self) -> None:
-        fixture = self._bench()
-        # Missing i(vdd) which the fixture's voltage source DD requires.
-        incomplete = _raw_plot(
-            "Operating Point", "real", [("v(vdd)", "voltage")], [1.8], 1
-        )
-        session = PreparedSession(
-            digest="m1",
-            seed=0,
-            commands=["op"],
-            plot_prefixes=["operating point"],
-        )
-        result = self._session("m1", {"0_0.raw": incomplete})
-        with self.assertRaisesRegex(ProtocolError, "has no vector 'i\\(vDD\\)'"):
-            held(session, result, fixture)
+            results_of([unground], WorkflowState(), testing.plot_reader())
 
     def test_decoded_result_case_insensitive_and_probe_boundary(self) -> None:
         analysis = testing.analysis_result(

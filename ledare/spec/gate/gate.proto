@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Listing of simulation pools' merged plans and solver requests, for the
-// solver gate (docs/internal/simulations.md, "Measuring a pool").
+// Listing of simulation pools' plans and their compile actions' outputs, for
+// the solver gate (docs/internal/simulations.md, "Comparing pools across
+// commits").
 
 syntax = "proto3";
 
 package ledare.spec.gate;
-
-import "ledare/spec/preparation.proto";
 
 // Bazel rule kind that produced a simulation pool (ledare/spec/simulation.bzl).
 enum PoolKind {
@@ -22,43 +21,11 @@ enum PoolKind {
 message PoolListing {
   // Pools sorted by their Bazel target label.
   repeated Pool pools = 1;
-  // Bazel invocation UUID from BEP `started.uuid`, set on pairing listings
-  // apart from `execution_log` so a copied log record is refused.
-  string invocation_id = 2;
-  // Execution log captured directly from the pairing listing's own build.
-  optional ExecutionLog execution_log = 3;
-}
-
-// Bound execution-log record embedded in a pairing listing (`list --pairing`).
-message ExecutionLog {
-  // Bazel invocation UUID from the same BEP `started.uuid` as the listing.
-  string invocation_id = 1;
-  // Sorted pool labels queried and built by the invocation.
-  repeated string queried_pools = 2;
-  // Every `LedareSimulate` action logged by the build, preserving multiplicity
-  // (sorted by `(request_path, target_label, cache_hit, spawn_digest)`).
-  repeated SimulateAction simulate_actions = 3;
-}
-
-// One `LedareSimulate` action recorded in Bazel's `--execution_log_json_file`.
-message SimulateAction {
-  // Normalized `--request` path relative to `bazel-out/<cfg>/bin/`, the
-  // solver target's, which names no pool and no stage, e.g.
-  // "ledare/sim/sessions/solve/mismatch_requests/<digest>.binpb".
-  string request_path = 1;
-  // Normalized Bazel target label of the action's target, the solver
-  // target, "//ledare/sim/sessions:solve", whichever pool asked for it.
-  string target_label = 2;
-  // Whether Bazel satisfied this action from the disk/remote cache, or from
-  // another spawn of the same key in flight (its `runner` "deduplicated"),
-  // rather than executing the solver kernel.
-  bool cache_hit = 3;
-  // Spawn action digest identifying the exact action key for the execute-once
-  // check: Bazel's `SpawnExec.digest.hash` when logged, or a SHA-256 derived
-  // from the spawn's arguments (including mapped `--output`), environment and
-  // inputs when Bazel omits `digest` (e.g. a local build with no disk/remote
-  // cache).
-  string spawn_digest = 4;
+  // Were the pairing listing's (`list --pairing`) invocation and execution
+  // log, of the merged plans' mismatch members, which step 6 of
+  // proposals/pdk_packages.md, whose plans hold no request, retired.
+  reserved 2, 3;
+  reserved "invocation_id", "execution_log";
 }
 
 message Pool {
@@ -73,21 +40,21 @@ message Pool {
 message Stage {
   // Stage index (0-based). Explicit presence so stage 0 is always written.
   optional uint32 stage = 1;
-  // Preparation.identity decoded from stage_<stage>.binpb.
+  // Preparation.identity decoded from stage_<stage>_plan.binpb.
   string identity = 2;
   // SHA-256 hex digest of the canonical encoding of the decoded Preparation
   // with Preparation.identity cleared.
   string plan_sha256 = 3;
-  // Files in requests_<stage> named by the merged plan, sorted by name.
+  // Files in ordinary_requests_<stage>, the requests of the sessions that
+  // the stage's compile action wrote of the simulator's set `ordinary`,
+  // sorted by name.
   repeated RequestDigest requests = 4;
-  // Files in mismatch_requests_<stage> named by the merged plan, sorted by name.
+  // Files in mismatch_requests_<stage>, of the set `mismatch`, sorted by
+  // name.
   repeated RequestDigest mismatch_requests = 5;
-  // Full decoded `stage_<stage>.binpb` (`Preparation` with `identity` cleared).
-  // Presence on every stage identifies a pairing listing (`list --pairing`).
-  optional ledare.spec.Preparation plan = 6;
-  // Authenticated records for every mismatch member digest active or introduced
-  // in this stage, sorted by `digest` (empty when the stage has none).
-  repeated MismatchMember mismatch_members = 7;
+  // Were the pairing listing's decoded plan and mismatch members.
+  reserved 6, 7;
+  reserved "plan", "mismatch_members";
   // SHA-256 hex digest of the canonical encoding of the decoded Preparation
   // with Preparation.identity cleared and, in every invocation's
   // `ledare.CalibrationState`, the fields that bind a symmetry pool's plan to
@@ -97,34 +64,23 @@ message Stage {
   // pool's identity, which `compare` reports apart. Empty in a listing
   // written before it.
   string unbound_plan_sha256 = 8;
+  // The SHA-256 hex digests of the files of the stage's compile action, of
+  // every stage but the last, which compiles nothing: its file of
+  // simulations (`simulations_<stage>.binpb`), the index that it wrote of
+  // them (`compiled_<stage>.binpb`) and its state (`compile_state_<stage>
+  // .binpb`); and each of its sessions' plots' markers, `<session>/<file>`,
+  // sorted by name, each of no bytes. Empty in a listing written before
+  // step 6 of proposals/pdk_packages.md.
+  string simulations_sha256 = 9;
+  string compiled_sha256 = 10;
+  string state_sha256 = 11;
+  repeated RequestDigest plots = 12;
 }
 
 message RequestDigest {
-  // Basename of the request file, e.g. "<digest>.binpb".
+  // Basename of the request file, e.g. "<digest>.binpb", or a marker's path
+  // in its stage's markers, `<session>/<file>`.
   string name = 1;
-  // SHA-256 hex digest of the request file's bytes on disk.
+  // SHA-256 hex digest of the file's bytes on disk.
   string sha256 = 2;
-}
-
-// Authenticated mismatch-model member request record for Decided 4 pairing.
-message MismatchMember {
-  // Member request digest (SHA-256 hex of the canonical member SessionRequest).
-  string digest = 1;
-  // True only when the authenticated member deck carries positive dealt-MC
-  // evidence: `.param ledare_sign=1` immediately followed by contiguous
-  // `.param ledare_mm_0..N-1=0` before `.control`, and one exact compiler
-  // seeded draw block (`setseed <seed>`, `alterparam ledare_sign=1`,
-  // contiguous `alterparam ledare_mm_0..N-1=<val>` with finite numeric values,
-  // `mc_source`, `save ...`) per positive `<seed>_0.raw` output.
-  bool dealt_mc_eligible = 2;
-  // Number of dealt `alterparam ledare_mm_<i>=<val>` values stripped (0 when
-  // not `dealt_mc_eligible`).
-  uint32 dealt_values_stripped = 3;
-  // SHA-256 hex of the canonical `SessionRequest` encoding after stripping
-  // dealt values (equal to `digest` when `dealt_values_stripped == 0`).
-  string normalized_request_sha256 = 4;
-  // Character-counted `PreparedSession.shared` adjusted for stripped chars.
-  uint32 normalized_shared = 5;
-  // Character-counted `PreparedSession.seams` adjusted for stripped chars.
-  repeated uint32 normalized_seams = 6;
 }

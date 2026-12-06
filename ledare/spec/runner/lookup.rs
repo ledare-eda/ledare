@@ -9,14 +9,14 @@
 //! the cards against it where it writes them, so that a body that it refuses
 //! fails the compile, not the runner's planning.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use circuit_rust_proto::ledare::{Module, Package, device, module, port};
 use sim_compile_probed::probed_with;
 pub use sim_compile_probed::{Probed, probed};
 
 use crate::compile;
-use crate::protocol::{self, response::Outcome};
+use crate::protocol;
 
 /// One resolved probe in a simulation's [`Lookup`]: its original probe path
 /// (`"DUT.X1.mid"`) and the ngspice vector name (`"v(xDUT.XX1.mid)"`).
@@ -28,10 +28,10 @@ pub struct ResolvedProbe {
     pub vector: String,
 }
 
-/// What a simulation's fixture and plan name of the vectors that ngspice saves
-/// for it, by which [`crate::results::simulation_result`] decodes each
-/// analysis's raw plot: the fixture's own nets (excluding ground), its ground,
-/// its voltage sources, and the simulation's resolved probes.
+/// What a simulation's fixture and plan name of the vectors that it saves,
+/// by which [`crate::stages::decoded`] decodes each analysis's plot through
+/// its bindings' labels: the fixture's own nets (excluding ground), its
+/// ground, its voltage sources, and the simulation's resolved probes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Lookup {
     pub nets: Vec<String>,
@@ -363,70 +363,5 @@ impl LookupCache {
             sources: base.sources,
             probes: resolved,
         })
-    }
-}
-
-/// The probes planned for each call at each simulated stage (1-based, matching
-/// `PreparedInvocation.stages`), collected from the types' plan responses
-/// (`round_<stage-1>/<type>_plans.binpb`, or compiled `PlannedSimulation`s).
-#[derive(Clone, Debug, Default)]
-pub struct StagePlans {
-    probes: BTreeMap<(String, u32), Vec<Vec<String>>>,
-}
-
-impl StagePlans {
-    pub fn new() -> StagePlans {
-        StagePlans::default()
-    }
-
-    /// Records the planned simulations' probes from `responses` for 1-based
-    /// `stage`. `Done` and `Error` responses plan no simulations and are
-    /// skipped.
-    pub fn add(&mut self, stage: u32, responses: &protocol::Responses) -> Result<(), String> {
-        if stage == 0 {
-            return Err("a plan's stage is 1-based, not 0".to_string());
-        }
-        for response in &responses.responses {
-            let Some(Outcome::Planned(planned)) = &response.outcome else {
-                continue;
-            };
-            let sim_probes: Vec<Vec<String>> = if !planned.plans.is_empty() {
-                planned.plans.iter().map(|sim| sim.probes.clone()).collect()
-            } else {
-                planned
-                    .simulations
-                    .iter()
-                    .map(|sim| sim.probes.clone())
-                    .collect()
-            };
-            if self
-                .probes
-                .insert((response.id.clone(), stage), sim_probes)
-                .is_some()
-            {
-                return Err(format!("{} stage {stage} is planned twice", response.id));
-            }
-        }
-        Ok(())
-    }
-
-    /// The per-simulation probes for call `id` at 1-based `stage`, checked
-    /// against `sessions` (the number of sessions recorded on its invocation).
-    pub fn probes_for(
-        &self,
-        id: &str,
-        stage: u32,
-        sessions: usize,
-    ) -> Result<&[Vec<String>], String> {
-        let Some(found) = self.probes.get(&(id.to_string(), stage)) else {
-            return Err(format!("{id} stage {stage} has no plan"));
-        };
-        if found.len() != sessions {
-            return Err(format!(
-                "{id} stage {stage} planned {} simulations, but its invocation has {sessions}",
-                found.len()
-            ));
-        }
-        Ok(found)
     }
 }

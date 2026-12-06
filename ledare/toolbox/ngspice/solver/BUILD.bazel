@@ -92,6 +92,8 @@ py_test(
         "//ledare/sim:raw_testing",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:session_testing",
+        "//ledare/sim:vector_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "@pypi//numpy",
         "@rules_python//python/runfiles",
     ],

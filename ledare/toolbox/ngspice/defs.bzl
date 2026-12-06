@@ -87,6 +87,9 @@ def ngspice_simulator(
         kind = "ngspice",
         compile = compile,
         solve = solve,
+        # The simulator's order, which a reader's list of a pool's results
+        # follows: not the names' order.
+        # buildifier: disable=unsorted-dict-items
         sets = {
             "ordinary": models,
             "mismatch": mismatch_models,

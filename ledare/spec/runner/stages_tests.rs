@@ -4,9 +4,12 @@
 //! The reader of a pool's stages (stages.rs): a simulation placed by its
 //! stage's index, its session found in its set's results of its member's
 //! stage, its plots decoded by its bindings' labels, refused where a plot is
-//! missing, empty, of another role or lacks a vector, its read-backs'
-//! problems in order, and stages that don't agree refused; each written as
-//! the PDK's programs would write it (stages_testing.rs).
+//! missing, empty, of another role or lacks a vector, a noise analysis's
+//! spectra and a complex plot's parts bit for bit, a directory read of
+//! private copies, its read-backs' problems in order, of its simulation's
+//! seed or of every seed, stages that don't agree refused, and the files of
+//! simulations that the in-process callers write; each written as the PDK's
+//! programs would write it (stages_testing.rs).
 
 use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::{
@@ -16,8 +19,8 @@ use circuit_rust_proto::ledare::{
 use spec_decode::compile;
 use spec_decode::lookup::Lookup;
 use spec_decode::results::Unread;
-use spec_decode::stages::{Stages, decoded, read_back};
-use stages_testing::{Plot, Pool, Session, op, problems, simulation, simulations, tran};
+use spec_decode::stages::{Stages, alone, batch, decoded, read_back, read_backs};
+use stages_testing::{Plot, Pool, Session, ac, noise, op, problems, simulation, simulations, tran};
 
 /// A directory of the test's own.
 fn scratch(name: &str) -> std::path::PathBuf {
@@ -392,5 +395,211 @@ fn stages_that_dont_agree_are_refused() {
     assert_eq!(
         stages.simulated(0, 1).err(),
         Some(Unread::Data("stage 0: no simulation 1".to_string()))
+    );
+}
+
+#[test]
+fn noise_spectra_and_complex_parts_are_named_and_read_bit_for_bit() {
+    let fixture = fixture();
+    let mut pool = Pool::new(&scratch("spectra"));
+    let complex = Plot::complex(
+        "ac",
+        &[
+            ("frequency", &[(-0.0, 0.0), (42.0, f64::NAN)]),
+            ("v(in)", &[(1.0, 0.0), (1.0, -0.0)]),
+            ("v(out)", &[(0.5, -0.25), (-0.0, 0.125)]),
+            ("i(VIN)", &[(-1e-3, 2e-4), (-5e-4, 1e-4)]),
+        ],
+    );
+    let spectra = Plot::real(
+        "noise",
+        &[
+            ("frequency", &[10.0, 100.0]),
+            ("output_noise_spectrum", &[2e-9, 4e-9]),
+            ("input_noise_spectrum", &[1e-9, 3e-9]),
+        ],
+    );
+    pool.stage(
+        simulations(&[("t/0", fixture.clone(), simulation(&[ac(), noise()], &[]))]),
+        vec![Session::of(vec![complex, spectra])],
+    );
+    let stages = pool.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let session = stages.session(simulated.member, true).expect("its session");
+    let lookup = Lookup::for_fixture(&fixture, &[]).expect("a lookup");
+    let found = decoded(&simulated, &session, &lookup).expect("decoded");
+    let [ac, noise] = found.analyses.as_slice() else {
+        panic!("two analyses");
+    };
+    // A complex sweep names its vector, whose two parts the plot keeps, so
+    // that Python computes `np.real(real + 1j * imag)` of them, whose bits
+    // decode_test.py holds.
+    assert_eq!(ac.sweep.vector, Some(0));
+    let (real, imaginary) = pool.values(ac, &ac.sweep);
+    assert_eq!(real[0].to_bits(), (-0.0_f64).to_bits());
+    assert_eq!(imaginary[0].to_bits(), 0.0_f64.to_bits());
+    assert_eq!(real[1], 42.0);
+    assert!(imaginary[1].is_nan());
+    let out = &ac.voltages[1].values;
+    assert_eq!(out.vector, Some(2));
+    let (real, imaginary) = pool.values(ac, out);
+    assert_eq!(real[0].to_bits(), 0.5_f64.to_bits());
+    assert_eq!(imaginary[0].to_bits(), (-0.25_f64).to_bits());
+    assert_eq!(real[1].to_bits(), (-0.0_f64).to_bits());
+    assert_eq!(imaginary[1].to_bits(), 0.125_f64.to_bits());
+    // A noise analysis names its two spectra alone, and keeps the ground.
+    assert_eq!(
+        (
+            noise.sweep.vector,
+            noise.output_noise.vector,
+            noise.input_noise.vector
+        ),
+        (Some(0), Some(1), Some(2))
+    );
+    assert_eq!(pool.real(noise, &noise.sweep), [10.0, 100.0]);
+    assert_eq!(pool.real(noise, &noise.output_noise), [2e-9, 4e-9]);
+    assert_eq!(pool.real(noise, &noise.input_noise), [1e-9, 3e-9]);
+    assert!(noise.voltages.is_empty() && noise.currents.is_empty());
+    assert_eq!(noise.ground, "gnd");
+}
+
+#[test]
+fn a_directory_read_of_copies_refuses_what_it_refuses_in_place() {
+    use std::os::unix::fs::PermissionsExt;
+    let lookup = Lookup::for_fixture(&fixture(), &["DUT.mid".to_string()]).expect("a lookup");
+    let (garbled, _) = pool(
+        "copies",
+        Session {
+            plots: vec![Some(Err(b"not an arrow file".to_vec()))],
+            ..Default::default()
+        },
+        Session::of(vec![transient()]),
+    );
+    let stages = garbled.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let refused = |copying: bool| {
+        let session = stages
+            .session(simulated.member, copying)
+            .expect("its session");
+        match decoded(&simulated, &session, &lookup) {
+            Err(Unread::Data(why)) => why,
+            found => panic!("{found:?}"),
+        }
+    };
+    assert_eq!(refused(true), refused(false));
+    // A plot that can't be opened for its copy is the machine's.
+    let plot = garbled.directory("ordinary", 0).join("s0_0/0_0_op.arrow");
+    std::fs::set_permissions(&plot, std::fs::Permissions::from_mode(0o000)).expect("closed");
+    let session = stages.session(simulated.member, true).expect("its session");
+    let found = decoded(&simulated, &session, &lookup);
+    std::fs::set_permissions(&plot, std::fs::Permissions::from_mode(0o644)).expect("opened");
+    assert!(matches!(found, Err(Unread::Io(_))), "{found:?}");
+}
+
+#[test]
+fn a_sessions_read_backs_give_every_seeds_problems() {
+    let (first, _) = pool(
+        "read_backs",
+        Session {
+            whole: Some(problems(&["whole"])),
+            seeded: Some(problems(&["seed 0: a"])),
+            ..Session::of(vec![point()])
+        },
+        Session::of(vec![transient()]),
+    );
+    let stages = first.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    assert_eq!(
+        read_backs(simulated.member, &session).expect("read"),
+        ["whole", "seed 0: a"]
+    );
+    let simulated = stages.simulated(1, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    assert_eq!(read_backs(simulated.member, &session), Ok(Vec::new()));
+}
+
+#[test]
+fn a_calls_simulations_are_written_alone_and_batched_once_each() {
+    let fixture = fixture();
+    let mut condition = compile::Condition {
+        sample: 3,
+        mismatch: true,
+        ..Default::default()
+    };
+    let taken = simulations_rust_proto::ledare::sim::TakenEstimate {
+        name: "estimated_resistor_mismatch".to_string(),
+        ..Default::default()
+    };
+    let inputs = spec_decode::protocol::CompileInputs {
+        fixtures: [("bench".to_string(), fixture.clone())]
+            .into_iter()
+            .collect(),
+        calls: vec![spec_decode::protocol::CompileCall {
+            id: "c/0".to_string(),
+            fixture: "bench".to_string(),
+            condition: MessageField::some(condition.clone()),
+            ..Default::default()
+        }],
+        estimates: vec![taken.clone()],
+        ..Default::default()
+    };
+    let plans = [simulation(&[op()], &[]), simulation(&[tran()], &[])];
+    let each = alone(&inputs, "c/0", &plans).expect("written");
+    assert_eq!(each.len(), 2);
+    for (position, file) in each.iter().enumerate() {
+        let [placed] = file.simulations.as_slice() else {
+            panic!("one simulation");
+        };
+        assert_eq!(placed.invocation, "c/0");
+        assert_eq!(placed.position as usize, position);
+        // A Monte Carlo sample deals the block's choices.
+        assert_eq!(placed.estimates, [0]);
+        assert_eq!(file.estimates, std::slice::from_ref(&taken));
+        assert_eq!(file.fixtures, std::slice::from_ref(&fixture));
+    }
+    assert_eq!(
+        alone(&inputs, "other", &plans),
+        Err("the compile inputs have no call other".to_string())
+    );
+    // A nominal simulation deals none.
+    condition.sample = 0;
+    let mut nominal = inputs.clone();
+    nominal.calls[0].condition = MessageField::some(condition);
+    let found = alone(&nominal, "c/0", &plans).expect("written");
+    assert!(found[0].simulations[0].estimates.is_empty());
+    // Batched, each fixture and choice once, each place apart.
+    let joined = batch(&[each[0].clone(), each[1].clone(), found[0].clone()]).expect("batched");
+    assert_eq!(joined.fixtures, [fixture]);
+    assert_eq!(joined.estimates, [taken]);
+    let places: Vec<(&str, u32, u32, &[u32])> = joined
+        .simulations
+        .iter()
+        .map(|s| {
+            (
+                s.invocation.as_str(),
+                s.position,
+                s.fixture,
+                s.estimates.as_slice(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        places,
+        [
+            ("c/0", 0, 0, &[0][..]),
+            ("c/0", 1, 0, &[0][..]),
+            ("c/0", 2, 0, &[][..])
+        ]
+    );
+    let mut broken = each[0].clone();
+    broken.simulations[0].estimates = vec![4];
+    assert_eq!(
+        batch(&[broken]),
+        Err("simulations file 0: its simulation names estimate 4, of 1".to_string())
     );
 }

@@ -2,18 +2,18 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests what a type reads of an analysis result, which names its plot
-(protocol.proto's `Plot`, `Series.vector`), as the runner's decoder names it
-(framework/decode.py), through each reader (`PlotReader`), against the raw
-plots' values as the tests' own reader of them gives them
-(ledare/sim/raw_testing.py), of the Arrow files that the kernel's writer
-made of raw plots that the test writes:
+(protocol.proto's `Plot`, `Series.vector`), as the runner's reader names it
+(ledare/spec/runner/stages.rs), through each reader (`PlotReader`), against
+the raw plots' values as the tests' own reader of them gives them
+(ledare/sim/raw_testing.py), of the Arrow files that the writer made of raw
+plots that the test writes (session_testing.py's `write_session`):
 
 - every series of a real plot, a complex one and a noise analysis's, a name
   that a plot repeats, signed zeros, infinities and NaNs with payloads among
   their values, to the bit, through `Result`: read in place, of a private
   copy of its file, as `Plots` reads one but where its caller says that it
   keeps the directories' files, and of memory (`MemoryPlots`), the vectors
-  that the decoder held of the files, which holds the vectors that the
+  that an in-process caller held of the files, which holds the vectors that the
   results name and no others, reads no file, and refuses what it doesn't
   hold in the files' words;
 - the same through a type's program, on an extraction, an advance and a
@@ -62,7 +62,7 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import raw_testing, session_testing
 from ledare.spec.measurements import _plots, harness, program, protocol_pb2
-from ledare.spec.measurements.framework.decode import fixture_view, held
+from ledare.spec.measurements.framework.decode import fixture_view
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.library.low_pass_response import LowPassResponse
 from ledare.spec.measurements.library.low_pass_response_pb2 import (
@@ -92,7 +92,7 @@ from ledare.spec.measurements.testdata.reading_pb2 import (
     ReadingState,
 )
 from ledare.spec.measurements.testing import testing
-from ledare.spec.preparation_pb2 import PreparedSession, WorkflowState
+from ledare.spec.preparation_pb2 import WorkflowState
 
 # descriptor_pb2 has no stubs.
 _DESCRIPTORS: Any = descriptor_pb2
@@ -358,8 +358,8 @@ class _Results:
     `mismatch`, of the set `mismatch`;
     which the test alone writes, and removes after it. `plots` reads them in
     place, as the test keeps them, and `copying` of private copies; and
-    `memory()` gives the vectors that the decoder held of the sessions that
-    `_decoded_session` decoded, which name them."""
+    `memory()` gives the vectors that were held of the sessions that
+    `_decoded_session` named, which name them."""
 
     def __init__(self, test: unittest.TestCase) -> None:
         root = Path(tempfile.mkdtemp(prefix="plots-test-"))
@@ -429,6 +429,28 @@ def _memory_of(
     return _plots.MemoryPlots(held)
 
 
+def _named(noise: bool) -> protocol_pb2.AnalysisResult:
+    """What the runner's reader names of an analysis of `_FIXTURE` that
+    probes `_PROBE`, but its series and its plot: of a noise analysis its
+    spectra and its ground; of any other, each of the fixture's nets but its
+    ground, each of its voltage sources and the probe, and its ground, as
+    the fixture's view gives them."""
+    view = fixture_view(_FIXTURE, probes=(_PROBE,))
+    found = protocol_pb2.AnalysisResult(ground=view.ground)
+    if noise:
+        found.output_noise.SetInParent()
+        found.input_noise.SetInParent()
+        return found
+    for net in view.nets:
+        if net != view.ground:
+            found.voltages.add(name=net)
+    for source in view.sources:
+        found.currents.add(name=source.name)
+    for probe in view.probes:
+        found.probes.add(inside=list(probe.inside), net=probe.net)
+    return found
+
+
 def _decoded_session(
     results: _Results,
     digest: str,
@@ -437,41 +459,38 @@ def _decoded_session(
     *,
     mismatch: bool = False,
 ) -> protocol_pb2.SimulationResult:
-    """A session `digest` of `raws`, an analysis each, decoded as the
-    runner's decoder decodes it, naming each analysis's plot and each series
-    its vector, the vector of its name, the later of two, as `_referenced`
-    finds it apart from the decoder, of the points that the tests' own
-    reader of raw plots reads. What the decoder held of the files in memory
-    is kept in `results` (`_Results.memory`)."""
-    directory = results.session(
+    """A session `digest` of `raws`, an analysis each, its plots written as a
+    solve program writes them, named as the runner's reader names them, each
+    analysis its plot and each series its vector, the vector of its name,
+    the later of two (`_referenced`), of the points that the tests' own
+    reader of raw plots reads (the reader's own naming is
+    ledare/spec/runner/stages_tests.rs's). The vectors that its results name,
+    read of the files and held in memory, as an in-process caller holds
+    them, are kept in `results` (`_Results.memory`)."""
+    results.session(
         digest,
         {f"0_{index}.raw": raw for index, raw in enumerate(raws)},
         mismatch=mismatch,
     )
-    session = PreparedSession(
-        digest=digest,
-        seed=0,
-        mismatch_models=mismatch,
-        commands=[command for command, _, _ in analyses],
-        plot_prefixes=[prefix for _, prefix, _ in analyses],
-    )
-    decoded = held(session, directory, _FIXTURE, probes=(_PROBE,))
-    results.held.append(decoded.plots)
-    for index, (analysis, raw, (_, _, variables)) in enumerate(
-        zip(decoded.result.analyses, raws, analyses, strict=True)
+    found = protocol_pb2.SimulationResult()
+    for index, (raw, (_, prefix, variables)) in enumerate(
+        zip(raws, analyses, strict=True)
     ):
         (plot,) = raw_testing.plots(raw)
-        assert analysis == _referenced(
-            analysis,
-            variables,
-            protocol_pb2.Plot(
-                set="mismatch" if mismatch else "ordinary",
-                session=digest,
-                file=f"0_{index}.arrow",
-                points=len(plot.in_order[0]),
-            ),
-        ), index
-    return decoded.result
+        found.analyses.append(
+            _referenced(
+                _named(prefix.startswith("noise")),
+                variables,
+                protocol_pb2.Plot(
+                    set="mismatch" if mismatch else "ordinary",
+                    session=digest,
+                    file=f"0_{index}.arrow",
+                    points=len(plot.in_order[0]),
+                ),
+            )
+        )
+    results.held.append(_memory_of(results.copying, found.analyses))
+    return found
 
 
 def _raw_vector(

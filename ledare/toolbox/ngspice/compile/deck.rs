@@ -22,7 +22,9 @@ use pdk_rust_proto::ledare::ResistorClass;
 use simulation_rust_proto::ledare::{Corner, PassiveCorner};
 
 use crate::process::Process;
-use session_buffa_proto::ledare::sim::{Output, SessionRequest};
+use lowered_rust_proto::ledare::toolbox::ngspice::{
+    LoweredOutput as Output, LoweredRequest as SessionRequest,
+};
 use sha2::{Digest as _, Sha256};
 
 use crate::adapt::{

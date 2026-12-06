@@ -423,16 +423,16 @@ impl Calibration {
             .map(|part| TakenEstimate {
                 name: part.name.clone(),
                 declined: self.declined.contains(&part.name),
-                figure: self.overrides.get(&part.name).map_or_else(
-                    MessageField::none,
-                    |&figure| {
+                figure: self
+                    .overrides
+                    .get(&part.name)
+                    .map_or_else(MessageField::none, |&figure| {
                         MessageField::some(Quantity {
                             value: Some(figure),
                             unit: Some(estimates::OWN_MISMATCH_UNIT.to_string()),
                             ..Default::default()
                         })
-                    },
-                ),
+                    }),
                 ..Default::default()
             })
             .collect();

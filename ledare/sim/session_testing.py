@@ -1,19 +1,18 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Sessions' results for Ledare's tests, whose kernel writes each plot as an
-Arrow file (ledare/sim/kernel.py), against ngspice's own raw plots, which the
-tests' own reader of them (raw_testing.py) holds:
+"""Sessions' results for Ledare's tests, whose solve program writes each plot
+as an Arrow file (ledare/sim/kernel.py), against ngspice's own raw plots,
+which the tests' own reader of them (raw_testing.py) holds:
 
-- `simulated`: a request simulated by ngspice as the kernel runs it, its
-  outputs kept as ngspice wrote them, and replayed through the kernel by a
-  stand-in for ngspice that writes those outputs and prints what ngspice
-  printed, so that the session's files that the kernel writes are of the
-  very plots that the test reads with raw_testing;
+- `simulated`: a request, in the ngspice simulator's format, simulated by
+  ngspice as the solve program runs it (`ran`), its outputs kept as ngspice
+  wrote them, and replayed through the solve program by a stand-in for
+  ngspice that writes those outputs and prints what ngspice printed
+  (`replayed`), so that the session's files that the solve program writes
+  are of the very plots that the test reads with raw_testing;
 - `plot`: what the reader (waveforms_read) reads of a session's plot, as
-  raw_testing gives a plot;
-- `write_session`: a session's files written of outputs that a test makes,
-  raw plots and text, as the kernel writes them.
+  raw_testing gives a plot.
 
 Test-only: no program of Ledare's reads a plot in Python."""
 
@@ -33,9 +32,15 @@ from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
 from ledare.sim import kernel, raw_testing, session_pb2
+from ledare.toolbox.ngspice import request_pb2
 
 _DUMP = "ledare/sim/waveforms/waveforms_dump"
 _FROM_RAW = "ledare/sim/waveforms/waveforms_from_raw"
+
+# The placeholders of a deck for the models' directory and the session's own
+# (ledare/toolbox/ngspice/solver/lib.rs, `MODELS` and `OUTPUT`).
+MODELS = "@LEDARE_MODELS@"
+OUTPUT = "@LEDARE_OUTPUT@"
 
 # Writes the outputs that ngspice wrote, in its working directory, the
 # session's, prints what it printed, and exits as it did.
@@ -83,21 +88,33 @@ class Ran:
     status: int
 
 
+def plots(request: request_pb2.SessionRequest) -> list[str]:
+    """The files of `request`'s plots, as the solve program writes them,
+    which the compile program marks (`Output.result`), in their names'
+    order."""
+    return sorted(
+        output.result
+        for output in request.outputs
+        if output.kind == request_pb2.Output.PLOT
+    )
+
+
 def ran(
-    request: session_pb2.SessionRequest,
+    request: request_pb2.SessionRequest,
     model_root: Path,
     *,
     timeout: int = 300,
 ) -> Ran:
-    """`request` simulated by ngspice as the kernel runs it (solver/lib.rs,
-    `execute`): its deck with the models' directory and the session's own,
-    `.`, in their placeholders' places, its `.spiceinit`, in a directory of
-    its own, its HOME, with the runfiles' environment alone."""
+    """`request` simulated by ngspice as the solve program runs it
+    (solver/lib.rs, `execute`): its deck with the models' directory and the
+    session's own, `.`, in their placeholders' places, its `.spiceinit`, in
+    a directory of its own, its HOME, with the runfiles' environment
+    alone."""
     ngspice, environment = kernel.ngspice()
     with tempfile.TemporaryDirectory(prefix="ledare-ran-") as temporary:
         here = Path(temporary)
-        deck = request.deck.replace(kernel.MODELS, str(Path(model_root).resolve()))
-        (here / "deck.cir").write_text(deck.replace(kernel.OUTPUT, "."))
+        deck = request.deck.replace(MODELS, str(Path(model_root).resolve()))
+        (here / "deck.cir").write_text(deck.replace(OUTPUT, "."))
         (here / ".spiceinit").write_text(
             "".join(f"{line}\n" for line in request.spiceinit)
         )
@@ -118,13 +135,13 @@ def ran(
 
 
 def replayed(
-    request: session_pb2.SessionRequest,
+    request: request_pb2.SessionRequest,
     found: Ran,
     directory: Path,
 ) -> session_pb2.SessionResult:
-    """The session's files of `request` written in `directory` by the
-    kernel, of what ngspice did, `found`, which a stand-in for ngspice
-    replays; raises as `kernel.execute` raises."""
+    """The session's files of `request` written in `directory` by the solve
+    program, of what ngspice did, `found`, which a stand-in for ngspice
+    replays; raises as `kernel.solve` raises."""
     with tempfile.TemporaryDirectory(prefix="ledare-replay-") as temporary:
         here = Path(temporary)
         (here / "outputs").mkdir()
@@ -136,8 +153,9 @@ def replayed(
         stand_in = here / "ngspice"
         stand_in.write_text(_REPLAY)
         stand_in.chmod(0o755)
-        return kernel.execute(
-            request,
+        return kernel.solve(
+            request.SerializeToString(deterministic=True),
+            plots(request),
             here,
             str(stand_in),
             {"PATH": "/usr/bin:/bin", "REPLAY": str(here)},
@@ -147,7 +165,7 @@ def replayed(
 
 
 def simulated(
-    request: session_pb2.SessionRequest,
+    request: request_pb2.SessionRequest,
     model_root: Path,
     directory: Path,
     *,
@@ -155,8 +173,8 @@ def simulated(
 ) -> dict[str, bytes]:
     """Each output of `request` as ngspice wrote it, a plot without its
     lines that differ from run to run (`normalized`), by its name; and the
-    session's files in `directory`, the kernel's of those very outputs
-    (`replayed`), or what `kernel.execute` raises of them."""
+    session's files in `directory`, the solve program's of those very
+    outputs (`replayed`), or what `kernel.solve` raises of them."""
     found = ran(request, model_root, timeout=timeout)
     replayed(request, found, directory)
     return {name: normalized(data) for name, data in found.outputs.items()}
@@ -211,18 +229,19 @@ def plot(path: Path) -> raw_testing.Plot:
 
 
 def write_session(directory: Path, digest: str, outputs: Mapping[str, bytes]) -> None:
-    """A session's files in `directory`, which is made, as the kernel writes
-    them, of `outputs` by their names: its protobuf of `digest` and of each
-    output that isn't a `.raw` one, its text; and each `.raw` output's Arrow
-    file, of its raw plot (waveforms_from_raw), or, where the bytes are no
-    one raw plot, the bytes themselves, which the reader refuses."""
+    """A session's directory, which is made, as a solve program writes one,
+    of `outputs`, raw plots by their names: its protobuf of `digest`; and
+    each `<name>.raw`'s Arrow file, `<name>.arrow`, of its raw plot, its
+    vectors by ngspice's names and kinds (waveforms_from_raw), or, where the
+    bytes are no one raw plot, the bytes themselves, which a reader refuses:
+    for the tests of the readers of a plot that a result names, which give
+    their plots by hand. Raises ValueError of an output that isn't a raw
+    plot's."""
     directory.mkdir(parents=True, exist_ok=True)
-    result = session_pb2.SessionResult(request_digest=digest)
     for name, data in outputs.items():
         if not name.endswith(".raw"):
-            result.waveforms.add(name=name, raw=data)
-            continue
-        target = directory / kernel.plot_file(name)
+            raise ValueError(f"{name} isn't a raw plot's output")
+        target = directory / f"{name.removesuffix('.raw')}.arrow"
         with tempfile.TemporaryDirectory(prefix="ledare-plot-") as temporary:
             here = Path(temporary)
             (here / "plot.raw").write_bytes(data)
@@ -237,5 +256,7 @@ def write_session(directory: Path, digest: str, outputs: Mapping[str, bytes]) ->
             else:
                 target.write_bytes(data)
     (directory / kernel.SESSION).write_bytes(
-        result.SerializeToString(deterministic=True)
+        session_pb2.SessionResult(request_digest=digest).SerializeToString(
+            deterministic=True
+        )
     )

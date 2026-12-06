@@ -51,7 +51,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ledare.sim import raw_testing, session_pb2, session_testing
+from ledare.sim import raw_testing, session_testing
 from ledare.sim.mismatch import Unit, Units
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements.framework import measured
@@ -59,6 +59,7 @@ from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.framework.switch_law import Values
 from ledare.spec.measurements.measurement_type import Simulation, Tran
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.toolbox.ngspice import request_pb2
 
 _GF = pdk_testing.load("gf180mcuD")
 _TESTDATA = "ledare/spec/measurements/framework/testdata"
@@ -207,7 +208,7 @@ def _transient(scan: _Scan) -> Tran:
 
 def _compiled(
     bench: Block, analysis: Tran, condition: Condition, seeds: tuple[int, ...] = ()
-) -> session_pb2.SessionRequest:
+) -> request_pb2.SessionRequest:
     """The deck of `bench`'s `analysis` at `condition`, of the Monte Carlo
     samples `seeds` alone where it deals mismatch."""
     (planned,) = measured.compiled(
@@ -216,7 +217,7 @@ def _compiled(
         condition,
         session_seeds=seeds,
     )
-    return planned.request
+    return measured.alone(planned, condition.pdk).request
 
 
 # The control's cards as the deck compiler writes them: its resistor, and
@@ -226,8 +227,8 @@ _SOURCE = re.compile(r"^G(\S+)#control 0 (\S+) (\S+) (\S+) 1\.0$")
 
 
 def _rewritten(
-    request: session_pb2.SessionRequest, form: str
-) -> session_pb2.SessionRequest:
+    request: request_pb2.SessionRequest, form: str
+) -> request_pb2.SessionRequest:
     """`request` with each switch's control in `form`, each card in the
     switch's place: `vcvs`, the step-2 card, a VCVS of gain 1 that holds
     the node; `conductance`, that VCVS with 1 TOhm from the node to
@@ -255,7 +256,7 @@ def _rewritten(
                         f"R{name[1:]}#control {node} 0 1000000000000.0 noisy=0"
                     )
         written.append(line)
-    changed = session_pb2.SessionRequest()
+    changed = request_pb2.SessionRequest()
     changed.CopyFrom(request)
     changed.deck = "\n".join(written)
     return changed
@@ -274,7 +275,7 @@ class _Run:
 _ABORTED = re.compile(r"Timestep too small; time = ([0-9.e+-]+)")
 
 
-def _run(request: session_pb2.SessionRequest, raw: str) -> _Run:
+def _run(request: request_pb2.SessionRequest, raw: str) -> _Run:
     """`request` on the pinned ngspice, its transient read from `raw`."""
     ran = session_testing.ran(request, pdk_lib.models_root(_GF), timeout=240)
     printed = (ran.stdout + ran.stderr).decode()
@@ -285,7 +286,7 @@ def _run(request: session_pb2.SessionRequest, raw: str) -> _Run:
 
 
 class StepControlTest(unittest.TestCase):
-    def assert_rewritten(self, request: session_pb2.SessionRequest, form: str) -> None:
+    def assert_rewritten(self, request: request_pb2.SessionRequest, form: str) -> None:
         """`request`'s deck holds `form`'s cards for both switches and no
         other control's: a VCVS of each control's node, and of
         `conductance` 1 TOhm from it to ground too; of `direct`, none."""
@@ -308,7 +309,7 @@ class StepControlTest(unittest.TestCase):
             self.assertGreater(old.points, 1.05 * found.points, (old, found))
 
     def assert_completes_as_read_directly(
-        self, request: session_pb2.SessionRequest, raw: str, stop: float
+        self, request: request_pb2.SessionRequest, raw: str, stop: float
     ) -> _Run:
         """`request` completes its transient, with the time points of the
         same deck whose switches read their control's pins themselves."""

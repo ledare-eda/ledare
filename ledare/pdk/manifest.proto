@@ -88,6 +88,20 @@ message PdkManifest {
   // `mismatch`, the copy that deals each device's mismatch; none where the
   // PDK names no simulator.
   repeated ModelSet sets = 16;
+
+  // The simulator's compile program's own files, as its compile action gives
+  // them after the PDK's descriptor (`PdkInfo.simulator.compile_files`), in
+  // order, each its flag and its path: so that an in-process caller runs the
+  // compile program as a pool's round does (ledare/sim/kernel.py). None
+  // where the PDK names no simulator.
+  repeated CompileFile compile_files = 17;
+
+  // The simulator's two programs, its compile program and its solve program
+  // (`PdkInfo.simulator.compile` and `solve`), which an in-process caller runs
+  // as a pool's actions do; unset where the PDK names no simulator. A caller
+  // finds them where its own runfiles carry them.
+  string compile_program = 18;
+  string solve_program = 19;
 }
 
 // A simulator's set of models: its name, lower-case letters and digits
@@ -96,6 +110,13 @@ message PdkManifest {
 message ModelSet {
   string name = 1;
   string root = 2;
+}
+
+// A file that a simulator's compile program is given: its flag, given as
+// `<flag>=<path>`, and its path.
+message CompileFile {
+  string flag = 1;
+  string path = 2;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's

@@ -1901,7 +1901,11 @@ fn an_extraction_of_another_type_or_twice_is_refused() {
 /// Each case of ledare/spec/dut's `chosen_records`: what the block under
 /// test's Python wrote of gf180mcuD's estimates, and the plan as the
 /// runner's ids name its tests.
-fn chosen_cases() -> Vec<(BlockUnderTest, Preparation)> {
+fn chosen_cases() -> Vec<(
+    BlockUnderTest,
+    Preparation,
+    index_rust_proto::ledare::sim::Compiled,
+)> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let paths = std::env::var("CHOSEN_RECORDS").expect("the records' paths");
     let file = |name: &str| {
@@ -1918,7 +1922,11 @@ fn chosen_cases() -> Vec<(BlockUnderTest, Preparation)> {
                 .expect("a block");
             let plan = Preparation::decode_from_slice(&file(&format!("plan_{case}.binpb")))
                 .expect("a plan");
-            (block, plan)
+            let compiled = index_rust_proto::ledare::sim::Compiled::decode_from_slice(&file(
+                &format!("compiled_{case}.binpb"),
+            ))
+            .expect("an index");
+            (block, plan, compiled)
         })
         .collect()
 }
@@ -1967,21 +1975,26 @@ fn the_chosen_mismatches_are_these_records_of_the_same_plan() {
         vec![resistor_record(&[], true, 0.0)],
         vec![resistor_record(&[], false, 2.5)],
     ];
-    for (case, ((block, plan), expected)) in chosen_cases().iter().zip(expected).enumerate() {
-        // Each invocation's sessions, each a simulation whose lowering found
-        // its estimates and its added cells.
-        #[allow(deprecated)]
+    for (case, ((block, plan, compiled), expected)) in
+        chosen_cases().iter().zip(expected).enumerate()
+    {
+        // Each invocation's simulations, each one whose lowering found its
+        // estimates and its added cells, as the stage's index places them.
         let invocations: Vec<(&str, Vec<Session>)> = plan
             .invocations
             .iter()
             .map(|invocation| {
                 let sessions = invocation
-                    .sessions
+                    .history
                     .iter()
-                    .map(|found| Session {
-                        estimates: found.estimates.clone(),
-                        added: found.added.clone(),
-                        ..Default::default()
+                    .flat_map(|simulated| &simulated.simulations)
+                    .map(|&position| {
+                        let found = &compiled.simulations[position as usize];
+                        Session {
+                            estimates: found.estimates.clone(),
+                            added: found.added.clone(),
+                            ..Default::default()
+                        }
                     })
                     .collect();
                 (invocation.id.as_str(), sessions)

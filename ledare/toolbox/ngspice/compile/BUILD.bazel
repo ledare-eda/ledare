@@ -56,6 +56,7 @@ rust_library(
     crate_root = "lib.rs",
     edition = RUST_EDITION,
     deps = [
+        ":lowered_rust_proto",
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -71,7 +72,6 @@ rust_library(
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:probed",
-        "//ledare/sim/compile:session_buffa_proto",
         "//ledare/toolbox/ngspice/words",
         "@crates//:buffa",
         "@crates//:sha2",
@@ -109,126 +109,6 @@ rust_test(
         # (deck_tests.rs, `refused_by_kernel`).
         "//ledare/toolbox/ngspice/solver",
         "@rules_rust//rust/runfiles",
-    ],
-)
-
-# What the deck compiler compiled of a simulation as a plan holds it, its
-# request, its session and its session of the stress
-# (prepared_session.rs): the one conversion, of a spec check's planned
-# simulations (`:compile_protocol`) and of the sign-off pools' planners'
-# stages (//ledare/signoff/measure:prepared_rust).
-rust_library(
-    name = "prepared_session",
-    srcs = ["prepared_session.rs"],
-    edition = RUST_EDITION,
-    deps = [
-        ":compile",
-        "//ledare/sim/compile:session_buffa_proto",
-        "//ledare/spec/runner:preparation_rust_proto",
-    ],
-)
-
-rust_test(
-    name = "prepared_session_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":prepared_session",
-    edition = RUST_EDITION,
-)
-
-# Shared protocol-level deck compilation library used by both `:compile_rust`
-# (standalone CLI) and `:compile_extension` (in-process PyO3 `_compile` module).
-rust_library(
-    name = "compile_protocol",
-    srcs = ["compile_protocol.rs"],
-    edition = RUST_EDITION,
-    visibility = ["//visibility:private"],
-    deps = [
-        ":compile",
-        ":prepared_session",
-        "//ledare:build_decode_rust",
-        "//ledare:literals_rust",
-        "//ledare:python_format_rust",
-        "//ledare/pdk:simulation_rust_proto",
-        "//ledare/sim/compile:compile_rust_proto",
-        "//ledare/spec/runner:preparation_rust_proto",
-        "//ledare/spec/runner:protocol_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
-rust_test(
-    name = "compile_protocol_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":compile_protocol",
-    data = [
-        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "GF180MCUD_PDK": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
-        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
-    },
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
-        "//ledare/quantity:quantity_rust_proto",
-        "//ledare/sim/compile:session_buffa_proto",
-        "@rules_rust//rust/runfiles",
-    ],
-)
-
-# Standalone Rust deck compiler CLI (proposals/done/measurement_api.md Step 4f-2),
-# serving `LedareMeasurementCompile` actions on top of `:compile_protocol`:
-# the ngspice simulator's compile program (`//ledare/toolbox/ngspice:compile`).
-rust_binary(
-    name = "compile_rust",
-    srcs = ["compile_main.rs"],
-    edition = RUST_EDITION,
-    deps = [
-        ":compile",
-        ":compile_protocol",
-        "//ledare:build_decode_rust",
-        "//ledare/pdk:simulation_rust_proto",
-        "//ledare/spec/runner:protocol_rust_proto",
-        "@crates//:buffa",
-        "@crates//:lexopt",
-    ],
-)
-
-rust_test(
-    name = "compile_main_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":compile_rust",
-    edition = RUST_EDITION,
-)
-
-# ledare.toolbox.ngspice.compile._compile: exposes `:compile_protocol` as a
-# byte-in/byte-out PyO3 extension for the measurement framework's Python
-# callers in tests (`//ledare/spec/measurements/framework:compile_rust_library`,
-# `data_run.py`, `measured.py`), mirroring `_decode`.
-pyo3_module(
-    name = "compile_extension",
-    srcs = ["compile_extension.rs"],
-    module = "_compile",
-    visibility = ["//ledare:internal"],
-    deps = [
-        ":compile",
-        ":compile_protocol",
-        "//ledare:build_decode_rust",
-        "//ledare/pdk:simulation_rust_proto",
-        "//ledare/spec/runner:protocol_rust_proto",
-        "@crates//:buffa",
     ],
 )
 
@@ -425,6 +305,7 @@ rust_library(
     deps = [
         ":compile",
         ":lowered_prost_proto",
+        ":lowered_rust_proto",
         ":state_rust_proto",
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
@@ -442,7 +323,6 @@ rust_library(
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim:vector_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
-        "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/names",
         "//ledare/toolbox/ngspice:request_rust_proto",
         "//ledare/toolbox/ngspice/merge",
@@ -483,11 +363,12 @@ rust_test(
     edition = RUST_EDITION,
 )
 
-# Dual-binary equivalence (`compile_rust` + `preparation_merge` vs
-# `ngspice_compile`) across both PDKs, multi-stage reuse, and every pool kind,
-# independent cross-check against `//ledare/spec/gate:resolve`, step-6 gate
-# edge cases, CLI exit codes (0/1/2/4), path determinism, and real pinned
-# `//third_party/ngspice` end-to-end conversion through `ngspice_convert`. 0.5 s.
+# The batch binary (`ngspice_compile`) across both PDKs, multi-stage reuse,
+# and every pool kind, independently cross-checked against
+# `//ledare/spec/gate:resolve`, step-6 gate edge cases, CLI exit codes
+# (0/1/2/4), path determinism, and real pinned `//third_party/ngspice` end to
+# end through `ngspice_convert`. It held the binary to the legacy ones
+# (`compile_rust` and `preparation_merge`) until step 6.6 deleted them. 0.5 s.
 rust_test(
     name = "batch_compile_test",
     size = "small",
@@ -496,9 +377,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [
-        ":compile_rust",
         ":ngspice_compile",
-        "//ledare/toolbox/ngspice/merge:preparation_merge",
         "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
         "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
@@ -513,14 +392,12 @@ rust_test(
     ],
     edition = RUST_EDITION,
     env = {
-        "COMPILE_RUST_BIN": "$(rlocationpath :compile_rust)",
         "GF180MCUD_CELL_DEVICES": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_cell_devices_binpb)",
         "GF180MCUD_FACTS": "$(rlocationpath //pdks/gf180mcuD:ngspice_facts)",
         "GF180MCUD_PDK": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "GF180MCUD_RES_MISMATCH": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb)",
         "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
         "GF180MCUD_STRESS_COEFFS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb)",
-        "MERGE_BIN": "$(rlocationpath //ledare/toolbox/ngspice/merge:preparation_merge)",
         "NGSPICE_BIN": "$(rlocationpath //third_party/ngspice)",
         "NGSPICE_COMPILE_BIN": "$(rlocationpath :ngspice_compile)",
         "SKY130A_CELL_DEVICES": "$(rlocationpath //pdks/sky130A:sky130A_cell_devices_binpb)",
@@ -550,8 +427,6 @@ rust_test(
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/names",
         "//ledare/spec/gate:resolve",
-        "//ledare/spec/merge:preparation_rust_proto",
-        "//ledare/spec/runner:protocol_rust_proto",
         "//ledare/toolbox/ngspice:request_rust_proto",
         "//ledare/toolbox/ngspice/convert",
         "//ledare/toolbox/ngspice/merge",

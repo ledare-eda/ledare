@@ -42,8 +42,9 @@ The runner plans a check as calls on its instances' types: one call for each
 test, condition, measure and sample. Each type's program answers its calls with
 the simulations that it plans as data: as many independent simulations as its
 kind of measurement needs, or a search's stages, each planned from the stage
-before ([Adaptive measurements](#adaptive-measurements)). Each round compiles
-its plans into solver requests, merges them into sessions, and simulates them
+before ([Adaptive measurements](#adaptive-measurements)). Each round writes its
+plans into the stage's file of simulations, which the PDK's compile program
+compiles into its sessions' requests, and its solve program simulates them,
 through the PDK's declared simulator (`PdkInfo.simulator`,
 [pdks.md](pdks.md#simulator)); after the last round each call's extraction gives
 its figures, which the report actions hold to the spec's expectations. Two calls
@@ -357,15 +358,16 @@ stage, and simulated again in each that asks for it. Path mapping needs a
 sandboxed or remote spawn: `--spawn_strategy=local` fails the solver's actions.
 Requests of a stage whose testbenches differ only in their own sources' DC
 values, of operating points and AC analyses alone, simulate in one session, and
-a Monte Carlo chunk simulates seed by seed. Each pool takes its compile, merge,
-and solve programs, its ordinary and mismatch model sets (`models` and
-`mismatch_models`), and its `ledare.Simulation` configuration (`config`, from
-`<pdk>_simulation.txtpb` or its compiled `.binpb`) from its PDK's
-`ledare_simulator` (`PdkInfo.simulator`, [pdks.md](pdks.md#simulator)) — for the
-bundled `ngspice_simulator` in `@ledare//ledare/toolbox/ngspice:defs.bzl`,
-`@ledare//ledare/toolbox/ngspice:compile`, `:merge`, and `:kernel`. Solver
-actions depend only on their request, the simulator's model set for that role,
-and the simulator's solve program (for ngspice, the solver kernel and pinned
+a Monte Carlo chunk simulates seed by seed. Each pool takes its compile and
+solve programs, its sets of models (`sets`, the ngspice simulator's `ordinary`
+and `mismatch`), and the compile program's files, its `ledare.Simulation`
+configuration (`config`, from `<pdk>_simulation.txtpb` or its compiled `.binpb`)
+among them, from its PDK's `ledare_simulator` (`PdkInfo.simulator`,
+[pdks.md](pdks.md#simulator)) — for the bundled `ngspice_simulator` in
+`@ledare//ledare/toolbox/ngspice:defs.bzl`,
+`@ledare//ledare/toolbox/ngspice:compile` and `:kernel`. Solver actions depend
+only on their request, the simulator's set of models that it simulates with, and
+the simulator's solve program (for ngspice, the solver kernel and pinned
 ngspice) — not on bench, spec, measurement type or waveform analysis code — so
 changes that produce identical requests reuse completed solver actions. Failed
 or missing analyses fail their action; no error becomes a successful sample.

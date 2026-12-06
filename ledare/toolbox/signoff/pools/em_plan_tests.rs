@@ -21,31 +21,30 @@ use circuit_rust_proto::ledare::{
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
-use estimate_part_rust_proto::ledare::EstimatePart;
 use preparation_rust_proto::ledare::spec::{
-    Preparation, PreparedInvocation, PreparedSession, WorkflowState,
+    Preparation, PreparedInvocation, Simulated, WorkflowState,
 };
 use quantity_rust_proto::ledare::Quantity;
 use raw_plot::Vector;
-use sha2::{Digest, Sha256};
 use signoff_measure::extract::{
     Analysis, Terminals, channels_of, metered_currents, metered_voltages, period,
 };
 use signoff_measure::hooks::{condition_proto, conditions_of};
 use signoff_measure::transform::held_devices;
 use signoff_prepared::{
-    Fault, Measurement, Next, Simulation, Stage, Start, data_of, decoded, last_stage, plan_stage,
+    Fault, Measurement, Next, Simulation, Stage, Start, data_of, last_stage, plan_stage,
 };
 use signoff_readings::{Class, Failure, Raised};
+use spec_decode::stages::Stages;
 use spec_fixtures::compile;
 
 use super::{
-    EXCEEDED, Electromigration, Period, catalog, conditions, metered_transient, state_bytes,
-    workflow,
+    EXCEEDED, Electromigration, Period, catalog, conditions, kept_channels, metered_transient,
+    state_bytes, workflow,
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
 use crate::pools_testing::{
-    Fixed, Scratch, gf180_facts, given, operating_point, runfile, runfile_path, write_result,
+    Fixed, Scratch, compiled, gf180_config_without, gf180_facts, given, runfile_path,
 };
 use crate::testing::{
     analysis, bench, dc, fed, ground, inout, instance, mirror, module, nested, package, port,
@@ -66,14 +65,12 @@ fn solver_of(simulation: &Simulation) -> compile::tran::Solver {
     }
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// An activity's metered transient is its period's, on SPARSE: the one
-/// analysis of its request, of the period's steps, stopping where it stops,
+/// analysis of its simulation, of the period's steps, stopping where it stops,
 /// of its greatest step where it states one, by the trapezoidal rule, and
 /// read from the period's start where that is above 0, whether or not the
-/// request saves every device's currents. A period names no solver, and
-/// nothing else makes the request.
+/// simulation keeps each metered MOSFET's channel current. A period names no
+/// solver, and nothing else makes the simulation.
 #[test]
 fn a_metered_transient_is_its_periods_on_sparse() {
     let dut = nested();
@@ -116,7 +113,14 @@ fn a_metered_transient_is_its_periods_on_sparse() {
             let metered =
                 metered_transient(&period, &dut, &condition, device_currents).expect("the copy");
             assert_eq!(metered.plan.analyses, std::slice::from_ref(&expected));
-            assert_eq!(metered.plan.device_currents, device_currents);
+            let copy = metered.fixture.testbench.as_option().expect("the copy");
+            let kept = if device_currents {
+                kept_channels(copy)
+            } else {
+                Vec::new()
+            };
+            assert_eq!(metered.plan.kept, kept);
+            assert_eq!(metered.plan.kept.is_empty(), !device_currents);
         }
     }
 }
@@ -203,60 +207,50 @@ fn what_the_report_says_plans_nothing() {
     assert_eq!(conditions(&full, Some(&hooks), || Err(io.clone())), Err(io));
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
-/// The requests of `stage`, by their digests, each the SHA-256 of its
-/// bytes, sorted.
-fn digests(stage: &Stage) -> Vec<String> {
-    for (digest, bytes) in &stage.requests {
-        let found: String = Sha256::digest(bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        assert_eq!(&found, digest);
-    }
-    stage.requests.keys().cloned().collect()
+/// A pool's planning of no stage before.
+fn no_stages() -> Stages {
+    // SAFETY: no results directory, so nothing to read.
+    unsafe { Stages::new(Vec::new(), Vec::new(), Vec::new()) }.expect("no stages")
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// A stage of the pool `pool` of `entries`, on gf180mcuD, of two stages,
-/// after `previous`, reading its results in `results`.
+/// after `previous`, reading the stages before in `read`.
 fn planned(
     pool: &Electromigration<'_>,
     entries: &[Entry],
     previous: Option<&Preparation>,
-    results: Vec<std::path::PathBuf>,
+    read: &Stages,
 ) -> Result<Stage, Fault> {
-    let given = given(Some(1));
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(results, Vec::new(), &[]) };
     let pooled = Pooled::apart(entries.to_vec());
     plan_stage(
         &Catalog::new(&pooled, pool, DcTerminalsState::FULL_NAME),
         "pool",
         &[],
         previous,
-        &mut results,
-        &given.cells,
+        read,
         2,
         u32::from(previous.is_some()),
     )
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
-/// What a session of the mirror's pool on gf180mcuD is, of `digest`, of
-/// `commands` and their plots' prefixes: its deck reads back the stress
-/// (`show`), of its two MOSFETs, no finger of which has the stress, as the
-/// circuit is the schematic's.
-fn session(digest: &str, commands: &[&str], prefixes: &[&str]) -> PreparedSession {
-    PreparedSession {
-        digest: digest.to_string(),
-        commands: commands.iter().map(|c| c.to_string()).collect(),
-        plot_prefixes: prefixes.iter().map(|p| p.to_string()).collect(),
-        read_back: "show".to_string(),
-        mosfets: 2,
+/// The one analysis of the simulation at `position` of `stage`'s file.
+fn analysis_of(stage: &Stage, position: usize) -> &compile::analysis::Kind {
+    let simulation = stage.simulations.simulations[position]
+        .simulation
+        .as_option()
+        .expect("its simulation");
+    let [analysis] = simulation.analyses.as_slice() else {
+        panic!("one analysis: {:?}", simulation.analyses)
+    };
+    analysis.kind.as_ref().expect("its kind")
+}
+
+/// The history of an invocation that simulated `simulations` of stage
+/// `stage`.
+fn simulated_at(stage: u32, simulations: &[u32]) -> Simulated {
+    Simulated {
+        stage,
+        simulations: simulations.to_vec(),
         ..Default::default()
     }
 }
@@ -269,12 +263,11 @@ fn phase(phase: u32) -> WorkflowState {
     })
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// The first stage, at one condition: a DC state's operating point, its
 /// state's first phase, and an activity's metered transient, complete,
-/// each a request of its own, by its digest, the stage's plan by the
-/// entries' ids (preparation.py's `plan_stage`).
+/// each a simulation of its own in the stage's file, in the entries' order,
+/// the stage's plan by the entries' ids, each with the stage in its history
+/// (preparation.py's `plan_stage`).
 #[test]
 fn the_first_stage_plans_each_state_and_activity() {
     let at = planned_at(1);
@@ -284,73 +277,56 @@ fn the_first_stage_plans_each_state_and_activity() {
         dut: &dut,
     };
     let entries = catalog(pool.hooks.as_deref(), &at);
-    let stage = planned(&pool, &entries, None, Vec::new()).expect("the stage's plan");
-    let plan = &stage.plan;
-    let digest_of = |id: &str| {
-        plan.invocations
-            .iter()
-            .find(|i| i.id == id)
-            .map(|i| i.sessions[0].digest.clone())
-            .expect("the invocation")
-    };
-    let (held, metered) = (digest_of("bench/0"), digest_of("bench/1"));
-    // An operating point's deck shares its lines up to its sources'
-    // values with its testbench's others, a transient's none.
-    let shared = plan.invocations[0].sessions[0].shared;
-    assert!(shared > 0);
-    let mut both = vec![held.clone(), metered.clone()];
-    both.sort();
-    assert_eq!(both, digests(&stage));
+    let stage = planned(&pool, &entries, None, &no_stages()).expect("the stage's plan");
     assert_eq!(
-        plan,
-        &Preparation {
+        stage.plan,
+        Preparation {
             identity: "pool".to_string(),
             invocations: vec![
                 PreparedInvocation {
                     id: "bench/0".to_string(),
                     state: MessageField::some(phase(0)),
-                    sessions: vec![PreparedSession {
-                        shared,
-                        ..session(&held, &["option reltol=1e-6\nop"], &["operating point"])
-                    }],
                     stages: 1,
+                    history: vec![simulated_at(0, &[0])],
                     ..Default::default()
                 },
                 PreparedInvocation {
                     id: "bench/1".to_string(),
                     complete: true,
-                    sessions: vec![session(
-                        &metered,
-                        &["option reltol=1e-3\noption method=trap\noption sparse\n\
-                             tran 1e-11 2e-08 9.98e-09 1e-11\noption klu"],
-                        &["transient analysis"],
-                    )],
                     stages: 1,
+                    history: vec![simulated_at(0, &[1])],
                     ..Default::default()
                 },
             ],
             ..Default::default()
         }
     );
-}
-
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
-/// An invocation of the mirror's DC state at phase `phase`, of a
-/// session `digest` of an operating point, after `stages` stages.
-fn invocation(phase_of: u32, digest: &str, stages: u32) -> PreparedInvocation {
-    PreparedInvocation {
-        id: "bench/0".to_string(),
-        state: MessageField::some(phase(phase_of)),
-        sessions: vec![PreparedSession {
-            digest: digest.to_string(),
-            commands: vec!["op".to_string()],
-            plot_prefixes: vec!["operating point".to_string()],
-            ..Default::default()
-        }],
-        stages,
-        ..Default::default()
-    }
+    let file = &stage.simulations;
+    assert_eq!(
+        file.simulations
+            .iter()
+            .map(|found| (found.invocation.as_str(), found.position))
+            .collect::<Vec<_>>(),
+        [("bench/0", 0), ("bench/1", 0)]
+    );
+    // The DC state's operating point of its testbench fed; the activity's
+    // metered transient, on SPARSE, of its copy.
+    assert!(matches!(
+        analysis_of(&stage, 0),
+        compile::analysis::Kind::Op(_)
+    ));
+    let compile::analysis::Kind::Tran(tran) = analysis_of(&stage, 1) else {
+        panic!("a transient")
+    };
+    assert_eq!(tran.solver, EnumValue::from(compile::tran::Solver::SPARSE));
+    assert_eq!(file.fixtures.len(), 2);
+    assert_ne!(file.simulations[0].fixture, file.simulations[1].fixture);
+    assert!(file.estimates.is_empty());
+    assert!(
+        file.simulations
+            .iter()
+            .all(|found| found.estimates.is_empty())
+    );
 }
 
 /// The operating point of the mirror fed in its testbench.
@@ -493,8 +469,6 @@ fn a_dc_states_stages_hold_its_devices_then_read_them() {
     );
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// The pool's catalog of the stages': its entries' ids in their order, a
 /// DC state's two stages and an activity's one, its states'
 /// `DcTerminalsState`s; each measurement prepared by its entry, and an id
@@ -528,11 +502,8 @@ fn the_pools_catalog_of_the_stages() {
             "bench/9 is no entry of the pool's"
         )))
     );
-    let given = given(Some(1));
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(Vec::new(), Vec::new(), &[]) };
     assert_eq!(
-        plan_stage(&found, "pool", &[], None, &mut results, &Cells(None), 1, 0,),
+        plan_stage(&found, "pool", &[], None, &no_stages(), 1, 0),
         Err(Fault::Raised(Raised::new(
             Class::ValueError,
             "bench/0 requires 2 stages; BUILD allocates 1"
@@ -540,12 +511,10 @@ fn the_pools_catalog_of_the_stages() {
     );
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
-/// A stage after the first, of a previous plan that the merge wrote: a
-/// complete activity copied; the DC state advanced from its operating
-/// point, of the pool's results, its devices held, its request, which no
-/// stage before simulated, written.
+/// A stage after the first, of the first stage's plan: a complete activity
+/// copied; the DC state advanced from its operating point, read through
+/// the first stage's index, its devices held, its one simulation planned,
+/// with the stage in its history after the first.
 #[test]
 fn a_later_stage_advances_the_dc_state() {
     let dut = mirror();
@@ -555,33 +524,22 @@ fn a_later_stage_advances_the_dc_state() {
     };
     let at = planned_at(1);
     let entries = catalog(pool.hooks.as_deref(), &at);
+    let first = planned(&pool, &entries, None, &no_stages()).expect("the first stage");
     let scratch = Scratch::new("later_stage");
-    let results = scratch.0.join("results_0");
-    write_result(
-        &results,
-        "d0",
-        &[(
-            "0_0.raw",
-            operating_point(&[("v(iin)", 0.7), ("v(iout)", 1.65)]),
-        )],
+    let mut stages = stages_testing::Pool::new(&scratch.0);
+    stages.stage(
+        first.simulations.clone(),
+        vec![
+            stages_testing::Session::of(vec![stages_testing::Plot::real(
+                "op",
+                &[("v(iin)", &[0.7]), ("v(iout)", &[1.65])],
+            )]),
+            stages_testing::Session::default(),
+        ],
     );
-    let metered = PreparedInvocation {
-        id: "bench/1".to_string(),
-        complete: true,
-        stages: 1,
-        ..Default::default()
-    };
-    let previous = Preparation {
-        identity: "pool".to_string(),
-        invocations: vec![metered.clone(), invocation(0, "d0", 1)],
-        seen_requests: vec!["d0".to_string()],
-        ..Default::default()
-    };
-    let stage = planned(&pool, &entries, Some(&previous), vec![results]).expect("the stage's plan");
-    let digests = digests(&stage);
-    assert_eq!(digests.len(), 1);
-    let shared = stage.plan.invocations[0].sessions[0].shared;
-    assert!(shared > 0);
+    let stage =
+        planned(&pool, &entries, Some(&first.plan), &stages.stages()).expect("the stage's plan");
+    let metered = first.plan.invocations[1].clone();
     assert_eq!(
         stage.plan,
         Preparation {
@@ -590,38 +548,47 @@ fn a_later_stage_advances_the_dc_state() {
                 PreparedInvocation {
                     id: "bench/0".to_string(),
                     state: MessageField::some(phase(1)),
-                    sessions: vec![PreparedSession {
-                        shared,
-                        ..session(
-                            &digests[0],
-                            &["option reltol=1e-6\nop"],
-                            &["operating point"]
-                        )
-                    }],
                     stages: 2,
+                    history: vec![simulated_at(0, &[0]), simulated_at(1, &[0])],
                     ..Default::default()
                 },
                 metered,
             ],
-            seen_requests: vec!["d0".to_string()],
             ..Default::default()
         }
     );
+    // Its one simulation, the DC state's devices each held at its
+    // terminals' voltages of the operating point that it read.
+    let [simulation] = stage.simulations.simulations.as_slice() else {
+        panic!("one simulation: {:?}", stage.simulations.simulations)
+    };
+    assert_eq!(
+        (simulation.invocation.as_str(), simulation.position),
+        ("bench/0", 0)
+    );
+    let point = analysis("op", &[("v(iin)", &[0.7]), ("v(iout)", &[1.65])]);
+    let held = held_devices(&fed(&dut), &dut, &point).expect("the held devices");
+    let fixture = &stage.simulations.fixtures[simulation.fixture as usize];
+    assert_eq!(fixture.testbench.as_option(), Some(&held));
+    assert!(matches!(
+        analysis_of(&stage, 0),
+        compile::analysis::Kind::Op(_)
+    ));
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// The last stage's refusal in the planner's words, of a measurement not
 /// complete (plan.py's `--simulation-final`).
 #[test]
 fn the_last_stage_says_its_currents_exceeded() {
-    let scratch = Scratch::new("last_stage");
-    let open = Preparation {
-        invocations: vec![PreparedInvocation::default()],
+    let open = Stage {
+        plan: Preparation {
+            invocations: vec![PreparedInvocation::default()],
+            ..Default::default()
+        },
         ..Default::default()
     };
     assert_eq!(
-        last_stage(&open, &scratch.0, EXCEEDED),
+        last_stage(&open, EXCEEDED),
         Err(Fault::Raised(Raised::new(
             Class::ValueError,
             "the DC states' and the activities' currents exceeded their allocated stages"
@@ -792,73 +759,67 @@ fn interpolated(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
     ys[after - 1] + (ys[after] - ys[after - 1]) * (x - x0) / (x1 - x0)
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
-/// `simulations` on gf180mcuD, planned into one stage's requests
-/// (`plan_stage`), each simulated by the solver's kernel on Ledare's copy of
-/// the PDK's models, as a `LedareSimulate` action runs it, in a scratch
-/// directory of `name`, and read as the readings read them (`data_of`,
-/// each session held to its read-back of the stress): each simulation's
-/// analyses.
+/// `simulations` on gf180mcuD, planned into one stage (`plan_stage`),
+/// compiled as the ngspice simulator's compile program compiles it
+/// (`batch_compile::compile_stage`), given Ledare's estimate of each
+/// finger's stress, each session's request simulated by its solve program
+/// on Ledare's copy of the PDK's models, as a `LedareSimulate` action runs
+/// it, in a scratch directory of `name`, and read as the readings read them
+/// through the stage's index (`data_of`, each session held to its
+/// read-back of the stress): each simulation's analyses.
 fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
-    let pdk = gf180_facts();
-    let coefficients: EstimatePart =
-        decoded(&runfile("GF180MCUD_STRESS_COEFFICIENTS")).expect("the coefficients");
-    let cells = Cells(Some(
-        signoff_prepared::cells(&pdk, &[coefficients]).expect("the cells"),
-    ));
-    let stage = plan_stage(
-        &Once(simulations),
-        "pool",
-        &[],
-        None,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
-        &cells,
-        1,
-        0,
-    )
-    .expect("the stage");
+    let stage =
+        plan_stage(&Once(simulations), "pool", &[], None, &no_stages(), 1, 0).expect("the stage");
+    let output = compiled(&stage.simulations, gf180_config_without(&[]), gf180_facts())
+        .expect("the stage compiled");
     let scratch = Scratch::new(name);
-    let results = scratch.0.join("results");
-    std::fs::create_dir_all(&results).expect("the results' directory");
-    for (digest, request) in &stage.requests {
-        let path = scratch.0.join(format!("{digest}.request.binpb"));
+    let results: Vec<(String, std::path::PathBuf)> = ["ordinary", "mismatch"]
+        .iter()
+        .map(|set| (set.to_string(), scratch.0.join(format!("{set}_results"))))
+        .collect();
+    for (_, directory) in &results {
+        std::fs::create_dir_all(directory).expect("a results directory");
+    }
+    // Each session of the models that deal no mismatch.
+    assert_eq!(output.requests.keys().collect::<Vec<_>>(), ["ordinary"]);
+    for (session, request) in &output.requests["ordinary"] {
+        let path = scratch.0.join(format!("{session}.request.binpb"));
         std::fs::write(&path, request).expect("the request");
-        let output = session_testing::simulate(
+        let ran = session_testing::simulate(
             &runfile_path("KERNEL"),
             &path,
-            &results.join(digest),
+            &results[0].1.join(session),
             &runfile_path("GF180MCUD_MODELS"),
         );
         assert!(
-            output.status.success(),
-            "the kernel of {digest}: {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
+            ran.status.success(),
+            "the kernel of {session}: {}: {}",
+            ran.status,
+            String::from_utf8_lossy(&ran.stderr)
         );
     }
-    data_of(
-        &stage.plan.invocations[0],
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(vec![results], Vec::new(), &[]) },
-        &cells,
-        &stage.plan.invocations[0].id,
-    )
-    .expect("the sessions")
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let stages = unsafe {
+        Stages::new(
+            vec![output.compiled],
+            vec![stage.simulations.clone()],
+            results,
+        )
+    }
+    .expect("the stages");
+    let invocation = &stage.plan.invocations[0];
+    data_of(invocation, &stages, &invocation.id).expect("the sessions")
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// Replaces operating_point_test.py's `MeteredTest.test_a_transient_of_the_
 /// devices_placed_in_the_bench`, which the Python's activities simulated
 /// alike: the nested stack's devices, at both levels of its hierarchy, in
 /// a metered copy of the pulsed bench, as an activity's entry simulates it
 /// (`metered_transient`), and the bench itself, saving the net inside the
-/// block, planned into one stage's requests (`plan_stage`), each simulated
-/// by the solver's kernel on Ledare's copy of gf180mcuD's models, as a
-/// `LedareSimulate` action runs it, and read as the readings read them
-/// (`data_of`, each session held to its read-back of the stress). Each
+/// block, planned into one stage (`plan_stage`), compiled, each session
+/// simulated by the solver's kernel on Ledare's copy of gf180mcuD's models,
+/// as a `LedareSimulate` action runs it, and read as the readings read them
+/// (`simulated`). Each
 /// device's terminals' currents add up to nothing over the transient;
 /// settled within the pulse, M1 and M2 each carry its 10 uA; and the
 /// metered copy's net inside the block is where the bench's own transient
@@ -1091,8 +1052,6 @@ fn clocked(dut: &Package) -> Package {
     )
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// An activity's metered transient, which solves on SPARSE
 /// (`metered_transient`), leaves no current at a net inside the block: of a
 /// shift register of 10 flip-flops clocked in its bench, 200 MOSFETs
@@ -1193,15 +1152,13 @@ fn bits(series: &Terminals<Vec<f64>>) -> Vec<(String, String, Vec<u64>)> {
         .collect()
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// An activity's metered transient as its planner plans it
-/// (`metered_transient`) and the deck compiler stores it reads as the same
+/// (`metered_transient`) and the compile program stores it reads as the same
 /// transient read whole does, to the bit, by every reader of an activity's
 /// results: each device's terminals' currents and voltages over the period
 /// (`period`, as the electromigration check's readings read them) and each
 /// MOSFET's channel (`channels_of`, the hot carrier check's), simulated by
-/// the kernel with every device's currents saved. Its step is ngspice's
+/// the kernel keeping each metered MOSFET's channel current. Its step is ngspice's
 /// default greatest step, which the whole transient takes of its 7.2 ns, a
 /// fiftieth of which is above the step, and which the stored part, a
 /// fiftieth of whose span is below it, states; its period starts on the

@@ -99,10 +99,10 @@ def _planned(bench: testing.Block) -> protocol_pb2.PlannedSimulation:
     return planned
 
 
-def _ordinary() -> Path:
-    """The kept directory of the set `ordinary`, of the facade's synthetic
-    sessions."""
-    return dict(testing.results_directories().results)["ordinary"]
+def _synthetic() -> Path:
+    """The kept directory of the facade's synthetic sessions, made at its
+    first use."""
+    return testing._kept_results().directory(testing._SYNTHETIC_SET)
 
 
 def _plot_file(analysis: protocol_pb2.AnalysisResult) -> Path:
@@ -136,19 +136,6 @@ class SimulateTest(unittest.TestCase):
             (op,) = testing.results_of([result]).sessions[0]
             self.assertAlmostEqual(op.scalar_v("out"), 0.75, places=9)
 
-    def test_a_deck_changed_under_its_sessions_digest_is_simulated(self) -> None:
-        """A plan whose deck is changed to text that ngspice refuses, its
-        session's digest kept, fails, though that session was simulated
-        before."""
-        bench = _divider()
-        planned = _planned(bench)
-        testing.simulate([planned], bench)
-        changed = protocol_pb2.PlannedSimulation()
-        changed.CopyFrom(planned)
-        changed.request.deck = "not a deck\n"
-        with self.assertRaises(kernel.SimulationError):
-            testing.simulate([changed], bench)
-
 
 class AnalysisResultTest(unittest.TestCase):
     def test_real_analyses_and_plot_layout(self) -> None:
@@ -161,7 +148,7 @@ class AnalysisResultTest(unittest.TestCase):
             currents={"VIN": [-2.5e-3]},
         )
         self.assertTrue(op.HasField("plot"))
-        self.assertEqual(op.plot.set, "ordinary")
+        self.assertEqual(op.plot.set, "synthetic")
         self.assertEqual(op.plot.points, 1)
         self.assertTrue(op.sweep.HasField("vector"))
         self.assertEqual(op.sweep.vector, 0)
@@ -446,7 +433,7 @@ class AnalysisResultTest(unittest.TestCase):
         """Repeated names, ambiguous probe keys, mismatched lengths, invalid
         types, and invalid analysis combinations raise ValueError and leave no
         session directory behind."""
-        before = set(_ordinary().iterdir())
+        before = set(_synthetic().iterdir())
 
         cases: list[tuple[str, dict[str, Any]]] = [
             ("empty_ground", {"ground": "", "sweep": [0.0]}),
@@ -663,7 +650,7 @@ class AnalysisResultTest(unittest.TestCase):
 
         # Invalid UTF-8 (lone surrogates) in any string field fails before
         # publishing and leaves nothing behind in the kept directories.
-        kept_root = _ordinary().parent
+        kept_root = _synthetic().parent
         before_root = set(kept_root.iterdir())
         surrogate_cases: list[tuple[str, dict[str, Any]]] = [
             ("surrogate_ground", {"ground": "\ud800", "sweep": [0.0]}),
@@ -689,7 +676,7 @@ class AnalysisResultTest(unittest.TestCase):
                 with self.assertRaises((UnicodeEncodeError, ValueError)):
                     testing.analysis_result(**kwargs)
 
-        self.assertEqual(set(_ordinary().iterdir()), before)
+        self.assertEqual(set(_synthetic().iterdir()), before)
         self.assertEqual(set(kept_root.iterdir()), before_root)
 
     def test_stored_parts_survive_bit_for_bit_and_result_applies_complex_arithmetic(
@@ -1031,7 +1018,7 @@ class AnalysisResultTest(unittest.TestCase):
     def test_write_failure_leaves_nothing_in_kept_directories(self) -> None:
         """If writing the plot or publishing the staged directory fails,
         nothing is left behind in the kept results directory or its root."""
-        results_dir = _ordinary()
+        results_dir = _synthetic()
         kept_root = results_dir.parent
         before_results = set(results_dir.iterdir())
         before_root = set(kept_root.iterdir())
