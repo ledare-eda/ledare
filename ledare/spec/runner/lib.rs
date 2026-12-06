@@ -35,6 +35,8 @@
 //! - [`readback`] holds what ngspice read back of each finger's stress to
 //!   Ledare's estimate before any result reaches a type;
 //! - [`figures`] reads each call's extraction by its id;
+//! - [`encode`] writes bounded protobuf messages, failing with the whole
+//!   encoded size rather than panicking past 2 GiB;
 //! - [`evaluation`] evaluates a spec's tests at their conditions through the
 //!   expectation core, each expectation recorded as its measurement;
 //! - [`report`] writes a spec check's report.
@@ -43,6 +45,7 @@
 //! and its messages, a Python program of the framework's writes
 //! (ledare/spec/dut).
 
+pub mod encode;
 pub mod evaluation;
 pub mod figures;
 pub mod plan;

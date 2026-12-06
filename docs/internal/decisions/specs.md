@@ -1791,44 +1791,50 @@ refuses one on a panel that places its field on no axis and gives no value.
 Sibling limits from multiple lines of one `each(...)` expectation that share
 identical bounds on one field and axis collapse into one sibling line. The call
 is the protocol's `Show`, beside plan, advance and extract, made by the view's
-rule (`_view_figures`) from the pool's last plan, first round, simulated stages'
-plans (`RunnerPoolInfo.plans`), results (each plot read from its Arrow file and
-decoded as `extract` decodes it) and extractions, of a type whose description
-says that it shows, so that building a check runs nothing more and no simulation
-reruns; a type without `show` describes itself as before. A curve's `kind`
-(`CurveKind`: line by default, `POINTS` for discrete samples) lets a figure draw
-discrete measurements such as a DAC's codes or a capacitor array's weights
-without segments suggesting values between them, while keeping line curves'
-serialized bytes unchanged when unset; discrete point series are never thinned
-by the view (so a type uses `POINTS` only for series few enough to read as
-points). A figure places every quantity (singular or collection) of its type's
-result on an axis, or its type's test lists it, with why, as a rate that is no
-position on a figure against time, which a marker gives as its value instead
-(`Marker.value`), or an input-referred noise of a figure of the output's; and
-where a line judges a field that its figure doesn't place, or an expression of
-fields, the page says so in a sentence under the figure, so that a sibling's
-limit is never the only limit on it unexplained (the Miller OTA's unity-gain and
-phase-margin lines showed only `dc_gain`'s). _Rejected:_ the figure in
-`extract`'s result (every report and sign-off check would rerun at each change
-of a figure, and carry its curves); the view reading the curves by each type's
-name (the type's knowledge in the view, twice); a show call in the pool (a check
-would run it whether a view is built or not); limits drawn on expressions of
-fields (a statistic's bound is no point of the figure); a rate's limit drawn as
-a slope (a slope's angle reads as no value); a separate `Points` message beside
-`Curve` (duplicates coordinates and forces every consumer to encode, thin and
-merge two parallel lists); per-member keys or indices before a collection on
-`FieldPlace` (unneeded when all members share one axis and would make a single
-collection's placed path ambiguous); drawing every collection member's marker at
-once (clutters a panel with 8 or 13 overlapping labels); two free collections in
-`FieldPlace` such as unindexed `outputs.settling` (two free collections cannot
-be keyed by one `Marker.key` or `Curve.key` string, and different indices of a
-repeated list such as 1% and 0.2% settling carry distinct limits); slices in
-`FieldPlace` (the collection is one whole axis, and the runner keys sliced
-elements by their whole-list indices); per-member ink colours for sibling curves
-(duplicates roles and breaks the figure's palette); a type cropping its curves
-(hides data silently, and markers and captions then depend on the crop); an
-inset map of the whole curve (takes plot area in small panels); the view
-choosing the opening range itself (it does not know what is judged).
+rule (`_view_figures`, `ledare/view/spec/figure_requests.rs`) from the pool's
+last plan, first round, simulated stages' plans (`RunnerPoolInfo.plans`),
+results (each analysis's result naming its plot in the pool's results and each
+series its vector there, `Form::Named`, holding no simulated value, as `extract`
+writes it) and extractions, of a type whose description says that it shows, and
+answered by `LedareMeasurementShow` through `simulation.bzl`'s `answered_calls`,
+taking the same results' directories in the same order as declared inputs (so
+show answers are keyed on the pool's results' directories, as extractions and
+advances are, and stale-results removal precedes them through the pool's last
+plan), so that building a check runs nothing more and no simulation reruns; a
+type without `show` describes itself as before. A curve's `kind` (`CurveKind`:
+line by default, `POINTS` for discrete samples) lets a figure draw discrete
+measurements such as a DAC's codes or a capacitor array's weights without
+segments suggesting values between them, while keeping line curves' serialized
+bytes unchanged when unset; discrete point series are never thinned by the view
+(so a type uses `POINTS` only for series few enough to read as points). A figure
+places every quantity (singular or collection) of its type's result on an axis,
+or its type's test lists it, with why, as a rate that is no position on a figure
+against time, which a marker gives as its value instead (`Marker.value`), or an
+input-referred noise of a figure of the output's; and where a line judges a
+field that its figure doesn't place, or an expression of fields, the page says
+so in a sentence under the figure, so that a sibling's limit is never the only
+limit on it unexplained (the Miller OTA's unity-gain and phase-margin lines
+showed only `dc_gain`'s). _Rejected:_ the figure in `extract`'s result (every
+report and sign-off check would rerun at each change of a figure, and carry its
+curves); the view reading the curves by each type's name (the type's knowledge
+in the view, twice); a show call in the pool (a check would run it whether a
+view is built or not); limits drawn on expressions of fields (a statistic's
+bound is no point of the figure); a rate's limit drawn as a slope (a slope's
+angle reads as no value); a separate `Points` message beside `Curve` (duplicates
+coordinates and forces every consumer to encode, thin and merge two parallel
+lists); per-member keys or indices before a collection on `FieldPlace` (unneeded
+when all members share one axis and would make a single collection's placed path
+ambiguous); drawing every collection member's marker at once (clutters a panel
+with 8 or 13 overlapping labels); two free collections in `FieldPlace` such as
+unindexed `outputs.settling` (two free collections cannot be keyed by one
+`Marker.key` or `Curve.key` string, and different indices of a repeated list
+such as 1% and 0.2% settling carry distinct limits); slices in `FieldPlace` (the
+collection is one whole axis, and the runner keys sliced elements by their
+whole-list indices); per-member ink colours for sibling curves (duplicates roles
+and breaks the figure's palette); a type cropping its curves (hides data
+silently, and markers and captions then depend on the crop); an inset map of the
+whole curve (takes plot area in small panels); the view choosing the opening
+range itself (it does not know what is judged).
 
 **A type's roles are the fields of its parameters message whose types are
 `ledare.Net`, a net of its fixture's testbench's own module, and
@@ -1924,26 +1930,26 @@ results (`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`,
 from each analysis's plot, its Arrow file in the session's result, given the
 fixture's nets, ground, voltage sources and the stage's planned probes
 (`spec_decode::results::simulation_result_in`), the plot named by the seed and
-index that the planned session names: of an extraction's or an advance's,
-finding each vector's position in the plot and reading no value (`Form::Named`);
-of a show's, which the spec view's `figure_requests` writes, and of the
-in-process callers' (the framework's decode extension), reading the vectors that
-it decodes alone (`Form::Values`, `simulation_result`); and
-`measurement_type.Result` converts each requested series to a read-only NumPy
-array lazily on read (requiring `ground` with no fallback); the program checks
-the result as a bench's reading is checked: a message of the type's result type
-whose quantities are of their fields' dimensions. Each series holds its values,
-as a spec view's show calls and every in-process caller still give them, or, as
-a spec check's extractions and a search's advances do ("A spec check's
-extractions and a search's advances name each analysis's plot ...", the runner),
-names its vector (`Series.vector`, its position, from 0, as `waveforms_read`
-numbers them) in the plot that its `AnalysisResult` names (`Plot`: whether its
-session simulated with the models that deal mismatch, the session's directory's
-name, of a member of a session of several the session's, the plot's file's name
-there, as `SessionFiles::plot_file` resolves it, and its points), every series
-of the analysis alike, and no path (*rejected:* a path in the request, whose
-bytes would then depend on where the action ran). The program reads
-`<dir>/<session>/<file>` of the first of its results' directories of the
+index that the planned session names: of an extraction's, an advance's or a
+show's (which the spec view's `figure_requests` writes), finding each vector's
+position in the plot and reading no value (`Form::Named`); of the in-process
+callers' (the framework's decode extension), reading the vectors that it decodes
+alone (`Form::Values`, `simulation_result`); and `measurement_type.Result`
+converts each requested series to a read-only NumPy array lazily on read
+(requiring `ground` with no fallback); the program checks the result as a
+bench's reading is checked: a message of the type's result type whose quantities
+are of their fields' dimensions. Each series holds its values, as every
+in-process caller still gives them, or, as a spec check's extractions, a
+search's advances and a spec view's show calls do ("A spec check's extractions,
+a search's advances and a spec view's show calls name each analysis's plot ...",
+the runner), names its vector (`Series.vector`, its position, from 0, as
+`waveforms_read` numbers them) in the plot that its `AnalysisResult` names
+(`Plot`: whether its session simulated with the models that deal mismatch, the
+session's directory's name, of a member of a session of several the session's,
+the plot's file's name there, as `SessionFiles::plot_file` resolves it, and its
+points), every series of the analysis alike, and no path (*rejected:* a path in
+the request, whose bytes would then depend on where the action ran). The program
+reads `<dir>/<session>/<file>` of the first of its results' directories of the
 session's models (`--results`, `--mismatch-results`, each repeatable, as the
 runner's commands take them) that holds the session, its `session.binpb`, which
 it doesn't read, as `Results::session` finds a session: a directory that holds
@@ -5533,108 +5539,147 @@ request's bytes, the models', the kernel's closure and the action's environment,
 which every pool, stage, block and branch that asks for it shares
 (netlists_and_simulation.md, "A solver session is keyed by its request, ...");
 the pool keeps its name and its directories but its results', which are the
-solver target's. An extraction's and an advance's calls name each analysis's
-plot in those results, and their answering actions take the directories that the
-runner's action that wrote them read ("A spec check's extractions and a search's
-advances name each analysis's plot ...", below). *Rejected:* the runner's pool
-simulating every session under its own name (each of the OTA's twelve checks'
-sessions again, for no figure); the types called inside the runner's action (an
-edit of one type would rerun every type's calls, and each type's plans, which
-read no result, are cached apart from another's and the runner's, as for
-planning); merging or copying a round in the runner (the merge's bytes are in
-every solver action's key, which one implementation keeps).
+solver target's. An extraction's, an advance's and a spec view's show calls name
+each analysis's plot in those results, and their answering actions take the
+directories that the action that wrote them read ("A spec check's extractions, a
+search's advances and a spec view's show calls name each analysis's plot ...",
+below). *Rejected:* the runner's pool simulating every session under its own
+name (each of the OTA's twelve checks' sessions again, for no figure); the types
+called inside the runner's action (an edit of one type would rerun every type's
+calls, and each type's plans, which read no result, are cached apart from
+another's and the runner's, as for planning); merging or copying a round in the
+runner (the merge's bytes are in every solver action's key, which one
+implementation keeps).
 
-**A spec check's extractions and a search's advances name each analysis's plot
-in the pool's results, and each series its vector there, holding no value; the
-actions that answer them take the results' directories that the runner's action
-that wrote them read, in its order, with the stamps of their stale results'
-removal; a spec view's show calls and the in-process callers still take
-values.** `spec_runner extract` and `advance` read a session's results as they
-did, holding what it read back of each finger's stress to the estimate and
-opening each analysis's plot, its Arrow file mapped and checked whole but its
-values, so that they refuse, before any type runs, what they refused, in the
-same words: a result missing or of another request, a plot that isn't there, of
-no bytes, of another analysis or that the reader refuses, and a vector that the
-fixture needs that the plot lacks (`stage_results`); but each series is the
-position of the vector whose values they gave, the last of its name, of the
-sweep the last of the first vector's name (`results::Form::Named`,
-`name_analysis`), and each analysis names its plot: its session's models, its
-session's directory's name, of a member of a session of several its session's,
-its file's name there (`SessionFiles::plot_file`) and its points
-(`simulation_result_in`). The form is the caller's: `extract` and `advance` name
-plots, the spec view's `figure_requests` and the framework's decode extension
-take values (`Form::Values`, `simulation_result`), as their actions give their
-programs no results. A type's program finds a session as the runner found it, in
-the first of its models' directories that holds it, so `_answered` gives it the
-same lists, through the same `_read_args`, and their stale results' stamps
-(`round.stale`), which order it after their removal as the advance is, and the
-extraction is through the last round's plan; the first round's plans read no
-results and take none, so that their keys are as they were. The directories are
-the action's inputs, which no build changes while it runs, the promise on which
-the program maps its plots (program.py, `serve`), and the answering tool, which
-is in every answering action's key, forwards them unchanged
-(`//ledare/spec/runner:answer_forwarding_test` holds it of the built tool).
-Every file that the runner's command line writes of a message whose size the
-data decides, a type's calls and its compile inputs, a round's plan, the refused
-calls and the extractions, is encoded through buffa's `try_encode_to_vec`, so
-that one that would pass 2 GiB fails its action, naming it, a type's calls by
-the type, and its whole encoded size, where `encode_to_vec` panicked (main.rs,
+**A spec check's extractions, a search's advances and a spec view's show calls
+name each analysis's plot in the pool's results, and each series its vector
+there, holding no value; the actions that answer them take the results'
+directories that the action that wrote them read, in its order (with the stamps
+of their stale results' removal on the pool's own actions, which the view's
+actions depend on through the pool's last plan); only the in-process callers
+still take values.** `spec_runner extract`, `advance` and the spec view's
+`figure_requests` read a session's results as they did, holding what it read
+back of each finger's stress to the estimate and opening each analysis's plot,
+its Arrow file mapped and checked whole but its values, so that they refuse,
+before any type runs, what they refused, in the same words: a result missing or
+of another request, a plot that isn't there, of no bytes, of another analysis or
+that the reader refuses, and a vector that the fixture needs that the plot lacks
+(`stage_results`); but each series is the position of the vector whose values
+they gave, the last of its name, of the sweep the last of the first vector's
+name (`results::Form::Named`, `name_analysis`), and each analysis names its
+plot: its session's models, its session's directory's name, of a member of a
+session of several its session's, its file's name there
+(`SessionFiles::plot_file`) and its points (`simulation_result_in`). The form is
+the caller's: `extract`, `advance` and `figure_requests` name plots, while the
+framework's decode extension still takes values (`Form::Values`,
+`simulation_result`) for the in-process callers. A type's program finds a
+session as the runner found it, in the first of its models' directories that
+holds it, so `answered_calls` (ledare/spec/simulation.bzl, shared by the pool's
+`LedareMeasurementCalls` and the view's `LedareMeasurementShow` in
+`ledare/ledare.bzl`'s `_view_figures`) gives it the same lists, through the same
+`read_results_args`, as declared inputs: on the pool's actions with their stale
+results' stamps (`round.stale`), which order them after their removal as the
+advance is, and the extraction is through the last round's plan; on the view's
+`LedareMeasurementShow` actions, stale-results removal already precedes both
+`LedareFigureRequests` (through `simulations.manifest`, the final round's merged
+plan, and `runner.extracted`) and `LedareMeasurementShow` (through its requests
+file, an output of `LedareFigureRequests`), matching `stale_results.bzl`'s rule
+that readers outside the pool order through the last round's plan; the first
+round's plans read no results and take none, so that their keys are as they
+were. The directories are the action's inputs, which no build changes while it
+runs, the promise on which the program maps its plots (program.py, `serve`), and
+the answering tool, which is in every answering action's key, forwards them
+unchanged (`//ledare/spec/runner:answer_forwarding_test` holds it of the built
+tool). Every file that the runner's command line and `figure_requests` write of
+a message whose size the data decides, a type's calls (plan, advance, extract
+and show) and its compile inputs, a round's plan, the refused calls and the
+extractions, is encoded through buffa's `try_encode_to_vec`, so that one that
+would pass 2 GiB fails its action, naming it, a type's calls by the type, and
+its whole encoded size, where `encode_to_vec` panicked (`spec_runner::encode`,
 `calls_bytes`, `encoded`): buffa's own count, which is exact to 4 GiB and stops
 there, so that a larger message is said to be at least that, but a type's calls,
 whose requests and views' entries are counted apart past it, held to what buffa
-encodes (`//ledare/spec/runner:spec_runner_test`). What the runner encodes again
-of what it read keeps `encode_to_vec`: each solver request that `gather` names
-by its digest (rounds.rs), a message of strings, booleans and repeated records
-that encodes no larger than the bytes it was decoded of; and the first round's
-calls and compile inputs of a pool's identity, which are the files that `plan`
-wrote through the checked encoder, so that they encode again to the same bytes
-(a file of another writer's could encode larger than it was read, as a map's
-entry written without its key does, which no action of a pool gives the runner).
-A request of a type's calls is one protobuf, which can't pass 2 GiB: a
-downstream block's long transients passed it, and the runner panicked after
-every simulation had run; and the values were a second copy of the plots in the
-disk cache, about 8.6 GiB of extraction requests and 1.6 GiB of advances' on one
-machine. The cost is the answers' caching: an extraction's answering action is
-keyed on every stage's results' directories of the pool, and an advance's on
-those of the stages before its round, so that a change to any of those sessions
-reruns every type's answers, where a type's answers were keyed on its own
-results alone; an answer whose own sessions didn't change gives the same bytes,
-so that the rerun stops there, one action deep, and an answer whose bytes
-changed reruns what reads it, its deck compilation or its pool's collection and
-reports, as any change to its results did; and each answering action stages the
+encodes (`//ledare/spec/runner:runner_test`). What the runner encodes again of
+what it read keeps `encode_to_vec`: each solver request that `gather` names by
+its digest (rounds.rs), a message of strings, booleans and repeated records that
+encodes no larger than the bytes it was decoded of; and the first round's calls
+and compile inputs of a pool's identity, which are the files that `plan` wrote
+through the checked encoder, so that they encode again to the same bytes (a file
+of another writer's could encode larger than it was read, as a map's entry
+written without its key does, which no action of a pool gives the runner). A
+request of a type's calls is one protobuf, which can't pass 2 GiB: a downstream
+block's long transients passed it, and the runner panicked after every
+simulation had run; and the values were a second copy of the plots in the disk
+cache, about 8.6 GiB of extraction requests, 1.6 GiB of advances' and 0.4 GiB of
+show requests on one machine. The cost is the answers' caching: an extraction's
+or a show's answering action is keyed on every stage's results' directories of
+the pool, and an advance's on those of the stages before its round, so that a
+change to any of those sessions reruns every type's answers, where a type's
+answers were keyed on its own results alone; an answer whose own sessions didn't
+change gives the same bytes, so that on its account the rerun stops there, one
+action deep, and an answer whose bytes changed reruns what reads it, its deck
+compilation, its pool's collection and reports, or its view, as any change to
+its results did (note that `LedareBenchView` also takes the pool's ordinary
+results directories directly for saved curves and operating points,
+`simulations.results`, so a changed saved vector reruns the view even when every
+extraction and show response is unchanged); and each answering action stages the
 directories in its sandbox, an empty file of calls too, which starts no program,
-and on remote workers each takes them as inputs, as the runner's action that
-wrote its calls does. At the change, on one machine, one CPU an action: the
-reports of the OTA's, the StrongARM's, the double tail's and the current DAC's
-checks on sky130A, before and after layout, each pool's `extracted.binpb` and
-every round's plans, plan requests, merged plans and request directories were
-the same bytes, of 23,062 files of the pools' those of 38 extraction and advance
-calls alone not, and no solver, merge or deck compiler action ran; the eight
-pools' extraction requests went from 1,472,218,956 bytes to 3,847,020 and their
-advances' from 330,254,202 to 185,626, the double tail's `comparator_offset`
-extraction from 535,705,775 to 80,697; and, the median of three Bazel runs that
-the actions were made to execute, `LedareRunnerExtract` of the double tail on
-sky130A before layout went from 3.40 s and 1,058 MiB at its peak to 0.06 s and
-9.0 MiB, and of the StrongARM from 0.55 s and 185 MiB to 0.04 s and 6.8 MiB;
-`LedareRunnerAdvance` of the StrongARM's three rounds from 0.29 s to 0.48 s and
-51 MiB to 160 MiB to 0.01 s and 6.5 MiB; `LedareMeasurementCalls` answering the
-double tail's `comparator_offset` extractions from 1.57 s and 1,075 MiB to 0.63
-s and 46 MiB, the StrongARM's `decision_threshold` extractions from 0.21 s and
-89 MiB to 0.14 s and 43 MiB, and its three rounds' advances from 0.28 s to 0.60
-s and 89 MiB to 198 MiB to 0.19 s to 0.28 s and 44 MiB to 46 MiB; and an
-answering action's sandbox's set-up, about 3 ms before, to 36 ms of the double
-tail's `comparator_offset` extractions, whose eight results' directories hold
-740 files of 573 MB, 17 ms of the StrongARM's `decision_threshold` extractions
-and about 20 ms of an empty file of calls. *Rejected:* a copy, for each type, of
-the vectors that its calls read, as an Arrow file beside its requests (each
-type's answers would stay keyed on its own sessions' values, but the waveforms
-would be written a second time, and the disk cache's size is the larger cost);
-the requests file streamed, a call written and read at a time (no message would
-pass 2 GiB, but the copy would stay, in the disk cache and in each action's
-time); each type given its own sessions' directories alone (a stage's results
-are one tree artifact, of which Bazel gives an action the whole); the program
-finding a plot by a path in its request (the request's bytes would depend on
-where the action ran: "A measurement type is a program of its own, ...").
+and on remote workers each takes them as inputs, as the action that wrote its
+calls does. At the change for extractions and advances, on one machine, one CPU
+an action: the reports of the OTA's, the StrongARM's, the double tail's and the
+current DAC's checks on sky130A, before and after layout, each pool's
+`extracted.binpb` and every round's plans, plan requests, merged plans and
+request directories were the same bytes, of 23,062 files of the pools' those of
+38 extraction and advance calls alone not, and no solver, merge or deck compiler
+action ran; the eight pools' extraction requests went from 1,472,218,956 bytes
+to 3,847,020 and their advances' from 330,254,202 to 185,626, the double tail's
+`comparator_offset` extraction from 535,705,775 to 80,697; and, the median of
+three Bazel runs that the actions were made to execute, `LedareRunnerExtract` of
+the double tail on sky130A before layout went from 3.40 s and 1,058 MiB at its
+peak to 0.06 s and 9.0 MiB, and of the StrongARM from 0.55 s and 185 MiB to 0.04
+s and 6.8 MiB; `LedareRunnerAdvance` of the StrongARM's three rounds from 0.29 s
+to 0.48 s and 51 MiB to 160 MiB to 0.01 s and 6.5 MiB; `LedareMeasurementCalls`
+answering the double tail's `comparator_offset` extractions from 1.57 s and
+1,075 MiB to 0.63 s and 46 MiB, the StrongARM's `decision_threshold` extractions
+from 0.21 s and 89 MiB to 0.14 s and 43 MiB, and its three rounds' advances from
+0.28 s to 0.60 s and 89 MiB to 198 MiB to 0.19 s to 0.28 s and 44 MiB to 46 MiB;
+and an answering action's sandbox's set-up, about 3 ms before, to 36 ms of the
+double tail's `comparator_offset` extractions, whose eight results' directories
+hold 740 files of 573 MB, 17 ms of the StrongARM's `decision_threshold`
+extractions and about 20 ms of an empty file of calls. At the change for show
+calls, on the same machine, one CPU an action: on the OTA's, StrongARM's and
+double tail's `sky130A` verification views (covering both schematic and
+post-layout checks, 26 show response files and 9 view outputs `.html`, `.binpb`,
+`_summary.txt`), every show response file and every view output was
+byte-identical and no upstream action or `LedareBenchView` ran; the 26 show
+request files went from 159,002,352 bytes to 2,410,782 bytes (66.0x smaller),
+with the double tail's `comparator_cycles` from 31,126,240 to 151,240 bytes
+each, its `comparator_offset` from 9,030,269 to 2,872 bytes each, the
+StrongARM's `decision_threshold` from 23,474,576 / 23,474,548 to 24,836 / 24,808
+bytes, and the OTA's `amplifier_swing` from 5,286,995 to 966,335 bytes each;
+and, the median of three Bazel runs forced to execute `LedareFigureRequests` and
+`LedareMeasurementShow`, `LedareFigureRequests` went from 0.103 s and 104.5 MiB
+peak to 0.020 s and 7.4 MiB on the double tail schematic (0.106 s / 110.5 MiB to
+0.036 s / 13.7 MiB post-layout), from 0.082 s and 81.8 MiB to 0.017 s and 5.2
+MiB on the StrongARM schematic (0.088 s / 85.5 MiB to 0.022 s / 9.5 MiB
+post-layout), and from 0.028 s and 20.7 MiB to 0.013 s and 7.2 MiB on the OTA
+schematic (0.030 s / 24.5 MiB to 0.017 s / 11.0 MiB post-layout);
+`LedareMeasurementShow` for the StrongARM's `decision_threshold` went from 0.192
+s and 89.4 MiB to 0.164 s and 44.6 MiB schematic (0.181 s / 89.0 MiB to 0.167 s
+/ 44.3 MiB post-layout), for the double tail's `comparator_offset` from 0.152 s
+and 60.0 MiB to 0.138 s and 46.1 MiB schematic (0.146 s / 60.2 MiB to 0.142 s /
+45.7 MiB post-layout), and for the double tail's `comparator_cycles` from 0.683
+s and 216.6 MiB to 0.704 s and 177.7 MiB schematic (0.660 s / 213.8 MiB to 0.730
+s / 174.1 MiB post-layout). *Rejected:* a copy, for each type, of the vectors
+that its calls read, as an Arrow file beside its requests (each type's answers
+would stay keyed on its own sessions' values, but the waveforms would be written
+a second time, and the disk cache's size is the larger cost); the requests file
+streamed, a call written and read at a time (no message would pass 2 GiB, but
+the copy would stay, in the disk cache and in each action's time); each type
+given its own sessions' directories alone (a stage's results are one tree
+artifact, of which Bazel gives an action the whole); the program finding a plot
+by a path in its request (the request's bytes would depend on where the action
+ran: "A measurement type is a program of its own, ...").
 
 **Deck compilation stays in its own per-type action (`LedareMeasurementCompile`)
 rather than folding into `spec_runner gather`.** On one machine, single-CPU,
@@ -5688,13 +5733,13 @@ plot's file that won't open or map is the machine's. A type's program reads no
 PDK's coefficients, and of a session's plots only the vectors that its results
 name ("A measurement type is a program of its own, ..."), the runner having
 opened each plot and found each vector before any type runs ("A spec check's
-extractions and a search's advances name each analysis's plot ..."), so both
-checks and decoding are the runner's; the verification views' curves
-(`ledare/view/spec/curves.rs`) read each analysis's plot directly via
-`results::analysis_plots`. *Rejected:* the read-back held in a Python program of
-the framework's beside the types' (a Python start each round, for arithmetic);
-held after the extraction (a type would read results that its netlist's stress
-didn't give).
+extractions, a search's advances and a spec view's show calls name each
+analysis's plot ..."), so both checks and decoding are the runner's; the
+verification views' curves (`ledare/view/spec/curves.rs`) read each analysis's
+plot directly via `results::analysis_plots`. *Rejected:* the read-back held in a
+Python program of the framework's beside the types' (a Python start each round,
+for arithmetic); held after the extraction (a type would read results that its
+netlist's stress didn't give).
 
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),

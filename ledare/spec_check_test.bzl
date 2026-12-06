@@ -224,8 +224,8 @@ def _answers(env, target, actions):
     action that wrote its calls takes, in their order, those directories,
     and the stamps of their stale results' removal: an advance's, and of
     the extraction, which takes them through the last round's plan, every
-    stage's (decisions/specs.md, "A spec check's extractions and a search's
-    advances name each analysis's plot ...").
+    stage's (decisions/specs.md, "A spec check's extractions, a search's
+    advances and a spec view's show calls name each analysis's plot ...").
 
     Returns:
       How many answers it checked of each kind, a dict of `first`,

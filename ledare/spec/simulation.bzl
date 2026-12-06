@@ -1053,26 +1053,37 @@ POOL_ATTRS = {
     "_plan": attr.label(default = "//ledare/spec/merge:preparation_plan", executable = True, cfg = "exec"),
 }
 
-def _answered(ctx, found, requests, path, results = [], mismatch_results = [], stale = []):
-    """A type's program's responses to a round's calls.
+def answered_calls(
+        ctx,
+        found,
+        requests,
+        path,
+        results = [],
+        mismatch_results = [],
+        stale = [],
+        mnemonic = "LedareMeasurementCalls",
+        progress_message = None):
+    """A type's program's responses to a file of its calls.
 
     The answering tool writes them without starting the program where the
-    file of calls is empty, a round's of a type that has no calls.
+    file of calls is empty, as of a round or a view of a type that has no
+    calls.
 
-    A search's advances and the extractions name each analysis's plot in
-    the pool's results rather than hold its values (results.rs, `Form`),
-    so their program reads the plots of the results' directories that the
-    runner's action that wrote them read, in the same order, as the program
-    finds a session as the runner does: in the first of its models'
-    directories that holds it. They are the action's inputs, which no build
-    changes while it runs, the promise that the program maps its plots on
-    (program.py, `serve`), and it is ordered after the removal of their
-    stale results, as that action is (`stale`). The first round's plans
-    read no results and are given none, so that their keys are as they
-    were.
+    A search's advances, the extractions and a spec view's show calls name
+    each analysis's plot in the pool's results rather than hold its values
+    (results.rs, `Form`), so their program reads the plots of the results'
+    directories that the action that wrote them read, in the same order, as
+    the program finds a session as the runner does: in the first of its
+    models' directories that holds it. They are the action's inputs, which
+    no build changes while it runs, the promise that the program maps its
+    plots on (program.py, `serve`), and the pool's actions are ordered
+    after the removal of their stale results (`stale`), as the view's
+    actions are through the pool's last plan (`simulations.manifest`). The
+    first round's plans read no results and are given none, so that their
+    keys are as they were.
 
     Args:
-      ctx: The pool's rule's context, with `_answer`.
+      ctx: The rule's context, with `_answer`.
       found: The type's LedareMeasurementInfo.
       requests: The File of its calls.
       path: The responses' path in the rule's outputs.
@@ -1080,7 +1091,13 @@ def _answered(ctx, found, requests, path, results = [], mismatch_results = [], s
         PDK's models that the calls' writer read, in its order.
       mismatch_results: Those of the sessions with the models that deal
         mismatch, in its order.
-      stale: The stamps of the removal of their stale results.
+      stale: The stamps of the removal of their stale results, for the
+        pool's own actions.
+      mnemonic: The action's mnemonic (`LedareMeasurementCalls` for the
+        pool's plans, advances and extractions; `LedareMeasurementShow`
+        for a spec view's show calls).
+      progress_message: The action's progress message, or None for
+        `"Calling <type> for %{label}"`.
 
     Returns:
       The File of the responses.
@@ -1093,12 +1110,12 @@ def _answered(ctx, found, requests, path, results = [], mismatch_results = [], s
             found.program.executable.path,
             "--requests=" + requests.path,
             "--responses=" + answered.path,
-        ] + _read_args(results, mismatch_results),
+        ] + read_results_args(results, mismatch_results),
         inputs = [requests] + results + mismatch_results + stale,
         outputs = [answered],
         tools = [found.program],
-        mnemonic = "LedareMeasurementCalls",
-        progress_message = "Calling %s for %%{label}" % found.name,
+        mnemonic = mnemonic,
+        progress_message = progress_message or ("Calling %s for %%{label}" % found.name),
     )
     return answered
 
@@ -1151,8 +1168,8 @@ def _compiled(ctx, found, compile_inputs, plans, path, pdk_info, subset = False)
     )
     return compiled
 
-def _read_args(results, mismatch_results):
-    """The runner's arguments that name a pool's results."""
+def read_results_args(results, mismatch_results):
+    """The runner's and answering actions' arguments that name a pool's results."""
     return ["--results=" + found.path for found in results] + [
         "--mismatch-results=" + found.path
         for found in mismatch_results
@@ -1423,7 +1440,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             ] + first_args + [
                 "--plans=%d=%s" % (stage, file.path)
                 for file in prev_plans
-            ] + _read_args(results, mismatch_results) + [
+            ] + read_results_args(results, mismatch_results) + [
                 "--requests=%s=%s" % (found_name, file.path)
                 for found_name, file in calls.items()
             ],
@@ -1437,7 +1454,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     # The first round's plans read no results; a later round's advances read
     # those that their advance read.
     plans = {
-        found.name: _answered(
+        found.name: answered_calls(
             ctx,
             found,
             calls[found.name],
@@ -1534,7 +1551,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             "--plan=" + last.path,
             "--block=" + block.path,
             "--refused=" + refused.path,
-        ] + first_args + plan_args + _read_args(results, mismatch_results) + [
+        ] + first_args + plan_args + read_results_args(results, mismatch_results) + [
             "--requests=%s=%s" % (found_name, file.path)
             for found_name, file in extraction.items()
         ],
@@ -1548,7 +1565,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     # after the removal of their stale results, which the extraction is
     # after through the last round's plan.
     answered = [
-        _answered(
+        answered_calls(
             ctx,
             found,
             extraction[found.name],

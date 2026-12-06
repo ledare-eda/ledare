@@ -981,10 +981,10 @@ fn first_analysis(
 }
 
 /// A spec check's extractions name each analysis's plot and each series its
-/// vector there, holding no value, where the spec view's show calls take
-/// their values: the same calls otherwise, and refused alike, in the same
-/// words, of a result that is missing and of a session that says that it
-/// was read back otherwise than this run reads back each finger's stress.
+/// vector there, holding no value, where the in-process callers take their
+/// values: the same calls otherwise, and refused alike, in the same words,
+/// of a result that is missing and of a session that says that it was read
+/// back otherwise than this run reads back each finger's stress.
 #[test]
 fn extractions_name_their_plots_and_refuse_as_their_values_do() {
     let (first, plans, plan, directory) = complete("named_extract");
