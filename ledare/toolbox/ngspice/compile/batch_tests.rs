@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use batch_compile::bindings::SIMULATION_KEPT_FIELD;
+use batch_compile::deck_tables::DeckModel;
 use batch_compile::{PdkConfig, SET_MISMATCH, SET_ORDINARY, compile_stage, write_stage_output};
 use buffa::{EnumValue, Inline, Message, MessageField, UnknownField, UnknownFieldData};
 use circuit_rust_proto::ledare::{
@@ -254,10 +254,15 @@ fn mc_condition(sample: u32, session_seeds: Vec<u32>) -> Condition {
     }
 }
 
+/// Wire field number of `repeated Kept kept = 6` on `ledare.sim.Simulation`,
+/// pinned independently of `batch_compile::bindings` so changing the decoder's
+/// field number breaks both unit and CLI tests.
+const EXPECTED_SIMULATION_KEPT_FIELD: u32 = 6;
+
 fn attach_kept(sim: &mut Simulation, kept: &[Kept]) {
     for item in kept {
         sim.__buffa_unknown_fields.push(UnknownField {
-            number: SIMULATION_KEPT_FIELD,
+            number: EXPECTED_SIMULATION_KEPT_FIELD,
             data: UnknownFieldData::LengthDelimited(item.encode_to_vec()),
         });
     }
@@ -1242,19 +1247,32 @@ fn assert_request_matches_gate_resolver(
     }
 }
 
+/// One SPICE card parsed independently from a legacy deck's text.
+struct IndependentCard {
+    /// Written SPICE card name (`XM1_f0_1`, `VVIN`, `DD1`, ...).
+    name: String,
+    /// Target subcircuit/cell name for `X` cards, `None` for primitives.
+    target: Option<String>,
+    /// Positional tokens between the card name and parameters/target (terminal
+    /// nodes for primitives and `X` cards; used to recognize auxiliary
+    /// threshold-gradient gate-shift `V` cards).
+    nodes: Vec<String>,
+    /// Independent Ledare card component from `pool_gate_resolve::card_ids`.
+    gate_id: String,
+}
+
 /// Independent scope-card index parsed directly from a legacy deck's text using
 /// `pool_gate_resolve::card_ids` (no code shared with `batch_compile::bindings`
 /// or `batch_compile::deck_tables`).
 struct IndependentScope {
-    /// `(written_name, target_subckt_if_X, gate_card_id)`
-    cards: Vec<(String, Option<String>, String)>,
+    cards: Vec<IndependentCard>,
 }
 
 impl IndependentScope {
-    fn find_card(&self, spice_name: &str) -> Option<&(String, Option<String>, String)> {
+    fn find_card(&self, spice_name: &str) -> Option<&IndependentCard> {
         self.cards
             .iter()
-            .find(|(name, _, _)| name.eq_ignore_ascii_case(spice_name))
+            .find(|c| c.name.eq_ignore_ascii_case(spice_name))
     }
 }
 
@@ -1276,8 +1294,9 @@ fn parse_deck_scopes_independently(
         }
     }
 
-    let mut top_raw: Vec<(String, Option<String>)> = Vec::new();
-    let mut subckts_raw: HashMap<String, Vec<(String, Option<String>)>> = HashMap::new();
+    type RawCard = (String, Option<String>, Vec<String>);
+    let mut top_raw: Vec<RawCard> = Vec::new();
+    let mut subckts_raw: HashMap<String, Vec<RawCard>> = HashMap::new();
     let mut cur_subckt: Option<String> = None;
     let mut in_control = false;
 
@@ -1318,30 +1337,41 @@ fn parse_deck_scopes_independently(
             continue;
         }
         let card_name = words[0].to_string();
-        let target = if card_name.starts_with(['X', 'x']) {
-            words
-                .iter()
-                .skip(1)
-                .take_while(|w| !w.contains('='))
-                .last()
-                .map(|s| (*s).to_string())
+        let positional: Vec<String> = words
+            .iter()
+            .skip(1)
+            .take_while(|w| !w.contains('='))
+            .map(|s| (*s).to_string())
+            .collect();
+        let (target, nodes) = if card_name.starts_with(['X', 'x']) {
+            let mut nodes = positional;
+            let target = nodes.pop();
+            (target, nodes)
         } else {
-            None
+            (None, positional)
         };
         match &cur_subckt {
-            Some(sub) => subckts_raw.get_mut(sub).unwrap().push((card_name, target)),
-            None => top_raw.push((card_name, target)),
+            Some(sub) => subckts_raw
+                .get_mut(sub)
+                .unwrap()
+                .push((card_name, target, nodes)),
+            None => top_raw.push((card_name, target, nodes)),
         }
     }
 
-    let finalize = |raw: Vec<(String, Option<String>)>| -> IndependentScope {
-        let names: Vec<&str> = raw.iter().map(|(n, _)| n.as_str()).collect();
+    let finalize = |raw: Vec<RawCard>| -> IndependentScope {
+        let names: Vec<&str> = raw.iter().map(|(n, _, _)| n.as_str()).collect();
         let ids = gate_card_ids(&names);
         IndependentScope {
             cards: raw
                 .into_iter()
                 .zip(ids)
-                .map(|((n, t), id)| (n, t, id))
+                .map(|((name, target, nodes), gate_id)| IndependentCard {
+                    name,
+                    target,
+                    nodes,
+                    gate_id,
+                })
                 .collect(),
         }
     };
@@ -1352,6 +1382,149 @@ fn parse_deck_scopes_independently(
         .map(|(k, v)| (k, finalize(v)))
         .collect();
     (top, subckts)
+}
+
+fn module_has_places(fixture: &Fixture, module_name: &str) -> bool {
+    fixture
+        .annotated
+        .iter()
+        .find(|a| a.module == module_name)
+        .and_then(|a| a.places.as_option())
+        .is_some()
+}
+
+/// Maps every device in a `Netlist` module to its emitted card(s) in `scope`
+/// by walking the scope's cards positionally — without replaying `Names::alloc`
+/// or assuming literal `<name>_f0` names for gradient-split fingers.
+fn map_netlist_device_cards<'a>(
+    module: &Module,
+    nl: &'a Netlist,
+    scope: &'a IndependentScope,
+    in_placed_subtree: bool,
+    sim_case: &SimCase,
+    config: &PdkConfig,
+) -> HashMap<&'a str, Vec<&'a IndependentCard>> {
+    let canonicalized = !sim_case.simulation.drives.is_empty();
+    let splits_mosfets = in_placed_subtree && sim_case.condition.gradient.as_option().is_some();
+
+    let mut insts: Vec<&Instance> = nl.instances.iter().collect();
+    let mut devs: Vec<&Device> = nl.devices.iter().collect();
+    if canonicalized {
+        insts.sort_by(|a, b| a.name.cmp(&b.name));
+        devs.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+
+    let mut cursor = 0usize;
+    for inst in &insts {
+        let card = scope
+            .cards
+            .get(cursor)
+            .unwrap_or_else(|| panic!("missing instance card X{} in {}", inst.name, module.name));
+        cursor += 1;
+        assert!(
+            card.name.eq_ignore_ascii_case(&format!("X{}", inst.name)),
+            "in {}: expected instance card X{}, found {}",
+            module.name,
+            inst.name,
+            card.name
+        );
+    }
+
+    let mut by_dev: HashMap<&'a str, Vec<&'a IndependentCard>> = HashMap::with_capacity(devs.len());
+    for dev in devs {
+        let sname = independent_device_spice_name(dev, config);
+        if splits_mosfets && let Some(device::Kind::Mosfet(m)) = &dev.kind {
+            let count = (i64::from(m.fingers) * i64::from(m.multiplier)) as usize;
+            let expected_letter = sname.chars().next().unwrap().to_ascii_lowercase();
+            let mut dev_cards = Vec::with_capacity(count);
+            for f in 0..count {
+                let card = scope.cards.get(cursor).unwrap_or_else(|| {
+                    panic!(
+                        "in {}: missing split finger {f} for MOSFET {}",
+                        module.name, dev.name
+                    )
+                });
+                cursor += 1;
+                let card_lower = card.name.to_ascii_lowercase();
+                assert_eq!(
+                    card_lower.chars().next(),
+                    Some(expected_letter),
+                    "in {}: split card {} wrong element letter for {}",
+                    module.name,
+                    card.name,
+                    dev.name
+                );
+                let expected_base = format!("{}_f{f}", sname.to_ascii_lowercase());
+                let suffix = card_lower.strip_prefix(&expected_base).unwrap_or_else(|| {
+                    panic!(
+                        "in {}: split card {} does not start with {expected_base}",
+                        module.name, card.name
+                    )
+                });
+                assert!(
+                    suffix.is_empty()
+                        || suffix
+                            .strip_prefix('_')
+                            .is_some_and(|digits| !digits.is_empty()
+                                && digits.chars().all(|c| c.is_ascii_digit())),
+                    "in {}: unexpected collision suffix on split card {} (base {expected_base})",
+                    module.name,
+                    card.name
+                );
+                if expected_letter == 'x' {
+                    assert!(
+                        card.target
+                            .as_deref()
+                            .is_some_and(|t| t.eq_ignore_ascii_case(&m.cell)),
+                        "in {}: split card {} target {:?} != cell {}",
+                        module.name,
+                        card.name,
+                        card.target,
+                        m.cell
+                    );
+                }
+                dev_cards.push(card);
+
+                // Skip the auxiliary threshold-gradient gate-shift `V` source
+                // emitted immediately after a shifted finger card, recognized
+                // structurally by sharing the finger's shifted gate node.
+                if let Some(next) = scope.cards.get(cursor)
+                    && next.name.starts_with(['V', 'v'])
+                    && next.nodes.len() >= 2
+                    && card.nodes.len() >= 2
+                    && next.nodes[1].eq_ignore_ascii_case(&card.nodes[1])
+                    && next
+                        .name
+                        .to_ascii_lowercase()
+                        .starts_with(&format!("v{card_lower}_gradient"))
+                {
+                    cursor += 1;
+                }
+            }
+            by_dev.insert(dev.name.as_str(), dev_cards);
+        } else {
+            let card = scope
+                .cards
+                .get(cursor)
+                .unwrap_or_else(|| panic!("in {}: missing device card {sname}", module.name));
+            cursor += 1;
+            assert!(
+                card.name.eq_ignore_ascii_case(&sname),
+                "in {}: expected device card {sname}, found {}",
+                module.name,
+                card.name
+            );
+            by_dev.insert(dev.name.as_str(), vec![card]);
+        }
+    }
+    assert_eq!(
+        cursor,
+        scope.cards.len(),
+        "in {}: positional card walk left {} unmapped cards",
+        module.name,
+        scope.cards.len().saturating_sub(cursor)
+    );
+    by_dev
 }
 
 fn independent_device_spice_name(dev: &Device, config: &PdkConfig) -> String {
@@ -1578,6 +1751,7 @@ fn independent_expected_bindings(
         let (leaf, insts) = item.device.split_last().expect("kept path non-empty");
         let mut cur_mod = top_mod;
         let mut cur_scope = &top_scope;
+        let mut in_placed = module_has_places(fixture, &cur_mod.name);
         let mut flat_insts: Vec<String> = Vec::new();
         for inst_name in insts {
             let Some(module::Body::Netlist(nl)) = &cur_mod.body else {
@@ -1589,36 +1763,21 @@ fn independent_expected_bindings(
                 .find(|i| i.name == *inst_name)
                 .expect("kept instance");
             let spice_inst = format!("X{inst_name}");
-            let (written, target, _) = cur_scope
+            let card = cur_scope
                 .find_card(&spice_inst)
                 .expect("kept instance card");
-            flat_insts.push(written.to_ascii_lowercase());
+            flat_insts.push(card.name.to_ascii_lowercase());
             cur_mod = modules[inst.module.as_str()];
-            cur_scope = &subckt_scopes[&target.as_ref().unwrap().to_ascii_lowercase()];
+            in_placed |= module_has_places(fixture, &cur_mod.name);
+            cur_scope = &subckt_scopes[&card.target.as_ref().unwrap().to_ascii_lowercase()];
         }
-        let cards_for_leaf: Vec<&(String, Option<String>, String)> = match &cur_mod.body {
+        let cards_for_leaf: Vec<&IndependentCard> = match &cur_mod.body {
             Some(module::Body::Netlist(nl)) => {
-                let dev = nl
-                    .devices
-                    .iter()
-                    .find(|d| d.name == *leaf)
-                    .expect("kept dev");
-                let sname = independent_device_spice_name(dev, config);
-                if let Some(c) = cur_scope.find_card(&sname) {
-                    vec![c]
-                } else {
-                    let Some(device::Kind::Mosfet(m)) = &dev.kind else {
-                        panic!("unmatched non-MOSFET {sname}");
-                    };
-                    let count = (i64::from(m.fingers) * i64::from(m.multiplier)) as usize;
-                    (0..count)
-                        .map(|f| {
-                            cur_scope
-                                .find_card(&format!("{sname}_f{f}"))
-                                .expect("split finger card")
-                        })
-                        .collect()
-                }
+                let mut by_dev =
+                    map_netlist_device_cards(cur_mod, nl, cur_scope, in_placed, sim_case, config);
+                by_dev
+                    .remove(leaf.as_str())
+                    .unwrap_or_else(|| panic!("kept dev {leaf} missing in {}", cur_mod.name))
             }
             Some(module::Body::Cards(_)) => {
                 vec![cur_scope.find_card(leaf).expect("cards kept leaf")]
@@ -1626,12 +1785,12 @@ fn independent_expected_bindings(
             None => panic!("no body"),
         };
         let mut vectors = Vec::new();
-        for (card_name, target, _) in cards_for_leaf {
+        for card in cards_for_leaf {
             let mut prefix_parts = flat_insts.clone();
-            prefix_parts.push(card_name.to_ascii_lowercase());
-            if card_name.starts_with(['M', 'm']) {
+            prefix_parts.push(card.name.to_ascii_lowercase());
+            if card.name.starts_with(['M', 'm']) {
                 let flat = if flat_insts.is_empty() {
-                    card_name.to_ascii_lowercase()
+                    card.name.to_ascii_lowercase()
                 } else {
                     format!("m.{}", prefix_parts.join("."))
                 };
@@ -1646,7 +1805,7 @@ fn independent_expected_bindings(
                     ..Default::default()
                 });
             } else {
-                let cell_lower = target.as_ref().expect("X target").to_ascii_lowercase();
+                let cell_lower = card.target.as_ref().expect("X target").to_ascii_lowercase();
                 for cell_dev in &config.cell_devices[&cell_lower] {
                     if cell_dev.starts_with(['m', 'M']) {
                         let flat = format!(
@@ -1682,7 +1841,9 @@ fn independent_expected_bindings(
         name_prefix: &[String],
         path_prefix: &[String],
         flat_insts: &[String],
+        in_placed_parent: bool,
         fixture: &Fixture,
+        sim_case: &SimCase,
         modules: &HashMap<&str, &Module>,
         subckt_scopes: &HashMap<String, IndependentScope>,
         config: &PdkConfig,
@@ -1691,6 +1852,7 @@ fn independent_expected_bindings(
         parts: &mut Vec<Bound>,
         part_nets: &mut Vec<Bound>,
     ) {
+        let in_placed = in_placed_parent || module_has_places(fixture, &module.name);
         match &module.body {
             Some(module::Body::Netlist(nl)) => {
                 let ports: BTreeSet<&str> = module.ports.iter().map(|p| p.name.as_str()).collect();
@@ -1712,33 +1874,19 @@ fn independent_expected_bindings(
                         });
                     }
                 }
+                let by_dev =
+                    map_netlist_device_cards(module, nl, scope, in_placed, sim_case, config);
                 for dev in &nl.devices {
-                    let sname = independent_device_spice_name(dev, config);
-                    let cards: Vec<&(String, Option<String>, String)> =
-                        if let Some(c) = scope.find_card(&sname) {
-                            vec![c]
-                        } else {
-                            let Some(device::Kind::Mosfet(m)) = &dev.kind else {
-                                panic!("missing card {sname} in {}", module.name);
-                            };
-                            let count = (i64::from(m.fingers) * i64::from(m.multiplier)) as usize;
-                            (0..count)
-                                .map(|f| {
-                                    scope
-                                        .find_card(&format!("{sname}_f{f}"))
-                                        .expect("split finger")
-                                })
-                                .collect()
-                        };
-                    for (card_name, target, comp) in cards {
+                    let cards = &by_dev[dev.name.as_str()];
+                    for card in cards {
                         let mut name = name_prefix.to_vec();
                         name.push(dev.name.clone());
                         let mut path = path_prefix.to_vec();
-                        path.push(comp.clone());
+                        path.push(card.gate_id.clone());
                         // Also cross-check device card path via `gate_deck.device`!
-                        let letter = card_name.chars().next().unwrap().to_ascii_lowercase();
+                        let letter = card.name.chars().next().unwrap().to_ascii_lowercase();
                         if letter == 'x' {
-                            let cell_lower = target.as_ref().unwrap().to_ascii_lowercase();
+                            let cell_lower = card.target.as_ref().unwrap().to_ascii_lowercase();
                             if let Some(first_dev) =
                                 config.cell_devices.get(&cell_lower).and_then(|v| v.first())
                             {
@@ -1746,7 +1894,7 @@ fn independent_expected_bindings(
                                 let flat = format!(
                                     "{dlet}.{}.{}.{}",
                                     flat_insts.join("."),
-                                    card_name.to_ascii_lowercase(),
+                                    card.name.to_ascii_lowercase(),
                                     first_dev.to_ascii_lowercase()
                                 );
                                 let gcard = gate_deck
@@ -1758,7 +1906,7 @@ fn independent_expected_bindings(
                             let flat = format!(
                                 "{letter}.{}.{}",
                                 flat_insts.join("."),
-                                card_name.to_ascii_lowercase()
+                                card.name.to_ascii_lowercase()
                             );
                             let gcard = gate_deck
                                 .device(gate_cells, &flat)
@@ -1774,17 +1922,17 @@ fn independent_expected_bindings(
                 }
                 for inst in &nl.instances {
                     let child_mod = modules[inst.module.as_str()];
-                    let (written, target, comp) = scope
+                    let inst_card = scope
                         .find_card(&format!("X{}", inst.name))
                         .expect("child inst card");
                     let child_scope =
-                        &subckt_scopes[&target.as_ref().unwrap().to_ascii_lowercase()];
+                        &subckt_scopes[&inst_card.target.as_ref().unwrap().to_ascii_lowercase()];
                     let mut child_name = name_prefix.to_vec();
                     child_name.push(inst.name.clone());
                     let mut child_path = path_prefix.to_vec();
-                    child_path.push(comp.clone());
+                    child_path.push(inst_card.gate_id.clone());
                     let mut child_flat = flat_insts.to_vec();
-                    child_flat.push(written.to_ascii_lowercase());
+                    child_flat.push(inst_card.name.to_ascii_lowercase());
                     parts.push(Bound {
                         name: child_name.clone(),
                         path: child_path.clone(),
@@ -1796,7 +1944,9 @@ fn independent_expected_bindings(
                         &child_name,
                         &child_path,
                         &child_flat,
+                        in_placed,
                         fixture,
+                        sim_case,
                         modules,
                         subckt_scopes,
                         config,
@@ -1830,11 +1980,11 @@ fn independent_expected_bindings(
                         }
                     }
                     for card_name in card_names {
-                        if let Some((_, _, comp)) = scope.find_card(card_name) {
+                        if let Some(card) = scope.find_card(card_name) {
                             let mut name = name_prefix.to_vec();
                             name.push(card_name.to_string());
                             let mut path = path_prefix.to_vec();
-                            path.push(comp.clone());
+                            path.push(card.gate_id.clone());
                             parts.push(Bound {
                                 name,
                                 path,
@@ -1928,13 +2078,13 @@ fn independent_expected_bindings(
     let mut part_nets = Vec::new();
     for inst in &top_nl.instances {
         let child_mod = modules[inst.module.as_str()];
-        let (written, target, comp) = top_scope
+        let top_card = top_scope
             .find_card(&format!("X{}", inst.name))
             .expect("top inst card");
-        let child_scope = &subckt_scopes[&target.as_ref().unwrap().to_ascii_lowercase()];
+        let child_scope = &subckt_scopes[&top_card.target.as_ref().unwrap().to_ascii_lowercase()];
         let name_prefix = vec![inst.name.clone()];
-        let path_prefix = vec![comp.clone()];
-        let flat_insts = vec![written.to_ascii_lowercase()];
+        let path_prefix = vec![top_card.gate_id.clone()];
+        let flat_insts = vec![top_card.name.to_ascii_lowercase()];
         parts.push(Bound {
             name: name_prefix.clone(),
             path: path_prefix.clone(),
@@ -1946,7 +2096,9 @@ fn independent_expected_bindings(
             &name_prefix,
             &path_prefix,
             &flat_insts,
+            module_has_places(fixture, &top_mod.name),
             fixture,
+            sim_case,
             &modules,
             &subckt_scopes,
             config,
@@ -5801,9 +5953,6 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
 #[test]
 fn gate_case_gradient_split_mosfet_collision_with_m1_f0_instance_and_sibling_device() {
     for pdk in RealPdk::BOTH {
-        let config = pdk.load_config();
-        let gate_cells = pdk.gate_cells();
-
         // Subcircuit for a child instance literally named `M1_f0`.
         let sub = Module {
             name: "tiny_load".to_string(),
@@ -5825,6 +5974,8 @@ fn gate_case_gradient_split_mosfet_collision_with_m1_f0_instance_and_sibling_dev
         // Case B: sibling 1-finger MOSFET `M1_f0` placed BEFORE 2-finger
         // gradient-split MOSFET `M1` so `Names::alloc` allocates `M1_f0` to
         // the sibling and suffixes `M1`'s first finger (`M1_f0_1` / `M1_f1`).
+        // Case C: Case B with a `Drive` on `VIN`, which canonicalizes `M1`
+        // before `M1_f0` while keeping the `M1_f0` name reservation.
         let dut_a = Module {
             name: "dut_inst_collide".to_string(),
             kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
@@ -5983,7 +6134,7 @@ fn gate_case_gradient_split_mosfet_collision_with_m1_f0_instance_and_sibling_dev
             }),
             ..nominal_condition()
         };
-        let mut tran_kept_m1 = Simulation {
+        let tran_sim = Simulation {
             analyses: vec![Analysis {
                 kind: Some(analysis::Kind::Tran(Box::new(Tran {
                     step: qty(1e-9, "s"),
@@ -5995,47 +6146,68 @@ fn gate_case_gradient_split_mosfet_collision_with_m1_f0_instance_and_sibling_dev
             }],
             ..Default::default()
         };
-        attach_kept(
-            &mut tran_kept_m1,
-            &[Kept {
-                device: vec!["DUT".to_string(), "M1".to_string()],
-                quantity: "channel_current".to_string(),
+        let tran_driven_sim = Simulation {
+            drives: vec![Drive {
+                source: "VIN".to_string(),
+                value: MessageField::some(SourceValue {
+                    dc: 0.95,
+                    ..Default::default()
+                }),
                 ..Default::default()
             }],
-        );
-
-        let stage_sims = StageSimulations {
-            fixtures: vec![fix_a, fix_b],
-            simulations: vec![
-                StageSimulation {
-                    invocation: "coll_inst".to_string(),
-                    position: 0,
-                    fixture: 0,
-                    condition: MessageField::some(grad_cond.clone()),
-                    simulation: MessageField::some(tran_kept_m1.clone()),
-                    ..Default::default()
-                },
-                StageSimulation {
-                    invocation: "coll_sib".to_string(),
-                    position: 0,
-                    fixture: 1,
-                    condition: MessageField::some(grad_cond),
-                    simulation: MessageField::some(tran_kept_m1),
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
+            ..tran_sim.clone()
         };
+        let kept_m1 = vec![Kept {
+            device: vec!["DUT".to_string(), "M1".to_string()],
+            quantity: "channel_current".to_string(),
+            ..Default::default()
+        }];
 
-        let batch = compile_stage(&config, &stage_sims, 0, None).expect("compile collisions");
-        for (sha, bytes) in &batch.requests[SET_ORDINARY] {
-            let req = build_decode::decode::<NgspiceSessionRequest>(bytes).expect("decode");
-            assert_request_matches_gate_resolver(&req, &gate_cells, &format!("coll {sha}"));
-        }
+        // Run all three collision cases through the full dual-binary
+        // equivalence check (`compile_rust` + `preparation_merge` vs
+        // `ngspice_compile`), `pool_gate_resolve`, and the positional
+        // independent `Bindings` oracle on both PDKs.
+        let snaps = assert_stages_equivalent_via_binaries(
+            pdk,
+            &[StageCase {
+                fixtures: vec![fix_a, fix_b],
+                estimates: Vec::new(),
+                simulations: vec![
+                    SimCase {
+                        invocation: "coll_inst".to_string(),
+                        position: 0,
+                        fixture: 0,
+                        condition: grad_cond.clone(),
+                        simulation: tran_sim.clone(),
+                        kept: kept_m1.clone(),
+                        estimates: Vec::new(),
+                    },
+                    SimCase {
+                        invocation: "coll_sib".to_string(),
+                        position: 0,
+                        fixture: 1,
+                        condition: grad_cond.clone(),
+                        simulation: tran_sim,
+                        kept: kept_m1.clone(),
+                        estimates: Vec::new(),
+                    },
+                    SimCase {
+                        invocation: "coll_sib_driven".to_string(),
+                        position: 0,
+                        fixture: 1,
+                        condition: grad_cond,
+                        simulation: tran_driven_sim,
+                        kept: kept_m1,
+                        estimates: Vec::new(),
+                    },
+                ],
+            }],
+        );
+        let compiled = &snaps[0].compiled;
 
         // Case A: `["DUT", "M1"]` gets ONLY its 2 split fingers, NOT child
         // instance `["DUT", "M1_f0"]`!
-        let ba = &batch.compiled.bindings[batch.compiled.simulations[0].bindings as usize];
+        let ba = &compiled.bindings[compiled.simulations[0].bindings as usize];
         let a_m1_parts: Vec<&Vec<String>> = ba
             .parts
             .iter()
@@ -6081,59 +6253,61 @@ fn gate_case_gradient_split_mosfet_collision_with_m1_f0_instance_and_sibling_dev
             );
         }
 
-        // Case B: sibling MOSFET `["DUT", "M1_f0"]` gets ONLY its own card,
-        // and `["DUT", "M1"]` gets ONLY its 2 split fingers (no overlap!),
-        // and `Kept(M1)` resolves ONLY `M1`'s 2 split fingers!
-        let bb = &batch.compiled.bindings[batch.compiled.simulations[1].bindings as usize];
-        let b_sib_parts: Vec<&Vec<String>> = bb
-            .parts
-            .iter()
-            .filter(|b| b.name == ["DUT", "M1_f0"])
-            .map(|b| &b.path)
-            .collect();
-        let b_m1_parts: Vec<&Vec<String>> = bb
-            .parts
-            .iter()
-            .filter(|b| b.name == ["DUT", "M1"])
-            .map(|b| &b.path)
-            .collect();
-        assert_eq!(
-            b_sib_parts.len(),
-            1,
-            "{}: Case B sibling M1_f0 parts: {b_sib_parts:?}",
-            pdk.name()
-        );
-        assert_eq!(
-            b_m1_parts.len(),
-            2,
-            "{}: Case B M1 parts: {b_m1_parts:?}",
-            pdk.name()
-        );
-        assert!(
-            !b_m1_parts.contains(&b_sib_parts[0]),
-            "{}: Case B M1 stole sibling M1_f0! {b_m1_parts:?} vs {b_sib_parts:?}",
-            pdk.name()
-        );
-        assert_eq!(
-            bb.kept[0].vectors.len(),
-            2,
-            "{}: Case B Kept(M1) must have exactly 2 finger vectors: {:?}",
-            pdk.name(),
-            bb.kept[0].vectors
-        );
-        for v in &bb.kept[0].vectors {
-            assert_ne!(
-                &v.path,
-                b_sib_parts[0],
-                "{}: Case B Kept(M1) must not include sibling M1_f0",
+        // Cases B & C (undriven and driven): sibling MOSFET `["DUT", "M1_f0"]`
+        // gets ONLY its own card, `["DUT", "M1"]` gets ONLY its 2 split fingers
+        // (no overlap!), and `Kept(M1)` resolves ONLY `M1`'s 2 split fingers!
+        for (label, sim_idx) in [("Case B", 1usize), ("Case C (driven)", 2usize)] {
+            let bb = &compiled.bindings[compiled.simulations[sim_idx].bindings as usize];
+            let b_sib_parts: Vec<&Vec<String>> = bb
+                .parts
+                .iter()
+                .filter(|b| b.name == ["DUT", "M1_f0"])
+                .map(|b| &b.path)
+                .collect();
+            let b_m1_parts: Vec<&Vec<String>> = bb
+                .parts
+                .iter()
+                .filter(|b| b.name == ["DUT", "M1"])
+                .map(|b| &b.path)
+                .collect();
+            assert_eq!(
+                b_sib_parts.len(),
+                1,
+                "{}: {label} sibling M1_f0 parts: {b_sib_parts:?}",
+                pdk.name()
+            );
+            assert_eq!(
+                b_m1_parts.len(),
+                2,
+                "{}: {label} M1 parts: {b_m1_parts:?}",
                 pdk.name()
             );
             assert!(
-                b_m1_parts.contains(&&v.path),
-                "{}: Case B Kept(M1) vector {:?} not in M1's split parts {b_m1_parts:?}",
-                pdk.name(),
-                v.path
+                !b_m1_parts.contains(&b_sib_parts[0]),
+                "{}: {label} M1 stole sibling M1_f0! {b_m1_parts:?} vs {b_sib_parts:?}",
+                pdk.name()
             );
+            assert_eq!(
+                bb.kept[0].vectors.len(),
+                2,
+                "{}: {label} Kept(M1) must have exactly 2 finger vectors: {:?}",
+                pdk.name(),
+                bb.kept[0].vectors
+            );
+            for v in &bb.kept[0].vectors {
+                assert_ne!(
+                    &v.path,
+                    b_sib_parts[0],
+                    "{}: {label} Kept(M1) must not include sibling M1_f0",
+                    pdk.name()
+                );
+                assert!(
+                    b_m1_parts.contains(&&v.path),
+                    "{}: {label} Kept(M1) vector {:?} not in M1's split parts {b_m1_parts:?}",
+                    pdk.name(),
+                    v.path
+                );
+            }
         }
     }
 }
@@ -6178,7 +6352,7 @@ fn decode_kept_error_paths_and_unknown_simulation_fields() {
     // 1. Wrong wire type on field 6 (varint instead of length-delimited) -> exit 2.
     let mut wrong_wire = base_tran.clone();
     wrong_wire.__buffa_unknown_fields.push(UnknownField {
-        number: SIMULATION_KEPT_FIELD,
+        number: EXPECTED_SIMULATION_KEPT_FIELD,
         data: UnknownFieldData::Varint(1),
     });
     let err = run_one(wrong_wire).expect_err("wrong wire type on field 6");
@@ -6187,7 +6361,7 @@ fn decode_kept_error_paths_and_unknown_simulation_fields() {
     // 2. Corrupt protobuf bytes inside field 6 -> exit 2.
     let mut corrupt_bytes = base_tran.clone();
     corrupt_bytes.__buffa_unknown_fields.push(UnknownField {
-        number: SIMULATION_KEPT_FIELD,
+        number: EXPECTED_SIMULATION_KEPT_FIELD,
         data: UnknownFieldData::LengthDelimited(vec![0xff, 0xff, 0xff]),
     });
     let err = run_one(corrupt_bytes).expect_err("corrupt Kept bytes");
@@ -6477,4 +6651,193 @@ fn write_stage_output_missing_set_creates_no_directories() {
     assert!(!state_parent.exists(), "state parent must not be created");
 
     let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn cli_decodes_raw_field_6_kept_wire_bytes() {
+    fn push_varint(out: &mut Vec<u8>, mut v: u64) {
+        loop {
+            let byte = (v & 0x7f) as u8;
+            v >>= 7;
+            if v == 0 {
+                out.push(byte);
+                break;
+            }
+            out.push(byte | 0x80);
+        }
+    }
+    fn push_len_delimited(out: &mut Vec<u8>, field_number: u64, payload: &[u8]) {
+        push_varint(out, (field_number << 3) | 2);
+        push_varint(out, payload.len() as u64);
+        out.extend_from_slice(payload);
+    }
+
+    let bin = rlocation("NGSPICE_COMPILE_BIN");
+    let (pdk_path, sim_path, cd_path, facts_path, est_paths) = RealPdk::Sky130A.file_paths();
+    let tmp = fresh_temp_dir("cli_raw_field6");
+    let fix = rich_schematic_fixture(RealPdk::Sky130A, false);
+
+    // Hand-encode raw protobuf field 6 (`tag = (6 << 3) | 2 = 0x32`) on
+    // `Simulation` inside `StageSimulations` without touching `UnknownField`
+    // or importing any field-number constant from `batch_compile`.
+    let kept_bytes = Kept {
+        device: vec!["DUT".to_string(), "MP1".to_string()],
+        quantity: "channel_current".to_string(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let mut sim_bytes = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                step: qty(1e-9, "s"),
+                stop: qty(5e-9, "s"),
+                method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    push_len_delimited(&mut sim_bytes, 6, &kept_bytes);
+
+    let mut stage_sim_bytes = StageSimulation {
+        invocation: "raw_kept_field6".to_string(),
+        position: 0,
+        fixture: 0,
+        condition: MessageField::some(nominal_condition()),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    // `StageSimulation.simulation` is field 5.
+    push_len_delimited(&mut stage_sim_bytes, 5, &sim_bytes);
+
+    let mut stage_sims_bytes = StageSimulations {
+        fixtures: vec![fix],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    // `StageSimulations.simulations` is field 2.
+    push_len_delimited(&mut stage_sims_bytes, 2, &stage_sim_bytes);
+
+    let sims_path = tmp.join("stage0_raw_field6.binpb");
+    fs::write(&sims_path, &stage_sims_bytes).expect("write raw stage0");
+
+    let out_dir = tmp.join("out");
+    let mut cmd = Command::new(&bin);
+    cmd.arg(format!("--descriptor={}", pdk_path.display()))
+        .arg(format!("--simulation={}", sim_path.display()))
+        .arg(format!("--cell-devices={}", cd_path.display()))
+        .arg(format!("--facts={}", facts_path.display()));
+    for est in &est_paths {
+        cmd.arg(format!("--estimate={}", est.display()));
+    }
+    let output = cmd
+        .arg(format!("--simulations={}", sims_path.display()))
+        .arg("--stage=0")
+        .arg(format!(
+            "--compiled={}",
+            out_dir.join("compiled.binpb").display()
+        ))
+        .arg(format!(
+            "--next-state={}",
+            out_dir.join("state0.binpb").display()
+        ))
+        .arg(format!(
+            "--requests=ordinary={}",
+            out_dir.join("ord").display()
+        ))
+        .arg(format!(
+            "--requests=mismatch={}",
+            out_dir.join("mm").display()
+        ))
+        .arg(format!("--plots={}", out_dir.join("plots").display()))
+        .output()
+        .expect("spawn ngspice_compile");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "raw field-6 kept CLI run failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let compiled = build_decode::decode::<Compiled>(
+        &fs::read(out_dir.join("compiled.binpb")).expect("read compiled"),
+    )
+    .expect("decode compiled");
+    assert_eq!(compiled.simulations.len(), 1);
+    let bindings = &compiled.bindings[compiled.simulations[0].bindings as usize];
+    assert_eq!(bindings.kept.len(), 1);
+    assert_eq!(bindings.kept[0].vectors.len(), 1);
+    assert_eq!(bindings.kept[0].vectors[0].quantity, "channel_current");
+    assert_eq!(bindings.kept[0].vectors[0].path, vec!["DUT", "MP1"]);
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn deck_tables_refuses_top_level_onoise_with_non_deck_noise_command() {
+    let config = RealPdk::Sky130A.load_config();
+    let header = "* synthetic_onoise\n\
+                  VVIN in 0 DC 1 AC 1\n\
+                  R1 in onoise_total 1k\n\
+                  R2 onoise_total 0 1k\n\
+                  .control\n";
+
+    // Any `noise` command outside `deck.rs`'s form (reviewer's `lin 1 1k 1k 1`
+    // counterexample, zero-span `dec 2 1k 1k 1`, missing summary flag, or
+    // missing noise save vectors) must refuse top-level `onoise_total`.
+    for (label, control) in [
+        (
+            "lin_single_point",
+            "save v(in) v(onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+             noise v(onoise_total) VVIN lin 1 1k 1k 1\n\
+             op\n",
+        ),
+        (
+            "dec_zero_span",
+            "save v(in) v(onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+             noise v(onoise_total) VVIN dec 2 1k 1k 1\n\
+             op\n",
+        ),
+        (
+            "missing_summary_flag",
+            "save v(in) v(onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+             noise v(onoise_total) VVIN dec 2 1k 10k\n\
+             op\n",
+        ),
+        (
+            "missing_noise_saves",
+            "save v(in) v(onoise_total) onoise_spectrum\n\
+             noise v(onoise_total) VVIN dec 2 1k 10k 1\n\
+             op\n",
+        ),
+    ] {
+        let deck = format!("{header}{control}.endc\n.end\n");
+        let model = DeckModel::parse(&deck, &config.pdk, &config.cell_devices).expect(label);
+        let err = model
+            .table_for(Role::Op)
+            .expect_err(&format!("{label}: must refuse top-level onoise_total"));
+        assert!(
+            err.contains("onoise_total") && err.contains("deck.rs"),
+            "{label}: unexpected error: {err}"
+        );
+    }
+
+    // By contrast, `deck.rs`'s exact form (`dec ... 1` with positive span and
+    // all four spectrum+total vectors saved) succeeds and wraps `onoise_total`
+    // after `noise`.
+    let valid_deck = format!(
+        "{header}\
+         save v(in) v(onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+         noise v(onoise_total) VVIN dec 2 1k 10k 1\n\
+         op\n\
+         .endc\n.end\n"
+    );
+    let model = DeckModel::parse(&valid_deck, &config.pdk, &config.cell_devices).expect("valid");
+    let table = model.table_for(Role::Op).expect("valid deck.rs noise form");
+    assert!(
+        table.vectors.iter().any(|n| n.ngspice == "v(onoise_total)"),
+        "expected wrapped v(onoise_total) after deck.rs noise: {:?}",
+        table.vectors
+    );
 }

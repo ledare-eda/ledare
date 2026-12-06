@@ -171,9 +171,13 @@ pub struct DeckModel {
     analysis_saves: Vec<String>,
     capture_saves: Vec<String>,
     /// For each plot role, whether any analysis/capture of that role runs
-    /// before (`saw_before_noise`) and/or after (`saw_after_noise`) a `noise`
-    /// command in `.control`.
+    /// before (`saw_before_noise`) and/or after (`saw_after_noise`) a
+    /// `deck.rs`-form `noise` command in `.control`.
     role_noise_timing: HashMap<Role, (bool, bool)>,
+    /// True if `.control` runs any `noise` command outside `deck.rs`'s form
+    /// (positive span `dec ... 1` with all four spectrum+total vectors saved),
+    /// in which case top-level `onoise*`/`inoise*` nets are refused.
+    unsupported_noise: bool,
 }
 
 impl DeckModel {
@@ -307,7 +311,8 @@ impl DeckModel {
             }
         }
 
-        let (analysis_saves, capture_saves, role_noise_timing) = parse_control(&control_lines)?;
+        let (analysis_saves, capture_saves, role_noise_timing, unsupported_noise) =
+            parse_control(&control_lines)?;
 
         Ok(Self {
             top,
@@ -318,6 +323,7 @@ impl DeckModel {
             analysis_saves,
             capture_saves,
             role_noise_timing,
+            unsupported_noise,
         })
     }
 
@@ -512,6 +518,7 @@ impl DeckModel {
                             role,
                             saw_before_noise,
                             saw_after_noise,
+                            self.unsupported_noise,
                         )?;
                         builder.insert(
                             &ngspice,
@@ -691,15 +698,16 @@ impl DeckModel {
 ///   names match `[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*` and cannot contain
 ///   `-`, so ngspice's `i-sweep` and `temp-sweep` cannot collide with a net.)
 /// - Top-level nets whose lower-case name begins with `onoise` or `inoise` are
-///   written bare (`onoise_total`, `notype`) in plots executed BEFORE any
-///   `noise` command opens a noise plot (`noise1`, which happens whenever no
-///   `save` filter is set or `save` includes `all`, `onoise_spectrum`, or
-///   `inoise_spectrum`, as `deck.rs` always does for `Noise`), and wrapped as
-///   `v(onoise_total)` (`voltage`) in plots executed AFTER that `noise`
-///   command (such as the post-analysis `capture` operating point, even after
-///   `destroy all`). If plots of the same `role` run both before and after
-///   `noise`, no single bijective role table can map both names to one
-///   identity, so compilation refuses the deck cleanly.
+///   written bare (`onoise_total`, `notype`) in plots executed BEFORE
+///   `deck.rs`'s `noise` analysis runs its integrated-noise phase (`noise
+///   v(<out>) V<src> dec <ppd> <start> <stop> 1` with `0 < start < stop` and
+///   all four spectrum+total vectors saved), and wrapped as `v(onoise_total)`
+///   (`voltage`) in plots executed AFTER that `noise` command (such as the
+///   post-analysis `capture` operating point, even after `destroy all`). If
+///   `.control` executes any other `noise` form (for example `lin 1 1k 1k 1`,
+///   which opens `noise1` yet leaves `onoise_total` bare) or plots of the same
+///   `role` span both before and after `noise`, compilation refuses the top-level
+///   net cleanly.
 /// - Every subcircuit node (`xdut.onoise_total`, etc.) and every other
 ///   top-level node is always written `v(<inner_lower>)`.
 fn ngspice_voltage_vector_name(
@@ -708,12 +716,18 @@ fn ngspice_voltage_vector_name(
     role: Role,
     saw_before_noise: bool,
     saw_after_noise: bool,
+    unsupported_noise: bool,
 ) -> Result<String, String> {
     if is_top_level {
         if inner_lower == "time" || inner_lower == "frequency" {
             return Ok(inner_lower.to_string());
         }
         if inner_lower.starts_with("onoise") || inner_lower.starts_with("inoise") {
+            if unsupported_noise {
+                return Err(format!(
+                    "role {role}: top-level net {inner_lower:?} cannot be mapped because the deck runs a noise analysis outside deck.rs's form"
+                ));
+            }
             if saw_before_noise && saw_after_noise {
                 return Err(format!(
                     "role {role}: top-level net {inner_lower:?} is written both bare (before noise) and as v({inner_lower}) (after noise) by ngspice; one role table cannot map both names to one identity"
@@ -1016,8 +1030,71 @@ fn flatten_scope(
     Ok(())
 }
 
+/// Parses a finite SPICE numeric literal (plain float or standard SPICE scale
+/// suffix) for checking a `noise` command's positive frequency span.
+fn parse_spice_number(raw: &str) -> Option<f64> {
+    if let Ok(value) = raw.parse::<f64>() {
+        return value.is_finite().then_some(value);
+    }
+    let lower = raw.to_ascii_lowercase();
+    for (suffix, scale) in [
+        ("meg", 1e6),
+        ("t", 1e12),
+        ("g", 1e9),
+        ("k", 1e3),
+        ("m", 1e-3),
+        ("u", 1e-6),
+        ("n", 1e-9),
+        ("p", 1e-12),
+        ("f", 1e-15),
+    ] {
+        if let Some(num) = lower.strip_suffix(suffix)
+            && let Ok(value) = num.parse::<f64>()
+            && value.is_finite()
+        {
+            let scaled = value * scale;
+            return scaled.is_finite().then_some(scaled);
+        }
+    }
+    None
+}
+
+/// Records the four noise vectors that `deck.rs` always saves before `Noise`.
+fn record_noise_save_token(saved: &mut [bool; 4], token: &str) {
+    match token.to_ascii_lowercase().as_str() {
+        "onoise_spectrum" => saved[0] = true,
+        "inoise_spectrum" => saved[1] = true,
+        "onoise_total" => saved[2] = true,
+        "inoise_total" => saved[3] = true,
+        _ => {}
+    }
+}
+
+/// Whether `tokens` matches the exact `noise` command form that `deck.rs`
+/// emits: `noise v(<out>) V<src> dec <ppd>=1.. <start> <stop> 1` with positive
+/// finite span `0 < start < stop`.
+fn is_deck_noise_command(tokens: &[&str]) -> bool {
+    if tokens.len() != 8 || !tokens[0].eq_ignore_ascii_case("noise") {
+        return false;
+    }
+    let out = tokens[1];
+    let out_ok = out.len() >= 4
+        && (out.starts_with("v(") || out.starts_with("V("))
+        && out.ends_with(')')
+        && !out[2..out.len() - 1].contains(',');
+    let src_ok = tokens[2].len() > 1 && tokens[2].as_bytes()[0].eq_ignore_ascii_case(&b'v');
+    let dec_ok = tokens[3].eq_ignore_ascii_case("dec");
+    let ppd_ok = tokens[4].parse::<u32>().is_ok_and(|pts| pts >= 1);
+    let span_ok = match (parse_spice_number(tokens[5]), parse_spice_number(tokens[6])) {
+        (Some(start), Some(stop)) => start > 0.0 && stop > start,
+        _ => false,
+    };
+    let summary_ok = tokens[7] == "1";
+    out_ok && src_ok && dec_ok && ppd_ok && span_ok && summary_ok
+}
+
 /// Parses `.control` lines into `(analysis_saves, capture_saves,
-/// role_noise_timing)`.
+/// role_noise_timing, unsupported_noise)`.
 ///
 /// In `deck.rs::captured`, inner-net `save` lines are the contiguous `save ...`
 /// lines immediately preceding `set ledare_status = $sim_status`; all other
@@ -1025,7 +1102,7 @@ fn flatten_scope(
 #[allow(clippy::type_complexity)]
 fn parse_control(
     lines: &[String],
-) -> Result<(Vec<String>, Vec<String>, HashMap<Role, (bool, bool)>), String> {
+) -> Result<(Vec<String>, Vec<String>, HashMap<Role, (bool, bool)>, bool), String> {
     let mut is_capture_save = vec![false; lines.len()];
     for (idx, line) in lines.iter().enumerate() {
         if line == "set ledare_status = $sim_status" {
@@ -1044,7 +1121,9 @@ fn parse_control(
     let mut analysis_saves = Vec::new();
     let mut capture_saves = Vec::new();
     let mut role_noise_timing: HashMap<Role, (bool, bool)> = HashMap::new();
+    let mut saved_noise_vectors = [false; 4];
     let mut seen_noise = false;
+    let mut unsupported_noise = false;
     let mut in_capture = false;
 
     let mut record_role = |role: Role, after_noise: bool| {
@@ -1065,24 +1144,31 @@ fn parse_control(
             in_capture = false;
             continue;
         }
-        let mut words = line.split_whitespace();
-        let Some(cmd) = words.next() else {
+        let tokens: Vec<&str> = line
+            .split_whitespace()
+            .take_while(|w| !w.starts_with('$') && !w.starts_with(';'))
+            .collect();
+        let Some(&cmd) = tokens.first() else {
             continue;
         };
         if cmd.eq_ignore_ascii_case("save") {
             let target = if is_capture_save[idx] {
                 &mut capture_saves
             } else {
+                for &tok in &tokens[1..] {
+                    record_noise_save_token(&mut saved_noise_vectors, tok);
+                }
                 &mut analysis_saves
             };
-            target.extend(words.map(str::to_string));
+            target.extend(tokens[1..].iter().map(|s| (*s).to_string()));
         } else if cmd.eq_ignore_ascii_case("op") {
             let role = if in_capture { Role::Capture } else { Role::Op };
             record_role(role, seen_noise);
         } else if cmd.eq_ignore_ascii_case("dc") {
             record_role(Role::Dc, seen_noise);
-            let src = words
-                .next()
+            let src = tokens
+                .get(1)
+                .copied()
                 .ok_or_else(|| format!("dc command without source: {line:?}"))?;
             if !src
                 .as_bytes()
@@ -1100,11 +1186,20 @@ fn parse_control(
         } else if cmd.eq_ignore_ascii_case("noise") {
             record_role(Role::Noise, seen_noise);
             record_role(Role::NoiseTotals, seen_noise);
-            seen_noise = true;
+            if saved_noise_vectors == [true; 4] && is_deck_noise_command(&tokens) {
+                seen_noise = true;
+            } else {
+                unsupported_noise = true;
+            }
         }
     }
 
-    Ok((analysis_saves, capture_saves, role_noise_timing))
+    Ok((
+        analysis_saves,
+        capture_saves,
+        role_noise_timing,
+        unsupported_noise,
+    ))
 }
 
 fn is_save_line(line: &str) -> bool {

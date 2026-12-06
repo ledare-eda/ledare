@@ -265,14 +265,15 @@ fn onoise_total_is_a_net_or_the_total_by_its_plots_role() {
         identity("noise_total", &["DUT", "load"])
     );
 
-    // Deck with `op` before `noise` (saving `onoise_total`) and capture (`0_op.raw`)
-    // after `noise`: bare is accepted ONLY before noise2, wrapped ONLY after it;
+    // Deck with `op` before `deck.rs`'s `noise` form (positive span `dec ... 1`
+    // and all four spectrum+total vectors saved) and capture (`0_op.raw`) after
+    // `noise`: bare is accepted ONLY before `noise`, wrapped ONLY after it;
     // subcircuit `xdut.onoise_total` is always wrapped.
     let before_and_capture = Deck::parse(
         "* t\n.subckt s a\nR1 a onoise_total 1k\nR2 onoise_total 0 1k\n.ends\n\
          XDUT in s\nVVIN in 0 DC 1 AC 1\nRTOP in onoise_total 1k\nRBOT onoise_total 0 1k\n\
          .control\n\
-         save v(in) v(onoise_total) v(xdut.onoise_total) onoise_spectrum onoise_total\n\
+         save v(in) v(onoise_total) v(xdut.onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
          op\nwrite 0_0.raw all\n\
          noise v(onoise_total) VVIN dec 2 1k 10k 1\nwrite 0_1_noise.raw all\n\
          set ledare_status = $sim_status\n\
@@ -308,11 +309,12 @@ fn onoise_total_is_a_net_or_the_total_by_its_plots_role() {
         identity("voltage", &["DUT", "onoise_total"])
     );
 
-    // Deck where `op` runs BOTH before and after a `noise` plot: neither
-    // spelling is valid for a single `Role::Op` table.
+    // Deck where `op` runs BOTH before and after `deck.rs`'s `noise` analysis:
+    // neither spelling is valid for a single `Role::Op` table.
     let spanning = Deck::parse(
         "* t\nVVIN in 0 DC 1 AC 1\nRTOP in onoise_total 1k\nRBOT onoise_total 0 1k\n\
-         .control\nsave v(in) v(onoise_total) onoise_spectrum onoise_total\n\
+         .control\n\
+         save v(in) v(onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
          op\nnoise v(onoise_total) VVIN dec 2 1k 10k 1\nop\n.endc\n.end\n",
     )
     .expect("spanning");
@@ -323,24 +325,52 @@ fn onoise_total_is_a_net_or_the_total_by_its_plots_role() {
             .is_err()
     );
 
-    // Deck where `noise` runs WITHOUT saving `onoise_spectrum`/`inoise_spectrum`
-    // (or `all`): ngspice opens no noise plot, so `op` after `noise` still uses
-    // bare `onoise_total` and refuses `v(onoise_total)`.
-    let no_noise_plot = Deck::parse(
-        "* t\nVVIN in 0 DC 1 AC 1\nRTOP in onoise_total 1k\nRBOT onoise_total 0 1k\n\
-         .control\nsave v(in) v(onoise_total)\n\
-         noise v(onoise_total) VVIN dec 2 1k 10k 1\nop\n.endc\n.end\n",
-    )
-    .expect("no_noise_plot");
-    assert_eq!(
-        resolved(&no_noise_plot, Role::Op, "onoise_total"),
-        identity("voltage", &["onoise_total"])
-    );
-    assert!(
-        no_noise_plot
-            .vector(&cells(), Role::Op, "v(onoise_total)")
-            .is_err()
-    );
+    // Decks whose `noise` analysis is outside `deck.rs`'s form (e.g. `lin`,
+    // zero span `start == stop`, missing `pts_per_summary=1`, or `save` missing
+    // any of the four spectrum+total vectors): top-level `onoise*`/`inoise*`
+    // nets are refused in both bare and wrapped forms while ordinary nets keep
+    // resolving.
+    for (label, control) in [
+        (
+            "lin_single_point",
+            "save v(in) v(onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+             noise v(onoise_total) VVIN lin 1 1k 1k 1\nop\n",
+        ),
+        (
+            "dec_zero_span",
+            "save v(in) v(onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+             noise v(onoise_total) VVIN dec 2 1k 1k 1\nop\n",
+        ),
+        (
+            "missing_summary_flag",
+            "save v(in) v(onoise_total) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+             noise v(onoise_total) VVIN dec 2 1k 10k\nop\n",
+        ),
+        (
+            "missing_noise_saves",
+            "save v(in) v(onoise_total) onoise_spectrum\n\
+             noise v(onoise_total) VVIN dec 2 1k 10k 1\nop\n",
+        ),
+    ] {
+        let other = Deck::parse(&format!(
+            "* t\nVVIN in 0 DC 1 AC 1\nRTOP in onoise_total 1k\nRBOT onoise_total 0 1k\n\
+             .control\n{control}.endc\n.end\n"
+        ))
+        .expect(label);
+        assert_eq!(
+            resolved(&other, Role::Op, "v(in)"),
+            identity("voltage", &["in"]),
+            "{label}: ordinary net v(in) should still resolve"
+        );
+        assert!(
+            other.vector(&cells(), Role::Op, "onoise_total").is_err(),
+            "{label}: bare onoise_total must be refused for non-deck.rs noise"
+        );
+        assert!(
+            other.vector(&cells(), Role::Op, "v(onoise_total)").is_err(),
+            "{label}: wrapped v(onoise_total) must be refused for non-deck.rs noise"
+        );
+    }
     // A noise analysis's spectra, and an analysis's own vectors.
     let spectrum = deck
         .vector(&cells(), Role::Noise, "onoise_spectrum")
@@ -767,60 +797,76 @@ fn the_pinned_ngspice_onoise_total_top_net_flips_before_and_after_noise() {
         "bare spelling must be refused after noise2"
     );
 
-    // Also confirm with pinned ngspice that when `save` omits
-    // `onoise_spectrum`/`inoise_spectrum` (and `all`), `noise` opens no noise
-    // plot and does NOT flip the top-level net from bare to wrapped in a
-    // subsequent `op` plot.
-    let no_noise_plot_deck = format!(
-        "* ledare testbench synthetic_onoise_no_plot\n\
+    // Also confirm with pinned ngspice that a single-point `lin 1 1k 1k 1`
+    // noise command opens `noise1` (writing `onoise_spectrum`) yet leaves a
+    // subsequent `op`'s top-level `onoise_total` bare — and that `Deck::vector`
+    // refuses both bare and wrapped spellings for this non-`deck.rs` noise form
+    // rather than guessing.
+    let lin_noise_deck = format!(
+        "* ledare testbench synthetic_onoise_lin\n\
          VVIN in 0 DC 1 AC 1\n\
          R1 in onoise_total 1k\n\
          R2 onoise_total 0 1k\n\
          .control\n\
          set filetype=ascii\n\
-         save v(in) v(onoise_total) i(VVIN)\n\
-         noise v(onoise_total) VVIN dec 2 1k 10k 1\n\
+         save v(in) v(onoise_total) i(VVIN) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
+         noise v(onoise_total) VVIN lin 1 1k 1k 1\n\
+         write {dir}/lin_noise.raw all\n\
          op\n\
-         write {dir}/after_no_plot.raw all\n\
+         write {dir}/after_lin.raw all\n\
          .endc\n\
          .end\n",
         dir = directory.display(),
     );
-    std::fs::write(directory.join("no_plot.cir"), &no_noise_plot_deck).expect("no_plot deck");
+    std::fs::write(directory.join("lin_noise.cir"), &lin_noise_deck).expect("lin_noise deck");
     let ran2 = Command::new(&ngspice)
         .arg("-b")
-        .arg("no_plot.cir")
+        .arg("lin_noise.cir")
         .current_dir(&directory)
         .env("RUNFILES_DIR", &runfiles)
         .env("HOME", &directory)
         .output()
-        .expect("ngspice runs no_plot");
+        .expect("ngspice runs lin_noise");
     assert!(
         ran2.status.success(),
         "{}{}",
         String::from_utf8_lossy(&ran2.stdout),
         String::from_utf8_lossy(&ran2.stderr)
     );
-    let parsed2 = Deck::parse(&no_noise_plot_deck).expect("no_plot parsed");
-    let after2 = raw_plots(&std::fs::read_to_string(directory.join("after_no_plot.raw")).unwrap());
+    let lin_noise = raw_plots(&std::fs::read_to_string(directory.join("lin_noise.raw")).unwrap());
+    assert_eq!(lin_noise.len(), 1);
+    assert!(
+        lin_noise[0].1.iter().any(|v| v == "onoise_spectrum"),
+        "expected noise1 to open on lin 1 1k 1k 1: {lin_noise:?}"
+    );
+    let after2 = raw_plots(&std::fs::read_to_string(directory.join("after_lin.raw")).unwrap());
     assert_eq!(after2.len(), 1);
     assert!(
         after2[0].1.iter().any(|v| v == "onoise_total"),
-        "expected bare onoise_total when noise opened no plot: {after2:?}"
+        "expected bare onoise_total after lin 1 1k 1k 1 despite noise1 opening: {after2:?}"
     );
     assert!(
         !after2[0].1.iter().any(|v| v == "v(onoise_total)"),
         "{after2:?}"
     );
-    for name in &after2[0].1 {
-        let r = parsed2.vector(&empty_cells, Role::Op, name).unwrap();
-        if name == "onoise_total" {
-            assert_eq!(r.identity, identity("voltage", &["onoise_total"]));
-        }
-    }
+    let parsed2 = Deck::parse(&lin_noise_deck).expect("lin_noise parsed");
+    assert_eq!(
+        parsed2
+            .vector(&empty_cells, Role::Op, "v(in)")
+            .expect("v(in)")
+            .identity,
+        identity("voltage", &["in"])
+    );
+    assert!(
+        parsed2
+            .vector(&empty_cells, Role::Op, "onoise_total")
+            .is_err(),
+        "bare onoise_total must be refused when noise is outside deck.rs's form"
+    );
     assert!(
         parsed2
             .vector(&empty_cells, Role::Op, "v(onoise_total)")
-            .is_err()
+            .is_err(),
+        "wrapped v(onoise_total) must be refused when noise is outside deck.rs's form"
     );
 }
