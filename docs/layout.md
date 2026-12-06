@@ -2781,14 +2781,15 @@ a `LayoutError` with its traceback.
   area wherever that box holds one that keeps those spaces (see
   [stick_format.md](stick_format.md#wires-and-joins)). A subcell grows its own
   such pads, on the nets that cross its cut too, but none of a net one of whose
-  contacts in the row its own routing takes: such a pad stays as drawn, under
-  the least area where its fingers hold one contact. A piece under the least
-  area on a net that crosses a subcell's cut is not that subcell's `finish` to
-  refuse: it is left to the cell that places it, and through each further cut
-  that the net crosses, to the cell that holds the net whole. A cell can run
-  `m1` on from such a pin of a subcell, which its `finish` measures with the pad
-  as one piece, but can't land a via on a pad of one contact, whose window is
-  shorter than a via's pad.
+  contacts in the row its own routing takes: such a pad stays as drawn. A piece
+  under the least area on a net that crosses a subcell's cut is not that
+  subcell's `finish` to refuse: it is left to the cell that places it, and
+  through each further cut that the net crosses, to the cell that holds the net
+  whole. A cell can run `m1` on from such a pin of a subcell, which its `finish`
+  measures with the pad as one piece. The lowering keeps the metal that a via
+  lands on a pin within the pin's window, so it refuses a via on the window of
+  one contact at the rows' usual enclosure, which is shorter than that metal
+  (0.34 um tall on gf180mcuD, 0.29 um on sky130A).
 - Raised by `finish`, it lists every problem: ports without pins, devices with
   the wrong number of fingers, unplaced instances, pins off their net's shapes;
   once those are fixed, shorts

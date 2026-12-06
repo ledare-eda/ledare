@@ -737,7 +737,7 @@ pub struct RowOptions {
     /// The nets whose sources' and drains' contacts in the row no wire,
     /// rail or strap of the layout takes, whose top straps the row draws at
     /// their layer's least area where their regions hold it
-    /// ([`untaken_pads`]).
+    /// (`untaken_pads`).
     pub untaken: Vec<String>,
 }
 
@@ -1513,9 +1513,9 @@ pub fn mos_row(
 /// nearer the whole row's other metal, across its axis among it, than those
 /// spaces (rows/native.rs, `untaken_room`). The growth reads the pad, its
 /// region, the half row's shapes and the half's untaken nets, so a mirrored
-/// row's halves grow alike where the same nets of both are untaken, and may
-/// differ where a join takes a net in one half alone, whose image's pad
-/// grows if it is under the area; a turned row grows as its own.
+/// row's halves grow alike where they give it the same of each, and may
+/// differ otherwise, as where a join takes a net in one half alone or one
+/// side's pads are drawn larger; a turned row grows as its own.
 fn untaken_pads(
     tech: &Tech,
     least: LeastRows,
