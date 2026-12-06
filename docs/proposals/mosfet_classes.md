@@ -617,10 +617,11 @@ to it and not only the repository's in its own test:
 
   | A marker's field | What holds it under the view |
   | -- | -- |
-  | Width of diffusion and of taps | The rows refuse a finger narrower than the view's width, as they refuse one under the class's least; the taps' drawing reads it |
+  | Width of diffusion and of taps | The rows refuse a finger narrower than the view's width, as a device under its class's least is refused; the tap rows' and the rings' columns' drawing reads the taps'. A butted tap takes its size from the butting's and the contacts' rules and the finger, and is refused under a view whose width that would not meet |
   | Space of diffusion and of taps, and between the two | `mos::dimensions`' gap between diffusions that share no region; the rows' stacking |
   | Width and space of poly | The gates' straps and heads, and the rows' regions |
-  | Space, and extension, of poly to diffusion and to taps | The heads' placement, a step's regions, the end caps; G13's passes in `finish` |
+  | Space of poly to diffusion and to taps | The heads' placement, a step's regions, the rings' placement; G13's passes in `finish` |
+  | Extension of poly past diffusion | The end caps, in the rows and in G13's passes |
   | Space of n-wells | The stacking's new well, frames side by side, the seam table |
   | Enclosure and space of an n-well to diffusion and to taps | The wells' reach and the gap between a row in a well and one outside it |
   | Space outside it to diffusion, taps, poly, n-wells and another marker | Frames side by side, the lowering's guard, the seam table, `finish` |
@@ -632,6 +633,12 @@ to it and not only the repository's in its own test:
   the routing's lowering would have to keep and reads no marker. The metals, the
   cuts and the routing read the base rules whatever class is near, which is
   sound only because no marker can change or add to what they read;
+
+- where a marker gives the space between two layers both ways round, the two are
+  one figure, as a space is; the base rules' readers do not agree on which
+  spelling they take (the stacking takes the first that it finds, `facing` and
+  the seam table the larger). An enclosure and an extension keep their
+  direction;
 
 - where two markers of one entry change the same figure, the entry's view takes
   the larger, as everywhere that two views meet.
@@ -1512,15 +1519,17 @@ implicit and given a class one marker of its own:
 ## Left for later
 
 - **sky130A's `thick_oxide`.** An `hvi` layer and marker with the high-voltage
-  figures (diffusion, the well's enclosures, the wells' 2.0 µm), and three
-  things that this proposal does not settle: the room that the computed `hvntm`
-  needs, checked against the mask as derived and not by one figure; the 0.7 µm
-  that the package's deck asks between an `hvi` edge and an n-well's where the
-  two do not coincide (hvi.5), where a band here takes its wells in with no
-  enclosure of its own; and the fill's 430 nm guard band inside a well with
-  thick-oxide diffusion, which the fill's format gives one figure per boundary
-  today. The high-voltage wells' check then passes a well under `hvi`, as its
-  decision foresaw.
+  figures (diffusion, the well's enclosures, the wells' 2.0 µm), and four things
+  that this proposal does not settle: a butted tap's 0.7 µm under `hvi`
+  (hvdifftap.16), which needs a floor of its own in the butting's drawing or the
+  technique refused there; the room that the computed `hvntm` needs, checked
+  against the mask as derived and not by one figure; the 0.7 µm that the
+  package's deck asks between an `hvi` edge and an n-well's where the two do not
+  coincide (hvi.5), where a band here takes its wells in with no enclosure of
+  its own; and the fill's 430 nm guard band inside a well with thick-oxide
+  diffusion, which the fill's format gives one figure per boundary today. The
+  high-voltage wells' check then passes a well under `hvi`, as its decision
+  foresaw.
 - **Low-threshold and high-threshold classes on sky130A** (`lvtn`, `hvtp`): new
   device classes in the descriptor, a marker each, and
   [decision 2](#the-users-decisions).
