@@ -392,6 +392,26 @@ four of Ledare's decks, 4.35 MB, were the same), and
 `show`'s default output for its deck. It isn't upstream; it would make a good
 upstream option of `show`'s.
 
+[`ordered_log.patch`](ordered_log.patch) writes ngspice's output stream a line
+at a time, so that what it prints on its output and its error streams, written
+to one pipe, is in the order that it printed it, a line at a time. ngspice
+prints its errors at once and its output, a pipe or a file in batch mode,
+through the C library's full buffering, in blocks written wherever it happens to
+flush them, so that `write`'s `binary raw file "./1_0.raw"` can reach the pipe
+after a later `tran simulation(s) aborted`. The solver's kernel reads both
+streams on one pipe and names an analysis that ngspice didn't complete by the
+plots that it wrote before and after it
+([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A session fails
+where ngspice says that it didn't complete an analysis, ..."), which needs that
+order. `main` sets the output stream line buffered before anything is printed,
+as its `-o` and `-p` options already do; what ngspice prints, and every file
+that it writes, is as it was, and only where its output is written in pieces
+changes. [`ordered_log_test`](ordered_log_test.py), which fails without the
+patch, holds the order of lines that it prints on each stream in turn. Like
+`op_soundness.patch`, it changes the simulator binary, so every simulation
+reruns, as the kernel's change that needs it does too; not upstreamed, as it
+serves a reader of both streams on one pipe.
+
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and
 changes only the reader's bookkeeping, inside `#ifdef INP_KEEP_LINES`, which the

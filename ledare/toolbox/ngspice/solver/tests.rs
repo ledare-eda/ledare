@@ -1078,6 +1078,243 @@ fn ngspice_reports_errors_by_their_lines_and_its_warnings_are_none() {
     }
 }
 
+/// The lines that ngspice 47 prints of a transient that it aborted, as in
+/// the session that found the kernel's gap, as the kernel reads them: the
+/// last reference value, its reason and its line that says so.
+const ABORTED: &str = " Reference value :  1.41419e-07\n\
+    doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.\n\
+    \n\
+    \n\
+    tran simulation(s) aborted\n";
+
+/// A transient that ngspice completed, then wrote, as the kernel reads it.
+fn completed(name: &str) -> String {
+    format!(
+        "Initial Transient Solution\n--------------------------\n\n\
+         error                                        1\n\n\
+         No. of Data Rows : 1008\nbinary raw file \"./{name}\"\n"
+    )
+}
+
+#[test]
+fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
+    let reason = "doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, \
+        timestep = 1.5625e-23: cause unrecorded.";
+    // A Monte Carlo session of three seeds, whose second aborted, after
+    // which ngspice went on to write its plot, cut short, and the third's.
+    let seeds = format!(
+        "{}{ABORTED}\nNo. of Data Rows : 538\nbinary raw file \"./2_0.raw\"\n{}\
+         Note: Simulation executed from .control section\n",
+        completed("1_0.raw"),
+        completed("3_0.raw"),
+    );
+    assert_eq!(
+        incomplete(&seeds).as_deref(),
+        Some(
+            format!(
+                "ngspice didn't complete an analysis that it ran after writing 1_0.raw \
+                 and before writing 2_0.raw:\n{reason}\ntran simulation(s) aborted"
+            )
+            .as_str()
+        )
+    );
+    // The first analysis, alone, of a session that wrote no plot before it;
+    // the last, after which it wrote none; and one of a deck that wrote
+    // none.
+    assert_eq!(
+        incomplete(&format!("{ABORTED}binary raw file \"./0_0.raw\"\n")).as_deref(),
+        Some(
+            format!(
+                "ngspice didn't complete an analysis that it ran before writing \
+                 0_0.raw:\n{reason}\ntran simulation(s) aborted"
+            )
+            .as_str()
+        )
+    );
+    assert_eq!(
+        incomplete(&format!("{}{ABORTED}", completed("1_0.raw"))).as_deref(),
+        Some(
+            format!(
+                "ngspice didn't complete an analysis that it ran after writing \
+                 1_0.raw:\n{reason}\ntran simulation(s) aborted"
+            )
+            .as_str()
+        )
+    );
+    assert_eq!(
+        incomplete(ABORTED).as_deref(),
+        Some(
+            format!("ngspice didn't complete an analysis:\n{reason}\ntran simulation(s) aborted")
+                .as_str()
+        )
+    );
+    // Two, each by its own plots, with the errors and the warnings that
+    // ngspice printed of the second since the plot before it, each once, not
+    // those before that plot, nor its notes and its tables of nodes; a plot
+    // written elsewhere by its path, and as text.
+    let operating_point = "Warning: singular matrix:  check node n\n\
+        Note: Starting dynamic gmin stepping\n\
+        Warning: singular matrix:  check node n\n\
+        Warning: Dynamic gmin stepping failed\n\
+        Error: The operating point could not be simulated successfully.\n\
+        \x20   Any of the following steps may fail.!\n\
+        Node                                   Last Voltage        Previous Iter\n\
+        warning                                           0                    0\n\
+        warning_flag                                      0                    0\n\
+        Error: The operating point could not be simulated successfully.\n\
+        doAnalyses: iteration limit reached\n\
+        op simulation(s) aborted\n";
+    let two = format!(
+        "Error: earlier\nWarning: earlier\nbinary raw file \"/elsewhere/0_0.raw\"\n\
+         {ABORTED}binary raw file \"./1_0.raw\"\n{operating_point}\
+         ASCII raw file \"./1_op.raw\"\n"
+    );
+    assert_eq!(
+        incomplete(&two).as_deref(),
+        Some(
+            format!(
+                "ngspice didn't complete 2 analyses:\n\
+                 one that it ran after writing /elsewhere/0_0.raw and before writing \
+                 1_0.raw:\n{reason}\ntran simulation(s) aborted\n\
+                 one that it ran after writing 1_0.raw and before writing 1_op.raw:\n\
+                 Warning: singular matrix:  check node n\n\
+                 Warning: Dynamic gmin stepping failed\n\
+                 Error: The operating point could not be simulated successfully.\n\
+                 doAnalyses: iteration limit reached\nop simulation(s) aborted"
+            )
+            .as_str()
+        )
+    );
+    // ngspice's warnings in their forms, and lines that aren't any.
+    for (line, warning) in [
+        (
+            "Warning: m=xx on .subckt line will override multiplier m hierarchy!",
+            true,
+        ),
+        ("Warning from checkvalid: vector n is not available", true),
+        ("  WARNING: in capitals", true),
+        ("warning:", true),
+        ("warning                                           0", false),
+        ("warning_flag                                      0", false),
+        ("warnings", false),
+        ("Note: Starting dynamic gmin stepping", false),
+    ] {
+        assert_eq!(warning_line(line), warning, "{line}");
+    }
+    // Each of ngspice's lines that says that it didn't complete one.
+    for line in [
+        "tran simulation(s) aborted",
+        "ac simulation interrupted",
+        "noise simulation not started",
+        "simulation aborted",
+        "simulation interrupted",
+    ] {
+        assert_eq!(
+            incomplete(&format!("{line}\n")),
+            Some(format!("ngspice didn't complete an analysis:\n{line}")),
+            "{line}"
+        );
+    }
+    // Lines that say nothing of the kind: a session whose every analysis
+    // completed, its warnings, its tables of nodes, of nodes of any names,
+    // and ngspice's own words of a deck that it couldn't read.
+    for log in [
+        seeds.replace(ABORTED, ""),
+        "Warning: Dynamic gmin stepping failed\nNote: True gmin stepping completed\n".to_string(),
+        "Node                                   Voltage\n\
+         simulation_aborted                           1\n\
+         xdut.simulation(s)                         0.5\n"
+            .to_string(),
+        "    Simulation interrupted due to error!\n".to_string(),
+        "a simulation(s) aborted early\nresimulation interrupted\n".to_string(),
+    ] {
+        assert_eq!(incomplete(&log), None, "{log:?}");
+    }
+}
+
+#[test]
+fn ngspices_output_and_errors_are_read_in_the_order_written() {
+    // On one pipe: on two, read apart, its errors came after its output.
+    let (directory, ngspice) = stand_in(
+        "kernel-order",
+        "#!/bin/sh\necho one\necho two >&2\necho three\necho four >&2\nexit 1\n",
+    );
+    let solver = Solver {
+        ngspice,
+        environment: vec![("PATH".into(), std::env::var_os("PATH").unwrap_or_default())],
+        deadline: Some(60),
+    };
+    let files = files_in(&directory.join("session"), &["point.arrow"]);
+    assert_eq!(
+        execute(&request("* deck\n"), &directory, &solver, &files).unwrap_err(),
+        Error::Failed("ngspice failed:\none\ntwo\nthree\nfour".to_string())
+    );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_with() {
+    // The stand-in writes the session's plots, and prints the log that the
+    // case gives, as ngspice writes a plot cut short after its analysis
+    // aborted, and exits as the case gives: 0, as a later analysis
+    // completed, or 1, as the last didn't.
+    let (directory, ngspice) = stand_in(
+        "kernel-incomplete",
+        "#!/bin/sh\ncp \"$WHERE/plot.raw\" 1_0.raw\ncp \"$WHERE/plot.raw\" 2_0.raw\n\
+         cat \"$WHERE/printed\"\nexit \"$(cat \"$WHERE/status\")\"\n",
+    );
+    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let mut request = request(&format!("write {OUTPUT}/1_0.raw\nwrite {OUTPUT}/2_0.raw\n"));
+    request.outputs = ["1_0.raw", "2_0.raw"]
+        .iter()
+        .map(|name| Output {
+            name: name.to_string(),
+            plot_prefix: "operating point".to_string(),
+            text: false,
+        })
+        .collect();
+    let session = directory.join("session");
+    let printed = format!(
+        "{}{ABORTED}binary raw file \"./2_0.raw\"\n",
+        completed("1_0.raw")
+    );
+    fs::write(directory.join("printed"), &printed).unwrap();
+    for status in ["0", "1"] {
+        fs::write(directory.join("status"), status).unwrap();
+        let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
+        let error = execute(&request, &directory, &solver, &files).unwrap_err();
+        assert_eq!(
+            error,
+            Error::Failed(format!(
+                "{}\n{}",
+                incomplete(&printed).unwrap(),
+                tail(&printed)
+            )),
+            "{status}"
+        );
+        // A session that fails leaves none of its files.
+        assert_eq!(listed(&session), Vec::<String>::new(), "{status}");
+    }
+    // Without the analysis cut short, it is written as ever.
+    fs::write(directory.join("status"), "0").unwrap();
+    fs::write(directory.join("printed"), printed.replace(ABORTED, "")).unwrap();
+    let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
+    execute(&request, &directory, &solver, &files).unwrap();
+    assert_eq!(
+        listed(&session),
+        ["1_0.arrow", "2_0.arrow", "session.binpb"]
+    );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
 /// `request(deck)` with one more output, a text one, `name`.
 fn with_text(deck: &str, name: &str, prefix: &str) -> SessionRequest {
     let mut request = request(deck);

@@ -287,6 +287,41 @@ _FAILED = {
 }
 
 
+def _seeds(
+    seeds: tuple[int, ...], aborting: tuple[int, ...]
+) -> session_pb2.SessionRequest:
+    """A session of Monte Carlo seeds, as a combined deck runs them, each a
+    transient of 1 µs written to `<seed>_0.raw`: the transient of each seed
+    in `aborting` aborts at 0.5 µs, where the circuit loses its solution (a
+    node's current law has no real root, so that ngspice's step falls too
+    small), and every other one completes."""
+    blocks = "".join(
+        f"setseed {seed}\n"
+        f"alterparam lost={'0.5u' if seed in aborting else '1'}\n"
+        "mc_source\n"
+        "tran 1n 1u\n"
+        f"write {kernel.OUTPUT}/{seed}_0.raw all\n"
+        "destroy all\n"
+        for seed in seeds
+    )
+    return session_pb2.SessionRequest(
+        deck="* seeds\n"
+        ".param lost=1\n"
+        "V1 a 0 1\n"
+        "R1 a b 1k\n"
+        "B1 b 0 I = (time > lost ? 1 : 0) * (1 + v(b) * v(b))\n"
+        "R2 b 0 1k\n"
+        ".control\n"
+        "set filetype=binary\n"
+        "optran 1 1 1 0 0 0\n" + blocks + ".endc\n.end\n",
+        spiceinit=["set ngbehavior=hsa"],
+        outputs=[
+            session_pb2.Output(name=f"{seed}_0.raw", plot_prefix="transient")
+            for seed in seeds
+        ],
+    )
+
+
 def _bits(values: npt.NDArray[np.float64] | npt.NDArray[np.complex128]) -> list[int]:
     """Each value's bits, of a complex value its real and then its imaginary
     part's, as the array holds them, which no arithmetic changes."""
@@ -847,6 +882,85 @@ class KernelTest(unittest.TestCase):
                 f"manifest, and ngspice's launcher ({ngspice}) "
                 "needs a directory of runfiles; give the kernel --ngspice",
             ),
+        )
+
+    def ngspice_ran(self, request: session_pb2.SessionRequest) -> tuple[int, Path]:
+        """The pinned ngspice's exit status of `request`'s deck, which it
+        runs alone, as the kernel runs it, in a directory of its own, which
+        it returns, holding the plots that it wrote."""
+        files = runfiles.Create()
+        assert files is not None
+        ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
+        assert ngspice is not None
+        where = Path(tempfile.mkdtemp(dir=self.directory))
+        (where / "deck.cir").write_text(
+            request.deck.replace(kernel.OUTPUT, ".").replace(
+                kernel.MODELS, str(self.directory)
+            )
+        )
+        (where / ".spiceinit").write_text(
+            "".join(f"{line}\n" for line in request.spiceinit)
+        )
+        ran = subprocess.run(
+            [ngspice, "-b", "deck.cir"],
+            cwd=where,
+            env={**files.EnvVars(), "HOME": str(where), "PATH": "/usr/bin:/bin"},
+            capture_output=True,
+            check=False,
+        )
+        return ran.returncode, where
+
+    def test_an_analysis_that_ngspice_didnt_complete_fails_its_session(
+        self,
+    ) -> None:
+        """With the pinned ngspice: a Monte Carlo seed's transient whose step
+        falls too small aborts, and ngspice writes its plot cut short and
+        goes on to the next seed's, and, as that completes, exits 0, as it
+        did of the double tail's seed 12 (`_seeds`). The session fails
+        whatever ngspice exits with, publishing nothing, in words that name
+        the analysis by the plots that ngspice wrote before and after it,
+        which name its seed, and quote what ngspice said of it: so does a
+        session of that seed alone, whose ngspice exits 1. Of the same deck
+        with every seed's transient complete, the session is written as
+        ever, each plot's file ngspice's values, bit for bit, and its
+        protobuf the request's digest alone."""
+        reason = "doAnalyses: TRAN:  Timestep too small; time = 5e-07, timestep = "
+        for label, seeds, aborting, status, ran in (
+            ("a seed among others", (1, 2, 3), (2,), 0, "after writing 1_0.raw and "),
+            ("a seed alone", (2,), (2,), 1, ""),
+        ):
+            with self.subTest(case=label):
+                request = _seeds(seeds, aborting)
+                exited, where = self.ngspice_ran(request)
+                self.assertEqual(exited, status)
+                (cut,) = raw_testing.plots((where / "2_0.raw").read_bytes())
+                self.assertLess(cut.in_order[0][-1], 1e-6)
+                found, message = self.simulate(request, None, {}, 60)
+                self.assertEqual(found, 1, message)
+                said = (
+                    f"ngspice didn't complete an analysis that it ran {ran}"
+                    f"before writing 2_0.raw:\n{reason}"
+                )
+                self.assertTrue(message.startswith(said), message)
+                self.assertIn("\ntran simulation(s) aborted\n", message)
+                self.assertEqual(list(self.session.iterdir()), [])
+        request = _seeds((1, 2, 3), ())
+        exited, where = self.ngspice_ran(request)
+        self.assertEqual(exited, 0)
+        case = _Case(
+            {
+                name: (where / name).read_bytes()
+                for name in ("1_0.raw", "2_0.raw", "3_0.raw")
+            },
+            [(output.name, output.plot_prefix) for output in request.outputs],
+        )
+        self.assertEqual(self.simulate(request, None, {}, 60), (0, ""))
+        self.checked(request, case, "complete")
+        self.assertEqual(
+            (self.session / kernel.SESSION).read_bytes(),
+            session_pb2.SessionResult(
+                request_digest=kernel.digest(request)
+            ).SerializeToString(deterministic=True),
         )
 
     def test_failed_operating_points_and_disabled_optran_fail_the_session(

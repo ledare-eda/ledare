@@ -32,6 +32,7 @@ exports_files([
     "klu_refine.patch",
     "ngspice.sh.tpl",
     "op_soundness.patch",
+    "ordered_log.patch",
     "show_exact.patch",
 ])
 
@@ -61,6 +62,18 @@ py_test(
     name = "op_soundness_test",
     size = "small",
     srcs = ["op_soundness_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# A regression test of ordered_log.patch, which fails without it: ngspice's
+# output and error streams, written to one pipe, are in the order printed.
+py_test(
+    name = "ordered_log_test",
+    size = "small",
+    srcs = ["ordered_log_test.py"],
     data = [":ngspice"],
     env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     python_version = PYTHON_VERSION,

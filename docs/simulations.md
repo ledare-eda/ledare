@@ -281,6 +281,25 @@ switches, or the inner node of a NAND or NOR stack whose series devices are cut
 off. Inspect the bias state, switch configuration or floating subcircuit rather
 than relying on a transient fallback.
 
+## When an analysis doesn't complete
+
+ngspice stops an analysis that it can't continue, such as a transient whose time
+step falls too small, or any analysis whose operating point fails, and says so
+(`tran simulation(s) aborted`). It then goes on to the deck's next line and
+writes what the analysis simulated, cut short. Such a session fails, even where
+a later analysis completes and ngspice exits 0, so that no measurement reads a
+cut-short analysis as a result: in a Monte Carlo session of several seeds, one
+seed's aborted transient fails the session, as it would fail a session of that
+seed alone. The message names the analysis by the plots that ngspice wrote
+before and after it, `<seed>_<index>.raw`, and quotes what ngspice said of it,
+before the tail of ngspice's log:
+
+```text
+ngspice didn't complete an analysis that it ran after writing 11_op.raw and before writing 12_0.raw:
+doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.
+tran simulation(s) aborted
+```
+
 ## Bazel ownership and caching
 
 `ledare_block` creates one shared simulation pool per PDK and

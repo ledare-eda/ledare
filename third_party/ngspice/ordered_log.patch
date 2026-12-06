@@ -1,0 +1,38 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1990 Regents of the University of California
+SPDX-License-Identifier: BSD-3-Clause
+
+Source: ngspice 47.
+
+Writes ngspice's output stream a line at a time, so that what it prints on
+its output and its error streams, written to one pipe, is in the order that
+it printed it, a line at a time.
+
+ngspice prints its error stream unbuffered and its output stream, which is a
+pipe or a file in batch mode, through the C library's full buffering, which
+writes it in blocks of a few kilobytes, wherever ngspice happens to flush
+it: so a line that it printed on its output, as `write`'s `binary raw file
+"./1_0.raw"`, can reach the pipe after one that it printed later on its
+error stream, as `tran simulation(s) aborted`. The solver's kernel reads
+both streams on one pipe and names an analysis that ngspice didn't complete
+by the plots that it wrote before and after it (ledare/toolbox/ngspice/docs/
+decisions.md, "A session fails where ngspice says that it didn't complete an
+analysis, ..."), which needs that order. main sets its output stream line
+buffered before anything is printed, as its `-o` and `-p` options already
+do. What ngspice prints, and every file that it writes, is as it was, to the
+byte; only the points at which its output stream is written change.
+
+--- a/src/main.c
++++ b/src/main.c
+@@ -869,6 +869,11 @@
+     bool volatile oflag = FALSE;
+     bool srflag = FALSE;
+
++    /* Ledare: write the output stream a line at a time, as the error
++       stream is written at once, so that the two written to one pipe
++       are in the order that they were printed. */
++    setvbuf(stdout, NULL, _IOLBF, BUFSIZ);
++
+ #ifdef TRACE
+     /* this is used to detect memory leaks during debugging */
+     /* added by SDB during debug . . . . */
