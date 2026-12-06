@@ -748,24 +748,17 @@ pub fn flattened(
                 walk(sub_mod, path, written, placed, cell_devices, found);
                 path.pop();
             } else if is_x {
-                let within = if path.is_empty() {
-                    spice.clone()
-                } else {
-                    format!("{}.{spice}", path.join("."))
-                };
+                // The devices of a PDK's cell, inside the instances and the
+                // cell's own, by ngspice's flat names (`deck_words::flat`).
+                let mut within = path.clone();
+                within.push(spice.to_lowercase());
                 if let Some(devs) = cell_devices.get(&cell.to_lowercase()) {
-                    for d in devs {
-                        if let Some(first) = d.chars().next() {
-                            found.push(format!("{first}.{within}.{d}").to_lowercase());
-                        }
+                    for d in devs.iter().filter(|d| !d.is_empty()) {
+                        found.push(deck_words::flat(d, &within));
                     }
                 }
-            } else if !path.is_empty() {
-                if let Some(first) = spice.chars().next() {
-                    found.push(format!("{first}.{}.{spice}", path.join(".")).to_lowercase());
-                }
-            } else {
-                found.push(spice.to_lowercase());
+            } else if path.is_empty() || !spice.is_empty() {
+                found.push(deck_words::flat(spice, path.as_slice()));
             }
         }
     }

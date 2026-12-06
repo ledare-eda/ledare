@@ -17,7 +17,7 @@ use simulation_rust_proto::ledare::{Simulation, StressSubcircuits};
 
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
 use crate::process::Process;
-use crate::readback::{self, NEGATED, PARAMETERS, Source, Written};
+use crate::readback::{self, PARAMETERS, Source, Written};
 use crate::stress::{self, Coefficients, MOBILITY, Mosfets, PARAMETER, Stressed, THRESHOLD};
 
 // SKY130's nfet_01v8 and pfet_01v8 coefficients against a 0.44 um reference
@@ -1025,7 +1025,7 @@ fn stress_apply_distinguishes_positive_and_negative_zero_scale() {
 #[test]
 fn readback_commands_tags_and_named_refusals() {
     assert_eq!(PARAMETERS, ["w", "l", "sa", "sb", "nf", "delvto", "mulu0"]);
-    assert_eq!(NEGATED, "n");
+    assert_eq!(deck_words::NEGATED, 'n');
 
     // Tags for nominal (seed 0) and Monte Carlo (seed > 0), negated or not.
     assert_eq!(readback::tags(0, false), vec!["0"]);

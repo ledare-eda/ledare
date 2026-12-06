@@ -2680,7 +2680,7 @@ fn every_compiled_deck_is_one_that_the_kernel_runs() {
         .map(|n| format!("v(n{n})"))
         .collect();
     for line in [analysis_saves(&[]), analysis_saves(&many), saves(&many)].concat() {
-        assert!(solver_kernel::commands::compiled_line(&line), "{line:?}");
+        assert!(deck_words::is_control_line(&line), "{line:?}");
     }
 }
 
@@ -3143,4 +3143,215 @@ fn every_deck_of_names_that_the_circuit_takes_is_one_that_the_kernel_runs() {
     ] {
         assert!(nets.chars().any(|c| kind(&c)), "{nets}");
     }
+}
+
+/// A testbench whose source, switch and own net are two instances deep,
+/// `DUT.CORE`: its source `VIN` drives the net `signal` of `CORE` through
+/// a resistor to its net `mid` and a switch to ground, `CORE`'s `signal`
+/// is `DUT`'s and the testbench's; and a source of the testbench's own,
+/// `VREF`, drives its net `ref` through a resistor to ground.
+fn nested_fixture() -> ExtractedFixture {
+    let connection = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    let instance = |name: &str, module: &str| Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: vec![connection("signal", "signal"), connection("vss", "vss")],
+        ..Default::default()
+    };
+    let ports = || {
+        vec![
+            port_io("signal", port::Direction::OUTPUT),
+            port_io("vss", port::Direction::INOUT),
+        ]
+    };
+    let switch = Device {
+        name: "S1".to_string(),
+        kind: Some(device::Kind::Switch(Box::new(Switch {
+            a: "mid".to_string(),
+            b: "vss".to_string(),
+            cp: "signal".to_string(),
+            cn: "vss".to_string(),
+            on: 1e3,
+            off: 1e12,
+            threshold: 0.5,
+            width: 0.1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "testbench".to_string(),
+            modules: vec![
+                Module {
+                    name: "testbench".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["gnd".to_string(), "signal".to_string(), "ref".to_string()],
+                        devices: vec![
+                            resistor("RL", "signal", "gnd", 1e3),
+                            vsource("VREF", "ref", "gnd", 1.0, 1.0, 0.0),
+                            resistor("RREF", "ref", "gnd", 1e3),
+                        ],
+                        instances: vec![Instance {
+                            connections: vec![
+                                connection("signal", "signal"),
+                                connection("vss", "gnd"),
+                            ],
+                            ..instance("DUT", "outer")
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "outer".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: ports(),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["signal".to_string(), "vss".to_string()],
+                        instances: vec![instance("CORE", "core")],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "core".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: ports(),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["signal".to_string(), "vss".to_string(), "mid".to_string()],
+                        devices: vec![
+                            vsource("VIN", "signal", "vss", 1.0, 0.0, 0.0),
+                            resistor("RM", "signal", "mid", 1e3),
+                            switch,
+                        ],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    extract_fixture(&fixture).unwrap()
+}
+
+/// Each name that a deck gives a source, a device or a node inside
+/// instances is one that the kernel runs: a sweep of a source two instances
+/// deep by its flat name without its letter, `dc V.xdut.xcore.vvin ...`; a
+/// probe of a net there, `v(xDUT.xCORE.mid)`, which the capture saves too;
+/// and the noise totals of the devices there, of a switch's control's card
+/// among them, `onoise_total_r.xdut.xcore.rs1#control`. A source inside
+/// instances is named nowhere else: the compiler refuses one as a noise
+/// analysis's source or a drive's, naming it, as it saves the currents of
+/// the testbench's own sources alone.
+#[test]
+fn a_nested_source_device_and_node_are_named_as_the_kernel_runs_them() {
+    let mut cache = SpiceCache::new();
+    let fixture = nested_fixture();
+    let nested = ".xdut.xcore.vvin";
+    let analyses = [
+        Analysis::Op,
+        Analysis::Dc {
+            source: nested.to_string(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        },
+        Analysis::Noise {
+            output: "ref".to_string(),
+            source: "VREF".to_string(),
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 10,
+        },
+    ];
+    let request = lowered(
+        &fixture,
+        &default_sim(),
+        &analyses,
+        &["DUT.CORE.mid".to_string()],
+        false,
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap()
+    .request;
+    let lines: Vec<&str> = request.deck.lines().collect();
+    assert!(
+        lines.contains(&"dc V.xdut.xcore.vvin 0.0 1.0 0.5"),
+        "{}",
+        request.deck
+    );
+    let saved = |vector: &str| {
+        lines
+            .iter()
+            .any(|line| line.starts_with("save ") && line.split(' ').any(|word| word == vector))
+    };
+    for vector in [
+        "v(xDUT.xCORE.mid)",
+        "i(VVREF)",
+        "onoise_total_r.xdut.xcore.rrm",
+        "onoise_total_r.xdut.xcore.rs1#control",
+    ] {
+        assert!(saved(vector), "{vector}: {}", request.deck);
+    }
+    assert!(!saved("i(VVIN)"), "{}", request.deck);
+    assert!(
+        lines.contains(&"save v(xDUT.xCORE.mid)"),
+        "{}",
+        request.deck
+    );
+    assert_eq!(refused_by_kernel(&request), None);
+
+    // A source inside instances as a noise analysis's source, or a drive's.
+    let noise = Analysis::Noise {
+        output: "ref".to_string(),
+        source: nested.to_string(),
+        start_hz: 1.0,
+        stop_hz: 1e6,
+        points_per_decade: 10,
+    };
+    assert_eq!(
+        lowered(
+            &fixture,
+            &default_sim(),
+            &[noise],
+            &[],
+            false,
+            None,
+            None,
+            None,
+            &mut cache
+        )
+        .unwrap_err(),
+        format!(
+            "noise source {} is not a top-level device of testbench; use the exact schematic \
+             source name",
+            ledare_literals::quoted(nested)
+        )
+    );
+    let top = fixture
+        .testbench
+        .modules
+        .iter()
+        .find(|module| module.name == "testbench")
+        .unwrap();
+    assert_eq!(
+        crate::deck::source_commands(top, &[(nested.to_string(), 1.0)]).unwrap_err(),
+        format!(
+            "source {} is not a top-level device of testbench; use the exact schematic source \
+             name",
+            ledare_literals::quoted(nested)
+        )
+    );
 }

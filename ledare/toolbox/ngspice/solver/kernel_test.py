@@ -1359,7 +1359,7 @@ class KernelTest(unittest.TestCase):
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
-                "dc VV1 0 1 0.5\n"
+                "dc VV1 0.0 1.0 0.5\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
                 ".end\n",
@@ -1381,7 +1381,7 @@ class KernelTest(unittest.TestCase):
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
-                "dc VV1 0 1 0.5\n"
+                "dc VV1 0.0 1.0 0.5\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
                 ".end\n",

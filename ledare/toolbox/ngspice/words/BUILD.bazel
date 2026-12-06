@@ -13,17 +13,25 @@ package(
 # The words of a request's deck that the deck compiler writes and the solver
 # kernel reads alike (words.rs): the kernel links it, so that an edit of it
 # reruns every simulation (//ledare/toolbox/ngspice:kernel_closure_test), and
-# it links the circuit's names alone.
+# it links the circuit's names, the framework's names of a node's voltage
+# and Ledare's literals alone.
 rust_library(
     name = "words",
     srcs = [
+        "files.rs",
+        "lines.rs",
+        "names.rs",
         "words.rs",
         "words_tests.rs",
     ],
     crate_name = "deck_words",
     crate_root = "words.rs",
     edition = RUST_EDITION,
-    deps = ["//ledare/circuit:names_rust"],
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare/circuit:names_rust",
+        "//ledare/sim/compile:vectors",
+    ],
 )
 
 rust_test(

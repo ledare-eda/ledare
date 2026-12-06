@@ -1940,8 +1940,10 @@ vector, `destroy all`, `delete all`, `op`, a noise analysis's `unset sqrnoise`,
 `alterparam ledare_mm_<i>=<value>`; `alter <source> dc = <value>`; a `save` of
 vectors, each a node's voltage, a source's current, a noise analysis's own or a
 device's noise total; the analyses of their own arguments,
-`dc <source> <start> <stop> <step>`, `ac dec <points> <start> <stop>`,
-`tran <step> <stop>` and `tran <step> <stop> <from> <greatest step>`, and
+`dc <source> <start> <stop> <step>`, its source a device of the top module's
+(`VVIN`) or one inside instances by ngspice's flat name of it without its letter
+(`V.xdut.vvin`), `ac dec <points> <start> <stop>`, `tran <step> <stop>` and
+`tran <step> <stop> <from> <greatest step>`, and
 `noise v(<node>) <source> dec <points> <start> <stop> 1`; a `write` of a plot,
 `<seed>_<index>.raw` or `<seed>_<index>_noise.raw`, to the session's directory;
 the capture's `ledare_point` and `ledare_listed`, `<seed>_op.raw` and
@@ -1955,179 +1957,198 @@ name's form too (`is_net_name`: a letter or `_`, then letters, digits, `_`, `.`,
 `[` and `]`, as `signal[3]`); a source is `V` or `I` and a device's name
 (`is_name`); and a device's noise total names its flat name, lower-case, of a
 name's characters and of `#`, by which Ledare names a card that it writes inside
-a device (a switch's control, `rs1#control`). These names, the model files'
-paths and the files that a deck writes are words of a crate that the compiler
-and the kernel share (ledare/toolbox/ngspice/words, `deck_words`), of the
-circuit's names, a crate of their own (ledare/circuit/names.rs, `circuit_names`,
-which the circuit's crate gives as its `names`): the compiler writes each
-through it and refuses a deck of a vector or a model's path outside it, naming
-it (compile/deck.rs, `check_vectors` and `model_include`), so that whatever the
-compiler writes, the kernel runs, and a name that the circuit takes is never
-refused. The kernel links that crate and the circuit's names alone, so that an
-edit of the rest of the circuit's crate reruns no simulation. The capture's
-`op >& ledare_capture.log` must be followed, past its options, by
-`if $sim_status = 0`, as the compiler writes it. `set plainwrite` and
-`unset plainwrite` are the lines between which a deck that holds a switch writes
-each of its plots. Each startup line must be `set ngbehavior=<word>`, its word
-of lower-case letters and digits, or `set sqrnoise`, which each noise analysis
-unsets ("A `Noise` analysis's output is its spectra plot, ..."), the forms of a
-PDK's `.spiceinit` that Ledare supports: the compiler writes a PDK's line so,
-canonical, as `set ngbehavior=hsa` of `set ngbehavior = hsa`, which ngspice
-reads alike, and refuses a PDK of any other line, naming it (compile/stored.rs,
-`startup_line`; compile/deck.rs, `startup`), so that the compiler and the kernel
-agree on each request's bytes; a transient under `set sqrnoise` is stored whole,
-as under any line but `ngbehavior`'s. A test that runs a deck of its own through
-the kernel writes the compiler's forms:
-spec/measurements/framework/captured_test.py's deck without the capture keeps
-its noise analysis's points per summary, and decks_ngspice_test.py's session of
-a gradient's requests names each member's files as the merge does. So no deck
-that the kernel runs pauses or resumes an analysis, sends one's messages, and
-ngspice's statements of it, to a file but the capture's, writes to the error
-stream itself (`echo ... > /dev/stderr`, `shell`), runs another script
-(`source`) or its netlist's cards (`run`), or includes a file but a pinned
-model's. An allowlist, as no list of what to refuse holds what ngspice's command
-language may gain; the compiler's forms are few, and a change to them changes
-this list with them, which compile_test holds: each deck that it compiles of
-each analysis, of every analysis together on gf180mcuD with its startup line, of
-a Monte Carlo seed, of a gradient, of a read-back, of a drive and of a switch is
-one that the kernel runs; so is a deck of a bus's net, saved and a noise
-analysis's output, and of a model's file with a space in its path, whose path
-outside the root, absolute, of `..` or of a quote the compiler refuses; and so
-is every deck of names drawn at random of the circuit's forms, of nets of dots
-and brackets, saved, swept through, probed inside an instance and a noise
-analysis's output, and of devices' and instances' names. body_tests.rs holds
-that every node of a module of cards, and the path to it, is a node of
-`deck_words`. *Rejected:* a grammar of names and paths of the kernel's own,
-which a review found narrower than what the compiler writes: it refused a bus's
-net, `v(signal[3])`, and a model's path with a space, both of which ngspice ran.
-The kernel doesn't read the pinned models' files that a deck includes, nor what
-they include: Ledare pins them, and to read them it would resolve each include
-and `.lib` section under the model root and parse ngspice's cards as ngspice
-does, which is neither cheap nor certain. A model whose warning, printed as it
-is, holds a line of its own (an OSDI model's) could still make one. Every
-request that the review collected passed the check, refusing none: 11,998
-requests, 10,368 distinct, of the pools that the change re-simulated, on both
-PDKs, before and after layout and of sign-off's checks, Monte Carlo and merged
-sessions among them. It fails a session in which ngspice aborted an analysis or
-didn't start one, or stated that it started one and no outcome of it, as where
-the command returned before it ran it; one in which it interrupted one, whatever
-follows; and one in which any `resume` started, by that first statement alone,
-whatever the `resume` went on with, whether it went on with an interrupted
-analysis, ran the circuit's analyses where there was none, or returned before it
-said how it ended (`incomplete`): Ledare's decks never pause an analysis
-(`stop`) nor resume one, which the kernel refuses a deck of, so that an
-interrupt, which pauses an analysis too, is what ngspice may still state so of,
-an interrupt that pauses one is no run of a deck's, and what a deck writes of an
-analysis while it stands interrupted is cut short though a `resume` completes it
-after, so that the kernel follows no interrupted analysis to its `resume` and
-says, of one, that Ledare's decks don't pause or resume analyses. A `resume`
-after an interruption that ngspice stated, before another analysis, adds to that
-analysis what ngspice said of it, each line once, as a breakpoint left set
-interrupts each `resume` again with the same words; one after none that it
-stated, as where the analysis's messages went to a file, fails the session
-itself. It names each by the plots that ngspice wrote last before it and next
-after it: a deck writes each seed's analyses, `<seed>_<index>.raw`, after each,
-so that "ngspice didn't complete an analysis that it ran after writing 11_op.raw
-and before writing 12_0.raw" names the seed and the analysis, and "ngspice
-interrupted an analysis that it ran before writing one.raw; Ledare's decks don't
-pause or resume analyses" one that it interrupted; and it quotes, of each, what
-ngspice said of it on its error stream since its statement before, each line by
-which it reported an error or warned, its reason and its words that it didn't
-complete it, each once, as ngspice repeats a warning at each step of its search
-for an operating point; then the end of ngspice's log, as for every failure. It
-checks this before ngspice's exit status and its errors, so that a session of
-the seed alone fails in the same words, which its log's last 40 lines may not
-hold (on gf180mcuD the seed's read-back of its stress, after it, prints dozens
-of lines). ngspice prints its statements through `cp_err`, with a command's
-other messages, so that the operating point that each seed captures after its
-analyses, whose messages go to a file of the session's (`op >& <file>`, "Every
-simulation keeps an operating point ..."), sends its own there, and its failure,
-which fails no session, says nothing to the kernel; a deck that sends an
-analysis's messages to a file so has the kernel read nothing of it, which the
-compiler's decks do of the capture alone. solver/kernel_test.py simulates, with
-the pinned ngspice, a session of three seeds whose second's transient aborts,
-and that seed's alone, each failing in those words; the same session complete,
-its plots ngspice's bit for bit; a title and an `echo` of ngspice's words, which
-fail no session; and a transient that a breakpoint interrupts, ngspice exiting 0
-without an error, whose plot is written and which an operating point then
-abandons, which a `resume` completes, its plot written after, or which a
-`resume` completes after the deck writes an operating point's plot, and a run of
-a deck's `.tran` and `.noise` cards that ngspice interrupts, which completes the
-noise analyses before ngspice says so, each of which fails; and a `resume` of
-nothing, which runs the deck's `.tran` card to its end, a `resume` that can't
-open the file of a paused `run <file>`, whose messages went to a file, and
-returns before it says how it ended, and two `resume`s that a breakpoint
-interrupts again, which fail too; solver/kernel_test.py also refuses, before
-ngspice runs, the review's `resume` and interrupted transient whose messages go
-to a file, of each of which ngspice alone exits 0 with its plot written, and the
-other hand-written decks that the earlier versions of this change ran (a
-`resume` of nothing, a `run` of a deck's cards, an `echo`, a `shell` command, a
-transient operating point, an `op` whose messages go to a file of its own, a
-pause in a session's startup lines) and a `*#` card, an include of a file but a
-pinned model's, and a startup line of other spacing; tests.rs holds that a deck
-of each of the compiler's forms runs, a deck of a switch's writes among them,
-that each other command and form, of other arguments, options, operands, files
-or whitespace, the capture without what follows it, a control section's
-delimiters of more, the cards outside it that run a command or include another
-file, each other startup line and a script are refused, naming the line, and
-that a refused deck is refused before ngspice runs, publishing nothing; it holds
-the words, each outcome, the interrupted and resumed analyses' cases, the lines
-that are no statement and the failure whatever ngspice exits with;
-//third_party/ngspice:analysis_status_test holds the statements and fails
-without the patch. It is the kernel's, the one program that reads ngspice's log,
-which no result keeps, and through which every result passes, a solver action's
-and an in-process caller's, before any reader reads it; a check after it would
-read the analysis's plot, and would need to know where each analysis ends, which
-a request's plan holds and the kernel doesn't. Both the kernel and ngspice are
-in every solver action's key ("A solver action runs the kernel alone, ..."), so
-the change reran every simulation of every block, about 6,600 `LedareSimulate`
-actions, which the owner approved for it; the patch, in the same key, reran none
-more. *Rejected:* statements that a deck can't send elsewhere, written past a
-command's redirection to ngspice's own error stream or to a file descriptor of
-their own (a deck could still send text like them, or a command's own, wherever
-a command can, and the capture's statements must go with its messages to its
-file; the compiler writes none of the commands that would, so that refusing them
-holds the boundary whole, where each further statement closed one more path: the
-fifth review found a `resume >& <file>` and an interrupted transient whose
-messages went to a file); a list of the commands to refuse, `stop`, `resume` and
-the redirections (`source`, `step`, `run` and a script each passed one, and a
-later ngspice may add more); ngspice's own words taken for its statement, read
-on its output and its error streams as one pipe, which a patch had ngspice write
-a line at a time so that a plot's `binary raw file` line came in order (the
-first version of this change: a title, an `echo` or a warning that held the
-words failed a session that completed, and a `resume` that completed an
-interrupted analysis says nothing, so that it failed too; on one pipe no line's
-stream is known); a check in the readers of a plot that its last point reaches
-its analysis's end (a transient's stop time, a sweep's last value, a
-frequency's, each to a tolerance of its own, and the runner's decoder,
-sign-off's measurements, the views' curves and the operating point's reader
-would each make it, so that one that didn't would read the plot); the deck
-testing `sim_status` after each analysis and failing ngspice (every request's
-bytes would change, rerunning every plan and simulation as well, a deck that the
-compiler didn't write would still pass, and `sim_status` says nothing of a
-`resume`); the sample marked failed in the session's result for its readers to
-handle (session.proto and every reader would change, a reader that didn't check
-would read it, and a result that says so is cached, as "A simulation pool's
-actions ... have no deadline of their own" rejected); statements on a file
-descriptor of their own (the kernel would pass one to the process that it
-starts, which Rust's `Command` doesn't, and the error stream is ngspice's
-already); ngspice's `-o`, which writes both streams to one file in order (it
-also makes ngspice exit where it fails to source a deck and drops its progress
-lines, which would change which sessions fail and what their logs say); the
-statements always printed (every other run of ngspice, a test's or a person's,
-would print them); the failure of a `resume` left to the statements of how it
-ended, at each of its exits (the fourth version of this change: `com_resume`
-returns at three more exits where it can't open a paused `run <file>`'s file,
-stating nothing, and ngspice exited 0; a statement at its entry, before any
-check, needs no list of exits); an interrupted analysis followed until a
-`resume` completes it, which fails the session only where a later analysis
-abandons it or its own plot is written while it stands interrupted (the second
-and third versions of this change: Ledare's compiler never pauses or resumes an
-analysis, so that the rule served hand-written decks alone, and each review
-found a hole in it, the third a run of a deck's `.tran` and `.noise` cards,
-whose interruption ngspice states after the noise analyses' plots, so that the
-kernel took the last for the interrupted analysis's own, passed a transient
-written cut short and failed a noise analysis written whole).
+a device (a switch's control, `rs1#control`), each instance's card and its own
+after the device's letter inside instances (`r.xdut.xcore.rs1#control`). Each of
+these lines and operands is a formatter of a crate that the compiler and the
+kernel share (ledare/toolbox/ngspice/words, `deck_words`), beside its recognizer
+and of the same pieces (its prefixes, separators, affixes and the rule by which
+ngspice flattens a device's name inside instances, `flat`): a number, a count, a
+node, a node's voltage, a source, its current, a flat name, a swept source, a
+device's noise totals, the model files' include, each file that a deck writes,
+each control line, and each startup line. The compiler writes each line of its
+control section, and each operand of one, through its formatter, and refuses a
+deck of a vector, a model's path or a swept source outside them, naming it
+(compile/deck.rs, `check_vectors` and `model_include`; compile/adapt.rs,
+`analysis_of`); the kernel's grammar (solver/commands.rs) spells no line or
+operand of its own, and holds only where ngspice reads commands and the
+capture's order. So whatever the compiler writes, the kernel runs, and a name
+that the circuit takes is never refused. The names are the circuit's, a crate of
+their own (ledare/circuit/names.rs, `circuit_names`, which the circuit's crate
+gives as its `names`); the path to a node and its voltage are the framework's
+(ledare/sim/compile/vectors.rs, `sim_vectors`), whose probe walk names a probed
+node by them, as no target of `ledare` outside the toolbox may depend on it, and
+`deck_words` gives them as its own. The kernel links these crates and Ledare's
+literals alone, so that an edit of the rest of the circuit's crate reruns no
+simulation. A source inside instances is a deck's in a sweep alone: the compiler
+refuses one as a noise analysis's source or a drive's, and saves the currents of
+the top module's sources alone. The capture's `op >& ledare_capture.log` must be
+followed, past its options, by `if $sim_status = 0`, as the compiler writes it.
+`set plainwrite` and `unset plainwrite` are the lines between which a deck that
+holds a switch writes each of its plots. Each startup line must be
+`set ngbehavior=<word>`, its word of lower-case letters and digits, or
+`set sqrnoise`, which each noise analysis unsets ("A `Noise` analysis's output
+is its spectra plot, ..."), the forms of a PDK's `.spiceinit` that Ledare
+supports: the compiler writes a PDK's line so, canonical, as
+`set ngbehavior=hsa` of `set ngbehavior = hsa`, which ngspice reads alike, and
+refuses a PDK of any other line, naming it (compile/stored.rs, `startup_line`;
+compile/deck.rs, `startup`), so that the compiler and the kernel agree on each
+request's bytes; a transient under `set sqrnoise` is stored whole, as under any
+line but `ngbehavior`'s. A test that runs a deck of its own through the kernel
+writes the compiler's forms: spec/measurements/framework/captured_test.py's deck
+without the capture keeps its noise analysis's points per summary, and
+decks_ngspice_test.py's session of a gradient's requests names each member's
+files as the merge does. So no deck that the kernel runs pauses or resumes an
+analysis, sends one's messages, and ngspice's statements of it, to a file but
+the capture's, writes to the error stream itself (`echo ... > /dev/stderr`,
+`shell`), runs another script (`source`) or its netlist's cards (`run`), or
+includes a file but a pinned model's. An allowlist, as no list of what to refuse
+holds what ngspice's command language may gain; the compiler's forms are few,
+and a change to them changes this list with them, which compile_test holds: each
+deck that it compiles of each analysis, of every analysis together on gf180mcuD
+with its startup line, of a Monte Carlo seed, of a gradient, of a read-back, of
+a drive and of a switch is one that the kernel runs; so is a deck of a bus's
+net, saved and a noise analysis's output, and of a model's file with a space in
+its path, whose path outside the root, absolute, of `..` or of a quote the
+compiler refuses; and so is every deck of names drawn at random of the circuit's
+forms, of nets of dots and brackets, saved, swept through, probed inside an
+instance and a noise analysis's output, and of devices' and instances' names;
+and so is a deck of a source, a switch and a net two instances deep, swept,
+probed and named by their noise totals. words_test holds each formatter's words,
+over a range of values, of nested instances, brackets and dots, to its
+recognizer, and adapt_tests.rs a swept source's to the compiler's refusal of any
+other. body_tests.rs holds that every node of a module of cards, and the path to
+it, is a node of `deck_words`. *Rejected:* a grammar of lines, names and paths
+of the kernel's own, kept in step with the compiler's by hand, which reviews
+found narrower than what the compiler writes, one form at a time: it refused a
+bus's net, `v(signal[3])`, a model's path with a space, and a sweep of a source
+inside an instance, `dc V.xdut.vvin ...`, each of which ngspice ran. The kernel
+doesn't read the pinned models' files that a deck includes, nor what they
+include: Ledare pins them, and to read them it would resolve each include and
+`.lib` section under the model root and parse ngspice's cards as ngspice does,
+which is neither cheap nor certain. A model whose warning, printed as it is,
+holds a line of its own (an OSDI model's) could still make one. Every request
+that the review collected passed the check, refusing none: 11,998 requests,
+10,368 distinct, of the pools that the change re-simulated, on both PDKs, before
+and after layout and of sign-off's checks, Monte Carlo and merged sessions among
+them. It fails a session in which ngspice aborted an analysis or didn't start
+one, or stated that it started one and no outcome of it, as where the command
+returned before it ran it; one in which it interrupted one, whatever follows;
+and one in which any `resume` started, by that first statement alone, whatever
+the `resume` went on with, whether it went on with an interrupted analysis, ran
+the circuit's analyses where there was none, or returned before it said how it
+ended (`incomplete`): Ledare's decks never pause an analysis (`stop`) nor resume
+one, which the kernel refuses a deck of, so that an interrupt, which pauses an
+analysis too, is what ngspice may still state so of, an interrupt that pauses
+one is no run of a deck's, and what a deck writes of an analysis while it stands
+interrupted is cut short though a `resume` completes it after, so that the
+kernel follows no interrupted analysis to its `resume` and says, of one, that
+Ledare's decks don't pause or resume analyses. A `resume` after an interruption
+that ngspice stated, before another analysis, adds to that analysis what ngspice
+said of it, each line once, as a breakpoint left set interrupts each `resume`
+again with the same words; one after none that it stated, as where the
+analysis's messages went to a file, fails the session itself. It names each by
+the plots that ngspice wrote last before it and next after it: a deck writes
+each seed's analyses, `<seed>_<index>.raw`, after each, so that "ngspice didn't
+complete an analysis that it ran after writing 11_op.raw and before writing
+12_0.raw" names the seed and the analysis, and "ngspice interrupted an analysis
+that it ran before writing one.raw; Ledare's decks don't pause or resume
+analyses" one that it interrupted; and it quotes, of each, what ngspice said of
+it on its error stream since its statement before, each line by which it
+reported an error or warned, its reason and its words that it didn't complete
+it, each once, as ngspice repeats a warning at each step of its search for an
+operating point; then the end of ngspice's log, as for every failure. It checks
+this before ngspice's exit status and its errors, so that a session of the seed
+alone fails in the same words, which its log's last 40 lines may not hold (on
+gf180mcuD the seed's read-back of its stress, after it, prints dozens of lines).
+ngspice prints its statements through `cp_err`, with a command's other messages,
+so that the operating point that each seed captures after its analyses, whose
+messages go to a file of the session's (`op >& <file>`, "Every simulation keeps
+an operating point ..."), sends its own there, and its failure, which fails no
+session, says nothing to the kernel; a deck that sends an analysis's messages to
+a file so has the kernel read nothing of it, which the compiler's decks do of
+the capture alone. solver/kernel_test.py simulates, with the pinned ngspice, a
+session of three seeds whose second's transient aborts, and that seed's alone,
+each failing in those words; the same session complete, its plots ngspice's bit
+for bit; a title and an `echo` of ngspice's words, which fail no session; and a
+transient that a breakpoint interrupts, ngspice exiting 0 without an error,
+whose plot is written and which an operating point then abandons, which a
+`resume` completes, its plot written after, or which a `resume` completes after
+the deck writes an operating point's plot, and a run of a deck's `.tran` and
+`.noise` cards that ngspice interrupts, which completes the noise analyses
+before ngspice says so, each of which fails; and a `resume` of nothing, which
+runs the deck's `.tran` card to its end, a `resume` that can't open the file of
+a paused `run <file>`, whose messages went to a file, and returns before it says
+how it ended, and two `resume`s that a breakpoint interrupts again, which fail
+too; solver/kernel_test.py also refuses, before ngspice runs, the review's
+`resume` and interrupted transient whose messages go to a file, of each of which
+ngspice alone exits 0 with its plot written, and the other hand-written decks
+that the earlier versions of this change ran (a `resume` of nothing, a `run` of
+a deck's cards, an `echo`, a `shell` command, a transient operating point, an
+`op` whose messages go to a file of its own, a pause in a session's startup
+lines) and a `*#` card, an include of a file but a pinned model's, and a startup
+line of other spacing; tests.rs holds that a deck of each of the compiler's
+forms runs, a deck of a switch's writes among them, that each other command and
+form, of other arguments, options, operands, files or whitespace, the capture
+without what follows it, a control section's delimiters of more, the cards
+outside it that run a command or include another file, each other startup line
+and a script are refused, naming the line, and that a refused deck is refused
+before ngspice runs, publishing nothing; it holds the words, each outcome, the
+interrupted and resumed analyses' cases, the lines that are no statement and the
+failure whatever ngspice exits with; //third_party/ngspice:analysis_status_test
+holds the statements and fails without the patch. It is the kernel's, the one
+program that reads ngspice's log, which no result keeps, and through which every
+result passes, a solver action's and an in-process caller's, before any reader
+reads it; a check after it would read the analysis's plot, and would need to
+know where each analysis ends, which a request's plan holds and the kernel
+doesn't. Both the kernel and ngspice are in every solver action's key ("A solver
+action runs the kernel alone, ..."), so the change reran every simulation of
+every block, about 6,600 `LedareSimulate` actions, which the owner approved for
+it; the patch, in the same key, reran none more. *Rejected:* statements that a
+deck can't send elsewhere, written past a command's redirection to ngspice's own
+error stream or to a file descriptor of their own (a deck could still send text
+like them, or a command's own, wherever a command can, and the capture's
+statements must go with its messages to its file; the compiler writes none of
+the commands that would, so that refusing them holds the boundary whole, where
+each further statement closed one more path: the fifth review found a
+`resume >& <file>` and an interrupted transient whose messages went to a file);
+a list of the commands to refuse, `stop`, `resume` and the redirections
+(`source`, `step`, `run` and a script each passed one, and a later ngspice may
+add more); ngspice's own words taken for its statement, read on its output and
+its error streams as one pipe, which a patch had ngspice write a line at a time
+so that a plot's `binary raw file` line came in order (the first version of this
+change: a title, an `echo` or a warning that held the words failed a session
+that completed, and a `resume` that completed an interrupted analysis says
+nothing, so that it failed too; on one pipe no line's stream is known); a check
+in the readers of a plot that its last point reaches its analysis's end (a
+transient's stop time, a sweep's last value, a frequency's, each to a tolerance
+of its own, and the runner's decoder, sign-off's measurements, the views' curves
+and the operating point's reader would each make it, so that one that didn't
+would read the plot); the deck testing `sim_status` after each analysis and
+failing ngspice (every request's bytes would change, rerunning every plan and
+simulation as well, a deck that the compiler didn't write would still pass, and
+`sim_status` says nothing of a `resume`); the sample marked failed in the
+session's result for its readers to handle (session.proto and every reader would
+change, a reader that didn't check would read it, and a result that says so is
+cached, as "A simulation pool's actions ... have no deadline of their own"
+rejected); statements on a file descriptor of their own (the kernel would pass
+one to the process that it starts, which Rust's `Command` doesn't, and the error
+stream is ngspice's already); ngspice's `-o`, which writes both streams to one
+file in order (it also makes ngspice exit where it fails to source a deck and
+drops its progress lines, which would change which sessions fail and what their
+logs say); the statements always printed (every other run of ngspice, a test's
+or a person's, would print them); the failure of a `resume` left to the
+statements of how it ended, at each of its exits (the fourth version of this
+change: `com_resume` returns at three more exits where it can't open a paused
+`run <file>`'s file, stating nothing, and ngspice exited 0; a statement at its
+entry, before any check, needs no list of exits); an interrupted analysis
+followed until a `resume` completes it, which fails the session only where a
+later analysis abandons it or its own plot is written while it stands
+interrupted (the second and third versions of this change: Ledare's compiler
+never pauses or resumes an analysis, so that the rule served hand-written decks
+alone, and each review found a hole in it, the third a run of a deck's `.tran`
+and `.noise` cards, whose interruption ngspice states after the noise analyses'
+plots, so that the kernel took the last for the interrupted analysis's own,
+passed a transient written cut short and failed a noise analysis written whole).
 
 **Requests that differ only in their testbenches' own sources' DC values
 simulate in one solver session, Monte Carlo samples' seed by seed, and every

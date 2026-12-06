@@ -268,8 +268,10 @@ fn spice_prefix(kind: Kind) -> &'static str {
         Kind::IdealResistor => "R",
         Kind::IdealCapacitor => "C",
         Kind::IdealInductor => "L",
-        Kind::VoltageSource => "V",
-        Kind::CurrentSource => "I",
+        // A source's card's letter, by which a deck alters it, saves its
+        // current and sweeps it (`deck_words::source`).
+        Kind::VoltageSource => deck_words::VOLTAGE,
+        Kind::CurrentSource => deck_words::CURRENT,
         Kind::Vcvs => "E",
         Kind::Vccs => "G",
         Kind::Switch => "B",

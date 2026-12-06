@@ -798,10 +798,11 @@ impl IntegrationMethod {
         }
     }
 
-    pub fn ngspice_option(self) -> &'static str {
+    /// The deck's option of this method (`deck_words`).
+    pub fn option(self) -> &'static str {
         match self {
-            Self::Trapezoidal => "trap",
-            Self::Gear => "gear",
+            Self::Trapezoidal => deck_words::TRAPEZOIDAL_OPTION,
+            Self::Gear => deck_words::GEAR_OPTION,
         }
     }
 }
@@ -862,24 +863,17 @@ pub struct Simulation {
     pub device_currents: bool,
 }
 
+/// Whether `name` is a source of the top module's that a deck measures
+/// noise from: a device's name, its card's of the deck's words
+/// (`deck_words::source`).
 fn is_source_name(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    let Some((&first, rest)) = bytes.split_first() else {
-        return false;
-    };
-    (first.is_ascii_alphabetic() || first == b'_')
-        && rest.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_')
+    deck_words::is_source(&deck_words::source(deck_words::VOLTAGE, name))
 }
 
+/// Whether `name` is a net that a deck measures: a node of the deck's words
+/// (`deck_words::is_node`).
 fn is_net_name(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    let Some((&first, rest)) = bytes.split_first() else {
-        return false;
-    };
-    (first.is_ascii_alphabetic() || first == b'_')
-        && rest
-            .iter()
-            .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'[' | b']'))
+    deck_words::is_node(name)
 }
 
 fn required_quantity(field: Option<&Quantity>, unit: &str, what: &str) -> Result<f64, String> {
@@ -929,12 +923,23 @@ fn validate_noise(
 pub fn analysis_of(message: &compile::Analysis) -> Result<Analysis, String> {
     match &message.kind {
         Some(compile::analysis::Kind::Op(_)) => Ok(Analysis::Op),
-        Some(compile::analysis::Kind::Dc(dc)) => Ok(Analysis::Dc {
-            source: dc.source.clone(),
-            start: required_quantity(dc.start.as_option(), "V", "a DC sweep's start")?,
-            stop: required_quantity(dc.stop.as_option(), "V", "a DC sweep's stop")?,
-            step: required_quantity(dc.step.as_option(), "V", "a DC sweep's step")?,
-        }),
+        Some(compile::analysis::Kind::Dc(dc)) => {
+            // The source that the deck sweeps, as it names it
+            // (`deck_words::swept`): a device of the top module's, or the
+            // flat name of one inside instances without its letter.
+            if !deck_words::is_swept(&deck_words::swept(&dc.source)) {
+                return Err(format!(
+                    "invalid DC sweep source name {}",
+                    quoted(&dc.source)
+                ));
+            }
+            Ok(Analysis::Dc {
+                source: dc.source.clone(),
+                start: required_quantity(dc.start.as_option(), "V", "a DC sweep's start")?,
+                stop: required_quantity(dc.stop.as_option(), "V", "a DC sweep's stop")?,
+                step: required_quantity(dc.step.as_option(), "V", "a DC sweep's step")?,
+            })
+        }
         Some(compile::analysis::Kind::Ac(ac)) => Ok(Analysis::Ac {
             start_hz: required_quantity(ac.start.as_option(), "Hz", "an AC analysis's start")?,
             stop_hz: required_quantity(ac.stop.as_option(), "Hz", "an AC analysis's stop")?,

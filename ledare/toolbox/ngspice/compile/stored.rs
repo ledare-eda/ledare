@@ -30,24 +30,26 @@ pub const READ_RANGE: std::ops::RangeInclusive<f64> = 1e-250..=1e250;
 /// before it stores a point; and ngspice reads a name through escapes
 /// (`nostep\sizelimit`) and commands that Ledare doesn't read. A PDK's
 /// model files set no option but those that
-/// ledare/toolbox/ngspice/models/models.py allows.
-pub const STARTUP_VARIABLE: &str = "ngbehavior";
+/// ledare/toolbox/ngspice/models/models.py allows. Of the deck's words
+/// (`deck_words`), as the startup lines' forms.
+pub const STARTUP_VARIABLE: &str = deck_words::STARTUP_VARIABLE;
 
 /// The other variable that a startup line may set, alone: `sqrnoise`, under
 /// which ngspice gives a noise analysis's spectra as power densities, which
 /// each noise analysis unsets (deck.rs, `Analysis::command_under`), so that
 /// they are amplitude densities whatever a PDK sets.
-pub const SQUARED_NOISE: &str = "sqrnoise";
+pub const SQUARED_NOISE: &str = deck_words::SQUARED_NOISE;
 
 /// A PDK's startup line as the deck compiler writes it into a request, of
 /// the startup lines that Ledare supports: `set ngbehavior=<word>`, of a line
 /// that sets [`STARTUP_VARIABLE`] to a word of lower-case letters and digits,
 /// and `set sqrnoise` ([`SQUARED_NOISE`]), each of `set` and the variable,
 /// `=` and the word, with any whitespace between them, as ngspice reads one
-/// assignment (`set ngbehavior = hsa` too); or why it is neither. The kernel
-/// runs a session of these forms of them alone
-/// (ledare/toolbox/ngspice/solver/commands.rs, `compiled_startup`), so that
-/// what the compiler writes and what the kernel runs agree.
+/// assignment (`set ngbehavior = hsa` too); or why it is neither. It writes
+/// each by its formatter of the deck's words (`deck_words::startup_behaviour`
+/// and `startup_squared_noise`), beside the recognizer by which the kernel
+/// runs a session of these forms of them alone (`deck_words::is_startup`),
+/// so that what the compiler writes and what the kernel runs agree.
 pub fn startup_line(line: &str) -> Result<String, String> {
     let set = line
         .trim()
@@ -55,20 +57,14 @@ pub fn startup_line(line: &str) -> Result<String, String> {
         .filter(|rest| rest.starts_with(char::is_whitespace))
         .map(str::trim);
     if set == Some(SQUARED_NOISE) {
-        return Ok(format!("set {SQUARED_NOISE}"));
+        return Ok(deck_words::startup_squared_noise());
     }
     let assignment = set
         .and_then(|rest| rest.split_once('='))
         .map(|(name, word)| (name.trim(), word.trim()))
-        .filter(|(name, word)| {
-            *name == STARTUP_VARIABLE
-                && !word.is_empty()
-                && word
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        });
+        .filter(|(name, word)| *name == STARTUP_VARIABLE && deck_words::is_behaviour(word));
     match assignment {
-        Some((name, word)) => Ok(format!("set {name}={word}")),
+        Some((_, word)) => Ok(deck_words::startup_behaviour(word)),
         None => Err(format!(
             "{} isn't a startup line that Ledare supports, set {STARTUP_VARIABLE}=<word> or set \
              {SQUARED_NOISE}",
@@ -90,15 +86,8 @@ pub struct Stored {
 /// ngbehavior=<word>`, as it stands, its word of lower-case letters and
 /// digits (`STARTUP_VARIABLE`).
 pub fn keeps_storing(line: &str) -> bool {
-    line.strip_prefix("set ")
-        .and_then(|rest| rest.strip_prefix(STARTUP_VARIABLE))
-        .and_then(|rest| rest.strip_prefix('='))
-        .is_some_and(|word| {
-            !word.is_empty()
-                && word
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        })
+    line.strip_prefix(&deck_words::startup_behaviour(""))
+        .is_some_and(deck_words::is_behaviour)
 }
 
 /// What ngspice stores of a transient of steps of `step_s`, stopping at
