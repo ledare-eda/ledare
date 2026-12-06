@@ -1824,6 +1824,68 @@ test("a part's leader ends LEADER_GAP short of its stroke, toward its tag, or is
   assert.equal(leaderEnd([], [402, 648]), null);
 });
 
+test("a tag placed again for its leader's room moves no other tag that had one, in either order", async () => {
+  const { strokesOf, nearestOn, LEADER_GAP } = await import("./js/notes.mjs");
+  const between = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const text = "x".repeat(40);
+  for (const order of [
+    ["vccs", "switch"],
+    ["switch", "vccs"],
+  ]) {
+    const { window, root } = sceneView(
+      undefined,
+      KINDS.slice(KINDS.indexOf('<div id="kinds"')),
+    );
+    const view = root._schematicView;
+    view.annotate(order.map((part) => ({ part, text, class: "value" })));
+    const notes = Array.from(sr(root).querySelectorAll("svg.notes g.note"));
+    const boxes = notes.map((g) => {
+      const r = g.querySelector("rect");
+      const [x, y, w, h] = ["x", "y", "width", "height"].map((a) =>
+        Number(r.getAttribute(a)),
+      );
+      return [x, y, x + w, y + h];
+    });
+    // The switch's tag where it stands with no other tag's move, its first
+    // place clear of all.
+    const switchBox = boxes[order.indexOf("switch")];
+    assert.deepEqual(switchBox.slice(0, 2), [398, 596], order.join(", "));
+    const [a, b] = boxes;
+    assert.ok(
+      a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1],
+      `${order}: the tags overlap: ${a} and ${b}`,
+    );
+    // Each with its leader, toward its part.
+    for (const [k, part] of order.entries()) {
+      const line = notes[k].querySelector("line");
+      assert.ok(line, `${order}: ${part} has no leader`);
+      const end = [
+        Number(line.getAttribute("x1")),
+        Number(line.getAttribute("y1")),
+      ];
+      const corner = [
+        Number(line.getAttribute("x2")),
+        Number(line.getAttribute("y2")),
+      ];
+      const segments = strokesOf([
+        sr(root).querySelector(`.part[data-part="${part}"]`),
+      ]);
+      const touch = nearestOn(segments, corner);
+      assert.ok(
+        Math.abs(between(touch, end) - LEADER_GAP) < 0.02,
+        `${order}: ${part}`,
+      );
+      assert.ok(
+        Math.abs(
+          between(touch, end) + between(end, corner) - between(touch, corner),
+        ) < 0.02,
+        `${order}: ${part}'s leader runs back along its tag`,
+      );
+    }
+    window.close();
+  }
+});
+
 test("a part's tag's leader ends on its drawn strokes, of every kind that the renderer draws", async () => {
   const { strokesOf, nearestOn, LEADER_GAP } = await import("./js/notes.mjs");
   const between = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
