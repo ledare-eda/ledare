@@ -338,7 +338,7 @@ class RoomTest(unittest.TestCase):
         # have no room: the drawing program refuses the lowering's conflict,
         # located in the diagram's places, and its record names the limits
         # that the request was solved at (draw_failure.proto): a build's, 10
-        # units and 100,000 conflicts a solve and 110 a metric, where the
+        # units a level, 100,000 conflicts a search and 110 a metric, where the
         # program is given none of its flags of the lowering's limits, and
         # those that a tool gives, where given, at which the lowering's
         # program then solves. A record that dropped them would name none,

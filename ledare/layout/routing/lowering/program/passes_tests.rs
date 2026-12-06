@@ -57,7 +57,7 @@ fn outcome(found: Result<Lowered, Stopped>) -> (String, String) {
     (readable, hex)
 }
 
-/// Limits of 20 units and 5,000 conflicts a solve and 30 a metric, none a
+/// Limits of 20 units a level, 5,000 conflicts a search and 30 a metric, none a
 /// build's, so that a metric held to a build's limits shows.
 const RAISED: Limits = Limits {
     work: 20.0,

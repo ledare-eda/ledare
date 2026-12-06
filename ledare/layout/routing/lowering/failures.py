@@ -600,10 +600,12 @@ def shrinks(pass_: Pass, open_: OpenChoices) -> str:
     heuristic mode of the cuts' choices where a room isn't in it, and
     subcells for a large layout; an order between two items, where one is
     open, last. The single-cut pass draws every via with one cut, frees
-    every gap, stated or not, and leaves ambiguous orders out of its metric
-    model (``dry``), and its pads' sides are the decide pass's alone, so
-    that no statement of cuts, gaps, the heuristic mode or an order shrinks
-    its solve: subcells are all that it is advised."""
+    every gap, stated or not, opens no choice of an ambiguous order (a
+    stated one enters as constraints alone) and builds no pad's side
+    (``dry``), so that stating cuts, gaps, the heuristic mode or an order
+    removes none of its choices: subcells are all that it is advised. Its
+    matched groups' keep-off choices, which a waiver skips, aren't
+    advised."""
     subcells = "draw a large layout as subcells"
     if pass_ == "single_cut":
         return f"to shrink the solve, {subcells}"

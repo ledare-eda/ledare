@@ -740,11 +740,10 @@ class LeftOpenTest(unittest.TestCase):
         )
 
     def test_the_single_cut_pass_is_advised_subcells_alone(self) -> None:
-        # The single-cut pass draws every via with one cut, frees every gap,
-        # stated or not, and leaves ambiguous orders out of its metric model,
-        # so that no statement shrinks its solve: of what it left open, the
-        # gaps, which it can, subcells alone are advised, for a solve's
-        # limit and for the budget alike; the counts stay.
+        # The single-cut pass frees every gap, stated or not, so that of
+        # what this pass left open, gaps alone, no statement is advised:
+        # subcells alone are, for a solve's limit and for the budget alike;
+        # the counts stay.
         open_ = OpenChoices(row_gaps=3)
         said = (
             "to shrink the solve, draw a large layout as subcells; the pass left "
