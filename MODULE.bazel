@@ -988,6 +988,7 @@ http_archive(
         "//third_party/magic:ext2spice_diode_perimeter.patch",
         "//third_party/magic:extract_width_bias.patch",
         "//third_party/magic:extract_sideoverlap_distance.patch",
+        "//third_party/magic:efread_resistance_offset.patch",
     ],
     sha256 = "ea97ea4bd1e9cde85098a37edca469e5c60cb2eb2121b60498767202b4f33123",
     strip_prefix = "magic-8.3.703",
