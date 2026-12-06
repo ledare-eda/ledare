@@ -6337,16 +6337,20 @@ and whether a statement is stale:
   out is a different figure of its own, and where the PDK's figure holds it, the
   statement alone. Where a node's entry covers junctions of both kinds (a core
   and a thick-oxide device of one polarity, with one class overridden), the
-  refusal gives the two override steps as one way out, joined with "and", each
-  with the class and polarity it is for (`core: pmos`): the override way needs
-  both, and given as alternatives the block's author would take one and fail
-  again. A listed entry that would accept such a junction is refused in words of
-  its own, in addition to the junction's failure, and accepts and marks nothing:
-  a node's (`fn: PMOS forward bias`) that covers one, where it covers no item
-  that needs no statement (a node that also puts an item that needs none there
-  still accepts that one), naming the items that it would have covered, and an
-  item's whatever its `at_most`, which no larger number would help. Each says to
-  remove the entry as well as to take a way out, as the entry is stale once the
+  refusal gives the override steps as one way out, joined with "and", grouped by
+  estimate and each with the class and polarity it is for (`core: pmos`): the
+  override way needs them all, and given as alternatives the block's author
+  would take one and fail again. A block has one `estimate_override` entry for
+  an estimate, with one reason, so two steps of one estimate are told as a
+  figure to give and a figure to change in that entry, rather than as two
+  entries, the second of which the exceptions file's validation would refuse. A
+  listed entry that would accept such a junction is refused in words of its own,
+  in addition to the junction's failure, and accepts and marks nothing: a node's
+  (`fn: PMOS forward bias`) that covers one, where it covers no item that needs
+  no statement (a node that also puts an item that needs none there still
+  accepts that one), naming the items that it would have covered, and an item's
+  whatever its `at_most`, which no larger number would help. Each says to remove
+  the entry as well as to take a way out, as the entry is stale once the
   junction is stated or within the block's own figure, and would fail the next
   run; an item's entry that stays beside its junction's statement is refused so
   too, unmarked, by any of the item's findings that carries the statement, a DC
