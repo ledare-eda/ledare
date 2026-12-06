@@ -451,12 +451,17 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(str(Unfound("boom", "LayoutError")), "LayoutError: boom")
 
 
-# What a solve's limit says of itself after its value: it holds each level of
-# a solve and each query alone, so that the one that stopped there needs what
-# is unknown.
-_HOLDS = (
-    ", which holds each level of a solve and each query alone, so that what the "
-    "one that stopped there would need is unknown"
+# What a solve's limit says of itself after its value: a work limit applies to
+# each level of a solve and each query separately, and a conflict limit to each
+# of a solve's searches, so that what the one that stopped there needs to
+# finish is unknown.
+_WORK_HOLDS = (
+    ", which applies to each level of a solve and to each query separately, so "
+    "that what the one that stopped there would need to finish is unknown"
+)
+_CONFLICT_HOLDS = (
+    ", which CP-SAT applies to each search of a solve separately, so that what "
+    "the one that stopped there would need to finish is unknown"
 )
 
 # What a solve's limit advises after it.
@@ -499,7 +504,8 @@ class WorkLimitTest(unittest.TestCase):
             ),
             "the single-cut pass's metric solve exceeded its budget of "
             "0.000000001 of CP-SAT's deterministic units: its 1 solve spent 2 of "
-            "them; the pass left nothing open",
+            "them; to shrink the solve, draw a large layout as subcells; the pass "
+            "left nothing open",
         )
 
     def test_each_kind_of_call_is_said_one_and_more(self) -> None:
@@ -539,7 +545,7 @@ class WorkLimitTest(unittest.TestCase):
             ),
             "the draw pass's metric solve of the tie-break for a reached its work "
             "limit, 10 of CP-SAT's deterministic units"
-            + _HOLDS
+            + _WORK_HOLDS
             + " (in all, its 1 solve spent 10 of them)"
             + _ADVICE,
         )
@@ -552,14 +558,14 @@ class WorkLimitTest(unittest.TestCase):
             ),
             "the single-cut pass's metric solve of the minimum of b - a reached its "
             "conflict limit, 100000 conflicts"
-            + _HOLDS
+            + _CONFLICT_HOLDS
             + " (in all, its 1 clearance query spent 2.5 of CP-SAT's "
             "deterministic units)" + _ADVICE,
         )
         self.assertEqual(
             failures.work_limit("draw", "the wire length", Limit("work", 10.0), ()),
             "the draw pass's metric solve of the wire length reached its work limit, "
-            "10 of CP-SAT's deterministic units" + _HOLDS + _ADVICE,
+            "10 of CP-SAT's deterministic units" + _WORK_HOLDS + _ADVICE,
         )
         self.assertEqual(
             failures.work_limit("decide", "", Limit("budget", 110.0), ()),
@@ -630,7 +636,7 @@ class WorkLimitTest(unittest.TestCase):
         words = (
             "the draw pass's metric solve of the tie-break for a reached its work "
             "limit, 123.456789 of CP-SAT's deterministic units"
-            + _HOLDS
+            + _WORK_HOLDS
             + " (in all, its 1 solve spent 123.5 of them)"
             + _ADVICE
         )
@@ -678,8 +684,9 @@ class LeftOpenTest(unittest.TestCase):
         # segment and a rail (3), a pin and a segment (3), then the via's (2)
         # and the metal's (1), which the words count together, 2 + 1 = 3 in
         # two groups; three choices of vias' cuts, two of them heuristic; and
-        # one gap between rows. Then what to state for each: an order, a
-        # via's cuts, a gap. Words that ordered the groups by their kinds, or
+        # one gap between rows. Then what to state to shrink the solve, which
+        # leads: a via's cuts and a gap, the heuristic mode, subcells and an
+        # order, in that order. Words that ordered the groups by their kinds, or
         # by their relations among as many pairs, put the pin's group before
         # the rail's; words that counted the other groups say 2 others; and
         # the pairs, which the record holds, aren't said.
@@ -696,6 +703,17 @@ class LeftOpenTest(unittest.TestCase):
             pairs=(OpenPair(("wire", "m.left"), 2),),
             row_gaps=1,
         )
+        shrinks = (
+            "to shrink the solve, state each via's cuts and each gap between rows "
+            'as a drawing that finished chose them, use `cut_choices("heuristic")`, '
+            "draw a large layout as subcells or state an order between two items"
+        )
+        counts = (
+            "the pass left open 14 order choices (5 between two segments, 3 "
+            "between a segment and a row's rail, 3 between a pin and a segment "
+            "and 3 between other items), 3 choices of vias' cuts (2 heuristic) "
+            "and 1 gap between rows"
+        )
         self.assertEqual(
             failures.work_limit(
                 "decide",
@@ -706,32 +724,56 @@ class LeftOpenTest(unittest.TestCase):
             ),
             "the decide pass's metric solve exceeded its budget of 110 of CP-SAT's "
             "deterministic units: its 2 solves spent 3.8 of them and its 515 "
-            "clearance queries 106.2; the pass left open 14 order choices (5 "
-            "between two segments, 3 between a segment and a row's rail, 3 "
-            "between a pin and a segment and 3 between other items), 3 choices "
-            "of vias' cuts (2 heuristic) and 1 gap between rows: state a via's "
-            "cuts, a gap in nm or an order between two items",
+            "clearance queries 106.2; " + shrinks + "; " + counts,
         )
-        # A solve's limit of the same pass leads with what shrinks the solve
-        # most, each statement of a room and a gap as a drawing chose them,
-        # the heuristic mode where a room isn't in it (one of three rooms
-        # isn't), subcells, and then that an order settles one choice, and
-        # states nothing after what it left open, which the lead says.
         self.assertEqual(
             failures.work_limit(
                 "decide", "the cell's extent", Limit("work", 10.0), (), open_
             ),
             "the decide pass's metric solve of the cell's extent reached its work "
             "limit, 10 of CP-SAT's deterministic units"
-            + _HOLDS
-            + ": it proves nothing of the layouts that the routing states; to "
-            "shrink the solve, state each via's cuts and each gap between rows as "
-            'a drawing that finished chose them, use `cut_choices("heuristic")` '
-            "or draw a large layout as subcells, while an order between two items "
-            "settles one choice; the pass left open 14 order choices (5 between "
-            "two segments, 3 between a segment and a row's rail, 3 between a pin "
-            "and a segment and 3 between other items), 3 choices of vias' cuts (2 "
-            "heuristic) and 1 gap between rows",
+            + _WORK_HOLDS
+            + ": it proves nothing of the layouts that the routing states; "
+            + shrinks
+            + "; "
+            + counts,
+        )
+
+    def test_the_single_cut_pass_isnt_advised_cuts_or_gaps(self) -> None:
+        # The single-cut pass draws every via with one cut and frees every
+        # gap, stated or not, so that stating cuts or gaps leaves its solve
+        # as it is: of what it left open, only an order and subcells shrink
+        # it, for a solve's limit and for the budget alike; the counts stay.
+        open_ = OpenChoices(
+            rooms=("v1",),
+            order_kinds=(OrderKinds("via", "via", 2, 4),),
+            row_gaps=3,
+        )
+        said = (
+            "to shrink the solve, draw a large layout as subcells or state an "
+            "order between two items; the pass left open 2 order choices (2 "
+            "between two vias), 1 choice of a via's cuts and 3 gaps between rows"
+        )
+        self.assertEqual(
+            failures.work_limit(
+                "single_cut", "the cell's extent", Limit("work", 10.0), (), open_
+            ),
+            "the single-cut pass's metric solve of the cell's extent reached its "
+            "work limit, 10 of CP-SAT's deterministic units"
+            + _WORK_HOLDS
+            + ": it proves nothing of the layouts that the routing states; "
+            + said,
+        )
+        self.assertEqual(
+            failures.work_limit(
+                "single_cut",
+                "",
+                Limit("budget", 110.0),
+                (Spent("solve", 1, 2.0),),
+                open_,
+            ),
+            "the single-cut pass's metric solve exceeded its budget of 110 of "
+            "CP-SAT's deterministic units: its 1 solve spent 2 of them; " + said,
         )
 
     def test_a_solves_limit_states_what_its_pass_left_open_in_its_advices_place(
@@ -741,26 +783,25 @@ class LeftOpenTest(unittest.TestCase):
         # pass having left open a pad's side and two places by a matched
         # group's gates: what shrinks the solve, then what it left open, one
         # of each said as one, in the place of the advice to state some of
-        # the open choices. A pad's side says that an order settles one
-        # choice, which an order settles; the places say nothing, which no
-        # statement settles. A frame's gap is stated as a drawing chose it,
-        # while the frame clearances and the latch-up steps, which no
-        # statement settles, and nothing open, leave subcells alone to
-        # shrink it. Nothing is said of a heuristic mode where no room is
-        # open.
+        # the open choices. A pad's side adds an order, which settles it; the
+        # places say nothing, which no statement settles. A frame's gap is
+        # stated as a drawing chose it, while the frame clearances and the
+        # latch-up steps, which no statement settles, and nothing open,
+        # leave subcells alone to shrink it. Nothing is said of a heuristic
+        # mode where no room is open.
         head = (
             "the draw pass's metric solve of the wire length reached its work "
             "limit, 10 of CP-SAT's deterministic units"
-            + _HOLDS
+            + _WORK_HOLDS
             + " (in all, its 1 solve spent 10 of them): it proves nothing of "
             "the layouts that the routing states; to shrink the solve, "
         )
         for open_, said in (
             (
                 OpenChoices(pad_sides=1, same_metal=2),
-                "draw a large layout as subcells, while an order between two "
-                "items settles one choice; the pass left open 1 pad's side of a "
-                "shape and 2 places by matched groups' gates",
+                "draw a large layout as subcells or state an order between two "
+                "items; the pass left open 1 pad's side of a shape and 2 places "
+                "by matched groups' gates",
             ),
             (
                 OpenChoices(frame_sides=2, latch_up_steps=1, frame_gaps=1),
@@ -815,8 +856,7 @@ class LeftOpenTest(unittest.TestCase):
                     failures.left_open(
                         OpenChoices(order_kinds=(OrderKinds(kind, kind, 1, 2),))
                     ),
-                    f"the pass left open 1 order choice (1 between {two[kind]}): "
-                    "state an order between two items",
+                    f"the pass left open 1 order choice (1 between {two[kind]})",
                 )
         self.assertEqual(
             failures.left_open(
@@ -835,8 +875,7 @@ class LeftOpenTest(unittest.TestCase):
             "contact's support), 1 choice of a via's cuts, 2 gaps between rows, 2 "
             "gaps between frames, 2 pads' sides of shapes, 2 frame clearance "
             "choices, 1 place by a matched group's gates and 2 latch-up step "
-            "choices: state a via's cuts, a gap in nm or an order between two "
-            "items",
+            "choices",
         )
 
 

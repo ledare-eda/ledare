@@ -841,29 +841,6 @@ fn between(group: &OrderKinds) -> String {
     }
 }
 
-/// What a pass left its solve to choose (failures.py's `left_open`), and
-/// what to state to settle it.
-pub fn left_open(open: &OpenChoices) -> String {
-    let Some(head) = open_counts(open) else {
-        return "the pass left nothing open".to_string();
-    };
-    let mut stated: Vec<String> = Vec::new();
-    if !open.rooms.is_empty() {
-        stated.push("a via's cuts".to_string());
-    }
-    if open.row_gaps != 0 || open.frame_gaps != 0 {
-        stated.push("a gap in nm".to_string());
-    }
-    if open_orders(open) != 0 || open.pad_sides != 0 {
-        stated.push("an order between two items".to_string());
-    }
-    if stated.is_empty() {
-        head
-    } else {
-        format!("{head}: state {}", listed(&stated, "or"))
-    }
-}
-
 /// How many pairs' orders a pass left open.
 fn open_orders(open: &OpenChoices) -> i128 {
     open.order_kinds
@@ -872,45 +849,47 @@ fn open_orders(open: &OpenChoices) -> i128 {
         .sum()
 }
 
-/// What to state to shrink a metric solve that stopped at its limit, of
-/// a pass that left `open` (failures.py's `shrinks`), in the order that
-/// shrinks it most: the cuts of vias and the gaps as a drawing chose them,
-/// the heuristic mode of the cuts' choices where one room isn't in it, and
-/// subcells for a large layout. An order settles one choice of many, so it
-/// comes after.
-fn shrinks(open: &OpenChoices) -> String {
-    let mut chosen: Vec<String> = Vec::new();
-    if !open.rooms.is_empty() {
-        chosen.push("each via's cuts".to_string());
-    }
-    if open.row_gaps != 0 {
-        chosen.push("each gap between rows".to_string());
-    }
-    if open.frame_gaps != 0 {
-        chosen.push("each gap between frames".to_string());
-    }
+/// What to state to shrink a metric solve that stopped at its limit or its
+/// budget, of a pass that left `open` (failures.py's `shrinks`), in the order
+/// that shrinks it most: the cuts of vias and the gaps as a drawing chose
+/// them, the heuristic mode of the cuts' choices where one room isn't in it,
+/// and subcells for a large layout; an order between two items, where one is
+/// open, last. The single-cut pass draws every via with one cut and frees
+/// every gap, stated or not, so that no statement of cuts or gaps shrinks
+/// its solve: it leaves out both.
+fn shrinks(pass: Pass, open: &OpenChoices) -> String {
     let mut ways: Vec<String> = Vec::new();
-    if !chosen.is_empty() {
-        ways.push(format!(
-            "state {} as a drawing that finished chose them",
-            listed(&chosen, "and")
-        ));
-    }
-    if (open.rooms.len() as i64) > open.heuristic_rooms {
-        ways.push("use `cut_choices(\"heuristic\")`".to_string());
+    if !matches!(pass, Pass::SingleCut) {
+        let mut chosen: Vec<String> = Vec::new();
+        if !open.rooms.is_empty() {
+            chosen.push("each via's cuts".to_string());
+        }
+        if open.row_gaps != 0 {
+            chosen.push("each gap between rows".to_string());
+        }
+        if open.frame_gaps != 0 {
+            chosen.push("each gap between frames".to_string());
+        }
+        if !chosen.is_empty() {
+            ways.push(format!(
+                "state {} as a drawing that finished chose them",
+                listed(&chosen, "and")
+            ));
+        }
+        if (open.rooms.len() as i64) > open.heuristic_rooms {
+            ways.push("use `cut_choices(\"heuristic\")`".to_string());
+        }
     }
     ways.push("draw a large layout as subcells".to_string());
-    let orders = if open_orders(open) != 0 || open.pad_sides != 0 {
-        ", while an order between two items settles one choice"
-    } else {
-        ""
-    };
-    format!("to shrink the solve, {}{orders}", listed(&ways, "or"))
+    if open_orders(open) != 0 || open.pad_sides != 0 {
+        ways.push("state an order between two items".to_string());
+    }
+    format!("to shrink the solve, {}", listed(&ways, "or"))
 }
 
-/// What a pass left open, counted (failures.py's `open_counts`): none where
-/// it left nothing open.
-fn open_counts(open: &OpenChoices) -> Option<String> {
+/// What a pass left its solve to choose, counted (failures.py's
+/// `left_open`).
+pub fn left_open(open: &OpenChoices) -> String {
     let mut said: Vec<String> = Vec::new();
     let mut groups: Vec<&OrderKinds> = open.order_kinds.iter().collect();
     groups.sort_by_key(|group| std::cmp::Reverse(group.pairs));
@@ -973,9 +952,9 @@ fn open_counts(open: &OpenChoices) -> Option<String> {
         }
     }
     if said.is_empty() {
-        return None;
+        return "the pass left nothing open".to_string();
     }
-    Some(format!("the pass left open {}", listed(&said, "and")))
+    format!("the pass left open {}", listed(&said, "and"))
 }
 
 /// What a metric solve that met its limit says (failures.py's
@@ -1005,7 +984,7 @@ pub fn work_limit(pass: Pass, limited: &Limited, open: Option<&OpenChoices>) -> 
         [one] => one.clone(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     };
-    let met = match limited.limit {
+    let (met, applies) = match limited.limit {
         Limit::Budget(value) => {
             let mut head = format!("{whose} exceeded its budget of {} {units}", exact(value));
             if !calls.is_empty() {
@@ -1013,18 +992,27 @@ pub fn work_limit(pass: Pass, limited: &Limited, open: Option<&OpenChoices>) -> 
             }
             return match open {
                 None => head,
-                Some(open) => format!("{head}; {}", left_open(open)),
+                Some(open) => format!("{head}; {}; {}", shrinks(pass, open), left_open(open)),
             };
         }
-        Limit::Conflicts(value) => format!("its conflict limit, {value} conflicts"),
-        Limit::Work(value) => format!("its work limit, {} {units}", exact(value)),
+        // CP-SAT applies a conflict limit to each search of a solve, and a
+        // level may run several, whose conflicts it reports together
+        // (cpsat.cc's `Stopped`): the limit isn't a level's or a query's.
+        Limit::Conflicts(value) => (
+            format!("its conflict limit, {value} conflicts"),
+            "which CP-SAT applies to each search of a solve separately",
+        ),
+        // A level of a solve and a query have each the whole limit, while
+        // what the calls spent is added up over them: the one that stopped
+        // ran to the limit, so what it needs to finish isn't known.
+        Limit::Work(value) => (
+            format!("its work limit, {} {units}", exact(value)),
+            "which applies to each level of a solve and to each query separately",
+        ),
     };
-    // The limit holds each level of a solve alone, and each query, while
-    // what was spent is the metric's calls' in all: the level that stopped
-    // ran to the limit, so what it needs isn't known.
     let mut head = format!(
-        "{whose} of {} reached {met}, which holds each level of a solve and each query alone, \
-         so that what the one that stopped there would need is unknown",
+        "{whose} of {} reached {met}, {applies}, so that what the one that stopped there \
+         would need to finish is unknown",
         limited.what
     );
     if !calls.is_empty() {
@@ -1032,11 +1020,7 @@ pub fn work_limit(pass: Pass, limited: &Limited, open: Option<&OpenChoices>) -> 
     }
     let advice = match open {
         None => "state some of the lowering's open choices".to_string(),
-        Some(open) => format!(
-            "{}; {}",
-            shrinks(open),
-            open_counts(open).unwrap_or_else(|| left_open(open))
-        ),
+        Some(open) => format!("{}; {}", shrinks(pass, open), left_open(open)),
     };
     format!("{head}: it proves nothing of the layouts that the routing states; {advice}")
 }
@@ -1677,11 +1661,13 @@ fn pairs<'o>(
 
 /// Where the statements that shrink a stick diagram's solve are found,
 /// which only a diagram has (diagram.py's `_choices_note`): the cuts and the
-/// gaps that a drawing chose, with what states each as chosen. None where
-/// the pass left no room or gap open, or for a script, whose drawings
-/// write no such record.
-fn choices_note(open: &OpenChoices, writer: &str) -> Option<String> {
-    if writer != "diagram" {
+/// gaps that a drawing chose, with the statement that states each as chosen
+/// where it has one: a gap's needs its bands or frames labelled. None where
+/// the pass left no room or gap open, for the single-cut pass, whose solve
+/// they don't shrink (`shrinks`), or for a script, whose drawings write no
+/// such record.
+fn choices_note(pass: Pass, open: &OpenChoices, writer: &str) -> Option<String> {
+    if writer != "diagram" || matches!(pass, Pass::SingleCut) {
         return None;
     }
     let mut states: Vec<&str> = Vec::new();
@@ -1689,14 +1675,15 @@ fn choices_note(open: &OpenChoices, writer: &str) -> Option<String> {
         states.push("a via's cuts as `cuts = \"two_y\"` on its join");
     }
     if open.row_gaps != 0 || open.frame_gaps != 0 {
-        states.push("a gap as `exact_gap(ground, m1, 515)`");
+        states.push("a gap as `exact_gap(ground, m1, 515)` where its bands or frames are labelled");
     }
     if states.is_empty() {
         return None;
     }
     Some(format!(
         "What a version of the diagram that drew chose is in `bazel build \
-         :<block>_<pdk>_choices`, with each statement that states it as chosen: {}.",
+         :<block>_<pdk>_choices`, with the statement that states each as chosen where it \
+         has one: {}.",
         states.join(" and ")
     ))
 }
@@ -1705,12 +1692,13 @@ fn choices_note(open: &OpenChoices, writer: &str) -> Option<String> {
 /// (`_left_open`): where to find what a drawing chose first, then the long
 /// lists.
 fn left_open_notes(
+    pass: Pass,
     open: &OpenChoices,
     expanded: &Expanded,
     locate: &dyn Fn(&str) -> String,
     writer: &str,
 ) -> Vec<String> {
-    let mut notes: Vec<String> = choices_note(open, writer).into_iter().collect();
+    let mut notes: Vec<String> = choices_note(pass, open, writer).into_iter().collect();
     // `_named` grouped them already, and found none of no items.
     let grouped = pairs(open, expanded).unwrap_or_default();
     if !grouped.is_empty() {
@@ -2273,7 +2261,19 @@ pub fn located_with(
     found.extend(places(expanded));
     let names = named(failure, expanded, &found)?;
     if names.is_empty() {
-        let said = self::text(failure);
+        let mut said = self::text(failure);
+        // A work limit that names nothing placed still says where what a
+        // drawing chose is: the note needs no name.
+        if let Failure::WorkLimit {
+            pass,
+            open: Some(open),
+            ..
+        } = failure
+        {
+            if let Some(note) = choices_note(*pass, open, writer) {
+                said = format!("{said}\n{note}");
+            }
+        }
         return match asked {
             None => Ok(said),
             Some(asked) => with_room(said, (asked.find)(), None, &|_| Ok(None), &limit),
@@ -2347,7 +2347,7 @@ pub fn located_with(
             open: Some(open),
         } => {
             let mut parts = vec![work_limit(*pass, limited, Some(open))];
-            parts.extend(left_open_notes(open, expanded, &locate, writer));
+            parts.extend(left_open_notes(*pass, open, expanded, &locate, writer));
             parts.push(where_);
             joined(parts)
         }

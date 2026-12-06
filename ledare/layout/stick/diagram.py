@@ -84,7 +84,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import part_pb2
 from ledare.layout.routing.lowering import lowering_pb2
-from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair
+from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair, Pass
 from ledare.layout.routing.lowering.messages import drawn_of_message
 from ledare.layout.routing.lowering.metric import (
     CENTRE,
@@ -709,30 +709,46 @@ def _counted(n: int, one: str, more: str) -> str:
     return f"{n} {one if n == 1 else more}"
 
 
-def _choices_note(open_: OpenChoices, writer: str) -> str | None:
+def _choices_note(pass_: Pass, open_: OpenChoices, writer: str) -> str | None:
     """Where the statements that shrink a diagram's solve are found, which
     only a diagram has: what a drawing chose, `<block>_<pdk>_choices`, with
-    each statement that states a via's cuts or a gap as chosen. None where
-    the pass left no room or gap open, or for a script, whose drawings
-    write no such record."""
-    if writer != "diagram":
+    the statement that states a via's cuts or a gap as chosen where it has
+    one: a gap's needs its bands or frames labelled. None where the pass
+    left no room or gap open, for the single-cut pass, whose solve they
+    don't shrink (`failures.shrinks`), or for a script, whose drawings write
+    no such record."""
+    if writer != "diagram" or pass_ == "single_cut":
         return None
     states: list[str] = []
     if open_.rooms:
         states.append('a via\'s cuts as `cuts = "two_y"` on its join')
     if open_.row_gaps or open_.frame_gaps:
-        states.append("a gap as `exact_gap(ground, m1, 515)`")
+        states.append(
+            "a gap as `exact_gap(ground, m1, 515)` where its bands or frames "
+            "are labelled"
+        )
     if not states:
         return None
     return (
         "What a version of the diagram that drew chose is in `bazel build "
-        ":<block>_<pdk>_choices`, with each statement that states it as chosen: "
-        + " and ".join(states)
-        + "."
+        ":<block>_<pdk>_choices`, with the statement that states each as "
+        "chosen where it has one: " + " and ".join(states) + "."
     )
 
 
+def _only_choices(error: ValueError, diagram: Diagram) -> ValueError:
+    """The work limit ``error`` that names nothing placed, with the note of
+    where what a drawing chose is (`_choices_note`), which needs no name;
+    any other failure as it is."""
+    if isinstance(error, WorkLimit) and error.open_ is not None:
+        note = _choices_note(error.pass_, error.open_, diagram.writer)
+        if note is not None:
+            return error.noted(note)
+    return error
+
+
 def _left_open(
+    pass_: Pass,
     open_: OpenChoices,
     expanded: expansion_pb2.Expanded,
     locate: Callable[[str], str],
@@ -746,7 +762,7 @@ def _left_open(
     its group's first via, which is all that the record holds of it
     (`OpenChoices.rooms`), said to stand for the vias that choose their cuts
     with it."""
-    note = _choices_note(open_, writer)
+    note = _choices_note(pass_, open_, writer)
     notes: list[str] = [] if note is None else [note]
     grouped = _pairs(open_, expanded)
     if grouped:
@@ -811,8 +827,9 @@ def located(
     ruled-out pair's rows; of unanchored coordinates and of values that the
     box decides, each variable by its point; and of a work limit or a
     budget met in a pass's solve or its proof, its words kept, which count
-    what the pass left open, and after them each pair whose order it left
-    open, grouped by the diagram's tracks and columns that hold its items,
+    what the pass left open, and after them, of a diagram, where what a
+    drawing chose is (`_choices_note`, which needs no name placed), then each
+    pair whose order it left open, grouped by the diagram's tracks and columns that hold its items,
     the most pairs first, and each choice of vias' cuts by its group's
     first via (`_left_open`). A name is looked up whole, never split by its
     spelling: a graph's name and a rows' object by the provenance
@@ -837,7 +854,7 @@ def located(
         return error
     found = {**variables(expanded), **places(expanded)}
     if not _named(error, expanded, found) and not isinstance(error, ConstraintError):
-        return error
+        return _only_choices(error, diagram)
     return _located(
         error, diagram, expanded, declared, diagram.path.read_bytes(), found
     )
@@ -866,7 +883,9 @@ def _located(
         found=found,
     )
     if not named:
-        return error.limited(limit) if isinstance(error, ConstraintError) else error
+        if isinstance(error, ConstraintError):
+            return error.limited(limit)
+        return _only_choices(error, diagram)
 
     def locate(name: str) -> str:
         place = found.get(name)
@@ -910,7 +929,10 @@ def _located(
         return error.located(variable, (*error.notes, where))
     assert isinstance(error, WorkLimit) and error.open_ is not None
     said = error
-    for note in (*_left_open(error.open_, expanded, locate, diagram.writer), where):
+    for note in (
+        *_left_open(error.pass_, error.open_, expanded, locate, diagram.writer),
+        where,
+    ):
         said = said.noted(note)
     return said
 

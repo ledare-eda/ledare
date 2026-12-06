@@ -32,6 +32,7 @@ may take the program (7c-2b of proposals/done/layout_in_rust.md);
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import sys
 import tempfile
 import unittest
@@ -294,8 +295,8 @@ class LocatedTest(unittest.TestCase):
         # of a room open and no gap.
         self.assertIn(
             "\nWhat a version of the diagram that drew chose is in `bazel build "
-            ":<block>_<pdk>_choices`, with each statement that states it as "
-            'chosen: a via\'s cuts as `cuts = "two_y"` on its join.\n'
+            ":<block>_<pdk>_choices`, with the statement that states each as "
+            'chosen where it has one: a via\'s cuts as `cuts = "two_y"` on its join.\n'
             "The pairs whose order it left open",
             said,
         )
@@ -322,6 +323,34 @@ class LocatedTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(TypeError, "a client's"):
             messages.failure_of(found)
+
+    def test_a_work_limit_that_names_nothing_placed_still_says_where_the_choices_are(
+        self,
+    ) -> None:
+        """A pass that left only gaps open names no item to place, and says
+        where what a drawing chose is all the same: its words and that note,
+        which a gap's statement qualifies, as it needs its bands or frames
+        labelled. A script's drawings write no such record, so that its
+        failure is as it is, as is the single-cut pass's, whose solve no
+        statement of a gap shrinks."""
+        open_ = OpenChoices(row_gaps=2)
+        error = WorkLimit("decide", "the wire length", Limit("work", 0.05), (), open_)
+        found = diagram.located(error, self.fixture, self.expanded)
+        self.assertIs(type(found), WorkLimit)
+        self.assertEqual(
+            str(found),
+            str(error)
+            + "\nWhat a version of the diagram that drew chose is in `bazel build "
+            ":<block>_<pdk>_choices`, with the statement that states each as "
+            "chosen where it has one: a gap as `exact_gap(ground, m1, 515)` where "
+            "its bands or frames are labelled.",
+        )
+        script = dataclasses.replace(self.fixture, script=True)
+        self.assertIs(diagram.located(error, script, self.expanded), error)
+        single = WorkLimit(
+            "single_cut", "the wire length", Limit("work", 0.05), (), open_
+        )
+        self.assertIs(diagram.located(single, self.fixture, self.expanded), single)
 
     def test_a_failure_that_names_nothing_placed_is_as_it_is(self) -> None:
         error = Unanchored(["nowhere.x"])
