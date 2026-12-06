@@ -174,8 +174,11 @@ message SimulationResult {
 }
 
 // One analysis's decoded results, by the fixture's names rather than
-// ngspice's: written by the runner's decoder from ngspice's binary raw plot
-// (ledare/spec/runner/results.rs) and read lazily by `Result`.
+// ngspice's, read lazily by `Result`: each series holding its values, as
+// the runner's decoder writes them of the analysis's plot
+// (ledare/spec/runner/results.rs); or, where `plot` is set, each naming its
+// vector in that plot, the solver's Arrow file, which the type's program
+// maps and reads the vectors of that the type asks for alone.
 message AnalysisResult {
   // The swept variable: time, frequency or the swept source's value; one
   // point of an operating point. Carries imaginary values too on a complex
@@ -197,6 +200,34 @@ message AnalysisResult {
   // whose voltage `Result.v` gives as zeros of `sweep`'s length on every
   // analysis, Noise included.
   string ground = 7;
+  // Where set, the plot whose vectors the series name (`Series.vector`),
+  // every one of them, the sweep among them; unset, every series holds its
+  // values.
+  Plot plot = 8;
+}
+
+// An analysis's plot, the Arrow file that the solver wrote of it in its
+// session's directory, named so that no path crosses: the program finds
+// `<directory>/<session>/<file>` in the first of its results' directories
+// of the session's models (`--results`, or `--mismatch-results`) that has
+// it, as the runner finds a session (results.rs, `Results`).
+message Plot {
+  // Whether the session simulated with the models that deal mismatch by
+  // device, whose directories are `--mismatch-results`.
+  bool mismatch_models = 1;
+  // The session's directory's name, its digest: of a request that a
+  // session of several simulated, the session's. One entry's name, which
+  // the program refuses otherwise.
+  string session = 2;
+  // The plot's Arrow file's name in the session's directory, as
+  // `SessionFiles::plot_file` resolves it (results.rs): `<seed>_<index>.arrow`,
+  // or of a member of a session of several its own, `m<position>_` before
+  // it, or the one that the members share. One entry's name, which the
+  // program refuses otherwise.
+  string file = 3;
+  // The plot's points, each series' length, which the file is held to
+  // when the program opens it.
+  uint64 points = 4;
 }
 
 message Named {
@@ -214,10 +245,17 @@ message ProbedResult {
   Series values = 3;
 }
 
+// A series of values: held, `real` and `imaginary`, or named, `vector`, in
+// the analysis's plot, never both.
 message Series {
   repeated double real = 1;
   // Of an AC analysis; empty otherwise.
   repeated double imaginary = 2;
+  // The position of the series' vector among its analysis's plot's vectors
+  // (`AnalysisResult.plot`), from 0, as the reader numbers them
+  // (`waveforms_read::Waveforms::vector`); its values are the vector's, or
+  // a complex plot's two parts of it.
+  optional uint32 vector = 3;
 }
 
 // A message, by its type's full name and its bytes.

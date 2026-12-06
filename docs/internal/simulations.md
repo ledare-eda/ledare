@@ -614,7 +614,7 @@ bazel run //ledare/toolbox/signoff/voltages:record_readings -- "$PWD"
 
 ## Measurement API boundary tests
 
-Two tests in `ledare/spec/measurements/BUILD.bazel` hold the measurement API's
+Three tests in `ledare/spec/measurements/BUILD.bazel` hold the measurement API's
 boundary at analysis time:
 
 - `api_allowlist_test` (`allowed_dependencies_test` in
@@ -624,10 +624,18 @@ boundary at analysis time:
   `:measurements`, `:analysis` and `:harness_library` is a `proto_library` or
   `py_proto_library`, in the exact packages `ledare/spec/measurements` or
   `ledare/quantity` (never a subpackage), or one of the explicitly listed
-  build-tooling targets (`//tools/buffa:codegen`, `//tools/proto:binary_proto`).
+  targets: build tooling (`//tools/buffa:codegen`, `//tools/proto:binary_proto`)
+  and the crates that the plots' extension `_plots` links
+  (`//ledare/sim/waveforms:reader`, `:writer`, `//ledare:literals_rust`).
 - `programs_spec_test` holds that `:measurements` and Ledare's 16 library
   programs carry no files owned by `//ledare/spec`, `//ledare/spec:conditions`,
   `//ledare/pdk`, `//ledare/circuit`, `//ledare/schematic`,
   `//ledare/schematic:parts` or two named simulator targets
   (`//ledare/sim:kernel_lib`, `//ledare/sim:rawfile`), nor files under
   `ledare/schematic/` or `ledare/spec/measurements/framework/`.
+- `programs_link_test` (`no_target_test`, with its `expected = True` self-test
+  `programs_link_found_test`) holds that they and `:plots_extension` link,
+  through any attribute, no target of `ledare/spec/measurements/framework`,
+  `ledare/spec/runner` or `ledare/toolbox`, nor `//ledare/sim:kernel_lib` or
+  `//ledare/sim:raw_plot`: the plots' reader links `waveforms_read` and nothing
+  of the kernel, the runner, the framework's decoder or the deck compiler.

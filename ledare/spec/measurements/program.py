@@ -13,8 +13,14 @@ a file of requests (protocol.proto's `Requests`) and writes their responses
 (`Responses`), one a request, in their order:
 
     open_loop_response --requests=<path> --responses=<path>
+        [--results=<dir> ...] [--mismatch-results=<dir> ...]
 
-One run serves every instance of its type in an action. A `plan` or
+One run serves every instance of its type in an action. An advance's,
+extraction's or show's analysis result holds its values, or names its plot,
+the solver's Arrow file of its session's directory, which the program finds
+among the results' directories that it is given and reads the vectors of
+that the type asks for alone (`serve`, which states what its caller
+promises of those directories). A `plan` or
 `advance` response writes what the type planned as data (`Planned.plans`,
 with `Planned.state` for a search's stage) and compiles nothing; the
 framework's Rust deck compiler (`//ledare/spec/measurements/framework:compile_rust`)
@@ -48,7 +54,7 @@ from google.protobuf.descriptor import Descriptor, FileDescriptor
 from google.protobuf.message import Message
 
 from ledare.quantity import quantity
-from ledare.spec.measurements import description_pb2, figure, protocol_pb2
+from ledare.spec.measurements import _plots, description_pb2, figure, protocol_pb2
 from ledare.spec.measurements.measurement_type import (
     Done,
     Fixture,
@@ -142,10 +148,15 @@ def _checked(measurement_type: MeasurementType[Any, Any], result: object) -> Mes
 class _Given:
     """What a file's requests give their calls: each call's type a `Fixture`
     of its own from `requests.views`, made fresh from the requests' message,
-    so that nothing that a type does to a view reaches any other request."""
+    so that nothing that a type does to a view reaches any other request;
+    and the results' directories in which an analysis result that names its
+    plot finds it."""
 
-    def __init__(self, requests: protocol_pb2.Requests) -> None:
+    def __init__(
+        self, requests: protocol_pb2.Requests, plots: _plots.Plots | None
+    ) -> None:
         self.views = requests.views
+        self.plots = plots
 
     def view(self, name: str) -> Fixture:
         """A `Fixture` view of fixture `name` for a call's type."""
@@ -155,12 +166,16 @@ class _Given:
 
 
 def respond(
-    measurement_type: MeasurementType[Any, Any], requests: protocol_pb2.Requests
+    measurement_type: MeasurementType[Any, Any],
+    requests: protocol_pb2.Requests,
+    plots: _plots.Plots | None = None,
 ) -> protocol_pb2.Responses:
     """The responses to `requests`, calls on instances of `measurement_type`,
     one a request in their order: what each call gives, or its error. Each
-    call's type is given a fixture view of its own (`_Given`)."""
-    given = _Given(requests)
+    call's type is given a fixture view of its own (`_Given`), and the
+    results that name their plots are read of `plots`, the results'
+    directories, which requests that name none need not give."""
+    given = _Given(requests, plots)
     return protocol_pb2.Responses(
         responses=[
             _respond(measurement_type, request, given) for request in requests.requests
@@ -213,7 +228,7 @@ def _respond(
                 step = measurement_type.advance(
                     parameters,
                     fixture,
-                    results_of(advance.results, advance.state),
+                    results_of(advance.results, advance.state, given.plots),
                 )
                 if isinstance(step, Done):
                     response.done.CopyFrom(state_proto(step.state))
@@ -232,7 +247,7 @@ def _respond(
                 result = measurement_type.extract(
                     parameters,
                     fixture,
-                    results_of(extract.results, extract.state),
+                    results_of(extract.results, extract.state, given.plots),
                 )
                 response.result.CopyFrom(pack(_checked(measurement_type, result)))
             case "show":
@@ -244,7 +259,7 @@ def _respond(
                 shown = shows(
                     parameters,
                     fixture,
-                    results_of(show.results, show.state),
+                    results_of(show.results, show.state, given.plots),
                     result,
                 )
                 if not isinstance(shown, figure.Figure):
@@ -294,16 +309,36 @@ def serve(
     """Answers the requests in the file that `--requests` names, writing
     their responses to the file that `--responses` names; or, with
     `--describe`, writes the type's description to the file that it
-    names."""
+    names.
+
+    An analysis result that names its plot is read of the results'
+    directories that `--results`, of the sessions with the PDK's models,
+    and `--mismatch-results`, of those with the models that deal mismatch,
+    name, each as often as there are, as the runner's commands take them:
+    in the first of its models' directories that has its session's file.
+    Its plot is read through a map of its file, which is sound only while
+    nothing modifies or truncates the file, so the program's caller
+    promises that nothing changes those directories until the program has
+    exited: a Bazel action's inputs, which no build changes while the action
+    runs, keep it; a caller that isn't an action gives directories that it
+    made and keeps as they are, or private copies, never directories that
+    another process may write. Requests that name no plot need none."""
     parser = argparse.ArgumentParser(
         description=f"The measurement type {type(measurement_type).__name__}."
     )
     parser.add_argument("--requests", type=Path)
     parser.add_argument("--responses", type=Path)
     parser.add_argument("--describe", type=Path)
+    parser.add_argument("--results", type=Path, action="append", default=[])
+    parser.add_argument("--mismatch-results", type=Path, action="append", default=[])
     arguments = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if arguments.describe is not None:
-        if arguments.requests is not None or arguments.responses is not None:
+        if (
+            arguments.requests is not None
+            or arguments.responses is not None
+            or arguments.results
+            or arguments.mismatch_results
+        ):
             parser.error("--describe takes no requests")
         found = describe(measurement_type)
         arguments.describe.write_bytes(found.SerializeToString(deterministic=True))
@@ -311,5 +346,9 @@ def serve(
     if arguments.requests is None or arguments.responses is None:
         parser.error("--requests and --responses are required")
     requests = protocol_pb2.Requests.FromString(arguments.requests.read_bytes())
-    responses = respond(measurement_type, requests)
+    # The promise that `_plots` maps the plots' files on: the directories of
+    # the command line, which this program's caller keeps as they are until
+    # it has exited (above).
+    plots = _plots.Plots(arguments.results, arguments.mismatch_results)
+    responses = respond(measurement_type, requests, plots)
     arguments.responses.write_bytes(responses.SerializeToString(deterministic=True))

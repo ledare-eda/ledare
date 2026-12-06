@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The schemas of the test's measurement type Reading (reading.py).
+
+syntax = "proto3";
+
+package ledare.measurements.reading_test;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+message ReadingParameters {
+  // The net whose voltage it reads whole.
+  ledare.Net inp = 1;
+  // The net whose last voltage it takes from `inp`'s.
+  ledare.Net held = 2;
+}
+
+message ReadingResult {
+  // The real part of `inp`'s last voltage less `held`'s.
+  ledare.Quantity offset = 1 [(ledare.dimension) = "V"];
+}
+
+// Of its search, what it read: the sweep, then the real and imaginary parts
+// of `inp`'s voltage, each value as it was read.
+message ReadingState {
+  repeated double values = 1;
+}

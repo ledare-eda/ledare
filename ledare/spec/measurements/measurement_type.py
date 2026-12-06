@@ -36,7 +36,7 @@ import numpy.typing as npt
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.spec.measurements import protocol_pb2, roles_pb2
+from ledare.spec.measurements import _plots, protocol_pb2, roles_pb2
 from ledare.spec.measurements.figure_pb2 import Figure
 
 P = TypeVar("P", bound=Message)
@@ -401,15 +401,12 @@ class Done:
 Plan: TypeAlias = Simulation | tuple[Simulation, ...] | Step
 
 
-def _series_array(
-    series: protocol_pb2.Series,
+def _values(
+    real: npt.NDArray[np.float64], imag: npt.NDArray[np.float64]
 ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
-    """Converts a decoded `Series` to a read-only numpy array on demand."""
-    real = np.fromiter(series.real, dtype=np.float64, count=len(series.real))
-    if series.imaginary:
-        imag = np.fromiter(
-            series.imaginary, dtype=np.float64, count=len(series.imaginary)
-        )
+    """A read-only array of a series' parts: complex where it has an
+    imaginary part, as its values held in a `Series` and of a plot alike."""
+    if imag.size:
         # `real + 1j * imag`, as rawfile.py's reader made a complex value,
         # whose bits decode_test holds this to on signed zeros and NaNs.
         values: npt.NDArray[np.float64] | npt.NDArray[np.complex128] = real + 1j * imag
@@ -417,6 +414,29 @@ def _series_array(
         values = real
     values.setflags(write=False)
     return values
+
+
+def _series_array(
+    series: protocol_pb2.Series,
+) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+    """Converts a decoded `Series` to a read-only numpy array on demand."""
+    return _values(
+        np.fromiter(series.real, dtype=np.float64, count=len(series.real)),
+        np.fromiter(series.imaginary, dtype=np.float64, count=len(series.imaginary)),
+    )
+
+
+def _vector_array(
+    plot: _plots.Plot, series: protocol_pb2.Series
+) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+    """The values of the vector of `plot` that `series` names, as a
+    read-only numpy array, as `_series_array` makes one of the same values
+    held in a `Series`; raises ValueError for what the plot holds wrongly
+    and OSError for what the filesystem fails to give."""
+    real, imag = plot.vector(series.vector)
+    return _values(
+        np.frombuffer(real, dtype=np.float64), np.frombuffer(imag, dtype=np.float64)
+    )
 
 
 def _voltage_key(net: str, inside: Sequence[str] = ()) -> str:
@@ -437,28 +457,56 @@ class Result:
     Currents are of the testbench's voltage sources, by their name.
     `AnalysisResult.ground` is required and returns read-only zeros without
     a stored vector.
+
+    Where the analysis names its plot (`AnalysisResult.plot`), each series
+    names its vector there, which `plots`, the results' directories of the
+    program, finds: the plot is opened when a value is first read, once,
+    and read a vector at a time, and its length is the plot's points, which
+    its file is held to as it opens.
     """
 
-    def __init__(self, message: protocol_pb2.AnalysisResult) -> None:
+    def __init__(
+        self,
+        message: protocol_pb2.AnalysisResult,
+        *,
+        plots: _plots.Plots | None = None,
+    ) -> None:
         if not message.ground:
             raise ValueError("an analysis result names no ground")
-        _check_series_length(message.sweep, "sweep")
+        referenced = message.HasField("plot")
+        check = _check_vector if referenced else _check_series_length
+        check(message.sweep, "sweep")
         voltages: dict[str, protocol_pb2.Series] = {}
         for entry in message.voltages:
-            _check_series_length(entry.values, f"voltage {entry.name!r}")
+            check(entry.values, f"voltage {entry.name!r}")
             voltages[_voltage_key(entry.name)] = entry.values
         for probe in message.probes:
             key = _voltage_key(probe.net, probe.inside)
-            _check_series_length(probe.values, f"probe {key!r}")
+            check(probe.values, f"probe {key!r}")
             voltages[key] = probe.values
         currents: dict[str, protocol_pb2.Series] = {}
         for entry in message.currents:
-            _check_series_length(entry.values, f"current {entry.name!r}")
+            check(entry.values, f"current {entry.name!r}")
             currents[entry.name.lower()] = entry.values
         if message.HasField("output_noise"):
-            _check_series_length(message.output_noise, "output_noise")
+            check(message.output_noise, "output_noise")
         if message.HasField("input_noise"):
-            _check_series_length(message.input_noise, "input_noise")
+            check(message.input_noise, "input_noise")
+        self._plots = plots if referenced else None
+        self._plot: _plots.Plot | None = None
+        if referenced:
+            if plots is None:
+                raise ValueError(
+                    "an analysis result names its plot, and no results' "
+                    "directories were given to find it in"
+                )
+            plot = message.plot
+            self._plot = plots.plot(
+                plot.mismatch_models, plot.session, plot.file, plot.points
+            )
+        self._points = (
+            len(message.sweep.real) if self._plot is None else self._plot.points
+        )
         self._message = message
         self._ground = message.ground
         self._voltages = voltages
@@ -475,12 +523,20 @@ class Result:
         ] = {}
 
     def __repr__(self) -> str:
-        return f"Result(points={len(self._message.sweep.real)})"
+        return f"Result(points={self._points})"
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Result):
             return NotImplemented
-        return self._message == other._message
+        return self._message == other._message and self._plots == other._plots
+
+    def _array(
+        self, series: protocol_pb2.Series
+    ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+        """`series`' values, held in it or of its vector of the plot."""
+        if self._plot is None:
+            return _series_array(series)
+        return _vector_array(self._plot, series)
 
     @property
     def x(self) -> npt.NDArray[np.float64]:
@@ -488,7 +544,7 @@ class Result:
         if self._x is None:
             # The real part of `_series_array`'s complex sweep, as rawfile.py's
             # reader made it (decode_test holds its bits).
-            array = np.real(_series_array(self._message.sweep)).astype(np.float64)
+            array = np.real(self._array(self._message.sweep)).astype(np.float64)
             array.setflags(write=False)
             self._x = array
         return self._x
@@ -499,7 +555,7 @@ class Result:
         """The voltage of a net. Complex for AC analyses."""
         if not inside and net.lower() == self._ground.lower():
             if self._zeros is None:
-                zeros = np.zeros(len(self._message.sweep.real), dtype=np.float64)
+                zeros = np.zeros(self._points, dtype=np.float64)
                 zeros.setflags(write=False)
                 self._zeros = zeros
             return self._zeros
@@ -514,7 +570,7 @@ class Result:
                 f"no vector {f'v({key})'!r} in the results (they have: {known}); nets "
                 "inside instances must be named in the simulation's probes"
             )
-        array = _series_array(series)
+        array = self._array(series)
         self._voltage_arrays[key] = array
         return array
 
@@ -531,7 +587,7 @@ class Result:
             raise KeyError(
                 f"no vector {f'i(v{source})'!r} in the results (they have: {known})"
             )
-        array = _series_array(series)
+        array = self._array(series)
         self._current_arrays[key] = array
         return array
 
@@ -549,9 +605,7 @@ class Result:
         if self._onoise is None:
             if not self._message.HasField("output_noise"):
                 raise KeyError("no output_noise spectrum in the results")
-            array = np.real(_series_array(self._message.output_noise)).astype(
-                np.float64
-            )
+            array = np.real(self._array(self._message.output_noise)).astype(np.float64)
             array.setflags(write=False)
             self._onoise = array
         return self._onoise
@@ -563,18 +617,33 @@ class Result:
         if self._inoise is None:
             if not self._message.HasField("input_noise"):
                 raise KeyError("no input_noise spectrum in the results")
-            array = np.real(_series_array(self._message.input_noise)).astype(np.float64)
+            array = np.real(self._array(self._message.input_noise)).astype(np.float64)
             array.setflags(write=False)
             self._inoise = array
         return self._inoise
 
 
 def _check_series_length(series: protocol_pb2.Series, what: str) -> None:
+    """Raises ValueError unless `series` holds its values, as many
+    imaginary as real ones where it has imaginary ones."""
+    if series.HasField("vector"):
+        raise ValueError(
+            f"{what} names a vector, of an analysis result that names no plot"
+        )
     if series.imaginary and len(series.imaginary) != len(series.real):
         raise ValueError(
             f"{what} has {len(series.real)} real values and "
             f"{len(series.imaginary)} imaginary values"
         )
+
+
+def _check_vector(series: protocol_pb2.Series, what: str) -> None:
+    """Raises ValueError unless `series` names its vector of its analysis's
+    plot and holds no values."""
+    if not series.HasField("vector"):
+        raise ValueError(f"{what} names no vector of its analysis result's plot")
+    if series.real or series.imaginary:
+        raise ValueError(f"{what} holds values and names a vector of its plot")
 
 
 @dataclass(frozen=True)

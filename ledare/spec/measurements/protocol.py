@@ -7,6 +7,7 @@ reads and writes them.
 A type's program unpacks parameters (`unpack`), validates and writes planned
 simulations (`taken`, `simulation_proto`) and search states (`state_proto`,
 `state_of`), wraps decoded analysis results into `Results` (`results_of`),
+those that name their plots read of the program's results' directories,
 and packs results (`pack`). Deck compilation and fixture/condition builders
 live in `ledare.spec.measurements.framework.protocol`, keeping this API
 module free of Ledare's simulator, schematic, circuit and PDK Python.
@@ -27,7 +28,7 @@ from google.protobuf.message import Message
 from ledare.quantity.quantity import Quantity
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation_pb2
-from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements import _plots, protocol_pb2
 from ledare.spec.measurements.measurement_type import (
     Ac,
     Analysis,
@@ -300,11 +301,13 @@ def simulation_proto(simulation: object) -> compile_pb2.Simulation:
     )
 
 
-def _decoded_result(analysis: protocol_pb2.AnalysisResult) -> Result:
+def _decoded_result(
+    analysis: protocol_pb2.AnalysisResult, plots: _plots.Plots | None
+) -> Result:
     """Wraps a decoded `AnalysisResult` in `Result`, translating validation
     errors into `ProtocolError`."""
     try:
-        return Result(analysis)
+        return Result(analysis, plots=plots)
     except ValueError as error:
         raise ProtocolError(str(error)) from None
 
@@ -312,12 +315,15 @@ def _decoded_result(analysis: protocol_pb2.AnalysisResult) -> Result:
 def results_of(
     simulations: Sequence[protocol_pb2.SimulationResult],
     state: preparation_pb2.WorkflowState | None = None,
+    plots: _plots.Plots | None = None,
 ) -> Results:
     """The `Results` of an advance or extraction from its decoded
     `SimulationResult`s and search state; every `AnalysisResult` must carry
-    its `ground` and consistent real/imaginary series lengths."""
+    its `ground`, and hold its series' values, with consistent real and
+    imaginary lengths, or name its plot, which `plots`, the program's
+    results' directories, finds, and each series' vector there."""
     sessions = tuple(
-        tuple(_decoded_result(analysis) for analysis in simulation.analyses)
+        tuple(_decoded_result(analysis, plots) for analysis in simulation.analyses)
         for simulation in simulations
     )
     return Results(sessions=sessions, state=state_of(state) if state else None)
