@@ -1981,30 +1981,34 @@ holds to that promise, which a Bazel action's inputs meet, links and all, and a
 caller that isn't an action meets with directories that it made and keeps, or
 copies; `Plots` says why where it calls the unsafe constructor, as a Rust
 program's `main` does; and `_plots` is private to the API, which a type's code
-may not name by any path, as an attribute of `measurement_type` or of a `Result`
-among them (its purity test, "A type's modules are block code, ...", below).
-What a result names wrongly, a name that isn't one directory entry's (refused
-before anything is read), a vector past the plot's, a file of other points or of
-no bytes, or a session that no directory holds or whose directory lacks the
-plot, is the call's error (a `ValueError`), in words that name the session and
-the file and no path; what the filesystem fails to give, or anything but a
-regular file where a plot's is, which it refuses before it opens it, and again
-of what it opened, opening without waiting (`O_NONBLOCK`), so that a FIFO blocks
-no program, is an `OSError`, which `Plots` keeps, so that the program fails of
-it, writing no responses, whether the type let it go, raised another error on it
-or swallowed it, as `is_transient` follows an error's context as well as its
-cause. What ngspice read back of Ledare's estimate of each finger's stress
-(`PreparedSession.read_back`) the runner holds to the estimate before it decodes
-and gives an advance or extraction its results: a type's program reads neither a
-PDK's coefficients nor ngspice's raw plots, and of the solver's Arrow plots, the
-vectors that its results name alone. An error names files by their paths in the
-runfiles, as a report's does, and an OSError or a MemoryError fails the program,
-so that a response is the same wherever it runs and Bazel caches no fault of a
-machine. A search's advance names the stage that its results are of, from 1, and
-the program refuses one from past the type's `max_stages`, or one that plans a
-stage past it, naming the type, the request and the stages; the runner holds a
-search to its `max_stages` too, apart from the pools' capacity, as a sign-off
-planner holds a measurement to its own and to the stages that a pool allocates
+may not import or name as an attribute, of `measurement_type` or of a `Result`
+(its purity test, "A type's modules are block code, ...", below, which detects
+mistakes and is no boundary: reflection gets past it, and so does Python that it
+doesn't check, as it gets past the decode extension's `in_place`; the promise
+rests on `serve` being the reader's one caller that says it). What a result
+names wrongly, a name that isn't one directory entry's (refused before anything
+is read), a vector past the plot's, a file of other points or of no bytes, or a
+session that no directory holds or whose directory lacks the plot, is the call's
+error (a `ValueError`), in words that name the session and the file as the
+request gives them and no path of the machine's; what the filesystem fails to
+give, or anything but a regular file where a plot's is, which it refuses before
+it opens it, and again of what it opened, opening without waiting
+(`O_NONBLOCK`), so that a FIFO blocks no program, is an `OSError`, which `Plots`
+keeps, so that the program fails of it, writing no responses, whether the type
+let it go, raised another error on it or swallowed it, as `is_transient` follows
+an error's context as well as its cause. What ngspice read back of Ledare's
+estimate of each finger's stress (`PreparedSession.read_back`) the runner holds
+to the estimate before it decodes and gives an advance or extraction its
+results: a type's program reads neither a PDK's coefficients nor ngspice's raw
+plots, and of the solver's Arrow plots, the vectors that its results name alone.
+An error names files by their paths in the runfiles, as a report's does, and an
+OSError or a MemoryError fails the program, so that a response is the same
+wherever it runs and Bazel caches no fault of a machine. A search's advance
+names the stage that its results are of, from 1, and the program refuses one
+from past the type's `max_stages`, or one that plans a stage past it, naming the
+type, the request and the stages; the runner holds a search to its `max_stages`
+too, apart from the pools' capacity, as a sign-off planner holds a measurement
+to its own and to the stages that a pool allocates
 (ledare/signoff/measure/prepared.rs). The macro makes `name_program`, the
 program, of the type's module, which ends with `program.serve(TheType())`;
 `name_library`, which tests import; `name_py_pb2`; and the description and the
@@ -2257,8 +2261,8 @@ requests' file and writes the responses', which no type's code does. A helper
 that reads the environment, in a library of a type's `deps`, or in a
 dependency's `data`, through a filegroup or directly, fails the type's test
 (ledare/spec/measurements/purity_sources_test.py). It refuses the measurement
-API's reader of plots, `_plots`, by any path, as a name that no module may give
-a type, imported from the package or from a module that imports it, as
+API's reader of plots, `_plots`, as a name that no module may give a type,
+imported from the package or from a module that imports it, as
 `measurement_type` does, and as an attribute, of a module or of a value that
 holds it, as a `Result` does, since it maps in place the files of the
 directories that the program's entry point alone vouches for

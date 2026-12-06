@@ -105,6 +105,32 @@ fn names_that_are_not_one_entrys_are_refused() {
 }
 
 #[test]
+fn a_name_longer_than_an_entrys_may_be_is_the_datas() {
+    // One entry's name by its characters, and longer than a filesystem lets
+    // a name be (255 bytes on those that Ledare runs on), which the
+    // filesystem says where the name is looked up: the request's fault, not
+    // the machine's, so the directories keep no failure of it.
+    let root = scratch("long");
+    written(&root.join("digest").join("0_0.arrow"), &[&[0.0], &[1.0]]);
+    let plots = directories(vec![root], vec![]);
+    let long = "a".repeat(300);
+    for (session, file, kind) in [
+        (long.as_str(), "0_0.arrow", "a session's directory"),
+        ("digest", long.as_str(), "a plot's file"),
+    ] {
+        let plot = plots
+            .plot(reference(session, file, 1))
+            .expect("one entry's");
+        assert_eq!(
+            plot.vector(0).map(|_| ()),
+            Err(Unread::Data(format!("'{long}' isn't the name of {kind}"))),
+            "{kind}"
+        );
+    }
+    assert_eq!(plots.failure(), None);
+}
+
+#[test]
 fn a_plot_is_read_of_the_first_directory_of_its_models_that_holds_its_session() {
     let (first, second, mismatch) = (scratch("first"), scratch("second"), scratch("mismatch"));
     // An orphan of the same points in the first, without its session's

@@ -269,7 +269,7 @@ class PurityTest(unittest.TestCase):
                 problems = check_source(source, "t.py", measurement=True)
                 self.assertTrue(problems, f"expected refusal for {source!r}")
 
-    def test_the_plots_reader_is_refused_by_any_path(self) -> None:
+    def test_the_plots_reader_is_refused_imported_or_as_an_attribute(self) -> None:
         """The measurement API's reader of plots, `_plots`, which maps files,
         is refused imported from the package, from a module that imports
         it, as measurement_type does, and as an attribute of a module or of

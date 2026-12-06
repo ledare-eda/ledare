@@ -456,9 +456,9 @@ It makes:
   `ledare.spec.conditions`, `ledare.units`, `ledare.parameters_pb2`,
   `ledare.spec.measurements.framework.*`, `ledare.spec.measurements.harness` or
   `ledare.spec.measurements.protocol`, nor the API's reader of plots, `_plots`,
-  by any path, an attribute of a module or of a `Result` among them), and must
-  call `program.serve` only in their `if __name__ == "__main__":`. It trusts
-  external repositories and Ledare's framework, and detects mistakes rather than
+  imported or as an attribute of a module or of a `Result`), and must call
+  `program.serve` only in their `if __name__ == "__main__":`. It trusts external
+  repositories and Ledare's framework, and detects mistakes rather than
   sandboxing a type.
 
 The public measurement API targets (`:measurements`, `:analysis`, and
@@ -527,7 +527,8 @@ compilation error to its own call. A result that names a plot wrongly — a
 session or a file whose name isn't one directory entry's, a vector past the
 plot's, a file of other points than the result states, or a plot whose session
 no directory holds, or whose session's directory lacks it — is the call's error,
-in words that name no path; what the filesystem fails to give, as a file where a
+in words that name the session and the file as the request gives them and no
+path of the machine's; what the filesystem fails to give, as a file where a
 session's directory should be, or anything but a regular file where a plot's
 should be, a FIFO among them, which it never opens to wait on, fails the
 program, which writes no responses, whatever the type did with the error that it

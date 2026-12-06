@@ -22,7 +22,7 @@
 //! program's extension, `_plots`, of the directories of the program's
 //! command line alone). What a request names wrongly, or a file holds
 //! wrongly, is the data's ([`Unread::Data`]), in words that name the session
-//! and the file and no path; what the filesystem fails to give, or anything
+//! and the file as the request gives them and no path of the machine's; what the filesystem fails to give, or anything
 //! but a regular file where a plot's is, is the machine's ([`Unread::Io`]),
 //! as results.rs's `Unread` splits them, and the directories keep the first
 //! such failure ([`Directories::failure`]), so that the program fails
@@ -56,6 +56,18 @@ pub enum Unread {
 /// `component`, by which the runner joins names.
 pub fn component(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
+}
+
+/// The data's error of `name`, which a request gives as the name of `what`
+/// and which isn't one: not one entry's (`component`), or longer than the
+/// filesystem lets an entry's name be, which the filesystem says where the
+/// name is looked up, and which is the request's fault as the other is, not
+/// the machine's.
+fn not_a_name(name: &str, what: &str) -> Unread {
+    Unread::Data(format!(
+        "{} isn't the name of {what}",
+        ledare_literals::quoted(name)
+    ))
 }
 
 /// What an analysis's result names of its plot (protocol.proto's `Plot`).
@@ -144,10 +156,7 @@ impl Directories {
             ("a plot's file", &reference.file),
         ] {
             if !component(name) {
-                return Err(Unread::Data(format!(
-                    "{} isn't the name of {what}",
-                    ledare_literals::quoted(name)
-                )));
+                return Err(not_a_name(name, what));
             }
         }
         Ok(Plot {
@@ -180,12 +189,18 @@ impl Directories {
             let marked = session.join(SESSION);
             match std::fs::metadata(&marked) {
                 Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(error) if error.kind() == ErrorKind::InvalidFilename => {
+                    return Err(not_a_name(&reference.session, "a session's directory"));
+                }
                 Err(error) => return Err(machine(&marked, error)),
                 Ok(_) => {}
             }
             let path = session.join(&reference.file);
             return match std::fs::metadata(&path) {
                 Ok(found) if found.is_file() => Ok(path),
+                Err(error) if error.kind() == ErrorKind::InvalidFilename => {
+                    Err(not_a_name(&reference.file, "a plot's file"))
+                }
                 Ok(_) => Err(Unread::Io(format!(
                     "{}: not a regular file",
                     path.display()

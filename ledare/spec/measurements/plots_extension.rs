@@ -8,7 +8,8 @@
 //! this gives. It links `waveforms_read` and names no Arrow type.
 //!
 //! It is private to the measurement API, which a type's code may not name
-//! (its purity test refuses `_plots` by any path). A plot is read through a
+//! (its purity test refuses `_plots` imported or as an attribute, which
+//! detects mistakes and is no boundary: reflection gets past it). A plot is read through a
 //! map of its file, which is sound only while nothing modifies the files
 //! reached through its directories, a promise that Python can't make as
 //! Rust's `unsafe` does: so `Plots` reads each plot of a private copy of its

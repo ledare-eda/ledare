@@ -420,24 +420,25 @@ or a pool's directories (`_decode`, `_runner`) are private to the framework:
 that the framework made and keeps (its `_Owned`), and the function that the
 framework offers its callers, decode.py's `simulation_result`, says so of an
 `_Owned` directory alone. The plots' extension of a type's program, `_plots`, is
-private to the measurement API, which a type's code may not name by any path
-(its purity test), and reads each plot of a private copy of its file, by
-`measurement_plots`'s safe `Directories::copying` and the reader's
-`private_copy`, but where its caller says, by `in_place`, that no file reached
-through its directories, whatever links lead to it, is modified or truncated
-while it reads them, as a name in a directory may be a link to a file elsewhere,
-as each of a Bazel action's inputs is in its sandbox; then it maps in place, by
-the unsafe `Directories::new`. Program.py's `serve` alone says it, of the
-directories of the program's command line, whose caller the program's contract
-holds to that promise: a Bazel action's inputs meet it, links and all, and a
-caller that isn't an action meets it with directories that it made and keeps, or
-copies. Their oracle is the tests' own reader, ledare/sim/raw_testing.py, which
-unpacks each value from its offset and assigns a complex value's parts as the
-file holds them: `raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's
-own plots; solver/kernel_test.py holds each Arrow file that the kernel writes to
-the raw plot that its stand-in for ngspice wrote, bit for bit, signed zeros,
-infinities and NaNs with payloads among them, of real and complex plots, and of
-a plot that repeats a name in capitals; and
+private to the measurement API, which a type's code may not import or name as an
+attribute (its purity test, a detector of mistakes that reflection gets past),
+and reads each plot of a private copy of its file, by `measurement_plots`'s safe
+`Directories::copying` and the reader's `private_copy`, but where its caller
+says, by `in_place`, that no file reached through its directories, whatever
+links lead to it, is modified or truncated while it reads them, as a name in a
+directory may be a link to a file elsewhere, as each of a Bazel action's inputs
+is in its sandbox; then it maps in place, by the unsafe `Directories::new`.
+Program.py's `serve` alone says it, of the directories of the program's command
+line, whose caller the program's contract holds to that promise: a Bazel
+action's inputs meet it, links and all, and a caller that isn't an action meets
+it with directories that it made and keeps, or copies. Their oracle is the
+tests' own reader, ledare/sim/raw_testing.py, which unpacks each value from its
+offset and assigns a complex value's parts as the file holds them:
+`raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots;
+solver/kernel_test.py holds each Arrow file that the kernel writes to the raw
+plot that its stand-in for ngspice wrote, bit for bit, signed zeros, infinities
+and NaNs with payloads among them, of real and complex plots, and of a plot that
+repeats a name in capitals; and
 `//ledare/spec/measurements/framework:decode_test` holds the decoded
 `AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
 Noise, of ngspice's own plots replayed through the kernel
