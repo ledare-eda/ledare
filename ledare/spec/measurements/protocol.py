@@ -6,8 +6,8 @@ reads and writes them.
 
 A type's program unpacks parameters (`unpack`), validates and writes planned
 simulations (`taken`, `simulation_proto`) and search states (`state_proto`,
-`state_of`), wraps decoded analysis results into `Results` (`results_of`),
-those that name their plots read through a `PlotReader`, of the program's
+`state_of`), wraps decoded analysis results, which name their plots, into
+`Results` (`results_of`), read through a `PlotReader`, of the program's
 results' directories or of an in-process caller's memory, and packs results
 (`pack`). Deck compilation and fixture/condition builders
 live in `ledare.spec.measurements.framework.protocol`, keeping this API
@@ -315,7 +315,11 @@ def _decoded_result(
     analysis: protocol_pb2.AnalysisResult, plots: PlotReader | None
 ) -> Result:
     """Wraps a decoded `AnalysisResult` in `Result`, translating validation
-    errors into `ProtocolError`."""
+    errors, and a missing reader, into `ProtocolError`."""
+    if plots is None:
+        raise ProtocolError(
+            "an analysis result was given, and no reader of plots to read it"
+        )
     try:
         return Result(analysis, plots=plots)
     except ValueError as error:
@@ -329,10 +333,11 @@ def results_of(
 ) -> Results:
     """The `Results` of an advance or extraction from its decoded
     `SimulationResult`s and search state; every `AnalysisResult` must carry
-    its `ground`, and hold its series' values, with consistent real and
-    imaginary lengths, or name its plot, which `plots` finds, the program's
+    its `ground` and name its plot, which `plots` finds, the program's
     results' directories or the vectors that an in-process caller holds in
-    memory (`PlotReader`), and each series' vector there."""
+    memory (`PlotReader`), and each series its vector there. Raises
+    ProtocolError otherwise, and where an analysis is given and `plots`
+    isn't."""
     sessions = tuple(
         tuple(_decoded_result(analysis, plots) for analysis in simulation.analyses)
         for simulation in simulations

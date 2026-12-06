@@ -536,9 +536,12 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/library:low_pass_response_library",
         "//ledare/spec/measurements/library:low_pass_response_py_pb2",
+        "//ledare/spec/measurements/testdata:reading_library",
         "//ledare/spec/measurements/testdata:reading_py_pb2",
         "//ledare/spec/measurements/testing",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )

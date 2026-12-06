@@ -138,7 +138,7 @@ class SimulateTest(unittest.TestCase):
 class AnalysisResultTest(unittest.TestCase):
     def test_real_analyses_and_plot_layout(self) -> None:
         """Real operating point, DC, transient, and empty analyses write valid
-        plot-backed sessions with no inline series values."""
+        plot-backed sessions, each series naming its vector."""
         op = testing.analysis_result(
             ground="gnd",
             sweep=[0.0],
@@ -148,14 +148,12 @@ class AnalysisResultTest(unittest.TestCase):
         self.assertTrue(op.HasField("plot"))
         self.assertFalse(op.plot.mismatch_models)
         self.assertEqual(op.plot.points, 1)
-        # Step 3: remove these empty-inline assertions when Series.real/imaginary go.
-        self.assertEqual(list(op.sweep.real), [])
-        self.assertEqual(list(op.sweep.imaginary), [])
+        self.assertTrue(op.sweep.HasField("vector"))
         self.assertEqual(op.sweep.vector, 0)
         self.assertEqual(op.voltages[0].name, "Out")
-        self.assertEqual(list(op.voltages[0].values.real), [])
+        self.assertEqual(op.voltages[0].values.vector, 1)
         self.assertEqual(op.currents[0].name, "VIN")
-        self.assertEqual(list(op.currents[0].values.real), [])
+        self.assertEqual(op.currents[0].values.vector, 2)
 
         dirs = testing.results_directories()
         session_dir = dirs.results[0] / op.plot.session

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The plots that a measurement type's program reads where an analysis's
-//! result names its plot (protocol.proto, `AnalysisResult.plot`) rather
-//! than holding its values: each found in the first of the results'
+//! The plots that a measurement type's program reads, which its analyses'
+//! results name (protocol.proto, `AnalysisResult.plot`), each series its
+//! vector there: each found in the first of the results'
 //! directories of its session's models that holds the session, as the
 //! runner finds a session (ledare/spec/runner/results.rs, `Results`), opened
 //! when a value of it is first read, once for each analysis's result that
