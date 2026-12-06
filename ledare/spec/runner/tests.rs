@@ -387,7 +387,7 @@ bench(
 #[test]
 fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
     // A block of ports a, y, vdd and vss whose child X1 is a gate of two
-    // inputs, a and b: `driver(dut("X1"), input = "b")` chains the child's
+    // inputs, a and b: `driver(dut(), child = "X1", input = "b")` chains the child's
     // module by the child's ports, the driver's pins a, b, y, vdd and vss,
     // its a held where the fixture holds it, not the block's four.
     let port = |name: &str| Port {
@@ -438,7 +438,7 @@ fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
     elements = {
         "VDD": vsource(q("1 V"), at = (4, 4)),
         "VIN": vsource(q("0 V"), at = (4, 14)),
-        "XDRIVER": driver(dut("X1"), input = "b", at = (16, 10)),
+        "XDRIVER": driver(dut(), child = "X1", input = "b", at = (16, 10)),
         "DUT": dut(at = (28, 10)),
     },
     wires = [
@@ -519,6 +519,23 @@ bench(
             .iter()
             .all(|copy| copy.module == "nand2_0123456789ab")
     );
+    // An empty child, of a model edited as a proto, names no child rather
+    // than the block itself, whose copies would chain in its place.
+    let mut edited = bench.fixtures[0].clone();
+    for element in &mut edited.elements {
+        if let Some(spec_format::model::element::Kind::Driver(driver)) = &mut element.kind
+            && let Some(child) = driver.child.as_option_mut()
+        {
+            child.name.clear();
+        }
+    }
+    assert_eq!(
+        built(&edited, &scope, &dut, "test.bench").map(|_| ()),
+        Err(format!(
+            "test.bench: driven's XDRIVER's {}",
+            "child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself"
+        ))
+    );
 }
 
 #[test]
@@ -571,7 +588,7 @@ fn an_inverters_chain_is_the_module_that_it_was() {
 
 #[test]
 fn a_drivers_gate_is_the_block_or_a_child_that_it_places() {
-    // A child by its instance's name, `dut("X1")`, whose module the chain
+    // A child by its instance's name, `child = "X1"`, whose module the chain
     // copies, as the block's own is the block's.
     let port = |name: &str, direction: port::Direction, role: port::Role| Port {
         name: name.to_string(),

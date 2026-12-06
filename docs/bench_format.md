@@ -46,7 +46,7 @@ and its phase margin at its output's ends apart, a dict written in the file,
 copies of itself drive, `driver(dut())`, the buffer's
 ([buffer.bench](../blocks/buffer/buffer.bench),
 [buffer.spec](../blocks/buffer/buffer.spec)), whose driver chains its first
-stage, `driver(dut("X1"))`, the buck stage's
+stage, `driver(dut(), child = "X1")`, the buck stage's
 ([buck_stage.bench](../blocks/buck_stage/buck_stage.bench),
 [buck_stage.spec](../blocks/buck_stage/buck_stage.spec)), whose formulas time
 its gates' pulses from its requirements and which measures the converter around
@@ -291,8 +291,8 @@ follower = fixture(
   `flip = True|False` (default `False`) and `turn = 0|90|180|270`
   (counterclockwise degrees; default `0`). Canonical formatting omits default
   `flip = False` and `turn = 0`. For `driver(dut(), at = (x, y))` or
-  `driver(dut("X1"), at = (x, y))`, placement keywords stand on `driver(...)`,
-  never on the inner `dut(...)` gate reference.
+  `driver(dut(), child = "X1", at = (x, y))`, placement keywords stand on
+  `driver(...)`, never on the inner `dut()` gate reference.
 - **Wires and labels:** `wire("net", [steps...], doc = ...)` connects element
   pins (`"DUT.inp"`), grid points (`(x, y)`), and orthogonal tracks (`x(n)`,
   `y(n)`). `label("net", at = ..., side = ..., doc = ...)` places a net label at
@@ -307,8 +307,9 @@ follower = fixture(
   symbol); `driver(...)` draws as a triangle of its gate's pins, its inputs down
   the left, named where there are several, `y` (right), `vdd` (top) and `vss`
   (bottom), 6×6 of a gate of one or two inputs and two steps taller for each
-  further one; and `vsource`, `isource`, `resistor`, `capacitor`, `inductor`,
-  `switch`, `vcvs` and `vccs` draw with Ledare's built-in ideal symbols
+  further one, its `4×` off the rows of the inputs' names; and `vsource`,
+  `isource`, `resistor`, `capacitor`, `inductor`, `switch`, `vcvs` and `vccs`
+  draw with Ledare's built-in ideal symbols
   ([schematic_symbols.md](schematic_symbols.md#built-in-device-symbols)).
   Because one fixture serves every condition, each ideal element displays its
   value as the `.bench` file writes it (for example `condition().vdd`,
@@ -401,13 +402,13 @@ follower = fixture(
   ([below](#a-sources-waveform)); `resistor`, `capacitor` and `inductor`, pins
   `a` and `b`, in ohm, F and H; and `driver(dut())`, the chain of four copies of
   the block under test, a logic gate, or of a child of it by its instance's
-  name, `driver(dut("X1"))`, which a driver's gate alone names, that drives a
-  logic block's input in its activity, a module of its own that the runner
-  builds. Its pins are its gate's ports, an inverter's `a`, `y`, `vdd` and
-  `vss`: the first copy's input and the last one's output `y`. A gate of several
-  inputs names the one that its copies chain, `driver(dut(), input = "a")`, each
-  copy's `y` driving the next one's `a`; each other input is every copy's, a pin
-  of the driver that the fixture holds as it holds the block's, on one net:
+  name, `driver(dut(), child = "X1")`, that drives a logic block's input in its
+  activity, a module of its own that the runner builds. Its pins are its gate's
+  ports, an inverter's `a`, `y`, `vdd` and `vss`: the first copy's input and the
+  last one's output `y`. A gate of several inputs names the one that its copies
+  chain, `driver(dut(), input = "a")`, each copy's `y` driving the next one's
+  `a`; each other input is every copy's, a pin of the driver that the fixture
+  holds as it holds the block's, on one net:
   `wire("held", ["VHELD.p", "XDRIVER.b"])` and `label("held", at = "DUT.b")`. A
   gate's ports are its inputs, an output `y`, a supply `vdd` and a ground `vss`.
   The entries' order is the netlist's.
@@ -1070,9 +1071,9 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
 
 - Keywords in the order of each word's signature: a fixture's `parameters`,
   `ground`, `elements`, `wires` and `labels`; an element's value keywords (a
-  source's `ac`, `ac_phase` and `transient`, a driver's `input`, a switch's
-  `on`, `off`, `threshold` and `width`), then `at`, `flip` and `turn`; a label's
-  `at` and `side`; a spec's `dc_states`, `no_dc_state`, `activities`,
+  source's `ac`, `ac_phase` and `transient`, a driver's `child` and `input`, a
+  switch's `on`, `off`, `threshold` and `width`), then `at`, `flip` and `turn`;
+  a label's `at` and `side`; a spec's `dc_states`, `no_dc_state`, `activities`,
   `no_activity`, `no_steering` and `tests`; a test's `conditions`, `measures`
   and `expect`; a DC state's `typical` and `steered`; an activity's `stop`,
   `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,

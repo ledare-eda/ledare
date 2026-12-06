@@ -1693,14 +1693,13 @@ impl Maker {
             7 => element::Kind::Vcvs(Box::new(controlled(self))),
             8 => element::Kind::Vccs(Box::new(controlled(self))),
             _ => element::Kind::Driver(Box::new(Driver {
-                gate: MessageField::some(Dut {
-                    child: if self.chance(50) {
-                        self.element_name(names)
-                    } else {
-                        String::new()
-                    },
-                    ..Default::default()
-                }),
+                gate: MessageField::some(Dut::default()),
+                child: if self.chance(50) {
+                    let child = self.element_name(names);
+                    MessageField::some(self.reference(child))
+                } else {
+                    MessageField::none()
+                },
                 input: if self.chance(50) {
                     let port = self.string();
                     MessageField::some(self.reference(port))

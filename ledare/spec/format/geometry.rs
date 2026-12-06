@@ -22,7 +22,7 @@ use crate::model::{
 };
 use crate::print::{canonical_expression, print_bench};
 use crate::read::read_bench;
-use crate::roles::{ElementKind, chained_input, driver_pins, gate_named};
+use crate::roles::{ElementKind, chained_input, driver_child, driver_pins, gate_named};
 use crate::transient;
 
 /// Axis along which [`shift_bench`] moves coordinates.
@@ -356,11 +356,9 @@ fn element_pins(
     match &elem.kind {
         Some(element::Kind::Dut(_)) => dut_ports.to_vec(),
         Some(element::Kind::Driver(driver)) => {
-            let child = driver
-                .gate
-                .as_option()
-                .map_or("", |gate| gate.child.as_str());
-            let ports = gates(child)
+            let ports = driver_child(driver)
+                .ok()
+                .and_then(gates)
                 .filter(|ports| gate_named(ports))
                 .unwrap_or_else(|| infer_pins(fixture, &[&elem.name]));
             driver_pins(&ports)
@@ -510,7 +508,8 @@ pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnosti
 /// Built-in triangle symbol for `driver(...)` of a gate whose inputs are
 /// `inputs`: its inputs down the left, `y` (right), `vdd` (top) and `vss`
 /// (bottom), inside an outline marked `4×`, 6×6 or as tall as its inputs
-/// need; the inputs named where there are several, to tell them apart. Or
+/// need; the inputs named where there are several, to tell them apart, the
+/// mark off the row of each name. Or
 /// why there is none: an input whose name a symbol can't draw, `b[0]`.
 pub fn driver_symbol(inputs: &[String]) -> Result<symbol_proto::Symbol, String> {
     let mut ports: Vec<sg::PortSpec> = inputs
@@ -541,13 +540,27 @@ pub fn driver_symbol(inputs: &[String]) -> Result<symbol_proto::Symbol, String> 
         label: Some("4×".to_string()),
         art: None,
     };
-    sg::build_outline(&spec, &ports).map_err(|errors| {
+    let mut symbol = sg::build_outline(&spec, &ports).map_err(|errors| {
         errors
             .into_iter()
             .map(|error| error.message)
             .collect::<Vec<_>>()
             .join("; ")
-    })
+    })?;
+    // An odd count of named inputs puts one on the middle row, where the
+    // outline centres its mark: the mark stands a step below it, between
+    // that input's name and the next, as two inputs' names stand a step
+    // above and below it.
+    if inputs.len() > 1 && inputs.len() % 2 == 1 {
+        for text in symbol
+            .texts
+            .iter_mut()
+            .filter(|text| text.css_class == "label")
+        {
+            text.y += 1.0;
+        }
+    }
+    Ok(symbol)
 }
 
 /// Formats an element's written value expression(s) for display beside its
@@ -711,18 +724,24 @@ fn build_part_inputs(
                 source,
             }),
             Some(element::Kind::Driver(drv)) => {
-                let child = drv.gate.as_option().map_or("", |g| g.child.as_str());
-                let gate_mod = match gate_module_name(package, child) {
+                // A child is refused at its own place, its name.
+                let place = drv
+                    .child
+                    .as_option()
+                    .map_or(&elem.place, |child| &child.place);
+                let gate_mod = match driver_child(drv)
+                    .map_err(|why| format!("{}'s {why}", elem.name))
+                    .and_then(|child| {
+                        gate_module_name(package, child)
+                            .map_err(|why| format!("{}: {why}", elem.name))
+                    }) {
                     Ok(m) => m,
                     Err(why) => {
-                        errors.push(Diagnostic::new(
-                            File::Bench,
-                            At::of(&elem.place),
-                            format!("{}: {why}", elem.name),
-                        ));
+                        errors.push(Diagnostic::new(File::Bench, At::of(place), why));
                         continue;
                     }
                 };
+                let child = driver_child(drv).unwrap_or_default();
                 // The gate as the checker and the runner hold it, by its
                 // ports' names and, where its circuit states them, their
                 // directions and roles (`chained_input`), so that a picture

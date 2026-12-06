@@ -512,6 +512,43 @@ fn gate_package(second: &str, direction: port::Direction, role: port::Role) -> P
 }
 
 #[test]
+fn a_drivers_mark_stands_off_the_row_of_each_inputs_name() {
+    // The triangle's 4× stands on its middle row, where an odd count of
+    // named inputs puts one: it steps below that name, a step from each
+    // name as two inputs' names stand from it, and stays put otherwise.
+    for count in 1..=5 {
+        let inputs: Vec<String> = ["a", "b", "cin", "d", "en"][..count]
+            .iter()
+            .map(|input| (*input).to_string())
+            .collect();
+        let symbol = crate::driver_symbol(&inputs).expect("a symbol");
+        let marks: Vec<f64> = symbol
+            .texts
+            .iter()
+            .filter(|text| text.text == "4×")
+            .map(|text| text.y)
+            .collect();
+        let [mark] = marks[..] else {
+            panic!("one mark of {count} inputs: {marks:?}");
+        };
+        let expected = if count > 1 && count % 2 == 1 {
+            1.0
+        } else {
+            0.0
+        };
+        assert_eq!(mark, expected, "{count} inputs");
+        for pin in symbol.pins.iter().filter(|pin| pin.has_label) {
+            let row = pin.label_at.as_option().expect("a named pin's place").y;
+            assert!(
+                (row - mark).abs() >= 1.0,
+                "{count} inputs: {}'s name at {row} and the mark at {mark}",
+                pin.name
+            );
+        }
+    }
+}
+
+#[test]
 fn a_picture_draws_a_driver_of_its_gates_inputs_and_refuses_what_the_checker_refuses() {
     // A NAND's driver chained through a, the copies' b held: its triangle
     // has the gate's pins. A gate whose b is an output is no gate of two
@@ -619,7 +656,7 @@ bench(
     parent.top = top.name.clone();
     parent.modules.push(top);
     let child_text = text
-        .replace("driver(dut(), input", "driver(dut(\"X1\"), input")
+        .replace("driver(dut(), input", "driver(dut(), child = \"X1\", input")
         .replace("        label(\"vdd\", at = \"XDRIVER.b\"),\n", "")
         .replace("        label(\"vdd\", at = \"DUT.b\"),\n", "");
     let child_bench = read_bench(&child_text).expect("reads");
@@ -636,6 +673,42 @@ bench(
             "bench:6:9: XDRIVER's triangle can't draw its gate's inputs: symbol pin has invalid name: `b[0]` is no port's name: a letter or `_`, then letters, digits and `_`"
         ]
     );
+    // A child that the block doesn't place, and an empty one of a model
+    // edited as a proto, which would read as the block itself, are refused
+    // at the child's name, as the checker refuses them.
+    let unplaced = child_text.replace("child = \"X1\"", "child = \"X9\"");
+    let mut empty = child_bench.clone();
+    if let Some(crate::model::element::Kind::Driver(driver)) =
+        &mut empty.fixtures[0].elements[2].kind
+        && let Some(named) = driver.child.as_option_mut()
+    {
+        named.name.clear();
+    }
+    for (bench, text, why) in [
+        (
+            read_bench(&unplaced).expect("reads"),
+            &unplaced,
+            "bench:6:42: XDRIVER: the block under test places no child `X9`",
+        ),
+        (
+            empty,
+            &child_text,
+            "bench:6:42: XDRIVER's child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself",
+        ),
+    ] {
+        let refused = render_errors(
+            text,
+            fixture_scene(&bench.fixtures[0], "test.bench", &parent, None).unwrap_err(),
+        );
+        assert_eq!(
+            refused
+                .iter()
+                .map(|error| error.lines().next().unwrap_or_default())
+                .collect::<Vec<_>>(),
+            [why],
+            "{text}"
+        );
+    }
 }
 
 /// A fixture of the switch and the controlled sources, each pin labelled:

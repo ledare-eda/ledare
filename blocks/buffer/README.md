@@ -74,9 +74,9 @@ of the inverter declared here, with the buffer's load (see
   ([bench_format.md](../../docs/bench_format.md)): its fixtures, the input at a
   source that the transfer curve sweeps, the input's ideal edges of one cycle,
   and the input cycling without pause, driven by copies of its first stage,
-  `driver(dut("X1"))`; a LogicTransfer of the input swept from ground to the
-  supply, and a PropagationDelay and an EnergyPerCycle of the cycle, which plan
-  one request.
+  `driver(dut(), child = "X1")`; a LogicTransfer of the input swept from ground
+  to the supply, and a PropagationDelay and an EnergyPerCycle of the cycle,
+  which plan one request.
 - `buffer.spec`: the spec as data: output levels, switching threshold and gain
   over corners, temperatures and supply; the rising and the falling delay, each,
   driving 100 fF over corners, and the energy that a cycle of the input takes
@@ -302,8 +302,8 @@ historical measurements at 500 MHz (2 ns), not results at the revised rate.
 The buffer's spec declares an activity (`cycling`), its input cycling without
 pause at its use's rate into its 100 fF, from a gate, in place of the driver
 that no use states: four copies of its first stage, the first taking the bench's
-20 ps edges (`driver(dut("X1"))` of its bench, decisions/specs.md, "A logic
-block's driver is an element of its fixture, ..."); and its second stage's
+20 ps edges (`driver(dut(), child = "X1")` of its bench, decisions/specs.md, "A
+logic block's driver is an element of its fixture, ..."); and its second stage's
 target, `inverter_x3`, the inverter's (`cycling`), into the same load, from four
 copies of itself. The rate is the inverter's, as the buffer's README describes
 no use: the fastest clock of any block here, the SAR ADC's comparator's, 200 MHz

@@ -747,8 +747,8 @@ message Element {
   // "inductor", "driver", "switch", "vcvs", "vccs".
   string kind = 2;
   // Its values: a source's "dc", "ac", "ac_phase" and "transient", a
-  // passive's and a controlled source's "value", a driver's "gate", a
-  // switch's "on", "off", "threshold" and "width".
+  // passive's and a controlled source's "value", a driver's "gate",
+  // "child" and "input", a switch's "on", "off", "threshold" and "width".
   repeated Valued values = 3;
   string doc = 4;
   // Its pins and the nets of the fixture that they are on, by which the

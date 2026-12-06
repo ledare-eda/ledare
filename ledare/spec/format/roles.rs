@@ -23,6 +23,22 @@ const GATE_RAILS: [(&str, &str, &str, &str); 3] = [
     ("vss", "INOUT", "GROUND", "ground"),
 ];
 
+/// The child of the block under test whose copies `driver` chains, by its
+/// instance's name, `child = "X1"`; `""` where it names none, its gate the
+/// block itself. Or why it names no child, an empty name, which would
+/// otherwise read as the block itself: the reader refuses it at its place,
+/// and the checker, the runner and a picture of a model edited as a proto.
+pub fn driver_child(driver: &crate::model::Driver) -> Result<&str, String> {
+    match driver.child.as_option() {
+        None => Ok(""),
+        Some(child) if child.name.is_empty() => Err(EMPTY_CHILD.to_string()),
+        Some(child) => Ok(child.name.as_str()),
+    }
+}
+
+/// Why a driver's `child = ""` names no child.
+pub(crate) const EMPTY_CHILD: &str = "child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself";
+
 /// A driver's pins, of its gate's `ports`: the gate's own, its inputs in
 /// their order, then its output `y`, its supply `vdd` and its ground `vss`
 /// where it has them, the order of the chain's module's ports

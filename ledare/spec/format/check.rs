@@ -71,7 +71,7 @@ use crate::model::{
     measure, source,
 };
 use crate::names::RENAMED;
-use crate::roles::{Binds, ElementKind, Role, chained_input};
+use crate::roles::{Binds, ElementKind, Role, chained_input, driver_child};
 use crate::schema::{
     Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required,
     read_condition, read_path,
@@ -2638,10 +2638,18 @@ impl Checker<'_> {
             // interface, each by its direction and role, where the schema
             // carries them (`chained_input`).
             Some(element::Kind::Driver(driver)) => {
-                let child = driver
-                    .gate
+                // A child is refused at its own place, its name.
+                let place = driver
+                    .child
                     .as_option()
-                    .map_or("", |gate| gate.child.as_str());
+                    .map_or(&element.place, |child| &child.place);
+                let child = match driver_child(driver) {
+                    Ok(child) => child,
+                    Err(why) => {
+                        self.error(file, at(place), format!("{name}'s {why}"));
+                        return;
+                    }
+                };
                 // The gate: the block under test, or its child, whose ports
                 // the schema carries where its maker gives them; without
                 // them the runner holds the child to the same, as it
@@ -2661,7 +2669,7 @@ impl Checker<'_> {
                         let names: Vec<&String> = children.keys().collect();
                         self.error(
                             file,
-                            at(&element.place),
+                            at(place),
                             format!(
                                 "{name}'s gate is the block under test's child {child}, which it doesn't place: its children are {}",
                                 listed(&names)
@@ -2691,18 +2699,6 @@ impl Checker<'_> {
                 ) {
                     self.error(file, at(&element.place), why);
                 }
-            }
-            // A child of the block under test is a driver's gate alone, as
-            // the reader holds it.
-            Some(element::Kind::Dut(dut)) if !dut.child.is_empty() => {
-                self.error(
-                    file,
-                    at(&element.place),
-                    format!(
-                        "{name} is a child of the block under test, dut(\"{}\"), which is a driver's gate alone: the block under test is dut()",
-                        dut.child
-                    ),
-                );
             }
             Some(element::Kind::Dut(_)) | None => {}
         }

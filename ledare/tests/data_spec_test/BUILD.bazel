@@ -15,7 +15,7 @@ load("//LICENSES:lint.bzl", "license_check")
 # The half supply, the steered state's level and the pulse's edges are
 # formulas, which each hook reads at its condition. Beside it, a pair of
 # those inverters' (pair.bench, pair.spec), an activity whose input copies
-# of its first stage drive, `driver(dut("X1"))`, which the test holds to
+# of its first stage drive, `driver(dut(), child = "X1")`, which the test holds to
 # the testbench that Python draws. ledare/signoff/measure's crate's tests
 # read the loaded inverter's hooks of the same files through the crate
 # `spec_fixtures`, as sign-off's Rust planners read a block's.

@@ -96,12 +96,12 @@ pub fn built(
     let mut chains_by_element: BTreeMap<String, Module> = BTreeMap::new();
     for element in &fixture.elements {
         if let Some(element::Kind::Driver(found)) = &element.kind {
-            let child = found
-                .gate
-                .as_option()
-                .map_or("", |gate| gate.child.as_str());
-            let gate = gate_module(package, child)
-                .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+            let gate = spec_format::driver_child(found)
+                .map_err(|why| format!("{file}: {name}'s {}'s {why}", element.name))
+                .and_then(|child| {
+                    gate_module(package, child)
+                        .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))
+                })?;
             let chain = driver(
                 package,
                 &gate,

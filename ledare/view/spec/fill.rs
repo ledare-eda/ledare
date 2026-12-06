@@ -1597,16 +1597,7 @@ impl Filler<'_> {
             .map(|found| {
                 let mut values = Vec::new();
                 let kind = match &found.kind {
-                    Some(element::Kind::Dut(dut)) => {
-                        if !dut.child.is_empty() {
-                            values.push(proto::Valued {
-                                name: "child".to_string(),
-                                written: format!("{:?}", dut.child),
-                                ..Default::default()
-                            });
-                        }
-                        "dut"
-                    }
+                    Some(element::Kind::Dut(_)) => "dut",
                     Some(element::Kind::VoltageSource(src)) => {
                         values.extend(self.source_values(src, &local));
                         "vsource"
@@ -1648,28 +1639,20 @@ impl Filler<'_> {
                         "vccs"
                     }
                     Some(element::Kind::Driver(driver)) => {
-                        let gate = driver
-                            .gate
-                            .as_option()
-                            .map(|gate| {
-                                if gate.child.is_empty() {
-                                    "dut()".to_string()
-                                } else {
-                                    format!("dut({:?})", gate.child)
-                                }
-                            })
-                            .unwrap_or_else(|| "dut()".to_string());
                         values.push(proto::Valued {
                             name: "gate".to_string(),
-                            written: gate,
+                            written: "dut()".to_string(),
                             ..Default::default()
                         });
-                        if let Some(input) = driver.input.as_option() {
-                            values.push(proto::Valued {
-                                name: "input".to_string(),
-                                written: format!("{:?}", input.name),
-                                ..Default::default()
-                            });
+                        for (keyword, named) in [("child", &driver.child), ("input", &driver.input)]
+                        {
+                            if let Some(named) = named.as_option() {
+                                values.push(proto::Valued {
+                                    name: keyword.to_string(),
+                                    written: format!("{:?}", named.name),
+                                    ..Default::default()
+                                });
+                            }
                         }
                         "driver"
                     }

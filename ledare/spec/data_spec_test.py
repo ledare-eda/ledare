@@ -394,7 +394,7 @@ class DataSpecTest(unittest.TestCase):
             self.assertIs(copy, spec.dut)
 
     def test_a_child_s_driver_is_the_testbench_that_python_draws(self) -> None:
-        # The runner's chain of a child, `driver(dut("X1"))`, of a block of
+        # The runner's chain of a child, `driver(dut(), child = "X1")`, of a block of
         # two stages, the testbench that `Netlist.build` draws of the
         # child's chain to the byte, at the condition that the check asks
         # for, each copy the child's own block.
@@ -420,7 +420,7 @@ class DataSpecTest(unittest.TestCase):
 
     def test_a_driver_s_chain_of_a_child_places_the_child(self) -> None:
         # Of a block of two stages of other modules, the chain of its first,
-        # `driver(dut("X1"))`, each copy that stage's own block.
+        # `driver(dut(), child = "X1")`, each copy that stage's own block.
         first = testing.loaded(units.um(2), self.pdk)
         second = testing.loaded(units.um(4), self.pdk)
         pair = _pair(first, second)
