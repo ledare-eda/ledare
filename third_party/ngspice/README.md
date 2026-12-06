@@ -445,8 +445,9 @@ do well with it; and a real that is read where an int is wanted is converted as
 before, to INT_MIN on baseline x86-64 and to the nearest end of the range on
 arm64. The decision's limits list both.
 [`numparse_int_range_test`](numparse_int_range_test.py) fails without it on
-arm64. It changes the simulator binary, so every simulation reruns. Not reported
-upstream, and upstream's development branch was not checked for a fix.
+arm64. It changes the simulator binary, so every simulation reruns. Reported
+upstream as [bug 897](https://sourceforge.net/p/ngspice/bugs/897/); upstream's
+development branch was not checked for a fix.
 
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and
