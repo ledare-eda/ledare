@@ -811,13 +811,15 @@ net's voltage alone, wrote of its operating point: `all`, `ALL` and `allv` every
 vector, the switch's control's node `v(s#control)` and `i(v1)` among them;
 `nosub` every vector of the top level, the control's node among them;
 `nointernals` every vector but the control's node; and `alli`, which requests
-every device's supported terminal currents and not the net's voltage, no plot of
-its own, its constants' in its place, where it was the deck's only save (of
-`save v(in) v(alli)`, `v(in)` was kept). The strict batch converter refuses each
-vector that a table doesn't map (ledare/toolbox/ngspice/convert/plots.rs), so
-such a deck failed after its simulation, as it did on main before the switches;
-the circuit's names allow each (`names::is_net_name`), and the circuit stays the
-simulators' alike.
+the terminal currents that ngspice derives from the internal nodes of the
+devices it recognises, not every device's (of `save v(in) v(alli)` a diode's
+current was left out, where `@d1[id]` saved it), and not the net's voltage, no
+plot of its own, its constants' in its place, where it was the deck's only save
+(of `save v(in) v(alli)`, `v(in)` was kept). The strict batch converter refuses
+each vector that a table doesn't map (ledare/toolbox/ngspice/convert/plots.rs),
+so such a deck failed after its simulation, as it did on main before the
+switches; the circuit's names allow each (`names::is_net_name`), and the circuit
+stays the simulators' alike.
 
 So the deck compilation refuses each voltage that the deck saves whose node, as
 the `save` line spells it, is one of them (spice_writer.rs, `UNSAVED_NETS`,

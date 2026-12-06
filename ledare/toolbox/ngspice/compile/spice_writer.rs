@@ -848,7 +848,7 @@ pub const UNSAVED_NETS: [(&str, &str); 5] = [
     ),
     (
         "alli",
-        "requests every device's supported terminal currents, and not the net's voltage",
+        "requests the terminal currents that ngspice derives from the internal nodes of the devices it recognises, and not the net's voltage",
     ),
     (
         "nosub",
