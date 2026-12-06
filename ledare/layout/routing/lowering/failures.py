@@ -598,8 +598,8 @@ def shrinks(pass_: Pass, open_: OpenChoices) -> str:
     its budget, of a pass that left ``open_``, in the order that the words
     advise them: the cuts of vias and the gaps as a drawing chose them, the
     heuristic mode of the cuts' choices where a room isn't in it, and
-    subcells for a large layout; an order between two items, where one is
-    open, last. The single-cut pass models every via with room for one cut,
+    subcells for a large layout; an order between two items, where an order
+    or a pad's side is open, last. The single-cut pass models every via with room for one cut,
     frees every gap, stated or not, and opens no choice among ambiguous
     orders (``dry``), so that it has no cut, gap or ambiguous order to pin:
     subcells are all that it is advised."""

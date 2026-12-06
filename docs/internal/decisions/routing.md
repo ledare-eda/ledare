@@ -10794,10 +10794,11 @@ and gives the room's words to the conflict (`ConstraintError.located`'s
 `room_words`), so the lowering's records are as they were; a work limit's notes
 of a diagram (not a script), where its pass, not the single-cut pass, left a
 via's cuts or a gap open, begin with where what a drawing chose is
-(`<block>_<pdk>_choices`, with the statements that state a via's cuts and a gap
-as chosen), before its lists of pairs and rooms, so that the advice precedes
-them (`_choices_note`); a room that gives no gaps, widens none, or widens none
-that a statement pins, as of rows that a test declares, keeps its own words,
+(`<block>_<pdk>_choices`, with the statement that states a via's cuts as chosen
+where a room is open and a gap's where a gap between rows or frames is), before
+its lists of pairs and rooms, so that the advice precedes them
+(`_choices_note`); a room that gives no gaps, widens none, or widens none that a
+statement pins, as of rows that a test declares, keeps its own words,
 `Room.describe`'s. *Rejected:* the conflict rewritten in the diagram's words
 alone (a place can't tell a set's members apart); a work limit's pairs listed by
 the IR's kinds alone, as its words count them (a designer states an order of the
