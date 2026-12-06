@@ -39,9 +39,11 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use lowered_proto::ledare::toolbox::ngspice::{
+    LoweredOutput as Output, LoweredRequest as SessionRequest,
+};
 use preparation_proto::ledare::spec::{CombinedSession, Preparation};
 use prost::Message;
-use session_proto::ledare::sim::{Output, SessionRequest};
 use sha2::{Digest, Sha256};
 
 #[cfg(test)]

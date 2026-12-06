@@ -17,8 +17,8 @@
 //!   whole netlist and each seed.
 //!
 //! Kept free of circuit schemas, PDK descriptors, and Arrow readers so that
-//! when the solver kernel links this crate at step 6's switch, its closure
-//! stays minimal.
+//! the solver kernel, which links this crate, keeps a minimal closure
+//! (`//ledare/toolbox/ngspice:kernel_closure_test`).
 
 use std::fmt;
 

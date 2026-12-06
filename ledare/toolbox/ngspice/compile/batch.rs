@@ -27,6 +27,9 @@ use buffa::{EnumValue, Message, MessageField};
 use compile_rust_proto::ledare::sim as compile;
 use estimate_part_rust_proto::ledare::{EstimatePart, estimate_part};
 use index_rust_proto::ledare::sim::{Bindings, Compiled, Covered, Located, Member, Outputs};
+use lowered_proto::ledare::toolbox::ngspice::{
+    LoweredOutput as LegacyProstOutput, LoweredRequest as LegacyProstRequest,
+};
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 use request_rust_proto::ledare::toolbox::ngspice::{
@@ -35,9 +38,6 @@ use request_rust_proto::ledare::toolbox::ngspice::{
 };
 use result_rust_proto::ledare::sim::{Count, Record, Values};
 use session_buffa_proto::ledare::sim::SessionRequest as LegacyBuffaRequest;
-use session_proto::ledare::sim::{
-    Output as LegacyProstOutput, SessionRequest as LegacyProstRequest,
-};
 use sha2::{Digest as _, Sha256};
 use sim_compile::adapt::{self, Analysis, ExtractedFixture};
 use sim_compile::deck;

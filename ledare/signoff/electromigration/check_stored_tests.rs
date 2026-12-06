@@ -74,6 +74,7 @@ pub(crate) fn stored_of(
             .map(|(name, _)| Vector {
                 name: name.clone(),
                 kind: "current".to_string(),
+                unit: "A".to_string(),
             })
             .collect(),
     };

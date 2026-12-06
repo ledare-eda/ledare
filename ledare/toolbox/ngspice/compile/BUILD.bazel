@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -367,6 +368,31 @@ py_test(
     ],
 )
 
+# A member's request as the deck compiler lowers a simulation to it, which
+# the compile program keys members by (lowered.proto): its buffa and prost
+# bindings, the prost one for the merge and the tests that hold the batch
+# program to it.
+proto_library(
+    name = "lowered_proto",
+    srcs = ["lowered.proto"],
+)
+
+buffa_rust_library(
+    name = "lowered_rust_proto",
+    ordered_maps = True,
+    proto = ":lowered_proto",
+)
+
+rust_prost_library(
+    name = "lowered_prost_proto",
+    proto = ":lowered_proto",
+    visibility = [
+        "//ledare/spec/gate:__pkg__",
+        "//ledare/spec/stale_results:__pkg__",
+        "//ledare/toolbox/ngspice:__subpackages__",
+    ],
+)
+
 # Internal cross-stage state of the ngspice batch compile program (`--state` /
 # `--next-state`, proposals/pdk_packages.md, "The index"). Opaque to Ledare.
 proto_library(
@@ -398,6 +424,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":compile",
+        ":lowered_prost_proto",
         ":state_rust_proto",
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
@@ -412,7 +439,6 @@ rust_library(
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:kept_rust_proto",
         "//ledare/sim:result_rust_proto",
-        "//ledare/sim:session_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim:vector_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
@@ -505,6 +531,7 @@ rust_test(
     deps = [
         ":batch_compile",
         ":compile",
+        ":lowered_prost_proto",
         ":state_rust_proto",
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -518,7 +545,6 @@ rust_test(
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:kept_rust_proto",
         "//ledare/sim:result_rust_proto",
-        "//ledare/sim:session_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim:vector_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",

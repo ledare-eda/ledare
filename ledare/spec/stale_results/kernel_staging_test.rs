@@ -17,8 +17,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use prost::Message;
-use session_proto::ledare::sim::{Output, SessionRequest};
+use buffa::{EnumValue, Message};
+use request_rust_proto::ledare::toolbox::ngspice::{Output, SessionRequest, Table, output};
 use stale_results::{is_staging, remove_stale};
 
 /// The kernel's binary, in the test's runfiles.
@@ -67,9 +67,13 @@ fn the_directory_that_the_kernel_writes_a_session_in_is_one_that_the_removal_spa
         deck: "* deck\n".to_string(),
         outputs: vec![Output {
             name: "0_0.raw".to_string(),
+            kind: EnumValue::from(output::Kind::PLOT),
             plot_prefix: "operating point".to_string(),
-            text: false,
+            role: "op".to_string(),
+            result: "0_0.arrow".to_string(),
+            ..Output::default()
         }],
+        tables: vec![Table::default()],
         ..SessionRequest::default()
     };
     fs::write(&request, given.encode_to_vec()).expect("write the request");

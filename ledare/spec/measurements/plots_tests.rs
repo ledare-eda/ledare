@@ -29,7 +29,7 @@ fn scratch(name: &str) -> PathBuf {
 /// `v(n<k>)` of each further column, without its session's protobuf.
 fn orphan(path: &Path, columns: &[&[f64]]) {
     let plot = Written {
-        name: "Transient Analysis".to_string(),
+        name: "tran".to_string(),
         complex: false,
         vectors: (0..columns.len())
             .map(|k| Vector {
@@ -39,6 +39,7 @@ fn orphan(path: &Path, columns: &[&[f64]]) {
                     format!("v(n{k})")
                 },
                 kind: if k == 0 { "time" } else { "voltage" }.to_string(),
+                unit: if k == 0 { "s" } else { "V" }.to_string(),
             })
             .collect(),
     };

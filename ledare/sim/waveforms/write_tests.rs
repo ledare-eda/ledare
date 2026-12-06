@@ -32,6 +32,7 @@ fn plot(vectors: usize, complex: bool) -> Plot {
                     format!("v(n{k})")
                 },
                 kind: if k == 0 { "time" } else { "voltage" }.to_string(),
+                unit: if k == 0 { "s" } else { "V" }.to_string(),
             })
             .collect(),
     }
@@ -185,6 +186,7 @@ fn a_plot_of_300_000_vectors_and_no_points_opens_and_reads() {
             .map(|k| Vector {
                 name: format!("v{k}"),
                 kind: "voltage".to_string(),
+                unit: "V".to_string(),
             })
             .collect(),
     };

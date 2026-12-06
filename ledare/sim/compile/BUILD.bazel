@@ -10,10 +10,8 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # What the framework keeps of the deck compiler's package
 # (proposals/done/measurement_api.md, Step 4): the compiler's input messages
-# (`compile.proto`), a framework format, buffa bindings for `session.proto`
-# (apart from `//ledare/sim:session_rust_proto`, which stays prost for
-# `//ledare/toolbox/ngspice/solver:kernel`), and the shared probe walk
-# (`probed`). The compiler itself, the crate `sim_compile`, is the ngspice
+# (`compile.proto`), a framework format, buffa bindings for `session.proto`,
+# and the shared probe walk (`probed`). The compiler itself, the crate `sim_compile`, is the ngspice
 # simulator's, `//ledare/toolbox/ngspice/compile` (proposals/pdk_packages.md,
 # step 4).
 package(
@@ -52,13 +50,14 @@ buffa_rust_library(
     ],
 )
 
-# Buffa crate for `//ledare/sim:session_proto`, shared by the deck compiler,
-# runner, decoder and spec view, leaving `//ledare/sim:session_rust_proto`
-# (prost) untouched for the solver kernel and merge tool.
+# Buffa crate for `//ledare/sim:session_proto`, of which the ngspice
+# simulator's solve program (`//ledare/toolbox/ngspice/solver:kernel`) writes
+# the result, and the runner, the gate and the views read it.
 buffa_rust_library(
     name = "session_buffa_proto",
     ordered_maps = True,
     proto = "//ledare/sim:session_proto",
+    deps = ["//ledare/sim:result_rust_proto"],
 )
 
 # Pure probe walk shared by the deck compiler and `spec_decode::lookup`,

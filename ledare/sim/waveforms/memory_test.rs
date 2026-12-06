@@ -68,6 +68,7 @@ fn held(columns: usize, batches: usize) -> usize {
             .map(|k| Vector {
                 name: format!("v(n{k})"),
                 kind: "voltage".to_string(),
+                unit: "V".to_string(),
             })
             .collect(),
     };
