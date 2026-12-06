@@ -476,9 +476,10 @@ message MosMarker {
   int64 diffusion_enclosure_nm = 2;
   int64 poly_enclosure_nm = 3;
   // The least space from the marker to a shape that stands outside it,
-  // by the shape's layer, another marker's among them. Not a pair rule
-  // of LayoutRules.rules, which holds between any two shapes of a cell,
-  // the marker's own contents among them.
+  // by the shape's layer: diffusion, taps, poly, n-wells or another
+  // marker, and no other. Not a pair rule of LayoutRules.rules, which
+  // holds between any two shapes of a cell, the marker's own contents
+  // among them.
   repeated MarkerSpace outside = 4;
   // The width and space, under the marker, of a layer that the marker
   // stands over (diffusion, taps, poly, n-wells), where they differ.
@@ -559,12 +560,14 @@ mos_classes { device_class: "thick_oxide" markers: [ "dualgate" ] }
 ```
 
 **Why the figures are the marker's and not the class's.** It is how the PDKs
-state them and how the decks read them: Dualgate selects the 6 V figures for
-whatever stands under it. A later 5 V class on gf180mcuD is then one line,
-`markers: [ "dualgate", "v5_xtor" ]`, with a marker for V5_XTOR and the class's
-own least lengths in `device_classes`, and repeats none of Dualgate's figures.
-And `finish`, which sees flat shapes and no class, needs none: the figures for a
-shape are those of the markers over it.
+state them and how the decks read them: Dualgate supplies the layout rules' 6 V
+figures to whatever stands under it. A gate's least length is not among them and
+stays its class's: PL.2 tells 5 V gates from 6 V ones by V5_XTOR, and NAT.5
+gives the 6 V native device 1.8 µm. A later 5 V class on gf180mcuD is then one
+line, `markers: [ "dualgate", "v5_xtor" ]`, with a marker for V5_XTOR and the
+class's own least lengths in `device_classes`, and repeats none of Dualgate's
+figures. And `finish`, which sees flat shapes and no class, needs none: the
+figures for a shape are those of the markers over it.
 
 A marker's space to what stands outside it has one reader,
 `Tech::marker_space(marker, layer)`, which frame placement, the seam table and
@@ -581,31 +584,55 @@ to it and not only the repository's in its own test:
 
 - each entry names a MOSFET class of the descriptor, and no other entry names
   that class, so that a class has one entry or none;
+
 - no two entries name the same set of markers, so that a set of markers is one
   class's, and one entry at most names none;
+
 - each marker that an entry names is in the markers' list, once;
+
 - a marker's layer has a GDS mapping, and the pair that the writer emits for it
   no other layer of the descriptor's layout has, as its drawing's pair or as its
   pins' or its labels', which the writer emits from mappings of their own. A
   layer with no mapping is written as 0/0, on no mask that a deck or Magic reads
   as the marker. The test is on the mapping's presence and the pair as emitted,
   in range, since a datatype of 0 as written cannot be told from one left out;
+
 - nothing else of the descriptor draws a marker's layer: no passive's marker, no
   fill, no statement of a layout's;
+
 - a marker's layer's least space is above 0;
+
 - a marker gives a space above 0 to each layer that a band's contributors are
   on, outside it: diffusion, taps, poly and n-wells, by their GDS layers, so
   that an entry for one name serves the others that share its layer. Without it
   nothing would keep a neighbour's gate out of a band: placement and the seam
   table pass over a pair of layers with no space, and a gate that stood under
   the band would read, to the decks and to `finish`, as the marker's;
-- a marker changes only what its views' readers take from a view: the width and
-  space of diffusion, taps, poly and n-wells, and the space, enclosure and
-  extension between two of them. A figure of a metal, a cut or an implant, a
-  pair with one, or an end enclosure is refused. The metals, the cuts and the
-  routing read the base rules whatever class is near, which is sound only if no
-  marker can change what they read; a marker that needs such a figure brings its
-  readers with it, in the step that adds it;
+
+- a marker changes only a figure that some code enforces under a view, and gives
+  a space outside it only to a layer that its readers place by. A figure that a
+  marker could raise and no reader held would be a rule that only DRC knew. So
+  `Tech` admits a field by a list that grows with the readers, and refuses every
+  other:
+
+  | A marker's field | What holds it under the view |
+  | -- | -- |
+  | Width of diffusion and of taps | The rows refuse a finger narrower than the view's width, as they refuse one under the class's least; the taps' drawing reads it |
+  | Space of diffusion and of taps, and between the two | `mos::dimensions`' gap between diffusions that share no region; the rows' stacking |
+  | Width and space of poly | The gates' straps and heads, and the rows' regions |
+  | Space, and extension, of poly to diffusion and to taps | The heads' placement, a step's regions, the end caps; G13's passes in `finish` |
+  | Space of n-wells | The stacking's new well, frames side by side, the seam table |
+  | Enclosure and space of an n-well to diffusion and to taps | The wells' reach and the gap between a row in a well and one outside it |
+  | Space outside it to diffusion, taps, poly, n-wells and another marker | Frames side by side, the lowering's guard, the seam table, `finish` |
+
+  Not admitted until a step brings its reader: an n-well's width, which the
+  wells' assembly takes from the rows' extents and reads only for a ring around
+  a ring; any figure of a metal, a cut or an implant, or a pair with one; an end
+  enclosure; and a space outside the marker to a metal or any other layer, which
+  the routing's lowering would have to keep and reads no marker. The metals, the
+  cuts and the routing read the base rules whatever class is near, which is
+  sound only because no marker can change or add to what they read;
+
 - where two markers of one entry change the same figure, the entry's view takes
   the larger, as everywhere that two views meet.
 
@@ -1145,8 +1172,9 @@ layout drawing as it did.
    stands over the whole run and whose figures are the larger of their markers'.
    gf180mcuD's 6 V and 5 V classes are of that kind, and SKY130's low-threshold,
    high-threshold and 5 V ones appear to be, which their own steps confirm; the
-   native devices are not ([Left for later](#left-for-later)). With this step
-   the predicate becomes every class with an entry, for the rows and the ledger
+   native devices are not ([Left for later](#left-for-later)). Each field that a
+   marker may change gets its reader here, or stays refused. With this step the
+   predicate becomes every class with an entry, for the rows and the ledger
    together. No shipped descriptor names a marker yet, so no block draws one.
 
 4. **gf180mcuD's thick oxide.** The `dualgate` layer, its marker and the
@@ -1267,9 +1295,11 @@ The placement by class (step 3), on the fixture descriptor:
   - two cells that state that they abut, one of the first class and one of the
     third, with margins chosen so that edge to edge their bands of A and C stand
     nearer than the two markers' space: placement refuses the edge-to-edge place
-    and opens the gap to that space. Likewise a band of A beside the other
-    cell's unmarked poly, at A's space to poly. As a control, the same two cells
-    with margins that leave the spaces met are placed edge to edge.
+    and opens the gap to that space. As a control, the same two cells with
+    margins that leave the space met are placed edge to edge;
+  - a cell of the first class abutting a cell of the class with no marker, with
+    margins chosen so that A's space to the other's poly sets the gap: placement
+    opens it to that space, and with wider margins places them edge to edge.
 - **The lists' checks**, made where `Tech` is built and so of a descriptor
   varied in memory too, refuse: two entries for one class; two entries of the
   same set of markers, two with none among them; an entry that names a class
@@ -1277,8 +1307,9 @@ The placement by class (step 3), on the fixture descriptor:
   layer has no GDS mapping or shares its pair with another layer's drawing, pins
   or labels, that a passive's layout draws, that has no least space, that gives
   no space outside it to diffusion, taps, poly or n-wells, or that changes a
-  figure of a metal, a cut or an implant, or an end enclosure. They accept
-  gf180mcuD's 55/0.
+  figure, or gives a space outside it to a layer, that the list of admitted
+  fields lacks: a metal's, a cut's or an implant's, an end enclosure, an
+  n-well's width. They accept gf180mcuD's 55/0.
 
 Drawing on gf180mcuD (step 4), every fixture drawn by the rows with no gap
 stated:
