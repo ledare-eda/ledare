@@ -64,6 +64,8 @@ rust_library(
         "regions.rs",
         "sizes.rs",
         "sizes_tests.rs",
+        "small_resistors.rs",
+        "small_resistors_tests.rs",
     ],
     crate_root = "extraction.rs",
     edition = RUST_EDITION,

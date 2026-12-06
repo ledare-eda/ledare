@@ -2499,6 +2499,42 @@ accepting the new 1 % pruning default with a version bump (it would combine tool
 qualification with a new accuracy policy); assuming exact DC reduction also
 preserves a distributed RC network's transients.
 
+**Extraction joins the two nodes of a resistor that Magic leaves under 1 mΩ.**
+Ledare's netlists hold no resistor under 1 mΩ (netlists_and_simulation.md,
+"Ledare writes the SPICE that ngspice reads of an extracted block from the
+block's typed cards, ..."): KLU's refinement is exact only where `gmin` stays
+above a rounding step of a wire's conductance, which
+proposals/done/klu_floating_net_refinement.md gives for wires of 1 mΩ or more.
+Magic's `minres` (`ResScrunchNet`) folds a resistor under it by adding its value
+to its smallest neighbour's, where it can: its source calls it pruning "when
+possible". It leaves a net's last resistor, which has no neighbour, a resistor
+between two ports, whose names one node can't keep, and the parallel resistors
+that its exact node elimination combines after folding, which it runs last on
+purpose. A series node of one contact between two transistors is one resistor
+between their terminals, of about 0.5 mΩ·µm over the fingers' width on both
+PDKs: a downstream NOR's at 1.2 µm and a latch's at 2.0 µm failed extraction on
+the grammar's least. The extraction
+(ledare/toolbox/extraction/small_resistors.rs) joins the two nodes of each
+resistor under 1 mΩ into one, after the readers that match Magic's own names in
+its other files (the transistors' points, the plates') and before the floating
+fill and the nets' names. The node that keeps its name is a pin, else the one
+that the netlist names first; a resistor whose two nodes are then one is left
+out, as is a capacitor's, and capacitors that then stand between the same two
+nodes are one card of their sum, as Magic writes one a pair. Joining the nodes
+of a resistor R changes the resistance between any two nodes left by at most R
+(Thomson's principle: a unit current carries at most 1 A through R), wherever it
+stands, hubs too, where Magic's folding is poor. Resistors that join two pins
+are refused, as joining them would lose one. A netlist without such a resistor
+is unchanged, byte for byte. `//ledare/layout/stick/cases:untaken_check_test_*`
+extracts the untaken contacts' series pair at fingers 2 µm wide (0.76 mΩ on
+gf180mcuD, 0.70 mΩ on sky130A, Magic's figures), its inner node one node.
+*Rejected:* lowering the grammar's least (Magic writes any value above 0, and by
+the refinement's figure `gmin` falls under the rounding step of a wire's
+conductance near 0.2 mΩ); patching Magic to fold a net's last resistor (its
+method has none to fold it into, the other two cases stay, and upstream is
+unlikely to take a fold that its design leaves out); reading `minres` as a
+guarantee, which the grammar did until a downstream block failed on it.
+
 **Each net keeps the capacitance Magic extracts for it, spread over its resistor
 network.** Older `extresist` spread coupling as substrate capacitance, omitted
 substrate capacitance and lost killed nodes' coupling; on labelled nodes it

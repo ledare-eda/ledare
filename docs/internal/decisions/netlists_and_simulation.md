@@ -93,13 +93,17 @@ and by value:
   `k` and `G`, which values of 1000 and more take, are refused, as no size, area
   or capacitance of a layout reaches them. The grammar took `u` and `p` alone
   until a downstream block of 0.36 µm transistors sharing their diffusion failed
-  extraction on its `as`. An R card's is at least 1 mΩ, Magic's least as the
-  extraction sets it, as ngspice raises a resistance below 1e-12 Ω to it.
-  Ledare's own reduction of an extraction's floating nodes omits a new
-  capacitance under 1e-21 F when both nodes already appear on other cards and
-  otherwise writes it as 0, as Ledare's patch of Magic's writer writes one, so
-  that it writes within the grammar that Magic's text keeps to (signoff.md, "A
-  block's fill is extracted as floating metal, ...").
+  extraction on its `as`. An R card's is at least 1 mΩ, Ledare's own least,
+  within which KLU's refinement is exact; Magic folds what it can under it
+  (`extresist minres 1`), the extraction joins the two nodes of what Magic
+  leaves (signoff.md, "Extraction joins the two nodes of a resistor that Magic
+  leaves under 1 mΩ"), and only Magic's own text, which the extraction parses
+  before that, may hold less (`parse_extracted`). ngspice raises a resistance
+  below 1e-12 Ω to 1e-12 Ω. Ledare's own reduction of an extraction's floating
+  nodes omits a new capacitance under 1e-21 F when both nodes already appear on
+  other cards and otherwise writes it as 0, as Ledare's patch of Magic's writer
+  writes one, so that it writes within the grammar that Magic's text keeps to
+  (signoff.md, "A block's fill is extracted as floating metal, ...").
 
 The netlister refuses alike every subcircuit that it writes of those names, a
 netlist module's or a module of cards', naming the module (`_check_subckt`),
