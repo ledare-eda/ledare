@@ -702,11 +702,11 @@ main `9397f0566`'s planning gave, those whose earlier stages it could plan
 without simulating, before the double tail took its switches, ran on an ngspice
 that logged KLU's reciprocal pivot growth (`klu_rgrowth`) after each
 factorization and changed no value, byte for byte the pinned one's on 91 of
-them. No transient's refactorization fell below 1.9e-6 of it. In operating
+them. During transient time stepping it never fell below 1.9e-6. In operating
 points, DC sweeps and one OTA's AC sweeps it fell lower: below 1e-9 in 723 of
-7,680 sessions on KLU, the least 4e-28, each converging. In 61 of those, rerun
-with fresh pivots, no output moved by more than 8.5e-5 of its range, and no
-transient's time points changed).
+7,680 sessions on KLU, the least 4e-28, each converging. Across the 61 sessions
+compared with and without fresh pivots, no output moved by more than 8.5e-5 of
+its range, and no transient's time points changed).
 
 ## The simulator
 
