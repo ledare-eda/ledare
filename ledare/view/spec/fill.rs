@@ -33,7 +33,7 @@ use spec_format::model::{
 };
 use spec_format::{
     CONDITION, FileDescriptorSet, LAYOUT, MeasurementType, PARAMETERS, PROCESS, REQUIREMENTS,
-    Values, canonical_expression, index_part, shown,
+    Values, canonical_expression, shown,
 };
 
 use crate::fixture_view;
@@ -1477,8 +1477,9 @@ impl Filler<'_> {
 
     /// The value of `name`, a type's repeated quantity parameter, where
     /// `expression` is a list of the block's read whole, `plates =
-    /// r().plates`: each element shown as its own expression, `r().plates[0]`,
-    /// is; none where it is no such list, which `valued` shows as it is.
+    /// r().plates`: every element's value, and each element a name that it
+    /// reads by its own path, `r().plates[0]`, as the runner reads them; none
+    /// where it is no such list, which `valued` shows as it is.
     fn whole_list(&self, name: &str, expression: &Expression) -> Option<proto::Valued> {
         let converted = spec_format::tree(expression, false).ok()?;
         let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
@@ -1491,20 +1492,27 @@ impl Filler<'_> {
             return None;
         }
         let found = self.loaded.messages.list(root, rest).ok()?;
-        let each: Vec<proto::Valued> = (0..found.len())
-            .map(|position| {
-                let mut element = path.clone();
-                element.push(index_part(i64::try_from(position).unwrap_or(i64::MAX)));
-                let element = Expression {
-                    text: shown(&element),
-                    ..Default::default()
-                };
-                self.valued(name, &element, Of::Bench, &[])
-            })
-            .collect();
+        let mut texts = Vec::with_capacity(found.len());
+        let mut names = Vec::with_capacity(found.len());
+        for (element, value) in &found {
+            let element: Vec<String> = std::iter::once(root.clone())
+                .chain(element.iter().cloned())
+                .collect();
+            texts.push(figure(value).text);
+            names.push(self.name(&element, None, Of::Bench, &[], &mut Vec::new()));
+        }
         Some(proto::Valued {
+            name: name.to_string(),
             written: written(expression),
-            ..list_valued(name, &each)
+            evaluated: MessageField::some(proto::Evaluated {
+                value: Some(proto::evaluated::Value::Fixed(Box::new(proto::Figure {
+                    text: format!("[{}]", texts.join(", ")),
+                    ..Default::default()
+                }))),
+                names,
+                ..Default::default()
+            }),
+            ..Default::default()
         })
     }
 

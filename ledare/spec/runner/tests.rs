@@ -2184,6 +2184,10 @@ fn a_list_parameter_takes_a_list_of_the_blocks_whole() {
             "r().load is no list of quantities or of exact lengths, which a list parameter takes whole",
         ),
         (
+            "loads = p().codes,",
+            "p().codes is no list of quantities or of exact lengths, which a list parameter takes whole",
+        ),
+        (
             "loads = r().loads * 2,",
             "a list parameter is a list of expressions, or a list of the block's parameters or requirements whole, as r().plates",
         ),
@@ -2198,6 +2202,54 @@ fn a_list_parameter_takes_a_list_of_the_blocks_whole() {
         assert!(
             !errors.is_empty() && errors.iter().all(|error| error.ends_with(&placed)),
             "{given}: {errors:?}, not ending {placed}"
+        );
+    }
+    // An element that isn't finite is refused, by its position, as the
+    // element written alone would be.
+    let mut infinite = message(
+        &pool,
+        REQUIREMENTS,
+        vec![(
+            "loads",
+            Field::List(vec![
+                quantity(&pool, 1.0, "pF"),
+                quantity(&pool, f64::INFINITY, "F"),
+            ]),
+        )],
+    );
+    crate::plan::set(&mut infinite, "load", quantity(&pool, 1e-12, "F")).expect("the load");
+    let infinite = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &message(&pool, PARAMETERS, vec![]).encode_to_vec(),
+        REQUIREMENTS,
+        &infinite.encode_to_vec(),
+    )
+    .expect("the messages");
+    // The element written alone is refused at its place; read whole, the
+    // list's is refused at the list's, by its position.
+    for (given, why) in [
+        (
+            "loads = r().loads,",
+            "r().loads[1]: the value is inf F, which isn't finite",
+        ),
+        (
+            "loads = [r().loads[1]],",
+            "the value is inf F, which isn't finite",
+        ),
+    ] {
+        let errors = planned_given(
+            &with(given),
+            &spec_text(TESTS),
+            &types,
+            1,
+            &unsimulated,
+            &infinite,
+        )
+        .expect_err("a refusal");
+        assert!(
+            !errors.is_empty() && errors.iter().all(|error| error.ends_with(why)),
+            "{given}: {errors:?}"
         );
     }
 }

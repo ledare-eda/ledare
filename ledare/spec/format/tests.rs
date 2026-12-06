@@ -2871,11 +2871,11 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
         ),
         (
             "samples = r().sample_times * 2",
-            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, as samples = r().samples",
+            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
         ),
         (
             "samples = condition().vdd",
-            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, as samples = r().samples",
+            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
         ),
         (
             "samples = r().missing",
@@ -2898,7 +2898,7 @@ fn a_repeated_quantity_is_a_list_of_expressions() {
         ),
         (
             "samples = q(\"1 ns\")",
-            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, as samples = r().samples",
+            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
         ),
         (
             "samples = [\"VIN\", q(\"1 ns\")]",

@@ -23,6 +23,13 @@ message TestRequirements {
   // A list, which a type's repeated quantity parameter takes whole,
   // `loads = r().loads`.
   repeated ledare.Quantity loads = 4 [(ledare.dimension) = "F"];
+  // Lists by name, `r().load_groups["\x07"].loads`, whose keys may be any
+  // string.
+  map<string, LoadGroup> load_groups = 5;
+}
+
+message LoadGroup {
+  repeated ledare.Quantity loads = 1 [(ledare.dimension) = "F"];
 }
 
 message ProbeParameters {

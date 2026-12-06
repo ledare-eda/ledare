@@ -21,6 +21,8 @@ message TestParameters {
   double fraction = 3;
   // An exact length, which an expression reads as a quantity of length.
   ledare.Length length = 4;
+  // A list of numbers, which no list parameter takes whole, even empty.
+  repeated uint32 codes = 5;
 }
 
 message TestRequirements {

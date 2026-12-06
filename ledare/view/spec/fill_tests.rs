@@ -172,14 +172,15 @@ fn a_measurement_binds_its_roles_and_names_its_readers() {
     assert_eq!(used.written, "testbench(open, level = half_supply)");
 }
 
-#[test]
-fn a_list_of_the_blocks_read_whole_shows_each_element() {
+/// The argument `loads` of the tests' bench's instance `unread`, given as
+/// `given`.
+fn unread_loads(given: &str) -> crate::proto::Valued {
     let unread =
         "\"unread\": probe(follower, output = \"out\", source = \"VIN\", start = q(\"10 Hz\"))";
     assert!(BENCH.contains(unread));
     let bench = BENCH.replace(
         unread,
-        &unread.replace("q(\"10 Hz\")", "q(\"10 Hz\"), loads = r().loads"),
+        &unread.replace("q(\"10 Hz\")", &format!("q(\"10 Hz\"), loads = {given}")),
     );
     let view = made_of_bench(
         Box::leak(bench.into_boxed_str()),
@@ -196,24 +197,46 @@ fn a_list_of_the_blocks_read_whole_shows_each_element() {
         .iter()
         .find(|m| m.name == "unread")
         .expect("unread");
-    let loads = unread
+    unread
         .arguments
         .iter()
         .find(|a| a.name == "loads")
-        .expect("loads");
-    // As it is written, with every element's value, each a name that it
-    // reads.
-    assert_eq!(loads.written, "r().loads");
-    assert_eq!(shown(loads.evaluated.as_option()), "[1 pF, 2 pF]");
-    let names: Vec<&str> = loads
+        .expect("loads")
+        .clone()
+}
+
+/// The paths of the names that `valued` reads.
+fn read_names(valued: &crate::proto::Valued) -> Vec<String> {
+    valued
         .evaluated
         .as_option()
         .expect("evaluated")
         .names
         .iter()
-        .map(|n| n.path.as_str())
-        .collect();
-    assert_eq!(names, ["r().loads[0]", "r().loads[1]"]);
+        .map(|n| n.path.clone())
+        .collect()
+}
+
+#[test]
+fn a_list_of_the_blocks_read_whole_shows_each_element() {
+    // As it is written, with every element's value, each a name that it
+    // reads.
+    let loads = unread_loads("r().loads");
+    assert_eq!(loads.written, "r().loads");
+    assert_eq!(shown(loads.evaluated.as_option()), "[1 pF, 2 pF]");
+    assert_eq!(read_names(&loads), ["r().loads[0]", "r().loads[1]"]);
+    // Through a map's key that the file escapes, read by its path's parts,
+    // never by a text written again.
+    let grouped = unread_loads("r().load_groups[\"\\x07\"].loads");
+    assert_eq!(shown(grouped.evaluated.as_option()), "[3 pF]");
+    let names = read_names(&grouped);
+    assert_eq!(names.len(), 1);
+    assert!(names[0].ends_with(".loads[0]"), "{names:?}");
+    let value = grouped.evaluated.as_option().expect("evaluated").names[0]
+        .value
+        .as_option()
+        .map(|v| v.text.clone());
+    assert_eq!(value.as_deref(), Some("3 pF"));
 }
 
 #[test]

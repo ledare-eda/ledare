@@ -141,8 +141,8 @@ impl Messages {
     }
 
     /// The elements of the list that `path` reads of `root`, `p()` or
-    /// `r()`, read whole (`list`).
-    pub fn list(&self, root: &str, path: &[String]) -> Result<Vec<Value>, String> {
+    /// `r()`, read whole, each by its own path (`list`).
+    pub fn list(&self, root: &str, path: &[String]) -> Result<Vec<(Vec<String>, Value)>, String> {
         let message = match root {
             PARAMETERS => &self.parameters,
             _ => &self.requirements,
@@ -200,9 +200,10 @@ pub struct Crossing {
     pub at: usize,
     pub slice: bool,
     pub keys: Vec<(String, String)>,
-    /// Whether its keys are a list's positions, not a map's keys nor named
-    /// elements' names.
-    pub list: bool,
+    /// Whether it is a list of quantities or of exact lengths, which a type's
+    /// repeated quantity parameter takes whole (`list`): not a map, named
+    /// elements, nor a list of numbers or of other messages.
+    pub figures: bool,
 }
 
 impl Crossing {
@@ -221,15 +222,16 @@ impl Crossing {
 /// The elements of the list that `path` of `message`, which `root` names,
 /// ends at, read whole, in its order, as a type's repeated quantity
 /// parameter takes it, `plates = r().plates`: each a quantity, or an exact
-/// length, read as `read` reads one element, `r().plates[0]`; or why it
-/// reads none, where the path ends at no such list, a map, a list of numbers
-/// or a range of a list among them, which the checker refuses.
+/// length, read as `read` reads one element, `r().plates[0]`, with its own
+/// path; or why it reads none, where the path ends at no such list, a map, a
+/// list of numbers or a range of a list among them, which the checker
+/// refuses, an empty one too, by its field.
 pub fn list(
     pool: &DescriptorPool,
     message: &DynamicMessage,
     root: &str,
     path: &[String],
-) -> Result<Vec<Value>, String> {
+) -> Result<Vec<(Vec<String>, Value)>, String> {
     let named = spec_format::shown(
         &std::iter::once(root.to_string())
             .chain(path.iter().cloned())
@@ -242,7 +244,7 @@ pub fn list(
     };
     let crossing = match walk(pool, message, root, path)? {
         Walked::Crossed(crossing, _)
-            if crossing.list && !crossing.slice && crossing.at + 1 == path.len() =>
+            if crossing.figures && !crossing.slice && crossing.at + 1 == path.len() =>
         {
             crossing
         }
@@ -251,12 +253,13 @@ pub fn list(
     crossing
         .keys
         .iter()
-        .map(
-            |(_, part)| match read(pool, message, root, &crossing.element(path, part))? {
-                (value, false) => Ok(value),
+        .map(|(_, part)| {
+            let element = crossing.element(path, part);
+            match read(pool, message, root, &element)? {
+                (value, false) => Ok((element, value)),
                 (_, true) => Err(none()),
-            },
-        )
+            }
+        })
         .collect()
 }
 
@@ -358,7 +361,7 @@ fn walk(
                         at,
                         slice: false,
                         keys,
-                        list: false,
+                        figures: false,
                     },
                     named,
                 ));
@@ -416,7 +419,7 @@ fn walk(
                                     (key, part)
                                 })
                                 .collect(),
-                            list: false,
+                            figures: false,
                         },
                         named,
                     ));
@@ -465,12 +468,17 @@ fn walk(
                             (position.to_string(), index_part(index))
                         })
                         .collect();
+                    let figures = matches!(
+                        kind,
+                        SingularKind::Message(inner)
+                            if [QUANTITY, LENGTH].contains(&pool.message(inner).full_name())
+                    );
                     return Ok(Walked::Crossed(
                         Crossing {
                             at,
                             slice,
                             keys,
-                            list: true,
+                            figures,
                         },
                         named,
                     ));
@@ -929,7 +937,7 @@ impl Scope<'_> {
             at: 1,
             slice: false,
             keys,
-            list: false,
+            figures: false,
         }))
     }
 }
@@ -978,7 +986,9 @@ pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<V
 /// The elements of the list that `expression`, of `file`, names whole, a
 /// type's repeated quantity parameter's value, `plates = r().plates`: a
 /// path of `p()` or `r()` alone, read as `list` reads one, which `scope`'s
-/// block's messages hold; or why it names none, at its place in the file.
+/// block's messages hold, each element typed and evaluated as the name
+/// `r().plates[0]` is, in a unit and of a finite value; or why it names
+/// none, at its place in the file.
 pub fn evaluated_list(
     expression: &Expression,
     scope: &Scope,
@@ -999,10 +1009,36 @@ pub fn evaluated_list(
         quantity::evaluator::Node::Name(path)
             if path.len() > 1 && (path[0] == PARAMETERS || path[0] == REQUIREMENTS) =>
         {
-            scope
+            let elements = scope
                 .messages
                 .list(&path[0], &path[1..])
-                .map_err(|why| placed(file, at, &why))
+                .map_err(|why| placed(file, at, &why))?;
+            elements
+                .into_iter()
+                .map(|(rest, value)| {
+                    let element: Vec<String> =
+                        std::iter::once(path[0].clone()).chain(rest).collect();
+                    let named = spec_format::shown(&element);
+                    let tree = quantity::evaluator::Expr {
+                        at: *at,
+                        node: quantity::evaluator::Node::Name(element.clone()),
+                    };
+                    let units = BTreeMap::from([(element.clone(), value.unit.clone())]);
+                    let values = BTreeMap::from([(element, value)]);
+                    let checked = check(&tree, &units).map_err(|errors| {
+                        errors
+                            .iter()
+                            .map(|error| {
+                                placed(file, &error.at, &format!("{named}: {}", error.message))
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })?;
+                    evaluate(&checked, &values).map_err(|error| {
+                        placed(file, &error.at, &format!("{named}: {}", error.message))
+                    })
+                })
+                .collect()
         }
         _ => Err(placed(
             file,

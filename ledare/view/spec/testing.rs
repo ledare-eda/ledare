@@ -10,7 +10,9 @@ use crate::proto::BenchView;
 use crate::summary;
 use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
-use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
+use buffa_descriptor::reflect::{
+    DynamicMessage, MapKey, MapValue, ReflectMessageMut, Value as Field,
+};
 use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
 use pdk_rust_proto::ledare::{DeviceClass, Pdk};
 use quantity_rust_proto::ledare::Quantity;
@@ -325,6 +327,27 @@ pub(crate) fn made_of_bench(
                     quantity(&pool, 1.0, "pF"),
                     quantity(&pool, 2e-12, "F"),
                 ]),
+            ),
+            (
+                "load_groups",
+                Field::Map(MapValue::from_entries(vec![(
+                    MapKey::String("\x07".to_string()),
+                    Field::Message({
+                        let mut group = DynamicMessage::new_by_name(
+                            pool.clone(),
+                            "ledare.bench_view_test.LoadGroup",
+                        )
+                        .expect("a group");
+                        let loads = pool
+                            .message(group.message_index())
+                            .field_by_name("loads")
+                            .expect("loads");
+                        group
+                            .try_set(loads, Field::List(vec![quantity(&pool, 3.0, "pF")]))
+                            .expect("its loads");
+                        group
+                    }),
+                )])),
             ),
         ],
     );

@@ -1480,7 +1480,7 @@ impl Checker<'_> {
                 file,
                 place,
                 format!(
-                    "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {example}\")], or as a list of the block's whole, as {name} = r().{name}"
+                    "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {example}\")], or as a list of the block's whole, its path alone, as {name} = r().plates"
                 ),
             );
             return;
@@ -3068,7 +3068,7 @@ impl Checker<'_> {
                         file,
                         value_at,
                         format!(
-                            "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {}\")], or as a list of the block's whole, as {name} = r().{name}",
+                            "{name} is a list of quantities of dimension {dimension}: write it as a list of expressions, as {name} = [q(\"1 {}\")], or as a list of the block's whole, its path alone, as {name} = r().plates",
                             if dimension == quantity::ANY { "V" } else { &dimension }
                         ),
                     );
