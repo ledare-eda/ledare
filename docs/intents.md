@@ -504,6 +504,16 @@ diffusion, as a row puts it (`row("MD11 M11 M9 | M10 M11 MD11", ...)`; see
 than its switch's shares that diffusion where the row marks the two with `~`,
 stepped between their widths: `row("MD3 ~ M3 | M4 ~ MD4", ...)`.
 
+The intent does not cover a switch gated by an internal net: a buffered, delayed
+or bootstrapped gate is no clock port and states no complement, so validation
+refuses a `dummy_switch` on it. Devices that compensate a switch's charge in
+another way are no dummy switch either: those of the other polarity, those sized
+on their own rather than as a ratio of the switch's width at its length, and
+those gated by a delayed copy of the clock. Draw them without the intent and let
+the spec measure what they are for, such as a held value's error and its
+input-dependent part, before and after layout. Nothing then holds their size to
+the switch's or checks that they stand beside it.
+
 A dummy switch is not a dummy of the rows (`row(..., dummies=n)`), whose gates
 are on the bulk and which the schematic doesn't have. `describe_intents` lists
 it:
