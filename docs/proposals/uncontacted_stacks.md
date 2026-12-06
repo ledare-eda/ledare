@@ -223,12 +223,23 @@ between two gates' spacers, and nothing read here gives how the resistance rises
 below it. On sky130A it is poly's space, 210 nm. A descriptor without the figure
 draws every region contacted, as today.
 
-The region's length is the longer of that figure and what `head_spacing` asks of
-its two gates, as a contacted region's is the longer of `shared_nm` and the
-same. The region has no terminal: the row lists none for it, so
-`contacts(row, net)` has none of it to give, and #228's growth has no pad to
-size. The rows carry its net with the region itself, as `regions_diff` can no
-longer read it from a contact.
+The region's length is what the rows compute for a contacted region today, with
+the figure in the place of the contacted length: `head_spacing` of its two
+groups over the figure, where today it is over `shared_nm`, a matched device's
+length (`matched_dimensions`) or the straps' need, whichever the rows took. A
+region that the rows step between two widths keeps its contact and its length.
+The region has no terminal: the row lists none for it, so `contacts(row, net)`
+has none of it to give, and #228's growth has no pad to size. The rows carry its
+net with the region itself, as `regions_diff` can no longer read it from a
+contact.
+
+The decision is saved with the row. The cell records each transistor row's plan,
+its groups and marks, and the source-to-tap check draws the row again from that
+record and holds the drawing to the cell's, its diffusion and contacts exactly
+(`ledare/signoff/cells/sources.rs`). That check has no module and no other half
+to decide by again, so the record gains the regions drawn without a contact, and
+drawing again reads them; a record without them, every cell drawn before this,
+draws every region contacted, as it was drawn.
 
 ### A wire that names the node
 
@@ -240,13 +251,18 @@ between the two to keep the contact. One decision of the rows serves both, and a
 diagram's front end needn't repeat it.
 
 A parent's wire that reaches a subcell's inner node makes the node a port of the
-subcell's part (`Part::of`, from the metal outside the cut). Today that fails in
-the subcell, before the parent's wire is in view: at the cut's check of a port
-that the subcell doesn't export, or at the subcell's own join of it. Step 4
-carries the place of the parent's metal that made the port with the part's port,
-and refuses there, in the same words, at the parent's wire; until it does, the
-subcell's refusal names the region and the net that the parent's metal made a
-port.
+subcell's part (`Part::of`, from the metal outside the cut), and fails one of
+two ways:
+
+- **The subcell doesn't export the net.** The front end refuses the cut before
+  any row is placed, as today and in today's words: the part has a port that the
+  subcell doesn't export. That stays. It is true, it comes before the rows know
+  whether the region has a contact, and a designer who answers it by exporting
+  the net meets the second.
+- **The subcell exports the net and joins it to its contacts.** The subcell's
+  expansion finds no contact of it and refuses the join with the region's words.
+  Step 4 carries the place of the parent's metal that made the port with the
+  part's port, so that this refusal also names the parent's wire.
 
 This breaks every diagram that gives such a node a stub today. The stubs are
 what the proposal removes, and the refusal names each one.
@@ -352,8 +368,10 @@ figure on every side") has no contact to enclose on that side.
 ### Sign-off
 
 Nothing new. gf180mcuD's guideline deck checks PL.3b's 260 nm already, and the
-rows hold it by the descriptor's figure. The source's distance to its tap, the
-butted taps' guideline and the latch-up checks read what they read today.
+rows hold it by the descriptor's figure. The source's distance to its tap reads
+the row drawn again from its record, which carries the regions without a contact
+([How it is drawn](#how-it-is-drawn)). The butted taps' guideline and the
+latch-up checks read what they read today.
 
 ## Steps
 
@@ -368,10 +386,12 @@ butted taps' guideline and the latch-up checks read what they read today.
    redrawn so, for the sizes that this proposal's arithmetic claims.
 2. **The figure and the drawing, in fixtures.** The descriptor's figure, and
    `mos_row` drawing a region without a contact where its options name it, its
-   net carried with it, its length the longer of the figure and the heads' need,
-   with no terminal. Only Ledare's test fixtures set the option, so no block's
-   layout changes. Tests on both PDKs as #228's `untaken_check_test`: DRC and
-   LVS of a series pair, a chain of three, and a mirrored pair.
+   net carried with it, its length as [How it is drawn](#how-it-is-drawn) says,
+   with no terminal; the row's record carrying those regions, and drawing again
+   from a record reading them, so that the source-to-tap check holds such a row.
+   Only Ledare's test fixtures set the option, so no block's layout changes.
+   Tests on both PDKs as #228's `untaken_check_test`: DRC and LVS of a series
+   pair, a chain of three, and a mirrored pair.
 3. **The node's name, in fixtures**, by step 1's answer, with the names check's
    and the renaming's tests, a probe of the node after layout, a region cut in
    two refused, and the same node inside a placed block.
@@ -399,8 +419,11 @@ None of the steps changes the simulation pipeline (`ledare/toolbox/ngspice/`).
   canonical drawing, its shapes sorted and its source's places left out), and
   the same GDS and cell, byte for byte, at the same build settings, against
   outputs built before the change.
-- A block whose regions qualify and that is marked `.` on each draws as it does
-  today, by the same two comparisons.
+- A block whose regions qualify and that is marked `.` on each draws the same
+  shapes, pins and GDS as it does today. Its cell and its golden record the new
+  marks, as both hold a row's plan with its marks (finishing_records.rs,
+  `TransistorRow.marks`), so those differ by the marks alone, which the review
+  of step 4's golden updates checks.
 
 ## The user's decisions
 
@@ -421,13 +444,15 @@ On 2026-12-06:
    no analog designer to ask, so this rests on the reading below, not on a
    designer's review or on measured matching:
 
-   - A contact on a node of two terminals is a dead end for the stack's current:
-     no steady current flows into its pad, though the pad's capacitance draws a
-     transient one, and a strap joining several cuts across the width can carry
-     some current along it. So neither the contact's resistance nor its spread
-     is in the stack's steady path; what is in it is the diffusion between the
-     gates, a few ohms by a uniform sheet's estimate against a channel of
-     kilohms.
+   - With one cut across the width, a contact on a node of two terminals is a
+     dead end for the stack's current: no steady current flows through it, only
+     the pad's capacitance draws a transient one, so neither the cut's
+     resistance nor its spread is in the stack's steady path. With several cuts
+     joined by a strap, the strap carries steady current along the width from
+     cut to cut beside the diffusion, through the cuts, so their resistance is
+     in a parallel path, the same for every member contacted alike. Either way
+     the main path is the diffusion between the gates, a few ohms by a uniform
+     sheet's estimate against a channel of kilohms.
    - Random mismatch is of the channels, their thresholds and their gains, by
      their area (Pelgrom's law, which the work on series and parallel
      associations of unit transistors for mirrors builds on), and a contact
