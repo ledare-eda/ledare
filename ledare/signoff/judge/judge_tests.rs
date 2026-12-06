@@ -432,6 +432,7 @@ fn junit_xml_schema_and_escaping() {
                 outcome: CaseOutcome::Failed {
                     message: "rule <ANT.1> & \"quote\"".into(),
                     details: "bad <line> ]]> here".into(),
+                    problems: Vec::new(),
                 },
             },
             Case {
@@ -2122,6 +2123,77 @@ fn signoff_takes_estimates_after_writing_the_report() {
     assert!(
         written.contains(&format!("ratio: {}", 7.0_f64 / 6.0)),
         "{written}"
+    );
+}
+
+/// A problem's kind is given where the judge builds it, not read from its
+/// words: a counted finding whose item holds the words of a stated cut's pin
+/// is a count's pin; and the target's stale listing and its listing of an
+/// item of a check that it opted out of are a stale listing and an
+/// unmeasured item, though their words are the same.
+#[test]
+fn a_problem_s_kind_is_given_where_it_is_built() {
+    use answers_reading::{Items, Known, ProblemKind, Section, typed_signoff_problems};
+
+    let known = |key: &str, item: &str, at_most: Option<f64>| {
+        let mut items = Items::new();
+        items.set(item, ("why".to_owned(), at_most));
+        let mut known = Known::new();
+        known.set(key, items);
+        known
+    };
+    let item = "n has 2 stated single cuts, not the 1";
+    let counted = SignoffReport {
+        pdk: "toy".into(),
+        findings: vec![SignoffFinding {
+            hazard: "u_shaped_diffusion".into(),
+            item: item.into(),
+            value: 2.0,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let problems = typed_signoff_problems(
+        &counted,
+        &known("u_shaped_diffusion", item, Some(1.0)),
+        &|_, _| Section::GuidelineDeclines,
+    )
+    .unwrap();
+    let [problem] = &problems[..] else {
+        panic!("{problems:?}");
+    };
+    assert_eq!(problem.kind, ProblemKind::CountPin, "{}", problem.text);
+    assert!(
+        problem.text.contains(" stated single cuts, not the "),
+        "{}",
+        problem.text
+    );
+
+    let stale = typed_signoff_problems(
+        &SignoffReport {
+            pdk: "toy".into(),
+            ..Default::default()
+        },
+        &known(
+            "tap_distance",
+            "M9 on toy, which the check doesn't measure on toy: x",
+            None,
+        ),
+        &|_, _| Section::KnownViolations,
+    )
+    .unwrap();
+    let [stale] = &stale[..] else {
+        panic!("{stale:?}");
+    };
+    let unmeasured = crate::signoff::unmeasured(
+        "tap_distance's M9 on toy",
+        "toy",
+        "x on toy, which doesn't fall short, or is nothing that the check measures: remove it",
+    );
+    assert_eq!(stale.text, unmeasured.text);
+    assert_eq!(
+        (stale.kind, unmeasured.kind),
+        (ProblemKind::StaleListing, ProblemKind::Unmeasured)
     );
 }
 

@@ -25,6 +25,10 @@ pub enum CaseOutcome {
         message: String,
         /// Full diagnostic details placed in the `<failure>` body.
         details: String,
+        /// The problems that fail the entry, each whole, of which `message`
+        /// is the first and `details` the lines; none where the XML alone
+        /// gives the case.
+        problems: Vec<String>,
     },
     /// Judging the entry raised a runtime error (e.g. corrupt or unreadable
     /// report file).
@@ -135,7 +139,9 @@ impl Suite {
                          status=\"run\" result=\"completed\" time=\"{time}\" />"
                     );
                 }
-                CaseOutcome::Failed { message, details } => {
+                CaseOutcome::Failed {
+                    message, details, ..
+                } => {
                     let _ = writeln!(
                         xml,
                         "    <testcase name=\"{name}\" classname=\"{suite_name}\" \

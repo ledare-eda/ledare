@@ -218,6 +218,7 @@ pub fn judge_list(
                                 .cloned()
                                 .unwrap_or_else(|| format!("{} failed", entry.key)),
                             details: problems.join("\n"),
+                            problems,
                         },
                     },
                     Ok(EntryVerdict::Skipped(reason)) => Case {

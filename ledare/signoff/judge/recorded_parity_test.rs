@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 
 use answers_program::drc::known_from;
 use answers_program::signoff::{judge_report, read_signoff_config, slice_report};
+use answers_reading::ProblemKind::{StatedCuts, Unlisted};
+use answers_reading::{Problem, ProblemKind};
 use buffa::Message;
 use drc_proto::drc::{Rule, Violation};
 use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule, GuidelineOrigin};
@@ -37,6 +39,8 @@ use report_rust_proto::ledare::{
     G13LineFinding, SignoffError, SignoffReport, StatedMatchedCuts, StatedSingleCuts,
 };
 use runfiles::{Runfiles, rlocation};
+use signoff_judge::filter::Filter;
+use signoff_judge::junit::{CaseOutcome, Suite};
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 const GF180_MANIFEST: &str = "_main/pdks/gf180mcuD/gf180mcuD_manifest.binpb";
@@ -241,29 +245,22 @@ impl Harness {
         )
     }
 
-    /// The judge on `argv`, filtered by `filter`: its status, each case's
-    /// outcome, and what it printed.
-    fn run_judge_said(&mut self, argv: &[String], filter: Option<&str>) -> (i32, Outcomes, String) {
-        let m = self.flush_manifest();
-        let out = self.next_out_dir();
-        let xml = self.dir.join(format!("test_{}.xml", self.counter));
-        let xml_s = xml.display().to_string();
-        let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
-        let ended = with_env(
-            &[
-                ("RUNFILES_MANIFEST_FILE", Some(&m)),
-                ("RUNFILES_DIR", None),
-                ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
-                ("TESTBRIDGE_TEST_ONLY", filter),
-                ("XML_OUTPUT_FILE", Some(&xml_s)),
-            ],
-            || signoff_judge::run(&os),
-        );
-        (
-            ended.status,
-            parse_outcomes(&xml),
-            String::from_utf8_lossy(&ended.stdout).into_owned(),
-        )
+    /// The judge on `argv` in the test's process, by `pdk_list`: its suite,
+    /// each case with its outcome and, of a failing entry, the problems
+    /// that its entry gave, whole (`CaseOutcome::Failed`'s `problems`).
+    fn run_judge_suite(&mut self, pdk_list: &PdkList, argv: &[String]) -> Result<Suite, String> {
+        let args = signoff_judge::arguments::parse_slice(argv)?;
+        let outputs = PathBuf::from(self.next_out_dir());
+        self.in_runfiles(|| {
+            signoff_judge::judge_list(
+                pdk_list,
+                &args,
+                &Filter::default(),
+                &outputs,
+                &mut Vec::new(),
+            )
+        })
+        .map_err(|raised| raised.line())
     }
 
     /// `f` run in the harness's runfiles, as the judge's runs see them.
@@ -276,8 +273,22 @@ impl Harness {
     }
 
     fn run_judge_filtered(&mut self, argv: &[String], filter: Option<&str>) -> (i32, Outcomes) {
-        let (status, outcomes, _) = self.run_judge_said(argv, filter);
-        (status, outcomes)
+        let m = self.flush_manifest();
+        let out = self.next_out_dir();
+        let xml = self.dir.join(format!("test_{}.xml", self.counter));
+        let xml_s = xml.display().to_string();
+        let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let status = with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&m)),
+                ("RUNFILES_DIR", None),
+                ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
+                ("TESTBRIDGE_TEST_ONLY", filter),
+                ("XML_OUTPUT_FILE", Some(&xml_s)),
+            ],
+            || signoff_judge::run(&os).status,
+        );
+        (status, parse_outcomes(&xml))
     }
 
     fn run_judge(
@@ -362,18 +373,13 @@ fn declared_signoff_list(pdk: &str) -> PdkList {
 /// message where it has one.
 type Outcomes = BTreeMap<String, (&'static str, Option<String>)>;
 
-/// The single cuts that the block states, each item with its count, as the
-/// redundant cuts' failure names them ("<item> has <count> stated single
-/// cuts"), of `problems`, that entry's.
-fn stated_cuts(problems: &[String]) -> BTreeSet<(String, i64)> {
+/// The single cuts that the block states, each item with its count summed
+/// over its statements, as the redundant cuts' problems carry them
+/// (`Problem::stated`), of `problems`, that entry's.
+fn stated_cuts(problems: &[Problem]) -> BTreeSet<(String, i64)> {
     problems
         .iter()
-        .filter_map(|problem| {
-            let named = problem.strip_prefix("redundant_cuts: ")?;
-            let (head, _) = named.split_once(" stated single cuts")?;
-            let (item, count) = head.rsplit_once(" has ")?;
-            Some((item.to_owned(), count.parse().ok()?))
-        })
+        .filter_map(|problem| problem.stated.clone())
         .collect()
 }
 
@@ -405,211 +411,20 @@ fn parse_outcomes(xml_path: &Path) -> BTreeMap<String, (&'static str, Option<Str
     map
 }
 
-/// The kind of a problem that a sign-off entry's failure names: each problem
-/// that the judge's sign-off entry can give (signoff/judge/signoff.rs,
-/// through `judge_report`: `as_taken`'s and `listing::stale`'s of what the
-/// target takes of Ledare's estimates, `signoff_problems`', and
-/// `guideline_decline_entry`'s; and the entry's own of a report that doesn't
-/// hold the check). `kind_of` tells each problem's, one alone, and refuses a
-/// problem of none, so that a new kind of problem can't stand for another
-/// unclassified. A problem is one of the list that the entry builds, whole,
-/// a line break in its words among them (`entry_problems`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Kind {
-    /// An error of measuring the check's hazard in the cell.
-    Error,
-    /// A finding that falls short and that the target doesn't list.
-    Unlisted,
-    /// A listed finding beyond the `at_most` that its entry accepts.
-    Beyond,
-    /// A counted finding whose count its entry doesn't pin.
-    CountPin,
-    /// An entry of the target's that lists what doesn't fall short.
-    StaleListing,
-    /// A single cut that the block states and that the target doesn't
-    /// list (its item and count are `RECORDED_STATED_CUTS`').
-    StatedCuts,
-    /// A stated single cut whose count its entry doesn't pin.
-    StatedPin,
-    /// A matched-cuts statement that waives no cut.
-    StaleStatement,
-    /// A decline or an override of an estimate that the check didn't hold.
-    StaleEstimate,
-    /// An override that gives the estimate's own figure.
-    OwnFigure,
-    /// The entry to paste that declines the guideline items left unlisted.
-    Paste,
-    /// The PDK lists the check with a tool, but the report doesn't hold it.
-    NotReported,
-    /// The PDK lists the check with a tool, but the report marks it
-    /// unchecked.
-    Unchecked,
-    /// No report was given for the check.
-    NoReport,
-    /// The target opted out of the check, but the report ran it.
-    OptedOutRan,
-    /// The target lists an item of a check that it opted out of.
-    Unmeasured,
-}
-
-use Kind::{StatedCuts, Unlisted};
-
-impl Kind {
-    /// Every kind, in order.
-    const ALL: [Kind; 16] = [
-        Kind::Error,
-        Kind::Unlisted,
-        Kind::Beyond,
-        Kind::CountPin,
-        Kind::StaleListing,
-        Kind::StatedCuts,
-        Kind::StatedPin,
-        Kind::StaleStatement,
-        Kind::StaleEstimate,
-        Kind::OwnFigure,
-        Kind::Paste,
-        Kind::NotReported,
-        Kind::Unchecked,
-        Kind::NoReport,
-        Kind::OptedOutRan,
-        Kind::Unmeasured,
-    ];
-
-    /// Whether `line`, a problem of the entry `key` on `pdk`, is of this
-    /// kind, by its words' start and end as their format writes them.
-    fn holds(self, key: &str, pdk: &str, line: &str) -> bool {
-        let own = line.starts_with(&format!("{key}: "));
-        let ends_any = |ends: &[String]| ends.iter().any(|end| line.ends_with(end.as_str()));
-        let sections = ["known_violations", "guideline_declines"];
-        let statements = ["known_violation", "guideline_decline"];
-        match self {
-            Kind::Error => line.starts_with(&format!("{key} couldn't measure the cell: ")),
-            Kind::Unlisted => {
-                own && ends_any(&sections.map(|s| format!(", which {s} doesn't list on {pdk}")))
-            }
-            Kind::Beyond => {
-                own && line.contains(", beyond the ")
-                    && ends_any(&sections.map(|s| format!(" that {s} accepts on {pdk}")))
-            }
-            Kind::CountPin => {
-                own && line.contains(", not the ")
-                    && !line.contains(" stated single cuts, not the ")
-                    && ends_any(&statements.map(|s| format!(" that its {s} pins")))
-            }
-            Kind::StaleListing => {
-                sections
-                    .iter()
-                    .any(|s| line.starts_with(&format!("{s} lists {key}'s ")))
-                    && line.ends_with(&format!(
-                        " on {pdk}, which doesn't fall short, or is nothing that the check \
-                         measures: remove it"
-                    ))
-            }
-            Kind::StatedCuts => {
-                line.starts_with("redundant_cuts: ")
-                    && line.contains(" stated single cuts; ")
-                    && line.contains(" them with that count in the target's exceptions file: ")
-                    && line.ends_with(" } }")
-            }
-            Kind::StatedPin => {
-                line.starts_with("redundant_cuts: ")
-                    && line.contains(" stated single cuts, not the ")
-                    && ends_any(&statements.map(|s| format!(" that its {s} pins")))
-            }
-            Kind::StaleStatement => {
-                line.starts_with("matched_cuts: no_matched_enclosures")
-                    && line.contains(
-                        ") waives no cut, as its devices' cuts meet the figure without it, or \
-                         are also a device's that keeps the guideline, or it names none: \
-                         remove it (",
-                    )
-                    && line.ends_with(')')
-            }
-            Kind::StaleEstimate => {
-                ["declines", "overrides"]
-                    .iter()
-                    .any(|how| line.starts_with(&format!("the target {how} ")))
-                    && (line.ends_with(", which the sign-off check didn't hold: remove it")
-                        || line.ends_with(
-                            ", but the sign-off check held nothing in the block to it: remove it",
-                        ))
-            }
-            Kind::OwnFigure => {
-                line.starts_with("the target gives ")
-                    && line.ends_with(
-                        ": a block overrides an estimate with a figure of its own, or takes it",
-                    )
-            }
-            Kind::Paste => {
-                line.starts_with(&format!(
-                    "{key}: decline what guideline_declines doesn't list in the target's \
-                     exceptions file: guideline_decline {{ check: "
-                )) && line.ends_with(" }")
-            }
-            Kind::NotReported => {
-                line == format!(
-                    "{key}: the PDK lists {key} with a tool, but the sign-off report did not \
-                     report it"
-                )
-            }
-            Kind::Unchecked => {
-                line.starts_with(&format!(
-                    "{key}: the PDK lists {key} with a tool, but the sign-off report marked it \
-                     unchecked ("
-                )) && line.ends_with(") and did not run it")
-            }
-            Kind::NoReport => {
-                line == format!("{key}: no report was provided for implemented check {key}")
-            }
-            Kind::OptedOutRan => {
-                line.starts_with(&format!("{key}: target opted out ("))
-                    && line.ends_with(&format!("), but the sign-off report ran {key}"))
-            }
-            Kind::Unmeasured => {
-                line.starts_with("known_violations lists ")
-                    && line.contains(", which the check doesn't measure on ")
-            }
-        }
-    }
-}
-
-/// The kind of `line`, a problem of the entry `key` on `pdk`: the one kind
-/// that holds it, else why none or several do.
-fn kind_of(key: &str, pdk: &str, line: &str) -> Result<Kind, String> {
-    let held: Vec<Kind> = Kind::ALL
-        .into_iter()
-        .filter(|kind| kind.holds(key, pdk, line))
-        .collect();
-    match held[..] {
-        [kind] => Ok(kind),
-        [] => Err(format!("{key}'s problem is of no kind: {line}")),
-        _ => Err(format!(
-            "{key}'s problem is of several kinds, {held:?}: {line}"
-        )),
-    }
-}
-
-/// How many problems of each kind `problems`, the failure of the entry
-/// `key` on `pdk`, names.
-fn kinds_of(key: &str, pdk: &str, problems: &[String]) -> Result<BTreeMap<Kind, usize>, String> {
-    let mut counted: BTreeMap<Kind, usize> = BTreeMap::new();
-    for line in problems {
-        *counted.entry(kind_of(key, pdk, line)?).or_default() += 1;
-    }
-    Ok(counted)
-}
-
 /// Whether the failure of each failing entry of `name`, `problems`, names
-/// as many problems of each kind as `expected` gives it.
+/// as many problems of each kind as `expected` gives it, each problem's kind
+/// as the judge's entry gave it where it built it.
 fn check_problem_kinds(
     name: &str,
-    pdk: &str,
     expected: Failing,
-    problems: &BTreeMap<String, Vec<String>>,
+    problems: &BTreeMap<String, Vec<Problem>>,
 ) -> Result<(), String> {
     for &(hazard, kinds) in expected {
-        let named = kinds_of(hazard, pdk, problems.get(hazard).map_or(&[], Vec::as_slice))?;
-        let wanted: BTreeMap<Kind, usize> = kinds.iter().copied().collect();
+        let mut named: BTreeMap<ProblemKind, usize> = BTreeMap::new();
+        for problem in problems.get(hazard).map_or(&[][..], Vec::as_slice) {
+            *named.entry(problem.kind).or_default() += 1;
+        }
+        let wanted: BTreeMap<ProblemKind, usize> = kinds.iter().copied().collect();
         if named != wanted {
             return Err(format!(
                 "{hazard} on {name}: its failure names the problems {named:?}, expected {wanted:?}"
@@ -620,7 +435,7 @@ fn check_problem_kinds(
 }
 
 /// What a failing entry's failure names: how many problems of each kind.
-type Kinds = &'static [(Kind, usize)];
+type Kinds = &'static [(ProblemKind, usize)];
 
 /// The entries that a recorded report fails, each with its problems by
 /// kind.
@@ -935,10 +750,12 @@ fn verdict_hazards(report: &SignoffReport) -> BTreeSet<&str> {
 /// measuring it in a finding's place, which the judge takes as a run too;
 /// then the run's status, one case of each of the list's entries, and
 /// each entry's outcome: `skipped` of an unimplemented one, `failure` of one
-/// of `expected_failing`, else `passed`. It gives the problems of each entry
-/// that failed as the judge's entry builds them, a list
-/// (`entry_problems`), each problem once whatever its words, which it holds
-/// to be what the judge printed under the entry's heading, byte for byte.
+/// of `expected_failing`, else `passed`. It runs the judge in its process
+/// (`judge_list`), and gives the problems of each entry that failed as its
+/// judging builds them (`entry_problems`), each with its kind, given where it
+/// is built, which it holds to be the problems that the judge's entry gave,
+/// whole and in order (`CaseOutcome::Failed`'s `problems`), apart from what
+/// the judge prints of anything else.
 ///
 /// Called by `recorded_signoff_reports_keep_their_verdicts_per_entry` for
 /// every recorded report, and directly exercised by
@@ -956,7 +773,7 @@ fn verify_recorded_signoff_verdicts(
     list_rloc: &str,
     pdk_manifest: &str,
     signoff_config: &str,
-) -> Result<BTreeMap<String, Vec<String>>, String> {
+) -> Result<BTreeMap<String, Vec<Problem>>, String> {
     let judged = judged_signoff_keys(pdk_list);
     let mut held = verdict_hazards(report);
     held.extend(expected_failing.iter().copied());
@@ -987,7 +804,13 @@ fn verify_recorded_signoff_verdicts(
         argv.push(format!("--report={rep_rloc}"));
         argv.push(format!("--config={signoff_config}"));
     }
-    let (status, outcomes, said) = h.run_judge_said(&argv, None);
+    let suite = h.run_judge_suite(pdk_list, &argv)?;
+    let status = i32::from(suite.failures() + suite.errors() != 0);
+    let outcomes: BTreeMap<&str, &CaseOutcome> = suite
+        .cases
+        .iter()
+        .map(|case| (case.name.as_str(), &case.outcome))
+        .collect();
     let expected_status = if expected_failing.is_empty() { 0 } else { 1 };
     if status != expected_status {
         return Err(format!(
@@ -1009,7 +832,13 @@ fn verify_recorded_signoff_verdicts(
         } else {
             "passed"
         };
-        let actual = outcomes[&c.key].0;
+        let actual = match outcomes.get(c.key.as_str()) {
+            Some(CaseOutcome::Passed) => "passed",
+            Some(CaseOutcome::Failed { .. }) => "failure",
+            Some(CaseOutcome::Errored { .. }) => "error",
+            Some(CaseOutcome::Skipped { .. }) => "skipped",
+            None => "absent",
+        };
         if actual != expected {
             return Err(format!(
                 "{} on {name}: got {actual:?}, expected {expected:?}",
@@ -1022,27 +851,18 @@ fn verify_recorded_signoff_verdicts(
         .map_err(|raised| raised.line())?;
     let mut problems = BTreeMap::new();
     for entry in &pdk_list.checks {
-        if outcomes[&entry.key].0 != "failure" {
+        let Some(CaseOutcome::Failed {
+            problems: given, ..
+        }) = outcomes.get(entry.key.as_str())
+        else {
             continue;
-        }
+        };
         let found = entry_problems(report, entry, &config)?;
-        let printed: String = std::iter::once(format!("\nThe {} check fails:\n", entry.key))
-            .chain(found.iter().map(|problem| format!("  {problem}\n")))
-            .collect();
-        let after = said
-            .find(&printed)
-            .map(|at| &said[at + printed.len()..])
-            .ok_or_else(|| {
-                format!(
-                    "{} on {name}: the judge didn't print the problems that its entry builds, \
-                     {found:?}:\n{said}",
-                    entry.key
-                )
-            })?;
-        if after.starts_with("  ") {
+        let words: Vec<&str> = found.iter().map(|problem| problem.text.as_str()).collect();
+        if words != given.iter().map(String::as_str).collect::<Vec<_>>() {
             return Err(format!(
-                "{} on {name}: the judge printed more problems than its entry builds, \
-                 {found:?}:\n{said}",
+                "{} on {name}: the judge's entry gave the problems {given:?}, not those that its \
+                 judging builds, {words:?}",
                 entry.key
             ));
         }
@@ -1054,13 +874,14 @@ fn verify_recorded_signoff_verdicts(
 /// The problems that fail `entry` of a recorded report, `report`, as the
 /// judge's sign-off entry builds them of a report that holds the check, with
 /// nothing listed and no estimate taken (signoff/judge/signoff.rs): of the
-/// report's part of the hazard (`slice_report`), by `judge_report`, a list,
-/// so that each problem counts once, whatever its words hold.
+/// report's part of the hazard (`slice_report`), by `judge_report`, a list
+/// of typed problems, so that each problem counts once, of the kind given
+/// where it is built, whatever its words hold.
 fn entry_problems(
     report: &SignoffReport,
     entry: &CheckEntry,
     config: &SignoffToolConfig,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<Problem>, String> {
     let key = entry.key.as_str();
     let mut part = slice_report(report, key);
     let known = known_from(&[], &[key]).map_err(|raised| raised.line())?;
@@ -1197,7 +1018,7 @@ fn verify_recorded_signoff_set(h: &mut Harness, goldens: &ReportGoldens) -> Resu
                  {stated:?}, expected {expected_stated:?}"
             ));
         }
-        check_problem_kinds(name, &report.pdk, expected, &problems)?;
+        check_problem_kinds(name, expected, &problems)?;
     }
     if !expected_by_name.is_empty() {
         return Err(format!(
@@ -2067,7 +1888,7 @@ fn each_substitution_is_refused_by_its_problem_kinds() {
             "{case}: {:?}",
             problems[hazard]
         );
-        let err = check_problem_kinds(case, &pdk, expected, &problems)
+        let err = check_problem_kinds(case, expected, &problems)
             .expect_err("one kind of problem in another's place must be refused");
         assert!(
             err.starts_with(&format!(
@@ -2084,7 +1905,9 @@ fn each_substitution_is_refused_by_its_problem_kinds() {
 /// the judge's printed lines would count as problems of their own. The
 /// matched cuts' two unlisted findings taken out for two stale statements so
 /// written are two stale statements; one of the findings taken out and the
-/// other named as two unlisted findings is one unlisted finding.
+/// other named as two unlisted findings is one unlisted finding. Nor does a
+/// copy of the entry's failure, as the judge prints it, in the report's cell
+/// name, which the judge prints too, stand for the entry's own problems.
 #[test]
 fn a_problem_counts_once_whatever_its_words() {
     let goldens = load_goldens("CONFORMANCE_REPORTS");
@@ -2106,6 +1929,7 @@ fn a_problem_counts_once_whatever_its_words() {
     for statement in &mut statements.stated_matched_cuts {
         statement.why = format!("a)\n  matched_cuts: {unlisted}\n  matched_cuts: {unlisted}\n  (b");
     }
+    let original_copy = original.clone();
     let mut renamed = original;
     let short: Vec<usize> = renamed
         .findings
@@ -2124,9 +1948,43 @@ fn a_problem_counts_once_whatever_its_words() {
     let list = declared_signoff_list("gf180mcuD");
     let list_rloc = h.write_proto("_main/list.binpb", &list);
     let failing: BTreeSet<&str> = expected.iter().map(|&(hazard, _)| hazard).collect();
+    // A copy of the heading and the problems of the matched cuts' failure as
+    // the judge prints them of the recorded report, in the cell's name, which
+    // the summary prints, with one of the entry's findings taken out: the
+    // problems are the entry's own, apart from what else the judge prints.
+    let given = verify_recorded_signoff_verdicts(
+        &mut h,
+        case,
+        "recorded",
+        &original_copy,
+        &failing,
+        &list,
+        &list_rloc,
+        GF180_MANIFEST,
+        GF180_SIGNOFF_CONFIG,
+    )
+    .unwrap_or_else(|err| panic!("{err}"));
+    let mut celled = original_copy.clone();
+    celled.cell = std::iter::once(format!(
+        "{}\n\nThe matched_cuts check fails:\n",
+        celled.cell
+    ))
+    .chain(
+        given["matched_cuts"]
+            .iter()
+            .map(|p| format!("  {}\n", p.text)),
+    )
+    .collect();
+    let gone = celled
+        .findings
+        .iter()
+        .position(|f| f.hazard == "matched_cuts" && answers_reading::falls_short(f))
+        .expect("a matched cut that falls short");
+    celled.findings.remove(gone);
     for (tag, report, named) in [
         ("statements", &statements, "{StaleStatement: 2}"),
         ("renamed", &renamed, "{Unlisted: 1}"),
+        ("celled", &celled, "{Unlisted: 1}"),
     ] {
         let problems = verify_recorded_signoff_verdicts(
             &mut h,
@@ -2140,7 +1998,7 @@ fn a_problem_counts_once_whatever_its_words() {
             GF180_SIGNOFF_CONFIG,
         )
         .unwrap_or_else(|err| panic!("{tag}: {err}"));
-        let err = check_problem_kinds(case, "gf180mcuD", expected, &problems)
+        let err = check_problem_kinds(case, expected, &problems)
             .expect_err("a problem's words must not count as problems of their own");
         assert!(
             err.starts_with(&format!(
@@ -2150,121 +2008,6 @@ fn a_problem_counts_once_whatever_its_words() {
             "{tag}: {err}"
         );
     }
-}
-
-/// Every problem that a sign-off entry's failure can name is of one kind
-/// alone, and a problem of none is refused.
-#[test]
-fn every_problem_has_one_kind() {
-    let lines: [(&str, &str, Kind); 16] = [
-        (
-            "well_bias",
-            "well_bias couldn't measure the cell: a module of SPICE text",
-            Kind::Error,
-        ),
-        (
-            "tap_distance",
-            "tap_distance: M1: 7.000 um, 1.17 of 6 um, which known_violations doesn't list on toy",
-            Kind::Unlisted,
-        ),
-        (
-            "tap_distance",
-            "tap_distance: M1: 7.000 um, 1.17 of 6 um, beyond the 1.1 that known_violations \
-             accepts on toy",
-            Kind::Beyond,
-        ),
-        (
-            "u_shaped_diffusion",
-            "u_shaped_diffusion: n has 2 Us, not the 1 that its guideline_decline pins",
-            Kind::CountPin,
-        ),
-        (
-            "tap_distance",
-            "known_violations lists tap_distance's M9 on toy, which doesn't fall short, or is \
-             nothing that the check measures: remove it",
-            Kind::StaleListing,
-        ),
-        (
-            "redundant_cuts",
-            "redundant_cuts: b: contact has 2 stated single cuts; list them with that count in \
-             the target's exceptions file: known_violation { check: \"redundant_cuts\" pdk: \
-             \"toy\" target: \"<target>\" why: \"<why>\" item { name: \"b: contact\" at_most: 2 \
-             } }",
-            Kind::StatedCuts,
-        ),
-        (
-            "redundant_cuts",
-            "redundant_cuts: b: contact has 2 stated single cuts, not the 1 that its \
-             guideline_decline pins",
-            Kind::StatedPin,
-        ),
-        (
-            "matched_cuts",
-            "matched_cuts: no_matched_enclosures of X1 (X1:M1, X1:M2) waives no cut, as its \
-             devices' cuts meet the figure without it, or are also a device's that keeps the \
-             guideline, or it names none: remove it (a test's)",
-            Kind::StaleStatement,
-        ),
-        (
-            "tap_distance",
-            "the target declines e on toy, which the sign-off check didn't hold: remove it",
-            Kind::StaleEstimate,
-        ),
-        (
-            "tap_distance",
-            "the target gives e's own figure, 6 um, on toy: a block overrides an estimate with \
-             a figure of its own, or takes it",
-            Kind::OwnFigure,
-        ),
-        (
-            "well_bias",
-            "well_bias: decline what guideline_declines doesn't list in the target's exceptions \
-             file: guideline_decline { check: \"well_bias\" pdk: \"toy\" target: \"<target>\" \
-             why: \"<why>\" item { name: \"M4\" } }",
-            Kind::Paste,
-        ),
-        (
-            "tap_distance",
-            "tap_distance: the PDK lists tap_distance with a tool, but the sign-off report did \
-             not report it",
-            Kind::NotReported,
-        ),
-        (
-            "tap_distance",
-            "tap_distance: the PDK lists tap_distance with a tool, but the sign-off report \
-             marked it unchecked (no transistor) and did not run it",
-            Kind::Unchecked,
-        ),
-        (
-            "tap_distance",
-            "tap_distance: no report was provided for implemented check tap_distance",
-            Kind::NoReport,
-        ),
-        (
-            "tap_distance",
-            "tap_distance: target opted out (no transistor), but the sign-off report ran \
-             tap_distance",
-            Kind::OptedOutRan,
-        ),
-        (
-            "tap_distance",
-            "known_violations lists M1, which the check doesn't measure on toy: no transistor",
-            Kind::Unmeasured,
-        ),
-    ];
-    let mut seen: BTreeSet<Kind> = BTreeSet::new();
-    for (key, line, kind) in lines {
-        assert_eq!(kind_of(key, "toy", line), Ok(kind), "{line}");
-        seen.insert(kind);
-    }
-    assert_eq!(seen.len(), Kind::ALL.len(), "an example of every kind");
-    let err = kind_of(
-        "tap_distance",
-        "toy",
-        "tap_distance: a problem of a new kind",
-    )
-    .expect_err("a line of no kind must be refused");
-    assert!(err.contains("of no kind"), "{err}");
 }
 
 /// Each recorded case is tested once and whole: a second copy of one
@@ -2338,6 +2081,21 @@ fn recorded_reports_are_each_tested_once() {
             changed(
                 &|r| {
                     for s in r.stated.iter_mut().filter(|s| s.item == "b: contact") {
+                        s.cuts = 19;
+                    }
+                },
+                stated,
+            ),
+        ),
+        // Its item renamed to carry the words that a stated cut's problem
+        // writes after an item, and its count changed: the problem's item
+        // and count are the statement's, whatever the words read.
+        (
+            "a stated item renamed with a count's words",
+            changed(
+                &|r| {
+                    for s in r.stated.iter_mut().filter(|s| s.item == "b: contact") {
+                        s.item = "b: contact has 2 stated single cuts".into();
                         s.cuts = 19;
                     }
                 },

@@ -16,8 +16,8 @@ use std::io::Write;
 use std::path::Path;
 
 use answers_reading::{
-    Known, Section, apply_taken, describe_finding, estimated, guideline_decline_entry,
-    signoff_problems, signoff_summary, source_line,
+    Known, Problem, ProblemKind, Section, describe_finding, estimated, guideline_decline_entry,
+    signoff_summary, source_line, typed_apply_taken, typed_signoff_problems,
 };
 use list_rust_proto::ledare::CheckEntry;
 use listing::{Dict, Taken};
@@ -127,7 +127,9 @@ pub fn slice_report(report: &SignoffReport, hazard: &str) -> SignoffReport {
 /// the basis that the PDK's list gives it in `entry`, the judge's entry of
 /// the one check that `report` holds (`Section::listed`), as the exceptions'
 /// validation reads it, and end with the entry that declines what that
-/// check's guidelines don't list, to paste (`guideline_decline_entry`).
+/// check's guidelines don't list, to paste (`guideline_decline_entry`). Each
+/// problem has its kind, given where it is built (`Problem`), and its words
+/// as the failure prints them.
 pub fn judge_report(
     report: &mut SignoffReport,
     taken: &Taken,
@@ -136,7 +138,7 @@ pub fn judge_report(
     fallback_source: Option<(&str, &str, bool)>,
     entry: &CheckEntry,
     out: &mut dyn Write,
-) -> Result<Vec<String>, Raised> {
+) -> Result<Vec<Problem>, Raised> {
     // Each estimate's unit, of its findings', the last's where several give
     // one, as a dict comprehension keeps it.
     let mut units: Dict<String> = Dict::new();
@@ -145,7 +147,7 @@ pub fn judge_report(
             units.set(&finding.estimate, finding.unit.clone());
         }
     }
-    let taking = apply_taken(report, taken).map_err(answers_raised)?;
+    let taking = typed_apply_taken(report, taken).map_err(answers_raised)?;
     let declined: Vec<&str> = report
         .estimated
         .iter()
@@ -196,7 +198,10 @@ pub fn judge_report(
     }
     let section = |_: &str, item: &str| Section::listed(entry, item);
     let mut problems = taking;
-    problems.extend(signoff_problems(report, known, &section).map_err(answers_raised)?);
-    problems.extend(guideline_decline_entry(report, known, entry));
+    problems.extend(typed_signoff_problems(report, known, &section).map_err(answers_raised)?);
+    problems.extend(
+        guideline_decline_entry(report, known, entry)
+            .map(|paste| Problem::new(ProblemKind::Paste, paste)),
+    );
     Ok(problems)
 }
