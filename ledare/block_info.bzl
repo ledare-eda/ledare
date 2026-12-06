@@ -164,12 +164,12 @@ draw it in their process (ledare/ledare.bzl, `_drawer_reference`).
 `block_layout` draws it in its own actions. None for a block whose layout
 is a stick diagram or Python's, or that has none; a variant's is its
 block's.""",
-        "owner": """The label of the block whose code and parameters
-message these are, as `block` is written: a block's own `block`, and a
-variant's block's `owner`, also for a variant of a variant. Whether a
-variant is in its owner's package decides which fields it may set, and a
-target of the same owner's code is no other block's to the children
-test.""",
+        "owner": """The Label of the block whose code and parameters
+message these are, in the repository that declares it: a block's own, of
+its `block` in its target's repository, and a variant's block's `owner`,
+also for a variant of a variant. Whether a variant is in its owner's
+package (`exposed_by`) decides which fields it may set, and a target of
+the same owner's code is no other block's to the children test.""",
         "parameters_files": """Dict from process to the deterministic binary
 proto File (`.binpb`) of the block's parameters there, as every target of the
 block uses them (`name_<pdk>_parameters`): built by
@@ -284,6 +284,29 @@ def check_process(info, pdk):
     """
     if pdk not in info.processes:
         fail("%s has no parameters on %s, only on %s" % (info.block, pdk, ", ".join(info.processes)))
+
+def exposed_by(info, label):
+    """The block that limits a variant at `label` to the fields it exposes.
+
+    A variant in the package of the block whose parameters message it is,
+    its owner, may set any field; one in another package, or in another
+    repository, only those that the owner exposes. Compared by the owner's
+    Label, which carries its repository, not by its `block` string, which
+    doesn't, and which `Label()` would resolve in Ledare's repository.
+
+    Args:
+      info: The LedareBlockInfo of the block that the variant names.
+      label: The label of the variant's target.
+
+    Returns:
+      The owner's label as `block` is written in the main repository,
+      `//<package>:<name>`, and canonical in another, which the variant's
+      `--exposed-by` names; None in the owner's package.
+    """
+    owner = info.owner
+    if (owner.repo_name, owner.package) == (label.repo_name, label.package):
+        return None
+    return str(owner) if owner.repo_name else "//%s:%s" % (owner.package, owner.name)
 
 def check_layout(info):
     """Fails unless the block of `info` has a layout.

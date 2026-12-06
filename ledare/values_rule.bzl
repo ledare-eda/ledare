@@ -11,7 +11,7 @@ as values.bzl, which any package loads, can't hold what ledare.bzl reads of it
 privately."""
 
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
-load(":block_info.bzl", "LedareBlockInfo", "check_process")
+load(":block_info.bzl", "LedareBlockInfo", "check_process", "exposed_by")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 
 # values.bzl and ledare.bzl load it.
@@ -74,9 +74,9 @@ def values_impl(ctx):
         if kind == "parameters":
             # A sweep's variant, which only `ledare_sweep` makes, may set
             # any field (`_sweep_values` in ledare.bzl).
-            owner = Label(info.owner)
-            if not getattr(ctx.attr, "sweep", "") and (owner.repo_name, owner.package) != (ctx.label.repo_name, ctx.label.package):
-                variant.append("--exposed-by=" + info.owner)
+            exposed = exposed_by(info, ctx.label)
+            if not getattr(ctx.attr, "sweep", "") and exposed:
+                variant.append("--exposed-by=" + exposed)
             variant += [
                 "--child=%s|%s" % (field, child.info.block)
                 for field, child in sorted(info.children.items())

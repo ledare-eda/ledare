@@ -32,6 +32,13 @@
 #   that its table, read from the build's event file by `widths_table`, has
 #   each of its variants with a size and the spec's columns;
 # - that the module's `//...` builds;
+# - that a variant of the block in the block's own package may set a field
+#   that the block doesn't expose, and that the same variant in another
+#   package of the module, or in a package of the same path in another
+#   module, is refused it (`same_package_variant.bazel`,
+#   `other_package_variant.bazel`, `other_repository_variant.bazel`, which no
+#   package holds, so that `//...` builds, each made part of its package's
+#   BUILD file for its own build);
 # - each way in which a sweep of the module, at the package path and name of
 #   a sweep of Ledare's repository, could place that sweep's child variant,
 #   refused: each case's `<case>.bazel` here, which no package of the
@@ -284,6 +291,56 @@ if bazel_in_module build "$@" //...; then
 else
   fail "//..."
 fi
+
+# variant <case> <BUILD file> <target> <words that its failure must hold, or
+# "" to build>: <case>.bazel's loads put before the BUILD file and its other
+# lines after it, the variant's parameters, <target>, built, and the BUILD
+# file put back.
+variant() {
+  case=$1
+  build_file=$2
+  target=$3
+  words=$4
+  shift 4
+  cp "$build_file" "$copy/BUILD.bazel.kept"
+  {
+    grep '^load(' "$here/$case.bazel"
+    cat "$copy/BUILD.bazel.kept"
+    grep -v '^load(' "$here/$case.bazel"
+  } > "$build_file"
+  said=$(bazel_in_module build --keep_going "$@" "$target" 2>&1)
+  built=$?
+  mv "$copy/BUILD.bazel.kept" "$build_file"
+  if [ -z "$words" ] && [ "$built" -eq 0 ]; then
+    echo "ok   $case built"
+  elif [ -n "$words" ] && [ "$built" -ne 0 ] && printf '%s\n' "$said" | grep -qF -- "$words"; then
+    echo "ok   $case refused: $words"
+  else
+    fail "$case:"
+    printf '%s\n' "$said" | grep -E 'ERROR|Error|expose' | head -5
+  fi
+}
+
+unexposed="l: //gates:inverter doesn't expose it to variants in other packages"
+variant same_package_variant "$module/gates/BUILD.bazel" \
+  //gates:inverter_long_gf180mcuD_parameters "" "$@"
+variant other_package_variant "$module/explore/BUILD.bazel" \
+  //explore:inverter_long_gf180mcuD_parameters "$unexposed" "$@"
+
+# A module of its own beside the project, `elsewhere`, which the project
+# depends on from here on, whose package `gates` has the inverter's package
+# path but is no package of the inverter's repository.
+elsewhere=$copy/elsewhere
+mkdir -p "$elsewhere/gates"
+printf 'module(name = "elsewhere")\n\nbazel_dep(name = "ledare")\n' \
+  > "$elsewhere/MODULE.bazel"
+: > "$elsewhere/BUILD.bazel"
+: > "$elsewhere/gates/BUILD.bazel"
+# By its path beside the project's, which needs no quoting in Starlark.
+printf '\nbazel_dep(name = "elsewhere")\nlocal_path_override(\n    module_name = "elsewhere",\n    path = "../elsewhere",\n)\n' \
+  >> "$module/MODULE.bazel"
+variant other_repository_variant "$elsewhere/gates/BUILD.bazel" \
+  @elsewhere//gates:inverter_long_gf180mcuD_parameters "$unexposed" "$@"
 
 # expect <case> <words that its failure must hold>
 expect() {
