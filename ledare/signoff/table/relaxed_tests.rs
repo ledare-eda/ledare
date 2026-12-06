@@ -301,6 +301,19 @@ fn a_g13_items_comparison_and_its_acceptance() {
         ),
         (true, true, true, 310.0 / 280.0, "load", "guideline_decline")
     );
+    // The decline counts the findings that it accepts and bounds none: an
+    // item that it accepts with a bound is refused, though the bound's kind
+    // is its check's (`Bound::UNREAD`) and the decline still accepts it by
+    // its statement and reason.
+    assert_eq!(contract(&line), Vec::<String>::new());
+    let mut bounded = line.clone();
+    bounded.items[0].at_most = Some(1.5);
+    let refused = format!(
+        "its item `{}` has a bound of no entry's",
+        bounded.items[0].item
+    );
+    let found = contract(&bounded);
+    assert!(found.contains(&refused), "{found:?}");
     // A statement's and an outcome's reasons are theirs; nothing's, none.
     report.g13_lines[0].statement = "least_widths".into();
     report.g13_lines[0].why = "measured".into();

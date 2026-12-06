@@ -492,8 +492,15 @@ fn a_figure_s_bound_is_its_ratio_rounded_up() {
         (12.345_678, "12.35"),
         (99.999, "100.00"),
         (123_456_789.001, "123456789.01"),
-        (2e13 + 0.5, "20000000000001"),
-        (1e300, &format!("{:.0}", 1e300)),
+        (9.999, "10.00"),
+        (2e13 + 0.5, "20000000000000.50"),
+        // 2^45 + 5/128: the doubles there are 1/128 apart, so 0.03 parses
+        // to the one below the ratio, and 0.04 to the ratio.
+        (2f64.powi(45) + 5.0 / 128.0, "35184372088832.04"),
+        // 2^47 + 1/32: 0.03 parses to the ratio, 1/32 apart from either
+        // neighbour.
+        (2f64.powi(47) + 1.0 / 32.0, "140737488355328.03"),
+        (1e300, &format!("{:.0}.00", 1e300)),
     ] {
         let given = ratio_bound(ratio).expect("a bound");
         assert_eq!(given, bound, "{ratio}");
@@ -509,6 +516,25 @@ fn a_figure_s_bound_is_its_ratio_rounded_up() {
             let parsed: f64 = ratio_bound(ratio).expect("a bound").parse().unwrap();
             assert!(parsed >= ratio, "{ratio}");
             assert!(parsed - ratio < 0.01 + 1e-12, "{ratio}: {parsed}");
+        }
+    }
+    // Across the finite range, two decimals, parsing to the ratio or above
+    // and no further than a hundredth, or than the next double where the
+    // doubles are further apart.
+    for power in [1, 10, 30, 43, 44, 45, 46, 47, 48, 52, 53, 54, 60, 100, 1000] {
+        let base = 2f64.powi(power);
+        for step in 1..200u64 {
+            let ratio = f64::from_bits(base.to_bits() + step);
+            let given = ratio_bound(ratio).expect("a bound");
+            let (_, places) = given.split_once('.').expect("a point");
+            assert!(
+                places.len() == 2 && given.bytes().all(|b| b == b'.' || b.is_ascii_digit()),
+                "{ratio}: {given}"
+            );
+            let parsed: f64 = given.parse().unwrap();
+            let next = f64::from_bits(ratio.to_bits() + 1);
+            assert!(parsed >= ratio, "{ratio}: {given}");
+            assert!(parsed <= next.max(ratio + 0.010_000_1), "{ratio}: {given}");
         }
     }
     for refused in [1.0, 0.5, 0.0, -2.0, f64::NAN, f64::INFINITY] {
@@ -598,6 +624,47 @@ fn the_entry_to_paste_declines_a_guideline_s_unlisted_findings() {
              \"gf180mcuD\" target: \"<target>\" why: \"<why>\" item { name: \"M7/MD7\" at_most: \
              2 } item { name: \"vss\" at_most: <at_most> } }"
         )
+    );
+}
+
+/// A redundant cut that the block doesn't state is a shortfall that its
+/// part doesn't list, and no entry to paste declines it. Listed, it passes
+/// today, as its ratio, 0, is within any bound, also beside the item's
+/// stated cuts that the entry pins: the known gap that `signoff_problems`
+/// documents, which double_tail on sky130A and Ledare's known-failure and
+/// subcell fixtures rely on. Refusing it, as the decision of the redundant
+/// cuts reads, turns these assertions into failures.
+#[test]
+fn a_listed_unstated_single_cut_passes_today() {
+    let mut unstated = of("redundant_cuts", "vdd: via1", 0.0, 0.0, 0.0);
+    unstated.context = "a connection by one via1, between met1 and met2".into();
+    let mut report = report_of(vec![unstated]);
+    assert_eq!(
+        signoff_problems(&report, &Known::new(), &sections).unwrap(),
+        [
+            "redundant_cuts: vdd: via1: breaks the rule; a connection by one via1, between met1 \
+             and met2, which guideline_declines doesn't list on gf180mcuD"
+        ]
+    );
+    let entry = guideline_entry("redundant_cuts", false);
+    assert_eq!(
+        guideline_decline_entry(&report, &Known::new(), &entry),
+        None
+    );
+    let listed = known(&[("redundant_cuts", &[("vdd: via1", "w", Some(1.0))])]);
+    assert_eq!(
+        signoff_problems(&report, &listed, &sections).unwrap(),
+        Vec::<String>::new()
+    );
+    // Beside the item's stated cut, which its entry pins.
+    report.stated = vec![StatedSingleCuts {
+        item: "vdd: via1".into(),
+        cuts: 1,
+        ..Default::default()
+    }];
+    assert_eq!(
+        signoff_problems(&report, &listed, &sections).unwrap(),
+        Vec::<String>::new()
     );
 }
 

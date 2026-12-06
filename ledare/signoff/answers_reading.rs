@@ -572,29 +572,48 @@ pub const AT_MOST_PLACEHOLDER: &str = "<at_most>";
 
 /// The `at_most` of an entry that accepts a finding of a check that holds a
 /// figure, of its `ratio`, as the exceptions file writes it: the ratio
-/// rounded up to two decimals, the least number of hundredths whose double
-/// is the ratio or above, so that the entry that a block pastes accepts the
-/// finding; a ratio of 10^13 or above, whose hundredths a u64 may not count
-/// exactly, rounded up to a whole number. None of a ratio that isn't a
-/// finite number above 1, which the exceptions' validation refuses as a
-/// bound (ledare/exceptions/validate.rs, `check_at_most`).
+/// rounded up to two decimals, so that the entry that a block pastes accepts
+/// the finding. That is the hundredth at or below the ratio's exact value
+/// where it parses to the ratio, as 1.10 of 1.1's double, a hair above
+/// 1.1, does, else the hundredth above it, which parses to the ratio or
+/// above, as rounding to the nearest double keeps the order. None of a
+/// ratio that isn't a finite number above 1, which the exceptions'
+/// validation refuses as a bound (ledare/exceptions/validate.rs,
+/// `check_at_most`).
 pub fn ratio_bound(ratio: f64) -> Option<String> {
     if !ratio.is_finite() || ratio <= 1.0 {
         return None;
     }
-    if ratio >= 1e13 {
-        // Every double from 2^53 is whole, and ceil is exact below it: its
-        // digits are the double's own.
-        return Some(format!("{:.0}", ratio.ceil()));
+    // A double above 1 has at most 52 binary places, which as many decimal
+    // places write exactly; its digits cut after two are the hundredth at
+    // or below it, a whole number's ".00".
+    let exact = format!("{ratio:.52}");
+    let (whole, places) = exact.split_once('.').expect("a fixed point's places");
+    let mut digits: Vec<u8> = format!("{whole}{}", &places[..2]).into_bytes();
+    let written = |digits: &[u8]| {
+        let (whole, places) = digits.split_at(digits.len() - 2);
+        format!(
+            "{}.{}",
+            String::from_utf8_lossy(whole),
+            String::from_utf8_lossy(places)
+        )
+    };
+    let below = written(&digits);
+    if below.parse::<f64>().is_ok_and(|bound| bound >= ratio) {
+        return Some(below);
     }
-    // From a hundredth below the product, which rounding may have lifted
-    // over the least that holds, up to the first whose quotient, the double
-    // nearest k/100, as the decimal parses, is the ratio or above.
-    let mut hundredths = ((ratio * 100.0).floor() as u64).saturating_sub(1);
-    while (hundredths as f64) / 100.0 < ratio {
-        hundredths += 1;
+    // A hundredth more, carried through the digits.
+    match digits.iter().rposition(|digit| *digit != b'9') {
+        Some(at) => {
+            digits[at] += 1;
+            digits[at + 1..].fill(b'0');
+        }
+        None => {
+            digits.fill(b'0');
+            digits.insert(0, b'1');
+        }
     }
-    Some(format!("{}.{:02}", hundredths / 100, hundredths % 100))
+    Some(written(&digits))
 }
 
 /// The `at_most` of an entry that pins a counted check's exact count, of
@@ -641,7 +660,7 @@ pub fn textproto_string(text: &str) -> String {
 /// The redundant cuts' findings, single cuts that the block doesn't state,
 /// have none: a block accepts a single cut only by stating that its net
 /// keeps it, whose stated count its own entry to paste pins
-/// (`signoff_problems`).
+/// (`signoff_problems`), and an unstated one has no count for a pin.
 pub fn guideline_decline_entry(
     report: &SignoffReport,
     known: &Known,
@@ -767,6 +786,15 @@ pub fn signoff_problems(
         let (hazard, item) = (f.hazard.as_str(), f.item.as_str());
         let counted = COUNTED.iter().find(|(h, _)| *h == hazard);
         let listing = section(hazard, item);
+        // A redundant cut's finding is a single cut that the block doesn't
+        // state, which has no count (its value and its ratio are 0), apart
+        // from the stated cuts that an entry pins (`stated`, above). The
+        // decision accepts a single cut only by its statement
+        // (decisions/signoff.md, "The redundant cuts hold every connection
+        // to two cuts ..."), but an entry that lists an unstated one passes
+        // the comparison below, as its ratio is within any bound: a known
+        // gap, which blocks and Ledare's fixtures rely on today, so that
+        // refusing it means stating their cuts first.
         match entry_of(hazard, item) {
             None => problems.push(format!(
                 "{hazard}: {}, which {} doesn't list on {}",

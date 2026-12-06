@@ -1846,6 +1846,23 @@ fn a_guideline_s_declined_item_is_accepted_by_its_decline() {
     caught(&line, swapped, |l| {
         acceptance_of(l, violated).statement = GUIDELINE_DECLINE.into()
     });
+    // An entry's acceptance names its items and counts none, though a count
+    // of the items that name it would hold every family's contract.
+    let alone = "an entry's acceptance doesn't name its items alone";
+    caught(&line, alone, |l| acceptance_of(l, declined).count = 1);
+    caught(&line, alone, |l| acceptance_of(l, violated).count = 1);
+    let counted = crate::gate::consistent_changed(&line, |l| {
+        if let Some(Says::Acceptance(a)) = &mut l.sentences[declined].of {
+            a.count = 1;
+        }
+    });
+    assert!(counted.iter().any(|p| p.contains(alone)), "{counted:?}");
+    assert!(
+        !counted
+            .iter()
+            .any(|p| p.contains("doesn't count its items")),
+        "{counted:?}"
+    );
 }
 
 /// The items' contract of a sign-off hazard's line, from a known report:

@@ -38,8 +38,9 @@ pub const KNOWN_VIOLATION: &str = "known_violation";
 /// families' words.
 pub const GUIDELINE_DECLINE: &str = "guideline_decline";
 
-/// The statements of the exceptions file's entries that accept items by
-/// name, with their reason and bound, as `accepts_as` writes them.
+/// The statements of the exceptions file's entries that accept a sign-off
+/// check's items by name, with their reason and bound, as `accepts_as`
+/// writes them.
 pub const ENTRIES: [&str; 2] = [KNOWN_VIOLATION, GUIDELINE_DECLINE];
 
 /// Every word of what accepts an item (signoff_table.proto's
@@ -64,22 +65,35 @@ pub const ACCEPTED_BY: [&str; 15] = [
     "pad_blocker",
 ];
 
-/// What accepts an item whose entry may state a bound (`Item.at_most`):
-/// an entry of the exceptions file, either part's, and a pinned count of
-/// single cuts.
-pub const BOUNDED: [&str; 3] = [KNOWN_VIOLATION, GUIDELINE_DECLINE, "redundant_cuts"];
+/// What accepts an item whose entry may state a bound (`Item.at_most`) in
+/// every family: an entry of the exceptions file, and a pinned count of
+/// single cuts. A sign-off check's finding's decline may too (`bounds`).
+pub const BOUNDED: [&str; 2] = [KNOWN_VIOLATION, "redundant_cuts"];
 
 /// The statement of the entry that lists an item, by the item's name, as
 /// `accepts_as` names each acceptance.
 pub type Statement<'a> = dyn Fn(&str) -> &'static str + 'a;
 
-/// Whether `acceptance` is of the exceptions file's entries by item, whose
-/// words `accepts_as` writes: a known violation's, or a guideline's decline
-/// that names its items, as a sign-off check's does; G13's and a guideline
-/// deck's declines count their findings instead.
-pub fn of_entries(acceptance: &Acceptance) -> bool {
+/// Whether what accepts `item`, of a line of `family`, may state a bound
+/// (`Item.at_most`): what `BOUNDED` names, and of a sign-off check's
+/// finding, its guideline's decline, an entry by item (`ENTRIES`). G13's
+/// and a guideline deck's declines count their findings and bound none.
+pub fn bounds(family: Option<Family>, item: &Item) -> bool {
+    let by = item.accepted_by.as_str();
+    BOUNDED.contains(&by)
+        || family == Some(Family::SIGNOFF)
+            && item.role == crate::signoff::FINDING
+            && ENTRIES.contains(&by)
+}
+
+/// Whether `acceptance`, of a line of `family`, is of the exceptions file's
+/// entries by item, whose words `accepts_as` writes: a known violation's of
+/// every family, and a guideline's decline of a sign-off check's line. G13's
+/// and a guideline deck's declines count their findings, in their families'
+/// words.
+pub fn of_entries(family: Option<Family>, acceptance: &Acceptance) -> bool {
     acceptance.statement == KNOWN_VIOLATION
-        || acceptance.statement == GUIDELINE_DECLINE && !acceptance.items.is_empty()
+        || family == Some(Family::SIGNOFF) && acceptance.statement == GUIDELINE_DECLINE
 }
 
 /// The checks that hold a PDK's figure, whose entries bound the ratio to

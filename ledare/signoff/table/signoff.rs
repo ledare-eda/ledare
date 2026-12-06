@@ -772,8 +772,10 @@ fn finding_place_problem(key: &str, item: &Item) -> Option<&'static str> {
 ///   from the findings, words and structure; none on a line that fails or
 ///   that the block declines;
 /// - each acceptance: a statement that the family writes; the exceptions
-///   file's, each item that it names carrying its reason and bound, and
-///   each finding that carries a reason named by one; a statement's, its
+///   file's, a known violation's or a guideline's decline, naming its
+///   items and counting none, each item that it names carrying its
+///   statement, reason and bound, and each finding that carries a reason
+///   named by one; a statement's, its
 ///   words, and its items the line's statements' with their counts,
 ///   reasons, bounds and devices, every statement accepted on a line that
 ///   neither fails nor is declined;
@@ -920,6 +922,12 @@ pub fn problems(line: &Line) -> Vec<String> {
         };
         match acceptance.statement.as_str() {
             entry @ (KNOWN_VIOLATION | GUIDELINE_DECLINE) => {
+                // An entry's acceptance names its items, as `accepts_as`
+                // writes it, and counts none, as G13's and a guideline
+                // deck's declines do.
+                if acceptance.items.is_empty() || acceptance.count != 0 {
+                    say("an entry's acceptance doesn't name its items alone");
+                }
                 for accepted in &acceptance.items {
                     named.insert(&accepted.item);
                     let of: Vec<&Item> = line

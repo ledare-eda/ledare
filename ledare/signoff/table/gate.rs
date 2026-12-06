@@ -18,7 +18,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 };
 
 use crate::accepts::{
-    ACCEPTED_BY, BOUNDED, GUIDELINE_DECLINE, KNOWN_VIOLATION, accepting, accepts_item, bound,
+    ACCEPTED_BY, GUIDELINE_DECLINE, KNOWN_VIOLATION, accepting, accepts_item, bound, bounds,
     of_entries, same_bound,
 };
 use crate::drc::deck_words;
@@ -85,8 +85,8 @@ fn worst_problems(words: &str, worst: &WorstData) -> Vec<String> {
 }
 
 /// What is inconsistent in an acceptance of what the block's exceptions
-/// file lists by item, `words` of `acceptance` (`_accepts`), a known
-/// violation's or a guideline's decline that names its items
+/// file lists by item, `words` of `acceptance` (`_accepts`) on a line of
+/// `family`, a known violation's, or a sign-off check's guideline's decline
 /// (`accepts::of_entries`): its words must be "Accepts <clauses>: <why>" of
 /// its structure, a clause each run of items that accept one bound, "<item>
 /// (<detail>)" each, and "(each <bound>)" after them where they state one;
@@ -95,9 +95,13 @@ fn worst_problems(words: &str, worst: &WorstData) -> Vec<String> {
 /// count of what a check counts. The acceptances of the families' own
 /// statements, and the declines that count their findings, are their MRs'
 /// (proposals/done/signoff_table_in_rust.md, "Words from structure").
-fn acceptance_problems(words: &str, acceptance: &Acceptance) -> Vec<String> {
+fn acceptance_problems(
+    words: &str,
+    acceptance: &Acceptance,
+    family: Option<Family>,
+) -> Vec<String> {
     let mut found = Vec::new();
-    if !of_entries(acceptance) {
+    if !of_entries(family, acceptance) {
         return found;
     }
     let mut clauses: Vec<String> = Vec::new();
@@ -186,7 +190,11 @@ fn sentence_problems(line: &Line) -> Vec<String> {
                 let _ = acceptance;
             }
             Some(Says::Acceptance(acceptance)) => {
-                found.extend(acceptance_problems(&sentence.words, acceptance));
+                found.extend(acceptance_problems(
+                    &sentence.words,
+                    acceptance,
+                    line.family.as_known(),
+                ));
             }
             Some(Says::Unfinishing(unfinishing)) => {
                 let said = if unfinishing.check == "unsimulated" {
@@ -483,7 +491,8 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
 /// - what accepts an item (`accepted_by`) one of the words that name it
 ///   (`ACCEPTED_BY`), or ""; a reason, a bound, or the name that what
 ///   accepts it gives it (`accepted_as`) only where something accepts it;
-///   a bound only of an entry (`BOUNDED`);
+///   a bound only of an entry, or of a sign-off check's finding's decline
+///   (`accepts::bounds`);
 /// - each item naming the sentence that accepts it, where one does, and a
 ///   sentence that does (`Item.acceptance`, `accepts::accepts_item`): of
 ///   its statement and reason, naming it with its bound at its place, or
@@ -582,7 +591,8 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
         }
     }
     let stated = |acceptance: &Acceptance| {
-        of_entries(acceptance) && line.family.as_known() != Some(Family::SPEC_HELD)
+        of_entries(line.family.as_known(), acceptance)
+            && line.family.as_known() != Some(Family::SPEC_HELD)
     };
     for sentence in &line.sentences {
         if let Some(Says::Acceptance(acceptance)) = &sentence.of {
@@ -633,7 +643,7 @@ pub(crate) fn contract_problems(line: &Line) -> Vec<String> {
                 "its item `{at}` carries what accepts it, but nothing accepts it"
             ));
         }
-        if item.at_most.is_some() && !BOUNDED.contains(&by) {
+        if item.at_most.is_some() && !bounds(line.family.as_known(), item) {
             found.push(format!("its item `{at}` has a bound of no entry's"));
         }
         if item.places.iter().any(|p| *p == Place::default()) {
