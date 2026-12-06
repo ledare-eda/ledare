@@ -189,6 +189,7 @@ mod rows_of_cells {
             current: &[],
             single: &[],
             untaken: &BTreeMap::new(),
+            script: false,
             rows: (0xce11, PLACED.fetch_add(1, Ordering::Relaxed)),
             fill_groups: &[],
             units: &BTreeMap::new(),
@@ -1616,6 +1617,7 @@ mod rows_of_a_diode {
             current: &[],
             single: &[],
             untaken: &BTreeMap::new(),
+            script: false,
             rows: (0xd10de, rows.len() as u64),
             fill_groups: &[],
             units: &BTreeMap::new(),
@@ -3612,4 +3614,56 @@ mod mirrored_cases {
         }
         anchored("rows::declarations::Taps::on", &cases, true);
     }
+}
+
+/// The assembled row's check of its untaken nets' metal: a pad of 0.43 by
+/// 0.34 um of x that holds gf180mcuD's least area, alone, passes; its half's
+/// image across the axis, y's, 0.2 um from it, under m1's 0.23 um, is
+/// refused, in a diagram's words or a script's; and a pad under the least
+/// area is refused as its region's want of room.
+#[test]
+fn an_untaken_nets_metal_is_held_to_the_whole_rows_space_and_area() {
+    let gf = tech("gf180mcuD");
+    let pad = |net: &str, x0: i64| Shape::new("m1", Rect::new(x0, 760, x0 + 430, 1100), net);
+    let alone = crate::fixtures::row(
+        "nmos",
+        Rect::new(-500, 750, 500, 1110),
+        vec![pad("x", -215)],
+    );
+    let nets = vec!["x".to_string()];
+    assert_eq!(untaken_room(&gf, &alone, &nets, "nmos", false), Ok(None));
+    let crowded = crate::fixtures::row(
+        "nmos",
+        Rect::new(-500, 750, 1000, 1110),
+        vec![pad("x", -215), pad("y", 415)],
+    );
+    let said = untaken_room(&gf, &crowded, &nets, "nmos", false)
+        .unwrap()
+        .expect("refused");
+    assert_eq!(
+        said,
+        "its contact on x, which no wire, rail or strap takes, has m1 that stands 0.2 um \
+         from y's, under m1's space, 0.23 um, where its pad grew to m1's least area: give it \
+         room, with wider fingers or apart from y, or take it by a wire of its own, \
+         `track(wire(\"x\", contacts(nmos, \"x\")))`"
+    );
+    let scripted = untaken_room(&gf, &crowded, &nets, "nmos", true)
+        .unwrap()
+        .expect("refused");
+    assert!(
+        scripted.ends_with(
+            "or take it by routing of its own, a segment or an access from \
+             `contacts(\"nmos\", \"x\")`"
+        ),
+        "{scripted}"
+    );
+    let small = crate::fixtures::row(
+        "nmos",
+        Rect::new(-500, 750, 500, 1110),
+        vec![Shape::new("m1", Rect::new(-130, 760, 130, 1100), "x")],
+    );
+    let said = untaken_room(&gf, &small, &nets, "nmos", false)
+        .unwrap()
+        .expect("refused");
+    assert!(said.contains("has m1 of 0.0884 um^2 over it"), "{said}");
 }

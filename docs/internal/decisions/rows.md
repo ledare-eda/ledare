@@ -1666,64 +1666,103 @@ placed block comes from a cache as a cell, and a parent's LVS needs its
 children's dummies).
 
 **A row draws the pad of a source's or drain's contact that nothing takes at its
-layer's least area, where it is under it, across its region of diffusion and
-then along it, told which nets nothing takes by the drawing program, which reads
-the routing's graph.** A contact's top strap, m1, is a pad over its contacts
-that the routing runs on into a strap or a rail, which gives it the least area
-(devices/mos.rs's `strap_stack`), so a contact that no wire, rail or strap takes
-kept a pad of one contact under it on fingers narrower than hold two (0.83 um on
-gf180mcuD, 0.63 um on sky130A), as a NAND's inner node does, which `finish`
-refuses (layout_library.md, "Every piece of a finished cell's merged routing
-metal holds its layer's least area, ..."), and which downstream blocks gave a
-track of their own. The drawing program reads the expansion's graph once it has
-placed the rows: a contact is taken where a pin of the graph names it
-(`Pin.source`), and a row's net whose contacts none is taken, of which one's m1,
-merged with the rows' own, is under the least, is untaken (draw/draw_rows.rs,
-`small_untaken`); where there is one, it places the rows again, once, with them
-by row in the request (`PlaceRequest.untaken`), which every placement of them
-again carries (`Rows.untaken` of its state), and so a layout whose contacts are
-taken, or whose pads hold their area, is placed and drawn as before, byte for
-byte. `mos_row` grows each such pad within its own region of diffusion
-(`untaken_pads`): across first, centred on its column, each side alike but where
-the region stops it, as wide as gives it the area at its height, then, at the
-region's whole width, along the fingers; never over a gate, so that no matched
-group's coverage and no `same_metal` statement changes, and never past the row's
-extent. It grows only where it keeps the drawn space from the row's other shapes
-of its layer, and the placement and the lowering then keep everything else from
-it as from any of the row's metal: the rows' gaps are found of its shapes, and
-the lowering's proof reads it as a shape drawn before the routing, so that its
-space is proved, not assumed. A pad that its region can't grow to the area is
-refused at the row's line, with its net and the ways out, wider fingers or a
-wire of its own (rows/native.rs, `untaken_room`); `finish`'s check stays the
-backstop of what no row draws, a direct drawing's and a Python layout's. On
-gf180mcuD's 0.36 um fingers the pad of 0.26 by 0.34 um grows to 0.43 by 0.34 um,
-and on sky130A's 0.42 um to 0.29 by 0.29 um, and the series pair of
-untaken_series.stk passes DRC and LVS, its sources and drains down and up, on
-both PDKs; a script's alike, script_fixtures.py's `framed`, whose drains and
-sources are left open on fingers of 0.56 um (draw/drawers_test.py). The growth
-reads the pad and its region alone, and each half of a mirrored row is drawn of
-its own nets, so a pair whose nets are both untaken grows alike, and a turned
-row as its own; a net whose image a join takes grows on its own side alone, as
-its routing differs anyway. A net of a row whose contacts some join takes keeps
-its pads: an untaken one in another region of diffusion is an open, which
-`finish` refuses. Dummies' regions have no contact of their own and are tied in
-place, and taps', resistors' and cells' contacts are no sources or drains, so
-none of them grows. A subcell's own drawing reads its own graph, and a parent
-reaches its contacts through its pins alone, so a contact that its own routing
-leaves untaken is untaken. *Rejected:* every pad drawn at the least area (it
-would change every layout whose contacts are routed, for a pad that the
-routing's metal already sizes); the lowering sizing the pad (it would draw metal
-of a row's, which its request holds as placed and its proof reads as drawn
-before the routing, and sizes only what it draws, decisions/ routing.md, "A run
-meets its minimum area with the pads at its ends"); the front end or a script's
-host saying what is untaken in the declarations (each would derive it apart from
-the graph that the lowering reads, and a script's host places the rows before
-its joins are known); the pad grown along the fingers first (it would reach
-toward the heads and the neighbouring rows, whose gaps then change, where across
-it stays within the pad's own height); a pad grown beyond its region (into the
-channel between rows, which the rows' gaps and the routing hold, so that a pad
-could move the rows); a track of the net's own, as downstream blocks drew (a
-track of height for a node that needs no routing).
+layer's least area, where it is under it, within its region of diffusion, told
+which nets nothing takes by the drawing program, which reads the routing's
+graph.** A contact's top strap, m1, is a pad over its contacts that the routing
+runs on into a strap or a rail, which gives it the least area (devices/mos.rs's
+`strap_stack`), so a contact that no wire, rail or strap takes kept a pad of one
+contact under it on fingers narrower than hold two (0.83 um on gf180mcuD, 0.63
+um on sky130A), as a NAND's inner node does, which `finish` refuses
+(layout_library.md, "Every piece of a finished cell's merged routing metal holds
+its layer's least area, ..."), and which downstream blocks gave a track of their
+own.
+
+The drawing program reads the expansion's graph once it has placed the rows. A
+contact is taken where a pin of the graph names it (`Pin.source`) and the graph
+draws metal at that pin: a segment that ends at it, a via that stands at it or
+an access that leaves it; an export that names a contact alone draws none, its
+pin the contact's own window (lowering.md), so the contact is untaken. A row's
+net whose source and drain contacts none is taken, of which one's m1, merged
+with the rows' own, is under the least, is untaken (draw/draw_rows.rs,
+`small_untaken`, which measures the metal of untaken contacts alone, through an
+index by net: 100,000 contacts against 100,000 rectangles of m1, all taken, took
+0.16 s in a test's unoptimized build, where measuring every contact first took
+70 s). Where there is one, the program places the rows again, once, with them by
+row in the request (`PlaceRequest.untaken`), which every placement of them again
+carries (`Rows.untaken` of its state), and keeps that request among those that
+placed its rows again, so that a drawer that places them again by the last
+(`--placed-again`) places what it drew on where no lowering moves a row after; a
+layout whose contacts are taken, or whose pads hold their area, is placed and
+drawn as before, byte for byte.
+
+`mos_row` grows each such pad (`untaken_pads`), but a region's that only dummies
+own, whose terminal the row drops and whose pad a strap joins to the shared
+region's, and a pad whose piece of the row's own metal of its net holds the area
+already. It searches every rectangle on the grid that holds the pad within its
+region of diffusion and the area (`untaken_pad`): by height, from the pad's own
+up; at each, of the least width that grows the pad alike on both sides, then of
+the least at all; at each place, its middle nearest the pad's first. Every
+rectangle that holds the pad and the area holds one of these within it, so the
+search finds a pad wherever one keeps its space, and the pad's centred growth
+where it does, which a mirror of the row finds mirrored. A rectangle keeps its
+space where it stands Ledare's drawn space from the half row's other shapes of
+its layer on other nets, its neighbours across the gates, a `~` step's or a `/`
+break's, its heads' metal, its dummies' straps and its butted taps' among them,
+and touches, or stands the layer's space from, those of its own. It covers no
+gate, so no matched group's coverage and no `same_metal` statement changes, and
+stays within the row's extent. The rows then hold the whole row, both halves of
+a mirrored one, to the layer's space: each untaken net's m1 against every other
+net's of the assembled row, as a half's search can't see across its axis
+(rows/native.rs, `untaken_room`); and its pieces to the least area. Beyond the
+row, nothing fixed stands nearer than before: the rows' gaps are found of its
+shapes, so other rows and rows of cells keep the rules from it, and the
+lowering's proof reads it as a shape drawn before the routing, against every
+route. A pad that no rectangle grows, or whose row its metal crowds, is refused
+at the row's line, with its net and the ways out, wider fingers or routing of
+its own, in a diagram's words or a script's (`PlaceRequest.script`); `finish`'s
+check stays the backstop of what no row draws, a direct drawing's and a Python
+layout's.
+
+On gf180mcuD's 0.36 um fingers the pad of 0.26 by 0.34 um grows to 0.43 by 0.34
+um, and on sky130A's 0.42 um to 0.29 by 0.29 um. Each half of a mirrored row is
+drawn of its own nets, so a pair whose nets are both untaken grows alike; a net
+whose image a join takes grows on its own side alone, as its routing differs
+anyway. A net of a row whose contacts some join takes keeps its pads: an untaken
+one in another region of diffusion is an open, which `finish` refuses. Taps',
+resistors' and cells' contacts are no sources or drains, so none of them grows.
+A subcell's own drawing reads its own graph, and a parent reaches its contacts
+through its pins alone, so a contact that its own routing leaves untaken is
+untaken.
+
+The tests: untaken_check_test\_<pdk> draws the series pair of
+untaken_series.stk, its sources and drains down and up, with its gap pinned
+where the lowering moves no row, and a mirrored pair whose drains nothing takes
+and one whose one drain a wire takes (untaken_mirrored.stk,
+untaken_one_side.stk), each passing DRC and LVS, the mirrored pads mirror
+images; and refuses a pad whose region holds no area, and one whose space rules
+out every rectangle. draw/drawers_test.py draws a script's series pair and an
+exported drain on both PDKs and checks a script's refusal; the devices' and the
+rows' tests hold the search, the dummies' pads and the whole row's check. Not
+tested: a `~` step's or a `/` break's neighbour, a butted tap, a single cut
+stated of the pad's net and a subcell's port routed in a nested cut, each of
+which the half row's search and the whole row's check read as any other shape of
+the row; and a pair's matching and its parasitics with one side's node taken,
+which the matching test and the extraction judge as they judge any asymmetric
+routing. *Rejected:* every pad drawn at the least area (it would change every
+layout whose contacts are routed, for a pad that the routing's metal already
+sizes); the lowering sizing the pad (it would draw metal of a row's, which its
+request holds as placed and its proof reads as drawn before the routing, and
+sizes only what it draws, routing.md, "A run meets its minimum area with the
+pads at its ends"); the front end or a script's host saying what is untaken in
+the declarations (each would derive it apart from the graph that the lowering
+reads, and a script's host places the rows before its joins are known); every
+pin that the graph names taken (an export that names a contact draws no metal on
+it); one rectangle tried, across first (one that misses the drawn space by a
+little was refused where a taller, narrower one holds the area and keeps it);
+the half row's search alone (it can't see the other half across the axis); a pad
+grown beyond its region (into the channel between rows, which the rows' gaps and
+the routing hold, so that a pad could move the rows); a track of the net's own,
+as downstream blocks drew (a track of height for a node that needs no routing).
 
 ## Tests
 

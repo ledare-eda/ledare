@@ -1534,11 +1534,12 @@ it is drawn on its own. Where a routing join takes a contact, its metal 1 pad
 runs on into the routing's metal, which gives it the PDK's least area. Where
 nothing takes it, a pad of one contact is under that area on narrow fingers
 (below 0.83 um on gf180mcuD and 0.63 um on sky130A), so the row draws that pad
-wider, across its own region of diffusion between the gates and never over one,
-until it holds the area, and longer along the fingers where the region's whole
-width isn't enough. A contact that a join takes is drawn as before. Where the
-region can't hold the area within the space of the row's other metal, the layout
-is refused at the row's line:
+larger within its own region of diffusion, between the gates and never over one,
+until it holds the area: wider first, and taller and narrower where that keeps
+its space from the row's other metal. A contact that a join takes is drawn as
+before. Where no such pad keeps the space from the row's other metal, or the pad
+stands nearer the other half's metal of a mirrored row than the layer's space,
+the layout is refused at the row's line:
 `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, ...`.
 Widen the fingers, or take the contact with a wire of its own,
 `t_x := track(wire("x", contacts(nmos, "x")))`.

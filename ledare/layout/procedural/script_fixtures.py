@@ -11,6 +11,7 @@ each typed by layout_test.proto's messages but the last."""
 from __future__ import annotations
 
 from ledare.layout.layout_test_pb2 import Pinned, Stated
+from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
 
@@ -84,3 +85,43 @@ placing = schematic_script(
     children={"stated": lambda _p, pdk: stated(Stated(), pdk)},
     module=__name__,
 )
+
+
+def _narrowest(pdk: Pdk) -> int:
+    """The core NMOS's narrowest finger that holds a contact on `pdk`'s
+    rules, as stick/cases/untaken.py's cases draw: the contact and the
+    diffusion's enclosure of it at both ends, or the device's least finger
+    width where that is wider."""
+    tech = Tech(pdk)
+    contactable = (
+        tech.cut("contact").size_nm + 2 * tech.enclosure("diff", "contact").ends
+    )
+    least = pdk.device_class("core").descriptor.nmos.min_finger_width_nm
+    return max(tech.snap_up(contactable), least)
+
+
+@schematic_script(parameters=Stated)
+def untaken(p: Stated, pdk: Pdk) -> str:
+    """M1 from d to s and M2 from its open drain to d, of the narrowest
+    fingers that hold a contact, d internal, whose contacts nothing takes
+    (drawing/untaken.stk.star)."""
+    least = pdk.device_class("core").min_length_nm
+    width = _narrowest(pdk)
+    return f"""
+    ports([inp("g"), ground("s")])
+    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
+    nmos("M2", "core", d = no_connect(), g = "g", s = "d", b = "s", w = {width}, l = {least})
+    """
+
+
+@schematic_script(parameters=Stated)
+def exported(p: Stated, pdk: Pdk) -> str:
+    """The transistor of the narrowest fingers that hold a contact, its
+    drain a port that the layout exports at the contact alone
+    (drawing/exported.stk.star)."""
+    least = pdk.device_class("core").min_length_nm
+    width = _narrowest(pdk)
+    return f"""
+    ports([inout("d"), inp("g"), ground("s")])
+    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
+    """

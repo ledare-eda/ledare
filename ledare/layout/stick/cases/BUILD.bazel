@@ -381,12 +381,13 @@ py_test(
 
 # DRC and LVS of the untaken contacts' cases on each PDK: two NMOS in series
 # whose shared region's contact nothing takes, its pad drawn at its least
-# area, its sources and drains down and up; and the rows' refusal where its
-# region can't hold the area. Medium: gf180mcuD's took 6.6 s and sky130A's
-# 5.6 s, each its two DRCs, LVSs and three draws, alone at a load near 20
-# (2026-12-06); by the decision's rule up to 13 s in a run of many, four
-# times which, 53 s, is near small's 60 s. The two PDKs' tests share the
-# slower's size.
+# area, its sources and drains down and up, and its gap pinned; a mirrored
+# pair, its drains open, and one of them taken; and the rows' refusals where
+# a region can't hold the area or keep its space. Medium: gf180mcuD's took
+# 4.7 s and sky130A's 3.7 s alone at a load near 10, each its four cases'
+# DRCs and LVSs and six draws, and sky130A's 18.9 s beside the layout tests
+# at a load near 20 (2026-12-06), four times which, 76 s, is past small's
+# 60 s. The two PDKs' tests share the slower's size.
 [
     py_test(
         name = "untaken_check_test_" + pdk,

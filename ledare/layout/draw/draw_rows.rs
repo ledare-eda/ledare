@@ -34,7 +34,7 @@ use placement_rust_proto::ledare::rows::Untaken;
 use placement_rust_proto::ledare::rows::{Count, Declarations, PlaceRequest, Placed};
 use rows_placing::{Failed, Form, Placement, place_untaken, read, unplaced};
 use statements::{Stated, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 
 #[path = "row_cells.rs"]
@@ -103,10 +103,12 @@ pub struct Drawing {
     pub again: Option<std::cell::RefCell<Vec<PlaceRequest>>>,
     /// Whether its rows stand unrouted, as the sign-off fixtures that the
     /// test-only `finish_placed` finishes stand them: `finish`'s least area
-    /// then passes a piece that holds a row's source's or drain's contact,
-    /// as the rows' check matrix passes it, which only routing meets
-    /// (decisions/rows.md, "A matrix of rows is checked with each PDK's
-    /// signoff DRC, unrouted, ..."). The drawing program never sets it.
+    /// then passes a piece of the rows' own shapes alone that holds a row's
+    /// source's or drain's contact, as the rows' check matrix passes it,
+    /// which only routing meets (decisions/rows.md, "A matrix of rows is
+    /// checked with each PDK's signoff DRC, unrouted, ..."); a piece that a
+    /// fixture's own metal joins it is measured. The drawing program never
+    /// sets it.
     pub unrouted: bool,
 }
 
@@ -118,17 +120,21 @@ pub struct Drawing {
 /// `rows` (`--rows`): the drawing as the Python's `Layout` held it then,
 /// its cell a subcell's own drawing's where it is one (`Cell.subcell`).
 pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing, Failure> {
-    placed_as(block, Some(rows), inputs, &[])
+    placed_as(block, Some(rows), inputs, &[], None)
 }
 
 /// The rows placed as [`placed`] places them, with `untaken`'s nets' pads
 /// at their least area (`rows_placing::place_untaken`), checked against the
-/// build's rows, the file `rows`, where given.
+/// build's rows, the file `rows`, where given; the drawing keeps the
+/// requests that placed its rows again, `again`, with this one's last
+/// where it keeps them, as the drawing's lowering keeps its own, so that a
+/// drawer's `--placed-again` places what it drew on.
 fn placed_as(
     block: &str,
     rows: Option<&OsStr>,
     inputs: &mut Inputs,
     untaken: &[Untaken],
+    again: Option<std::cell::RefCell<Vec<PlaceRequest>>>,
 ) -> Result<Drawing, Failure> {
     let form = match inputs.source {
         Source::Diagram(_) => Form::Diagram,
@@ -202,9 +208,13 @@ fn placed_as(
     if let Some(rows) = rows {
         same_rows(form, block, rows, &found.placed)?;
     }
+    if let Some(kept) = &again {
+        kept.borrow_mut().push(found.request.clone());
+    }
     let mut drawing = drawing(found, cells)?;
     drawing.cell.subcell = inputs.part.is_some();
     drawing.rows.untaken = untaken.to_vec();
+    drawing.again = again;
     Ok(drawing)
 }
 
@@ -237,16 +247,19 @@ pub fn untaken(
     if found.is_empty() {
         return Ok(drawing);
     }
-    let again = drawing.again;
-    let mut drawing = placed_as(block, None, inputs, &found)?;
-    drawing.again = again;
-    Ok(drawing)
+    placed_as(block, None, inputs, &found, drawing.again)
 }
 
 /// The nets, by row, whose sources' and drains' contacts in `placed`'s rows
-/// no pin of `graph` names, of which one's top strap's metal, `m1`, merged
-/// with the rows' own, is a piece under the layer's least area: each row
-/// once, in the rows' order, its nets sorted.
+/// no routing of `graph` takes, of which one's top strap's metal, `m1`,
+/// merged with the rows' own, is a piece under the layer's least area: each
+/// row once, in the rows' order, its nets sorted. A contact is taken where a
+/// pin of the graph names it (`Pin.source`) and the graph draws metal at
+/// that pin: a segment that ends at it, a via that stands at it or an access
+/// that leaves it; an export that names it alone draws none, its pin the
+/// contact's own window (docs/lowering.md). The metal is measured only of
+/// the contacts that nothing takes, through an index of the rows' metal by
+/// net, so that a layout whose every contact is taken reads none of it.
 pub fn small_untaken(
     tech: &tech::Tech,
     placed: &Placed,
@@ -259,20 +272,68 @@ pub fn small_untaken(
     if least <= 0 {
         return Ok(Vec::new());
     }
+    // The pins at which the graph draws metal, by their nodes' names.
+    let mut drawing: HashSet<&str> = HashSet::new();
+    for segment in &graph.segments {
+        drawing.insert(segment.start.as_str());
+        drawing.insert(segment.end.as_str());
+    }
+    for access in &graph.accesses {
+        drawing.insert(access.pin.as_str());
+    }
+    for n in &graph.nodes {
+        if let Some(node::Kind::Via(via)) = &n.kind
+            && let Some(at) = &via.at
+        {
+            drawing.insert(at.as_str());
+        }
+    }
     let taken: HashSet<&str> = graph
         .nodes
         .iter()
         .filter_map(|n| match &n.kind {
-            Some(node::Kind::Pin(pin)) => Some(pin.source.as_str()),
+            Some(node::Kind::Pin(pin)) if drawing.contains(pin.name.as_str()) => {
+                Some(pin.source.as_str())
+            }
             _ => None,
         })
         .collect();
+    // Each row's nets whose source and drain contacts none is taken, with
+    // those contacts' windows.
+    let mut candidates: Vec<(&str, BTreeMap<&str, Vec<&cell_rust_proto::ledare::Shape>>)> =
+        Vec::new();
+    for row in &rows.rows {
+        let mut nets: BTreeMap<&str, (bool, Vec<&cell_rust_proto::ledare::Shape>)> =
+            BTreeMap::new();
+        for c in &row.contacts {
+            if c.kind.as_known() != Some(contact::Kind::SD) {
+                continue;
+            }
+            let Some(shape) = c.shape.as_option() else {
+                continue;
+            };
+            let entry = nets.entry(shape.net.as_str()).or_default();
+            entry.0 |= taken.contains(c.name.as_str());
+            entry.1.push(shape);
+        }
+        let open: BTreeMap<&str, Vec<&cell_rust_proto::ledare::Shape>> = nets
+            .into_iter()
+            .filter(|(_, (taken, _))| !taken)
+            .map(|(net, (_, shapes))| (net, shapes))
+            .collect();
+        if !open.is_empty() {
+            candidates.push((row.name.as_str(), open));
+        }
+    }
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
     let rect = |r: Option<&cell_rust_proto::ledare::Rect>| {
         let r = r.cloned().unwrap_or_default();
         geometry::Rect::new(r.x0, r.y0, r.x1, r.y1)
     };
-    // The rows' metal of the layer, merged: each shape's piece and each
-    // piece's area.
+    // The rows' metal of the layer, merged: each shape's piece, each
+    // piece's area, and the shapes by net.
     let metal: Vec<(geometry::Rect, &str)> = rows
         .shapes
         .iter()
@@ -289,35 +350,30 @@ pub fn small_untaken(
         let members: Vec<geometry::Rect> = group.iter().map(|&k| rects[k]).collect();
         areas.push(geometry::union_area(&members).unwrap_or(i128::MAX));
     }
+    let mut by_net: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (k, (_, net)) in metal.iter().enumerate() {
+        by_net.entry(net).or_default().push(k);
+    }
     let mut found = Vec::new();
-    for row in &rows.rows {
-        // Each net's contacts in the row: whether one is taken, and
-        // whether one's metal is under the least.
-        let mut nets: BTreeMap<&str, (bool, bool)> = BTreeMap::new();
-        for c in &row.contacts {
-            if c.kind.as_known() != Some(contact::Kind::SD) {
-                continue;
-            }
-            let Some(shape) = c.shape.as_option() else {
-                continue;
-            };
-            let at = rect(shape.rect.as_option());
-            let small = metal.iter().enumerate().any(|(k, (r, net))| {
-                *net == shape.net && r.overlaps(&at) && areas[piece_of[k]] < i128::from(least)
-            });
-            let entry = nets.entry(shape.net.as_str()).or_default();
-            entry.0 |= taken.contains(c.name.as_str());
-            entry.1 |= small;
-        }
-        let untaken: Vec<String> = nets
+    for (row, open) in candidates {
+        let nets: Vec<String> = open
             .into_iter()
-            .filter(|(_, (taken, small))| !taken && *small)
+            .filter(|(net, windows)| {
+                windows.iter().any(|shape| {
+                    let at = rect(shape.rect.as_option());
+                    by_net.get(net).is_some_and(|ks| {
+                        ks.iter().any(|&k| {
+                            rects[k].overlaps(&at) && areas[piece_of[k]] < i128::from(least)
+                        })
+                    })
+                })
+            })
             .map(|(net, _)| net.to_string())
             .collect();
-        if !untaken.is_empty() {
+        if !nets.is_empty() {
             found.push(Untaken {
-                row: row.name.clone(),
-                nets: untaken,
+                row: row.to_string(),
+                nets,
                 ..Default::default()
             });
         }

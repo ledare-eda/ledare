@@ -1892,32 +1892,50 @@ mod mirrored_cases {
 }
 
 /// An untaken contact's pad grows across within its region of diffusion,
-/// each side alike, the side that meets the region's end giving the rest
-/// to the other; then, at the region's whole width, along it; and not at
-/// all where the region can't hold the area.
+/// each side alike where it can, then taller and narrower; where its space
+/// rules out the first that holds the area, the search goes on to the next,
+/// and finds none only where none of the region's rectangles that hold the
+/// pad and the area keeps it.
 #[test]
-fn an_untaken_pad_grows_across_then_along_within_its_region() {
+fn an_untaken_pad_grows_to_the_first_rectangle_that_keeps_its_space() {
     let pad = Rect::new(-130, 760, 130, 1100);
     let region = Rect::new(-260, 750, 260, 1110);
-    // gf180mcuD's m1, 0.1444 um^2: 425 nm across at 340 nm, 85 nm a side.
+    let any = |_: &Rect| Ok(true);
+    // gf180mcuD's m1, 0.1444 um^2: 425 nm across at 340 nm, 430 to grow
+    // alike, 85 nm a side.
     assert_eq!(
-        mos::untaken_pad(&pad, &region, 144_400, 5),
+        mos::untaken_pad(&pad, &region, 144_400, 5, any),
         Ok(Some(Rect::new(-215, 760, 215, 1100)))
     );
-    // A region that stops the left side at -200 nm.
+    // A region that stops the left side at -200 nm: the even width, its
+    // left side there.
     let stopped = Rect::new(-200, 750, 400, 1110);
     assert_eq!(
-        mos::untaken_pad(&pad, &stopped, 144_400, 5),
+        mos::untaken_pad(&pad, &stopped, 144_400, 5, any),
         Ok(Some(Rect::new(-200, 760, 230, 1100)))
     );
-    // 0.18 um^2 asks 530 nm across, past the region's 520: the whole width,
-    // 350 nm along, 5 nm a side.
+    // Something 10 nm too near either side of the 430 nm pad: no rectangle
+    // of 340 nm keeps it, and at 345 nm the area asks 420 nm, which does.
+    let inside = |r: &Rect| Ok(r.x0 >= -210 && r.x1 <= 210);
     assert_eq!(
-        mos::untaken_pad(&pad, &region, 180_000, 5),
+        mos::untaken_pad(&pad, &region, 144_400, 5, inside),
+        Ok(Some(Rect::new(-210, 755, 210, 1100)))
+    );
+    // Something above the pad's top: it grows down alone.
+    let below = |r: &Rect| Ok(r.y1 <= 1100);
+    let found = mos::untaken_pad(&pad, &region, 180_000, 5, below).unwrap();
+    assert_eq!(found, Some(Rect::new(-260, 750, 260, 1100)));
+    // 0.18 um^2 asks 530 nm across at 340 nm, past the region's 520: at the
+    // whole width, 350 nm along, 5 nm a side.
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 180_000, 5, any),
         Ok(Some(Rect::new(-260, 755, 260, 1105)))
     );
-    // 0.2 um^2 asks 385 nm along at the whole width, past its 360.
-    assert_eq!(mos::untaken_pad(&pad, &region, 200_000, 5), Ok(None));
+    // 0.2 um^2 asks 385 nm along at the whole width, past its 360; and
+    // where nothing keeps its space, none.
+    assert_eq!(mos::untaken_pad(&pad, &region, 200_000, 5, any), Ok(None));
+    let none = |_: &Rect| Ok(false);
+    assert_eq!(mos::untaken_pad(&pad, &region, 144_400, 5, none), Ok(None));
 }
 
 /// The narrowest NMOS in series that hold a contact, MNA from vss to x and
@@ -2012,5 +2030,67 @@ fn an_untaken_nets_pad_holds_its_area_and_the_rest_is_drawn_alike() {
             (b.x1 - mirrored.x1, mirrored.x0 - b.x0),
             "{name}"
         );
+    }
+}
+
+/// A row of one narrow NMOS with a dummy at each end, its source and drain
+/// untaken: the regions that are only the dummies' keep their pads, which
+/// the strap across their tops joins to the end regions', and an end
+/// region's pad grows only where that piece is still under the least.
+#[test]
+fn a_dummys_pads_stay_and_a_joined_pad_grows_only_under_the_least() {
+    for name in PDKS {
+        let t = tech(name);
+        let width =
+            t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+        let width = width.max(if name == "sky130A" { 420 } else { 0 });
+        let group = Group {
+            device: "M1".to_string(),
+            d: "y".to_string(),
+            g: "g".to_string(),
+            s: "x".to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width,
+            length: t.pdk().device_classes[0].nmos.min_length_nm,
+            fingers: 1,
+            ..Group::default()
+        };
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![width],
+                dummies: 1,
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), std::slice::from_ref(&group), &options).unwrap()
+        };
+        let (plain, drawn) = (draw(&[]), draw(&["x", "y"]));
+        let least = t.area("m1").unwrap();
+        for net in ["x", "y"] {
+            let (before, after) = (m1_of(&plain, net), m1_of(&drawn, net));
+            assert_eq!(before.len(), after.len(), "{name} {net}");
+            // Every shape but the end region's terminal pad stays.
+            let pads: Vec<Rect> = plain
+                .terminals
+                .iter()
+                .filter(|t| t.side == "sd" && t.net == net)
+                .map(|t| Rect::new(t.strap.x0, t.strap.y0, t.strap.x1, t.strap.y0))
+                .collect();
+            let changed: Vec<(Rect, Rect)> = before
+                .iter()
+                .zip(&after)
+                .filter(|(b, a)| b != a)
+                .map(|(b, a)| (*b, *a))
+                .collect();
+            assert!(changed.len() <= 1, "{name} {net}: {changed:?}");
+            for (b, a) in &changed {
+                assert!(pads.iter().any(|p| p.x0 == b.x0 && p.y0 == b.y0), "{name}");
+                assert!(a.contains(b), "{name}");
+            }
+            // The piece of the net's metal holds the least either way.
+            let piece = geometry::union_area(&after).unwrap();
+            assert!(piece >= i128::from(least), "{name} {net}: {piece}");
+        }
     }
 }

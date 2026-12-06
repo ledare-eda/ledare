@@ -72,6 +72,9 @@ message PlaceRequest {
   // draw_rows.rs, `untaken`). None where the rows are placed first, by the
   // rows' step or a script's host, which read no graph.
   repeated Untaken untaken = 14;
+  // Whether the layout is a procedural layout, whose words the refusal of
+  // an untaken contact uses; set with `untaken` alone.
+  bool script = 15;
 }
 
 // A row's nets whose contacts nothing takes (`PlaceRequest.untaken`): the

@@ -362,19 +362,36 @@ fn sd(name: &str, net: &str, at: Inline) -> placed_rust_proto::ledare::rows::Con
     }
 }
 
-/// A graph whose pins name `sources`.
-fn pins(sources: &[&str]) -> Graph {
+/// A graph whose pins name `sources`, each the start of a segment, which
+/// draws metal at it, and an export of each of `exported`, which draws none.
+fn pins(sources: &[&str], exported: &[&str]) -> Graph {
+    let pin = |source: &str| graph_rust_proto::ledare::routing::Node {
+        kind: Some(node::Kind::Pin(Box::new(
+            graph_rust_proto::ledare::routing::Pin {
+                name: format!("pin.{source}"),
+                source: source.to_string(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
     Graph {
-        nodes: sources
+        nodes: sources.iter().chain(exported).map(|s| pin(s)).collect(),
+        segments: sources
             .iter()
-            .map(|source| graph_rust_proto::ledare::routing::Node {
-                kind: Some(node::Kind::Pin(Box::new(
-                    graph_rust_proto::ledare::routing::Pin {
-                        name: source.to_string(),
-                        source: source.to_string(),
-                        ..Default::default()
-                    },
-                ))),
+            .map(|source| graph_rust_proto::ledare::routing::Segment {
+                name: format!("seg.{source}"),
+                layer: "m1".to_string(),
+                start: format!("pin.{source}"),
+                end: "elsewhere".to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        exports: exported
+            .iter()
+            .map(|source| graph_rust_proto::ledare::routing::Export {
+                net: source.to_string(),
+                parts: vec![format!("pin.{source}")],
                 ..Default::default()
             })
             .collect(),
@@ -424,7 +441,7 @@ fn the_untaken_nets_are_those_whose_pads_no_pin_names_under_the_area() {
         }),
         ..Default::default()
     };
-    let graph = pins(&["nmos.y.sd.2", "nmos.w.sd.4"]);
+    let graph = pins(&["nmos.y.sd.2", "nmos.w.sd.4"], &[]);
     let found = small_untaken(&tech, &placed, &graph).unwrap();
     assert_eq!(
         found,
@@ -434,7 +451,10 @@ fn the_untaken_nets_are_those_whose_pads_no_pin_names_under_the_area() {
             ..Default::default()
         }]
     );
+    // An export that names x's contact draws no metal on it: x is untaken.
+    let graph = pins(&["nmos.y.sd.2", "nmos.w.sd.4"], &["nmos.x.sd.1"]);
+    assert_eq!(small_untaken(&tech, &placed, &graph).unwrap(), found);
     // With x taken too, nothing is: the rows are placed once.
-    let graph = pins(&["nmos.x.sd.1", "nmos.y.sd.2", "nmos.w.sd.4"]);
+    let graph = pins(&["nmos.x.sd.1", "nmos.y.sd.2", "nmos.w.sd.4"], &[]);
     assert_eq!(small_untaken(&tech, &placed, &graph).unwrap(), vec![]);
 }

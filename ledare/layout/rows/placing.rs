@@ -316,6 +316,7 @@ pub fn place_untaken(
     // are to draw, as its part and its subcells' count them.
     request.units = rows_inputs::own_units(module, inputs.part, &request.subcells);
     request.untaken = untaken.to_vec();
+    request.script = !untaken.is_empty() && matches!(form, Form::Script);
     let none = Declarations::default();
     let declared = request.declarations.as_option().unwrap_or(&none);
     let placed = match rows::messages::place(&request).result {

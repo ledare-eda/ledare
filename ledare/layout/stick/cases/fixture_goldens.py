@@ -544,6 +544,27 @@ UNTAKEN = (
 )
 
 
+# The untaken contacts' mirrored pairs (untaken.py): both drains open, and
+# one taken by a wire, the other open; drawn by the check test alone, as
+# `UNTAKEN`.
+UNTAKEN_PAIRS = (
+    Fixture(
+        "mirrored",
+        "untaken_mirrored.stk",
+        untaken.untaken_pair,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "one_side",
+        "untaken_one_side.stk",
+        untaken.untaken_one_side,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+)
+
+
 def case(family: str, name: str) -> Fixture:
     """The case ``name`` of ``family``."""
     (found,) = (f for f in fixtures(family) if f.name == name)

@@ -4,11 +4,13 @@
 """The untaken contacts' cases on Stick (fixture_goldens.py's `UNTAKEN`,
 untaken.py) on a PDK: two NMOS in series of the narrowest fingers that hold
 a contact, whose shared region's contact no wire, rail or strap takes, its
-sources and drains down and up. The row draws that contact's pad at its
-least area within its region, so that each case passes DRC and LVS with no
-track for it; and where its region can't hold the area, on a PDK whose m1
-asks more, the rows refuse it at the row's line, naming its net and the
-ways out.
+sources and drains down and up, with the gap to its taps pinned where the
+lowering moves no row, and a mirrored pair whose drains nothing takes, or
+one of them (`UNTAKEN_PAIRS`). The row draws that contact's pad at its least
+area within its region, so that each case passes DRC and LVS with no track
+for it; and where its region can't hold the area, on a PDK whose m1 asks
+more, the rows refuse it at the row's line, naming its net and the ways
+out.
 
 Usage: untaken_check_test.py <pdk> <magic rlocation> <netgen rlocation>
     --diagram=<rlocation> ... --descriptors=<rlocation>
@@ -28,6 +30,7 @@ from python.runfiles import runfiles
 
 from ledare.layout import dummies, gds, reference_netlist
 from ledare.layout.drawers import diagram_drawer
+from ledare.layout.geometry import Rect
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -46,42 +49,93 @@ def runfile(name: str) -> Path:
     return Path(value)
 
 
+def _passes_drc_and_lvs(
+    test: unittest.TestCase,
+    case: fixture_goldens.Fixture,
+    drawn: diagram_drawer.DrawnLayout,
+) -> None:
+    """`drawn`, of `case` on the test's PDK, passes its PDK's DRC and LVS."""
+    root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
+    pdk = case.pdk(PDK)
+    block = case.block(PDK)
+    cell = drawn.cell
+    directory = root / case.name
+    directory.mkdir(parents=True, exist_ok=True)
+    drawing = directory / "layout.gds"
+    gds.write(cell, Tech(pdk), drawing)
+    drc = drc_check.drc_report(pdk, drawing, directory / "drc")
+    test.assertEqual(drc.violations, 0, drc)
+    spice = directory / "schematic.spice"
+    spice.write_text(
+        reference_netlist.netlist(block.package, dummies.by_module(cell), pdk)
+    )
+    lvs = lvs_check.lvs_report(
+        runfile(MAGIC), runfile(NETGEN), pdk, drawing, spice, directory / "lvs"
+    )
+    test.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+
+
+def _metal(drawn: diagram_drawer.DrawnLayout, net: str) -> list[Rect]:
+    """`net`'s m1 in `drawn`'s cell."""
+    return [s.rect for s in drawn.cell.shapes if s.layer == "m1" and s.net == net]
+
+
 class UntakenCheckTest(unittest.TestCase):
     def test_an_untaken_contacts_pad_holds_its_area_and_passes_drc_and_lvs(
         self,
     ) -> None:
-        root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for case in fixture_goldens.UNTAKEN:
             with self.subTest(case=case.name):
-                pdk = case.pdk(PDK)
-                block = case.block(PDK)
-                cell = case.drawn(PDK).cell
-                tech = Tech(pdk)
+                drawn = case.drawn(PDK)
                 # x's pad, its one piece of m1, holds m1's least area.
-                pads = [s.rect for s in cell.shapes if s.layer == "m1" and s.net == "x"]
+                pads = _metal(drawn, "x")
                 self.assertEqual(len(pads), 1, pads)
-                self.assertGreaterEqual(pads[0].area, tech.area("m1"), pads)
-                directory = root / case.name
-                directory.mkdir(parents=True, exist_ok=True)
-                drawing = directory / "layout.gds"
-                gds.write(cell, tech, drawing)
-                drc = drc_check.drc_report(pdk, drawing, directory / "drc")
-                self.assertEqual(drc.violations, 0, drc)
-                spice = directory / "schematic.spice"
-                spice.write_text(
-                    reference_netlist.netlist(
-                        block.package, dummies.by_module(cell), pdk
+                self.assertGreaterEqual(
+                    pads[0].area, Tech(case.pdk(PDK)).area("m1"), pads
+                )
+                _passes_drc_and_lvs(self, case, drawn)
+
+    def test_the_pads_placement_is_placed_again_where_no_lowering_moves_the_rows(
+        self,
+    ) -> None:
+        # The gap between the row and its taps pinned where the free drawing
+        # put it: the lowering moves no row, so the rows placed with the pad
+        # grown are the drawing's last placement, which the drawer places
+        # again by its request (`--placed-again`) to hold what it drew on.
+        (case, _) = fixture_goldens.UNTAKEN
+        free = case.drawn(PDK)
+        assert free.lowered_rows is not None
+        upper, lower = free.lowered_rows.rows
+        gap = upper.envelope.y0 - lower.envelope.y1
+        text = Path(fixture_goldens._FILES.diagrams[case.diagram]).read_text()
+        pinned = text.replace(
+            "    frames = [",
+            f"    statements = [exact_gap(nmos, taps, {gap})],\n    frames = [",
+        )
+        directory = Path(tempfile.mkdtemp())
+        name = fixture_goldens.written("untaken_series_pinned.stk", pinned, directory)
+        fixed = case.with_diagram(name).drawn(PDK)
+        self.assertEqual(_metal(fixed, "x"), _metal(free, "x"))
+        assert fixed.lowered_rows is not None
+        upper, lower = fixed.lowered_rows.rows
+        self.assertEqual(upper.envelope.y0 - lower.envelope.y1, gap)
+
+    def test_a_mirrored_pairs_pads_are_mirror_images_and_pass_drc_and_lvs(self) -> None:
+        # Both drains open: both pads grown, each the other's mirror image
+        # about the row's axis, x = 0; one drain taken by a wire: its pad as
+        # the wire's, the other grown alone.
+        for case in fixture_goldens.UNTAKEN_PAIRS:
+            with self.subTest(case=case.name):
+                drawn = case.drawn(PDK)
+                least = Tech(case.pdk(PDK)).area("m1")
+                (b,) = _metal(drawn, "MNB.d")
+                self.assertGreaterEqual(b.area, least, b)
+                if case.name == "mirrored":
+                    (a,) = _metal(drawn, "MNA.d")
+                    self.assertEqual(
+                        (a.x0, a.y0, a.x1, a.y1), (-b.x1, b.y0, -b.x0, b.y1)
                     )
-                )
-                lvs = lvs_check.lvs_report(
-                    runfile(MAGIC),
-                    runfile(NETGEN),
-                    pdk,
-                    drawing,
-                    spice,
-                    directory / "lvs",
-                )
-                self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+                _passes_drc_and_lvs(self, case, drawn)
 
     def test_a_pad_whose_region_holds_no_area_is_refused_at_its_row(self) -> None:
         # m1's least area raised to 0.2 um^2, more than x's region of
@@ -99,9 +153,35 @@ class UntakenCheckTest(unittest.TestCase):
         self.assertIn(
             'untaken_series.stk:16: row("MNA MNB", sd="down", name="nmos"): its contact '
             f"on x, which no wire, rail or strap takes, has m1 of {area} um^2 over it, "
-            "under m1's least area, 0.2 um^2, and its region of diffusion holds no more "
-            "within the space of the row's other m1: give it room, with wider fingers, "
+            "under m1's least area, 0.2 um^2, and its region of diffusion holds none that "
+            "keeps its space from the row's other m1: give it room, with wider fingers, "
             'or take it by a wire of its own, `track(wire("x", contacts(nmos, "x")))`',
+            str(refused.exception),
+        )
+
+    def test_a_pad_whose_space_rules_out_every_rectangle_is_refused_at_its_row(
+        self,
+    ) -> None:
+        # m1 drawn 150 % past its least space on gf180mcuD, 0.575 um, and
+        # 100 % on sky130A, 0.28 um: x's region holds the area, but every
+        # rectangle there that holds its pad stands nearer its neighbours'
+        # pads, across the gates, than that.
+        (case, _) = fixture_goldens.UNTAKEN
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(case.pdk(PDK).descriptor)
+        descriptor.layout.relaxed_space_percent = {"gf180mcuD": 150, "sky130A": 100}[
+            PDK
+        ]
+        with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
+            case.layout().drawn(case.on(PDK), pdks.Pdk(descriptor))
+        self.assertIn(
+            'untaken_series.stk:16: row("MNA MNB", sd="down", name="nmos"): its contact '
+            "on x, which no wire, rail or strap takes, has m1 of",
+            str(refused.exception),
+        )
+        self.assertIn(
+            "and its region of diffusion holds none that keeps its space from the row's "
+            "other m1",
             str(refused.exception),
         )
 

@@ -1445,7 +1445,15 @@ pub fn mos_row(
         }
         shapes.push(Shape::new("npc", npc, ""));
     }
-    untaken_pads(tech, least, &d, &mut shapes, &terminals, &options.untaken)?;
+    untaken_pads(
+        tech,
+        least,
+        &d,
+        &mut shapes,
+        &terminals,
+        &dropped,
+        &options.untaken,
+    )?;
     // S/D straps start at their contacts; they reach the top later.
     let top = plus(most(groups.iter().map(|g| g.width))?, endcap)?;
     let mut reaching: Vec<Terminal> = Vec::new();
@@ -1483,26 +1491,32 @@ pub fn mos_row(
 
 /// The top straps of the sources' and drains' regions on the nets of
 /// `untaken`, whose contacts nothing takes, each drawn at its layer's least
-/// area where it is under it, in place: a pad is extended into a strap or a
-/// rail where the routing takes it (`strap_stack`), which leaves alone
-/// one that it doesn't. Each such pad grows within its region of diffusion,
-/// so that it covers no gate and the row's extent stays: across first, from
-/// its column out towards the gates, as wide as gives it the area at its
-/// height, each side by an equal number of grid steps but where the region
-/// stops it, which the other side then takes; and where the region's whole
-/// width isn't enough, along its fingers too, as tall as gives it the area
-/// at that width, alike. The growth reads the pad and its region alone, so a
-/// mirrored row's halves grow alike and a turned row as its own. A pad grows
-/// only where it keeps the drawn space from the row's other shapes of its
-/// layer on other nets, and touches or keeps the space from those of its
-/// own: else, or where its region can't hold the area, it stays as drawn,
-/// which the rows refuse at the row (rows/native.rs, `untaken_room`).
+/// area where its piece of that layer in the row is under it, in place: a
+/// pad is extended into a strap or a rail where the routing takes it
+/// (`strap_stack`), which leaves alone one that it doesn't. The regions that
+/// are only dummies', whose terminals the row drops (`dropped`), keep their
+/// pads, which a strap joins to the shared region's. Each pad grows within
+/// its region of diffusion, so that it covers no gate and the row's extent
+/// stays, to the first rectangle that holds the area and keeps its space,
+/// as [`untaken_pad`] searches them: every rectangle on the grid that holds
+/// the pad within the region, of the least width for the area at its
+/// height, from the pad's own height up, each at every place, its middle
+/// nearest the pad's first. A rectangle keeps its space where it stands the
+/// drawn space from each of the half row's other shapes of its layer on
+/// another net and touches, or stands the layer's space from, those of its
+/// own. A pad that none does stays as drawn, which the rows refuse at the
+/// row, as they refuse a pad that stands nearer the whole row's other metal
+/// than the layer's space, across its axis among it (rows/native.rs,
+/// `untaken_room`). The growth reads the pad, its region and the half row's
+/// shapes, so a mirrored row's halves grow alike and a turned row as its
+/// own.
 fn untaken_pads(
     tech: &Tech,
     least: LeastRows,
     d: &Dimensions,
     shapes: &mut [Shape],
     terminals: &[Terminal],
+    dropped: &BTreeSet<usize>,
     untaken: &[String],
 ) -> Result<()> {
     if untaken.is_empty() {
@@ -1518,12 +1532,33 @@ fn untaken_pads(
     let grid = tech.grid();
     let drawn = tech.drawn_space(layer, None, least)?;
     let space = tech.space(layer, None)?;
-    for t in terminals {
-        if t.side != "sd" || !untaken.contains(&t.net) {
+    // The layer's shapes, by their places among `shapes`, and an index of
+    // them, so that a rectangle is held to those near it alone.
+    let on: Vec<usize> = (0..shapes.len())
+        .filter(|&k| shapes[k].layer == *layer)
+        .collect();
+    let rects: Vec<Rect> = on.iter().map(|&k| shapes[k].rect).collect();
+    let index = cut_connections::Index::new(&rects);
+    let reach = drawn.max(space);
+    for (k, t) in terminals.iter().enumerate() {
+        if t.side != "sd" || dropped.contains(&k) || !untaken.contains(&t.net) {
             continue;
         }
         let pad = t.strap;
-        if i128::from(width_of(&pad)?) * i128::from(height_of(&pad)?) >= i128::from(area) {
+        let Some(at) = on
+            .iter()
+            .position(|&j| shapes[j].net == t.net && shapes[j].rect == pad)
+        else {
+            continue;
+        };
+        // The pad's piece of the layer among the row's own metal of its net.
+        let joined: Vec<Rect> = index
+            .near(&grown(&pad, 1, 1)?)
+            .into_iter()
+            .filter(|&j| shapes[on[j]].net == t.net && pad.touches(&rects[j]))
+            .map(|j| rects[j])
+            .collect();
+        if geometry::union_area(&joined).is_none_or(|held| held >= i128::from(area)) {
             continue;
         }
         let (cx, cy) = (
@@ -1544,71 +1579,98 @@ fn untaken_pads(
         else {
             continue;
         };
-        let Some(grown_pad) = untaken_pad(&pad, &region, area, grid)? else {
-            continue;
+        let clear = |candidate: &Rect| -> Result<bool> {
+            let near = index.near(&grown(candidate, reach, reach)?);
+            Ok(near.into_iter().all(|j| {
+                if j == at {
+                    return true;
+                }
+                let other = &shapes[on[j]];
+                let (gx, gy) = candidate.gaps(&other.rect);
+                let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
+                let apart = |by: i64| squared >= u128::from(by.unsigned_abs()).pow(2);
+                if other.net == t.net {
+                    candidate.touches(&other.rect) || apart(space)
+                } else {
+                    !candidate.touches(&other.rect) && apart(drawn)
+                }
+            }))
         };
-        let at = shapes
-            .iter()
-            .position(|s| s.layer == *layer && s.net == t.net && s.rect == pad);
-        let Some(at) = at else {
-            continue;
-        };
-        let clear = shapes.iter().enumerate().all(|(k, s)| {
-            if k == at || s.layer != *layer {
-                return true;
-            }
-            let (gx, gy) = grown_pad.gaps(&s.rect);
-            let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
-            let apart = |by: i64| squared >= u128::from(by.unsigned_abs()).pow(2);
-            if s.net == t.net {
-                grown_pad.touches(&s.rect) || apart(space)
-            } else {
-                !grown_pad.touches(&s.rect) && !grown_pad.overlaps(&s.rect) && apart(drawn)
-            }
-        });
-        if clear {
-            shapes[at].rect = grown_pad;
+        if let Some(found) = untaken_pad(&pad, &region, area, grid, clear)? {
+            shapes[on[at]].rect = found;
         }
     }
     Ok(())
 }
 
-/// `pad` grown within `region` to at least `area` nm^2 on a grid of
-/// `grid` nm, as [`untaken_pads`] grows it: across, then along too; None
-/// where the region can't hold it.
-pub(crate) fn untaken_pad(pad: &Rect, region: &Rect, area: i64, grid: i64) -> Result<Option<Rect>> {
-    // [lo, hi] grown about its middle to `length`, a grid step each side
-    // at a time, within [low, high], the side that meets its end giving
-    // the rest to the other; None where `length` passes `high - low`.
-    let spread =
-        |lo: i64, hi: i64, low: i64, high: i64, length: i64| -> Result<Option<(i64, i64)>> {
-            if length > minus(high, low)? {
-                return Ok(None);
-            }
-            let more = minus(length, minus(hi, lo)?)?.max(0);
-            let side = times(ceil(more, times(2, grid)?)?, grid)?;
-            let (mut a, mut b) = (minus(lo, side)?, plus(hi, side)?);
-            if a < low {
-                b = plus(b, minus(low, a)?)?.min(high);
-                a = low;
-            }
-            if b > high {
-                a = minus(a, minus(b, high)?)?.max(low);
-                b = high;
-            }
-            Ok(Some((a, b)))
-        };
-    // The least length on the grid that holds the area at `across`.
-    let needed = |across: i64| -> Result<i64> { times(ceil(ceil(area, across)?, grid)?, grid) };
+/// The first rectangle on a grid of `grid` nm that holds `pad` within
+/// `region` and at least `area` nm^2, of which `clear` holds, as
+/// [`untaken_pads`] grows a pad; None where none does. The rectangles are
+/// searched by height, from the pad's own up to the region's, a grid step at
+/// a time; at each, of the least width that holds the area that grows the
+/// pad alike on both sides, then of the least width at all where that is
+/// narrower; and of each, at each place within the region that holds the
+/// pad, along y and then along x, its middle nearest the pad's first, the
+/// lower first of two as near. Every rectangle that holds the pad and the
+/// area holds one of these, of its own width or less and the height that it
+/// needs, within it, so that none is missed whose space a smaller one
+/// within it keeps; and where the pad's centred growth keeps its space, it is
+/// the one found, which a mirror of the row finds mirrored.
+pub(crate) fn untaken_pad(
+    pad: &Rect,
+    region: &Rect,
+    area: i64,
+    grid: i64,
+    mut clear: impl FnMut(&Rect) -> Result<bool>,
+) -> Result<Option<Rect>> {
     let (low_x, high_x) = (region.x0.min(pad.x0), region.x1.max(pad.x1));
     let (low_y, high_y) = (region.y0.min(pad.y0), region.y1.max(pad.y1));
-    let height = height_of(pad)?;
-    if let Some((x0, x1)) = spread(pad.x0, pad.x1, low_x, high_x, needed(height)?)? {
-        return Ok(Some(Rect::checked(x0, pad.y0, x1, pad.y1)?));
-    }
-    let width = minus(high_x, low_x)?;
-    if let Some((y0, y1)) = spread(pad.y0, pad.y1, low_y, high_y, needed(width)?)? {
-        return Ok(Some(Rect::checked(low_x, y0, high_x, y1)?));
+    // The lower ends on the grid of a span `length` long that holds
+    // [lo, hi] within [low, high], its middle nearest [lo, hi]'s first, the
+    // lower first of two as near.
+    let places = |lo: i64, hi: i64, low: i64, high: i64, length: i64| -> Result<Vec<i64>> {
+        let first = low.max(minus(hi, length)?);
+        let last = lo.min(minus(high, length)?);
+        let mut found: Vec<i64> = Vec::new();
+        let mut at = plus(first, (lo - first).rem_euclid(grid))?;
+        while at <= last {
+            found.push(at);
+            at = plus(at, grid)?;
+        }
+        let twice = |a: i64| -> i128 {
+            (2 * i128::from(a) + i128::from(length) - i128::from(lo) - i128::from(hi)).abs()
+        };
+        found.sort_by_key(|&a| (twice(a), a));
+        Ok(found)
+    };
+    let (pad_width, mut height) = (width_of(pad)?, height_of(pad)?);
+    while height <= minus(high_y, low_y)? {
+        let least = times(ceil(ceil(area, height)?, grid)?, grid)?.max(pad_width);
+        let even = plus(
+            pad_width,
+            times(
+                ceil(minus(least, pad_width)?, times(2, grid)?)?,
+                times(2, grid)?,
+            )?,
+        )?;
+        let mut widths = vec![even];
+        if least != even {
+            widths.push(least);
+        }
+        for width in widths {
+            if width > minus(high_x, low_x)? {
+                continue;
+            }
+            for y0 in places(pad.y0, pad.y1, low_y, high_y, height)? {
+                for x0 in places(pad.x0, pad.x1, low_x, high_x, width)? {
+                    let candidate = Rect::checked(x0, y0, plus(x0, width)?, plus(y0, height)?)?;
+                    if clear(&candidate)? {
+                        return Ok(Some(candidate));
+                    }
+                }
+            }
+        }
+        height = plus(height, grid)?;
     }
     Ok(None)
 }

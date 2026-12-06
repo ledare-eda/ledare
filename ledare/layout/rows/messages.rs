@@ -128,6 +128,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         current: &current,
         single: &request.single,
         untaken: &untaken,
+        script: request.script,
         rows,
         fill_groups: &fill_groups,
         units: &units,

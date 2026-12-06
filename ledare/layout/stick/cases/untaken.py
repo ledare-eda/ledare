@@ -48,3 +48,31 @@ def tuned(p: CaseParameters, tech: Tech) -> CaseParameters:
     if not found.width:
         found.width = narrowest(tech)
     return found
+
+
+@schematic_script(parameters=CaseParameters)
+def untaken_pair(p: CaseParameters, pdk: Pdk) -> str:
+    """A symmetric pair of NMOS, MNA and MNB, from vss, gated by g, each
+    drain left open, of one finger `p.width` nm wide: a mirrored row whose
+    both drains nothing takes (untaken_mirrored.stk)."""
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("g"), ground("vss")])
+    nmos("MNA", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
+    nmos("MNB", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
+    intents([symmetric("MNA", "MNB")])
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def untaken_one_side(p: CaseParameters, pdk: Pdk) -> str:
+    """The pair of `untaken_pair`, whose diagram takes MNA's open drain by a
+    wire to a free end and leaves MNB's, which nothing takes
+    (untaken_one_side.stk)."""
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("g"), ground("vss")])
+    nmos("MNA", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
+    nmos("MNB", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
+    intents([symmetric("MNA", "MNB")])
+    """

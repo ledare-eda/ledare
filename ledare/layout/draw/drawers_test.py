@@ -74,6 +74,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick import drawer_fixtures as diagrams
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
+from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
@@ -588,6 +589,72 @@ class DiagramDrawerTest(unittest.TestCase):
             "`single()` is called from the subcell `held`, at level 2 of the block's "
             "subcells, but the block's `subcell_depth` is 1",
             caught.exception.diagnostics,
+        )
+
+
+def _script_on_both(name: str, schematic: Generator[Any]) -> script_drawer.ScriptLayout:
+    """The script drawing/`name`.stk.star, as `_script`, on both PDKs."""
+    return script_drawer.ScriptLayout(
+        schematic,
+        diagram.Diagram(
+            _Files.scripts[name],
+            _Files.stated,
+            ("gf180mcuD", "sky130A"),
+            scripts.BLOCK,
+            script=True,
+        ),
+        _Files.host,
+        draw_program=_Files.programs.draw,
+    )
+
+
+class UntakenScriptTest(unittest.TestCase):
+    """A script's contacts that no routing takes: their pads drawn at the
+    least area of m1 within their regions, whose placement, the drawing's
+    last where the lowering moves no row, the drawer places again by its
+    request (`--placed-again`); a contact that an export names alone, which
+    draws no metal, as untaken; and the refusal where a region holds no
+    such pad, in a script's words."""
+
+    def _d_metal(self, drawn: Any) -> int:
+        return sum(
+            s.rect.area for s in drawn.cell.shapes if s.layer == "m1" and s.net == "d"
+        )
+
+    def test_a_series_pairs_shared_drain_holds_its_area_on_both_pdks(self) -> None:
+        layout = _script_on_both("untaken", scripts.untaken)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                self.assertGreaterEqual(self._d_metal(drawn), Tech(pdk).area("m1"))
+
+    def test_a_drain_that_an_export_names_alone_holds_its_area(self) -> None:
+        layout = _script_on_both("exported", scripts.exported)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                self.assertGreaterEqual(self._d_metal(drawn), Tech(pdk).area("m1"))
+
+    def test_a_scripts_refusal_says_how_a_script_takes_the_contact(self) -> None:
+        # m1's least area raised past what d's region holds on gf180mcuD.
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(_gf180().descriptor)
+        for layer in descriptor.layout.layers:
+            if layer.name == "m1":
+                layer.min_area_nm2 = 200_000
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+            _script_on_both("untaken", scripts.untaken).drawn(Stated(), Pdk(descriptor))
+        self.assertIn(
+            'row("M1 M2", sd="up", name="m1"): its contact on M2.d, which no wire, rail '
+            "or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, 0.2 um^2",
+            str(raised.exception),
+        )
+        self.assertIn(
+            "or take it by routing of its own, a segment or an access from "
+            '`contacts("m1", "M2.d")`',
+            str(raised.exception),
         )
 
 

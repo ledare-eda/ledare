@@ -57,6 +57,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
         current: &[],
         single: &[],
         untaken: &std::collections::BTreeMap::new(),
+        script: false,
         rows: (0x7a95, PLACED.fetch_add(1, Ordering::Relaxed)),
         fill_groups: &[],
         units: &BTreeMap::new(),

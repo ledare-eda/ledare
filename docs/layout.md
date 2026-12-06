@@ -2764,11 +2764,17 @@ a `LayoutError` with its traceback.
   `` <file>:<line>: row("MN", sd="down", name="nmos"): no `tap("vss")` row reaches these NMOS transistors' bulk without crossing a well; ... ``,
   for rows whose only `tap("vss")` is left out, then the rows as `place_rows`
   took them. A string that isn't a row fails at once, after its line.
-- Raised by the rows, where a source's or drain's contact that no wire, rail or
-  strap takes has a pad under its layer's least area that its region of
-  diffusion can't grow to it, after the row's line:
-  `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, ..., and its region of diffusion holds no more ...: give it room, with wider fingers, or take it by a wire of its own, ...`.
-  The rows draw such a pad at the least area wherever its region holds it (see
+- Raised by the rows, where a source's or drain's contact that no routing takes
+  has a pad under its layer's least area that no rectangle of its region of
+  diffusion grows to it within the drawn space of the row's other metal, after
+  the row's line:
+  `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, ..., and its region of diffusion holds none that keeps its space from the row's other m1: give it room, with wider fingers, or take it by a wire of its own, ...`;
+  or where the pad stands nearer another net's metal of the row, across a
+  mirrored row's axis, than the layer's space
+  (`... has m1 that stands 0.2 um from y's, under m1's space, ...`). A
+  procedural layout's words say to take it by routing of its own, a segment or
+  an access from `contacts("m1", "x")`. The rows draw such a pad at the least
+  area wherever its region holds it (see
   [stick_format.md](stick_format.md#wires-and-joins)).
 - Raised by `finish`, it lists every problem: ports without pins, devices with
   the wrong number of fingers, unplaced instances, pins off their net's shapes;
@@ -2798,7 +2804,13 @@ a `LayoutError` with its traceback.
   where it is a row's source or drain contact that no wire, rail or strap takes,
   after the row's line,
   `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact nmos.x.sd.3 on x is m1 at (...)-(...) um of 0.0936 um^2, under m1's least area, 0.1444 um^2, ...`,
-  which says how to take it; else as a piece,
+  which says how to take it, by a diagram's wire or a script's routing; two
+  nets' metal that meets at a corner alone, which connectivity doesn't join but
+  the decks merge into one piece, a short there
+  (`a's m1 at (...)-(...) um and b's at (...)-(...) um meet at a corner alone, ...`),
+  not measured as two pieces; a piece that holds a pin of a placed cell drawn
+  elsewhere (`ExternalGds`) isn't measured, as the check sees its pins and not
+  its metal; else as a piece,
   `a piece of net x's m2 within (...)-(...) um, 1 shape, covers 0.0784 um^2, under m2's least area, 0.1444 um^2, ...`:
   draw it larger, or join it to more of its net's metal. A placed block's pin
   ends no piece in its parent: where a floating piece holds one
