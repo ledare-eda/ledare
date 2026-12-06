@@ -576,10 +576,14 @@ fn the_items_contract() {
     );
     assert_eq!(contract(&found[0]), Vec::<String>::new());
     type Change = fn(&mut Line);
-    let changes: [(&str, Change); 4] = [
+    let changes: [(&str, Change); 5] = [
         ("its acceptance doesn't count its items", |l| {
             l.items[0].accepted_by.clear();
             l.items[0].accepted.clear();
+        }),
+        // A decline counts the findings that it accepts and bounds none.
+        ("its item `DFM.2_Metal3` has a bound of no entry's", |l| {
+            l.items[0].at_most = Some(1.5)
         }),
         (
             "its item `DFM.2_Metal3` isn't of its line's kinds, or accepted so",

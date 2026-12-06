@@ -1183,6 +1183,14 @@ fn composed_ratio_least_and_count_bounds_through_signoff_line() {
     );
     assert!(u_row.items[0].accepted_tip.contains("2 Us"));
 
+    // A guideline's items, which its exceptions file's `guideline_declines`
+    // lists with their bounds, are accepted by their declines, and read so.
+    for row in [cc_row, u_row] {
+        assert_eq!(row.items[0].accepted_by, "guideline_decline");
+        assert_eq!(row.items[0].accepted_label, "declined");
+        assert_eq!(row.acceptances[0].statement, "declined");
+    }
+
     let rc_row = find_row(&model, "Redundant cuts");
     assert!(rc_row.share.is_none());
     assert_eq!(rc_row.items[0].bound, "count");

@@ -555,6 +555,159 @@ impl Section {
 /// its name.
 pub type ItemSection<'a> = dyn Fn(&str, &str) -> Section + 'a;
 
+/// The findings of `report` that fall short, one an item of a hazard, the
+/// last of its item's where several are, at its first's place, as the
+/// sign-off test judges them.
+fn short_findings(report: &SignoffReport) -> Dict<&SignoffFinding> {
+    let mut short: Dict<&SignoffFinding> = Dict::new();
+    for f in report.findings.iter().filter(|f| falls_short(f)) {
+        short.set(&pair(&f.hazard, &f.item), f);
+    }
+    short
+}
+
+/// What an entry to paste writes for a bound that the sign-off test can't
+/// give, for the block's author to fill in, as `<target>` and `<why>`.
+pub const AT_MOST_PLACEHOLDER: &str = "<at_most>";
+
+/// The `at_most` of an entry that accepts a finding of a check that holds a
+/// figure, of its `ratio`, as the exceptions file writes it: the ratio
+/// rounded up to two decimals, so that the entry that a block pastes accepts
+/// the finding. That is the hundredth at or below the ratio's exact value
+/// where it parses to the ratio, as 1.10 of 1.1's double, a hair above
+/// 1.1, does, else the hundredth above it, which parses to the ratio or
+/// above, as rounding to the nearest double keeps the order. None of a
+/// ratio that isn't a finite number above 1, which the exceptions'
+/// validation refuses as a bound (ledare/exceptions/validate.rs,
+/// `check_at_most`).
+pub fn ratio_bound(ratio: f64) -> Option<String> {
+    if !ratio.is_finite() || ratio <= 1.0 {
+        return None;
+    }
+    // A double above 1 has at most 52 binary places, which as many decimal
+    // places write exactly; its digits cut after two are the hundredth at
+    // or below it, a whole number's ".00".
+    let exact = format!("{ratio:.52}");
+    let (whole, places) = exact.split_once('.').expect("a fixed point's places");
+    let mut digits: Vec<u8> = format!("{whole}{}", &places[..2]).into_bytes();
+    let written = |digits: &[u8]| {
+        let (whole, places) = digits.split_at(digits.len() - 2);
+        format!(
+            "{}.{}",
+            String::from_utf8_lossy(whole),
+            String::from_utf8_lossy(places)
+        )
+    };
+    let below = written(&digits);
+    if below.parse::<f64>().is_ok_and(|bound| bound >= ratio) {
+        return Some(below);
+    }
+    // A hundredth more, carried through the digits.
+    match digits.iter().rposition(|digit| *digit != b'9') {
+        Some(at) => {
+            digits[at] += 1;
+            digits[at + 1..].fill(b'0');
+        }
+        None => {
+            digits.fill(b'0');
+            digits.insert(0, b'1');
+        }
+    }
+    Some(written(&digits))
+}
+
+/// The `at_most` of an entry that pins a counted check's exact count, of
+/// its finding's `value`, as the exceptions' validation takes one: its
+/// decimal digits, of a whole number from 1 up to 2^53. None of any other
+/// value, which the validation refuses.
+pub fn count_bound(value: f64) -> Option<String> {
+    let whole = value.is_finite() && value.fract() == 0.0;
+    (whole && (1.0..=9_007_199_254_740_992.0).contains(&value)).then(|| format!("{value:.0}"))
+}
+
+/// `text` as a textproto string, quoted: its `"` and `\` escaped, and each
+/// control character by its escape, as the exceptions file reads it.
+pub fn textproto_string(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len() + 2);
+    quoted.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            c if c.is_ascii_control() => quoted.push_str(&format!("\\{:03o}", u32::from(c))),
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+/// The entry that declines each finding of the PDK's list's `entry`'s check
+/// that falls short and that the target doesn't list, `known`, of those
+/// that the list gives a guideline's basis (`Section::listed`), as one
+/// problem of its check's failure, whole, for the block's author to paste
+/// into the target's exceptions file with its target and its reason:
+/// `guideline_decline { check: … pdk: … target: "<target>" why: "<why>"
+/// item { name: … at_most: … } … }`. Each item's `at_most` is as the
+/// exceptions' validation takes it: of a check that holds a figure
+/// (`shortfall_uses_figure`), its ratio rounded up (`ratio_bound`); of a
+/// counted check (`COUNTED`), its exact count (`count_bound`); `<at_most>`
+/// where either is none; and of any other check, none. None where it
+/// declines nothing: a rule's items are listed as they are named, apart.
+/// The redundant cuts' findings, single cuts that the block doesn't state,
+/// have none: a block accepts a single cut only by stating that its net
+/// keeps it, whose stated count its own entry to paste pins
+/// (`signoff_problems`), and an unstated one has no count for a pin.
+pub fn guideline_decline_entry(
+    report: &SignoffReport,
+    known: &Known,
+    entry: &CheckEntry,
+) -> Option<String> {
+    let check = entry.key.as_str();
+    if check == REDUNDANT_CUTS {
+        return None;
+    }
+    let listed = known.get(check);
+    let counted = COUNTED.iter().any(|(hazard, _)| *hazard == check);
+    let items: Vec<String> = short_findings(report)
+        .items
+        .iter()
+        .map(|(_, f)| *f)
+        .filter(|f| f.hazard == check)
+        .filter(|f| listed.is_none_or(|items| !items.contains(&f.item)))
+        .filter(|f| Section::listed(entry, &f.item) == Section::GuidelineDeclines)
+        .map(|f| {
+            let at_most = if entry.shortfall_uses_figure {
+                Some(ratio_bound(f.ratio))
+            } else if counted {
+                Some(count_bound(f.value))
+            } else {
+                None
+            };
+            let bound = at_most.map_or(String::new(), |at_most| {
+                format!(
+                    " at_most: {}",
+                    at_most.as_deref().unwrap_or(AT_MOST_PLACEHOLDER)
+                )
+            });
+            format!("item {{ name: {}{bound} }}", textproto_string(&f.item))
+        })
+        .collect();
+    if items.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{check}: decline what guideline_declines doesn't list in the target's exceptions file: \
+         guideline_decline {{ check: {} pdk: {} target: \"<target>\" why: \"<why>\" {} }}",
+        textproto_string(check),
+        textproto_string(&report.pdk),
+        items.join(" ")
+    ))
+}
+
 /// Why the sign-off report fails, by what the target lists for each
 /// hazard, `known` (`signoff_problems`), naming the part of the exceptions
 /// file that lists each item as `section` gives it of its hazard and its
@@ -572,10 +725,7 @@ pub fn signoff_problems(
             error.hazard, error.reason
         ));
     }
-    let mut short: Dict<&SignoffFinding> = Dict::new();
-    for f in report.findings.iter().filter(|f| falls_short(f)) {
-        short.set(&pair(&f.hazard, &f.item), f);
-    }
+    let short = short_findings(report);
     let mut stated: Dict<(String, i64)> = Dict::new();
     for found in &report.stated {
         let entry = stated.entry(&pair(REDUNDANT_CUTS, &found.item), || {
@@ -636,6 +786,15 @@ pub fn signoff_problems(
         let (hazard, item) = (f.hazard.as_str(), f.item.as_str());
         let counted = COUNTED.iter().find(|(h, _)| *h == hazard);
         let listing = section(hazard, item);
+        // A redundant cut's finding is a single cut that the block doesn't
+        // state, which has no count (its value and its ratio are 0), apart
+        // from the stated cuts that an entry pins (`stated`, above). The
+        // decision accepts a single cut only by its statement
+        // (decisions/signoff.md, "The redundant cuts hold every connection
+        // to two cuts ..."), but an entry that lists an unstated one passes
+        // the comparison below, as its ratio is within any bound: a known
+        // gap, which blocks and Ledare's fixtures rely on today, so that
+        // refusing it means stating their cuts first.
         match entry_of(hazard, item) {
             None => problems.push(format!(
                 "{hazard}: {}, which {} doesn't list on {}",

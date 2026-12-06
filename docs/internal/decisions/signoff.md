@@ -1568,6 +1568,46 @@ and between items); the configuration's `guideline` (it says how a source is
 worded, and it has no item's basis); the finding's `guideline` (the
 configuration's, copied).
 
+The judge's failure of a check also ends with one entry to paste that declines
+every item that falls short, that the target doesn't list and that the list
+gives a guideline's basis,
+`guideline_decline { check: … pdk: … target: "<target>" why: "<why>" item { name: … at_most: … } … }`
+(`answers_reading::guideline_decline_entry`), each name a quoted textproto
+string, its `at_most` as the exceptions' validation takes one (`check_at_most`):
+of a check whose list entry holds a figure (`shortfall_uses_figure`), the ratio
+rounded up to two decimals across the whole finite range, its exact value cut to
+hundredths where that parses to the ratio, else the hundredth above, so that
+pasting it can't fail, and `<at_most>` where the ratio isn't a finite number
+above 1, which the validation refuses; of a counted check
+(`answers_reading::COUNTED`), the exact count; of any other, none. A rule's
+items get no entry, and the redundant cuts' findings get none either: a block
+accepts a single cut only by stating that its net keeps it, and the stated cuts'
+own problem already gives their entry with its count, while an unstated cut has
+no count for a pin ("The redundant cuts hold every connection to two cuts ...").
+Only the judge prints it: the answers program's whole-report mode reads no PDK
+list, and the sign-off table, which reads the list's entry for each item's
+statement, prints none. The user decided on 2026-12-06 the guidelines alone, the
+rounded-up figure, the placeholder and one entry per check. The sign-off table
+names the entry that accepts a sign-off check's listed item by the same part:
+its `Item.accepted_by` and its acceptance's statement are `guideline_decline` of
+an item that the list gives a guideline's basis, else `known_violation`
+(`accepts::accepts_as`, a sentence each statement and reason). The gate holds
+each item to its acceptance's statement, each such acceptance to naming its
+items and counting none, and takes a bound and its words of a sign-off check's
+finding's decline (`accepts::bounds`, `of_entries`), so that a guideline's item
+declined with an `at_most` passes and the view reads it "declined". G13's and a
+guideline deck's declines still count their findings and bound none, and the
+other families still name every entry of the file `known_violation`. *Why:* the
+failure is what a block copies into its file, and a whole entry with a bound
+that holds saves a round of the build per item; the table and the view say the
+part that the block's file lists the item in. *Rejected:* an entry of
+`known_violations` too (a rule's shortfall is read and fixed, not pasted); the
+ratio as the failure prints it, to the nearest hundredth (pasted below the
+ratio, it fails); a placeholder for every bound (each needs a look-up); an entry
+of each item (one `why` is written over the check's items); `known_violation` of
+every sign-off item (the view read a guideline's decline as a known violation);
+the check's basis for the table's statement (an item's own basis may differ).
+
 **A block that lists what a foundry or its use rejects is unfinished: no other
 block and no chip can use it.** A listed shortfall of `postlayout` (an
 invariant) or of any check whose PDK list (`PdkInfo.list`) marks `unfinished`

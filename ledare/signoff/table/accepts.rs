@@ -26,8 +26,22 @@ use crate::words::{UNLISTED, and, code, note, ratio, sentence, single};
 #[path = "accepts_tests.rs"]
 mod tests;
 
-/// What a known violation's entries state, as an acceptance names it.
+/// What a known violation's entries state, as an acceptance names it: an
+/// entry of the exceptions file, of a sign-off check's item one in its
+/// `known_violations`, of every other family's either part's.
 pub const KNOWN_VIOLATION: &str = "known_violation";
+
+/// What a guideline's decline states, as an acceptance names it: an entry
+/// in the exceptions file's `guideline_declines`, of a sign-off check's
+/// items by item, with their reason and bound, as `accepts_as` writes them,
+/// and of G13's and a guideline deck's findings by their count, in their
+/// families' words.
+pub const GUIDELINE_DECLINE: &str = "guideline_decline";
+
+/// The statements of the exceptions file's entries that accept a sign-off
+/// check's items by name, with their reason and bound, as `accepts_as`
+/// writes them.
+pub const ENTRIES: [&str; 2] = [KNOWN_VIOLATION, GUIDELINE_DECLINE];
 
 /// Every word of what accepts an item (signoff_table.proto's
 /// `Item.accepted_by`), in every family: the exceptions file's entries,
@@ -45,15 +59,42 @@ pub const ACCEPTED_BY: [&str; 15] = [
     "no_notch_fill",
     "forward_bias",
     "waiver",
-    "guideline_decline",
+    GUIDELINE_DECLINE,
     "transient_figure",
     "outcome",
     "pad_blocker",
 ];
 
-/// What accepts an item whose entry may state a bound (`Item.at_most`):
-/// an entry of the exceptions file, and a pinned count of single cuts.
+/// What accepts an item whose entry may state a bound (`Item.at_most`) in
+/// every family: an entry of the exceptions file, and a pinned count of
+/// single cuts. A sign-off check's finding's decline may too (`bounds`).
 pub const BOUNDED: [&str; 2] = [KNOWN_VIOLATION, "redundant_cuts"];
+
+/// The statement of the entry that lists an item, by the item's name, as
+/// `accepts_as` names each acceptance.
+pub type Statement<'a> = dyn Fn(&str) -> &'static str + 'a;
+
+/// Whether what accepts `item`, of a line of `family`, may state a bound
+/// (`Item.at_most`): what `BOUNDED` names, and of a sign-off check's
+/// finding, its guideline's decline, an entry by item (`ENTRIES`). G13's
+/// and a guideline deck's declines count their findings and bound none.
+pub fn bounds(family: Option<Family>, item: &Item) -> bool {
+    let by = item.accepted_by.as_str();
+    BOUNDED.contains(&by)
+        || family == Some(Family::SIGNOFF)
+            && item.role == crate::signoff::FINDING
+            && ENTRIES.contains(&by)
+}
+
+/// Whether `acceptance`, of a line of `family`, is of the exceptions file's
+/// entries by item, whose words `accepts_as` writes: a known violation's of
+/// every family, and a guideline's decline of a sign-off check's line. G13's
+/// and a guideline deck's declines count their findings, in their families'
+/// words.
+pub fn of_entries(family: Option<Family>, acceptance: &Acceptance) -> bool {
+    acceptance.statement == KNOWN_VIOLATION
+        || family == Some(Family::SIGNOFF) && acceptance.statement == GUIDELINE_DECLINE
+}
 
 /// The checks that hold a PDK's figure, whose entries bound the ratio to
 /// it (ledare/listing.bzl's `CHECKS`, `figure = True`), which a test of
@@ -189,6 +230,20 @@ pub fn accepts(
     least: bool,
     counted: &str,
 ) -> Result<Vec<Sentence>, String> {
+    accepts_as(entries, detail, least, counted, &|_| KNOWN_VIOLATION)
+}
+
+/// What the block accepts of a check, as `accepts` writes it, each item's
+/// acceptance of the statement of the entry that lists it, `statement`, by
+/// its name: a sentence a statement and a reason, in the order that they
+/// first come in the items' order.
+pub fn accepts_as(
+    entries: &Dict<Entry>,
+    detail: &HashMap<String, String>,
+    least: bool,
+    counted: &str,
+    statement: &Statement<'_>,
+) -> Result<Vec<Sentence>, String> {
     let mut sorted: Vec<(&str, &Entry)> = entries
         .items
         .iter()
@@ -196,7 +251,7 @@ pub fn accepts(
         .collect();
     sorted.sort_by(|a, b| a.0.cmp(b.0));
     type Bounds = Vec<(Option<f64>, Vec<(String, AcceptedItem)>)>;
-    let mut by_why: Vec<(&str, Bounds)> = Vec::new();
+    let mut by_why: Vec<((&str, &str), Bounds)> = Vec::new();
     for (item, entry) in sorted {
         let note = detail.get(item).map_or("", String::as_str);
         let text = if note.is_empty() {
@@ -211,10 +266,11 @@ pub fn accepts(
             detail: note.to_string(),
             ..AcceptedItem::default()
         };
-        let at = match by_why.iter().position(|(why, _)| *why == entry.why) {
+        let key = (statement(item), entry.why.as_str());
+        let at = match by_why.iter().position(|(of, _)| *of == key) {
             Some(at) => at,
             None => {
-                by_why.push((&entry.why, Vec::new()));
+                by_why.push((key, Vec::new()));
                 by_why.len() - 1
             }
         };
@@ -225,7 +281,7 @@ pub fn accepts(
         }
     }
     let mut sentences = Vec::new();
-    for (why, mut bounds) in by_why {
+    for ((statement, why), mut bounds) in by_why {
         // `bound[0] or 0.0`: None and a zero as 0, a NaN as itself.
         let key = |at_most: Option<f64>| match at_most {
             Some(value) if value != 0.0 => value,
@@ -252,7 +308,7 @@ pub fn accepts(
         sentences.push(sentence(
             format!("Accepts {}: {why}", and(&clauses)),
             Acceptance {
-                statement: KNOWN_VIOLATION.to_string(),
+                statement: statement.to_string(),
                 why: why.to_string(),
                 items,
                 ..Acceptance::default()
@@ -281,8 +337,21 @@ pub fn listing(
     detail: &HashMap<String, String>,
     least: bool,
 ) -> Result<Vec<Sentence>, String> {
+    listing_as(check, listed, detail, least, &|_| KNOWN_VIOLATION)
+}
+
+/// What the block lists of `check`, as `listing` says it, each item's
+/// acceptance of the statement of the entry that lists it, `statement`, by
+/// its name (`accepts_as`).
+pub fn listing_as(
+    check: &str,
+    listed: &Listed,
+    detail: &HashMap<String, String>,
+    least: bool,
+    statement: &Statement<'_>,
+) -> Result<Vec<Sentence>, String> {
     let entries = listed.entries(check);
-    let mut sentences = accepts(&entries, detail, least, counted(check))?;
+    let mut sentences = accepts_as(&entries, detail, least, counted(check), statement)?;
     sentences.extend(unfinished(check, &entries, listed));
     Ok(sentences)
 }
