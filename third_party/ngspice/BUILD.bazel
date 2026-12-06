@@ -26,13 +26,13 @@ license(
 )
 
 exports_files([
+    "analysis_status.patch",
     "bsim4_mulu0_stress.patch",
     "cards.c",
     "keep_lines.patch",
     "klu_refine.patch",
     "ngspice.sh.tpl",
     "op_soundness.patch",
-    "ordered_log.patch",
     "show_exact.patch",
 ])
 
@@ -68,12 +68,14 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# A regression test of ordered_log.patch, which fails without it: ngspice's
-# output and error streams, written to one pipe, are in the order printed.
+# A regression test of analysis_status.patch, which fails without it: with
+# LEDARE_STATUS set, ngspice states how each analysis and each `resume` ended
+# and each plot that `write` wrote, in order, on its error stream, and a
+# command's own to the file of its messages; without it, none.
 py_test(
-    name = "ordered_log_test",
+    name = "analysis_status_test",
     size = "small",
-    srcs = ["ordered_log_test.py"],
+    srcs = ["analysis_status_test.py"],
     data = [":ngspice"],
     env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     python_version = PYTHON_VERSION,

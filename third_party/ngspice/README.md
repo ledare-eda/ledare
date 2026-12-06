@@ -392,25 +392,32 @@ four of Ledare's decks, 4.35 MB, were the same), and
 `show`'s default output for its deck. It isn't upstream; it would make a good
 upstream option of `show`'s.
 
-[`ordered_log.patch`](ordered_log.patch) writes ngspice's output stream a line
-at a time, so that what it prints on its output and its error streams, written
-to one pipe, is in the order that it printed it, a line at a time. ngspice
-prints its errors at once and its output, a pipe or a file in batch mode,
-through the C library's full buffering, in blocks written wherever it happens to
-flush them, so that `write`'s `binary raw file "./1_0.raw"` can reach the pipe
-after a later `tran simulation(s) aborted`. The solver's kernel reads both
-streams on one pipe and names an analysis that ngspice didn't complete by the
-plots that it wrote before and after it
-([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A session fails
-where ngspice says that it didn't complete an analysis, ..."), which needs that
-order. `main` sets the output stream line buffered before anything is printed,
-as its `-o` and `-p` options already do; what ngspice prints, and every file
-that it writes, is as it was, and only where its output is written in pieces
-changes. [`ordered_log_test`](ordered_log_test.py), which fails without the
-patch, holds the order of lines that it prints on each stream in turn. Like
+[`analysis_status.patch`](analysis_status.patch) has ngspice state, where
+LEDARE_STATUS is set in its environment, how each analysis that a command ran
+ended, each on a line of its own on its error stream,
+`ledare-status: tran aborted`, of `completed`, `interrupted`, `aborted` and
+`not-started`, as `dosim` tells them apart (`runcoms.c`); how each `resume` of
+an interrupted analysis ended, `ledare-status: resume completed` (`runcoms2.c`);
+and each file that `write` writes a plot to, `ledare-status: write ./1_0.raw`
+(`rawfile.c`). It prints them through `cp_err`, with the command's other
+messages, so that a command whose messages go to a file (`op >& <file>`) sends
+its own there. ngspice says that an analysis didn't complete in words of its
+own, `tran simulation(s) aborted`, which a deck's title, its `echo` and its
+warnings can print too; it says nothing where `resume` completes an analysis
+that it interrupted; and it exits by its last analysis's `sim_status` alone. The
+solver's kernel sets LEDARE_STATUS and fails a session whose ngspice didn't
+complete an analysis, naming it by the plots that `write` wrote before and after
+it ([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A session
+fails where ngspice says that it didn't complete an analysis, ..."). Without
+LEDARE_STATUS, nothing that ngspice prints or writes changes.
+[`analysis_status_test`](analysis_status_test.py), which fails without the
+patch, holds the lines and their order for a transient that completes, one that
+aborts, and one that a breakpoint interrupts, which one `resume` interrupts
+again and another completes; that an operating point's line goes to the file of
+its messages; and that without LEDARE_STATUS ngspice states none. Like
 `op_soundness.patch`, it changes the simulator binary, so every simulation
-reruns, as the kernel's change that needs it does too; not upstreamed, as it
-serves a reader of both streams on one pipe.
+reruns, as the kernel's change that reads it does too; not upstreamed, as it
+serves Ledare's kernel.
 
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and

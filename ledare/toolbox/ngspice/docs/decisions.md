@@ -1840,9 +1840,9 @@ solution's, which begins with a node's name, "error" or "error_amp" as any
 other. Before the change none printed one: of the pools' 11,226 requests, every
 distinct circuit of gf180mcuD's, 2,229, and 640 of sky130A's 2,151 loaded, and
 the smallest request of each stage's directory, 444, simulated whole. Before
-ngspice's exit status and its errors, it checks whether ngspice says that it
-didn't complete an analysis, which fails the session too (next entry). Its build
-is reproducible, so that every machine's solver actions have one key: its bytes
+ngspice's exit status and its errors, it checks whether ngspice didn't complete
+an analysis, which fails the session too (next entry). Its build is
+reproducible, so that every machine's solver actions have one key: its bytes
 name no path of the build's. What the rest of Ledare needs to know about a
 session and the solver doesn't, such as its models, travels in its plan
 (`PreparedSession`, preparation.proto), which merging and readers read and no
@@ -1870,20 +1870,18 @@ until step 6, which reruns every simulation anyway (a difference that step 6's
 gate found could then be the move's as well as step 6's own;
 proposals/pdk_packages.md, step 4 and its Acceptance).
 
-**A session fails where ngspice says that it didn't complete an analysis,
-whatever ngspice exits with, in words that name the analysis by the plots that
-ngspice wrote before and after it and quote what ngspice said of it; the kernel
-reads ngspice's output and error streams on one pipe, which the pinned ngspice
-writes in the order that it printed them.** ngspice 47 runs each analysis of a
-`.control` script and, where the analysis doesn't complete, prints its reason,
-`doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, ...`, and then
-`tran simulation(s) aborted` (or `... simulation interrupted`, or
-`... not started`), each on its error stream, and goes on to the script's next
-line: its `write` writes the plot of what the analysis simulated, cut short, and
-ngspice exits by `sim_status`, which the next analysis sets to its own, so that
-it says nothing of any analysis but the last (src/frontend/runcoms.c, `dosim`,
-and src/main.c). An interrupted analysis leaves `sim_status` 0 even alone. So
-where a seed of a Monte Carlo session aborted and a later seed completed,
+**A session fails where ngspice didn't complete an analysis, whatever ngspice
+exits with, as the pinned ngspice states it on its error stream where the kernel
+asks it to, in words that name the analysis by the plots that ngspice wrote
+before and after it and quote what ngspice said of it.** ngspice 47 runs each
+analysis of a `.control` script and, where the analysis doesn't complete, prints
+its reason, `doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, ...`, and
+then `tran simulation(s) aborted` (or `... simulation interrupted`, or
+`... not started`), and goes on to the script's next line: its `write` writes
+the plot of what the analysis simulated, cut short, and ngspice exits by
+`sim_status`, which the next analysis sets to its own, so that it says nothing
+of any analysis but the last (src/frontend/runcoms.c, `dosim`, and src/main.c).
+So where a seed of a Monte Carlo session aborted and a later seed completed,
 ngspice exited 0, and the kernel kept the seed's plot as a sample: session
 `5997f0bf0878...` of the double tail's gf180mcuD pool, on a branch whose fixture
 switch made one seed's transient abort, held seed 12's transient to 162.5 ns of
@@ -1894,75 +1892,91 @@ took for an error, whether the analysis was an `op`, a point of a DC sweep or
 the start of an AC, noise or transient analysis; an analysis cut short after it
 started, as a transient whose step fell too small, prints none. The same gap
 held for any deck of several analyses, a request's own or those of requests that
-share a session, but the last. Sessions of several samples only save time
-("Monte Carlo sample k has seed k, ..."), so a seed's analysis that doesn't
-complete fails its session as it fails a session of that seed alone, whose
-ngspice exits by that analysis's status. The kernel finds each such analysis by
-its line that says so (lib.rs, `incomplete`): one that ends with one of
-ngspice's words for it, after a space or alone, which no line of a table of
-nodes does. It names it by the plots that ngspice wrote last before it and next
-after it, by `write`'s line `binary raw file "./<name>"`: a deck writes each
-seed's analyses, `<seed>_<index>.raw`, after each, so that "ngspice didn't
-complete an analysis that it ran after writing 11_op.raw and before writing
-12_0.raw" names the seed and the analysis; and it quotes, of each, what ngspice
-said of it since the plot before, each line by which ngspice reported an error
-or warned, its reason and its line that says so, each once, as ngspice repeats a
-warning at each step of its search for an operating point and at each load of a
-circuit; then the end of ngspice's log, as for every failure. The warnings are
-there for an operating point that fails, whose
-`Warning: singular matrix:  check node n` names the node: in the log's order,
-its last 40 lines hold ngspice's tables of the last node voltages and what the
-deck did after the failure, and no longer reach back to the warnings, as the
-error stream's lines, which came last, did. It checks this before ngspice's exit
-status and its errors, so that a session of the seed alone fails in the same
-words, which its log's last 40 lines may not hold (on gf180mcuD the seed's
-read-back of its stress, after it, prints dozens of lines). The operating point
-that each seed captures after its analyses sends both of ngspice's streams to a
-file of the session's (`op >& <file>`, "Every simulation keeps an operating
-point ..."), so that its own failure, which fails no session, says nothing in
-the log. ngspice prints its errors at once and its output, which is a pipe, in
-blocks that it writes wherever it flushes them, so that on two pipes, or on one,
-a line that it printed on its output, as a plot's `binary raw file`, could be
-read after one that it printed later on its error stream; the unpatched ngspice
-on one pipe gave a warning before the line printed before it. So the pinned
-ngspice writes its output a line at a time
-(//third_party/ngspice:ordered_log.patch, which changes when its output is
-written and nothing that it prints or writes), and the kernel gives ngspice one
-pipe for both streams, so that its log is in the order printed, a line at a
-time, and every failure's end of the log is too. solver/kernel_test.py
-simulates, with the pinned ngspice, a session of three seeds whose second's
-transient aborts, and that seed's alone, each failing in those words, and the
-same session complete, its plots ngspice's bit for bit; tests.rs holds the
-words, the order on one pipe and the failure whatever ngspice exits with;
-//third_party/ngspice:ordered_log_test fails without the patch. It is the
-kernel's, the one program that reads ngspice's log, which no result keeps, and
-through which every result passes, a solver action's and an in-process caller's,
-before any reader reads it; a check after it would read the analysis's plot, and
-would need to know where each analysis ends, which a request's plan holds and
-the kernel doesn't. Both the kernel and ngspice are in every solver action's key
-("A solver action runs the kernel alone, ..."), so the change reran every
-simulation of every block, about 6,600 `LedareSimulate` actions, which the owner
-approved for it; the patch, in the same key, reran none more. *Rejected:* a
-check in the readers of a plot that its last point reaches its analysis's end (a
-transient's stop time, a sweep's last value, a frequency's, each to a tolerance
-of its own, and the runner's decoder, sign-off's measurements, the views' curves
-and the operating point's reader would each make it, so that one that didn't
-would read the plot); the deck testing `sim_status` after each analysis and
-failing ngspice (every request's bytes would change, rerunning every plan and
-simulation as well, and a deck that the compiler didn't write would still pass);
-the sample marked failed in the session's result for its readers to handle
-(session.proto and every reader would change, a reader that didn't check would
-read it, and a result that says so is cached, as "A simulation pool's actions
-... have no deadline of their own" rejected); the analysis named without the
-log's order (on two pipes, or on one through ngspice's block buffering, the plot
-named could be one written before it); ngspice's `-o`, which writes both streams
-to one file in order (it also makes ngspice exit where it fails to source a deck
-and drops its progress lines, which would change which sessions fail and what
-their logs say); `stdbuf` around ngspice (a host's tool, preloaded into ngspice,
-outside the build); the seed named by the time that its reason gives against
-each plot's last point (a transient's reason alone gives one); the log's last 40
-lines lengthened for the warnings (a number for no reason but this log, which a
-larger circuit's tables would outgrow).
+share a session, but the last; and for an analysis that a breakpoint or an
+interrupt interrupted (`stop when ...`), which leaves `sim_status` 0 even alone,
+and which a later analysis abandons where no `resume` completed it. Sessions of
+several samples only save time ("Monte Carlo sample k has seed k, ..."), so a
+seed's analysis that doesn't complete fails its session as it fails a session of
+that seed alone, whose ngspice exits by that analysis's status. The kernel goes
+by what the pinned ngspice states where its environment sets LEDARE_STATUS,
+which the kernel sets (//third_party/ngspice:analysis_status.patch): on its
+error stream, each on a line of its own, how each analysis that a command ran
+ended, `ledare-status: tran aborted`, of `completed`, `interrupted`, `aborted`
+and `not-started`; how each `resume` of an interrupted analysis ended; and each
+file that `write` wrote a plot to, `ledare-status: write ./12_0.raw`. The kernel
+reads ngspice's output and its error streams apart, as it always had, and takes
+a statement only where it is a whole line of the error stream, which carries
+ngspice's own messages alone, each of which begins with words of its own, so
+that no title, `echo` or warning of a deck's makes one (lib.rs, `stated`). It
+fails a session in which ngspice aborted an analysis or didn't start one; one in
+which it interrupted one that no `resume` completed before a later analysis
+abandoned it, of whatever circuit, as ngspice abandons any interrupted analysis
+where it runs another, or before it ended; and one in which `write` wrote a plot
+while an analysis stood interrupted, which holds it as it stood, though a
+`resume` completes it after (`incomplete`); ngspice holds one interrupted
+analysis at most, as a `resume` goes on with the current circuit's, and another
+analysis abandons every one. It names each by the plots that ngspice wrote last
+before it and next after it: a deck writes each seed's analyses,
+`<seed>_<index>.raw`, after each, so that "ngspice didn't complete an analysis
+that it ran after writing 11_op.raw and before writing 12_0.raw" names the seed
+and the analysis; and it quotes, of each, what ngspice said of it on its error
+stream since its statement before, each line by which it reported an error or
+warned, its reason and its words that it didn't complete it, each once, as
+ngspice repeats a warning at each step of its search for an operating point;
+then the end of ngspice's log, as for every failure. It checks this before
+ngspice's exit status and its errors, so that a session of the seed alone fails
+in the same words, which its log's last 40 lines may not hold (on gf180mcuD the
+seed's read-back of its stress, after it, prints dozens of lines). ngspice
+prints its statements through `cp_err`, with a command's other messages, so that
+the operating point that each seed captures after its analyses, whose messages
+go to a file of the session's (`op >& <file>`, "Every simulation keeps an
+operating point ..."), sends its own there, and its failure, which fails no
+session, says nothing to the kernel; a deck that sends an analysis's messages to
+a file so has the kernel read nothing of it, which the compiler's decks do of
+the capture alone. solver/kernel_test.py simulates, with the pinned ngspice, a
+session of three seeds whose second's transient aborts, and that seed's alone,
+each failing in those words; the same session complete, its plots ngspice's bit
+for bit; a title and an `echo` of ngspice's words, which fail no session; a
+transient that a breakpoint interrupts and a `resume` completes, which fails
+none, and one whose plot is written while it stands interrupted, which an
+operating point then abandons, ngspice exiting 0 without an error, which fails;
+tests.rs holds the words, each outcome, the interrupted analysis's cases, the
+lines that are no statement and the failure whatever ngspice exits with;
+//third_party/ngspice:analysis_status_test holds the statements and fails
+without the patch. It is the kernel's, the one program that reads ngspice's log,
+which no result keeps, and through which every result passes, a solver action's
+and an in-process caller's, before any reader reads it; a check after it would
+read the analysis's plot, and would need to know where each analysis ends, which
+a request's plan holds and the kernel doesn't. Both the kernel and ngspice are
+in every solver action's key ("A solver action runs the kernel alone, ..."), so
+the change reran every simulation of every block, about 6,600 `LedareSimulate`
+actions, which the owner approved for it; the patch, in the same key, reran none
+more. *Rejected:* ngspice's own words taken for its statement, read on its
+output and its error streams as one pipe, which a patch had ngspice write a line
+at a time so that a plot's `binary raw file` line came in order (the first
+version of this change: a title, an `echo` or a warning that held the words
+failed a session that completed, and a `resume` that completed an interrupted
+analysis says nothing, so that it failed too; on one pipe no line's stream is
+known); a check in the readers of a plot that its last point reaches its
+analysis's end (a transient's stop time, a sweep's last value, a frequency's,
+each to a tolerance of its own, and the runner's decoder, sign-off's
+measurements, the views' curves and the operating point's reader would each make
+it, so that one that didn't would read the plot); the deck testing `sim_status`
+after each analysis and failing ngspice (every request's bytes would change,
+rerunning every plan and simulation as well, a deck that the compiler didn't
+write would still pass, and `sim_status` says nothing of a `resume`); the sample
+marked failed in the session's result for its readers to handle (session.proto
+and every reader would change, a reader that didn't check would read it, and a
+result that says so is cached, as "A simulation pool's actions ... have no
+deadline of their own" rejected); statements on a file descriptor of their own
+(the kernel would pass one to the process that it starts, which Rust's `Command`
+doesn't, and the error stream is ngspice's already); ngspice's `-o`, which
+writes both streams to one file in order (it also makes ngspice exit where it
+fails to source a deck and drops its progress lines, which would change which
+sessions fail and what their logs say); the statements always printed (every
+other run of ngspice, a test's or a person's, would print them); an analysis
+fails only where it was abandoned, though its plot was written while it stood
+interrupted (the plot holds it as it stood, cut short).
 
 **Requests that differ only in their testbenches' own sources' DC values
 simulate in one solver session, Monte Carlo samples' seed by seed, and every

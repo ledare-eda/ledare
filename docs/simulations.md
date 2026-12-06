@@ -290,9 +290,13 @@ writes what the analysis simulated, cut short. Such a session fails, even where
 a later analysis completes and ngspice exits 0, so that no measurement reads a
 cut-short analysis as a result: in a Monte Carlo session of several seeds, one
 seed's aborted transient fails the session, as it would fail a session of that
-seed alone. The message names the analysis by the plots that ngspice wrote
-before and after it, `<seed>_<index>.raw`, and quotes what ngspice said of it,
-before the tail of ngspice's log:
+seed alone. So does an analysis that a breakpoint interrupted (`stop when ...`)
+where no `resume` completed it, or where the deck wrote its plot while it stood
+interrupted. The kernel goes by what the bundled ngspice states of each
+analysis, not by its words, so a title or an `echo` that holds them fails
+nothing. The message names the analysis by the plots that ngspice wrote before
+and after it, `<seed>_<index>.raw`, and quotes what ngspice said of it, before
+the tail of ngspice's log:
 
 ```text
 ngspice didn't complete an analysis that it ran after writing 11_op.raw and before writing 12_0.raw:

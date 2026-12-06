@@ -1,0 +1,149 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1990 Regents of the University of California
+SPDX-License-Identifier: BSD-3-Clause
+
+Source: ngspice 47.
+
+With LEDARE_STATUS set in its environment, ngspice states on its error
+stream, each on a line of its own, how each analysis that a command ran
+ended, `ledare-status: <command> <outcome>`, of `completed`, `interrupted`,
+`aborted` and `not-started`, as `dosim` (runcoms.c) tells them apart; how
+each `resume` of an interrupted analysis ended, `ledare-status: resume
+<outcome>` (runcoms2.c); and each file that `write` writes a plot to,
+`ledare-status: write <file>` (rawfile.c). Without it, nothing changes, to
+the byte.
+
+ngspice says that an analysis didn't complete in words of its own, `tran
+simulation(s) aborted`, which a deck's title, its `echo` or its warnings can
+also print, says nothing where `resume` completes an analysis that it
+interrupted, and exits by its last analysis's `sim_status` alone, so that
+one that it aborted before a later one completed leaves no trace in its exit
+status. The solver's kernel sets LEDARE_STATUS and reads these lines on
+ngspice's error stream, which no deck's text reaches but through ngspice's
+own messages, each of which begins with words of its own, and fails a
+session in which an analysis didn't complete, naming it by the plots that
+`write` wrote before and after it (ledare/toolbox/ngspice/docs/decisions.md,
+"A session fails where ngspice says that it didn't complete an analysis,
+..."). The lines go to `cp_err`, with the command's other messages, so that
+a command whose messages a deck sends to a file (`op >& <file>`, as each
+seed's capture of its operating point) sends its own there too.
+
+diff --git a/src/frontend/runcoms.h b/src/frontend/runcoms.h
+--- a/src/frontend/runcoms.h
++++ b/src/frontend/runcoms.h
+@@ -20,6 +20,7 @@
+ void com_disto(wordlist *wl);
+ void com_noise(wordlist *wl);
+ void com_run(wordlist *wl);
++void ledare_status(const char *what, const char *word);
+ #ifdef RFSPICE
+ void com_sp(wordlist* wl);
+ #endif
+diff --git a/src/frontend/runcoms.c b/src/frontend/runcoms.c
+--- a/src/frontend/runcoms.c
++++ b/src/frontend/runcoms.c
+@@ -201,6 +201,20 @@
+ }
+ #endif
+ 
++/* Ledare: with LEDARE_STATUS set in its environment, ngspice states on its
++   error stream, on a line of its own, how each analysis that a command ran
++   ended, `ledare-status: <command> <outcome>` (`completed`, `interrupted`,
++   `aborted` or `not-started`), how each `resume` ended, and each plot that
++   `write` wrote, `ledare-status: write <file>`; through cp_err, so that a
++   command whose messages go to a file (`op >& <file>`) sends its own there. */
++void
++ledare_status(const char *what, const char *word)
++{
++    const char *set = getenv("LEDARE_STATUS");
++    if (set && *set)
++        fprintf(cp_err, "ledare-status: %s %s\n", what, word);
++}
++
+ static int dosim(
+         char *what, /* in: command
+                      * (pz,op,dc,ac,tf,tran,sens,disto,noise,run) */
+@@ -323,9 +337,11 @@
+         if (if_sens_run(ft_curckt->ci_ckt, ww, ft_curckt->ci_symtab) == 1) {
+             /* The circuit was interrupted somewhere. */
+             fprintf(cp_err, "%s simulation interrupted\n", what);
++            ledare_status(what, "interrupted");
+         }
+         else {
+             ft_curckt->ci_inprogress = FALSE;
++            ledare_status(what, "completed");
+         }
+         /* Do a run of the circuit */
+     }
+@@ -334,6 +350,7 @@
+         if (err == 1) {
+             /* The circuit was interrupted somewhere. */
+             fprintf(cp_err, "%s simulation interrupted\n", what);
++            ledare_status(what, "interrupted");
+             err = 0;
+         }
+         else if (err == 2) {
+@@ -341,15 +358,18 @@
+             ft_curckt->ci_inprogress = FALSE;
+             err = 1;
+             cp_vset("sim_status", CP_NUM, &err);
++            ledare_status(what, "aborted");
+         }
+         else if (err == 3) {
+             fprintf(cp_err, "%s simulation not started\n", what);
+             ft_curckt->ci_inprogress = FALSE;
+             err = 1;
+             cp_vset("sim_status", CP_NUM, &err);
++            ledare_status(what, "not-started");
+         }
+         else {
+             ft_curckt->ci_inprogress = FALSE;
++            ledare_status(what, "completed");
+         }
+     }
+     /* close the rawfile */
+diff --git a/src/frontend/runcoms2.c b/src/frontend/runcoms2.c
+--- a/src/frontend/runcoms2.c
++++ b/src/frontend/runcoms2.c
+@@ -161,11 +161,14 @@
+         /* The circuit was interrupted somewhere. */
+ 
+         fprintf(cp_err, "simulation interrupted\n");
++        ledare_status("resume", "interrupted");
+     } else if (err == 2) {
+         fprintf(cp_err, "simulation aborted\n");
+         ft_curckt->ci_inprogress = FALSE;
++        ledare_status("resume", "aborted");
+     } else {
+         ft_curckt->ci_inprogress = FALSE;
++        ledare_status("resume", "completed");
+     }
+ }
+ 
+diff --git a/src/frontend/rawfile.c b/src/frontend/rawfile.c
+--- a/src/frontend/rawfile.c
++++ b/src/frontend/rawfile.c
+@@ -16,6 +16,7 @@
+ #include "ngspice/stringskip.h"
+ 
+ #include "rawfile.h"
++#include "runcoms.h"
+ #include "variable.h"
+ #include "../misc/misc_time.h"
+ 
+@@ -77,6 +78,7 @@
+             return;
+         }
+         fprintf(cp_out, "binary raw file \"%s\"\n", name);
++        ledare_status("write", name);
+     }
+     else {
+         if ((fp = fopen(name, app ? "a" : "w")) == NULL) {
+@@ -84,6 +86,7 @@
+             return;
+         }
+         fprintf(cp_out, "ASCII raw file \"%s\"\n", name);
++        ledare_status("write", name);
+     }
+     /* --------------------------------------------------------------------*/
+ 

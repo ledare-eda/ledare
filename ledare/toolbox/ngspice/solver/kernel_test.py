@@ -322,6 +322,27 @@ def _seeds(
     )
 
 
+def _divider(
+    title: str, lines: str, outputs: list[tuple[str, str]]
+) -> session_pb2.SessionRequest:
+    """A session of a divider whose deck, of `title`, runs `lines` in its
+    `.control` section, and whose plot outputs are `outputs`."""
+    return session_pb2.SessionRequest(
+        deck=f"{title}\n"
+        "V1 a 0 1\n"
+        "R1 a b 1k\n"
+        "R2 b 0 1k\n"
+        ".control\n"
+        "set filetype=binary\n"
+        "optran 1 1 1 0 0 0\n" + lines + ".endc\n.end\n",
+        spiceinit=["set ngbehavior=hsa"],
+        outputs=[
+            session_pb2.Output(name=name, plot_prefix=prefix)
+            for name, prefix in outputs
+        ],
+    )
+
+
 def _bits(values: npt.NDArray[np.float64] | npt.NDArray[np.complex128]) -> list[int]:
     """Each value's bits, of a complex value its real and then its imaginary
     part's, as the array holds them, which no arithmetic changes."""
@@ -962,6 +983,91 @@ class KernelTest(unittest.TestCase):
                 request_digest=kernel.digest(request)
             ).SerializeToString(deterministic=True),
         )
+
+    def complete(self, request: session_pb2.SessionRequest, label: str) -> None:
+        """That ngspice runs `request`'s deck alone and exits 0, and the
+        kernel writes its session as ever, each plot's file ngspice's values,
+        bit for bit."""
+        exited, where = self.ngspice_ran(request)
+        self.assertEqual(exited, 0, label)
+        case = _Case(
+            {
+                output.name: (where / output.name).read_bytes()
+                for output in request.outputs
+            },
+            [(output.name, output.plot_prefix) for output in request.outputs],
+        )
+        self.assertEqual(self.simulate(request, None, {}, 60), (0, ""), label)
+        self.checked(request, case, label)
+
+    def test_ngspices_words_in_a_decks_text_fail_no_session(self) -> None:
+        """ngspice's words that an analysis didn't complete, in a deck's
+        title, which ngspice prints, or in a warning that it echoes, fail no
+        session whose ngspice completed every analysis: the kernel goes by
+        what ngspice states on its error stream alone."""
+        for label, title, echo in (
+            ("a title", "tran simulation(s) aborted", ""),
+            (
+                "an echo of a warning",
+                "a divider",
+                'echo "Warning: earlier simulation interrupted"\n',
+            ),
+            (
+                "an echo of a statement",
+                "a divider",
+                "echo ledare-status: tran aborted\n",
+            ),
+        ):
+            with self.subTest(case=label):
+                request = _divider(
+                    title,
+                    f"{echo}tran 1n 1u\nwrite {kernel.OUTPUT}/one.raw all\n",
+                    [("one.raw", "transient")],
+                )
+                self.complete(request, label)
+
+    def test_an_interrupted_analysis_fails_unless_a_resume_completes_it(
+        self,
+    ) -> None:
+        """A breakpoint interrupts a transient at 0.5 µs (`stop when time >
+        0.5u`), which leaves ngspice's `sim_status` 0. Where a `resume`
+        completes it, after the breakpoint is deleted, its plot reaches 1 µs
+        and the session is written as ever. Where the deck writes its plot
+        while it stands interrupted, deletes the breakpoint and completes an
+        operating point, which abandons it, ngspice exits 0 and prints no error, and its plot
+        ends at 0.5 µs: the session fails, naming the analysis by the plot
+        that ngspice wrote after it, which holds it as it stood."""
+        stop = "stop when time > 0.5u\ntran 1n 1u\n"
+        resumed = _divider(
+            "a divider",
+            f"{stop}delete 1\nresume\nwrite {kernel.OUTPUT}/one.raw all\n",
+            [("one.raw", "transient")],
+        )
+        exited, where = self.ngspice_ran(resumed)
+        (whole,) = raw_testing.plots((where / "one.raw").read_bytes())
+        self.assertEqual(whole.in_order[0][-1], 1e-6)
+        self.complete(resumed, "resumed")
+        abandoned = _divider(
+            "a divider",
+            f"{stop}write {kernel.OUTPUT}/one.raw all\ndelete 1\nop\n"
+            f"write {kernel.OUTPUT}/two.raw all\n",
+            [("one.raw", "transient"), ("two.raw", _OP)],
+        )
+        exited, where = self.ngspice_ran(abandoned)
+        self.assertEqual(exited, 0)
+        (cut,) = raw_testing.plots((where / "one.raw").read_bytes())
+        self.assertLess(cut.in_order[0][-1], 0.6e-6)
+        found, message = self.simulate(abandoned, None, {}, 60)
+        self.assertEqual(found, 1, message)
+        self.assertTrue(
+            message.startswith(
+                "ngspice didn't complete an analysis that it ran before writing "
+                "one.raw:\ndoAnalyses: pause requested\ntran simulation interrupted\n"
+            ),
+            message,
+        )
+        self.assertNotIn("Error", message)
+        self.assertEqual(list(self.session.iterdir()), [])
 
     def test_failed_operating_points_and_disabled_optran_fail_the_session(
         self,

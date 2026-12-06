@@ -24,11 +24,11 @@
 //!
 //! It returns UTF-8 text unchanged (`Output.text`) and fails a session if
 //! ngspice printed an error, even if ngspice exited 0 and wrote its outputs
-//! (`reported_error`), and if ngspice said that it didn't complete an
-//! analysis, whatever it exited with, naming the analysis by the plots that
-//! ngspice wrote before and after it (`incomplete`): it reads ngspice's
-//! output and error streams on one pipe, in the order that ngspice printed
-//! them (`run`).
+//! (`reported_error`), and if ngspice didn't complete an analysis, whatever
+//! it exited with, as the pinned ngspice states it on its error stream, where
+//! the kernel has it state how each analysis ended (`STATUS`), naming the
+//! analysis by the plots that ngspice wrote before and after it
+//! (`incomplete`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
@@ -1220,14 +1220,83 @@ fn error_line(line: &str) -> bool {
     error_message(line.trim_start()) || line.trim_end().ends_with(NO_SUCH_COMMAND)
 }
 
-/// The ends of the lines by which ngspice 47 says that it didn't complete
-/// an analysis that a command ran, of the command's name and a space or
+/// The variable of ngspice's environment by which the kernel has the
+/// pinned ngspice state how each analysis ended ([`STATUS`]).
+const STATUS_VARIABLE: &str = "LEDARE_STATUS";
+
+/// The beginning of each line by which the pinned ngspice states, on its
+/// error stream, where its environment sets [`STATUS_VARIABLE`]
+/// (//third_party/ngspice:analysis_status.patch): how an analysis that a
+/// command ran ended, `ledare-status: tran aborted`; how a `resume` of one
+/// that it interrupted ended, `ledare-status: resume completed`; and each
+/// file that `write` wrote a plot to, `ledare-status: write ./12_0.raw`.
+/// ngspice's error stream carries its own messages alone, each of which
+/// begins with words of its own, so that no title, `echo` or warning of a
+/// deck's prints one, as each may print ngspice's words of an analysis that
+/// didn't complete, `tran simulation(s) aborted`.
+const STATUS: &str = "ledare-status: ";
+
+/// How ngspice states that an analysis, or a `resume` of one, ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    Completed,
+    /// Paused, by a breakpoint or an interrupt, until a `resume` goes on
+    /// with it; a later analysis abandons it, and so does ngspice's end.
+    Interrupted,
+    Aborted,
+    NotStarted,
+}
+
+/// What a line of ngspice's error stream states ([`STATUS`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Stated<'a> {
+    /// `write` wrote a plot to the file, whose path is the deck's, less the
+    /// session's directory ([`WRITTEN_TO`]).
+    Wrote(&'a str),
+    /// An analysis that a command ran ended so, or, `resumed`, a `resume`
+    /// of the one that ngspice interrupted.
+    Ended { resumed: bool, outcome: Outcome },
+}
+
+/// What `line` states, where it is the whole of one of the lines that
+/// [`STATUS`] begins; none of any other line.
+fn stated(line: &str) -> Option<Stated<'_>> {
+    let rest = line.strip_prefix(STATUS)?;
+    if let Some(path) = rest.strip_prefix("write ") {
+        return Some(Stated::Wrote(
+            path.strip_prefix(WRITTEN_TO)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .unwrap_or(path),
+        ));
+    }
+    let (command, outcome) = rest.split_once(' ')?;
+    let outcome = match outcome {
+        "completed" => Outcome::Completed,
+        "interrupted" => Outcome::Interrupted,
+        "aborted" => Outcome::Aborted,
+        "not-started" => Outcome::NotStarted,
+        _ => return None,
+    };
+    let command = !command.is_empty() && command.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    command.then_some(Stated::Ended {
+        resumed: rest.starts_with("resume "),
+        outcome,
+    })
+}
+
+/// The beginning of the line by which ngspice 47 gives the reason that an
+/// analysis didn't complete (`ft_sperror(err, "doAnalyses")`,
+/// src/frontend/spiceif.c): `doAnalyses: TRAN:  Timestep too small; time =
+/// 1.625e-07, ...`.
+const REASON: &str = "doAnalyses:";
+
+/// The ends of the lines by which ngspice 47 says in its own words that it
+/// didn't complete an analysis, after the command's name and a space or
 /// alone: `dosim` (src/frontend/runcoms.c) prints `<command> simulation(s)
 /// aborted`, `<command> simulation interrupted` or `<command> simulation
 /// not started`, and `com_resume` (runcoms2.c) `simulation aborted` or
-/// `simulation interrupted`, each on its error stream. An analysis that
-/// ngspice interrupted leaves `sim_status` 0, and one that it aborted 1,
-/// which the next analysis sets to its own, and ngspice exits by the last.
+/// `simulation interrupted`. The kernel quotes them; what it goes by is
+/// what ngspice states ([`STATUS`]).
 const UNFINISHED: [&str; 4] = [
     "simulation(s) aborted",
     "simulation aborted",
@@ -1235,11 +1304,15 @@ const UNFINISHED: [&str; 4] = [
     "simulation not started",
 ];
 
-/// The beginning of the line by which ngspice 47 gives the reason that an
-/// analysis didn't complete, before it says so (`ft_sperror(err,
-/// "doAnalyses")`, src/frontend/spiceif.c): `doAnalyses: TRAN:  Timestep too
-/// small; time = 1.625e-07, ...`.
-const REASON: &str = "doAnalyses:";
+/// Whether `line` is one of ngspice's words that it didn't complete an
+/// analysis: one of [`UNFINISHED`], alone or after a space.
+fn unfinished(line: &str) -> bool {
+    let line = line.trim();
+    UNFINISHED.iter().any(|end| {
+        line.strip_suffix(end)
+            .is_some_and(|before| before.is_empty() || before.ends_with(' '))
+    })
+}
 
 /// Whether `line` is one of ngspice's warnings: one that begins, after its
 /// indentation, with "warning", in any case, then a colon or a space and a
@@ -1259,85 +1332,129 @@ fn warning_line(line: &str) -> bool {
         })
 }
 
-/// Whether `line` is one by which ngspice says that it didn't complete an
-/// analysis: one of [`UNFINISHED`], alone or after a space.
-fn unfinished(line: &str) -> bool {
-    let line = line.trim();
-    UNFINISHED.iter().any(|end| {
-        line.strip_suffix(end)
-            .is_some_and(|before| before.is_empty() || before.ends_with(' '))
-    })
-}
-
-/// The plot that `line` says that ngspice wrote, where it is the line that
-/// `write` prints of a plot (src/frontend/rawfile.c), `binary raw file
-/// "./1_0.raw"`: its path as the deck names it, less the session's
-/// directory ([`WRITTEN_TO`]); none of any other line.
-fn written_plot(line: &str) -> Option<&str> {
-    let line = line.trim_end();
-    let path = ["binary raw file \"", "ASCII raw file \""]
-        .iter()
-        .find_map(|start| line.strip_prefix(start))?
-        .strip_suffix('"')?;
-    Some(
-        path.strip_prefix(WRITTEN_TO)
-            .and_then(|rest| rest.strip_prefix('/'))
-            .unwrap_or(path),
-    )
-}
-
-/// An analysis that ngspice didn't complete, as its log says: the plots
-/// that it wrote last before it and next after it, where it wrote any, and
-/// what it said of it since the plot before, each line by which it reported
-/// an error ([`error_line`]) or warned ([`warning_line`]), as the singular
-/// matrix's that names a node of a failed operating point, its reason
-/// ([`REASON`]) and its line that says that it didn't complete it
-/// ([`unfinished`]), each once, where it first said it: ngspice repeats a
-/// warning at each step of its search for an operating point, and at each
-/// load of a circuit.
+/// An analysis that ngspice didn't complete, as its error stream states:
+/// the plots that it wrote last before it and next after it, where it wrote
+/// any, and what it said of it since the last that it stated before it,
+/// each line by which it reported an error ([`error_line`]) or warned
+/// ([`warning_line`]), as the singular matrix's that names a node of a
+/// failed operating point, its reason ([`REASON`]) and its words that it
+/// didn't complete it ([`unfinished`]), each once, where it first said it:
+/// ngspice repeats a warning at each step of its search for an operating
+/// point.
+#[derive(Clone)]
 struct Unfinished<'a> {
     after: Option<&'a str>,
     before: Option<&'a str>,
     said: Vec<&'a str>,
 }
 
+/// The analysis that ngspice interrupted, until a `resume` completes it or
+/// a later analysis abandons it, and whether a plot was written while it
+/// stood so, which makes it one that ngspice didn't complete already.
+struct Interrupted<'a> {
+    unfinished: Unfinished<'a>,
+    written: bool,
+}
+
 /// Why the session fails where ngspice didn't complete an analysis, as its
-/// log, `log`, says, which is in the order that it was printed ([`run`]):
-/// each such analysis, by the plots that ngspice wrote before and after it,
-/// with what it said of it ([`Unfinished`]); none where it completed every
-/// analysis. A Monte Carlo session's deck writes each seed's analyses in
-/// turn, `<seed>_<index>.raw` after each, so that the plot that ngspice
-/// wrote after an analysis that it didn't complete names its seed and its
-/// analysis. ngspice goes on to the deck's next line, and exits by its last
-/// analysis's `sim_status` alone, so that this is the one word of an
-/// analysis cut short where a later one completes: a transient whose step
-/// fell too small prints no error.
-fn incomplete(log: &str) -> Option<String> {
+/// error stream, `errors`, states it ([`STATUS`]), in the order that it ran
+/// them: each such analysis, by the plots that ngspice wrote before and
+/// after it, with what it said of it ([`Unfinished`]); none where it
+/// completed every analysis. An analysis that ngspice aborted, or didn't
+/// start, is one. One that it interrupted, which leaves `sim_status` 0, is
+/// one where a later analysis abandons it, of whatever circuit, as ngspice
+/// abandons any that it interrupted where it runs another (`dosim`), or
+/// where ngspice ends, unless a `resume` completes it first; and so is one
+/// whose plot ngspice wrote while it stood interrupted, which holds it as it
+/// stood, though a `resume` completes it after. ngspice can hold one
+/// interrupted analysis alone, as a `resume` goes on with the current
+/// circuit's, and another analysis abandons every one. A Monte Carlo
+/// session's deck writes each seed's analyses in turn, `<seed>_<index>.raw`
+/// after each, so that the plot that ngspice wrote after an analysis that it
+/// didn't complete names its seed and its analysis. ngspice goes on to the
+/// deck's next line, and exits by its last analysis's `sim_status` alone,
+/// so that this is the one word of an analysis cut short where a later one
+/// completes: a transient whose step fell too small prints no error.
+fn incomplete(errors: &str) -> Option<String> {
     let mut found: Vec<Unfinished> = Vec::new();
     // Of `found`, the first that has no plot after it yet.
     let mut open = 0;
+    let mut interrupted: Option<Interrupted> = None;
     let mut after = None;
-    let mut said = Vec::new();
-    for line in log.lines() {
-        if let Some(plot) = written_plot(line) {
-            for unfinished in &mut found[open..] {
-                unfinished.before = Some(plot);
+    let mut said: Vec<&str> = Vec::new();
+    for line in errors.lines() {
+        match stated(line) {
+            Some(Stated::Wrote(plot)) => {
+                if let Some(standing) = interrupted.as_mut().filter(|standing| !standing.written) {
+                    standing.written = true;
+                    found.push(standing.unfinished.clone());
+                }
+                for unfinished in &mut found[open..] {
+                    unfinished.before = Some(plot);
+                }
+                open = found.len();
+                after = Some(plot);
+                said.clear();
             }
-            open = found.len();
-            after = Some(plot);
-            said.clear();
-        } else if unfinished(line) {
-            said.push(line);
-            found.push(Unfinished {
-                after,
-                before: None,
-                said: std::mem::take(&mut said),
-            });
-        } else if (error_line(line) || warning_line(line) || line.trim_start().starts_with(REASON))
-            && !said.contains(&line)
-        {
-            said.push(line);
+            Some(Stated::Ended {
+                resumed: false,
+                outcome,
+            }) => {
+                if let Some(abandoned) = interrupted.take().filter(|standing| !standing.written) {
+                    found.push(abandoned.unfinished);
+                }
+                let unfinished = Unfinished {
+                    after,
+                    before: None,
+                    said: std::mem::take(&mut said),
+                };
+                match outcome {
+                    Outcome::Completed => {}
+                    Outcome::Interrupted => {
+                        interrupted = Some(Interrupted {
+                            unfinished,
+                            written: false,
+                        })
+                    }
+                    Outcome::Aborted | Outcome::NotStarted => found.push(unfinished),
+                }
+            }
+            Some(Stated::Ended {
+                resumed: true,
+                outcome,
+            }) => {
+                let more = std::mem::take(&mut said);
+                match (outcome, interrupted.take()) {
+                    (Outcome::Completed, _) => {}
+                    (Outcome::Interrupted, Some(mut standing)) => {
+                        standing.unfinished.said.extend(more);
+                        interrupted = Some(standing);
+                    }
+                    (_, Some(standing)) if standing.written => {}
+                    (_, Some(mut standing)) => {
+                        standing.unfinished.said.extend(more);
+                        found.push(standing.unfinished);
+                    }
+                    (_, None) => found.push(Unfinished {
+                        after,
+                        before: None,
+                        said: more,
+                    }),
+                }
+            }
+            None => {
+                let of_it = error_line(line)
+                    || warning_line(line)
+                    || line.trim_start().starts_with(REASON)
+                    || unfinished(line);
+                if of_it && !said.contains(&line) {
+                    said.push(line);
+                }
+            }
         }
+    }
+    if let Some(abandoned) = interrupted.filter(|standing| !standing.written) {
+        found.push(abandoned.unfinished);
     }
     let ran = |unfinished: &Unfinished| match (unfinished.after, unfinished.before) {
         (Some(after), Some(before)) => {
@@ -1482,10 +1599,10 @@ pub struct Solver {
     pub deadline: Option<u64>,
 }
 
-/// What ngspice writes on its pipe, read in a thread of its own, so that
-/// ngspice never waits on a full pipe, and kept as it is read, so that what
-/// it wrote by its deadline is there while a process that it started (a
-/// deck's `shell` command) holds the pipe open.
+/// What ngspice writes on one of its pipes, read in a thread of its own, so
+/// that ngspice never waits on a full pipe, and kept as it is read, so that
+/// what it wrote by its deadline is there while a process that it started
+/// (a deck's `shell` command) holds the pipe open.
 struct Drain {
     written: Arc<Mutex<Vec<u8>>>,
     /// Disconnected when the pipe has closed and all of it is read; nothing
@@ -1494,12 +1611,15 @@ struct Drain {
 }
 
 impl Drain {
-    fn start(mut source: impl Read + Send + 'static) -> Drain {
+    fn start(source: Option<impl Read + Send + 'static>) -> Drain {
         let written = Arc::new(Mutex::new(Vec::new()));
         let kept = Arc::clone(&written);
         let (reading, finished) = mpsc::channel();
         thread::spawn(move || {
             let _reading = reading;
+            let Some(mut source) = source else {
+                return;
+            };
             let mut buffer = [0; 1 << 16];
             loop {
                 match source.read(&mut buffer) {
@@ -1541,11 +1661,11 @@ impl Drain {
 }
 
 /// How a run of ngspice ended: its exit status, or None where it ran past
-/// its deadline, and what it wrote by then on its output and its error
-/// streams, which are one pipe ([`run`]).
+/// its deadline, and what it wrote on stdout and stderr by then.
 struct Ran {
     status: Option<ExitStatus>,
-    written: Vec<u8>,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
 }
 
 /// ngspice's exit status, or None where it hadn't exited by `end`, when it
@@ -1570,45 +1690,37 @@ fn wait(child: &mut Child, end: Option<Instant>) -> io::Result<Option<ExitStatus
     }
 }
 
-/// Runs ngspice on `deck`, until it has exited and closed its pipe, or,
+/// Runs ngspice on `deck`, until it has exited and closed its pipes, or,
 /// given a deadline, until then at most, as Python's `subprocess.run` with
 /// a timeout did: past it, ngspice is killed and waited for, and the run
 /// returns what it read by then, waiting for no process that holds the
-/// pipe, which ngspice's end doesn't close. ngspice's output and error
-/// streams are one pipe, so that what it printed on them is read in the
-/// order that it was written, which is the order printed, a line at a time,
-/// as the pinned ngspice writes its output a line at a time
-/// (//third_party/ngspice:ordered_log.patch) and its errors at once
-/// ([`incomplete`] reads that order).
+/// pipes, which ngspice's end doesn't close. Its environment has it state
+/// how each analysis ended, on its error stream ([`STATUS_VARIABLE`]).
 fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
-    let (reader, writer) = io::pipe()?;
     // ngspice stays in the kernel's process group, which Bazel kills when it
     // cancels the action.
-    let mut command = Command::new(&solver.ngspice);
-    command
+    let mut child = Command::new(&solver.ngspice)
         .arg("-b")
         .arg(deck)
         .current_dir(directory)
         .env_clear()
         .envs(solver.environment.iter().map(|(key, value)| (key, value)))
         .env("HOME", directory)
+        .env(STATUS_VARIABLE, "1")
         .stdin(Stdio::inherit())
-        .stdout(writer.try_clone()?)
-        .stderr(writer);
-    let spawned = command.spawn();
-    // The command holds the kernel's copies of the pipe's writing end: with
-    // them gone, the pipe closes once ngspice, and what it started, have
-    // closed theirs.
-    drop(command);
-    let mut child = spawned?;
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
     let end = solver
         .deadline
         .map(|seconds| Instant::now() + Duration::from_secs(seconds));
-    let written = Drain::start(reader);
-    let status = wait(&mut child, end)?.filter(|_| written.closed(end));
+    let stdout = Drain::start(child.stdout.take());
+    let stderr = Drain::start(child.stderr.take());
+    let status = wait(&mut child, end)?.filter(|_| stdout.closed(end) && stderr.closed(end));
     Ok(Ran {
         status,
-        written: written.written(),
+        stdout: stdout.written(),
+        stderr: stderr.written(),
     })
 }
 
@@ -1709,17 +1821,20 @@ fn simulated(
     fs::write(directory.join(".spiceinit"), spiceinit)
         .map_err(|cause| failure("can't write .spiceinit", cause))?;
     let ran = run(solver, &deck, directory).map_err(|cause| failure("can't run ngspice", cause))?;
-    let written = text(&ran.written);
-    let log = tail(&written);
     let Some(status) = ran.status else {
+        let mut written = ran.stdout;
+        written.extend_from_slice(&ran.stderr);
         return Err(Error::Timeout(format!(
-            "ngspice exceeded its {} second timeout:\n{log}",
+            "ngspice exceeded its {} second timeout:\n{}",
             solver.deadline.unwrap_or_default(),
+            tail(&text(&written))
         )));
     };
+    let written = text(&ran.stdout) + &text(&ran.stderr);
+    let log = tail(&written);
     // Before its exit status, which is its last analysis's alone, and its
     // errors, which an analysis cut short needn't print.
-    if let Some(said) = incomplete(&written) {
+    if let Some(said) = incomplete(&text(&ran.stderr)) {
         return failed(format!("{said}\n{log}"));
     }
     if !status.success() {

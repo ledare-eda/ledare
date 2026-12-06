@@ -956,7 +956,8 @@ fn execution_substitutes_paths_and_gives_ngspice_its_environment() {
     let (directory, ngspice) = stand_in(
         "kernel-execute",
         "#!/bin/sh\nset -e\n\
-         { echo \"$1 $2\"; echo \"$HOME\"; echo \"$MODEL_FLAG ${TEST_SRCDIR-unset}\"; \
+         { echo \"$1 $2\"; echo \"$HOME\"; \
+           echo \"$MODEL_FLAG ${TEST_SRCDIR-unset} ${LEDARE_STATUS-unset}\"; \
            cat .spiceinit; } > \"$WHERE/seen\"\n\
          cat \"$2\" > \"$WHERE/deck\"\n\
          cp \"$WHERE/plot.raw\" point.raw\n",
@@ -991,7 +992,8 @@ fn execution_substitutes_paths_and_gives_ngspice_its_environment() {
     let session = lines[1];
     assert!(session.contains("/ledare-sim-"), "{session}");
     assert_eq!(lines[0], format!("-b {session}/deck.cir"));
-    assert_eq!(lines[2], "value unset");
+    // And the kernel's own, that has ngspice state how each analysis ended.
+    assert_eq!(lines[2], "value unset 1");
     assert_eq!(lines[3], "set ngbehavior=hsa");
     assert_eq!(
         fs::read_to_string(directory.join("deck")).unwrap(),
@@ -1078,80 +1080,75 @@ fn ngspice_reports_errors_by_their_lines_and_its_warnings_are_none() {
     }
 }
 
-/// The lines that ngspice 47 prints of a transient that it aborted, as in
-/// the session that found the kernel's gap, as the kernel reads them: the
-/// last reference value, its reason and its line that says so.
-const ABORTED: &str = " Reference value :  1.41419e-07\n\
-    doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.\n\
+/// What ngspice 47 prints on its error stream of a transient that it
+/// aborted, as in the session that found the kernel's gap, and states of it
+/// where the kernel asks (`STATUS`): its reason, its words that it aborted
+/// it and its statement.
+const ABORTED: &str = "doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.\n\
     \n\
     \n\
-    tran simulation(s) aborted\n";
+    tran simulation(s) aborted\n\
+    ledare-status: tran aborted\n";
 
-/// A transient that ngspice completed, then wrote, as the kernel reads it.
+/// The reason that `ABORTED` gives.
+const REASON_GIVEN: &str = "doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.";
+
+/// What ngspice prints on its error stream of a transient that a
+/// breakpoint interrupted.
+const INTERRUPTED: &str = "doAnalyses: pause requested\n\n\
+    tran simulation interrupted\n\
+    ledare-status: tran interrupted\n";
+
+/// What ngspice states on its error stream of a plot that `write` wrote.
+fn wrote(name: &str) -> String {
+    format!("ledare-status: write ./{name}\n")
+}
+
+/// What ngspice states on its error stream of a transient that it
+/// completed, then wrote.
 fn completed(name: &str) -> String {
-    format!(
-        "Initial Transient Solution\n--------------------------\n\n\
-         error                                        1\n\n\
-         No. of Data Rows : 1008\nbinary raw file \"./{name}\"\n"
-    )
+    format!("ledare-status: tran completed\n{}", wrote(name))
+}
+
+/// The kernel's words of one analysis that ngspice didn't complete, which
+/// it ran where `ran` says, and of which it said `said`.
+fn one(ran: &str, said: &str) -> Option<String> {
+    Some(format!("ngspice didn't complete an analysis{ran}:\n{said}"))
 }
 
 #[test]
 fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
-    let reason = "doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, \
-        timestep = 1.5625e-23: cause unrecorded.";
+    let aborted = format!("{REASON_GIVEN}\ntran simulation(s) aborted");
     // A Monte Carlo session of three seeds, whose second aborted, after
     // which ngspice went on to write its plot, cut short, and the third's.
     let seeds = format!(
-        "{}{ABORTED}\nNo. of Data Rows : 538\nbinary raw file \"./2_0.raw\"\n{}\
-         Note: Simulation executed from .control section\n",
+        "{}{ABORTED}{}{}",
         completed("1_0.raw"),
+        wrote("2_0.raw"),
         completed("3_0.raw"),
     );
     assert_eq!(
-        incomplete(&seeds).as_deref(),
-        Some(
-            format!(
-                "ngspice didn't complete an analysis that it ran after writing 1_0.raw \
-                 and before writing 2_0.raw:\n{reason}\ntran simulation(s) aborted"
-            )
-            .as_str()
+        incomplete(&seeds),
+        one(
+            " that it ran after writing 1_0.raw and before writing 2_0.raw",
+            &aborted
         )
     );
-    // The first analysis, alone, of a session that wrote no plot before it;
-    // the last, after which it wrote none; and one of a deck that wrote
-    // none.
+    // The first analysis, of a session that wrote no plot before it; the
+    // last, after which it wrote none; and one of a deck that wrote none.
     assert_eq!(
-        incomplete(&format!("{ABORTED}binary raw file \"./0_0.raw\"\n")).as_deref(),
-        Some(
-            format!(
-                "ngspice didn't complete an analysis that it ran before writing \
-                 0_0.raw:\n{reason}\ntran simulation(s) aborted"
-            )
-            .as_str()
-        )
+        incomplete(&format!("{ABORTED}{}", wrote("0_0.raw"))),
+        one(" that it ran before writing 0_0.raw", &aborted)
     );
     assert_eq!(
-        incomplete(&format!("{}{ABORTED}", completed("1_0.raw"))).as_deref(),
-        Some(
-            format!(
-                "ngspice didn't complete an analysis that it ran after writing \
-                 1_0.raw:\n{reason}\ntran simulation(s) aborted"
-            )
-            .as_str()
-        )
+        incomplete(&format!("{}{ABORTED}", completed("1_0.raw"))),
+        one(" that it ran after writing 1_0.raw", &aborted)
     );
-    assert_eq!(
-        incomplete(ABORTED).as_deref(),
-        Some(
-            format!("ngspice didn't complete an analysis:\n{reason}\ntran simulation(s) aborted")
-                .as_str()
-        )
-    );
+    assert_eq!(incomplete(ABORTED), one("", &aborted));
     // Two, each by its own plots, with the errors and the warnings that
     // ngspice printed of the second since the plot before it, each once, not
     // those before that plot, nor its notes and its tables of nodes; a plot
-    // written elsewhere by its path, and as text.
+    // written elsewhere by its path.
     let operating_point = "Warning: singular matrix:  check node n\n\
         Note: Starting dynamic gmin stepping\n\
         Warning: singular matrix:  check node n\n\
@@ -1163,11 +1160,13 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
         warning_flag                                      0                    0\n\
         Error: The operating point could not be simulated successfully.\n\
         doAnalyses: iteration limit reached\n\
-        op simulation(s) aborted\n";
+        op simulation(s) aborted\n\
+        ledare-status: op aborted\n";
     let two = format!(
-        "Error: earlier\nWarning: earlier\nbinary raw file \"/elsewhere/0_0.raw\"\n\
-         {ABORTED}binary raw file \"./1_0.raw\"\n{operating_point}\
-         ASCII raw file \"./1_op.raw\"\n"
+        "Error: earlier\nWarning: earlier\nledare-status: write /elsewhere/0_0.raw\n\
+         {ABORTED}{}{operating_point}{}",
+        wrote("1_0.raw"),
+        wrote("1_op.raw"),
     );
     assert_eq!(
         incomplete(&two).as_deref(),
@@ -1175,7 +1174,7 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
             format!(
                 "ngspice didn't complete 2 analyses:\n\
                  one that it ran after writing /elsewhere/0_0.raw and before writing \
-                 1_0.raw:\n{reason}\ntran simulation(s) aborted\n\
+                 1_0.raw:\n{aborted}\n\
                  one that it ran after writing 1_0.raw and before writing 1_op.raw:\n\
                  Warning: singular matrix:  check node n\n\
                  Warning: Dynamic gmin stepping failed\n\
@@ -1201,67 +1200,117 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
     ] {
         assert_eq!(warning_line(line), warning, "{line}");
     }
-    // Each of ngspice's lines that says that it didn't complete one.
-    for line in [
-        "tran simulation(s) aborted",
-        "ac simulation interrupted",
-        "noise simulation not started",
-        "simulation aborted",
-        "simulation interrupted",
+    // Each outcome that ngspice states of an analysis that it didn't
+    // complete, with its words of it.
+    for (stated, words) in [
+        ("ledare-status: ac aborted", "ac simulation(s) aborted"),
+        (
+            "ledare-status: noise not-started",
+            "noise simulation not started",
+        ),
+        (
+            "ledare-status: tran interrupted",
+            "tran simulation interrupted",
+        ),
     ] {
         assert_eq!(
-            incomplete(&format!("{line}\n")),
-            Some(format!("ngspice didn't complete an analysis:\n{line}")),
-            "{line}"
+            incomplete(&format!("{words}\n{stated}\n")),
+            one("", words),
+            "{stated}"
         );
-    }
-    // Lines that say nothing of the kind: a session whose every analysis
-    // completed, its warnings, its tables of nodes, of nodes of any names,
-    // and ngspice's own words of a deck that it couldn't read.
-    for log in [
-        seeds.replace(ABORTED, ""),
-        "Warning: Dynamic gmin stepping failed\nNote: True gmin stepping completed\n".to_string(),
-        "Node                                   Voltage\n\
-         simulation_aborted                           1\n\
-         xdut.simulation(s)                         0.5\n"
-            .to_string(),
-        "    Simulation interrupted due to error!\n".to_string(),
-        "a simulation(s) aborted early\nresimulation interrupted\n".to_string(),
-    ] {
-        assert_eq!(incomplete(&log), None, "{log:?}");
     }
 }
 
 #[test]
-fn ngspices_output_and_errors_are_read_in_the_order_written() {
-    // On one pipe: on two, read apart, its errors came after its output.
-    let (directory, ngspice) = stand_in(
-        "kernel-order",
-        "#!/bin/sh\necho one\necho two >&2\necho three\necho four >&2\nexit 1\n",
-    );
-    let solver = Solver {
-        ngspice,
-        environment: vec![("PATH".into(), std::env::var_os("PATH").unwrap_or_default())],
-        deadline: Some(60),
-    };
-    let files = files_in(&directory.join("session"), &["point.arrow"]);
+fn ngspices_words_and_a_decks_text_are_no_statement() {
+    // ngspice's words that an analysis didn't complete, which a title, an
+    // `echo` or a warning can print too, without its statement; lines that
+    // are like a statement but aren't one whole, or aren't one of its
+    // outcomes; and a session whose every analysis completed.
+    for errors in [
+        "tran simulation(s) aborted\nsimulation interrupted\nac simulation not started\n",
+        "Circuit: tran simulation(s) aborted\n",
+        "Warning: earlier simulation interrupted\n",
+        "doAnalyses: test note without an abort\n",
+        "Warning: ledare-status: tran aborted\n",
+        "  ledare-status: tran aborted\n",
+        "ledare-status: tran aborted \n",
+        "ledare-status: tran abort\n",
+        "ledare-status: tr-an aborted\n",
+        "ledare-status:  aborted\n",
+        "ledare-status: tran completed\nledare-status: write ./0_0.raw\n",
+    ] {
+        assert_eq!(incomplete(errors), None, "{errors:?}");
+    }
+}
+
+#[test]
+fn an_interrupted_analysis_fails_where_its_plot_is_read_before_a_resume_completes_it() {
+    let said = "doAnalyses: pause requested\ntran simulation interrupted";
+    let resumed = "ledare-status: resume completed\n";
+    let again = "simulation interrupted\nledare-status: resume interrupted\n";
+    // Resumed to its end, at once or after another interruption, then
+    // written.
+    for errors in [
+        format!("{INTERRUPTED}{resumed}{}", wrote("one.raw")),
+        format!("{INTERRUPTED}{again}{resumed}{}", wrote("one.raw")),
+    ] {
+        assert_eq!(incomplete(&errors), None, "{errors:?}");
+    }
+    // Abandoned, by another analysis or by ngspice's end, its plot written
+    // before or not at all.
     assert_eq!(
-        execute(&request("* deck\n"), &directory, &solver, &files).unwrap_err(),
-        Error::Failed("ngspice failed:\none\ntwo\nthree\nfour".to_string())
+        incomplete(&format!(
+            "{INTERRUPTED}{}ledare-status: op completed\n{}",
+            wrote("one.raw"),
+            wrote("two.raw")
+        )),
+        one(" that it ran before writing one.raw", said)
     );
-    fs::remove_dir_all(&directory).unwrap();
+    assert_eq!(
+        incomplete(&format!(
+            "{INTERRUPTED}ledare-status: op completed\n{}",
+            wrote("two.raw")
+        )),
+        one(" that it ran before writing two.raw", said)
+    );
+    assert_eq!(
+        incomplete(&format!("{}{INTERRUPTED}", wrote("zero.raw"))),
+        one(" that it ran after writing zero.raw", said)
+    );
+    // Written while it stood interrupted, which holds it as it stood,
+    // though a `resume` completes it after.
+    assert_eq!(
+        incomplete(&format!(
+            "{INTERRUPTED}{}{resumed}{}",
+            wrote("one.raw"),
+            wrote("two.raw")
+        )),
+        one(" that it ran before writing one.raw", said)
+    );
+    // Resumed, and aborted, with what ngspice said of the `resume` too.
+    assert_eq!(
+        incomplete(&format!(
+            "{INTERRUPTED}{REASON_GIVEN}\nsimulation aborted\nledare-status: resume aborted\n{}",
+            wrote("one.raw")
+        )),
+        one(
+            " that it ran before writing one.raw",
+            &format!("{said}\n{REASON_GIVEN}\nsimulation aborted")
+        )
+    );
 }
 
 #[test]
 fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_with() {
-    // The stand-in writes the session's plots, and prints the log that the
-    // case gives, as ngspice writes a plot cut short after its analysis
-    // aborted, and exits as the case gives: 0, as a later analysis
-    // completed, or 1, as the last didn't.
+    // The stand-in writes the session's plots, prints what the case gives
+    // on its output and its error streams, as ngspice writes a plot cut
+    // short after its analysis aborted, and exits as the case gives: 0, as
+    // a later analysis completed, or 1, as the last didn't.
     let (directory, ngspice) = stand_in(
         "kernel-incomplete",
         "#!/bin/sh\ncp \"$WHERE/plot.raw\" 1_0.raw\ncp \"$WHERE/plot.raw\" 2_0.raw\n\
-         cat \"$WHERE/printed\"\nexit \"$(cat \"$WHERE/status\")\"\n",
+         cat \"$WHERE/printed\"\ncat \"$WHERE/errors\" >&2\nexit \"$(cat \"$WHERE/status\")\"\n",
     );
     fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
     let solver = Solver {
@@ -1282,36 +1331,49 @@ fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_wi
         })
         .collect();
     let session = directory.join("session");
-    let printed = format!(
-        "{}{ABORTED}binary raw file \"./2_0.raw\"\n",
-        completed("1_0.raw")
-    );
-    fs::write(directory.join("printed"), &printed).unwrap();
+    let printed = "Circuit: tran simulation(s) aborted\nbinary raw file \"./1_0.raw\"\n";
+    let errors = format!("{}{ABORTED}{}", completed("1_0.raw"), wrote("2_0.raw"));
+    fs::write(directory.join("printed"), printed).unwrap();
+    fs::write(directory.join("errors"), &errors).unwrap();
+    let log = tail(&format!("{printed}{errors}"));
     for status in ["0", "1"] {
         fs::write(directory.join("status"), status).unwrap();
         let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
         let error = execute(&request, &directory, &solver, &files).unwrap_err();
         assert_eq!(
             error,
-            Error::Failed(format!(
-                "{}\n{}",
-                incomplete(&printed).unwrap(),
-                tail(&printed)
-            )),
+            Error::Failed(format!("{}\n{log}", incomplete(&errors).unwrap())),
             "{status}"
         );
         // A session that fails leaves none of its files.
         assert_eq!(listed(&session), Vec::<String>::new(), "{status}");
     }
-    // Without the analysis cut short, it is written as ever.
+    // Without the analysis cut short; with its statement on the output
+    // stream, which ngspice never prints there and a deck's `echo` does; and
+    // with ngspice's words of one that a title, an `echo` and a warning can
+    // print: it is written as ever.
     fs::write(directory.join("status"), "0").unwrap();
-    fs::write(directory.join("printed"), printed.replace(ABORTED, "")).unwrap();
-    let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
-    execute(&request, &directory, &solver, &files).unwrap();
-    assert_eq!(
-        listed(&session),
-        ["1_0.arrow", "2_0.arrow", "session.binpb"]
-    );
+    for (printed, errors) in [
+        (printed.to_string(), errors.replace(ABORTED, "")),
+        (
+            format!("{printed}ledare-status: tran aborted\n"),
+            errors.replace("ledare-status: tran aborted\n", ""),
+        ),
+        (
+            printed.to_string(),
+            "Warning: earlier simulation interrupted\n".to_string(),
+        ),
+    ] {
+        fs::write(directory.join("printed"), &printed).unwrap();
+        fs::write(directory.join("errors"), &errors).unwrap();
+        let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
+        execute(&request, &directory, &solver, &files).unwrap();
+        assert_eq!(
+            listed(&session),
+            ["1_0.arrow", "2_0.arrow", "session.binpb"]
+        );
+        fs::remove_dir_all(&session).unwrap();
+    }
     fs::remove_dir_all(&directory).unwrap();
 }
 
