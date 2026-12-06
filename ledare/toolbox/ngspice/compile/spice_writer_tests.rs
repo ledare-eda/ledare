@@ -27,9 +27,10 @@ use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::process::Process;
 use crate::spice_writer::{
     ModuleLinesContext, Names, Sample, SpiceCache, area, check_nets, device_line, device_units,
-    finger_lines, length, micrometers, module_lines, mosfet_line, parsed, round_half_to_even_i128,
-    round_half_to_even_u128, shift_external_spice, source_drain, source_value, spice_name,
-    subcircuits, subckt_names,
+    finger_lines, kept, length, micrometers, module_lines, mosfet_line, parsed,
+    round_half_to_even_i128, round_half_to_even_u128, shift_external_spice, source_drain,
+    source_value, spice_name, split_threshold, subcircuits, subckt_names, switch_band,
+    switch_cards, switch_control, switch_least_width,
 };
 use crate::stress::{Mosfets, Stressed};
 
@@ -588,29 +589,97 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
         Some(("cap_mim_2f0fF".into(), 2))
     );
 
-    // A switch is named as the behavioural source that it is to be
-    // written as, has no units, and is refused, by its name, until a deck
-    // carries it.
-    let switch = dev(
-        "1",
-        device::Kind::Switch(Box::new(Switch {
-            a: "a".into(),
-            b: "b".into(),
-            cp: "c".into(),
-            cn: "d".into(),
-            on: 1e3,
-            off: 1e12,
-            threshold: 0.5,
-            width: 0.1,
-            ..Default::default()
-        })),
-    );
-    assert_eq!(spice_name(&switch, None).unwrap(), "B1");
-    assert_eq!(device_units(&switch).unwrap(), None);
+    // A switch is the behavioural source of its law, with no units, so no
+    // mismatch, and its control's source, which holds a node of its own at
+    // v(cp, cn); no one card, which its module writes of names that it
+    // allocates.
+    let switch = |on: f64, off: f64, threshold: f64, width: f64| {
+        dev(
+            "1",
+            device::Kind::Switch(Box::new(Switch {
+                a: "a".into(),
+                b: "b".into(),
+                cp: "c".into(),
+                cn: "d".into(),
+                on,
+                off,
+                threshold,
+                width,
+                ..Default::default()
+            })),
+        )
+    };
+    let cards = |device: &Device| {
+        let Some(device::Kind::Switch(s)) = &device.kind else {
+            unreachable!()
+        };
+        switch_cards(
+            &device.name,
+            "B1",
+            s,
+            ["a", "b", "c", "d"],
+            "E1#control",
+            "1#control",
+        )
+    };
+    let typical = switch(1e3, 1e12, 0.5, 0.1);
+    assert_eq!(spice_name(&typical, None).unwrap(), "B1");
+    assert_eq!(device_units(&typical).unwrap(), None);
     assert_eq!(
-        device_line(&switch, &nets, None).unwrap_err(),
-        "device '1' is a switch, which ngspice decks don't carry yet"
+        device_line(&typical, &nets, None).unwrap_err(),
+        "switch '1' is two cards, its own and its control's source, which its module writes \
+         (switch_cards)"
     );
+    let place = "min(max(0.5 + (v(1#control) - 0.5) / 0.1, 0), 1)";
+    assert_eq!(
+        cards(&typical).unwrap(),
+        [
+            "E1#control 1#control 0 c d 1.0".to_string(),
+            format!(
+                "B1 a b I = v(a,b) * exp(-27.631021116 + (27.631021116 - 6.907755279) * \
+                 {place} * {place} * (3 - 2 * {place}))"
+            )
+        ]
+    );
+    // A threshold of many digits in two numbers, of negative logarithms,
+    // each sign after an operator folded into it; a threshold of 0 none.
+    let place = "min(max(0.5 + (v(1#control) + 999999.1234 + 5.6789e-05) / 0.2, 0), 1)";
+    assert_eq!(
+        cards(&switch(1e-6, 0.5, -999999.123456789, 0.2)).unwrap()[1],
+        format!(
+            "B1 a b I = v(a,b) * exp(0.69314718056 + (-0.69314718056 + 13.815510558) * \
+             {place} * {place} * (3 - 2 * {place}))"
+        )
+    );
+    let place = "min(max(0.5 + v(1#control) / 1e-09, 0), 1)";
+    assert_eq!(
+        cards(&switch(0.5, 1.0, 0.0, 1e-9)).unwrap()[1],
+        format!(
+            "B1 a b I = v(a,b) * exp(0.0 + (0.0 + 0.69314718056) * \
+             {place} * {place} * (3 - 2 * {place}))"
+        )
+    );
+    // Values outside their bounds are refused, naming the switch, in the
+    // validators' words: the deck compiler validates no circuit else.
+    assert_eq!(
+        cards(&switch(1e3, 1e12, 0.5, 2e6)).unwrap_err(),
+        "switch '1': width must be from 1e-9 V to 1e6 V, got 2000000.0"
+    );
+    assert_eq!(
+        cards(&switch(0.0, f64::NAN, 0.5, 0.1)).unwrap_err(),
+        "switch '1': off resistance must be finite, got nan"
+    );
+    assert_eq!(
+        cards(&switch(1e3, 1.5e3, 2e6, 1e-3)).unwrap_err(),
+        "switch '1': off resistance must be at least twice the on resistance, got 1500.0 \
+         and 1000.0; switch '1': threshold must be within 1e6 V of 0, got 2000000.0; \
+         switch '1': width must be at least 1e-9 of the threshold's magnitude, got 0.001 \
+         for a threshold of 2000000.0"
+    );
+    // A band that the circuit's bounds take is written whatever its
+    // width; a deck refuses one too narrow for its tolerance
+    // (`switch_bands`).
+    assert!(cards(&switch(1e3, 1e12, -3.3, 3.3e-9)).is_ok());
 
     // Refusals: missing kind, missing PDK, unknown cells, non-positive share.
     assert_eq!(
@@ -1720,4 +1789,219 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         .unwrap_err(),
         "inverter: line 2: R0 is no MOSFET's instance"
     );
+}
+
+#[test]
+fn a_switchs_threshold_is_its_literal_in_two_numbers_that_ngspice_keeps() {
+    // Its first ten significant digits, and the rest, each a number that
+    // ngspice's eleven digits keep; none of a literal of ten or fewer.
+    for (threshold, high, low) in [
+        (0.0, "0.0", "0.0"),
+        (-0.0, "0.0", "0.0"),
+        (0.5, "0.5", "0.0"),
+        (-3.3, "-3.3", "0.0"),
+        (1e6, "1000000.0", "0.0"),
+        (-1e6, "-1000000.0", "0.0"),
+        (std::f64::consts::PI, "3.141592653", "5.89793e-10"),
+        (1.0 / 3.0, "0.3333333333", "3.33333e-11"),
+        (-13.123567987675, "-13.12356798", "-7.675e-09"),
+        (-999999.123456789, "-999999.1234", "-5.6789e-05"),
+        (1.0000000000000002, "1.0", "2e-16"),
+        (1234567890.5, "1234567890.0", "0.5"),
+        (1.2345678901234e-300, "1.23456789e-300", "1.234e-310"),
+    ] {
+        let (h, l) = split_threshold(threshold);
+        assert_eq!(
+            (ledare_literals::float(h), ledare_literals::float(l)),
+            (high.to_string(), low.to_string()),
+            "{threshold}"
+        );
+    }
+    // Both numbers' digits are the literal's own, ten at most and seven at
+    // most, of one sign: across magnitudes and digits, of every length.
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    for _ in 0..20_000 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let threshold = f64::from_bits(state);
+        if !threshold.is_finite() {
+            continue;
+        }
+        let (high, low) = split_threshold(threshold);
+        let digits = |x: f64| {
+            let written = format!("{x:e}");
+            let (mantissa, _) = written.split_once('e').unwrap();
+            mantissa.chars().filter(char::is_ascii_digit).count()
+        };
+        assert!(digits(high) <= 10, "{threshold}: {high}");
+        assert!(digits(low) <= 7, "{threshold}: {low}");
+        assert!(low == 0.0 || low.signum() == high.signum(), "{threshold}");
+        assert!(low.abs() < 1e-9 * high.abs(), "{threshold}: {high} {low}");
+        // Their sum in doubles is the threshold within a last place, as
+        // each is the nearest double to its digits.
+        let sum = high + low;
+        assert!(
+            [sum, sum.next_up(), sum.next_down()].contains(&threshold),
+            "{threshold}: {high} {low}"
+        );
+    }
+}
+
+#[test]
+fn a_switchs_logarithms_are_written_to_the_digits_that_ngspice_keeps() {
+    assert_eq!(ledare_literals::float(kept(1e12f64.ln())), "27.631021116");
+    assert_eq!(ledare_literals::float(kept(1e3f64.ln())), "6.907755279");
+    assert_eq!(ledare_literals::float(kept(1e-6f64.ln())), "-13.815510558");
+    assert_eq!(ledare_literals::float(kept(1e15f64.ln())), "34.538776395");
+    assert_eq!(ledare_literals::float(kept(0.0)), "0.0");
+}
+
+#[test]
+fn a_switchs_control_is_named_with_a_hash_that_no_net_or_card_of_the_circuit_holds() {
+    assert_eq!(
+        switch_control("S1"),
+        ("S1#control".to_string(), "ES1#control".to_string())
+    );
+    // A net and a vcvs of the names that a control's node and source would
+    // take without the `#` stay theirs.
+    let device = |name: &str, kind: device::Kind| Device {
+        name: name.into(),
+        kind: Some(kind),
+        ..Default::default()
+    };
+    let tb = Module {
+        name: "bench".into(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![Port {
+            name: "gnd".into(),
+            role: EnumValue::Known(port::Role::GROUND),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["S1_control", "a", "c", "gnd"]
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            devices: vec![
+                device(
+                    "S1",
+                    device::Kind::Switch(Box::new(Switch {
+                        a: "a".into(),
+                        b: "gnd".into(),
+                        cp: "c".into(),
+                        cn: "gnd".into(),
+                        on: 1e3,
+                        off: 1e12,
+                        threshold: 0.5,
+                        width: 0.1,
+                        ..Default::default()
+                    })),
+                ),
+                device(
+                    "S1_control",
+                    device::Kind::Vcvs(Box::new(Vcvs {
+                        p: "S1_control".into(),
+                        n: "gnd".into(),
+                        cp: "a".into(),
+                        cn: "gnd".into(),
+                        gain: 2.0,
+                        ..Default::default()
+                    })),
+                ),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let ports = HashMap::from([("bench".to_string(), vec!["gnd".to_string()])]);
+    let subckts = HashMap::from([("bench".to_string(), "bench".to_string())]);
+    let lines = module_lines(
+        &tb,
+        None,
+        &ports,
+        &subckts,
+        true,
+        &mut ModuleLinesContext::default(),
+    )
+    .unwrap();
+    let place = "min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)";
+    assert_eq!(
+        lines,
+        [
+            "* testbench bench".to_string(),
+            "ES1#control S1#control 0 c 0 1.0".to_string(),
+            format!(
+                "BS1 a 0 I = v(a,0) * exp(-27.631021116 + (27.631021116 - 6.907755279) * \
+                 {place} * {place} * (3 - 2 * {place}))"
+            ),
+            "ES1_control S1_control 0 a 0 2.0".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn a_switchs_band_holds_four_last_places_of_its_control_within_the_decks_tolerance() {
+    let switch = |on: f64, off: f64, threshold: f64, width: f64| Switch {
+        on,
+        off,
+        threshold,
+        width,
+        ..Default::default()
+    };
+    // 6 ln(off/on) 2^-52 |threshold| / (reltol - 3 ln(off/on) 2^-52), of
+    // the switch's own ratio.
+    for (on, off, threshold, reltol) in [
+        (1e-6_f64, 1e15_f64, 3.3_f64, 1e-6_f64),
+        (1e-6, 1e15, 3.3, 1e-9),
+        (1e3, 1e12, -13.123567987675, 1e-6),
+        (0.017315011620630892, 4501408.558850699, 3.3, 1e-9),
+        (1e3, 2e3, 1e6, 1e-3),
+    ] {
+        let places = 6.0 * (off / on).ln() * f64::EPSILON;
+        let least = places * f64::abs(threshold) / (reltol - places / 2.0);
+        let at = switch(on, off, threshold, least);
+        assert_eq!(switch_least_width(&at, reltol), least);
+        // At the least width a band is taken, a last place below it not.
+        assert!(switch_band("bench", "S1", &at, reltol).is_ok());
+        let below = switch(on, off, threshold, least.next_down());
+        assert!(switch_band("bench", "S1", &below, reltol).is_err());
+        // Four last places of |threshold| + width/2 move ln G by reltol.
+        let moved = places * (threshold.abs() + least / 2.0) / least;
+        assert!((moved / reltol - 1.0).abs() < 1e-12, "{moved}");
+    }
+    // The widest switch at an operating point: 6.4e-8 of the threshold, and
+    // 1000 times that under a gradient; a band at the circuit's least, 1e-9
+    // of the threshold, is taken by a transient's 1e-3 alone.
+    let widest = switch(1e-6, 1e15, 3.3, 3.3e-9);
+    assert!((switch_least_width(&widest, 1e-6) / 3.3 / 6.44e-8 - 1.0).abs() < 1e-3);
+    assert!((switch_least_width(&widest, 1e-9) / 3.3 / 6.44e-5 - 1.0).abs() < 1e-3);
+    assert!(switch_band("bench", "S1", &widest, 1e-3).is_ok());
+    assert!(switch_band("bench", "S1", &widest, 1e-6).is_err());
+    // A threshold of 0 needs no width: its node holds values of the band.
+    assert_eq!(
+        switch_least_width(&switch(1e-6, 1e15, 0.0, 1e-9), 1e-9),
+        0.0
+    );
+    // The review's S960 at a gradient's tolerance, named with the width
+    // that it needs.
+    let s960 = switch(
+        0.017315011620630892,
+        4501408.558850699,
+        3.3,
+        3.8778669601325563e-07,
+    );
+    assert!(switch_band("bench", "S960", &s960, 1e-6).is_ok());
+    let least = switch_least_width(&s960, 1e-9);
+    assert_eq!(
+        switch_band("bench", "S960", &s960, 1e-9).unwrap_err(),
+        format!(
+            "bench: switch 'S960': its band of 3.8778669601325563e-07 V is narrower than the \
+             {} V that an operating point solved to reltol 1e-09 needs of its off and on at a \
+             threshold of 3.3 V: its current would move by more than that tolerance with four \
+             last places of its control, so that Newton's iteration may not settle",
+            ledare_literals::float(least)
+        )
+    );
+    assert!((least / 8.5188e-5 - 1.0).abs() < 1e-4, "{least}");
 }

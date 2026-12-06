@@ -10,7 +10,9 @@ ledare/sim/simulator_test.py held of simulator.py's decks there until step
   an analysis that fails, alone or between others.
 - A simulation's drives, of its DC, AC and waveform, and the fixture's
   sources where none drives them; of each seed of a Monte Carlo session.
-- KLU as the solver, SPARSE for a noise analysis and KLU after it, SPARSE
+- KLU as the solver, its DC refinement in scope, of a deck with a switch
+  too, which leaves a floating chain beside it exact, SPARSE for a noise
+  analysis and KLU after it, SPARSE
   for a transient that names it, and for the operating point kept after
   it, and KLU after them, an AC
   analysis after a noise analysis the same to the bit as alone, an ideal
@@ -155,6 +157,29 @@ def _sources(drive_v: float = 1.0, bias: float = 1e-3) -> Block:
     netlist.add("bias", parts.isource(bias, ac=1e-3), p=GROUND, n="current")
     netlist.add("current_load", parts.resistor(2e3), a="current", b=GROUND)
     return netlist.build("sources", [ground(GROUND)])
+
+
+def _chain_with_switch() -> Block:
+    """A floating chain of five 1 mOhm wires behind 500 GOhm from 3.3 V,
+    whose every node is at 3.3 V exactly, and elsewhere a switch of 1 kOhm
+    and 1 TOhm held on, with 1 V across it."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("V1", parts.vsource(3.3), p="src", n=GROUND)
+    netlist.add("RBIAS", parts.resistor(500e9), a="src", b="n0")
+    for wire in range(5):
+        netlist.add(f"RW{wire}", parts.resistor(1e-3), a=f"n{wire}", b=f"n{wire + 1}")
+    switch = circuit_pb2.Switch(on=1e3, off=1e12, threshold=0.5, width=0.1)
+    netlist.add("VA", parts.vsource(1.0), p="a", n=GROUND)
+    netlist.add("VC", parts.vsource(1.0), p="ctl", n=GROUND)
+    netlist.add(
+        "S1",
+        parts.IdealPart(circuit_pb2.Device(switch=switch), ("a", "b", "cp", "cn")),
+        a="a",
+        b=GROUND,
+        cp="ctl",
+        cn=GROUND,
+    )
+    return netlist.build("chain_with_switch", [ground(GROUND)])
 
 
 def _bench(dut: Block, vdd: float, vin: float, ac: float = 0.0) -> Block:
@@ -726,6 +751,42 @@ class SolverTest(unittest.TestCase):
             session_seeds=(1, 2),
         ).request
         check_request(mc_req, pdk=_GF, min_op_lines=4, label="mc_source_two_seeds")
+
+        # 6. A switch, the behavioural source that the netlister writes it
+        # as (`ASRC`, one of the refinement's device types), keeps the
+        # deck in its scope, as ngspice's own `S` would not; so does a
+        # Monte Carlo deck of one, whose switch has no mismatch: its card
+        # is the nominal deck's.
+        switch_req = _compiled(_chain_with_switch(), Simulation((Op(),))).request
+        check_request(switch_req, pdk=_GF, min_op_lines=2, label="switch")
+        switch_mc_req = _compiled(
+            _chain_with_switch(),
+            Simulation((Op(),)),
+            condition=_sample(1),
+            session_seeds=(1, 2),
+        ).request
+        check_request(
+            switch_mc_req, pdk=_GF, min_op_lines=4, label="switch_mc_source_two_seeds"
+        )
+
+        def switch_cards(request: session_pb2.SessionRequest) -> list[str]:
+            return [
+                line for line in request.deck.splitlines() if line.startswith("BS1 ")
+            ]
+
+        self.assertEqual(len(switch_cards(switch_req)), 1)
+        self.assertEqual(switch_cards(switch_mc_req), switch_cards(switch_req))
+
+    def test_a_switch_elsewhere_leaves_a_floating_chain_exact(self) -> None:
+        """A floating chain of five 1 mOhm wires behind 500 GOhm from 3.3 V
+        is at 3.3 V exactly where the refinement solves it, which a switch
+        elsewhere in the deck leaves in its scope: ngspice's own solve gave
+        3.3026 V (proposals/fixture_switches.md, "What was measured")."""
+        (op,) = _run(_chain_with_switch(), Op())
+        for node in range(6):
+            self.assertEqual(op.scalar_v(f"n{node}"), 3.3, node)
+        # The switch, held on at 1 kOhm with 1 V across it, conducts.
+        self.assertAlmostEqual(op.scalar_i("VA") / -1e-3, 1.0, delta=1e-9)
 
     def test_ngspice_uses_sparse_for_noise_and_klu_after(self) -> None:
         printed = _printed(

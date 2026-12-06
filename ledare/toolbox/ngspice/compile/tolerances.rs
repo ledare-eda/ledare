@@ -26,6 +26,14 @@ pub const STATIC_RELTOL: f64 = 1e-6;
 /// Numeric relative tolerance of `Tran` (`TRANSIENT_RELTOL`).
 pub const TRANSIENT_RELTOL: f64 = 1e-3;
 
+/// Numeric relative tolerance of `DEFAULT_RELTOL_OPTION`: `Ac`, `Tran` and
+/// `Noise`, and the operating point kept after them.
+pub const DEFAULT_RELTOL: f64 = 1e-3;
+
+/// Numeric relative tolerance of `GRADIENT_STATIC_OPTIONS`: `Op` and `Dc`
+/// under a die gradient, and the operating point kept after them.
+pub const GRADIENT_STATIC_RELTOL: f64 = 1e-9;
+
 /// ngspice's default absolute voltage tolerance `vntol`, in volts (`VNTOL`).
 pub const VNTOL: f64 = 1e-6;
 

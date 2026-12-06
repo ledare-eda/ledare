@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use circuit::devices::{self, Kind};
 use circuit_rust_proto::ledare::{
-    self as circuit_pb, Device, Module, Mosfet, Netlist, Package, PdkDiode, SourceValue, device,
-    module, port, source_value,
+    self as circuit_pb, Device, Module, Mosfet, Netlist, Package, PdkDiode, SourceValue, Switch,
+    device, module, port, source_value,
 };
 use external_spice::{Spice, Vocabulary};
 use ledare_literals::quoted;
@@ -610,15 +610,242 @@ pub fn device_line(
                 ledare_literals::float(g.siemens)
             ))
         }
-        // ngspice's own switch is outside the DC refinement's device types,
-        // so a switch is to be a behavioural source of circuit.proto's law
-        // (proposals/fixture_switches.md, "The simulator"), which no deck
-        // carries yet.
+        // Two cards, which its module writes ([`module_lines`]).
         Kind::Switch => Err(format!(
-            "device {} is a switch, which ngspice decks don't carry yet",
+            "switch {} is two cards, its own and its control's source, which its module \
+             writes (switch_cards)",
             quoted(&device.name)
         )),
     }
+}
+
+/// The node of switch `device`'s control and the card of its source:
+/// `<device>#control` and `E<device>#control`. No net of a circuit holds a
+/// `#` (`names::is_net_name`), nor a device's name, so neither is ever a
+/// net's or a card's of the module; ngspice names its own nodes inside a
+/// device so (`q1#base`), and a reader of a deck's vectors that meets a `#`
+/// knows it for none of the fixture's (ledare/view/spec/op.rs, `snapshot`).
+pub fn switch_control(device: &str) -> (String, String) {
+    (format!("{device}#control"), format!("E{device}#control"))
+}
+
+/// The two cards of switch `device`, of the module whose nets `net` maps
+/// to SPICE nodes ([`switch_cards`], [`switch_control`]).
+fn switch_lines(
+    device: &Device,
+    net: &HashMap<String, String>,
+    pdk: Option<&Process>,
+) -> Result<[String; 2], String> {
+    let Some(device::Kind::Switch(s)) = &device.kind else {
+        return Err(format!("device {} is not a switch", quoted(&device.name)));
+    };
+    let mut nodes = Vec::with_capacity(4);
+    for (_, terminal_net) in devices::terminals(device).map_err(|e| e.to_string())? {
+        nodes.push(
+            net.get(terminal_net)
+                .map(String::as_str)
+                .ok_or_else(|| format!("unknown net {}", quoted(terminal_net)))?,
+        );
+    }
+    let [a, b, cp, cn] = nodes[..] else {
+        unreachable!("a switch has four terminals")
+    };
+    let (control, source) = switch_control(&device.name);
+    switch_cards(
+        &device.name,
+        &spice_name(device, pdk)?,
+        s,
+        [a, b, cp, cn],
+        &source,
+        &control,
+    )
+}
+
+/// The significant digits that ngspice keeps of each number of a `B` card:
+/// it writes each again as `%18.10e` before it parses the card (inpcom.c,
+/// `inp_modify_exp`).
+const B_CARD_DIGITS: usize = 11;
+
+/// `value` rounded to the digits that ngspice keeps of a `B` card's number,
+/// so that the card states what ngspice holds, and a machine's last bit of
+/// libm, whose `ln` a logarithm is, doesn't change a deck.
+pub(crate) fn kept(value: f64) -> f64 {
+    format!("{value:.*e}", B_CARD_DIGITS - 1)
+        .parse()
+        .expect("Rust reads back the number that it writes")
+}
+
+/// The significant digits of the threshold's first number; the second is
+/// the rest of the literal's.
+const THRESHOLD_DIGITS: usize = 10;
+
+/// `threshold` in two numbers whose sum is its literal, as ngspice keeps
+/// each to [`B_CARD_DIGITS`]: the literal's first [`THRESHOLD_DIGITS`]
+/// significant digits, and the rest of them, 0 where it has no more.
+pub(crate) fn split_threshold(threshold: f64) -> (f64, f64) {
+    let written = ledare_literals::float(threshold);
+    let (negative, unsigned) = match written.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, written.as_str()),
+    };
+    let (mantissa, exponent) = unsigned.split_once('e').unwrap_or((unsigned, "0"));
+    let exponent: i32 = exponent.parse().expect("a literal's exponent is whole");
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all: String = format!("{whole}{fraction}");
+    let leading = all.len() - all.trim_start_matches('0').len();
+    let digits = all.trim_start_matches('0').trim_end_matches('0');
+    if digits.is_empty() {
+        return (0.0, 0.0);
+    }
+    // The first significant digit's power of ten.
+    let first = i32::try_from(whole.len()).expect("a literal is short") - 1 + exponent
+        - i32::try_from(leading).expect("a literal is short");
+    let sign = if negative { "-" } else { "" };
+    let number = |digits: &str, power: i32| -> f64 {
+        let (head, tail) = digits.split_at(1);
+        format!("{sign}{head}.{tail}e{power}")
+            .parse()
+            .expect("Rust reads a number of its digits")
+    };
+    let (high, low) = digits.split_at(digits.len().min(THRESHOLD_DIGITS));
+    let low = low.trim_start_matches('0');
+    if low.is_empty() {
+        return (number(high, first), 0.0);
+    }
+    let power = first - i32::try_from(digits.len() - low.len()).expect("a literal is short");
+    (number(high, first), number(low, power))
+}
+
+/// The last places of a switch's control by which its node may move from
+/// one Newton iteration to the next, which its band holds its current
+/// within an analysis's tolerance across: the accuracy's four.
+const SWITCH_CONVERGED_PLACES: f64 = 4.0;
+
+/// The least width of switch `s`'s band at which its current moves by at
+/// most `reltol` of itself, the tolerance of ngspice's convergence test of
+/// a behavioural source (`ASRCconvTest`), where its control's node moves by
+/// four last places, so that Newton's iteration settles (ledare/toolbox/
+/// ngspice/docs/decisions.md, "A switch is a behavioural current source of
+/// its law, ..."). Its node holds a value of at most |threshold| + width/2
+/// in its band, of which a last place is at most 2^-52 of it; ln G rises
+/// across the band by ln(off/on) times 3 s^2 - 2 s^3, whose slope is at
+/// most 1.5, so four places move ln G by at most
+/// 6 ln(off/on) 2^-52 (|threshold| + width/2) / width, which is at most
+/// `reltol` where the width is at least
+/// 6 ln(off/on) 2^-52 |threshold| / (reltol - 3 ln(off/on) 2^-52): of the
+/// switch's own ln(off/on), as the test is of its own current.
+pub fn switch_least_width(s: &Switch, reltol: f64) -> f64 {
+    let places = SWITCH_CONVERGED_PLACES * f64::EPSILON * 1.5 * (s.off / s.on).ln();
+    places * s.threshold.abs() / (reltol - places / 2.0)
+}
+
+/// The refusal of switch `s`, `device` of `module`, whose band is
+/// narrower than [`switch_least_width`] of `reltol`, the tightest tolerance
+/// of a deck's analyses and of its operating point's capture.
+pub fn switch_band(module: &str, device: &str, s: &Switch, reltol: f64) -> Result<(), String> {
+    let least = switch_least_width(s, reltol);
+    if s.width >= least {
+        return Ok(());
+    }
+    Err(format!(
+        "{module}: switch {}: its band of {} V is narrower than the {} V that an operating \
+         point solved to reltol {} needs of its off and on at a threshold of {} V: its current \
+         would move by more than that tolerance with four last places of its control, so that \
+         Newton's iteration may not settle",
+        quoted(device),
+        ledare_literals::float(s.width),
+        ledare_literals::float(least),
+        ledare_literals::float(reltol),
+        ledare_literals::float(s.threshold),
+    ))
+}
+
+/// Refuses each switch of `package` whose band is narrower than
+/// [`switch_least_width`] of `reltol` ([`switch_band`]).
+pub fn switch_bands(package: &Package, reltol: f64) -> Result<(), String> {
+    for module in &package.modules {
+        let Some(module::Body::Netlist(netlist)) = &module.body else {
+            continue;
+        };
+        for device in &netlist.devices {
+            if let Some(device::Kind::Switch(s)) = &device.kind {
+                switch_band(&module.name, &device.name, s, reltol)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// ` - x` of `x` at least 0 and ` + -x` of a negative one, as a `B` card
+/// subtracts it: no sign follows an operator.
+fn minus(x: f64) -> String {
+    if x < 0.0 {
+        format!(" + {}", ledare_literals::float(-x))
+    } else {
+        format!(" - {}", ledare_literals::float(x.abs()))
+    }
+}
+
+/// The two cards of switch `s`, `device`, written as `name` on its nets
+/// `[a, b, cp, cn]` (ledare/toolbox/ngspice/docs/decisions.md, "A switch is
+/// a behavioural current source of its law, ..."): its control's source,
+/// `source`, a voltage-controlled voltage source of gain 1 that holds the
+/// node `control` at v(cp, cn), and the switch, a behavioural current
+/// source of circuit.proto's law that reads its control there alone, its
+/// conductance from `a` to `b`
+///
+/// `exp(-ln(off) + (ln(off) - ln(on)) * s * s * (3 - 2 * s))`,
+///
+/// `s` the control's place in its band, from its centre, clamped to 0 and
+/// 1: `min(max(0.5 + (v(control) - high - low) / width, 0), 1)`, the
+/// threshold in two numbers ([`split_threshold`]), each logarithm a number
+/// of its own ([`kept`]). Refused, naming the device, where its values are
+/// outside their bounds (ledare/circuit/validate.rs, `switch_problems`),
+/// which the deck compiler doesn't otherwise check; a deck refuses a band
+/// too narrow for its analyses' tolerance ([`switch_bands`]).
+pub fn switch_cards(
+    device: &str,
+    name: &str,
+    s: &Switch,
+    nets: [&str; 4],
+    source: &str,
+    control: &str,
+) -> Result<[String; 2], String> {
+    let place = format!("switch {}", quoted(device));
+    let problems = circuit::validate::switch_problems(&place, s);
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    let [a, b, cp, cn] = nets;
+    let (high, low) = split_threshold(s.threshold);
+    let mut offset = String::new();
+    for part in [high, low] {
+        if part != 0.0 {
+            offset.push_str(&minus(part));
+        }
+    }
+    let place = if offset.is_empty() {
+        format!("v({control})")
+    } else {
+        format!("(v({control}){offset})")
+    };
+    let place = format!(
+        "min(max(0.5 + {place} / {}, 0), 1)",
+        ledare_literals::float(s.width)
+    );
+    let (ln_off, ln_on) = (kept(s.off.ln()), kept(s.on.ln()));
+    Ok([
+        format!(
+            "{source} {control} 0 {cp} {cn} {}",
+            ledare_literals::float(1.0)
+        ),
+        format!(
+            "{name} {a} {b} I = v({a},{b}) * exp({} + ({}{}) * {place} * {place} * (3 - 2 * {place}))",
+            ledare_literals::float(0.0 - ln_off),
+            ledare_literals::float(ln_off),
+            minus(ln_on),
+        ),
+    ])
 }
 
 /// The cell of `device` and its number of units for Monte Carlo mismatch
@@ -1210,6 +1437,11 @@ pub fn module_lines(
         }
         if is_mosfet {
             mosfets += 1;
+        }
+        // A switch has no units, so no mismatch.
+        if matches!(device.kind, Some(device::Kind::Switch(_))) {
+            lines.extend(switch_lines(device, &net, pdk)?);
+            continue;
         }
         let mut line = device_line(device, &net, pdk)?;
         if let (Some(mismatch), Some((cell, count))) =

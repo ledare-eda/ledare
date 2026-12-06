@@ -2514,3 +2514,56 @@ fn every_compiled_deck_disables_optran_before_first_analysis() {
         );
     }
 }
+
+#[test]
+fn a_decks_least_reltol_is_its_tightest_analysiss_and_a_gradients_of_op_and_dc() {
+    use crate::deck::least_reltol;
+    let op = Analysis::Op;
+    let dc = Analysis::Dc {
+        source: "VIN".into(),
+        start: 0.0,
+        stop: 1.0,
+        step: 0.5,
+    };
+    let ac = Analysis::Ac {
+        start_hz: 1.0,
+        stop_hz: 10.0,
+        points_per_decade: 1,
+    };
+    let tran = Analysis::Tran {
+        step_s: 1e-9,
+        stop_s: 1e-6,
+        max_step_s: None,
+        read_from_s: None,
+        method: IntegrationMethod::Trapezoidal,
+        solver: MatrixSolver::Klu,
+    };
+    let noise = Analysis::Noise {
+        output: "out".into(),
+        source: "VIN".into(),
+        start_hz: 1.0,
+        stop_hz: 10.0,
+        points_per_decade: 1,
+    };
+    for (analyses, gradient, reltol) in [
+        (vec![op.clone()], false, 1e-6),
+        (vec![dc.clone()], false, 1e-6),
+        (vec![op.clone()], true, 1e-9),
+        (vec![dc.clone()], true, 1e-9),
+        (vec![ac.clone()], false, 1e-3),
+        (vec![tran.clone()], false, 1e-3),
+        (vec![noise.clone()], false, 1e-3),
+        // A gradient tightens the static analyses alone, and the operating
+        // point kept after them.
+        (vec![ac.clone()], true, 1e-3),
+        (vec![tran.clone(), noise.clone()], true, 1e-3),
+        (vec![tran.clone(), op.clone()], false, 1e-6),
+        (vec![ac.clone(), dc.clone()], true, 1e-9),
+    ] {
+        assert_eq!(
+            least_reltol(&analyses, gradient),
+            reltol,
+            "{analyses:?} {gradient}"
+        );
+    }
+}

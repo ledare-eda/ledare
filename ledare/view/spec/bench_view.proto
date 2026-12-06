@@ -155,6 +155,10 @@ message Snapshot {
   string error = 1;
   repeated string nets = 2;
   repeated double volts = 3;
+  // The fixture's currents, by ngspice's names in lower case: each voltage
+  // source's, `v<name>`, its `i(v<name>)` from `p` through it to `n`; and
+  // each switch's, `b<name>`, the behavioural source that it is written as,
+  // its listed `i` from `a` through it to `b` (op.rs, `switch_current`).
   repeated string sources = 4;
   repeated double amps = 5;
   repeated DevicePoint devices = 6;

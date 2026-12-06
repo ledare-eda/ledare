@@ -2881,15 +2881,21 @@ fn a_fixtures_switch_and_controlled_sources_reach_the_deck() {
     assert!(cards[0].ends_with(" 2.0"), "{text}");
     assert!(cards[1].ends_with(" 0.001"), "{text}");
     // The switch reaches the netlister, which writes it as a behavioural
-    // source where it carries one (proposals/fixture_switches.md, step 2),
-    // and refuses it by its name until it does.
+    // source that reads its control from a node of its own, which its
+    // control's source holds (ledare/toolbox/ngspice/docs/decisions.md, "A
+    // switch is a behavioural current source of its law, ...").
     let found = built_of(&sampled(SWITCH)).expect("the testbench");
     let package = found.testbench.as_option().expect("a package");
-    match sim_compile::netlister::circuit(package, None, &mut context) {
-        Ok(text) => assert!(text.lines().any(|line| line.starts_with("BSW ")), "{text}"),
-        Err(why) => assert!(
-            why.contains("device 'SW' is a switch, which ngspice decks don't carry yet"),
-            "{why}"
-        ),
-    }
+    let text =
+        sim_compile::netlister::circuit(package, None, &mut context).expect("a deck's circuit");
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("ESW#control SW#control 0 ") && line.ends_with(" 1.0")),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("BSW ") && line.contains("v(SW#control)")),
+        "{text}"
+    );
 }
