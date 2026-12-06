@@ -1025,6 +1025,12 @@ message Lack {
   string first_fill = 5;
   string second_fill = 6;
   bool ruled_out = 7;
+  // Whether the proof lacks a separation between the two (`Unseparated`),
+  // as against a corner's width or depth (`Corner`) or an unfilled gap
+  // (`Unfilled`): what its lacking is, which only the first pair's says in
+  // full (`Unproven.lacking`), so that a client can tell which of the
+  // others lack a separation.
+  bool unseparated = 8;
 }
 
 // The metric solve's work limit (metric.py's `WorkLimit`), or its budget run

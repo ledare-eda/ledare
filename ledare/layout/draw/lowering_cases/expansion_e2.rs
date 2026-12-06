@@ -1103,17 +1103,16 @@ pub fn run_a_rows_own_track_lowers_above_the_band_beyond_its_row() {
 /// `critical`, so that the rows enclose MG0's and MG1's cuts as a matched
 /// device's (`gates_block`).
 fn gates_offset(a: i64, b: i64, critical: bool) -> PlacedFixture {
+    gates_placed("gates_offset", &[("MSA", a), ("MSB", b)], critical)
+}
+
+/// `testdata/<name>.stk` placed on gf180mcuD, of `gates_block` with
+/// `spacers`, its nets resistance-critical where `critical`.
+fn gates_placed(name: &str, spacers: &[(&str, i64)], critical: bool) -> PlacedFixture {
     let pdk = "gf180mcuD";
     let desc = rows_cases::descriptor(pdk);
-    let package = crate::gates_block(desc.clone(), &[("MSA", a), ("MSB", b)], critical);
-    PlacedFixture::place_with(
-        "gates_offset",
-        pdk,
-        &desc,
-        &package,
-        Vec::new(),
-        testdata_path("gates_offset"),
-    )
+    let package = crate::gates_block(desc.clone(), spacers, critical);
+    PlacedFixture::place_with(name, pdk, &desc, &package, Vec::new(), testdata_path(name))
 }
 
 /// What a stick_expand run said, its output and its errors.
@@ -1192,4 +1191,62 @@ pub fn run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are
         .map(|a| a.landing.as_str())
         .collect();
     assert_eq!(landings.len(), 2, "{landings:?}");
+}
+
+pub fn run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said() {
+    // gates_offset.stk's matched gate straps 550 nm apart, on "g" and on
+    // "h" in two frames: the failure leads with "g"'s pair and lists "h"'s
+    // after it, whose separation the proof marks (`Lack.unseparated`), so
+    // that each wire's two joins are said once, in the expansion's order.
+    let placed = gates_placed(
+        "gates_offset_twice",
+        &[("MSA", 500), ("MSB", 1600), ("MSC", 500), ("MSD", 1600)],
+        true,
+    );
+    let expanded = placed.expand();
+    let failed = LoweredFixture::lower_expanded(placed, "gates_offset_twice.stk", expanded, true)
+        .err()
+        .expect("two wires' matched pads 550 nm apart must be refused");
+    let draw_inputs::Failure::Refused(words) = &failed.refusal.failure else {
+        panic!(
+            "expected Failure::Refused, got {:?}",
+            failed.refusal.failure
+        );
+    };
+    let head = "t.g/upper.g.gate.1.escape (gates_offset_twice.stk:19:38) (m1, g) and \
+                t.g/lower.g.gate.1.via (gates_offset_twice.stk:19:56) (m1, g) lack a proven \
+                separation, as shapes of one net that the routing doesn't join on m1; no order \
+                can keep them apart: every relation contradicts the differences:\n";
+    assert!(words.starts_with(head), "{words}");
+    let listed = "\n  t_h.h/upper_h.h.gate.1.escape (gates_offset_twice.stk:31:40) (m1) and \
+                  t_h.h/lower_h.h.gate.1.via (gates_offset_twice.stk:31:60) (m1)\n";
+    assert!(words.contains(listed), "{words}");
+    let note = |upper: &str, lower: &str, net: &str, track: &str| {
+        format!(
+            "One of `{upper}`'s gate straps of \"{net}\" and one of `{lower}`'s gate straps of \
+             \"{net}\", which the wire of \"{net}\" on `{track}` takes, stand too near across \
+             for a via each, as the lowering can't keep their vias and escapes apart, and not \
+             aligned for one via that both share: their vias can stand at most 550 nm apart \
+             across, and one via that both share needs their windows to overlap across by 230 \
+             nm, the width of its escapes on m1, and they don't overlap: put each row's gate \
+             straps on a track of its own, and join the two tracks' wires of \"{net}\" by the \
+             net's column."
+        )
+    };
+    let notes = format!(
+        "\n{}\n{}\nWhere the diagram writes them:\n",
+        note("upper", "lower", "g", "t"),
+        note("upper_h", "lower_h", "h", "t_h")
+    );
+    assert_eq!(words.matches(&notes).count(), 1, "{words}");
+    for (upper, lower, net, track) in [
+        ("upper", "lower", "g", "t"),
+        ("upper_h", "lower_h", "h", "t_h"),
+    ] {
+        assert_eq!(
+            words.matches(&note(upper, lower, net, track)).count(),
+            1,
+            "{words}"
+        );
+    }
 }

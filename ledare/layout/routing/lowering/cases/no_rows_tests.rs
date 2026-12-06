@@ -66,17 +66,20 @@ fn a_fill_beside_the_piece_carries_its_joints_no_further() {
             })
         ))
     );
-    let lack = |second: &str, second_fill: &str| lowering::Lack {
+    // The fill's gap is unfilled; the piece drawn before lacks a
+    // separation (`Lack.unseparated`).
+    let lack = |second: &str, second_fill: &str, unseparated: bool| lowering::Lack {
         first: "h".into(),
         first_layer: "m1".into(),
         second: second.into(),
         second_layer: "m1".into(),
         second_fill: second_fill.into(),
+        unseparated,
         ..Default::default()
     };
     assert_eq!(
         unproven.lacks,
-        vec![lack("g", fill), lack("existing geometry", "")]
+        vec![lack("g", fill, false), lack("existing geometry", "", true)]
     );
 }
 
@@ -111,6 +114,7 @@ fn no_order_keeps_apart_a_shape_that_no_object_holds() {
             first_layer: "m1".into(),
             second: "existing geometry".into(),
             second_layer: "m1".into(),
+            unseparated: true,
             ..Default::default()
         }]
     );

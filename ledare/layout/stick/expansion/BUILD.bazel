@@ -879,6 +879,7 @@ filegroup(
     srcs = ["fixtures/%s.stk" % fixture for fixture in _LOWERED] + [
         "fixtures/library.txtpb",
         "testdata/gates_offset.stk",
+        "testdata/gates_offset_twice.stk",
         "testdata/subcell_mixed.stk",
         "testdata/subcell_reserved.stk",
     ],

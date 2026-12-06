@@ -344,14 +344,15 @@ pub fn block(desc: PdkDescriptor, mirrored: bool, pairs: &[(&str, &str)]) -> Pac
         .expect("stick_lowered")
 }
 
-/// A block of two NMOS, MG0 and MG1, whose gates are the net "g", each
-/// beside a device of its own, its spacer, in `spacers`, each a name and
-/// a gate length in nm, whose lengths place the two gate straps of "g" at
-/// different places across where a diagram writes each spacer before its
-/// gate's device in a row; "g" stated resistance-critical where
-/// `critical`, MG0 and MG1 then diode-connected, so that the rows enclose MG0's and MG1's cuts as a matched
-/// device's, whose pads the lowering holds and the descriptor's least pad
-/// doesn't give.
+/// A block of two NMOS, MG0 and MG1, whose gates are the net "g", and two
+/// more, MH0 and MH1, whose gates are "h", each beside a device of its
+/// own, its spacer, in `spacers`, each a name and a gate length in nm,
+/// whose lengths place two rows' gate straps of one net at different places
+/// across where a diagram writes each spacer before its gate's device in a
+/// row; "g" and "h" stated resistance-critical where `critical`, their
+/// devices then diode-connected, so that the rows enclose their cuts as a
+/// matched device's, whose pads the lowering holds and the descriptor's
+/// least pad doesn't give.
 pub fn gates_block(desc: PdkDescriptor, spacers: &[(&str, i64)], critical: bool) -> Package {
     let classes = Pdk::new(desc).expect("pdk classes");
     let core = classes.device_class("core").expect("core");
@@ -365,34 +366,42 @@ pub fn gates_block(desc: PdkDescriptor, spacers: &[(&str, i64)], critical: bool)
         .expect("nmos 1um")
     };
     let mut netlist = Netlist::default();
-    // A resistance-critical net carries a source or drain: MG0 and MG1
-    // are diode-connected there.
-    let drain = if critical { "g" } else { "tail" };
-    for name in ["MG0", "MG1"] {
-        netlist
-            .place_device(name, nmos(500), &mos_pins(drain, "g", "vss", "vss"))
-            .expect(name);
+    for (gate, devices) in [("g", ["MG0", "MG1"]), ("h", ["MH0", "MH1"])] {
+        // A resistance-critical net carries a source or drain: its devices
+        // are diode-connected there.
+        let drain = if critical { gate } else { "tail" };
+        for name in devices {
+            netlist
+                .place_device(name, nmos(500), &mos_pins(drain, gate, "vss", "vss"))
+                .expect(name);
+        }
+        if critical {
+            let critical = DeclaredIntent {
+                intent: Some(declared_intent::Intent::ResistanceCritical(Box::new(Net {
+                    net: gate.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let expanded = procedural_finish::intents::expand(&critical).expect(gate);
+            netlist.add_intents(&expanded);
+        }
     }
     for &(name, length) in spacers {
         netlist
             .place_device(name, nmos(length), &mos_pins("tail", "bias", "vss", "vss"))
             .expect(name);
     }
-    if critical {
-        let critical = DeclaredIntent {
-            intent: Some(declared_intent::Intent::ResistanceCritical(Box::new(Net {
-                net: "g".into(),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        };
-        let expanded = procedural_finish::intents::expand(&critical).expect("g");
-        netlist.add_intents(&expanded);
-    }
     netlist
         .build(
             "stick_gates",
-            &[input("g"), bias("bias"), output("tail"), ground("vss")],
+            &[
+                input("g"),
+                input("h"),
+                bias("bias"),
+                output("tail"),
+                ground("vss"),
+            ],
         )
         .expect("stick_gates")
 }

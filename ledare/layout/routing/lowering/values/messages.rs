@@ -1807,6 +1807,7 @@ fn unproven_of(message: &lowering::Unproven, field: &str) -> Result<Unproven, St
             first_fill: k.first_fill.clone(),
             second_fill: k.second_fill.clone(),
             ruled_out: k.ruled_out,
+            unseparated: k.unseparated,
         })
         .collect();
     let ruled_out = match message.ruled_out.as_option() {

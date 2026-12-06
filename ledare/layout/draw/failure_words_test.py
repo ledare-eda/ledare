@@ -357,6 +357,7 @@ class _Seeded:
                 "m2",
                 rng.choice(["", self.name()]),
                 rng.choice(["", self.name()]),
+                unseparated=rng.random() < 0.5,
             )
             for _ in range(rng.randrange(1, 4))
         ]
@@ -621,9 +622,10 @@ class FailureWordsTest(unittest.TestCase):
     def test_two_joins_apart_are_said_of_a_separation_between_them(self) -> None:
         # Said, alike, after a separation that the proof lacks between one
         # of the upper join's via and escape and one of the lower's, both on
-        # a layer below the wire's; never of two shapes of one join, of a
-        # corner or an unfilled gap between the two, on the wire's own
-        # layer, nor of a pair that the failure lists after its first.
+        # a layer below the wire's, the first pair's or one listed after it
+        # that the proof marks a separation, once however many lack one;
+        # never of two shapes of one join, of a corner or an unfilled gap
+        # between the two, first or listed, nor on the wire's own layer.
         def separation(
             first: str, second: str, layers: tuple[str, str] = ("m1", "m1")
         ) -> Unseparated:
@@ -653,12 +655,42 @@ class FailureWordsTest(unittest.TestCase):
                 False,
             ),
             (
-                "a pair listed after the first",
+                "a separation listed after the first",
                 other,
                 [
-                    Lack("X1x", "m1", "q", "m1", "", ""),
-                    Lack("X1", "m1", "M1", "m1", "", ""),
+                    Lack("X1x", "m1", "q", "m1", unseparated=True),
+                    Lack("X1", "m1", "M1", "m1", unseparated=True),
                 ],
+                True,
+            ),
+            (
+                "two separations of the pair, the first and one listed",
+                separation("X1", "M1"),
+                [
+                    Lack("X1", "m1", "M1", "m1", unseparated=True),
+                    Lack("v1", "via1", "M2", "via1", unseparated=True),
+                ],
+                True,
+            ),
+            (
+                "a corner or a fill listed after the first",
+                other,
+                [
+                    Lack("X1x", "m1", "q", "m1", unseparated=True),
+                    Lack("X1", "m1", "M1", "m1"),
+                ],
+                False,
+            ),
+            (
+                "a separation of one join listed after the first",
+                other,
+                [Lack("X1", "m1", "v1", "m1", unseparated=True)],
+                False,
+            ),
+            (
+                "a separation on the wire's layer listed after the first",
+                other,
+                [Lack("X1", "m2", "M1", "m2", unseparated=True)],
                 False,
             ),
         ]
@@ -684,7 +716,7 @@ class FailureWordsTest(unittest.TestCase):
                 )
                 self.assertEqual(found, expected)
                 self.assertEqual(expected[0], "said", expected)
-                self.assertEqual(APART in expected[1], says, expected[1])
+                self.assertEqual(expected[1].count(APART), int(says), expected[1])
 
     def test_a_conflicts_room_is_written_alike(self) -> None:
         # A conflict, as lowered.py's `_failed` raises it, its room a

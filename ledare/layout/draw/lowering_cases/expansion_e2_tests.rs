@@ -168,3 +168,7 @@ e2_test!(
     gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said,
     run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said
 );
+e2_test!(
+    each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said,
+    run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said
+);

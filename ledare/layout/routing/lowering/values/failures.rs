@@ -147,6 +147,10 @@ pub struct Lack {
     pub first_fill: String,
     pub second_fill: String,
     pub ruled_out: bool,
+    /// Whether what it lacks is a separation (`Lacking::Unseparated`), as
+    /// against a corner's or a fill's, which only the first pair's lacking
+    /// says in full (`Unproven.lacking`).
+    pub unseparated: bool,
 }
 
 /// Every separation that one lowering's proof lacks (results.py's

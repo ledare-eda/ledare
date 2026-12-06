@@ -894,25 +894,32 @@ def _apart(error: Unproven, expanded: expansion_pb2.Expanded) -> list[str]:
     """What the expansion says of two rows' joins on one wire that take a
     via each (`Expanded.apart`), where the proof lacks a separation between
     one of the upper join's via and escape and one of the lower's, both
-    below the wire's metal (`ApartJoins.layers`): of each such pair, in
-    the expansion's order. Only the failure's first pair, whose lack the
-    failure says (`lacking`), counts: the other pairs that it lists
-    (`lacks`) don't say what they lack, a corner's or a fill's, so that
-    they would name a separation that may be none."""
+    below the wire's metal (`ApartJoins.layers`): of each such pair once,
+    in the expansion's order, however many of its shapes' pairs lack one.
+    A separation is the first pair's where its lacking is one (`lacking`),
+    and each listed pair's that the proof marks so (`Lack.unseparated`),
+    never a corner's or a fill's."""
+    pairs = [
+        (lack.first, lack.first_layer, lack.second, lack.second_layer)
+        for lack in error.lacks
+        if lack.unseparated
+    ]
     lacking = error.lacking
-    if not isinstance(lacking, Unseparated):
-        return []
-    found = []
-    for apart in expanded.apart:
-        across = (lacking.first in apart.upper and lacking.second in apart.lower) or (
-            lacking.first in apart.lower and lacking.second in apart.upper
+    if isinstance(lacking, Unseparated):
+        pairs.append(
+            (lacking.first, lacking.first_layer, lacking.second, lacking.second_layer)
         )
-        layers = (
-            lacking.first_layer in apart.layers and lacking.second_layer in apart.layers
-        )
-        if across and layers:
-            found.append(apart.words)
-    return found
+
+    def holds(apart: expansion_pb2.ApartJoins) -> bool:
+        for first, first_layer, second, second_layer in pairs:
+            across = (first in apart.upper and second in apart.lower) or (
+                first in apart.lower and second in apart.upper
+            )
+            if across and first_layer in apart.layers and second_layer in apart.layers:
+                return True
+        return False
+
+    return [apart.words for apart in expanded.apart if holds(apart)]
 
 
 def _row_name(row: DeclaredRow) -> str:

@@ -1488,6 +1488,7 @@ def _unproven_message(error: Unproven) -> lowering_pb2.Unproven:
                 first_fill=k.first_fill,
                 second_fill=k.second_fill,
                 ruled_out=k.ruled_out,
+                unseparated=k.unseparated,
             )
             for k in error.lacks
         ],
@@ -1594,6 +1595,7 @@ def _unproven_of(message: lowering_pb2.Unproven, field: str) -> Unproven:
             k.first_fill,
             k.second_fill,
             k.ruled_out,
+            k.unseparated,
         )
         for k in message.lacks
     )

@@ -10800,6 +10800,7 @@ mod ruled_out {
             first_fill: String::new(),
             second_fill: String::new(),
             ruled_out,
+            unseparated: true,
         }
     }
 
@@ -11140,6 +11141,7 @@ mod ruled_out {
             first_fill: String::new(),
             second_fill: String::new(),
             ruled_out: true,
+            unseparated: true,
         };
         assert_eq!(u.lacks, [lack.clone(), lack]);
         assert_ruled(

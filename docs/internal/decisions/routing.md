@@ -10106,25 +10106,33 @@ each (`Expanded.apart`): the upper join's via and escape, the lower's, the
 layers below the wire's metal where they stand apart (the escapes' metal, each
 cut up to the wire's and each metal between), and the words. A lowering's
 failure says them after its own (failure_words.rs and diagram.py's `located`,
-alike) only where its first pair, whose lack it says, is a separation between
-one shape of each join on those layers: two shapes of one join are joined, on
-the wire's own metal the two vias' pads are the wire's, and the other pairs that
-it lists (`Unproven.lacks`) don't carry what they lack, a corner's or an
-unfilled gap's, so that they would say a separation that may be none. Every such
-pair is recorded, however far apart: no figure of the descriptor bounds the pads
-that the lowering may choose, arrays of cuts and stated cuts among them, so a
-nearer bound could miss a pair that fails; the records are few, one for each
-pair of a wire's two rows' joins that take a via each (18 in folded_cascode's
-gf180mcuD variant). Contacts follow the same rule, as `shared_too_near.stk`
+alike), each record once in the expansion's order however many of its shapes'
+pairs lack, where the proof lacks a separation between one shape of each join on
+those layers: two shapes of one join are joined, and on the wire's own metal the
+two vias' pads are the wire's. A separation is the first pair's where its
+lacking is one (`Unproven.lacking`), and each pair listed after it that the
+proof marks so (lowering.proto's `Lack.unseparated`, which the assembly sets
+from the lacking that `proofs::lacks` gives each pair), never a corner's width
+or an unfilled gap. The listed pairs count because a block's second wire in the
+band is listed behind its first: the downstream latch's `op` and `on` wires both
+failed, and `gates_offset_twice.stk` holds a note for each of its two. The
+lowering's own words don't change; the field only marks what it had already
+found. Every such pair is recorded, however far apart: no figure of the
+descriptor bounds the pads that the lowering may choose, arrays of cuts and
+stated cuts among them, so a nearer bound could miss a pair that fails. Each
+record carries its rendered words, one message for each pair of a wire's two
+rows' joins that take a via each (m by n of a wire's m upper and n lower joins;
+18 in folded_cascode's gf180mcuD variant): rendering them where a failure
+matches would write the words, and the figures that the expansion judges by, in
+both formatters again. Contacts follow the same rule, as `shared_too_near.stk`
 showed the same defect (its lowering's refusal named the two vias and no
 remedy), and their fix is the same code. *Rejected:* a threshold of the
 expansion's own past the descriptor's bounds (it would guess at the lowering's
 pads and refuse what may draw); taking the two escapes, the vias or the pads as
 one conductor in the proof (above, on `t3/lowering-joined-run-conductor`); the
 lowering's generic words alone (they name the shapes, not the two joins or what
-to write); saying the note of a pair that the failure lists after its first (the
-list gives no kind of lack: carrying one would change the lowering's failure
-message for one client's note); a word in the diagram that asks for two tracks
+to write); saying the note of the first pair alone (a second wire's pair, listed
+after it, would get no remedy); a word in the diagram that asks for two tracks
 (the remedy is a diagram of two tracks already).
 
 **A contact's image under a symmetry statement is the partner net's contact at
