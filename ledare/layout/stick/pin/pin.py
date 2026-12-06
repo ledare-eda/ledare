@@ -6,7 +6,7 @@ block's `<block>_stick_pin`, which `ledare_block` makes for a block drawn
 from its diagram (stick_format.md, "Pinning the lowering's choices").
 
     bazel run //blocks/<block>:<block>_stick_pin -- --pdk=<pdk>
-        [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET]
+        [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET] [--deadline=SECONDS]
 
 It takes the pins under the switch (`pinned` where `--when` gives none)
 out of the diagram in the source tree (`stick_pin strip`, which refuses a
@@ -14,15 +14,23 @@ switch that is false in the variant drawn), draws the rest free in the
 block's own variant on the PDK at raised limits (`--limits`, by default
 `RAISED`), writes the rooms of vias' cuts and the gaps that the lowering
 chose back as pins under the switch (`stick_pin pin`), and draws the
-pinned text at the build's limits, which must draw the same cell. It
+pinned text at the build's limits, which must draw the same cell. Each
+run of the drawing program, of either drawing and of each subcell's, is
+stopped at `--deadline`, in seconds of wall-clock time, by default
+`DEADLINE`, as no Bazel timeout bounds a tool that `bazel run` runs. It
 prints what it pinned and what it left to the lowering, and why, and the
-CP-SAT work of the free lowering and of the pinned one, and writes the
-pinned text into the diagram, canonically formatted, only where that
-cell is the same and the diagram is still the text that it read: exit 0
-where it wrote it, 1 where it didn't, 2 where its arguments don't read or
-it isn't run by `bazel run`, before it reads or writes anything, and of a
-block of another module's repository, whose sources aren't in the
-workspace that `bazel run` runs in.
+CP-SAT work of the free lowering and of the pinned one.
+
+It reads the diagram's bytes once, which both steps on the text read, and
+writes the pinned text, canonically formatted, only where that cell is the
+same and the file still holds those bytes, through a new file beside it
+that replaces it whole (`replaced`), so that a save meanwhile is never
+overwritten unread, nor a file left half written: exit 0 where it wrote
+it, or the file holds the pins already, 1 where it didn't, 2 where its
+arguments don't read or it isn't run by `bazel run`, before it reads or
+writes anything, and of a block of another module's repository, whose
+sources aren't in the workspace that `bazel run` runs in, or a source that
+isn't a file of the workspace's.
 
 Its own arguments, which the macro gives it in a file of arguments before
 the user's, each file by its path in the runfiles:
@@ -43,7 +51,9 @@ the user's, each file by its path in the runfiles:
 from __future__ import annotations
 
 import argparse
+import math
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -70,6 +80,13 @@ from ledare.pdk import pdk as pdk_lib
 # build's.
 RAISED = Limits(1000.0, 10_000_000, 11_000.0)
 
+# The deadline of each run of the drawing program, in seconds of wall-clock
+# time, where `--deadline` gives none: an hour, as the draw report's
+# (framework_tests' stick_draw_report.py, `DEADLINE`; decisions/routing.md,
+# "Budget the metric solve's work ..."), far past any drawing that its
+# limits let finish, so that only a hang meets it.
+DEADLINE = 3600.0
+
 
 def _runfile(rlocation: str) -> Path:
     files = runfiles.Create()
@@ -85,6 +102,19 @@ def _limits(given: str) -> Limits:
         return diagram_drawer.given_limits(given)
     except ValueError as error:
         raise argparse.ArgumentTypeError(str(error)) from error
+
+
+def _deadline(given: str) -> float:
+    """`--deadline`, a positive, finite number of seconds."""
+    try:
+        found = float(given)
+    except ValueError:
+        found = math.nan
+    if not (found > 0 and math.isfinite(found)):
+        raise argparse.ArgumentTypeError(
+            f"{given!r} is not a positive, finite number of seconds"
+        )
+    return found
 
 
 def parser() -> argparse.ArgumentParser:
@@ -116,6 +146,13 @@ def parser() -> argparse.ArgumentParser:
         default=RAISED,
         help="the free lowering's limits, WORK,CONFLICTS,BUDGET (default: "
         f"{RAISED.work:g},{RAISED.conflicts},{RAISED.budget:g})",
+    )
+    found.add_argument(
+        "--deadline",
+        type=_deadline,
+        default=DEADLINE,
+        help="the wall-clock seconds at which each run of the drawing program is "
+        f"stopped (default: {DEADLINE:g})",
     )
     return found
 
@@ -158,6 +195,41 @@ def unlike(a: cell_pb2.Library, b: cell_pb2.Library) -> str:
         if moved or x != y:
             said.append(f"the cell {name}, {moved} shapes only one of them draws")
     return "; ".join(said) or "nothing that this reads"
+
+
+def source_of(workspace: str, given: str) -> Path | None:
+    """The diagram that `given`, its path from the workspace's root, names
+    in `workspace`, with every link resolved; None where it isn't a path
+    within the workspace, as an absolute one or one that `..` or a link
+    leads out of."""
+    if Path(given).is_absolute():
+        return None
+    root = Path(workspace).resolve()
+    found = (root / given).resolve()
+    return found if found.is_relative_to(root) else None
+
+
+def replaced(path: Path, data: bytes) -> None:
+    """`data` written as the file `path` through a new file beside it,
+    `.<name>.stick_pin.<pid>`, created exclusively, with `path`'s mode, and
+    renamed onto it (`os.replace`), so that `path` holds its old bytes or
+    the new ones whole, never a part; the new file removed where anything
+    fails before it replaces `path`."""
+    written = path.with_name(f".{path.name}.stick_pin.{os.getpid()}")
+    with written.open("xb") as file:
+        try:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+            os.chmod(written, stat.S_IMODE(path.stat().st_mode))
+        except BaseException:
+            written.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(written, path)
+    except BaseException:
+        written.unlink(missing_ok=True)
+        raise
 
 
 def _ran(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
@@ -203,8 +275,17 @@ def main(argv: Sequence[str]) -> int:
     if refused is not None:
         print(refused, file=sys.stderr)
         return 2
-    source = Path(workspace) / args.source
-    text = source.read_text()
+    source = source_of(workspace, args.source)
+    if source is None or not source.is_file():
+        print(
+            f"{args.source} is no file of the workspace that `bazel run` runs in, "
+            f"{workspace}",
+            file=sys.stderr,
+        )
+        return 2
+    # The diagram's bytes, read once: both steps on the text read them, and
+    # the file must still hold them where the run writes it.
+    original = source.read_bytes()
     params = parameters.read_file(
         _runfile(files[pdk_name]),
         layout.schematic.parameters_type,
@@ -223,6 +304,9 @@ def main(argv: Sequence[str]) -> int:
     switch = f"--switch={args.when}"
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
+        read = work / "read" / source.name
+        read.parent.mkdir()
+        read.write_bytes(original)
         (work / "variant").mkdir()
         variant = stick_diagram.variant_files(
             block, pdk, params, work / "variant", layout.schematic.name
@@ -248,7 +332,7 @@ def main(argv: Sequence[str]) -> int:
         stripped = work / "stripped" / source.name
         stripped.parent.mkdir()
         ran = _ran(
-            [program, "strip", *schema, switch, f"--output={stripped}", str(source)]
+            [program, "strip", *schema, switch, f"--output={stripped}", str(read)]
         )
         sys.stdout.write(ran.stdout)
         if ran.returncode != 0:
@@ -263,7 +347,13 @@ def main(argv: Sequence[str]) -> int:
         try:
             free = replace(
                 layout, diagram=replace(layout.diagram, path=stripped)
-            ).drawn(params, pdk, children, limits=args.limits)
+            ).drawn(params, pdk, children, limits=args.limits, deadline=args.deadline)
+        except diagram_drawer.DrawingStopped as stopped:
+            print(
+                f"The free lowering was stopped, so nothing is pinned: {stopped}",
+                file=sys.stderr,
+            )
+            return 1
         except ValueError as error:
             print(
                 f"The free lowering fails, so nothing is pinned:\n{error}",
@@ -291,7 +381,7 @@ def main(argv: Sequence[str]) -> int:
                 *scopes,
                 f"--output={pinned}",
                 f"--report={report}",
-                str(source),
+                str(read),
             ]
         )
         sys.stdout.write(ran.stdout)
@@ -307,7 +397,14 @@ def main(argv: Sequence[str]) -> int:
         try:
             confirmed = replace(
                 layout, diagram=replace(layout.diagram, path=pinned)
-            ).drawn(params, pdk, children)
+            ).drawn(params, pdk, children, deadline=args.deadline)
+        except diagram_drawer.DrawingStopped as stopped:
+            print(
+                f"The pinned diagram's drawing was stopped, so {args.source} is left as "
+                f"it was: {stopped}",
+                file=sys.stderr,
+            )
+            return 1
         except ValueError as error:
             print(
                 f"The pinned diagram fails at the build's limits, so {args.source} is "
@@ -334,18 +431,18 @@ def main(argv: Sequence[str]) -> int:
             )
             return 1
         print("The pinned diagram draws the same cell.")
-        if source.read_text() != text:
+        if source.read_bytes() != original:
             print(
                 f"{args.source} changed since the run read it, so the pins, of the text "
                 "that it read, aren't written: run again.",
                 file=sys.stderr,
             )
             return 1
-        new = pinned.read_text()
-        if new == text:
+        new = pinned.read_bytes()
+        if new == original:
             print(f"{args.source} holds these pins already.")
             return 0
-        source.write_text(new)
+        replaced(source, new)
         print(f"Wrote {args.source}: {len(written.pinned)} pins under `{args.when}`.")
     return 0
 

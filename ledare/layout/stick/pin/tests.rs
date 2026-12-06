@@ -547,3 +547,61 @@ fn a_switch_that_names_a_thing_is_refused() {
     let refused = strip(&text, "fixture.stk", &schema(), "t1").unwrap_err();
     assert!(refused.words().contains("`t1` names a thing or a subcell"));
 }
+
+#[test]
+fn a_run_with_no_pin_to_write_keeps_the_designers_formula_of_its_switch() {
+    // An earlier run's pin under a switch of the designer's formula, which
+    // only that pin reads; the drawing now chooses nothing that a pin
+    // states: the run refuses rather than write the diagram without the
+    // binding, which a later run would bind `True`.
+    let text = canonical(&diagram(
+        "pinned = p().flag\n",
+        "                t1 := track(wire(\"a\", via(c1, cuts = \"two_x\" if pinned else None), \
+         c2)),\n",
+        "",
+    ));
+    let schema = schema();
+    let found = strip(&text, "fixture.stk", &schema, "pinned").unwrap();
+    assert!(found.binding.is_some());
+    let nothing = vec![Chosen {
+        choices: DiagramChoices {
+            source: "layout".to_string(),
+            ..Default::default()
+        },
+        expanded: Expanded::default(),
+    }];
+    let refused = pin(
+        &found.text,
+        "fixture.stk",
+        &schema,
+        "pinned",
+        found.binding,
+        &nothing,
+        found.removed,
+    )
+    .unwrap_err();
+    assert!(
+        refused.words().contains("the diagram is left as it is"),
+        "{}",
+        refused.words()
+    );
+    // A binding of `True`, the run's own, goes with its pins.
+    let text = canonical(&diagram(
+        "pinned = True\n",
+        "                t1 := track(wire(\"a\", via(c1, cuts = \"two_x\" if pinned else None), \
+         c2)),\n",
+        "",
+    ));
+    let found = strip(&text, "fixture.stk", &schema, "pinned").unwrap();
+    let written = pin(
+        &found.text,
+        "fixture.stk",
+        &schema,
+        "pinned",
+        found.binding,
+        &nothing,
+        found.removed,
+    )
+    .unwrap();
+    assert_eq!(written.text, canonical(&diagram("", TRACK, "")));
+}

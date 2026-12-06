@@ -2596,7 +2596,7 @@ statements, its pins, into the diagram:
 
 ```sh
 bazel run //blocks/<block>:<block>_stick_pin -- --pdk=<pdk> \
-    [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET]
+    [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET] [--deadline=SECONDS]
 ```
 
 A run draws the block's own variant on the PDK, which `--pdk` may leave out
@@ -2612,8 +2612,10 @@ where the block has one:
 
 It prints what it pinned, what it left to the lowering and why, and the CP-SAT
 work of the free lowering and of the pinned one. It writes the diagram only
-where the pinned text draws the same cell and the file is still the text that it
-read.
+where the pinned text draws the same cell and the file still holds the bytes
+that it read, and replaces the file whole. Each run of the drawing program is
+stopped at a deadline, an hour by default, which `--deadline` sets in seconds,
+as no build's timeout bounds a tool that `bazel run` runs.
 
 A pin is one of two forms, by which a run knows its own:
 
@@ -2660,6 +2662,12 @@ formula:
   those variants.
 - A second set of pins, for another variant, is a run with another switch.
 
+A pin occupies its join or its gap in every variant, its switch true there or
+not: to a run under another switch, it is a join with its own `cuts` or a gap
+that the diagram states. So a second switch pins only what the first left open.
+A run that would write no pin, and would so drop the binding of a switch whose
+formula is the designer's, leaves the file as it is and says why.
+
 A run refuses where its switch is false in the variant that it draws, as its
 pins wouldn't hold in their own drawing. It draws one variant, and its pins are
 what that variant's solve chose. Another variant where the switch holds takes
@@ -2671,6 +2679,11 @@ diagram writes the same text where the solve chooses the same. Run it again
 after an edit that changes what the solve would choose. A pinned gap that a
 later parameter or rule leaves wider than the rows need stays as wide and wastes
 the area, as nothing solves it again until a run does.
+
+**The text grows.** Each pinned join carries its pin, and the formatter breaks a
+wire whose joins no longer fit on one line. The folded cascode's diagram grew
+from 457 lines to 764 with its 157 pins, and a downstream sampler's from 91 to
+about 400 with 108.
 
 A diagram with subcells is pinned in each scope: each subcell's own lowering's
 choices in the subcell's `def`, at its own lines, and the block's own in its

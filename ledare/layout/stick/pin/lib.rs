@@ -473,6 +473,22 @@ pub fn pin(
             .count() as u32;
     }
     let wrote = items.iter().any(|item| matches!(item.why, Why::Pinned));
+    // A run that writes no pin would leave out the binding that only an
+    // earlier run's pins read, as a formula that nothing reads is refused;
+    // the designer's own formula, other than `True`, isn't the run's to
+    // drop, as a later run would bind the name `True` and its pins would
+    // hold in every variant.
+    if !wrote
+        && let Some((_, found)) = &binding
+        && found.value.expr != Expr::Bool(true)
+    {
+        return Err(Refusal::Said(format!(
+            "{name}: the run has no pin to write under `{switch}`, and the diagram without the \
+             earlier pins would lose `{switch}`'s binding, a formula of the designer's that only \
+             those pins read, so the diagram is left as it is: take out the pins under \
+             `{switch}` and its binding by hand where they should go"
+        )));
+    }
     if wrote && !document.formulas.iter().any(|b| b.name.value == switch) {
         match binding {
             Some((index, found)) => {

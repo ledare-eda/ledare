@@ -7,18 +7,22 @@ pin.py), as `drawn_stick_pin` runs it, with the arguments that
 workspace would hold it: it pins the rooms of vias' cuts and the gap that
 the free lowering chose, under `pinned`, which it binds, draws the same
 cell with them, and a run again writes the same text; a switch that is
-false in the variant drawn is refused, and leaves the file as it was; and
-a run outside `bazel run`, which has no workspace, exits 2. The pins'
-stripping and writing are //ledare/layout/stick/pin:pin_test's."""
+false in the variant drawn is refused, and leaves the file as it was; a
+save meanwhile, even of line ends alone, keeps the run from writing; a
+drawing past its deadline is stopped; a source that isn't the
+workspace's, and a run outside `bazel run`, which has no workspace, exit
+2. The pins' stripping and writing are //ledare/layout/stick/pin:pin_test's."""
 
 from __future__ import annotations
 
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -39,21 +43,34 @@ def _diagram() -> str:
     return Path(located).read_text()
 
 
-def _pinned(text: str, *words: str) -> tuple[int, str, str]:
+def _pinned(text: str, *words: str, saved: str | None = None) -> tuple[int, str, str]:
     """The exit status, the run's output, and the diagram's copy's text
-    after a run on `text` with the user's `words`."""
+    after a run on `text` with the user's `words`; where `saved` is given,
+    the copy saved as it while the run draws the pinned text, after its
+    steps on the text."""
     with tempfile.TemporaryDirectory() as workspace:
         copy = Path(workspace, _SOURCE)
         copy.parent.mkdir(parents=True)
-        copy.write_text(text)
+        copy.write_bytes(text.encode())
+        ran = pin._ran
+
+        def saving(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+            found = ran(argv)
+            if saved is not None and argv[1] == "pin":
+                copy.write_bytes(saved.encode())
+            return found
+
         said = io.StringIO()
         with (
             mock.patch.dict(os.environ, {"BUILD_WORKSPACE_DIRECTORY": workspace}),
+            mock.patch.object(pin, "_ran", saving),
             contextlib.redirect_stdout(said),
             contextlib.redirect_stderr(said),
         ):
             code = pin.main([*ARGUMENTS, *words])
-        return code, said.getvalue(), copy.read_text()
+        left = [p.name for p in copy.parent.iterdir() if p.name != copy.name]
+        assert not left, f"the run left {left} beside the diagram"
+        return code, said.getvalue(), copy.read_bytes().decode()
 
 
 class PinTest(unittest.TestCase):
@@ -88,6 +105,51 @@ class PinTest(unittest.TestCase):
         self.assertEqual(code, 1, said)
         self.assertIn("`railed` is false in drawn on gf180mcuD", said)
         self.assertEqual(after, text)
+
+    def test_a_save_while_it_runs_keeps_it_from_writing(self) -> None:
+        # Line ends alone, which a text's comparison would take for none.
+        text = _diagram()
+        saved = text.replace("\n", "\r\n")
+        code, said, after = _pinned(text, "--pdk=gf180mcuD", saved=saved)
+        self.assertEqual(code, 1, said)
+        self.assertIn("changed since the run read it", said)
+        self.assertEqual(after, saved)
+
+    def test_a_drawing_past_its_deadline_is_stopped(self) -> None:
+        text = _diagram()
+        code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=0.001")
+        self.assertEqual(code, 1, said)
+        self.assertIn("The free lowering was stopped, so nothing is pinned", said)
+        self.assertEqual(after, text)
+        code, said, _ = _pinned(text, "--pdk=gf180mcuD", "--deadline=0")
+        self.assertEqual(code, 2, said)
+
+    def test_a_source_out_of_the_workspace_is_refused(self) -> None:
+        text = _diagram()
+        for given in ("/drawn.stk", "../drawn.stk"):
+            with self.subTest(given=given):
+                code, said, after = _pinned(
+                    text, "--pdk=gf180mcuD", f"--source={given}"
+                )
+                self.assertEqual(code, 2, said)
+                self.assertIn("is no file of the workspace", said)
+                self.assertEqual(after, text)
+
+    def test_a_diagram_of_the_root_package_is_the_workspaces(self) -> None:
+        with tempfile.TemporaryDirectory() as workspace:
+            Path(workspace, "cell.stk").write_text("")
+            found = pin.source_of(workspace, "cell.stk")
+            self.assertEqual(found, Path(workspace, "cell.stk").resolve())
+
+    def test_a_file_is_replaced_whole_with_its_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "d.stk")
+            path.write_bytes(b"old\n")
+            path.chmod(0o640)
+            pin.replaced(path, b"new\n")
+            self.assertEqual(path.read_bytes(), b"new\n")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+            self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
 
     def test_it_runs_only_under_bazel_run(self) -> None:
         environment = {

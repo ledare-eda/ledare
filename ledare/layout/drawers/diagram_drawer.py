@@ -780,10 +780,13 @@ def drawn_by_program(
     work: Path,
     subcell_depth: int = 1,
     limits: Limits | None = None,
+    deadline: float | None = None,
 ) -> DrawnLayout:
     """The cells' Library of `block` on `pdk` drawn from `diagram` in
     `variant`, given `children`, in `work`, by the build's steps, each
-    lowering at `limits`, a build's where None (`limit_words`): each
+    lowering at `limits`, a build's where None (`limit_words`), and each
+    run of the drawing program stopped at `deadline`, in seconds of
+    wall-clock time, where a tool gives one (`run_drawing`): each
     subcell's level by level and then the block's own, each drawing the
     drawing program's
     (`programs.draw`, `run_drawing`) on the command line that the build's
@@ -885,6 +888,7 @@ def drawn_by_program(
                     ),
                     *limit_words(limits),
                 ],
+                deadline,
             )
             chose.append(
                 drawn_output(
@@ -932,6 +936,7 @@ def drawn_by_program(
             *child_words,
             *limit_words(limits),
         ],
+        deadline,
     )
     return read_drawn(
         drawn, block, drawn_tech(pdk, statements), rows, placed, expanded, chose, made
@@ -1113,13 +1118,17 @@ class DiagramLayout:
         children: ChildCells | None = None,
         *,
         limits: Limits | None = None,
+        deadline: float | None = None,
     ) -> DrawnLayout:
         """The layout drawn afresh by the build's steps, the drawing
         program's drawings among them, and read back from what it wrote
         (`drawn_by_program`): its subcells first, level by level, then the
         block, with what the lowering drew, for a tool or a test that
         inspects the routes; each lowering at `limits`, a tool's or a
-        test's, a build's where None."""
+        test's, a build's where None, and each run of the drawing program
+        stopped at `deadline`, a tool's, in seconds of wall-clock time, a
+        `DrawingStopped`, where given, as no Bazel timeout bounds a tool
+        that a designer runs."""
         self._refuse_edited(pdk)
         # The schematic's block, whose instances' blocks the rows of cells
         # flatten (`Block.instance`), as the draw step's `Block.of_package`.
@@ -1141,6 +1150,7 @@ class DiagramLayout:
                 work,
                 self.subcell_depth,
                 limits,
+                deadline,
             )
 
     def _refuse_edited(self, pdk: Pdk) -> None:

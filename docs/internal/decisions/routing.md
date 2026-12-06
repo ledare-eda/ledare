@@ -3850,20 +3850,24 @@ second rerun of every layout for the same four flags. The Python runner that
 gave the lowering's program flags, routing/tool_limits.py, a target that
 framework_tests alone could see, went when the harness moved onto the program,
 its one tool, and `routing/lowered.py` and its tests went with Python `Layout`
-in step 17. The tool that raises them is the search for a better track order
+in step 17. The tools that raise them are the search for a better track order
 ("The search for a better track order proposes, ..."), for its freed draws
 alone, as a freed lowering may need more work and benefits from parallel
 branching solves (`stick_search --limits` and `--workers`, handed to
 `stick_draw_report`, through the harness's `stick_layouts.draw`), whose report
-records them (`DrawReport.limits`). A tool that a designer runs, `bazel run`'s,
-is under no Bazel timeout, so stick_draw_report, whose draws stick_search's are,
-gives the drawing program a deadline of an hour of wall-clock time
-(`stick_layouts.draw`'s and `run_drawing`'s `deadline`), far past any variant's
-drawing, and stops it there with the processes that it started, the lowering's
-among them, the report's DEADLINE; a test gives none, as Bazel's timeouts bound
-it. Every result names its limits (lowering.proto's `Result.limits`), which the
-drawing program's failure records carry (`LoweringRefusal.limits` in
-`draw/lowering.rs` and `DrawFailure.limits` in `draw_failure.proto`, surfaced on
+records them (`DrawReport.limits`), and a block's `<block>_stick_pin`, for its
+free draw alone ("A block's `<block>_stick_pin` states back into its diagram
+..."). A tool that a designer runs, `bazel run`'s, is under no Bazel timeout, so
+stick_draw_report, whose draws stick_search's are, gives the drawing program a
+deadline of an hour of wall-clock time (`stick_layouts.draw`'s and
+`run_drawing`'s `deadline`), far past any variant's drawing, and stops it there
+with the processes that it started, the lowering's among them, the report's
+DEADLINE, as `<block>_stick_pin` does each run of it, through
+`DiagramLayout.drawn`'s `deadline`, an hour unless its `--deadline` gives
+another; a test gives none, as Bazel's timeouts bound it. Every result names its
+limits (lowering.proto's `Result.limits`), which the drawing program's failure
+records carry (`LoweringRefusal.limits` in `draw/lowering.rs` and
+`DrawFailure.limits` in `draw_failure.proto`, surfaced on
 `DrawingRefused.limits` in `drawers/diagram_drawer.py`), and so does every
 metric's trace (trace.proto's `Model.limits`), which the replay builds it again
 at, so that a tool's solve is never taken for a build's. A failure names the
@@ -11139,48 +11143,60 @@ diagram's names, through Stick's front end's document, printed canonically,
 mapping the drawing's places through the scope's derived source where they are
 of one ("A step of a diagram's build names the diagram's file only at its own
 lines, ..."); draws the pinned text at the build's limits; and writes the file
-where that cell is the same, byte for byte, and the file unchanged since it read
-it, as the track search's `--apply` does. A room is pinned whole or not at all,
-as a statement of two cuts that names some of a group's vias is refused ("A
+where that cell is the same, byte for byte. It reads the file's bytes once,
+which both of its steps on the text read, and writes only where the file still
+holds them just before it writes, through a new file beside it renamed onto it,
+so that a save meanwhile, line ends' alone too, is never overwritten unread, nor
+the file left half written, as the track search's `--apply` writes only the text
+that it read; a second run at once may still race the first, which nothing
+serializes. Each run of the drawing program, of either drawing and of each
+subcell's, is stopped at a deadline of wall-clock time, an hour unless
+`--deadline` gives another, as no Bazel timeout bounds a tool that `bazel run`
+runs ("Budget the metric solve's work ..."). A room is pinned whole or not at
+all, as a statement of two cuts that names some of a group's vias is refused ("A
 via's group follows from the IR by a fixed rule, ..."), and a join's `cuts`
 names every via that it makes, so a run leaves open, and lists with why, a join
 that writes its own `cuts`, one that the report writes no join for (a part of a
 set), one whose vias' rooms chose different ways, one that makes a via that no
 room is of, and every room of such a join's vias. The switch binds `True` at the
 top of the file where nothing binds it, and a run drops a binding that only its
-pins read, as a formula that nothing reads is refused; the designer may change
-its formula to keep the pins to some variants, and a second set of pins is a run
-with another switch. A run refuses a switch that is false in the variant that it
-draws, as its pins wouldn't hold in their own drawing, and draws that variant
-alone: another variant where the switch holds takes the same pins, which may
-fail there with a conflict at a pinned line or draw a little worse, which is
-accepted. A diagram's subcells are pinned in their own scopes, each by its own
-lowering's choices, read in its own expansion (`DrawnLayout.expansions`); the
-work that a run reports is the block's own lowering's, as a subcell's drawing
-writes none (`--drawn`). A pinned gap that a later parameter or rule leaves
-wider than the rows need wastes the area until a run again, which the guide
-says. Rooms of one cut's room are left to the designer, as that pin would state
-a single cut, a shortfall that the block accepts only with its exceptions entry
-("The redundant cuts hold every connection to two cuts: ...", signoff.md), an
-opt-out that is made in the open: the author's call, pending the owner's review.
-*Rejected:* a lockfile (proposals/done/lowering.md, step 7, which this
-supersedes: too heavyweight in its workflow and its implementation for a niche
-problem, the owner's decision of 2026-12-05; a large single solve isn't an
-intended use, and this tool, subcells and hand-stated constraints are its
-remedies); pins marked by a coded `why` (a `why` is a note without meaning, and
-a join takes no `why`); drawing every variant and pinning what they agree on
-(over-engineered for a niche problem); pinning orders and pads' sides (Stick
-can't name most of their items: of the sampler's 257 open orders, 32 were
-between items that a statement can name, and naming the rest needs new
-references for wire pieces, per-contact vias and rows' own shapes, about 366
-statements and 128 labels on a 91-line diagram, where the rooms and the gaps
-take most of the work); a check in each build that solves a pinned gap again
-(the accepted limitation above); a run that finds its switch in the text (it is
-told, so that a designer's own switch is never taken for the run's); the
-report's join texts spliced into the file by their byte ranges (the places are
-of a derived source where the diagram has a note or subcells, and an edit of the
-document keeps the text canonical and turns a pinned bare column back into its
-name).
+pins read, as a formula that nothing reads is refused, but a run that would
+write no pin leaves the file as it is where that binding is the designer's
+formula, not `True`, which a later run would bind `True`, its pins then holding
+in every variant; the designer may change its formula to keep the pins to some
+variants, and a second set of pins is a run with another switch, to which the
+first's pins are joins with their own `cuts` and gaps that the diagram states,
+so that it pins only what the first left open. A run refuses a switch that is
+false in the variant that it draws, as its pins wouldn't hold in their own
+drawing, and draws that variant alone: another variant where the switch holds
+takes the same pins, which may fail there with a conflict at a pinned line or
+draw a little worse, which is accepted. A diagram's subcells are pinned in their
+own scopes, each by its own lowering's choices, read in its own expansion
+(`DrawnLayout.expansions`); the work that a run reports is the block's own
+lowering's, as a subcell's drawing writes none (`--drawn`). A pinned gap that a
+later parameter or rule leaves wider than the rows need wastes the area until a
+run again, which the guide says. Rooms of one cut's room are left to the
+designer, as that pin would state a single cut, a shortfall that the block
+accepts only with its exceptions entry ("The redundant cuts hold every
+connection to two cuts: ...", signoff.md), an opt-out that is made in the open:
+the author's call, pending the owner's review. *Rejected:* a lockfile
+(proposals/done/lowering.md, step 7, which this supersedes: too heavyweight in
+its workflow and its implementation for a niche problem, the owner's decision of
+2026-12-05; a large single solve isn't an intended use, and this tool, subcells
+and hand-stated constraints are its remedies); pins marked by a coded `why` (a
+`why` is a note without meaning, and a join takes no `why`); drawing every
+variant and pinning what they agree on (over-engineered for a niche problem);
+pinning orders and pads' sides (Stick can't name most of their items: of the
+sampler's 257 open orders, 32 were between items that a statement can name, and
+naming the rest needs new references for wire pieces, per-contact vias and rows'
+own shapes, about 366 statements and 128 labels on a 91-line diagram, where the
+rooms and the gaps take most of the work); a check in each build that solves a
+pinned gap again (the accepted limitation above); a run that finds its switch in
+the text (it is told, so that a designer's own switch is never taken for the
+run's); the report's join texts spliced into the file by their byte ranges (the
+places are of a derived source where the diagram has a note or subcells, and an
+edit of the document keeps the text canonical and turns a pinned bare column
+back into its name).
 
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and

@@ -4918,7 +4918,7 @@ def _ledare_block_impl(
             # in, and, of a block of another module, its repository, whose
             # sources aren't there, which the edit refuses.
             args = [
-                "--source=%s/%s" % (layout.package, layout.name),
+                "--source=" + _workspace_path(layout),
             ] + _repository_arguments(layout) + [
                 "--stick-edit=$(rlocationpath %s)" % stick_edit,
                 "--descriptors=$(rlocationpath :%s_parameters_descriptors)" % name,
@@ -4954,7 +4954,7 @@ def _ledare_block_impl(
         _stick_pin_arguments(
             name = name + "_stick_pin_arguments",
             block = ":" + library,
-            source = "%s/%s" % (layout.package, layout.name),
+            source = _workspace_path(layout),
             tags = ["manual"],
             visibility = _private(),
         )
@@ -5145,7 +5145,7 @@ Creates:
   chose in the diagram in the source tree, under a switch, where they
   draw the same cell (stick_format.md, "Pinning the lowering's
   choices"): `bazel run :name_stick_pin -- --pdk=<pdk>
-  [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET]`
+  [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET] [--deadline=SECONDS]`
   (ledare/layout/stick/pin/pin.py).
 * With a procedural layout (`layout = "<block>.stk.star"`):
   `name_parameters_descriptors`, the descriptor set of the protos of
@@ -9487,6 +9487,22 @@ def _check_golden_source(ctx, file):
         ctx.attr.source,
         found,
     ))
+
+def _workspace_path(label):
+    """The path of a source file's label from its repository's root.
+
+    `<package>/<name>`, or `<name>` alone of a file of the root package,
+    whose package is "": the path that a program that `bazel run` runs
+    joins to the workspace it runs in, which a leading `/` would leave
+    (`<block>_stick_edit`'s and `<block>_stick_pin`'s `--source`).
+
+    Args:
+      label: The file's Label.
+
+    Returns:
+      The path, relative.
+    """
+    return label.package + "/" + label.name if label.package else label.name
 
 def _repository_arguments(label):
     """`--repository=<name>` of a block of a repository other than the main one.

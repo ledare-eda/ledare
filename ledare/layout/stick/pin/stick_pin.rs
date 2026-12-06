@@ -125,7 +125,6 @@ fn schema(flags: &BTreeMap<&str, Vec<&str>>) -> Result<(Schema, Arc<DescriptorPo
 /// text without its pins.
 fn stripped(
     flags: &BTreeMap<&str, Vec<&str>>,
-    file: &str,
     name: &str,
     text: &str,
     switch: &str,
@@ -146,7 +145,7 @@ fn stripped(
         .map_err(|e| Failed::Unread(format!("{parameters}: {e}")))?;
     if holds(text, name, &schema, switch, &values, Pdk::new(*pdk))? == Some(false) {
         return Err(Failed::Refused(format!(
-            "{file}: `{switch}` is false in {variant} on {pdk}, the variant that the run draws, \
+            "{name}: `{switch}` is false in {variant} on {pdk}, the variant that the run draws, \
              so pins under it wouldn't hold in their own drawing: draw a variant where it holds, \
              or give the pins another switch (`--when=`)\n"
         )));
@@ -165,7 +164,6 @@ fn stripped(
 /// drawn.
 fn pinned(
     flags: &BTreeMap<&str, Vec<&str>>,
-    file: &str,
     name: &str,
     text: &str,
     switch: &str,
@@ -176,7 +174,7 @@ fn pinned(
         .map_err(|e| Failed::Unread(format!("--stripped: {e}")))?;
     if drawn != found.text {
         return Err(Failed::Refused(format!(
-            "{file} changed since its lowering drew it without its pins: run again\n"
+            "{name} changed since its lowering drew it without its pins: run again\n"
         )));
     }
     let mut chosen = Vec::new();
@@ -228,8 +226,8 @@ fn run() -> Result<(), Failed> {
         )));
     }
     match *step {
-        "strip" => stripped(&flags, file, &name, &text, switch),
-        "pin" => pinned(&flags, file, &name, &text, switch),
+        "strip" => stripped(&flags, &name, &text, switch),
+        "pin" => pinned(&flags, &name, &text, switch),
         _ => Err(Failed::Unread(format!(
             "{step}: not a step, `strip` or `pin`"
         ))),
