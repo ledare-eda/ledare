@@ -236,10 +236,12 @@ request carries the descriptor (`PlaceRequest.rules`). A descriptor holds the
 answers that a program which draws reads, and a tool's configuration the rest
 (pdks_and_tools.md, "A sign-off answer is in a file that only its readers load,
 ..."), so the rows' copy is the descriptor's. The sign-off configuration keeps
-its own, which its check reads with li.2's figure beside it, and the
-descriptors' test refuses a PDK whose published figure in the descriptor and
-whose `diffusion_without_contact_nm` in its sign-off configuration differ; it
-doesn't hold gf180mcuD's estimate, which the descriptor doesn't state.
+its own, which its check reads with li.2's figure beside it, and
+`signoff_tool_agreement_test` (`ledare/toolbox/signoff/program/`), which already
+holds the tap distance and the matched cuts alike in both, refuses a PDK whose
+published figure in the descriptor and whose `diffusion_without_contact_nm` in
+its sign-off configuration differ; it doesn't hold gf180mcuD's estimate, which
+the descriptor doesn't state.
 
 The region's length is what the rows compute for a contacted region today, with
 the figure in the place of the contacted length: `head_spacing` of its two
@@ -443,12 +445,11 @@ The butted taps' guideline and the latch-up checks read what they read today.
    says, with no terminal; the row's record carrying those regions, drawing
    again from a record reading them, so that the source-to-tap check holds such
    a row, and the contact coverage skipping them where its figure is Ledare's
-   estimate; the descriptor's published widest region without a contact, and the
-   descriptors' test of its agreement with the sign-off configuration. Only
-   Ledare's test fixtures set the option, so no block's layout changes. Tests on
-   both PDKs as #228's `untaken_check_test`: DRC, LVS and the sign-off checks,
-   the source-to-tap check and the contact coverage among them, of a series
-   pair, a chain of three, and a mirrored pair.
+   estimate; and `signoff_tool_agreement_test` holding the published width
+   alike. Only Ledare's test fixtures set the option, so no block's layout
+   changes. Tests on both PDKs as #228's `untaken_check_test`: DRC, LVS and the
+   sign-off checks, the source-to-tap check and the contact coverage among them,
+   of a series pair, a chain of three, and a mirrored pair.
 3. **The node's name, in fixtures**, by step 1's answer, with the names check's
    and the renaming's tests, a probe of the node after layout, a region cut in
    two refused, and the same node inside a placed block.
