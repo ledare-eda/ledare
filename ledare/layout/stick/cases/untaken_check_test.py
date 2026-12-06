@@ -138,11 +138,20 @@ class UntakenCheckTest(unittest.TestCase):
                 self.assertEqual(
                     [w for w in resistors if any(_on_x(n) for n in w[1:3])], []
                 )
-                devices = [w for w in map(str.split, lines) if w[:1] and w[0][0] == "X"]
-                # Each transistor's drain and source: MNA's from vss to x,
-                # MNB's from x to y.
-                inner = sorted(n for w in devices for n in (w[1], w[3]) if _on_x(n))
-                self.assertEqual(inner, ["x", "x"], devices)
+                # Each transistor by its gate's net: MNA's, a's, from vss to
+                # x, and MNB's, b's, from x to y, each with one of its drain
+                # and source on x itself.
+                devices = {
+                    w[2].partition(".")[0]: w
+                    for w in map(str.split, lines)
+                    if w[:1] and w[0][0] == "X"
+                }
+                self.assertEqual(sorted(devices), ["a", "b"], devices)
+                for gate, words in devices.items():
+                    terminals = (words[1], words[3])
+                    self.assertEqual(
+                        [n for n in terminals if _on_x(n)], ["x"], (gate, words)
+                    )
 
     def test_the_pads_placement_is_placed_again_where_no_lowering_moves_the_rows(
         self,

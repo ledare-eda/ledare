@@ -2502,18 +2502,19 @@ preserves a distributed RC network's transients.
 **Extraction joins the two nodes of a resistor that Magic leaves under 1 mΩ.**
 Ledare's netlists hold no resistor under 1 mΩ (netlists_and_simulation.md,
 "Ledare writes the SPICE that ngspice reads of an extracted block from the
-block's typed cards, ..."): KLU's refinement is exact only where `gmin` stays
-above a rounding step of a wire's conductance, which
-proposals/done/klu_floating_net_refinement.md gives for wires of 1 mΩ or more.
-Magic's `minres` (`ResScrunchNet`) folds a resistor under it by adding its value
-to its smallest neighbour's, where it can: its source calls it pruning "when
-possible". It leaves a net's last resistor, which has no neighbour, a resistor
-between two ports, whose names one node can't keep, and the parallel resistors
-that its exact node elimination combines after folding, which it runs last on
-purpose. A series node of one contact between two transistors is one resistor
-between their terminals, of about 0.5 mΩ·µm over the fingers' width on both
-PDKs: a downstream NOR's at 1.2 µm and a latch's at 2.0 µm failed extraction on
-the grammar's least. The extraction
+block's typed cards, ..."): rounding can make the matrix of a wire that `gmin`
+holds one that KLU can't factor, where `gmin` is under a rounding step of the
+wire's conductance, which proposals/done/klu_floating_net_refinement.md ("A
+rounded matrix that KLU cannot factor") finds it above for wires of 1 mΩ or
+more. Magic's `minres` (`ResScrunchNet`) folds a resistor under it by adding its
+value to its smallest neighbour's, where it can: its source calls it pruning
+"when possible". It leaves a net's last resistor, which has no neighbour, a
+resistor between two ports, whose names one node can't keep, and the parallel
+resistors that its exact node elimination combines after folding, which it runs
+last on purpose. A series node of one contact between two transistors is one
+resistor between their terminals, of about 0.5 mΩ·µm over the fingers' width on
+both PDKs: a downstream NOR's at 1.2 µm and a latch's at 2.0 µm failed
+extraction on the grammar's least. The extraction
 (ledare/toolbox/extraction/small_resistors.rs) joins the two nodes of each
 resistor under 1 mΩ into one, after the readers that match Magic's own names in
 its other files (the transistors' points, the plates') and before the floating

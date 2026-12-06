@@ -38,8 +38,10 @@
 //! - A value, of an R or a C card or of a parameter, is a number of
 //!   ledare/circuit/cards.rs's form, without a scale's suffix on an R card,
 //!   whose value ngspice reads otherwise (`4k7`), and of an R card at least
-//!   1 milliohm, Ledare's own least, within which KLU's refinement is exact
-//!   and to which the extraction folds what Magic leaves under it
+//!   1 milliohm, Ledare's own least, at which `gmin` at a junction stays
+//!   above a rounding step of the wire's conductance, so that KLU can
+//!   factor the rounded matrix of a wire that `gmin` holds, and to which the
+//!   extraction folds what Magic leaves under it
 //!   (decisions/signoff.md, "Extraction joins the two nodes of a resistor
 //!   that Magic leaves under 1 mΩ").
 //! - ngspice reads names regardless of case, so no two cards' names, no two

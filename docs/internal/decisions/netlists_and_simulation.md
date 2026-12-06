@@ -93,8 +93,11 @@ and by value:
   `k` and `G`, which values of 1000 and more take, are refused, as no size, area
   or capacitance of a layout reaches them. The grammar took `u` and `p` alone
   until a downstream block of 0.36 µm transistors sharing their diffusion failed
-  extraction on its `as`. An R card's is at least 1 mΩ, Ledare's own least,
-  within which KLU's refinement is exact; Magic folds what it can under it
+  extraction on its `as`. An R card's is at least 1 mΩ, Ledare's own least, at
+  which `gmin` at a junction stays above a rounding step of the wire's
+  conductance, so that rounding leaves the matrix of a wire that `gmin` holds
+  one that KLU can factor (proposals/done/klu_floating_net_refinement.md, "A
+  rounded matrix that KLU cannot factor"); Magic folds what it can under it
   (`extresist minres 1`), the extraction joins the two nodes of what Magic
   leaves (signoff.md, "Extraction joins the two nodes of a resistor that Magic
   leaves under 1 mΩ"), and only Magic's own text, which the extraction parses
