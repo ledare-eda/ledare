@@ -2800,14 +2800,17 @@ by what the instance binds it to, which the checker holds a spec's key to,
 names too, as a type gives them beside the nets', `voltages["tail"]`. The map is
 the result's own field, of quantities, of exact lengths or of messages, whose
 key the path reads first, `channels["out"].taps["min"]` held at `"out"`; a map
-further in is no role's, whatever its name, and a singular role keys nothing, as
-it binds one name, which a map of its name needn't be keyed by (`walk_path`,
-schema.rs). *Rejected:* the references defined in the format (the types own
-their schemas, which import them; the proposal's decision 5); a role recognized
-by an option on the field (a second statement of what the message's type says);
-the roles taken from the description alone (the field's message says it too, and
-a description that disagreed would go unseen); the last map that a path reads
-held to a role of its name (a map inside a message of the result,
+further in is no role's, whatever its name, nor a list of named messages, which
+the same brackets read by an element's name, `groups["baseline"]`, and a
+singular role keys nothing, as it binds one name, which a map of its name
+needn't be keyed by (`walk_path`, schema.rs); a functional check's condition
+read at a key, `is_true(channels["inp"].settled, ...)`, is held as a figure is
+(`bound`, check.rs). *Rejected:* the references defined in the format (the types
+own their schemas, which import them; the proposal's decision 5); a role
+recognized by an option on the field (a second statement of what the message's
+type says); the roles taken from the description alone (the field's message says
+it too, and a description that disagreed would go unseen); the last map that a
+path reads held to a role of its name (a map inside a message of the result,
 `outputs["a"].taps["min"]`, was held to the instance's `taps`, and the result's
 own map of messages to none, which the run then refused).
 

@@ -197,6 +197,7 @@ fn types() -> Vec<MeasurementType> {
                 role("source", "Source", false),
                 role("taps", "Net", true),
                 role("channels", "Net", true),
+                role("groups", "Net", true),
             ],
             search: false,
             max_stages: 1,
@@ -3383,7 +3384,7 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
     let instance = "settling(buffer, source = \"VIN\", samples";
     let bound = BENCH.replace(
         instance,
-        "settling(buffer, source = \"VIN\", taps = [\"out\"], channels = [\"out\"], samples",
+        "settling(buffer, source = \"VIN\", taps = [\"out\"], channels = [\"out\"], groups = [\"out\"], samples",
     );
     assert_ne!(bound, BENCH);
     let reads = |value: &str| {
@@ -3409,8 +3410,39 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
         reads("step.outputs[\"a\"].taps[\"min\"]"),
         Vec::<String>::new()
     );
-    // A singular role keys nothing.
+    // A singular role keys nothing, nor a repeated one a list of named
+    // messages, which the same brackets read by an element's name.
     assert_eq!(reads("step.source[\"rise\"]"), Vec::<String>::new());
+    let level = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(
+                kick,
+                &format!("at_most({value}, r().max_offset, label = \"level\")"),
+            ),
+        )
+    };
+    assert_eq!(
+        level("step.groups[\"baseline\"].level"),
+        Vec::<String>::new()
+    );
+    // A functional check's condition is held to the bindings as a value's
+    // figure is, where it reads a key, and not where it reads across.
+    let holds = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(kick, &format!("is_true({value}, label = \"settled\")")),
+        )
+    };
+    assert_eq!(
+        holds("step.channels[\"out\"].settled"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        holds("step.channels[\"inp\"].settled"),
+        ["spec:48:31: settled: step.channels has no \"inp\": its instance reads channels of out"]
+    );
+    assert_eq!(holds("every(step.channels.settled)"), Vec::<String>::new());
     assert_eq!(
         diagnostics(&bound, &SPEC.replace(kick, &tap("out"))),
         Vec::<String>::new()

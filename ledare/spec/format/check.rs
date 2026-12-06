@@ -1338,10 +1338,10 @@ impl Checker<'_> {
             );
             return;
         }
-        let Some(typed) = measure
-            .instance
-            .and_then(|instance| instance.measurement.as_ref())
-        else {
+        let Some(instance) = measure.instance else {
+            return;
+        };
+        let Some(typed) = &instance.measurement else {
             return;
         };
         let cross = if expectation.every {
@@ -1351,12 +1351,16 @@ impl Checker<'_> {
         };
         match read_condition(&self.schema.pool, &typed.result, root, rest, cross) {
             Err(why) => self.error(file, valued, format!("{label}: {why}")),
-            Ok(None) if expectation.every => self.error(
+            Ok(reading) if reading.crossed.is_none() && expectation.every => self.error(
                 file,
                 valued,
                 format!("{label}: every(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, {EXAMPLE}"),
             ),
-            Ok(_) => {}
+            Ok(reading) => {
+                if let Err(why) = self.bound(root, reading.keyed.as_ref(), instance, typed) {
+                    self.error(file, valued, format!("{label}: {why}"));
+                }
+            }
         }
     }
 
@@ -1918,37 +1922,46 @@ impl Checker<'_> {
                 .borrow_mut()
                 .push(crate::expression::shown(&whole));
         }
-        if let Some((field, key)) = &reading.keyed {
-            // A map of the result keyed by a repeated role of the same name
-            // holds what the instance binds that role to; a singular role
-            // keys nothing.
-            let repeated = self
-                .schema
-                .pool
-                .message_by_name(&measurement.parameters)
-                .and_then(|parameters| parameters.field_by_name(field))
-                .is_some_and(|found| {
-                    matches!(
-                        field_type(&self.schema.pool, found),
-                        FieldType::Role { repeated: true, .. }
-                    )
-                });
-            if repeated
-                && let Some(bound) = instance.bindings.get(field)
-                && !bound.contains(key)
-            {
-                if bound.is_empty() {
-                    return Err(Some(format!(
-                        "{name}.{field} has no {key:?}: its instance reads no {field}; bind them in the bench, {field} = [{key:?}]"
-                    )));
-                }
-                return Err(Some(format!(
-                    "{name}.{field} has no {key:?}: its instance reads {field} of {}",
-                    listed(bound)
-                )));
-            }
-        }
+        self.bound(name, reading.keyed.as_ref(), instance, measurement)
+            .map_err(Some)?;
         Ok(Named::figure(reading.unit, reading.number))
+    }
+
+    /// Whether `keyed`, the map of `name`'s result and the key that a path
+    /// reads of it, is one that the instance binds: a map of the result
+    /// keyed by a repeated role of the same name holds what the instance
+    /// binds that role to; a singular role keys nothing. Else why not.
+    fn bound(
+        &self,
+        name: &str,
+        keyed: Option<&(String, String)>,
+        instance: &InstanceFacts,
+        measurement: &Typed,
+    ) -> Result<(), String> {
+        let Some((field, key)) = keyed else {
+            return Ok(());
+        };
+        let repeated = self
+            .schema
+            .pool
+            .message_by_name(&measurement.parameters)
+            .and_then(|parameters| parameters.field_by_name(field))
+            .is_some_and(|found| {
+                matches!(
+                    field_type(&self.schema.pool, found),
+                    FieldType::Role { repeated: true, .. }
+                )
+            });
+        match instance.bindings.get(field) {
+            Some(bound) if repeated && !bound.contains(key) && bound.is_empty() => Err(format!(
+                "{name}.{field} has no {key:?}: its instance reads no {field}; bind them in the bench, {field} = [{key:?}]"
+            )),
+            Some(bound) if repeated && !bound.contains(key) => Err(format!(
+                "{name}.{field} has no {key:?}: its instance reads {field} of {}",
+                listed(bound)
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// The unit of a statistic, of what it reads of each sample or case of a

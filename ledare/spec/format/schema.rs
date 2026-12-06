@@ -725,15 +725,16 @@ pub fn read_path(
 /// The collection that `path`, a path to a bool of `message`, which `of`
 /// names, reads across, where `cross` allows it to and it does, as
 /// `read_path` walks a path: a condition, or every element's, which an
-/// expectation holds true (the Python's `expect_true`); or why it reads
-/// none, a figure that isn't a bool among them.
+/// expectation holds true (the Python's `expect_true`), and the map and
+/// key that it reads (`Reading`); or why it reads none, a figure that isn't
+/// a bool among them.
 pub fn read_condition(
     pool: &DescriptorPool,
     message: &str,
     of: &str,
     path: &[String],
     cross: Across,
-) -> Result<Option<Crossed>, String> {
+) -> Result<Reading, String> {
     let reading = walk_path(pool, message, of, path, cross, true)?;
     if !reading.condition {
         let named = std::iter::once(of.to_string())
@@ -745,14 +746,14 @@ pub fn read_condition(
             if reading.number { "1" } else { &reading.unit }
         ));
     }
-    Ok(reading.crossed)
+    Ok(reading)
 }
 
 /// `read_path`'s walk, which reads a bool too where `conditions` says
 /// (`read_condition`); keyed by the map field of `message` itself and the
 /// key that the path reads of it, where it reads one, of quantities, of
 /// lengths or of messages, which a repeated role of the same name binds,
-/// never by a map further in.
+/// never by a map further in, nor by a list of named messages.
 fn walk_path(
     pool: &DescriptorPool,
     message: &str,
@@ -761,8 +762,17 @@ fn walk_path(
     cross: Across,
     conditions: bool,
 ) -> Result<Reading, String> {
+    // A map's key alone: a key of a list of named messages, which the same
+    // brackets read, is no map's.
+    let is_map = |field: &str| {
+        pool.message_by_name(message)
+            .and_then(|descriptor| descriptor.field_by_name(field))
+            .is_some_and(|found| matches!(found.kind(), FieldKind::Map { .. }))
+    };
     let keyed = match path {
-        [field, key, ..] => key_of(key).map(|key| (field.clone(), key.to_string())),
+        [field, key, ..] if is_map(field) => {
+            key_of(key).map(|key| (field.clone(), key.to_string()))
+        }
         _ => None,
     };
     walk_fields(pool, message, of, path, cross, conditions)

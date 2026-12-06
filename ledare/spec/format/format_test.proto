@@ -110,6 +110,8 @@ message SettlingParameters {
   repeated bool flags = 5;
   repeated ledare.Net taps = 6;
   repeated ledare.Net channels = 7;
+  // Named as the result's list of named groups, which no role keys.
+  repeated ledare.Net groups = 8;
 }
 
 message SettlingResult {
