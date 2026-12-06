@@ -391,6 +391,7 @@ rust_library(
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/devices:turned_rust",
+        "//ledare/layout/finish:areas_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:fill_exclusion_rust",
         "//ledare/layout/finish:joined_rust",

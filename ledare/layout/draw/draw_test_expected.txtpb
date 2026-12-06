@@ -14099,7 +14099,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "3c0b9a0535902b0a62111e1a24ecbe0fa676f794358556a0224b2bce2709e7ae"
+    sha256: "de519b5e4dea24aeb033308596a5dcb43375d6331445ed136f0637cddbc75a77"
     stated: 1
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14145,6 +14145,7 @@ cases {
     checked { name: "covered" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "2c0af6a64967795e3fd6333de6a1b0eeda4e738f4547133ca63d1f00694022d7"
@@ -14275,7 +14276,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "425f0193924df4b4ccc7c5df34a5dc12220c674f3354f7ee6e02f69709544f91"
+    sha256: "3ac7747d7d0470be96c35b58aa3c704d32437fcdf8f1ae1a4fb931710961a8b5"
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
     rows: "core"
@@ -14316,6 +14317,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "f0cdf00a79417df6de0fc79240c7082ad5cd78ef8a4f2edec8c966f4eae2b9bf"
@@ -14431,7 +14433,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9f8a05cbaa3274a8c06f88121f5a3774ee63c5337cec4c133130835c0901cce8"
+    sha256: "a91b78b0439a0e45dac4059488d337f78ae93089b8d2b902420a51d0bdfaae28"
     stated: 2
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14475,6 +14477,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "a4d987538207ea9a1152a861bdf91aead5c7d303251cfbcda08946368d34d805"
@@ -14753,7 +14756,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "4737b49cf60f9a810216f2ce9ef2e6be82e516e3a77f6bfb8356f87f98655844"
+    sha256: "0cc114941feaa864a5d1b5239e378853c307293acff38589f9b0f824a12e55a0"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14794,6 +14797,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "flatten"
   }
   requests: "e6d205484a0404cabbe21f256bc0c8012c056a73cc8dd712301d3c54d8392d6e"
@@ -14829,7 +14833,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "085489bc184fa31e51204210801b8323e9fb1e7255684bfc84a1c10d8c70245f"
+    sha256: "19d3a70612ad9c03475761efa522aca5c9999a4f2efdead78101daaa246a3b80"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14870,6 +14874,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "flatten"
   }
   requests: "e6d205484a0404cabbe21f256bc0c8012c056a73cc8dd712301d3c54d8392d6e"
@@ -14905,7 +14910,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "67f50c500fed431ba66dd0fbd27aa513713bf872a652c84980e78df1860264da"
+    sha256: "efbbf8417dbcd06e540f105055757dabd9c9e990b3fd014ee507824dd75591c1"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14946,6 +14951,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "flatten"
   }
   requests: "e6d205484a0404cabbe21f256bc0c8012c056a73cc8dd712301d3c54d8392d6e"
@@ -14981,7 +14987,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "5984f70e4ad29ef3fb6b4a56fd48cd6790169472822ae067fd3a4260ff4c566f"
+    sha256: "ea5f8d7404efd463cd3409d22798e8a3c7f9d090b66d1ba1e2adc115bd4136e7"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15022,6 +15028,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "flatten"
   }
   requests: "e6d205484a0404cabbe21f256bc0c8012c056a73cc8dd712301d3c54d8392d6e"
@@ -15057,7 +15064,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "55e685df20d06bb6a9e4b0bc36ac6f7c04cad39c2cf5d075fbcf41623de5626d"
+    sha256: "9e564d77446233c1b7eb3022d22e8a5db80a6ed56d87325e9f7c54d46bcab9d5"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15098,6 +15105,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "flatten"
   }
   requests: "e6d205484a0404cabbe21f256bc0c8012c056a73cc8dd712301d3c54d8392d6e"
@@ -15154,7 +15162,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
   placed {
-    sha256: "01a68352170a4047ec59d01b1b862608d8d3d8934ac2f3b970b006ad53017feb"
+    sha256: "e361ddfd29e902f10709c0fe6322d0d8000bfd55f8a3d906e4dfd01276cee433"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15195,6 +15203,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "flatten"
   }
   requests: "e6d205484a0404cabbe21f256bc0c8012c056a73cc8dd712301d3c54d8392d6e"
@@ -15397,7 +15406,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "0e57b33da4352f2ec45a3be853e48e5edc9322e092dc9fd30c58887e501c6908"
+    sha256: "2df0d3d029b7815c5091dfa0334564712db8b29fc2eaff1a32d1c1d56392b659"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15442,6 +15451,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "cba6fad6e5115c47168ef0f4745537b97e38cb97fa304c904b730271fd2c2253"
@@ -15673,7 +15683,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "0e57b33da4352f2ec45a3be853e48e5edc9322e092dc9fd30c58887e501c6908"
+    sha256: "2df0d3d029b7815c5091dfa0334564712db8b29fc2eaff1a32d1c1d56392b659"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15718,6 +15728,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "cba6fad6e5115c47168ef0f4745537b97e38cb97fa304c904b730271fd2c2253"
@@ -15728,7 +15739,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "6c22cf740d0d812ef4bd6e266ec81ac308cbd1457a0d368a7dd58d93b036652a"
+    sha256: "f57f129a6b738a7e0b580acd18894a61595380d1812eae6539b4bf4a970e28b9"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15773,6 +15784,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "7fcc2ef08bb88cfc1f932c50fc8d9ab308f7d145448a46817727590e28990772"
@@ -15783,7 +15795,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "6c22cf740d0d812ef4bd6e266ec81ac308cbd1457a0d368a7dd58d93b036652a"
+    sha256: "f57f129a6b738a7e0b580acd18894a61595380d1812eae6539b4bf4a970e28b9"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15828,6 +15840,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "7fcc2ef08bb88cfc1f932c50fc8d9ab308f7d145448a46817727590e28990772"
@@ -15838,7 +15851,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "e4696118d320bc5557f9e7de288cf5d37ab8f843edcee414c51fb045ff400698"
+    sha256: "046aaec72e518b3dad733ec149d9211b5f5e09942f95a27e0e7993444c204f4a"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -15881,6 +15894,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "a527c35b9940356a5e3fa9b9e3c415af512bd83b0bcfb21e3ef37b2e6516598d"
@@ -15928,7 +15942,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4b307ca6effac009efe11d230850a6d5d3d05d4696658908c49973fdb64b6c24"
+    sha256: "70047d1d7e40fc734ecdf3396d84f4f54987a2b46a4f0a33bb97ccd8c43052d6"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -15970,6 +15984,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "c1f00fa6f21372c81bbe99f41194cadb39255e980530b2797ccd61cb7adc1968"
@@ -15979,7 +15994,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "ca2230dbc36550bc8feb5b388311255e4ec84c1dcf623d46ccd95ef36bccffe1"
+    sha256: "2adc690ff5fc6fd824422a622103cb1c0ea521f4ffdf0c15b5bd161ed28ad9b5"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -16021,6 +16036,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "c1f00fa6f21372c81bbe99f41194cadb39255e980530b2797ccd61cb7adc1968"
@@ -16033,7 +16049,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nrotation must be a multiple of 90, not 1\n"
   }
   placed {
-    sha256: "ace5561829278bba61c10e205ba4c61c016b5a7ce58e730e34d366d083a06af6"
+    sha256: "cfe00da41e205b654b4695de7d27a012625e28299f99de365561e91b7c74ecf5"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -16074,6 +16090,7 @@ cases {
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "flatten"
   }
   requests: "c1f00fa6f21372c81bbe99f41194cadb39255e980530b2797ccd61cb7adc1968"
@@ -16534,7 +16551,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "cf583206f68b46ac44858486aa4a7873fad94c42abf1e44ff6cec6487ac3a25a"
+    sha256: "373f8bbec4061d10303e874b51dd0bf1199bef6416ca9c2a0d1a03fce7a3abbd"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16580,6 +16597,7 @@ cases {
     checked { name: "spaced" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "e20f572332d07b811d8db146aceb33649bd8300be22a4ef647f47b62b78db264"
@@ -16646,7 +16664,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "08622b6ba00f9416754cde1fb2a911019a9dcae9a0a4bf92b6ad63c827cb8781"
+    sha256: "7538b3615dd7300e64584a47b82c416f15656a06d166dd396d75cd1588533d0c"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16691,6 +16709,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "e96f2a3d083eabb3c8cf15de39558d459f78d4768b3c5d2b6960f1dd3060ebd8"
@@ -16701,7 +16720,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "87e4c2fe9b493515fe56a64867fd4bb1a445c5b54f5dd20ceefa16559e294594"
+    sha256: "c9af76112541f62efd484aea4bf93d159a7a499811e0c741165ed42d22f1dbf9"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16746,6 +16765,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "11d6807f23e4dfd3eada90f4ba71a3e3ef0180287fb5f759ee2dd53d4736488d"
@@ -16756,7 +16776,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "a70bcddb33c9f5e4ad053f36f62c9650488944e14806f63fe1826296729f03cb"
+    sha256: "fab7bbcd61e7222d4d72b3ca1adfe49792cca8e981233f3912bd7df169efdd3d"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16801,6 +16821,7 @@ cases {
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
+    checked { name: "areas" }
     terminal: "freeze"
   }
   requests: "afdac8aad0ba97e5b78cdadc6380740738de4eeee276891111a199fcb311a910"

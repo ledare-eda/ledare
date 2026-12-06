@@ -97,6 +97,13 @@ pub struct Drawing {
     /// (`lowered`, `place_again_of`). draw sets it for `--placed-again`,
     /// which writes the last.
     pub again: Option<std::cell::RefCell<Vec<PlaceRequest>>>,
+    /// Whether its rows stand unrouted, as the sign-off fixtures that the
+    /// test-only `finish_placed` finishes stand them: `finish`'s least area
+    /// then passes a piece that holds a row's source's or drain's contact,
+    /// as the rows' check matrix passes it, which only routing meets
+    /// (decisions/rows.md, "A matrix of rows is checked with each PDK's
+    /// signoff DRC, unrouted, ..."). The drawing program never sets it.
+    pub unrouted: bool,
 }
 
 /// The rows that `inputs` declare placed on a drawing of nothing drawn

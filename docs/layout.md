@@ -2785,8 +2785,17 @@ a `LayoutError` with its traceback.
   `... whose metal within 0.4 um of its wide region the decks hold to its space ...`),
   on gf180mcuD's `m5` all of it (MT.2b,
   `m5 (...)-(...) um (p) is of a wide piece of p's merged metal, with m5 (...)-(...) um among it, which the decks hold wide whole, ... and stands 0.520 um from m5 (...)-(...) um (q), under the wide metal's space, 0.6 um, ...`):
-  move the other shape, or keep the plate under the wide width. A placed block's
-  pin ends no piece in its parent: where a floating piece holds one
+  move the other shape, or keep the plate under the wide width. Once the nets
+  connect, each piece of a routing conductor's merged metal (sky130A's `li`, and
+  `m1` to `m5`), the layout's own and its blocks' alike, under its layer's least
+  area, which DRC finds (gf180mcuD's M1.3, sky130A's met1.6 and their like):
+  where it is a row's source or drain contact that no wire, rail or strap takes,
+  after the row's line,
+  `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact nmos.x.sd.3 on x is m1 at (...)-(...) um of 0.0936 um^2, under m1's least area, 0.1444 um^2, ...`,
+  which says how to take it; else as a piece,
+  `a piece of net x's m2 within (...)-(...) um, 1 shape, covers 0.0784 um^2, under m2's least area, 0.1444 um^2, ...`:
+  draw it larger, or join it to more of its net's metal. A placed block's pin
+  ends no piece in its parent: where a floating piece holds one
   (`it holds X1's pin of p, ...`), the block's port reaches none of its devices,
   so connect the parent's net to a terminal, or delete the pin and what it is on
   in the block. Coordinates are in um, in the cell's frame (rows are centred on

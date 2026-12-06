@@ -218,6 +218,8 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
                 why: f.why,
             })
             .collect(),
+        // Its rows stand unrouted, as its fixtures draw them.
+        unrouted: true,
         ..Default::default()
     };
 

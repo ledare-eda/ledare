@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! `finish`'s order: each check where its facts hold, read in turn when it
-//! is reached; the problems kept in their order; connectivity only where
-//! none was found before it; the refusal in `finish`'s words; the records
+//! is reached; the problems kept in their order; connectivity and the
+//! metal's areas only where none was found before them; the refusal in `finish`'s words; the records
 //! once every check has passed; a failure stopping the rest. The order
 //! expected is written out here, apart from `CHECKS` and `RECORDS`, as
 //! `Layout.finish` ran its checks and records, so that a change of the
@@ -12,8 +12,9 @@
 use super::*;
 
 /// `finish`'s checks, in base's order, each with the facts that it runs on,
-/// in the order read; connectivity runs where no problem was found.
-const EXPECTED_CHECKS: [(&str, &[&str]); 35] = [
+/// in the order read; connectivity and the metal's areas run where no
+/// problem was found.
+const EXPECTED_CHECKS: [(&str, &[&str]); 36] = [
     ("owned", &[]),
     ("cells", &[]),
     ("excluded_areas", &[]),
@@ -49,6 +50,7 @@ const EXPECTED_CHECKS: [(&str, &[&str]); 35] = [
     ("unstated_partials", &[]),
     ("dummy_switches", &["switches"]),
     ("connectivity", &[]),
+    ("areas", &[]),
 ];
 
 /// `finish`'s records, in base's order.
@@ -178,7 +180,7 @@ fn the_tables_hold_finishs_order() {
             .collect::<Vec<_>>(),
         EXPECTED_CHECKS
             .iter()
-            .map(|(step, _)| *step == "connectivity")
+            .map(|(step, _)| *step == "connectivity" || *step == "areas")
             .collect::<Vec<_>>()
     );
     let records: Vec<&str> = RECORDS.iter().map(|step| step.0).collect();
@@ -261,6 +263,7 @@ fn problems_refuse_the_layout_in_finishs_words() {
         "inv:\n  port a has no pin\n  M1 has 2 fingers\n  M2 has 1\n\nRows:\nrows here"
     );
     assert!(!logged.log.iter().any(|s| s == "connectivity"));
+    assert!(!logged.log.iter().any(|s| s == "areas"));
     assert_eq!(logged.log.last().map(String::as_str), Some("description"));
     assert_eq!(refusal("inv", &["x".to_string()], ""), "inv:\n  x");
     // U+D7FF, the last character before the surrogates, kept as it is. A
@@ -274,7 +277,8 @@ fn problems_refuse_the_layout_in_finishs_words() {
     );
 }
 
-/// Connectivity's own problems refuse the layout too.
+/// Connectivity's own problems refuse the layout too, and the metal's
+/// areas aren't measured after them, as an open's pieces would be.
 #[test]
 fn connectivitys_problems_refuse_the_layout() {
     let mut logged = Logged {
@@ -284,6 +288,21 @@ fn connectivitys_problems_refuse_the_layout() {
     assert_eq!(
         finish("inv", &mut logged),
         Err("inv:\n  a is open\n\nRows:\nrows here".to_string())
+    );
+    assert!(!logged.log.iter().any(|s| s == "areas"));
+}
+
+/// The metal's areas, measured once connectivity holds, refuse the layout
+/// with their own problems.
+#[test]
+fn the_metals_areas_refuse_the_layout() {
+    let mut logged = Logged {
+        found: vec![("areas", vec!["x's m1 is small".to_string()])],
+        ..Logged::default()
+    };
+    assert_eq!(
+        finish("inv", &mut logged),
+        Err("inv:\n  x's m1 is small\n\nRows:\nrows here".to_string())
     );
 }
 
@@ -299,8 +318,8 @@ fn a_step_that_fails_stops_the_rest() {
     assert_eq!(finish("cell", &mut ran), Ok(()));
     let order: Vec<String> = steps(&ran.log).into_iter().map(str::to_owned).collect();
     // The fifteen checks that run on no fact, the two of a block's, the
-    // rows' techniques, connectivity, and the records.
-    assert_eq!(order.len(), 19 + EXPECTED_RECORDS.len());
+    // rows' techniques, connectivity, the metal's areas, and the records.
+    assert_eq!(order.len(), 20 + EXPECTED_RECORDS.len());
     for (k, failing) in order.iter().enumerate() {
         let failing: &'static str = EXPECTED_CHECKS
             .iter()

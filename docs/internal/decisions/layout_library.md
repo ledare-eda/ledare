@@ -1622,6 +1622,60 @@ source tells them, so that the rewrite would follow the code that it set out to
 leave, for differences that the probe found in 2 of 700 000 sets at the PDKs'
 grids).
 
+**Every piece of a finished cell's merged routing metal holds its layer's least
+area, which `finish` checks once its connectivity holds.** The decks measure a
+layer's metal merged, whatever drew it (gf180mcuD's M1.3, sky130A's met1.6 and
+li.6, and their like on the metals above), and a piece under the least passed
+`finish`, the lowering and LVS, to fail at sign-off alone: a row's source or
+drain contact that no wire, rail or strap takes keeps the pad of its contacts,
+which the rows draw without the least area, as the routing runs on from it
+(devices/mos.rs's `strap_stack`): one contact's, under the least on fingers
+narrower than hold two (one mcon's on sky130A), 0.83 um on gf180mcuD and 0.63 um
+on sky130A, as drawing the series pair of untaken_series.stk every 10 nm found,
+0.0936 um^2 of m1 against 0.1444 and 0.0754 against 0.083; a NAND's inner node,
+a comparator's tail banks and a split slow PMOS downstream each took a track of
+their own to pass. The check (the crate `areas`, finishing_checks.rs's `areas`)
+reads each routing conductor (`Tech::conductors`: sky130A's li and m1 to m5,
+gf180mcuD's m1 to m5) whose descriptor gives a least, over the cell's own shapes
+and its placed cells' at any depth, flattened, as the decks see them; it merges
+a layer's shapes that share area or a stretch of edge (`geometry::regions`, a
+sweep), each piece's area the union's (`union_area`, a sweep), n log n of a
+layer's shapes (200,000 shapes on two layers took 0.68 s in a test's unoptimized
+build), and refuses a piece under the least, the least itself passing. It runs
+after connectivity, only where no check before it found a problem, so that a
+piece is one net's and no corner of one net's metal meets another's, which the
+corner check refuses: the decks merge shapes that meet at a corner alone too,
+and none then stands apart in its pieces that they measure whole. A piece that
+holds a row's source or drain contact is said at the row's line, after the code
+that declares it, as the rows' errors are, with the contact's name, its net, its
+box, its area and the least, and the wire that takes it; another by its layer,
+net, box, shapes and areas. A subcell's own drawing is measured on the nets
+within its cut alone: one that crosses the cut is a port that the cell placing
+it joins, with metal of its own on any layer, and that cell measures it merged,
+the subcell flattened into it. Its first run, over Ledare's layouts, blocks and
+framework tests, found no block under it, and three fixtures that DRC never ran
+on: draw_subcells_test's stub block's m4 pin, 0.28 by 0.28 um, now 0.28 by 0.52;
+a subcell's m1 pad there on a net that crosses its cut; and script_fixtures.py's
+`framed`, whose open drains and sources, 0.56 um wide on gf180mcuD, kept pads of
+one contact, now 1 um wide. It also found the sign-off fixtures that the
+test-only `finish_placed` finishes, whose rows stand unrouted, their drains left
+as pins on pads of one contact (matched_cuts_fixtures.py's pairs, the
+conformance suite's matched pair); as the rows' matrix passes `m1`'s least area
+on a contact, which only routing meets (rows.md, "A matrix of rows is checked
+with each PDK's signoff DRC, ..."), the check passes a piece that holds a row's
+source's or drain's contact where the drawing's rows stand unrouted
+(`Drawing.unrouted`, which only `finish_placed` sets), and refuses any other.
+*Rejected:* diffusion, taps, poly and the implants too (the rows and the devices
+draw them whole, by no routing, and the rows' matrix holds them to each PDK's
+decks: rows.md, "A matrix of rows is checked with each PDK's signoff DRC, ...");
+a piece's area as the sum of its shapes' (overlaps would count twice); a
+subcell's pieces that hold one of its pins exempt, as an open's are (the cell
+that places it may join a port's metal anywhere, its pin on another layer); the
+check before connectivity (an open's pieces, or a short's, would be measured as
+they stand, beside the words that say what is wrong with them); a check of the
+rows' pads alone (a lowering's run meets the area by its own measure, but a
+direct drawing, a block's pin and a subcell's metal by none).
+
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first metal
 everywhere, `li` SKY130's local interconnect, `contact` the cut from diffusion
 and poly to the first conductor above it. The descriptor maps them to GDS layers

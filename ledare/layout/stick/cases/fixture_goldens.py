@@ -59,6 +59,7 @@ from ledare.layout.stick.cases import (
     landings,
     resistors,
     rings,
+    untaken,
     widths,
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
@@ -519,6 +520,20 @@ GUARDED = Fixture(
     capacitors.guarded_input,
     CaseParameters(),
     ("gf180mcuD",),
+)
+
+
+# The untaken contacts' cases (untaken.py), apart from `fixtures`, as
+# GUARDED is: their check test alone draws them, at the narrowest width that
+# holds a contact on each PDK.
+UNTAKEN = (
+    Fixture(
+        "series",
+        "untaken_series.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
 )
 
 

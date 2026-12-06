@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""The untaken contacts' schematic and width (untaken_*.stk): two NMOS in
+series, MNA from vss to x, gated by a, and MNB from x to y, gated by b,
+which share x as one region of diffusion, whose contact no wire, rail or
+strap of the diagram takes, as a NAND's inner node needs none; their
+fingers of the narrowest width that holds a contact on the case's PDK, or
+the device's least where that is wider (`tuned`), so that x's pad holds one
+contact, the least metal that a row draws over one."""
+
+from __future__ import annotations
+
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.layout.tech import Tech
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.procedural.testing import schematic_script
+
+
+@schematic_script(parameters=CaseParameters)
+def untaken_series(p: CaseParameters, pdk: Pdk) -> str:
+    """MNA and MNB in series through x, of one finger `p.width` nm wide,
+    of the least length."""
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), ground("vss")])
+    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {least})
+    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {p.width}, l = {least})
+    """
+
+
+def narrowest(tech: Tech) -> int:
+    """The narrowest finger that holds a contact on `tech`'s PDK, a
+    contact and the diffusion's enclosure of it at both ends, or the core
+    NMOS's least finger width where that is wider."""
+    contactable = (
+        tech.cut("contact").size_nm + 2 * tech.enclosure("diff", "contact").ends
+    )
+    least = tech.pdk.device_class("core").descriptor.nmos.min_finger_width_nm
+    return max(tech.snap_up(contactable), least)
+
+
+def tuned(p: CaseParameters, tech: Tech) -> CaseParameters:
+    """`p` with the narrowest contactable width (`narrowest`), where it
+    states none."""
+    found = CaseParameters()
+    found.CopyFrom(p)
+    if not found.width:
+        found.width = narrowest(tech)
+    return found

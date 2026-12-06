@@ -11,6 +11,7 @@ use cell_tree::Tree;
 use draw_inputs::{Failure, Raised, raised};
 use draw_rows::Object;
 use geometry::{Rect, Transform};
+use placed_rust_proto::ledare::rows::contact;
 use placement_rust_proto::ledare::rows::{DeclaredRow, Placed as PlacedRows, declared_row};
 
 use crate::cells::{self, Flat, Unwalked};
@@ -363,6 +364,7 @@ impl Finishing<'_, '_> {
                 )
             }
             "connectivity" => self.connectivity(),
+            "areas" => self.areas(),
             "unringed_junctions" => {
                 let stated = self.stated_junctions().to_vec();
                 let native = self.latchup_native()?;
@@ -1349,6 +1351,74 @@ impl Finishing<'_, '_> {
         problems.extend(sites.into_iter().map(|s| s.problem.message));
         problems.extend(self.outside_tied_wells(&wells)?);
         self.well_nets = wells;
+        Ok(problems)
+    }
+
+    /// Each piece of the routing's merged metal, the cell's own and its
+    /// placed cells' at any depth, under its layer's least area
+    /// (`areas::small`): of a subcell's own drawing, only the pieces of the
+    /// nets that it holds within its cut, as one that crosses the cut, its
+    /// port, the cell that places it may join with metal of its own, and
+    /// that cell measures it merged, the subcell flattened into it; in words
+    /// of the row's contact that it holds, at the row's place, where it
+    /// holds a source's or drain's contact of a row of the cell's, as no
+    /// wire, rail or strap took it, which passes where the drawing's rows
+    /// stand unrouted (`Drawing.unrouted`, `finish_placed`'s fixtures').
+    fn areas(&self) -> Result<Vec<String>, Stop> {
+        let tech = &self.inputs.tech;
+        let flat = self.flattened(false)?;
+        let shapes = spacing_shapes(&flat.shapes);
+        let found = areas::small(&shapes, tech).map_err(|e| self.rules_failed(e))?;
+        if found.is_empty() {
+            return Ok(Vec::new());
+        }
+        let crossing: &[String] = self.part().map_or(&[], |part| &part.ports);
+        let view = RowsView::of(self)?;
+        let mut problems = Vec::new();
+        for piece in &found {
+            let held = |layer: &str, rect: &Rect, net: &str| {
+                layer == piece.layer
+                    && net == piece.net
+                    && piece.shapes.iter().any(|&k| shapes[k].rect.overlaps(rect))
+            };
+            if crossing.iter().any(|net| net == piece.net) {
+                continue;
+            }
+            let contact = view.as_ref().and_then(|view| {
+                let placed = view.placed.rows.as_option()?;
+                placed.rows.iter().find_map(|row| {
+                    let contact = row.contacts.iter().find(|c| {
+                        c.kind.as_known() == Some(contact::Kind::SD)
+                            && c.shape.as_option().is_some_and(|s| {
+                                held(&s.layer, &cell_tree::rect(s.rect.as_option()), &s.net)
+                            })
+                    })?;
+                    let declared = view
+                        .rows
+                        .iter()
+                        .find(|r| r.name == row.name)?
+                        .declaration
+                        .as_ref()?;
+                    let native = rows::messages::native_of(declared);
+                    let rows::native::Native::Cell(cell) = &native else {
+                        return None;
+                    };
+                    let code = rows::declarations::located(
+                        &native.source().map(str::to_string),
+                        &cell.code(),
+                    );
+                    Some((code, row.name.clone(), contact.name.clone()))
+                })
+            });
+            if contact.is_some() && self.drawing.unrouted {
+                continue;
+            }
+            let contact =
+                contact
+                    .as_ref()
+                    .map(|(row, name, contact)| areas::Contact { row, name, contact });
+            problems.push(areas::words(piece, contact));
+        }
         Ok(problems)
     }
 
