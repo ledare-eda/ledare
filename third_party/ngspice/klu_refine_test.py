@@ -97,6 +97,15 @@ the single same-mode no-replay stock-compatibility fallback (`fb_sing`,
     stock and returns stock's `0.625 V` for an exact `1 V`.
 
 No test depends on PDK files. The tests have been run on Linux x86_64 only.
+
+Every number in a deck must read as the same double whether or not the
+compiler fuses the multiply and the add of ngspice's digit-by-digit reading
+(`mantis = 10 * mantis + digit` in `INPevaluate`, `val * 10.0 + digit` and
+`val += numerator * pow(10, -n)` in the front end's `ft_numparse`). Clang fuses
+them on arm64 and cannot for baseline x86-64, which has no fused multiply-add,
+so a long literal, such as 2^-39 written in 20 digits, read one ulp apart on the
+two and the last-bit constructions below failed on arm64. `_assert_parse_independent` checks each deck before it runs. In a
+netlist line, a literal with a significand below 2^53 always passes.
 """
 
 from __future__ import annotations
@@ -108,6 +117,7 @@ import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
+from fractions import Fraction
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -116,6 +126,79 @@ _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
 _RAW_DATE_RE = re.compile(rb"^Date:[^\n]*\n", re.MULTILINE)
 _TOTITER_RE = re.compile(r"Total iterations\s*=\s*(\d+)")
+# A decimal number's whole and fractional digits, not digits inside a name.
+_NUMBER_RE = re.compile(r"(?<![\w.])(?:(\d+)(?:\.(\d*))?|\.(\d+))")
+
+
+def _fused(a: float, b: float, c: float) -> float:
+    """a * b + c rounded once, as a fused multiply-add computes it."""
+    return float(Fraction(a) * Fraction(b) + Fraction(c))
+
+
+def _inpevaluate_reads_alike(digits: str) -> bool:
+    """Whether `INPevaluate` reads these digits alike with and without fusion.
+
+    It accumulates every digit, whole and fractional, into one significand,
+    `mantis = 10 * mantis + *here - '0'`, and multiplies by the power of ten
+    afterwards, which no add follows.
+    """
+    mantis = mantis_fused = 0.0
+    for ch in digits:
+        c = float(ord(ch))
+        mantis = (10 * mantis + c) - 48.0
+        mantis_fused = _fused(10.0, mantis_fused, c) - 48.0
+        if mantis != mantis_fused:
+            return False
+    return True
+
+
+def _ft_numparse_reads_alike(whole: str, fraction: str) -> bool:
+    """Whether the front end's `ft_numparse` reads these alike, fused or not.
+
+    It accumulates the whole and the fractional digits apart,
+    `val = val * 10.0 + digit`, then adds `numerator * pow(10, -n)`.
+    """
+    sums: list[float] = []
+    for digits in (whole, fraction):
+        val = val_fused = 0.0
+        for ch in digits:
+            val = val * 10.0 + float(int(ch))
+            val_fused = _fused(val_fused, 10.0, float(int(ch)))
+        if val != val_fused:
+            return False
+        sums.append(val)
+    if not fraction:
+        return True
+    scale = math.pow(10.0, -len(fraction))
+    return sums[0] + sums[1] * scale == _fused(sums[1], scale, sums[0])
+
+
+def _assert_parse_independent(deck: str) -> None:
+    """Fails if a number in the deck reads differently where ngspice fuses.
+
+    Every number is held to `INPevaluate`'s reading; those of `.control`
+    blocks and `.options` lines, which the front end reads, to its as well.
+    """
+    in_control = False
+    for line in deck.splitlines():
+        directive = line.strip().lower()
+        if directive.startswith(".control"):
+            in_control = True
+        elif directive.startswith(".endc"):
+            in_control = False
+        front_end = in_control or directive.startswith(".option")
+        for match in _NUMBER_RE.finditer(line):
+            whole = match.group(1) or ""
+            fraction = match.group(2) or match.group(3) or ""
+            if not _inpevaluate_reads_alike(whole + fraction) or (
+                front_end and not _ft_numparse_reads_alike(whole, fraction)
+            ):
+                raise AssertionError(
+                    f"{match.group(0)!r} in {line!r} reads as a different double"
+                    " where ngspice's digit-by-digit reading is fused (arm64)"
+                    " than where it isn't (x86-64); write it with fewer digits,"
+                    " or with digits whose reading this check accepts"
+                )
 
 
 def _normalize_raw(data: bytes) -> bytes:
@@ -132,6 +215,8 @@ def _normalize_raw(data: bytes) -> bytes:
 def _run_ngspice_with_raw(
     deck: str, extra_files: dict[str, str] | None = None
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], dict[str, bytes]]:
+    for text in [deck, *(extra_files or {}).values()]:
+        _assert_parse_independent(text)
     files = runfiles.Create()
     assert files is not None
     ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
@@ -628,11 +713,11 @@ quit
         for label, order in (
             (
                 "Rs_first",
-                "Rs n 0 5592405.333333333333333\nRp n 0 9.31322574615478515625e-10",
+                "Rs n 0 5.592405333333332e6\nRp n 0 9.31322574615478515625e-10",
             ),
             (
                 "Rp_first",
-                "Rp n 0 9.31322574615478515625e-10\nRs n 0 5592405.333333333333333",
+                "Rp n 0 9.31322574615478515625e-10\nRs n 0 5.592405333333332e6",
             ),
         ):
             with self.subTest(case="order", order=label):
@@ -712,7 +797,7 @@ S1 n m c 0 swmod ON
 D1 n 0 dmod
 .model dmod d(is=1e-30)
 R1 n 0 2706490160679.3848
-I1 n 0 4.5474735088646412e-13
+I1 n 0 4.547473508864641e-13
 .options klu {opt} gmin=8.526512829121202e-14 gminsteps=0 srcsteps=0
 .control
 op
@@ -980,13 +1065,13 @@ quit
         # 4. dd.cir (three-scale cancellation): stock aborts singular; apply -> 1.0 V.
         dd_tmpl = """* Cancellation across three separated binary64 scales (dd.cir)
 .options klu itl2=0 itl6=0 {opt}
-I1 0 a 2.4815418376590830246e-24
-R1 a 0 1.8189894035458564758e-12
+I1 0 a 2.481541837659084e-24
+R1 a 0 1.81898940354585649e-12
 R2 a 0 1
-R3 a 0 1208925819614629174706176
+R3 a 0 1.2089258196146292e24
 G1 a 0 a 0 -549755813888
 G2 a 0 a 0 -1
-G3 a 0 a 0 1.6543612251060553497e-24
+G3 a 0 a 0 1.6543612251060554e-24
 .control
 set numdgt=16
 op
@@ -1013,11 +1098,11 @@ quit
         # 5. exact.cir (cancelling VCCS scales): stock returns 1.5 V; apply -> 1.0 V.
         exact_tmpl = """* A low word lost during cancelling VCCS stamps (exact.cir)
 .options klu itl2=0 itl6=0 {opt}
-I1 0 a 2.4815418376590830246e-24
-G6 a 0 a 0 1.6543612251060553497e-24
+I1 0 a 2.481541837659084e-24
+G6 a 0 a 0 1.6543612251060554e-24
 G5 a 0 a 0 -1
 G4 a 0 a 0 -549755813888
-G3 a 0 a 0 8.2718061255302767487e-25
+G3 a 0 a 0 8.271806125530276e-25
 G2 a 0 a 0 1
 G1 a 0 a 0 549755813888
 .control
@@ -1136,15 +1221,21 @@ quit
         #    bits each (2^60, 1, 2^-120 — a 180-bit span exceeding double-double's
         #    106-bit significand). Documents the 106-bit range limit explicitly:
         #    exact is 1.0 V, stock off gives -2^-119 V, apply gives 2.0 V.
+        #    G1 and G4 are 2^60 itself, written 1.152921504606847e18 so that
+        #    ngspice reads it alike fused or not; the 19-digit integer read as
+        #    2^60 - 256 unfused (x86-64) and 2^60 fused (arm64). Either serves:
+        #    the construction needs G4 = -G1 exactly and the 1 S lost against
+        #    it in binary64 (half an ulp of 2^60 - 256 is 64) and in
+        #    double-double the 2^-120 S lost against 1 S, which both do.
         dd_range_tmpl = """* Three terms separated by 60 exponent bits, all handled VCCS (dd-range.cir)
 .options klu gminsteps=0 srcsteps=0 {opt}
 I1 0 a 1.504632769052528e-36
 G6 a 0 a 0 7.52316384526264e-37
 G5 a 0 a 0 -1
-G4 a 0 a 0 -1152921504606846976
+G4 a 0 a 0 -1.152921504606847e18
 G3 a 0 a 0 7.52316384526264e-37
 G2 a 0 a 0 1
-G1 a 0 a 0 1152921504606846976
+G1 a 0 a 0 1.152921504606847e18
 .control
 set numdgt=17
 op
@@ -1231,7 +1322,7 @@ I1 0 a 1e-15
 R1 a 0 1
 R2 a 0 9007199254740992
 G1 a 0 a 0 -1
-G2 a 0 a 0 -1.1102230246251565404236316680908203125e-16
+G2 a 0 a 0 -1.1102230246251566e-16
 .control
 set numdgt=16
 op
@@ -1283,7 +1374,7 @@ I1 0 s 1e-15
 Rs1 s 0 1
 Rs2 s 0 9007199254740992
 Gs1 s 0 s 0 -1
-Gs2 s 0 s 0 -1.1102230246251565404236316680908203125e-16
+Gs2 s 0 s 0 -1.1102230246251566e-16
 .control
 set numdgt=16
 dc V1 1 1.000000000001 1e-12
@@ -1330,7 +1421,7 @@ I1 0 a 1e-15
 R1 a 0 1
 R2 a 0 9007199254740992
 G1 a 0 a 0 -1
-G2 a 0 a 0 -1.1102230246251565404236316680908203125e-16
+G2 a 0 a 0 -1.1102230246251566e-16
 {extra}
 .control
 set numdgt=16
