@@ -172,24 +172,48 @@ def _normalize_print(text: str) -> str:
     return _PRINT_DATE_RE.sub(r"\1<normalized>\n", text)
 
 
-# ngspice's warning that its process nears the host's free memory
-# (frontend/resource.c ft_ckspace): it prints its resident size and the host's
-# free memory at the time, at startup and as commands run, so whether it
-# prints is the host's to say and not the deck's.
-_SPACE_WARNING_RE = re.compile(
-    r"^Warning - approaching max data size: current size = [^\n]*, limit = [^\n]*\n",
-    re.MULTILINE,
+# What ngspice writes to its error stream about the host's memory, which is
+# the host's to say and not the deck's. Its resident size and free memory as
+# `fprintmem` prints them (frontend/resource.c).
+_MEMORY = r"(?: *\d+\.\d{3} MB|\d+\.\d{3} kB|\d+ bytes)"
+_HOST_MEMORY_RES = (
+    # `ft_ckspace`, at startup and as commands run, where the process nears
+    # the host's free memory. It may follow a line that has no end yet.
+    re.compile(
+        r"(^)?Warning - approaching max data size: "
+        rf"current size = {_MEMORY}, limit = {_MEMORY}\n",
+        re.MULTILINE,
+    ),
+    # `OUTpBeginPlot`, before an analysis whose estimated data exceed the
+    # host's free memory, zero where the query fails (frontend/outitf.c).
+    re.compile(
+        r"\nWarning: memory required \([^\n()]*B\), made of\n"
+        r"       \d+ nodes and approximately [^\n]* time steps,\n"
+        r"       is more than the DRAM memory available \([^\n()]*B\)!\n"
+        r"       Swapping data to SSD may slow down the simulation\.\n"
+    ),
+    # The query itself where Linux's /proc/meminfo can't be opened
+    # (frontend/get_avail_mem_size.c, get_phys_mem_size.c).
+    re.compile(r"^fopen\(\"/proc/meminfo\"\): [^\n]*\n", re.MULTILINE),
 )
 
 
-def _without_space_warnings(stderr: str) -> str:
-    """ngspice's error stream without its warnings of the host's free memory.
+def _without_host_memory_diagnostics(stderr: str) -> str:
+    """ngspice's error stream without what it says of the host's memory.
 
-    Each is written to the test's own error stream, so that the log keeps it.
+    Each piece taken out is written to the test's own error stream, so that
+    the log keeps it. A warning that follows a line with no end leaves that
+    line its end.
     """
-    for warning in _SPACE_WARNING_RE.findall(stderr):
-        sys.stderr.write(f"ngspice (not compared): {warning}")
-    return _SPACE_WARNING_RE.sub("", stderr)
+
+    def taken(match: re.Match[str]) -> str:
+        sys.stderr.write(f"ngspice (not compared): {match.group(0).strip()}\n")
+        ends_a_line = match.re is _HOST_MEMORY_RES[0] and match.group(1) is None
+        return "\n" if ends_a_line and match.start() > 0 else ""
+
+    for pattern in _HOST_MEMORY_RES:
+        stderr = pattern.sub(taken, stderr)
+    return stderr
 
 
 def _run_ngspice_with_raw(
@@ -217,7 +241,7 @@ def _run_ngspice_with_raw(
             text=True,
             check=False,
         )
-        ran.stderr = _without_space_warnings(ran.stderr)
+        ran.stderr = _without_host_memory_diagnostics(ran.stderr)
         outputs = {
             path.name: _normalize_print(path.read_text())
             for path in directory.iterdir()
@@ -378,20 +402,49 @@ def _two_page_table(date: str, last_value: str) -> str:
     )
 
 
-class SpaceWarningTest(unittest.TestCase):
-    def test_the_host_s_memory_warnings_are_dropped_and_nothing_else(self) -> None:
-        warning = (
-            "Warning - approaching max data size: current size = 48.812 MB,"
-            " limit = 48.828 MB\n"
-        )
+class HostMemoryDiagnosticsTest(unittest.TestCase):
+    def test_what_ngspice_says_of_the_host_s_memory_is_dropped(self) -> None:
         kept = (
             "klu_refine: scope=off reason=Switch\n"
             "Warning: singular matrix:  check node n\n"
         )
-        self.assertEqual(_without_space_warnings(warning + kept + warning), kept)
-        self.assertEqual(_without_space_warnings(warning), "")
-        self.assertEqual(_without_space_warnings(kept), kept)
-        self.assertEqual(_without_space_warnings(""), "")
+        nearing = [
+            "Warning - approaching max data size: current size =   48.812 MB,"
+            " limit =   48.828 MB\n",
+            "Warning - approaching max data size: current size = 812.500 kB,"
+            " limit = 0.016 kB\n",
+            "Warning - approaching max data size: current size = 512 bytes,"
+            " limit = 513 bytes\n",
+        ]
+        required = (
+            "\nWarning: memory required (320 B), made of\n"
+            "       4 nodes and approximately 10 time steps,\n"
+            "       is more than the DRAM memory available (0 B)!\n"
+            "       Swapping data to SSD may slow down the simulation.\n"
+        )
+        meminfo = 'fopen("/proc/meminfo"): No such file or directory\n'
+        drop = _without_host_memory_diagnostics
+        for said in [*nearing, required, meminfo]:
+            with self.subTest(said=said):
+                self.assertEqual(drop(said), "")
+                self.assertEqual(drop(said + kept + said), kept)
+                self.assertEqual(drop(kept + said), kept)
+        # A warning after a line with no end leaves the line its end.
+        self.assertEqual(drop("no end yet" + nearing[0] + kept), "no end yet\n" + kept)
+
+    def test_nothing_else_is_dropped(self) -> None:
+        drop = _without_host_memory_diagnostics
+        for text in [
+            "",
+            "klu_refine: scope=off reason=Switch\n",
+            # Not as `fprintmem` prints a size.
+            "Warning - approaching max data size: current size = unknown,"
+            " limit = invalid diagnostic\n",
+            "Warning: memory required (320 B), made of\n",
+            'fopen("/proc/cpuinfo"): No such file or directory\n',
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(drop(text), text)
 
 
 class NormalizePrintTest(unittest.TestCase):
