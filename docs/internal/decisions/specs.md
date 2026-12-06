@@ -2797,12 +2797,22 @@ no crate of protocol.proto is built, which imports the simulator's protos. A
 result's map whose name is a repeated role's of the type's parameters is keyed
 by what the instance binds it to, which the checker holds a spec's key to,
 `supply_current.currents["VDD"]`, and one of a role of nets by its probes' nets'
-names too, as a type gives them beside the nets', `voltages["tail"]`.
-*Rejected:* the references defined in the format (the types own their schemas,
-which import them; the proposal's decision 5); a role recognized by an option on
-the field (a second statement of what the message's type says); the roles taken
-from the description alone (the field's message says it too, and a description
-that disagreed would go unseen).
+names too, as a type gives them beside the nets', `voltages["tail"]`. The map is
+the result's own field, of quantities, of exact lengths or of messages, whose
+key the path reads first, `channels["out"].taps["min"]` held at `"out"`; a map
+further in is no role's, whatever its name, nor a list of named messages, which
+the same brackets read by an element's name, `groups["baseline"]`, and a
+singular role keys nothing, as it binds one name, which a map of its name
+needn't be keyed by (`walk_path`, schema.rs); a functional check's condition
+read at a key, `is_true(channels["inp"].settled, ...)`, is held as a figure is
+(`bound`, check.rs). *Rejected:* the references defined in the format (the types
+own their schemas, which import them; the proposal's decision 5); a role
+recognized by an option on the field (a second statement of what the message's
+type says); the roles taken from the description alone (the field's message says
+it too, and a description that disagreed would go unseen); the last map that a
+path reads held to a role of its name (a map inside a message of the result,
+`outputs["a"].taps["min"]`, was held to the instance's `taps`, and the result's
+own map of messages to none, which the run then refused).
 
 **A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
@@ -2834,6 +2844,46 @@ a fraction, at run, without the file's place); a type's description refused for
 a parameter that a bench can't set (Python callers set every kind, and a bench
 leaves the field at its default); lists of bools and strings, which no type has
 asked for, and a list of strings is a repeated role's.
+
+**Every expression reads an element of a list or a map of quantities or exact
+lengths of the block's parameters or requirements, `r().plates[0]`,
+`r().plates[-1]`, `p().levels["low"]`, wherever it reads `p()` and `r()`, a
+bench's values, a formula and a hook's as a spec's expectation does; one element
+alone, as the list or the map whole, or a range of a list, is refused in every
+expression, an expectation's value of several too, which reads across a
+measure's collections and the layout's coupling alone.** The ADC's DAC driver
+drives an array of thirteen plates, each with its own capacitance, bottom-plate
+parasitic and series resistance, which its bench's fixtures wire plate by plate
+and its children's requirements read from one list each: held as requirements,
+the parent's bench reads each plate's figure from them, where it had restated
+the thirteen literals in two fixtures and seven calls, which nothing held to the
+children's. The checker typed such a path of quantities (`read_path`), though
+not yet one of exact lengths, the runner walked both (`walk`), and the checker's
+own word for a list read whole was to read `p().steps[0]`, but the expression's
+reader refused it outside a spec's expectation as a subscript: it took a key
+there of `pdk()`, an axis and `schematic()` alone (`holds_own`). A list's
+position is an integer written, from the end where it is negative, as an
+expectation's is; the checker reads no file's values, so it can't hold a
+position to the list's length, and the run refuses a position that the file's
+list lacks, and a key that its map lacks, as it refuses a measure's
+(`//ledare/spec/runner:runner_test`). An element of exact lengths reads as a
+singular one does ("An exact length, a field of `ledare.Length`, reads as a
+quantity of length in nm, ..."), in the checker and the runner alike, and its
+fields are refused. Since a key is any string, the values and units that an
+expression's evaluation reads are keyed by their paths' parts, not by their
+parts joined with dots, which two paths whose keys hold `].` and `.[` would join
+alike, `r().groups["a"].levels["b].levels.[c"]` and
+`r().groups["a].levels.[b"].levels["c"]`, each reading the other's value (the
+quantity crate's `Units` and `Values` of a map by `Vec<String>`; the checker,
+the formulas, the runner and the results view). A measure's map's key stays an
+expectation's, and a bench has no measure. *Rejected:* a field for each plate's
+figure (a block's requirements would be its uses' counts, as a type's parameters
+would be, "A type's repeated quantity parameter is a list of expressions, ...");
+the figures written in the bench (two places, the parent's copy and the list
+that its children read, which nothing holds alike); a computed position,
+`r().plates[k]` of a formula `k` (an index is a table's key, read of an axis
+alone, "A table of cases chosen by an axis of the block's own is a formula,
+...", and a written position is what each element's use states).
 
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each

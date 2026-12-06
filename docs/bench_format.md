@@ -138,11 +138,13 @@ spec(
 ```
 
 - A formula of a value is an expression, which reads the words' fields, `p().x`,
-  `r().x`, `condition().vdd`, and of a spec's `process()`, `q(...)`, `to(...)`,
-  `pi()`, and the formulas bound above it; never a fixture's parameter, a
-  measure, a statistic or `layout().area`, which an expectation reads in place,
-  so that what a test reads of the drawn layout, which only the check after
-  layout reads, stands in the test.
+  `r().x`, an element of a list or a map of them, `r().x[0]`
+  ([Elements, ground and parameters](#elements-ground-and-parameters)),
+  `condition().vdd`, and of a spec's `process()`, `q(...)`, `to(...)`, `pi()`,
+  and the formulas bound above it; never a fixture's parameter, a measure, a
+  statistic or `layout().area`, which an expectation reads in place, so that
+  what a test reads of the drawn layout, which only the check after layout
+  reads, stands in the test.
 - A use reads it at its own condition, an instance's own `at = pvt(...)` too, as
   its expression written in place would give it: the same doubles, and a number
   where its expression is one, which scales a statistic. It is evaluated once a
@@ -411,7 +413,15 @@ follower = fixture(
 - Values read the condition (`condition().vdd`, `condition().temperature`,
   `condition().supply_scale`) and its axes of the block's own
   (`condition()["iin"]`, [below](#axes-of-the-blocks-own)), the block's
-  parameters and requirements, `p().x` and `r().x`, and the bench's formulas.
+  parameters and requirements, `p().x` and `r().x`, and the bench's formulas. An
+  element of a list of quantities or exact lengths of the parameters or
+  requirements is read by its position, from 0 and from the end where it is
+  negative, `r().plates[0]`, `r().plates[-1]`, and of a map by its key,
+  `p().levels["low"]`. Every expression, a spec's expectation's too, reads one
+  element of them: the list or the map whole, or a range of a list, is refused.
+  The checker types the element in its field's dimension, an exact length as a
+  quantity of length ([below](#a-spec)), and the run refuses a position that the
+  file's list lacks, or a key that its map lacks.
 - A fixture may take parameters of its own, each labelled with its name and
   stating its dimension, which its values read by name,
   `parameters = [common_mode := parameter("V")]`, and a use gives:
@@ -546,14 +556,15 @@ parameters by keyword, each a field of its parameters message:
   path inside the instance, `voltages["tail"]` (`X1.mid` of `DUT.X1.mid`); every
   role is bound;
 - a quantity is an expression of its field's dimension, a repeated one a list of
-  them, `samples = [r().max_settling_time]`, a number, a `double`, `float` or
-  integer field, an expression of dimension `1`, a repeated one a list of them,
-  `codes = [0, 2047]`, an integer's each whole and in its type's range (of a
-  64-bit field, within ±(2^53 - 1), which a double writes exactly), `[]` a list
-  of none, a bool `True` or `False`, a string a string; an instance sets no
-  other kind of field, a message, a map, an enum, or a list of bools, strings or
-  messages, which the checker refuses, so a type that takes one from a bench
-  takes it in a kind above;
+  them, `samples = [r().max_settling_time]`, or of a repeated requirement's
+  elements, `plates = [r().plates[0], r().plates[1]]`, a number, a `double`,
+  `float` or integer field, an expression of dimension `1`, a repeated one a
+  list of them, `codes = [0, 2047]`, an integer's each whole and in its type's
+  range (of a 64-bit field, within ±(2^53 - 1), which a double writes exactly),
+  `[]` a list of none, a bool `True` or `False`, a string a string; an instance
+  sets no other kind of field, a message, a map, an enum, or a list of bools,
+  strings or messages, which the checker refuses, so a type that takes one from
+  a bench takes it in a kind above;
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the
@@ -690,11 +701,11 @@ spec(
   netlist. It reads a MOSFET by its device's name and its multiplier, a number,
   `schematic().mosfets["M3"].multiplier`; a name that the schematic lacks, and
   any other field or device, is refused.
-- An exact length, a block's `ledare.Length`, as `p().unit_length`, is a
-  quantity of length in nm, its whole nanometres. A length over a length is a
-  ratio of them, `m/m`, never a number, so a strip's squares,
-  `p().unit_length / width`, times a sheet resistance in `ohm/sq` is a
-  resistance in `ohm`.
+- An exact length, a block's `ledare.Length`, as `p().unit_length`, or an
+  element of a list or a map of them, `p().unit_lengths[0]`, is a quantity of
+  length in nm, its whole nanometres. A length over a length is a ratio of them,
+  `m/m`, never a number, so a strip's squares, `p().unit_length / width`, times
+  a sheet resistance in `ohm/sq` is a resistance in `ohm`.
 - A ratio of two quantities of one dimension is in that ratio's unit, the
   divider's output over its supply in `V/V`, never `1`, and so is a requirement
   on it; a ratio of counts, a number, is stated in it where a ratio is held to

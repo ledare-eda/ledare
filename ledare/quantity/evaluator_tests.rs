@@ -657,7 +657,7 @@ fn a_scope_value_converts_to_the_unit_that_its_name_was_checked_in() {
         error.contains("vdd is 1 A, which doesn't convert to V, its unit as checked"),
         "{error}"
     );
-    let error = evaluate(&checked, &BTreeMap::new())
+    let error = evaluate(&checked, &BTreeMap::<String, Value>::new())
         .unwrap_err()
         .to_string();
     assert!(error.contains("no value is named vdd here"), "{error}");

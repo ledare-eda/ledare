@@ -751,10 +751,12 @@ impl Reading<'_> {
         for read in &converted.statistics {
             match self.statistic(read)? {
                 Figure::Estimate(estimate) => {
-                    arithmetic.estimates.insert(read.marker.clone(), estimate);
+                    arithmetic
+                        .estimates
+                        .insert(vec![read.marker.clone()], estimate);
                 }
                 Figure::Quantity(value) => {
-                    arithmetic.values.insert(read.marker.clone(), value);
+                    arithmetic.values.insert(vec![read.marker.clone()], value);
                 }
                 Figure::Number(_) => unreachable!("a statistic is no number"),
             }
@@ -764,9 +766,9 @@ impl Reading<'_> {
                 .name(path)
                 .map_err(|why| placed(file, location, &why))?;
             if number {
-                arithmetic.numbers.insert(path.join("."));
+                arithmetic.numbers.insert(path.to_vec());
             }
-            arithmetic.values.insert(path.join("."), value);
+            arithmetic.values.insert(path.to_vec(), value);
         }
         arithmetic.of(&converted.tree)
     }
@@ -830,9 +832,9 @@ impl Reading<'_> {
                     .name(path)
                     .map_err(|why| placed(file, location, &why))?;
                 if number {
-                    numbers.insert(path.join("."));
+                    numbers.insert(path.to_vec());
                 }
-                values.insert(path.join("."), value);
+                values.insert(path.to_vec(), value);
             }
         }
         let Statistic { name, .. } = read.statistic;
@@ -848,12 +850,12 @@ impl Reading<'_> {
                         .figure(&id, measure, &path[1..])
                         .map_err(&fail)?;
                     if number {
-                        numbers.insert(path.join("."));
+                        numbers.insert(path.to_vec());
                     }
-                    values.insert(path.join("."), value);
+                    values.insert(path.to_vec(), value);
                 }
             }
-            let units: BTreeMap<String, String> = values
+            let units: BTreeMap<Vec<String>, String> = values
                 .iter()
                 .map(|(name, value)| (name.clone(), value.unit.clone()))
                 .collect();
@@ -920,9 +922,9 @@ impl Reading<'_> {
 /// Monte Carlo statistics, their estimates, by their markers.
 struct Arithmetic<'a> {
     file: &'a str,
-    values: BTreeMap<String, Value>,
-    numbers: BTreeSet<String>,
-    estimates: BTreeMap<String, Estimate>,
+    values: BTreeMap<Vec<String>, Value>,
+    numbers: BTreeSet<Vec<String>>,
+    estimates: BTreeMap<Vec<String>, Estimate>,
 }
 
 /// What `figure` is, to the estimate's arithmetic: an estimate whose unit a
@@ -940,7 +942,7 @@ impl Arithmetic<'_> {
     /// Whether `expr` reads a Monte Carlo statistic.
     fn holds_estimate(&self, expr: &Expr<Location>) -> bool {
         match &expr.node {
-            Node::Name(path) => self.estimates.contains_key(&path.join(".")),
+            Node::Name(path) => self.estimates.contains_key(path),
             Node::Unary(_, operand) | Node::Convert(operand, _) => self.holds_estimate(operand),
             Node::Binary(_, left, right) => self.holds_estimate(left) || self.holds_estimate(right),
             Node::Call(_, args) => args.iter().any(|arg| self.holds_estimate(arg)),
@@ -960,7 +962,7 @@ impl Arithmetic<'_> {
         let file = self.file;
         let at = |why: String| placed(file, &expr.at, &why);
         if !self.holds_estimate(expr) {
-            let units: BTreeMap<String, String> = self
+            let units: BTreeMap<Vec<String>, String> = self
                 .values
                 .iter()
                 .map(|(name, value)| (name.clone(), value.unit.clone()))
@@ -984,7 +986,7 @@ impl Arithmetic<'_> {
         }
         let (step, estimate, other, unit) = match &expr.node {
             Node::Name(path) => {
-                return Ok(Figure::Estimate(self.estimates[&path.join(".")].clone()));
+                return Ok(Figure::Estimate(self.estimates[path].clone()));
             }
             Node::Unary(op, operand) => {
                 let found = self.of(operand)?;

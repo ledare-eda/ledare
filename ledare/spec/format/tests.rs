@@ -193,7 +193,12 @@ fn types() -> Vec<MeasurementType> {
             parameters: "ledare.format_test.SettlingParameters".to_string(),
             result: "ledare.format_test.SettlingResult".to_string(),
             descriptors: descriptors(),
-            roles: vec![role("source", "Source", false)],
+            roles: vec![
+                role("source", "Source", false),
+                role("taps", "Net", true),
+                role("channels", "Net", true),
+                role("groups", "Net", true),
+            ],
             search: false,
             max_stages: 1,
         },
@@ -772,12 +777,18 @@ fn an_expression_converts_where_it_is_read() {
             "bench:6:55: unit \"Vx\": \"Vx\" is no unit of the registry's, nor one with a prefix: a quantity is q of a string of a number, a space and a unit, as q(\"0.95 V\")"
         ]
     );
-    // A map's key, a word's field's too, is a spec's expectation's.
+    // A measure's map's key is a spec's expectation's, and no other name
+    // of the file's has an element; a word's field is read by its key or
+    // its position where it is a map or a list (below).
+    assert_eq!(
+        bench_with("vsource(level,", "vsource(level[\"x\"],"),
+        [
+            "bench:29:24: a subscript is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
+        ]
+    );
     assert_eq!(
         bench_with("capacitor(r().load,", "capacitor(r().load[\"x\"],"),
-        [
-            "bench:7:25: a subscript is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
-        ]
+        ["bench:7:25: r().load is a quantity, no map or list, of which no element is read"]
     );
     // A statistic is a spec's: a bench's expression has none.
     assert_eq!(
@@ -1179,6 +1190,87 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
             "bench:6:76: a pwl's points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
+}
+
+#[test]
+fn a_bench_and_a_formula_read_an_element_of_a_list_of_the_blocks() {
+    // An element of a list of quantities of the block's parameters or
+    // requirements, by its position, from the end where it is negative, or
+    // of a map of them by its key, as a spec's expectation reads one, in a
+    // bench's values and a spec's formulas alike.
+    let level = "vsource(condition().vdd / 2,";
+    for read in [
+        "p().steps[0]",
+        "p().steps[-1]",
+        "p().steps[2] / 2",
+        "p().levels[\"low\"]",
+        "p().lengths[0] * q(\"1 V/m\")",
+    ] {
+        assert_eq!(
+            bench_with(level, &format!("vsource({read},")),
+            Vec::<String>::new(),
+            "{read}"
+        );
+    }
+    let spec = SPEC
+        .replace("spec(\n", "last = p().steps[-1]\n\nspec(\n")
+        .replace(
+            "condition().vdd / 2, r().max_offset",
+            "condition().vdd / 2 + last, r().max_offset",
+        );
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    // One element, a list's by an integer and a map's by a string: the
+    // collection whole or a range of a list is several, which only an
+    // expectation's value of several reads, and a list has no keys, a map
+    // no positions, nor their elements fields or elements.
+    for (read, error) in [
+        (
+            "p().steps",
+            "bench:6:24: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]",
+        ),
+        (
+            "p().steps[1:]",
+            "bench:6:24: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]",
+        ),
+        (
+            "p().steps[\"a\"]",
+            "bench:6:24: p().steps is a list, which is read by its position, an integer, as p().steps[0], not by a key",
+        ),
+        (
+            "p().steps[0.5]",
+            "bench:6:34: a map is read by its key, a string, as currents[\"VDD\"], and a list by its position, an integer, as error[0], or by a range of them, as cycles[1:]",
+        ),
+        (
+            "p().steps[0][1]",
+            "bench:6:24: p().steps is a list of quantities, each element a quantity, no map or list, of which no element is read",
+        ),
+        (
+            "p().levels",
+            "bench:6:24: p().levels is a map of quantities, of which an expression reads one, as p().levels[\"VDD\"]",
+        ),
+        (
+            "p().levels[0]",
+            "bench:6:24: p().levels is a map, which is read by its key, a string, as p().levels[\"VDD\"], and has no order of its own to read a position or a range of",
+        ),
+        (
+            "p().lengths[0].nm * q(\"1 V\")",
+            "bench:6:24: p().lengths[0] is a length, which an expression reads whole, as a quantity of length",
+        ),
+        (
+            "p().lengths * q(\"1 V/m\")",
+            "bench:6:24: p().lengths is a list of lengths, of which an expression reads one, as p().lengths[0]",
+        ),
+        (
+            "p().sizes[0]",
+            "bench:6:24: p().sizes is a message, whose fields an expression reads by name, not by a key or a position: its fields are width",
+        ),
+    ] {
+        assert_eq!(
+            bench_with(level, &format!("vsource({read},")),
+            [error],
+            "{read}"
+        );
+    }
 }
 
 #[test]
@@ -3448,6 +3540,91 @@ fn a_repeated_role_left_out_binds_nothing() {
         ),
         [
             "spec:18:21: levels.currents has no \"VDD\": its instance reads no currents; bind them in the bench, currents = [\"VDD\"]"
+        ]
+    );
+}
+
+#[test]
+fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
+    // As of a map of quantities: a map of lengths of the result, named as
+    // a repeated role of the type's parameters, holds what the instance
+    // binds that role to, and each element is a length.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let tap = |key: &str| format!("at_most(step.taps[\"{key}\"], q(\"1 um\"), label = \"tap\")");
+    let instance = "settling(buffer, source = \"VIN\", samples";
+    let bound = BENCH.replace(
+        instance,
+        "settling(buffer, source = \"VIN\", taps = [\"out\"], channels = [\"out\"], groups = [\"out\"], samples",
+    );
+    assert_ne!(bound, BENCH);
+    let reads = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(
+                kick,
+                &format!("at_most({value}, q(\"1 um\"), label = \"tap\")"),
+            ),
+        )
+    };
+    // Only the result's own map is keyed by a role: a map of messages of
+    // it by its key, and no map further in, though named as a role.
+    assert_eq!(
+        reads("step.channels[\"out\"].taps[\"min\"]"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        reads("step.channels[\"inp\"].taps[\"min\"]"),
+        ["spec:48:31: step.channels has no \"inp\": its instance reads channels of out"]
+    );
+    assert_eq!(
+        reads("step.outputs[\"a\"].taps[\"min\"]"),
+        Vec::<String>::new()
+    );
+    // A singular role keys nothing, nor a repeated one a list of named
+    // messages, which the same brackets read by an element's name.
+    assert_eq!(reads("step.source[\"rise\"]"), Vec::<String>::new());
+    let level = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(
+                kick,
+                &format!("at_most({value}, r().max_offset, label = \"level\")"),
+            ),
+        )
+    };
+    assert_eq!(
+        level("step.groups[\"baseline\"].level"),
+        Vec::<String>::new()
+    );
+    // A functional check's condition is held to the bindings as a value's
+    // figure is, where it reads a key, and not where it reads across.
+    let holds = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(kick, &format!("is_true({value}, label = \"settled\")")),
+        )
+    };
+    assert_eq!(
+        holds("step.channels[\"out\"].settled"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        holds("step.channels[\"inp\"].settled"),
+        ["spec:48:31: settled: step.channels has no \"inp\": its instance reads channels of out"]
+    );
+    assert_eq!(holds("every(step.channels.settled)"), Vec::<String>::new());
+    assert_eq!(
+        diagnostics(&bound, &SPEC.replace(kick, &tap("out"))),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        diagnostics(&bound, &SPEC.replace(kick, &tap("inp"))),
+        ["spec:48:31: step.taps has no \"inp\": its instance reads taps of out"]
+    );
+    assert_eq!(
+        spec_with(kick, &tap("out")),
+        [
+            "spec:48:31: step.taps has no \"out\": its instance reads no taps; bind them in the bench, taps = [\"out\"]"
         ]
     );
 }

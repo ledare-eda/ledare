@@ -25,6 +25,21 @@ message TestParameters {
 
 message TestRequirements {
   ledare.Quantity load = 1 [(ledare.dimension) = "F"];
+  // A list and a map, of which a bench's value reads an element,
+  // `r().loads[1]`, `r().named_loads["heavy"]`.
+  repeated ledare.Quantity loads = 2 [(ledare.dimension) = "F"];
+  map<string, ledare.Quantity> named_loads = 3 [(ledare.dimension) = "F"];
+  // Maps of maps, whose keys a test chooses so that two paths' parts
+  // joined by dots would be one, `load_groups["a"].loads["b].loads.[c"]`
+  // and `load_groups["a].loads.[b"].loads["c"]`.
+  map<string, LoadGroup> load_groups = 4;
+  // Exact lengths, each of which an expression reads whole as a quantity
+  // of length, `r().lengths[0]`.
+  repeated ledare.Length lengths = 5;
+}
+
+message LoadGroup {
+  map<string, ledare.Quantity> loads = 1 [(ledare.dimension) = "F"];
 }
 
 message ProbeParameters {
