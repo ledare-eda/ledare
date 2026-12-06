@@ -336,8 +336,9 @@ printf 'module(name = "elsewhere")\n\nbazel_dep(name = "ledare")\n' \
   > "$elsewhere/MODULE.bazel"
 : > "$elsewhere/BUILD.bazel"
 : > "$elsewhere/gates/BUILD.bazel"
-printf '\nbazel_dep(name = "elsewhere")\nlocal_path_override(\n    module_name = "elsewhere",\n    path = "%s",\n)\n' \
-  "$elsewhere" >> "$module/MODULE.bazel"
+# By its path beside the project's, which needs no quoting in Starlark.
+printf '\nbazel_dep(name = "elsewhere")\nlocal_path_override(\n    module_name = "elsewhere",\n    path = "../elsewhere",\n)\n' \
+  >> "$module/MODULE.bazel"
 variant other_repository_variant "$elsewhere/gates/BUILD.bazel" \
   @elsewhere//gates:inverter_long_gf180mcuD_parameters "$unexposed" "$@"
 
