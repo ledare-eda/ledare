@@ -9,9 +9,14 @@ Status: proposed on 2026-12-06, and to be built, as the user decided
 ([The user's decisions](#the-users-decisions)), after step 3 of
 [shared_via_any_offset.md](shared_via_any_offset.md) and the extraction's fix of
 a net's last resistor, on which its step 4 depends ([Steps](#steps)). Step 1,
-the experiments, is done ([Step 1's results](#step-1s-results)). Steps 2 to 4
-are not built. The figures before step 1 are of main `3b05805b4`, the commit
-that merged #228 ([What was measured](#what-was-measured)).
+the experiments, is done ([Step 1's results](#step-1s-results)). Step 2 is
+built: the descriptor's two figures, a row drawing the regions that its plan
+names without a contact, its heads placed as one problem over the row, the
+cell's record of them and the contact coverage's skip, the regions named by
+Ledare's tests alone, so that no block's layout changed (decisions/rows.md, "A
+row draws the shared regions that its plan names without a contact, ..."). Steps
+3 and 4 are not built. The figures before step 1 are of main `3b05805b4`, the
+commit that merged #228 ([What was measured](#what-was-measured)).
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -324,9 +329,10 @@ the grid, which the rows solve exactly. Its arithmetic for two gate nets' heads,
 both free to move, gives the figures, 260 nm on gf180mcuD and 210 nm on sky130A;
 for the middle of a chain of three on three gate nets, whose head can't move
 away from both regions, 280 nm and 300 nm, the outer heads moved; for two
-matched gf180mcuD groups on two gate nets at 360 nm, 370 nm at the drawn space
-of their straps, which a block's `least_spaces` of metal doesn't change for the
-rows' own metal.
+matched gf180mcuD groups on two gate nets at 360 nm, 355 nm at the drawn space
+of their straps, each matched pad 50 nm past its gates as drawn, which a block's
+`least_spaces` of metal doesn't change for the rows' own metal (`head_spacing`'s
+allowance of a grid step for a centred head of unknown place gave 370 nm).
 
 ### Gates that another row shares
 
