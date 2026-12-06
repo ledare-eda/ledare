@@ -492,6 +492,14 @@ states three.)
 - **The clock** of the switch is a clock port whose complement both ports state,
   each naming the other, as above. Validation refuses a complement that one port
   states alone, and one that names a third port as its own.
+- **What it doesn't cover** is a switch gated by an internal net: a buffered,
+  delayed or bootstrapped gate is no clock port and states no complement, so
+  validation refuses the switch. Devices that compensate such a switch's charge
+  (a pair of the other polarity, a width of their own, a gate on a delayed copy
+  of the clock) are no dummy switch of it either. Draw them without the intent
+  and let the spec measure what they are for, as the held value's error and its
+  input-dependent part before and after layout; nothing then holds their size to
+  the switch's or their place beside it, so the rows and the spec state both.
 
 Validation refuses a dummy of another polarity, cell, length or bulk than its
 switch, a node that isn't the switch's drain or source, a dummy whose drain and
