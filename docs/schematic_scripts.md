@@ -307,7 +307,7 @@ and an intent call it.
   and `xx1` pass): the extraction names its devices `X0`, `X1`, ..., and ngspice
   would read the extracted nodes of a net `x2`, `x2.t0`, ..., as nodes inside
   the device `X2`. The error stands at a port's word or the first pin on the
-  net. A part named `X1` leaves a pin open with `no_connect(\"spare\")`.
+  net. A part named `X1` leaves a pin open with `no_connect("spare")`.
 
 A gate left open still fails the floating gates' check.
 
