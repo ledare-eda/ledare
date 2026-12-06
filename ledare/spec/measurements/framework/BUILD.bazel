@@ -458,7 +458,8 @@ py_test(
 # on gf180mcuD with switches at its inputs completes its offset scans, as a
 # deck whose switches read their control themselves does, where the step-2
 # card aborted the typical corner's, its control grounded and at 1 V, and it
-# and the first fix took more time points at Monte Carlo seed 12
+# and the first fix did worse at Monte Carlo seed 12, on Linux and arm64 macOS
+# alike, whose arithmetic moves where an old card aborts
 # (switch_ngspice_transient_test.py).
 py_test(
     name = "switch_ngspice_transient_test",
