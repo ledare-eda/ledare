@@ -1207,10 +1207,12 @@ whose solve met it and say that the limit applies to each search. Stating
 choices is what shrinks the solve. On that block's decide pass, which spent 21.1
 units with nothing stated, `cut_choices("heuristic")` brought it to 15.0, each
 via's `cuts` as a drawing that drew chose them to 8.3, each gap between rows as
-chosen to 10.1 and both to 2.9, each drawing the same cell; the words name these
-first and an order between two items last, which wasn't measured. The single-cut
-pass models every via with room for one cut, frees every gap and opens no choice
-among ambiguous orders, so its advice is subcells alone. For a stick diagram the
+chosen to 10.1 and both to 2.9, each drawing the same cell; the words name, each
+where it applies, the vias' cuts and the gaps between rows and between frames,
+the heuristic mode and subcells first and an order between two items last,
+which, like a gap between frames, wasn't measured. The single-cut pass models
+every via with room for one cut, frees every gap and opens no choice among
+ambiguous orders, so its advice is subcells alone. For a stick diagram the
 `<block>_<pdk>_choices` target holds what a drawing chose, from a version of the
 diagram that drew, with the statement that states each where it has one
 ([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)).

@@ -3904,41 +3904,41 @@ chose them 8.3; each gap between rows stated as chosen 10.1; both 2.9, each
 drawing the same cell. So the words name the vias' cuts and the gaps, as a
 drawing chose them, then the heuristic mode where a room isn't in it, and
 subcells for a large layout ("Lowering boundary and limits" of lowering.md), and
-an order between two items last, where one is open: neither an order nor a gap
-between frames was measured (pinning a frame's gap may add a clearance choice,
-`row_places.rs`), so the words don't quantify them. The single-cut pass models
-every via with room for one cut, frees every gap, stated or not (`stated_gaps`'
-`dry`), and opens no choice among ambiguous orders (`open_orders`' `choose`), so
-that it has no cut, gap or ambiguous order to pin: its advice is subcells alone,
-its counts staying; it may still build its matched groups' keep-off choices,
-which a group's waiver skips, and the words don't advise waiving an intent.
-Words that name a statement of Stick, or the `<block>_<pdk>_choices` target that
-holds what a drawing chose, are the located notes' of a stick diagram (a
-script's drawings write no such record), where the pass, not the single-cut
-pass, left a via's cuts or a gap open, before the lists of pairs and rooms and
-whether or not the failure names anything placed, as the pass that left a gap
-open alone names no item; they say a gap's statement needs its bands or frames
-labelled, as an unlabelled band has none and an unlabelled frame's stands with a
-placeholder (`draw/choices.rs`); the lowering's own words serve procedural
-layouts too, and say nothing of either. It names too what spent the work, so
-that a designer knows which choices to state and a tool which limit to raise:
-the pass whose metric met it, the level or the query whose solve met a solve's
-limit, and the calls of CP-SAT of the metric's chain (`Constraints::settle`
-carries it from one metric to the next), by their kind, solves, clearance
-queries, points within half the box and conflicts' narrowings, each with how
-many called it and the units that they took, the stopped call's among them
-(lowering.proto's `WorkLimit`, `Pass` and `Spent`; "A lowering's failure holds
-as records ..."); and, where the pass's solve or its proof met it, what the pass
-left its solve to choose, by the graph's names (`OpenChoices`), which says which
-choices to state. The metric adds up its calls' work by kind as it adds up its
-work (the crate `work`), and the entry names the pass, which the metric doesn't
-know: a room's request's builds and solves are the room's, whichever pass they
-make again. A limit below a build's is a limit as well, a quicker answer that
-proves less, as a limit is a guard: a tool may ask for one, and its result says
-so. A flag's value that isn't valid (a work limit or budget that isn't a
-positive, finite double, a conflict limit that isn't a whole number from 1 to
-2^63 - 1, or a worker count that isn't a whole number from 1 to 2^31 - 1) is a
-wrong command line, exit 2.
+an order between two items last, where an order or a pad's side is open, each
+where it applies: neither an order nor a gap between frames was measured
+(pinning a frame's gap may add a clearance choice, `row_places.rs`), so the
+words don't quantify them. The single-cut pass models every via with room for
+one cut, frees every gap, stated or not (`stated_gaps`' `dry`), and opens no
+choice among ambiguous orders (`open_orders`' `choose`), so that it has no cut,
+gap or ambiguous order to pin: its advice is subcells alone, its counts staying;
+it may still build its matched groups' keep-off choices, which a group's waiver
+skips, and the words don't advise waiving an intent. Words that name a statement
+of Stick, or the `<block>_<pdk>_choices` target that holds what a drawing chose,
+are the located notes' of a stick diagram (a script's drawings write no such
+record), where the pass, not the single-cut pass, left a via's cuts or a gap
+open, before the lists of pairs and rooms and whether or not the failure names
+anything placed, as the pass that left a gap open alone names no item; they say
+a gap's statement needs its bands or frames labelled, as an unlabelled band has
+none and an unlabelled frame's stands with a placeholder (`draw/choices.rs`);
+the lowering's own words serve procedural layouts too, and say nothing of
+either. It names too what spent the work, so that a designer knows which choices
+to state and a tool which limit to raise: the pass whose metric met it, the
+level or the query whose solve met a solve's limit, and the calls of CP-SAT of
+the metric's chain (`Constraints::settle` carries it from one metric to the
+next), by their kind, solves, clearance queries, points within half the box and
+conflicts' narrowings, each with how many called it and the units that they
+took, the stopped call's among them (lowering.proto's `WorkLimit`, `Pass` and
+`Spent`; "A lowering's failure holds as records ..."); and, where the pass's
+solve or its proof met it, what the pass left its solve to choose, by the
+graph's names (`OpenChoices`), which says which choices to state. The metric
+adds up its calls' work by kind as it adds up its work (the crate `work`), and
+the entry names the pass, which the metric doesn't know: a room's request's
+builds and solves are the room's, whichever pass they make again. A limit below
+a build's is a limit as well, a quicker answer that proves less, as a limit is a
+guard: a tool may ask for one, and its result says so. A flag's value that isn't
+valid (a work limit or budget that isn't a positive, finite double, a conflict
+limit that isn't a whole number from 1 to 2^63 - 1, or a worker count that isn't
+a whole number from 1 to 2^31 - 1) is a wrong command line, exit 2.
 
 *Rejected:* budgets of CPU or wall-clock time (above); a limit set as a target,
 at the most that a layout needs (the next layout to need more would fail where
