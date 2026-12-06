@@ -138,6 +138,15 @@ _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
 _RAW_DATE_RE = re.compile(rb"^Date:[^\n]*\n", re.MULTILINE)
 _TOTITER_RE = re.compile(r"Total iterations\s*=\s*(\d+)")
+# The second line of the header that `print` writes above every page of a
+# table (frontend/postcoms.c com_print): the plot's name, two spaces and the
+# plot's date, which misc_time.c datestring() takes from the wall clock in
+# asctime's form with a second space before the year, followed by a rule.
+_PRINT_DATE_RE = re.compile(
+    r"^( *\S[^\n]*  )"
+    r"[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d  \d{4}\n(?=-+\n)",
+    re.MULTILINE,
+)
 
 
 def _normalize_raw(data: bytes) -> bytes:
@@ -149,6 +158,15 @@ def _normalize_raw(data: bytes) -> bytes:
         return _RAW_DATE_RE.sub(b"Date: <normalized>\n", data, count=1)
     header = _RAW_DATE_RE.sub(b"Date: <normalized>\n", data[:marker], count=1)
     return header + data[marker:]
+
+
+def _normalize_print(text: str) -> str:
+    """Normalize only the date in each page header of an ngspice `print` table.
+
+    A `print` of vectors of one point writes `name = value` lines and no
+    header. A table repeats the header, date included, on each page.
+    """
+    return _PRINT_DATE_RE.sub(r"\1<normalized>\n", text)
 
 
 def _run_ngspice_with_raw(
@@ -177,7 +195,7 @@ def _run_ngspice_with_raw(
             check=False,
         )
         outputs = {
-            path.name: path.read_text()
+            path.name: _normalize_print(path.read_text())
             for path in directory.iterdir()
             if path.suffix == ".txt"
         }
@@ -306,6 +324,55 @@ def _bisect_zero(
         else:
             hi, f_hi = mid, f_mid
     return 0.5 * (lo + hi)
+
+
+def _two_page_table(date: str, last_value: str) -> str:
+    """A two-page `print` table as this build writes it, cut to two rows."""
+    rule = "-" * 80 + "\n"
+    header = (
+        "* default-off parity over m/tc1/ac resistor and controlled branches"
+        " (parity.cir)\n"
+        f"DC transfer characteristic  {date}\n"
+    )
+    return (
+        header
+        + rule
+        + "Index   v-sweep         v(x)            v(y)            v(out)          \n"
+        + rule
+        + "0\t0.00000000000000000e+00\t0.00000000000000000e+00\t"
+        "0.00000000000000000e+00\t0.00000000000000000e+00\t\n"
+        + "1\t1.00000000000000006e-01\t6.66666666666666657e-02\t"
+        "4.44444444444444392e-02\t4.44444444444444531e-02\t\n"
+        + "\f\n"
+        + header
+        + rule
+        + "Index   v-sweep         v(z)            i(v1)           \n"
+        + rule
+        + "0\t0.00000000000000000e+00\t-0.00000000000000000e+00\t"
+        "0.00000000000000000e+00\t\n"
+        + f"1\t1.00000000000000006e-01\t4.44444444444444531e-02\t{last_value}\t\n"
+    )
+
+
+class NormalizePrintTest(unittest.TestCase):
+    def test_dates_of_every_page_are_normalized_and_nothing_else(self) -> None:
+        before = _two_page_table("Sun Dec  6 17:59:59  2026", "-6.6666666666666670e-05")
+        after = _two_page_table("Mon Dec  7 18:00:00  2026", "-6.6666666666666670e-05")
+        self.assertNotEqual(before, after)
+        self.assertEqual(_normalize_print(before), _normalize_print(after))
+        self.assertEqual(
+            _normalize_print(before),
+            _two_page_table("<normalized>", "-6.6666666666666670e-05"),
+        )
+
+    def test_a_different_value_still_differs(self) -> None:
+        before = _two_page_table("Sun Dec  6 17:59:59  2026", "-6.6666666666666670e-05")
+        after = _two_page_table("Sun Dec  6 18:00:00  2026", "-6.6666666666666671e-05")
+        self.assertNotEqual(_normalize_print(before), _normalize_print(after))
+
+    def test_single_point_print_is_unchanged(self) -> None:
+        text = "v(n) = 6.2000000000000000e-01\n"
+        self.assertEqual(_normalize_print(text), text)
 
 
 class KluRefineTest(unittest.TestCase):
