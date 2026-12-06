@@ -395,6 +395,8 @@ implementation:
 // proposals/mosfet_classes.md), the classes that have an entry.
 message MosClassLayout {
   string device_class = 1;
+  // At least one. The first is the class's identifying marker, which no
+  // other entry of the descriptor names among its markers.
   repeated ClassMarker markers = 2;
   // A layer's width and space under the markers, where they differ.
   repeated ClassLayer layers = 3;
@@ -621,16 +623,23 @@ So nothing of the run straddles the band (DV.7, PL.9), at any place that the
 solve may give the rows.
 
 **The band's least width** is held without reading the gaps. Across, a band
-narrower than its marker's least width is widened evenly about the frame's rows.
-Up and down, the two edges' constants are chosen so that the band spans the
-least width with its two outer rows at their least distance, each edge moved out
-about its own row; any wider gap only makes the band taller.
+narrower than its marker's least width is widened about the frame's rows, by
+whole steps of the grid on each side, rounded outwards. Up and down, the two
+edges' constants are chosen so that the band spans the least width with its two
+outer rows at their least distance, each edge moved out about its own row and
+rounded outwards to the grid; any wider gap only makes the band taller.
 
-**A marker is one class's.** `finish` sees flat shapes, which carry a layer, a
-rectangle and a net, and no class. So the descriptor's test requires each entry
-to have at least one marker, and no two entries of a descriptor the same set of
-marker layers: a shape under a marker is then of one known class, and a shape
-under none is `core`'s.
+**A shape's class is its identifying marker's.** `finish` sees flat shapes,
+which carry a layer, a rectangle and a net, and no class. So each entry has an
+identifying marker, its first, which no other entry of the descriptor names
+among its markers, as the descriptor's test holds. A set of markers that only
+differs from another's would not do: with entries of markers A, and of A and B,
+a shape in the fringe of the second's band, where A reaches and B does not,
+would read as the first's. A shape under a class's identifying marker is that
+class's, and a shape under none is `core`'s. Two classes' bands may not overlap:
+frames side by side keep bands of different classes from overlapping where no
+rule spaces their layers, as they keep two kinds of implant, and `finish`
+refuses a shape that two identifying markers cover.
 
 **First, a frame is of one class.** In the first drawing step, every transistor
 row of a frame is of the same class, and the band covers the frame: its
@@ -720,21 +729,32 @@ thick-oxide view's 0.33 it never would, and no gate under a band could be
 lengthened. The foundry's PL.5 reads the poly as one polygon, of which the cap
 is a continuation past the diffusion's edge.
 
-So, for a strip under a band, the pass keeps the channel that the candidate's
-crossing found (`relaxed_caps.rs`, `crossing`, which the candidate drops today),
-and holds the strip by the end cap's rule (PL.4, one column) to that channel and
-to the source and drain pieces that continue the channel's crossed edge in a
-straight line: the diffusion past whose one edge the cap extends. Every other
-piece keeps the view's poly space, as field poly does: a diffusion whose edge
-steps past that line, as a wider finger's does at a stepped region, where it
-faces the cap's side; another row's diffusion; a tap. The exception is the
-channel's edge, not the whole connected diffusion, which would hide a step.
+So, for a strip under a band, the pass reads the diffusion as the deck does,
+merged: the union of the native pieces, whose rectangles overlap and abut (a
+channel, its source and drain, and at a stepped shared region a narrow piece
+across the whole region with a wider one laid over it at the wider gate). An
+edge of a piece that lies inside the union is no edge. The strip is then held:
+
+- by the end cap's rule (PL.4, one column) to the edge of the merged diffusion
+  that its own gate crosses (`relaxed_caps.rs`, `crossing`, whose channel the
+  candidate drops today), as far as that edge runs straight to either side;
+- by the view's poly space, as field poly is, to the rest of the merged
+  diffusion's exposed boundary, which is a step's shoulder where it faces the
+  cap's side, and to every other diffusion and tap.
+
+Measured against the raw pieces instead, a wider finger's cap at a step would be
+refused for the narrow piece beneath it, 0.27 µm away in the review's example of
+0.30 and 0.35 µm fingers, though the wider piece buries that edge and the deck,
+on the merged shapes, passes the cap at 0.22 and at 0.245 µm and still holds the
+narrow gate's cap 0.30 µm from the shoulder.
 
 The same reading serves the growth and the check of a finished cap
 (`relaxed_caps.rs`), so that a cap which may be grown is not then found at
-fault. A strip under no band takes the path that it takes today, unchanged, so
-that no existing gate, and no downstream descriptor's with other figures, reads
-differently.
+fault. A strip under no band is checked against the diffusion and taps under no
+band as it is today, unchanged, so that no existing gate, and no downstream
+descriptor's with other figures, reads differently. Against a shape under a
+neighbouring band it keeps the larger of the two views' figures, as any two
+shapes do, and the band's own space, which is the larger of all.
 
 **A band bounds the room that a pass may use**, from both sides:
 
@@ -754,7 +774,12 @@ milliseconds and in the layout's words. It tells apart:
 - diffusion or poly inside a band but nearer its edge than the enclosure (DV.6,
   DV.8), which names the shape and the shortfall;
 - diffusion or poly that crosses a band's edge (DV.7, PL.9);
+- an n-well that crosses a band's edge. No rule of the deck's names it, and it
+  need hold no gate of either class for DV.9 to find, but such a well is the
+  band's to some of the deck's rules and not to others, which is what Ledare's
+  space from a band to a well outside it is there to prevent;
 - a shape outside a band that is nearer it than the marker's space to its layer;
+- a shape that two classes' identifying markers cover;
 - a connected n-well that holds a PMOS gate under a marker of a class with
   `own_wells` and a PMOS gate outside it (DV.9).
 
@@ -960,7 +985,10 @@ The placement by class (step 3), on the fixture descriptor:
   table is tested apart, by `seams::space` with the layers present given
   outright, as its test against the ledger gives them today: two bare wells
   carry no marker for it to find, and a band beside them would bring the other
-  pairs back.
+  pairs back. Its expected values are its own, since it folds the layers that
+  share a GDS layer and takes the largest: at a seam with a marker present, an
+  n-well keeps 0.60 µm from a tap as from diffusion, both COMP, where `facing`
+  tells 0.16 from 0.60.
 - **Whole frames, by what sets their gap.** A marked frame beside a base frame,
   and beside another marked frame, drawn by the rows with no gap stated, stand
   at the largest need of their facing pairs as the rows finally stand, which the
@@ -988,10 +1016,14 @@ The placement by class (step 3), on the fixture descriptor:
   and wells, nearer the band's edge than the outside figures, are placed and
   pass `finish`.
 - **End caps.** A marked frame's gate with room is lengthened by G13, which the
-  test asserts, and keeps the band's poly enclosure afterwards; a base frame's
+  test asserts, and keeps the band's poly enclosure afterwards. At a stepped
+  shared region between fingers of nearly the same width, both gates' caps are
+  lengthened where the merged diffusion leaves room, and the narrow gate's is
+  not where it would come within the poly space of the shoulder. A base frame's
   gate whose end cap would grow to within the marker's space of a neighbouring
-  band is left short of it; and neither is then found at fault by `finish`'s
-  check.
+  band is left short of it. None is then found at fault by `finish`'s check.
+- **The marker's check.** A band shifted so that it crosses a well's edge, and
+  two classes' bands laid over one shape, are each refused by `finish`.
 
 Drawing on gf180mcuD (step 4), every fixture drawn by the rows with no gap
 stated:
@@ -1141,8 +1173,11 @@ Decided on 2026-12-06, each as the proposal recommended:
   the larger of two views cannot.
 - **Each deck's own selector per rule in Ledare** (0.10 µm from a core gate to a
   6 V diffusion, a well space that depends on where the band's edge lies, no
-  DF.16 between columns). It saves no area that the band's own spaces leave, and
-  rests the layout on the details of one deck's code.
+  DF.16 between a diffusion of one column and a well of the other). The first
+  two save no area that the band's own spaces leave. The third may: the larger
+  view's 0.60 µm can set a gap between frames that the deck does not ask, which
+  step 4 measures. All three would rest the layout on the details of one deck's
+  code.
 - **A marker's outside spaces as pair rules of `LayoutRules.rules`.** A pair
   rule holds between any two shapes of a cell. Nothing reads one between a band
   and its own contents today, but nothing in the format says that it must not,
