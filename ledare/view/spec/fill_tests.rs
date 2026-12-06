@@ -680,13 +680,11 @@ fn test_unsimulated_joins_distinct_reasons_without_doubling_trailing_punctuation
     );
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 #[test]
 fn omitted_saved_curves_do_not_exhaust_budget_unless_saved_curves_requested() {
     use buffa::{Message, MessageField};
     use figure_rust_proto::ledare::measurements::{Axis, Curve, FieldPlace, Figure, Panel, Side};
-    use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
+    use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
     use spec_fixtures::protocol::{Response, Responses, response::Outcome};
     use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
     use std::path::PathBuf;
@@ -720,50 +718,62 @@ spec(
     // 9 small figures + omission records are well under 10 kB.
     let n_vars = 500usize;
     let n_pts = 300usize;
-    let mut raw_header = format!(
-        "Title: * test\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: {}\nNo. Points: {n_pts}\nVariables:\n\t0\ttime\ttime\n",
-        n_vars + 1
-    );
+    let mut vectors: Vec<(String, Vec<f64>)> = vec![(
+        "time".to_string(),
+        (0..n_pts).map(|p| p as f64 * 1e-9).collect(),
+    )];
     for v in 1..=n_vars {
-        raw_header.push_str(&format!("\t{v}\tv(n{v})\tvoltage\n"));
+        vectors.push((
+            format!("v(n{v})"),
+            (0..n_pts)
+                .map(|p| p as f64 / n_pts as f64 + (v as f64) * 1e-3)
+                .collect(),
+        ));
     }
-    raw_header.push_str("Binary:\n");
-    let mut raw_bytes = raw_header.into_bytes();
-    raw_bytes.reserve(n_pts * (n_vars + 1) * 8);
-    for p in 0..n_pts {
-        raw_bytes.extend_from_slice(&(p as f64 * 1e-9).to_le_bytes());
-        let base = p as f64 / n_pts as f64;
-        for v in 1..=n_vars {
-            let val = base + (v as f64) * 1e-3;
-            raw_bytes.extend_from_slice(&val.to_le_bytes());
-        }
-    }
+    let named: Vec<(&str, &[f64])> = vectors
+        .iter()
+        .map(|(name, values)| (name.as_str(), values.as_slice()))
+        .collect();
+    let plot = stages_testing::Plot::real("tran", &named);
 
     let dir = std::env::var("TEST_TMPDIR")
         .map_or_else(|_| std::env::temp_dir(), PathBuf::from)
         .join("fill_omitted_budget");
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("temp pool dir");
-
-    let mut invocations = Vec::new();
-    for i in 0..9u32 {
-        let digest = format!("s{i}");
-        session_testing::write_session(&dir.join(&digest), &digest, &[("0_0.raw", &raw_bytes)]);
-        invocations.push(PreparedInvocation {
-            id: format!("response/{i}/gain/0"),
-            sessions: vec![PreparedSession {
-                digest,
-                seed: 0,
-                commands: vec!["tran 1n 300n".to_string()],
-                plot_prefixes: vec!["transient".to_string()],
-                ..Default::default()
-            }],
-            stages: 1,
-            ..Default::default()
-        });
-    }
+    let ids: Vec<String> = (0..9u32).map(|i| format!("response/{i}/gain/0")).collect();
+    let planned: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            (
+                id.as_str(),
+                spec_runner::compile::Fixture::default(),
+                stages_testing::simulation(&[stages_testing::tran()], &[]),
+            )
+        })
+        .collect();
+    let mut stages = stages_testing::Pool::new(&dir);
+    stages.stage(
+        stages_testing::simulations(&planned),
+        (0..9)
+            .map(|_| stages_testing::Session::of(vec![plot.clone()]))
+            .collect(),
+    );
+    let (compiled, simulations, results) = stages.files();
     let plan_bytes = Preparation {
-        invocations,
+        invocations: ids
+            .iter()
+            .enumerate()
+            .map(|(at, id)| PreparedInvocation {
+                id: id.clone(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![u32::try_from(at).expect("nine")],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     }
     .encode_to_vec();
@@ -860,7 +870,9 @@ spec(
         extracted: spec_fixtures::protocol::Responses::default().encode_to_vec(),
         pool: Some(crate::curves::Pool {
             plan: plan_bytes.clone(),
-            results: vec![dir.clone()],
+            compiled: compiled.clone(),
+            simulations: simulations.clone(),
+            results: results.clone(),
             compile_inputs: Vec::new(),
         }),
         figures: vec![make_figures(with_panel)],

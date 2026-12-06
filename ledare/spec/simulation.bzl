@@ -598,10 +598,20 @@ def _request_session(round, request):
     return session
 
 def _marked_plots(round, markers):
-    """Each session's plots' files, by session, of the compile program's
-    markers; refused where a marker isn't `<session>/<name>.arrow` with
-    `<name>` one component, or where two of a session's differ only in the
-    case of ASCII letters."""
+    """Each session's plots' files, by session, of the compile program's markers.
+
+    Refused where a marker isn't `<session>/<name>.arrow` with `<name>` one
+    component, or where two of a session's differ only in the case of ASCII
+    letters.
+
+    Args:
+      round: The round's name, which a refusal names.
+      markers: The compile program's markers of the round's plots, Files of
+        its tree.
+
+    Returns:
+      A dict from each session's name to its plots' files' names.
+    """
     plots = {}
     for marker in markers:
         name = marker.tree_relative_path
@@ -779,6 +789,8 @@ _RoundInfo = provider(
 before it, which its next round and its final target read.""",
     fields = {
         "compiled": "Each round's index, to this one's (empty for an unlisted layout pool).",
+        "markers": """Each round's directory of its sessions' plots' markers, to this
+one's (empty for an unlisted layout pool).""",
         "plan": "The File of this round's plan, or None for an unlisted layout pool.",
         "plans": "Each round's plan, to this one's (empty for an unlisted layout pool).",
         "request_dirs": """Each round's directories of requests, to this one's,
@@ -794,6 +806,7 @@ its first and its plans (`_runner_round`); None of a sign-off pool.""",
         "state": """The File of the compile program's state after this round's
 stage, which the next round's compile action reads (`--state`), or None for
 an unlisted layout pool.""",
+        "states": "Each round's compile program's state, to this one's (empty for an unlisted layout pool).",
     },
 )
 
@@ -857,6 +870,8 @@ def _round_of(ctx, schedule, of):
             plans = [],
             simulations = [],
             compiled = [],
+            states = [],
+            markers = [],
             request_dirs = [],
             results = [],
             stale = [],
@@ -873,6 +888,8 @@ def _round_of(ctx, schedule, of):
         plans = before.plans,
         simulations = before.simulations,
         compiled = before.compiled,
+        states = before.states,
+        markers = before.markers,
         request_dirs = before.request_dirs,
         results = before.results + [solved.results],
         stale = before.stale + solved.stale,
@@ -1026,7 +1043,7 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
         return struct(plan = plan, providers = [
             DefaultInfo(files = depset([plan] + [directory for found in results for directory in found.directories])),
             OutputGroupInfo(gate_artifacts = depset(
-                plans + round.simulations + round.compiled +
+                plans + round.simulations + round.compiled + round.states + round.markers +
                 [found.directory for stage in round.request_dirs for found in stage],
             )),
             SimulationsInfo(
@@ -1046,6 +1063,8 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
             plans = plans,
             simulations = round.simulations + [simulations],
             compiled = round.compiled + [stage.compiled],
+            states = round.states + [stage.state],
+            markers = round.markers + [stage.plots],
             state = stage.state,
             request_dirs = round.request_dirs + [stage.requests],
             results = round.results,
@@ -1991,6 +2010,8 @@ def _unlisted_layout_pool(ctx, schedule, of):
             plans = [],
             simulations = [],
             compiled = [],
+            states = [],
+            markers = [],
             state = None,
             request_dirs = [],
             results = [],

@@ -10,9 +10,9 @@ use std::collections::HashSet;
 
 use buffa::MessageField;
 use compile_rust_proto::ledare::sim as compile;
+use lowered_rust_proto::ledare::toolbox::ngspice::LoweredOutput as Output;
 use pdk_rust_proto::ledare::{DeviceClass, MosfetCell, Pdk};
 use quantity_rust_proto::ledare::Quantity;
-use session_buffa_proto::ledare::sim::Output;
 use simulation_rust_proto::ledare::{Simulation, StressSubcircuits};
 
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};

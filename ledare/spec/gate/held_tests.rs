@@ -1,45 +1,51 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The held-equal listing of a synthetic pool of today's format: a stage of a
-//! session of two members, which three simulations of two invocations are;
-//! a stage of an AC analysis's session, whose plot is complex, and of a
+//! The held-equal listing of a synthetic pool of step 6's format: a stage of
+//! a session of two members, which three simulations of two invocations
+//! are; a stage of an AC analysis's session, whose plot is complex, and of a
 //! Monte Carlo sample's session of two seeds with the models that deal
 //! mismatch, which reads each seed back; and a last stage that plans
-//! nothing. Its results are written here, its plots with `waveforms_write`.
+//! nothing. Each stage's plan, simulations, index and requests are written
+//! as the pool's actions write them, and its results as the solve program
+//! writes them, its plots with `waveforms_write`, each column by its label.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use buffa::{EnumValue, Message};
+use buffa::{EnumValue, Message, MessageField};
 use gate_rust_proto::ledare::spec::gate::held_file::Content;
 use gate_rust_proto::ledare::spec::gate::{HeldKind, HeldPlace, HeldPool, PoolKind};
-use preparation_rust_proto::ledare::spec::{
-    CombinedSession, Preparation, PreparedInvocation, PreparedSession, StressedModule,
-    StressedSession,
+use index_rust_proto::ledare::sim::{Compiled, Covered, Located, Member, Outputs};
+use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
+use request_rust_proto::ledare::toolbox::ngspice::{
+    Named, Output, ReadBack, SessionRequest, Table, output,
 };
-use session_buffa_proto::ledare::sim::{Output, SessionRequest, SessionResult, Waveform};
-use waveforms_write::{Plot, Vector, write_columns};
+use result_rust_proto::ledare::sim::{Count, Device, DeviceValue, Devices, Record, Values};
+use session_buffa_proto::ledare::sim::SessionResult;
+use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
+use vector_rust_proto::ledare::sim::Vector;
+use waveforms_write::{Plot, Vector as Written, write_columns};
 
 use crate::cli::{Action, parse_args};
+use crate::compare_held::cross_format;
 use crate::held::{
-    Facts, MISMATCH, ORDINARY, PDK_FACTS, SessionDirectories, StageSession, held_pool,
-    parse_held_build_events, place_of, stage_sessions,
+    MISMATCH, ORDINARY, SessionDirectories, held_pool, parse_held_build_events, place_of,
+    stage_sessions,
 };
 use crate::sha256_hex;
 use crate::tests::{TestDir, calibration_invocation, write_bytes, write_plan};
-use pool_gate_resolve::Cells;
-use spec_runner::readback::Coefficients;
 
 pub(crate) const LABEL: &str = "//blocks/amp:amp_gf180mcuD_simulations";
 pub(crate) const K1: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 pub(crate) const K2: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+/// The keys of the AC analysis's member and of the Monte Carlo sample's.
+pub(crate) const KA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+pub(crate) const KS: &str = "5555555555555555555555555555555555555555555555555555555555555555";
 
-/// A deck of the block under test `XDUT`, whose cell `nfet_03v3` builds one
-/// device, and whose net `mid` the capture saves; `tag` tells the decks
-/// apart.
+/// A deck of the block under test `XDUT`; `tag` tells the decks apart.
 fn deck(tag: &str) -> String {
     format!(
         "* ledare testbench tb_{tag}\n.subckt amp a y vdd vss\nXM1 y a vss vss nfet_03v3 w=1u l=1u\n\
@@ -48,181 +54,287 @@ fn deck(tag: &str) -> String {
     )
 }
 
-fn plot_output(name: &str, prefix: &str) -> Output {
+/// A vector's identity, kind and unit, and ngspice's name of it.
+type Column = (
+    &'static str,
+    &'static str,
+    &'static [&'static str],
+    &'static str,
+    &'static str,
+);
+
+const OP: &[Column] = &[
+    ("v(in)", "voltage", &["in"], "voltage", "V"),
+    ("v(out)", "voltage", &["out"], "voltage", "V"),
+    ("i(vvdd)", "current", &["VDD"], "current", "A"),
+];
+const CAPTURE: &[Column] = &[
+    ("v(in)", "voltage", &["in"], "voltage", "V"),
+    ("v(out)", "voltage", &["out"], "voltage", "V"),
+    ("i(vvdd)", "current", &["VDD"], "current", "A"),
+    ("v(xdut.mid)", "voltage", &["DUT", "mid"], "voltage", "V"),
+];
+const AC: &[Column] = &[
+    ("frequency", "frequency", &[], "frequency", "Hz"),
+    ("v(out)", "voltage", &["out"], "voltage", "V"),
+];
+
+/// The request's tables: an operating point's, the capture's and an AC
+/// analysis's.
+fn tables() -> Vec<Table> {
+    [OP, CAPTURE, AC]
+        .iter()
+        .map(|columns| Table {
+            vectors: columns
+                .iter()
+                .map(|(ngspice, quantity, path, kind, unit)| Named {
+                    ngspice: ngspice.to_string(),
+                    vector: MessageField::some(Vector {
+                        quantity: quantity.to_string(),
+                        path: path.iter().map(|p| p.to_string()).collect(),
+                        kind: kind.to_string(),
+                        unit: unit.to_string(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// A plot's output `name` of `role`, whose vectors table `table` names.
+fn plot_output(name: &str, role: &str, table: u32) -> Output {
     Output {
         name: name.to_string(),
-        plot_prefix: prefix.to_string(),
+        kind: EnumValue::from(output::Kind::PLOT),
+        role: role.to_string(),
+        table,
+        result: name.replace(".raw", ".arrow"),
         ..Default::default()
     }
 }
 
-fn text_output(name: &str) -> Output {
+fn listing_output(name: &str) -> Output {
     Output {
         name: name.to_string(),
-        text: true,
+        kind: EnumValue::from(output::Kind::LISTING),
+        result: name.trim_end_matches(".show").to_string(),
         ..Default::default()
     }
 }
 
-fn request(tag: &str, outputs: Vec<Output>) -> SessionRequest {
+fn read_back_output(seed: u32, negated: bool) -> Output {
+    Output {
+        name: format!("stress_{seed}{}.show", if negated { "n" } else { "" }),
+        kind: EnumValue::from(output::Kind::READ_BACK),
+        seed,
+        negated,
+        result: format!("read_back_{seed}"),
+        ..Default::default()
+    }
+}
+
+fn request(tag: &str, outputs: Vec<Output>, read_back: Option<ReadBack>) -> SessionRequest {
     SessionRequest {
         deck: deck(tag),
         spiceinit: vec!["set ngbehavior=hsa".to_string()],
         outputs,
+        tables: tables(),
+        read_back: read_back.map_or_else(MessageField::none, MessageField::some),
         ..Default::default()
     }
 }
 
-fn vector(name: &str, kind: &str) -> Vector {
-    Vector {
+/// Writes a plot of `role`, of `columns`' labels, kinds and units, at
+/// `path`, as the solve program writes it.
+pub(crate) fn write_plot(
+    path: &Path,
+    role: &str,
+    complex: bool,
+    columns: &[Column],
+    values: &[&[f64]],
+) {
+    let plot = Plot {
+        name: role.to_string(),
+        complex,
+        vectors: columns
+            .iter()
+            .map(|(_, quantity, path, kind, unit)| Written {
+                name: sim_label::label(quantity, path).unwrap(),
+                kind: kind.to_string(),
+                unit: unit.to_string(),
+            })
+            .collect(),
+    };
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    write_columns(&plot, values, File::create(path).unwrap()).unwrap();
+}
+
+/// A captured operating point's listing of the block under test's MOSFET
+/// and the testbench's two sources.
+fn listing(name: &str) -> Devices {
+    let device =
+        |card: &[&str], piece: &str, class: &str, kind: &str, values: &[(&str, Option<f64>)]| {
+            Device {
+                card: card.iter().map(|c| c.to_string()).collect(),
+                piece: piece.to_string(),
+                device_class: class.to_string(),
+                kind: kind.to_string(),
+                model: if class == "mosfet" {
+                    "nfet_03v3".to_string()
+                } else {
+                    String::new()
+                },
+                values: values
+                    .iter()
+                    .map(|(quantity, value)| DeviceValue {
+                        quantity: quantity.to_string(),
+                        value: *value,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }
+        };
+    Devices {
         name: name.to_string(),
-        kind: kind.to_string(),
-        unit: String::new(),
+        solved: true,
+        devices: vec![
+            device(
+                &["DUT", "M1"],
+                "m0",
+                "mosfet",
+                "BSIM4v5",
+                &[("id", Some(0.001)), ("vgs", None)],
+            ),
+            device(&["VIN"], "", "source", "Vsource", &[("i", Some(0.0))]),
+            device(&["VDD"], "", "source", "Vsource", &[("i", Some(-0.001))]),
+        ],
+        ..Default::default()
     }
 }
 
-pub(crate) fn write_plot(
-    path: &Path,
-    name: &str,
-    complex: bool,
-    vectors: &[(&str, &str)],
-    columns: &[&[f64]],
-) {
-    let plot = Plot {
+/// A seed's record, of one finger read back that holds to the estimate.
+fn record(name: &str) -> Record {
+    Record {
         name: name.to_string(),
-        complex,
-        vectors: vectors.iter().map(|(n, k)| vector(n, k)).collect(),
-    };
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    write_columns(&plot, columns, File::create(path).unwrap()).unwrap();
-}
-
-const OP: &[(&str, &str)] = &[
-    ("v(in)", "voltage"),
-    ("v(out)", "voltage"),
-    ("i(vvdd)", "current"),
-];
-const CAPTURE: &[(&str, &str)] = &[
-    ("v(in)", "voltage"),
-    ("v(out)", "voltage"),
-    ("i(vvdd)", "current"),
-    ("v(xdut.mid)", "voltage"),
-];
-
-const LISTING: &str = " BSIM4v5: Berkeley Short Channel IGFET Model-4
-     device m.xdut.xm1.m0
-      model nfet_03v3.9
-         id 0.001
-        vgs ?????????
-
- Vsource: Independent voltage source
-     device vvin vvdd
-          i 0 -0.001
-";
-
-/// A read-back of the block under test's one MOSFET, its delvto `delvto`:
-/// of a finger whose diffusion lengths are the coefficients' reference
-/// (`facts`), so that the estimate shifts it by nothing, and a sample's two
-/// read-backs, of `delvto` and of its negation, hold to it.
-fn read_back(delvto: &str) -> String {
-    format!(
-        " BSIM4v5: Berkeley Short Channel IGFET Model-4\n     device m.xdut.xm1.m0\n      model nfet_03v3.9\n\
-         \x20         w 1e-06\n          l 1e-06\n         sa 2e-06\n         sb 2e-06\n\
-         \x20        nf 1\n     delvto {delvto}\n      mulu0 1\n\n"
-    )
-}
-
-/// The result of `request`, its digest `digest`, in `directory`: its
-/// `session.binpb`, of its text outputs, and each plot's file, of `op`'s
-/// vectors (or the capture's, or of an AC analysis), its values by `scale`.
-fn write_result(directory: &Path, digest: &str, request: &SessionRequest, scale: f64) {
-    let mut texts = Vec::new();
-    for output in &request.outputs {
-        if output.text {
-            let raw = if output.name.contains("stress_") {
-                read_back(if output.name.ends_with("n.show") {
-                    "-0.001"
-                } else {
-                    "0.001"
-                })
-            } else {
-                LISTING.to_string()
-            };
-            texts.push(Waveform {
-                name: output.name.clone(),
-                raw: raw.into_bytes(),
+        counts: vec![
+            Count {
+                name: "fingers".to_string(),
+                count: 1,
                 ..Default::default()
-            });
-            continue;
-        }
-        let path = directory.join(output.name.replace(".raw", ".arrow"));
-        if output.plot_prefix == "ac analysis" {
-            write_plot(
-                &path,
-                "AC Analysis",
-                true,
-                &[("frequency", "frequency"), ("v(out)", "voltage")],
-                &[
-                    &[1.0, 10.0, 100.0],
-                    &[0.0; 3],
-                    &[scale, 0.5, 0.1],
-                    &[0.0, -0.1, -0.2],
-                ],
-            );
-        } else if output.name.contains("_op.") {
-            write_plot(
-                &path,
-                "Operating Point",
-                false,
-                CAPTURE,
-                &[&[1.0], &[scale], &[-1e-3], &[0.5]],
-            );
-        } else {
-            write_plot(
-                &path,
-                "Operating Point",
-                false,
-                OP,
-                &[&[1.0], &[scale], &[-1e-3]],
-            );
+            },
+            Count {
+                name: "instances".to_string(),
+                count: 1,
+                ..Default::default()
+            },
+        ],
+        values: vec![Values {
+            name: "scale".to_string(),
+            values: vec![quantity_rust_proto::ledare::Quantity {
+                value: Some(1.0),
+                unit: Some("1".to_string()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The result of `request`, the session `name`, in `directory`: its
+/// `session.binpb`, of its listings and its records `records`, and each
+/// plot's file, its values by `scale`.
+fn write_result(
+    directory: &Path,
+    name: &str,
+    request: &SessionRequest,
+    scale: f64,
+    records: Vec<Record>,
+) {
+    let mut devices = Vec::new();
+    for found in &request.outputs {
+        match found.kind.as_known() {
+            Some(output::Kind::LISTING) => devices.push(listing(&found.result)),
+            Some(output::Kind::PLOT) => {
+                let path = directory.join(&found.result);
+                match found.role.as_str() {
+                    "ac" => write_plot(
+                        &path,
+                        "ac",
+                        true,
+                        AC,
+                        &[
+                            &[1.0, 10.0, 100.0],
+                            &[0.0; 3],
+                            &[scale, 0.5, 0.1],
+                            &[0.0, -0.1, -0.2],
+                        ],
+                    ),
+                    "capture" => write_plot(
+                        &path,
+                        "capture",
+                        false,
+                        CAPTURE,
+                        &[&[1.0], &[scale], &[-1e-3], &[0.5]],
+                    ),
+                    _ => write_plot(&path, "op", false, OP, &[&[1.0], &[scale], &[-1e-3]]),
+                }
+            }
+            _ => {}
         }
     }
     let result = SessionResult {
-        request_digest: digest.to_string(),
-        waveforms: texts,
+        request_digest: name.to_string(),
+        devices,
+        records,
         ..Default::default()
     };
     write_bytes(&directory.join("session.binpb"), &result.encode_to_vec());
 }
 
-fn simulation(digest: &str, seed: u32, analysis: (&str, &str), mismatch: bool) -> PreparedSession {
-    PreparedSession {
-        digest: digest.to_string(),
-        seed,
-        commands: vec![analysis.0.to_string()],
-        plot_prefixes: vec![analysis.1.to_string()],
-        mismatch_models: mismatch,
-        estimates: if mismatch {
-            vec!["estimated_mismatch".to_string()]
-        } else {
-            Vec::new()
-        },
-        read_back: if mismatch {
-            "show".to_string()
-        } else {
-            String::new()
-        },
-        mosfets: u32::from(mismatch),
-        fingers: u32::from(mismatch),
+/// An operating point's or an AC analysis's simulation, of no fixture.
+fn simulated(invocation: &str, position: u32, ac: bool) -> StageSimulation {
+    use compile_rust_proto::ledare::sim::{Analysis, analysis};
+    let kind = if ac {
+        analysis::Kind::Ac(Box::default())
+    } else {
+        analysis::Kind::Op(Box::default())
+    };
+    StageSimulation {
+        invocation: invocation.to_string(),
+        position,
+        simulation: MessageField::some(compile_rust_proto::ledare::sim::Simulation {
+            analyses: vec![Analysis {
+                kind: Some(kind),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
 
-const OP_ANALYSIS: (&str, &str) = ("op", "operating point");
-const AC_ANALYSIS: (&str, &str) = ("ac dec 1 1 100", "ac analysis");
+fn located(member: u32, seed: u32, prefix: &str, estimates: &[&str]) -> Located {
+    Located {
+        member,
+        seed,
+        outputs: MessageField::some(Outputs {
+            analyses: vec![format!("{prefix}{seed}_0.arrow")],
+            capture: format!("{prefix}{seed}_op.arrow"),
+            devices: format!("{prefix}{seed}_devices"),
+            ..Default::default()
+        }),
+        estimates: estimates.iter().map(|e| e.to_string()).collect(),
+        ..Default::default()
+    }
+}
 
-/// A synthetic pool in `root`: its directory, of its merged plans and its
-/// requests, and its sessions' results, by their sets and digests.
+/// A synthetic pool in `root`: its directory, of its plans, simulations,
+/// indexes and requests, and its sessions' results, by their sets and names.
 pub(crate) struct Fixture {
     pub(crate) pool_dir: PathBuf,
     pub(crate) sessions: SessionDirectories,
@@ -234,170 +346,213 @@ pub(crate) struct Fixture {
 pub(crate) fn fixture(root: &Path) -> Fixture {
     let pool_dir = root.join("blocks/amp/amp_gf180mcuD_simulations");
     let mut sessions = SessionDirectories::new();
+    let mut session = |set: &str, stage: u32, request: &SessionRequest, scale: f64, records| {
+        let bytes = request.encode_to_vec();
+        let name = sha256_hex(&bytes);
+        write_bytes(
+            &pool_dir.join(format!("{set}_requests_{stage}/{name}.binpb")),
+            &bytes,
+        );
+        let directory = root.join(format!("{set}_results")).join(&name);
+        write_result(&directory, &name, request, scale, records);
+        sessions.insert((set.to_string(), name.clone()), directory);
+        name
+    };
     // Stage 0: one session of the two members K1 and K2.
-    let combined_request = request(
-        "combined",
-        vec![
-            plot_output("m0_0_0.raw", "operating point"),
-            plot_output("m0_0_op.raw", "operating point"),
-            text_output("m0_0_devices.show"),
-            plot_output("m1_0_0.raw", "operating point"),
-            plot_output("m1_0_op.raw", "operating point"),
-            text_output("m1_0_devices.show"),
-        ],
+    let combined = session(
+        ORDINARY,
+        0,
+        &request(
+            "combined",
+            vec![
+                plot_output("m0_0_0.raw", "op", 0),
+                plot_output("m0_0_op.raw", "capture", 1),
+                listing_output("m0_0_devices.show"),
+                plot_output("m1_0_0.raw", "op", 0),
+                plot_output("m1_0_op.raw", "capture", 1),
+                listing_output("m1_0_devices.show"),
+            ],
+            None,
+        ),
+        2.0,
+        Vec::new(),
     );
-    let combined_bytes = combined_request.encode_to_vec();
-    let combined = sha256_hex(&combined_bytes);
-    write_bytes(
-        &pool_dir.join(format!("requests_0/{combined}.binpb")),
-        &combined_bytes,
-    );
-    let directory = root.join("results").join(&combined);
-    write_result(&directory, &combined, &combined_request, 2.0);
-    sessions.insert((false, combined.clone()), directory);
     // Stage 1: an AC analysis's session, and a Monte Carlo sample's.
-    let ac_request = request(
-        "ac",
+    let ac = session(
+        ORDINARY,
+        1,
+        &request(
+            "ac",
+            vec![
+                plot_output("0_0.raw", "ac", 2),
+                plot_output("0_op.raw", "capture", 1),
+                listing_output("0_devices.show"),
+            ],
+            None,
+        ),
+        3.0,
+        Vec::new(),
+    );
+    let sample = session(
+        MISMATCH,
+        1,
+        &request(
+            "sample",
+            vec![
+                plot_output("1_0.raw", "op", 0),
+                plot_output("2_0.raw", "op", 0),
+                plot_output("1_op.raw", "capture", 1),
+                listing_output("1_devices.show"),
+                read_back_output(1, false),
+                read_back_output(1, true),
+                plot_output("2_op.raw", "capture", 1),
+                listing_output("2_devices.show"),
+                read_back_output(2, false),
+                read_back_output(2, true),
+            ],
+            Some(ReadBack {
+                scales: vec![1.0],
+                mosfets: 1,
+                fingers: 1,
+                whole: "read_back".to_string(),
+                ..Default::default()
+            }),
+        ),
+        4.0,
         vec![
-            plot_output("0_0.raw", "ac analysis"),
-            plot_output("0_op.raw", "operating point"),
-            text_output("0_devices.show"),
+            Record {
+                name: "read_back".to_string(),
+                ..Default::default()
+            },
+            record("read_back_1"),
+            record("read_back_2"),
         ],
     );
-    let ac_bytes = ac_request.encode_to_vec();
-    let ac = sha256_hex(&ac_bytes);
-    write_bytes(&pool_dir.join(format!("requests_1/{ac}.binpb")), &ac_bytes);
-    let directory = root.join("results").join(&ac);
-    write_result(&directory, &ac, &ac_request, 3.0);
-    sessions.insert((false, ac.clone()), directory);
-    let sample_request = request(
-        "sample",
-        vec![
-            plot_output("1_0.raw", "operating point"),
-            plot_output("2_0.raw", "operating point"),
-            plot_output("1_op.raw", "operating point"),
-            text_output("1_devices.show"),
-            text_output("stress_1.show"),
-            text_output("stress_1n.show"),
-            plot_output("2_op.raw", "operating point"),
-            text_output("2_devices.show"),
-            text_output("stress_2.show"),
-            text_output("stress_2n.show"),
+    let member = |key: &str, set: &str, stage: u32, session: &str, seeds: &[u32]| Member {
+        key: key.to_string(),
+        set: set.to_string(),
+        stage,
+        session: session.to_string(),
+        seeds: seeds.to_vec(),
+        ..Default::default()
+    };
+    let compiled_0 = Compiled {
+        stage: 0,
+        members: vec![
+            member(K1, ORDINARY, 0, &combined, &[0]),
+            member(K2, ORDINARY, 0, &combined, &[0]),
         ],
-    );
-    let sample_bytes = sample_request.encode_to_vec();
-    let sample = sha256_hex(&sample_bytes);
+        simulations: vec![
+            located(1, 0, "m1_", &[]),
+            located(0, 0, "m0_", &[]),
+            located(0, 0, "m0_", &[]),
+        ],
+        ..Default::default()
+    };
+    let covered = |record: &str, seed: u32| Covered {
+        record: record.to_string(),
+        seed,
+        ..Default::default()
+    };
+    let compiled_1 = Compiled {
+        stage: 1,
+        members: vec![member(KA, ORDINARY, 1, &ac, &[0]), {
+            let mut found = member(KS, MISMATCH, 1, &sample, &[1, 2]);
+            found.whole = MessageField::some(covered("read_back", 0));
+            found.records = vec![covered("read_back_1", 1), covered("read_back_2", 2)];
+            found.netlisted = MessageField::some(Record {
+                counts: vec![
+                    Count {
+                        name: "instances".to_string(),
+                        count: 1,
+                        ..Default::default()
+                    },
+                    Count {
+                        name: "scaled".to_string(),
+                        count: 1,
+                        ..Default::default()
+                    },
+                ],
+                values: record("").values,
+                ..Default::default()
+            });
+            found
+        }],
+        simulations: vec![
+            located(0, 0, "", &[]),
+            located(1, 1, "", &["estimated_mismatch"]),
+            located(1, 2, "", &["estimated_mismatch"]),
+        ],
+        ..Default::default()
+    };
     write_bytes(
-        &pool_dir.join(format!("mismatch_requests_1/{sample}.binpb")),
-        &sample_bytes,
+        &pool_dir.join("compiled_0.binpb"),
+        &compiled_0.encode_to_vec(),
     );
-    let directory = root.join("mismatch_results").join(&sample);
-    write_result(&directory, &sample, &sample_request, 4.0);
-    sessions.insert((true, sample.clone()), directory);
-
-    let invocation = |id: &str, stages: u32, complete: bool, sessions: Vec<PreparedSession>| {
-        PreparedInvocation {
+    write_bytes(
+        &pool_dir.join("compiled_1.binpb"),
+        &compiled_1.encode_to_vec(),
+    );
+    let simulations = |found: Vec<StageSimulation>| StageSimulations {
+        simulations: found,
+        ..Default::default()
+    };
+    write_bytes(
+        &pool_dir.join("simulations_0.binpb"),
+        &simulations(vec![
+            simulated("a", 0, false),
+            simulated("a", 1, false),
+            simulated("b", 0, false),
+        ])
+        .encode_to_vec(),
+    );
+    write_bytes(
+        &pool_dir.join("simulations_1.binpb"),
+        &simulations(vec![
+            simulated("a", 0, true),
+            simulated("a", 1, false),
+            simulated("a", 2, false),
+        ])
+        .encode_to_vec(),
+    );
+    let invocation =
+        |id: &str, stages: u32, complete: bool, history: &[(u32, &[u32])]| PreparedInvocation {
             id: id.to_string(),
             complete,
             stages,
-            sessions,
+            history: history
+                .iter()
+                .map(|(stage, simulations)| Simulated {
+                    stage: *stage,
+                    simulations: simulations.to_vec(),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
-        }
-    };
-    let merged = CombinedSession {
-        digest: combined.clone(),
-        members: vec![K1.to_string(), K2.to_string()],
-        ..Default::default()
-    };
+        };
+    let b = invocation("b", 1, true, &[(0, &[2])]);
     let stage_0 = Preparation {
         identity: "identity".to_string(),
-        invocations: vec![
-            invocation(
-                "a",
-                1,
-                false,
-                vec![
-                    simulation(K2, 0, OP_ANALYSIS, false),
-                    simulation(K1, 0, OP_ANALYSIS, false),
-                ],
-            ),
-            invocation("b", 1, true, vec![simulation(K1, 0, OP_ANALYSIS, false)]),
-        ],
-        seen_requests: vec![K1.to_string(), K2.to_string()],
-        combined: vec![merged.clone()],
+        invocations: vec![invocation("a", 1, false, &[(0, &[0, 1])]), b.clone()],
         ..Default::default()
     };
-    let mut a = invocation(
-        "a",
-        2,
-        true,
-        vec![
-            simulation(&ac, 0, AC_ANALYSIS, false),
-            simulation(&sample, 1, OP_ANALYSIS, true),
-            simulation(&sample, 2, OP_ANALYSIS, true),
-        ],
-    );
-    a.stressed = vec![StressedSession {
-        digest: sample.clone(),
-        mismatch_models: true,
-        modules: vec![StressedModule {
-            module: "amp".to_string(),
-            instances: 1,
-            scaled: 1,
-            scales: vec![1.0],
-            ..Default::default()
-        }],
-        read_back: "show".to_string(),
-        mosfets: 1,
-        fingers: 1,
-        ..Default::default()
-    }];
-    let mut seen = vec![K1.to_string(), K2.to_string(), ac.clone()];
-    seen.sort();
     let stage_1 = Preparation {
         identity: "identity".to_string(),
-        invocations: vec![a, stage_0.invocations[1].clone()],
-        seen_requests: seen,
-        seen_mismatch_requests: vec![sample.clone()],
-        combined: vec![merged],
+        invocations: vec![
+            invocation("a", 2, true, &[(0, &[0, 1]), (1, &[0, 1, 2])]),
+            b,
+        ],
         ..Default::default()
     };
-    write_plan(&pool_dir.join("stage_0.binpb"), &stage_0);
-    write_plan(&pool_dir.join("stage_1.binpb"), &stage_1);
-    write_plan(&pool_dir.join("stage_2.binpb"), &stage_1);
-    for stage in 0..3 {
-        for kind in ["requests", "mismatch_requests"] {
-            fs::create_dir_all(pool_dir.join(format!("{kind}_{stage}"))).unwrap();
-        }
-    }
+    write_plan(&pool_dir.join("stage_0_plan.binpb"), &stage_0);
+    write_plan(&pool_dir.join("stage_1_plan.binpb"), &stage_1);
+    write_plan(&pool_dir.join("stage_2_plan.binpb"), &stage_1);
     Fixture {
         pool_dir,
         sessions,
         combined,
         ac,
         sample,
-    }
-}
-
-/// The fixture's PDK: its cell `nfet_03v3`, which builds one MOSFET, and its
-/// stress estimate's coefficients, whose reference is the fixture's
-/// fingers' diffusion lengths.
-pub(crate) fn facts() -> Facts {
-    let mut cells = Cells::default();
-    cells.add_devices("nfet_03v3", &["m0".to_string()]).unwrap();
-    cells.add_class("nfet_03v3", "mosfet").unwrap();
-    let coefficients = Coefficients {
-        kvth0: 2.5e-9,
-        ku0: 4.0e-8,
-        wkvth0: 1.0e-7,
-        wku0: 1.0e-7,
-        reference: 2.0e-6,
-    };
-    Facts {
-        cells,
-        coefficients: [("nfet_03v3".to_string(), coefficients)]
-            .into_iter()
-            .collect(),
     }
 }
 
@@ -410,7 +565,6 @@ pub(crate) fn listed(root: &Path) -> (Fixture, HeldPool) {
         &found.pool_dir,
         2,
         &found.sessions,
-        &facts(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
     (found, pool)
@@ -482,8 +636,9 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
         stage.simulations[0].reads[1].place.as_option(),
         Some(&place(HeldKind::CAPTURE, 0, 1, false, false))
     );
-    // Columns by identity: a net, a source's current, and a net inside the
-    // block under test, which the capture saves.
+    // Columns by the identities that the request's table gives their
+    // labels: a net, a source's current, and a net inside the block under
+    // test, which the capture saves; each with ngspice's name.
     let table = |file: usize| {
         let Some(Content::Plot(plot)) = &session.files[file].content else {
             panic!("a plot");
@@ -491,39 +646,51 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
         &pool.tables[plot.table as usize]
     };
     assert_eq!(table(0).role, "op");
-    let labels: Vec<(String, Vec<String>, String)> = table(1)
+    let labels: Vec<(String, Vec<String>, String, String)> = table(1)
         .columns
         .iter()
-        .map(|c| (c.quantity.clone(), c.path.clone(), c.unit.clone()))
+        .map(|c| {
+            (
+                c.quantity.clone(),
+                c.path.clone(),
+                c.unit.clone(),
+                c.written.clone(),
+            )
+        })
         .collect();
     assert_eq!(table(1).role, "capture");
+    let strings = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     assert_eq!(
         labels,
         vec![
             (
                 "voltage".to_string(),
-                vec!["in".to_string()],
-                "V".to_string()
+                strings(&["in"]),
+                "V".to_string(),
+                "v(in)".to_string()
             ),
             (
                 "voltage".to_string(),
-                vec!["out".to_string()],
-                "V".to_string()
+                strings(&["out"]),
+                "V".to_string(),
+                "v(out)".to_string()
             ),
             (
                 "current".to_string(),
-                vec!["VDD".to_string()],
-                "A".to_string()
+                strings(&["VDD"]),
+                "A".to_string(),
+                "i(vvdd)".to_string()
             ),
             (
                 "voltage".to_string(),
-                vec!["DUT".to_string(), "mid".to_string()],
-                "V".to_string()
+                strings(&["DUT", "mid"]),
+                "V".to_string(),
+                "v(xdut.mid)".to_string()
             ),
         ]
     );
     // The members' plots of one role share a table, and the pool's
-    // sessions' plots of one role and of one deck's names too.
+    // sessions' plots of one role too.
     assert_eq!((table(0), table(1)), (table(3), table(4)));
     // The pool's tables: an analysis's operating point, the capture, and the
     // AC analysis's.
@@ -542,12 +709,9 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
     assert_eq!(
         cards,
         vec![
-            (
-                vec!["DUT".to_string(), "M1".to_string()],
-                "mosfet".to_string()
-            ),
-            (vec!["VIN".to_string()], "source".to_string()),
-            (vec!["VDD".to_string()], "source".to_string()),
+            (strings(&["DUT", "M1"]), "mosfet".to_string()),
+            (strings(&["VIN"]), "source".to_string()),
+            (strings(&["VDD"]), "source".to_string()),
         ]
     );
     assert_eq!(
@@ -565,17 +729,20 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
 #[test]
 fn a_complex_plot_gives_both_parts_of_a_vector_its_identity() {
     let dir = TestDir::new("held-complex");
-    let (found, pool) = listed(dir.path());
+    let (_, pool) = listed(dir.path());
     let stage = &pool.stages[1];
     let session = stage
         .sessions
         .iter()
-        .find(|s| s.members == vec![found.ac.clone()])
+        .find(|s| s.members == vec![KA.to_string()])
         .expect("the AC analysis's session");
     let Some(Content::Plot(plot)) = &session.files[0].content else {
         panic!("a plot");
     };
-    assert_eq!((plot.role.as_str(), plot.points), ("ac", 3));
+    assert_eq!(
+        (plot.plot.as_str(), plot.role.as_str(), plot.points),
+        ("ac", "ac", 3)
+    );
     let columns: Vec<(String, String, String)> = pool.tables[plot.table as usize]
         .columns
         .iter()
@@ -603,15 +770,15 @@ fn a_complex_plot_gives_both_parts_of_a_vector_its_identity() {
 }
 
 #[test]
-fn a_monte_carlo_samples_reads_are_its_seeds_and_its_read_backs() {
+fn a_monte_carlo_samples_reads_are_its_seeds_and_its_records() {
     let dir = TestDir::new("held-sample");
-    let (found, pool) = listed(dir.path());
+    let (_, pool) = listed(dir.path());
     let stage = &pool.stages[1];
     // The ordinary set's sessions first, then the mismatch set's.
     let sets: Vec<&str> = stage.sessions.iter().map(|s| s.set.as_str()).collect();
     assert_eq!(sets, vec![ORDINARY, MISMATCH]);
     let session = &stage.sessions[1];
-    assert_eq!(session.members, vec![found.sample.clone()]);
+    assert_eq!(session.members, vec![KS.to_string()]);
     assert_eq!(session.seeds[0].seeds, vec![1, 2]);
     let sim = &stage.simulations[2];
     assert_eq!(
@@ -640,29 +807,26 @@ fn a_monte_carlo_samples_reads_are_its_seeds_and_its_read_backs() {
             netlisted.read_back.as_str(),
             netlisted.mosfets,
             netlisted.instances,
+            netlisted.scaled,
             netlisted.scales.clone()
         ),
-        ("show", 1, 1, vec![1.0])
+        ("show", 1, 1, 1, vec![1.0])
     );
     let read_back = session
         .files
         .iter()
         .find(|f| f.name == "stress_2n.show")
         .expect("the read-back");
-    let Some(Content::ReadBack(held)) = &read_back.content else {
-        panic!("a read-back");
-    };
-    assert_eq!((held.instances, held.bsim4, held.fingers), (1, 1, 1));
-    assert!(held.unread.is_empty());
+    assert!(matches!(read_back.content, Some(Content::ReadBack(_))));
     assert_eq!(
         read_back.place.as_option(),
         Some(&place(HeldKind::READ_BACK, 2, 0, false, true))
     );
     // The AC analysis's simulation reads its member's plot, capture and listing.
     assert_eq!(stage.simulations[0].reads.len(), 3);
-    // Its records: the whole netlist's, of its one scale, and each seed's,
-    // of both read-backs, which hold to the estimate.
-    type Seen = (bool, u32, Vec<(String, u64)>, Vec<String>);
+    // Its records, as the solve program wrote them: the whole netlist's, and
+    // each seed's.
+    type Seen = (bool, u32, Vec<(String, u64)>, Vec<f64>, Vec<String>);
     let records: Vec<Seen> = session
         .records
         .iter()
@@ -671,6 +835,7 @@ fn a_monte_carlo_samples_reads_are_its_seeds_and_its_read_backs() {
                 r.whole,
                 r.place.as_option().map_or(99, |p| p.seed),
                 r.counts.iter().map(|c| (c.name.clone(), c.count)).collect(),
+                r.scales.clone(),
                 r.problems.clone(),
             )
         })
@@ -679,96 +844,25 @@ fn a_monte_carlo_samples_reads_are_its_seeds_and_its_read_backs() {
     assert_eq!(
         records,
         vec![
-            (true, 0, vec![], vec![]),
-            (false, 1, counted.clone(), vec![]),
-            (false, 2, counted, vec![]),
+            (true, 0, vec![], vec![], vec![]),
+            (false, 1, counted.clone(), vec![1.0], vec![]),
+            (false, 2, counted, vec![1.0], vec![]),
         ]
     );
     // The ordinary sessions read nothing back, and hold no record.
     assert!(stage.sessions[0].records.is_empty());
 }
 
-/// The fixture's stage plans `stage_1.binpb` and `stage_2.binpb` with each
-/// invocation's stressed modules' scales `scales`.
-fn rescaled(found: &Fixture, scales: &[f64]) {
-    for stage in [1, 2] {
-        let path = found.pool_dir.join(format!("stage_{stage}.binpb"));
-        let mut plan: Preparation = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
-        for invocation in &mut plan.invocations {
-            for stressed in &mut invocation.stressed {
-                for module in &mut stressed.modules {
-                    module.scales = scales.to_vec();
-                }
-            }
-        }
-        write_plan(&path, &plan);
-    }
-}
-
 #[test]
-fn a_records_problems_are_the_runners_checks() {
+fn a_records_problems_and_unread_words_are_the_solve_programs() {
     let dir = TestDir::new("held-records");
     let found = fixture(dir.path());
-    // Two scales of the stress: the whole netlist's record holds the one
-    // problem, and no seed's holds any.
-    rescaled(&found, &[1.0, 2.0]);
-    let pool = held_pool(
-        LABEL,
-        PoolKind::SPEC_SIMULATIONS,
-        &found.pool_dir,
-        2,
-        &found.sessions,
-        &facts(),
-    )
-    .unwrap();
-    let records = &pool.stages[1].sessions[1].records;
-    assert_eq!(records.len(), 3);
-    assert_eq!(
-        records[0].problems,
-        vec![
-            "its netlist carries the estimate's scales 1 and 2, which the read-back can't tell apart: one a session"
-                .to_string()
-        ]
-    );
-    assert!(
-        records[1..]
-            .iter()
-            .all(|r| r.counts.is_empty() && r.problems.is_empty())
-    );
-    // One scale again, of 2: the estimate shifts the finger by nothing at
-    // any scale, so that its read-backs still hold; and no coefficients of
-    // its cell: each seed's record holds the problem in `check`'s words.
-    rescaled(&found, &[2.0]);
-    let mut bare = facts();
-    bare.coefficients.clear();
-    let pool = held_pool(
-        LABEL,
-        PoolKind::SPEC_SIMULATIONS,
-        &found.pool_dir,
-        2,
-        &found.sessions,
-        &bare,
-    )
-    .unwrap();
-    let records = &pool.stages[1].sessions[1].records;
-    assert!(records[0].problems.is_empty());
-    assert_eq!(
-        records[1].problems,
-        vec![
-            "seed 1: m.xdut.xm1.m0 (nfet_03v3.9): its model is no MOSFET class's cell's"
-                .to_string()
-        ]
-    );
-    // A read-back that doesn't read: its seed's record holds `shown`'s
-    // words, and nothing else.
-    let directory = &found.sessions[&(true, found.sample.clone())];
+    let directory = &found.sessions[&(MISMATCH.to_string(), found.sample.clone())];
     let path = directory.join("session.binpb");
     let mut result: SessionResult = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
-    for waveform in &mut result.waveforms {
-        if waveform.name == "stress_2n.show" {
-            waveform.raw = b"no block\n".to_vec();
-        }
-    }
+    result.records[0].problems = vec!["two scales".to_string()];
+    result.records[2].unread = "stress_2n.show: no block".to_string();
+    result.records[2].counts.clear();
     write_bytes(&path, &result.encode_to_vec());
     let pool = held_pool(
         LABEL,
@@ -776,38 +870,27 @@ fn a_records_problems_are_the_runners_checks() {
         &found.pool_dir,
         2,
         &found.sessions,
-        &facts(),
     )
     .unwrap();
     let records = &pool.stages[1].sessions[1].records;
-    assert_eq!(
-        records[2].unread,
-        "stress_2n.show: line 1: not a block's header: 'no block'"
-    );
-    assert!(records[2].counts.is_empty() && records[2].problems.is_empty());
+    assert_eq!(records[0].problems, vec!["two scales".to_string()]);
+    assert_eq!(records[2].unread, "stress_2n.show: no block");
+    assert!(records[2].counts.is_empty());
     assert!(records[1].unread.is_empty() && !records[1].counts.is_empty());
-}
-
-#[test]
-fn a_corrupt_invocations_stages_fail_the_listing() {
-    let dir = TestDir::new("held-stages");
-    let found = fixture(dir.path());
-    let path = found.pool_dir.join("stage_0.binpb");
-    let mut plan: Preparation = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
-    plan.invocations[1].stages = 3;
-    write_plan(&path, &plan);
+    // A record that its member names and its result lacks fails the listing.
+    result.records.pop();
+    write_bytes(&path, &result.encode_to_vec());
     let refused = held_pool(
         LABEL,
         PoolKind::SPEC_SIMULATIONS,
         &found.pool_dir,
         2,
         &found.sessions,
-        &facts(),
     )
     .unwrap_err();
-    assert_eq!(
-        refused,
-        format!("{LABEL} stage_0: invocation \"b\" has stages=3 in stage_0")
+    assert!(
+        refused.contains("no record \"read_back_2\" in its result"),
+        "{refused}"
     );
 }
 
@@ -815,7 +898,7 @@ fn a_corrupt_invocations_stages_fail_the_listing() {
 fn a_stale_calibration_batch_fails_the_listing_of_its_side() {
     let dir = TestDir::new("held-calibration");
     let found = fixture(dir.path());
-    let path = found.pool_dir.join("stage_0.binpb");
+    let path = found.pool_dir.join("stage_0_plan.binpb");
     let mut plan: Preparation = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
     plan.invocations.push(calibration_invocation(
         b"identity b",
@@ -829,7 +912,6 @@ fn a_stale_calibration_batch_fails_the_listing_of_its_side() {
         &found.pool_dir,
         2,
         &found.sessions,
-        &facts(),
     )
     .unwrap_err();
     assert_eq!(
@@ -849,23 +931,22 @@ fn a_stale_calibration_batch_fails_the_listing_of_its_side() {
         &found.pool_dir,
         2,
         &found.sessions,
-        &facts(),
     )
     .unwrap();
     assert_eq!(pool.stages[0].calibration_batches, 1);
 }
 
 #[test]
-fn a_vector_or_a_session_that_the_lister_cannot_read_fails_it() {
+fn a_column_or_a_session_that_the_lister_cannot_read_fails_it() {
     let dir = TestDir::new("held-refused");
     let found = fixture(dir.path());
-    // A capture's vector of a node that the deck hasn't.
-    let directory = &found.sessions[&(false, found.ac.clone())];
+    // A capture's column that its request's table doesn't name.
+    let directory = &found.sessions[&(ORDINARY.to_string(), found.ac.clone())];
     write_plot(
         &directory.join("0_op.arrow"),
-        "Operating Point",
+        "capture",
         false,
-        &[("v(xdut.nowhere)", "voltage")],
+        &[("v(nowhere)", "voltage", &["nowhere"], "voltage", "V")],
         &[&[1.0]],
     );
     let refused = held_pool(
@@ -874,158 +955,202 @@ fn a_vector_or_a_session_that_the_lister_cannot_read_fails_it() {
         &found.pool_dir,
         2,
         &found.sessions,
-        &facts(),
     )
     .unwrap_err();
     assert!(
-        refused.contains("0_op.arrow: v(xdut.nowhere): no node of the deck"),
+        refused.contains("0_op.arrow: its column v(nowhere) is no vector of its table"),
+        "{refused}"
+    );
+    // A plot of another role than its output's.
+    write_plot(
+        &directory.join("0_op.arrow"),
+        "op",
+        false,
+        OP,
+        &[&[1.0], &[1.0], &[1.0]],
+    );
+    let refused = held_pool(
+        LABEL,
+        PoolKind::SPEC_SIMULATIONS,
+        &found.pool_dir,
+        2,
+        &found.sessions,
+    )
+    .unwrap_err();
+    assert!(
+        refused.contains("its plot \"op\" isn't its output's, of \"capture\""),
         "{refused}"
     );
     // A session whose result the build didn't give.
     let dir = TestDir::new("held-unbuilt");
     let found = fixture(dir.path());
     let mut sessions = found.sessions.clone();
-    sessions.remove(&(true, found.sample.clone()));
+    sessions.remove(&(MISMATCH.to_string(), found.sample.clone()));
     let refused = held_pool(
         LABEL,
         PoolKind::SPEC_SIMULATIONS,
         &found.pool_dir,
         2,
         &sessions,
-        &facts(),
     )
     .unwrap_err();
     assert!(
         refused.contains("no result of the mismatch session"),
         "{refused}"
     );
+    // A request whose bytes aren't its session's name.
+    let request = found
+        .pool_dir
+        .join(format!("ordinary_requests_1/{}.binpb", found.ac));
+    let mut bytes = fs::read(&request).unwrap();
+    bytes.push(0);
+    write_bytes(&request, &bytes);
+    let refused = held_pool(
+        LABEL,
+        PoolKind::SPEC_SIMULATIONS,
+        &found.pool_dir,
+        2,
+        &found.sessions,
+    )
+    .unwrap_err();
+    assert!(
+        refused.contains("its bytes aren't the session's name"),
+        "{refused}"
+    );
 }
 
 #[test]
-fn each_output_name_of_today_is_a_place() {
-    let solo = StageSession {
-        mismatch: false,
-        digest: "d".to_string(),
-        members: vec![K1.to_string()],
-        shared: BTreeSet::new(),
-    };
-    let merged = StageSession {
-        mismatch: true,
-        digest: "d".to_string(),
-        members: vec![K1.to_string(), K2.to_string()],
-        shared: ["stress_3.show".to_string()].into_iter().collect(),
-    };
-    let kind = |name: &str, session: &StageSession| -> (HeldKind, u32, u32, u32, bool, bool) {
-        let found = place_of(name, session).unwrap_or_else(|e| panic!("{e}"));
-        let EnumValue::Known(kind) = found.kind else {
-            panic!("a kind");
-        };
-        (
-            kind,
-            found.seed,
-            found.analysis,
-            found.rank,
-            found.shared,
-            found.negated,
-        )
-    };
+fn each_output_name_of_the_compile_program_is_a_place() {
+    let of = |name: &str, members: usize| place_of(name, "s", members);
     assert_eq!(
-        kind("3_2.raw", &solo),
-        (HeldKind::ANALYSIS, 3, 2, 0, false, false)
+        of("m1_3_2.raw", 2),
+        Ok(HeldPlace {
+            analysis: 2,
+            ..place(HeldKind::ANALYSIS, 3, 1, false, false)
+        })
     );
     assert_eq!(
-        kind("0_1_noise.raw", &solo),
-        (HeldKind::NOISE_TOTALS, 0, 1, 0, false, false)
+        of("0_1_noise.raw", 1),
+        Ok(HeldPlace {
+            analysis: 1,
+            ..place(HeldKind::NOISE_TOTALS, 0, 0, false, false)
+        })
     );
     assert_eq!(
-        kind("10_op.raw", &solo),
-        (HeldKind::CAPTURE, 10, 0, 0, false, false)
+        of("2_op.raw", 1),
+        Ok(place(HeldKind::CAPTURE, 2, 0, false, false))
     );
     assert_eq!(
-        kind("0_devices.show", &solo),
-        (HeldKind::DEVICES, 0, 0, 0, false, false)
+        of("m0_2_devices.show", 2),
+        Ok(place(HeldKind::DEVICES, 2, 0, false, false))
+    );
+    // A read-back that a session's members share has no prefix.
+    assert_eq!(
+        of("stress_4n.show", 3),
+        Ok(place(HeldKind::READ_BACK, 4, 0, true, true))
     );
     assert_eq!(
-        kind("stress_4n.show", &solo),
-        (HeldKind::READ_BACK, 4, 0, 0, false, true)
+        of("stress_4.show", 1),
+        Ok(place(HeldKind::READ_BACK, 4, 0, false, false))
     );
-    assert_eq!(
-        kind("m1_3_0.raw", &merged),
-        (HeldKind::ANALYSIS, 3, 0, 1, false, false)
-    );
-    assert_eq!(
-        kind("stress_3.show", &merged),
-        (HeldKind::READ_BACK, 3, 0, 0, true, false)
-    );
-    for refused in ["m2_0_0.raw", "0_0.raw", "m1_x.raw"] {
-        assert!(place_of(refused, &merged).is_err(), "{refused}");
-    }
-    for refused in ["01_0.raw", "0_0.txt", "stress_.show", "ledare_capture.log"] {
-        assert!(place_of(refused, &solo).is_err(), "{refused}");
+    for refused in [
+        ("m2_0_0.raw", 2),
+        ("0_0.raw", 2),
+        ("01_0.raw", 1),
+        ("0_0.arrow", 1),
+        ("stress_x.show", 1),
+    ] {
+        assert!(of(refused.0, refused.1).is_err(), "{refused:?} is no place");
     }
 }
 
 #[test]
 fn a_stages_sessions_are_its_sets_in_turn_each_in_its_members_order() {
-    let combined = |digest: &str, members: &[&str], mismatch: bool| CombinedSession {
-        digest: digest.to_string(),
-        members: members.iter().map(|m| (*m).to_string()).collect(),
-        mismatch_models: mismatch,
+    let member = |key: &str, set: &str, session: &str| Member {
+        key: key.to_string(),
+        set: set.to_string(),
+        session: session.to_string(),
         ..Default::default()
     };
-    let previous = Preparation {
-        seen_requests: vec!["a0".to_string()],
+    let compiled = Compiled {
+        members: vec![
+            member(KS, MISMATCH, "s"),
+            member(K2, ORDINARY, "c"),
+            member(KA, ORDINARY, "a"),
+            member(K1, ORDINARY, "c"),
+            // A member of an earlier stage.
+            Member {
+                stage: 0,
+                ..member(K1, ORDINARY, "old")
+            },
+        ],
+        simulations: vec![
+            located(0, 1, "", &[]),
+            located(1, 0, "m1_", &[]),
+            located(2, 0, "", &[]),
+            located(3, 0, "m0_", &[]),
+        ],
+        stage: 1,
         ..Default::default()
     };
-    let current = Preparation {
-        seen_requests: ["a0", "b1", "c2", "d3"].map(String::from).to_vec(),
-        seen_mismatch_requests: ["c2", "e4"].map(String::from).to_vec(),
-        combined: vec![combined("x", &["c2", "d3"], false)],
-        ..Default::default()
-    };
-    let found: Vec<(bool, String, Vec<String>)> = stage_sessions(Some(&previous), &current)
-        .unwrap()
-        .into_iter()
-        .map(|s| (s.mismatch, s.digest, s.members))
+    let mut compiled = compiled;
+    for found in &mut compiled.members[..4] {
+        found.stage = 1;
+    }
+    let found = stage_sessions(&compiled).unwrap();
+    let named: Vec<(&str, Vec<&str>)> = found
+        .iter()
+        .map(|s| {
+            (
+                s.set.as_str(),
+                s.members.iter().map(String::as_str).collect(),
+            )
+        })
         .collect();
-    let strings = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
     assert_eq!(
-        found,
+        named,
         vec![
-            (false, "b1".to_string(), strings(&["b1"])),
-            (false, "x".to_string(), strings(&["c2", "d3"])),
-            (true, "c2".to_string(), strings(&["c2"])),
-            (true, "e4".to_string(), strings(&["e4"])),
+            (ORDINARY, vec![K1, K2]),
+            (ORDINARY, vec![KA]),
+            (MISMATCH, vec![KS]),
         ]
+    );
+    // Two members of one rank, and a member of no simulation, are refused.
+    let mut twice = compiled.clone();
+    twice.simulations[1] = located(1, 0, "m0_", &[]);
+    assert!(
+        stage_sessions(&twice)
+            .unwrap_err()
+            .contains("two members of rank 0")
+    );
+    let mut alone = compiled.clone();
+    alone.simulations.pop();
+    assert!(
+        stage_sessions(&alone)
+            .unwrap_err()
+            .contains("has no simulation of it")
     );
 }
 
 #[test]
-fn the_build_events_give_each_pools_sessions_and_the_pdks_facts() {
+fn the_build_events_give_each_pools_sessions_by_their_sets() {
     let dir = TestDir::new("held-events");
     let events = dir.path().join("events.json");
     let uri = |path: &str| format!("file://{}/{path}", dir.path().display());
     let lines = [
         serde_json::json!({"id": {"namedSet": {"id": "1"}}, "namedSetOfFiles": {
             "files": [
-                {"name": "blocks/amp/amp/stage_1.binpb", "uri": uri("bin/blocks/amp/amp/stage_1.binpb")},
-                {"name": "ledare/sim/sessions/solve/results/aa/session.binpb", "uri": uri("st0/results/aa/session.binpb")},
-                {"name": "ledare/sim/sessions/solve/results/aa/0_0.arrow", "uri": uri("st0/results/aa/0_0.arrow")}
+                {"name": "blocks/amp/amp/stage_1_plan.binpb", "uri": uri("bin/blocks/amp/amp/stage_1_plan.binpb")},
+                {"name": "ledare/sim/sessions/solve/ordinary_results/aa/session.binpb", "uri": uri("st0/ordinary_results/aa/session.binpb")},
+                {"name": "ledare/sim/sessions/solve/ordinary_results/aa/0_0.arrow", "uri": uri("st0/ordinary_results/aa/0_0.arrow")}
             ],
             "fileSets": [{"id": "2"}]}}),
         serde_json::json!({"id": {"namedSet": {"id": "2"}}, "namedSetOfFiles": {
         "files": [
             {"name": "ledare/sim/sessions/solve/mismatch_results/bb/session.binpb", "uri": uri("st1/mismatch_results/bb/session.binpb")}
         ]}}),
-        serde_json::json!({"id": {"namedSet": {"id": "3"}}, "namedSetOfFiles": {
-        "files": [
-            {"name": "pdks/gf180mcuD/gf180mcuD.binpb", "uri": uri("bin/pdks/gf180mcuD/gf180mcuD.binpb")},
-            {"name": "pdks/gf180mcuD/gf180mcuD_cell_devices.binpb", "uri": uri("bin/pdks/gf180mcuD/gf180mcuD_cell_devices.binpb")}
-        ]}}),
         serde_json::json!({"id": {"targetCompleted": {"label": "@@//blocks/amp:amp"}},
             "completed": {"success": true, "outputGroup": [{"name": "default", "fileSets": [{"id": "1"}]}]}}),
-        serde_json::json!({"id": {"targetCompleted": {"label": PDK_FACTS}},
-            "completed": {"success": true, "outputGroup": [{"name": "default", "fileSets": [{"id": "3"}]}]}}),
     ];
     let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
     fs::write(&events, text).unwrap();
@@ -1033,14 +1158,13 @@ fn the_build_events_give_each_pools_sessions_and_the_pdks_facts() {
     let sessions = &found.sessions["//blocks/amp:amp"];
     assert_eq!(sessions.len(), 2);
     assert_eq!(
-        sessions[&(false, "aa".to_string())],
-        dir.path().join("st0/results/aa")
+        sessions[&(ORDINARY.to_string(), "aa".to_string())],
+        dir.path().join("st0/ordinary_results/aa")
     );
     assert_eq!(
-        sessions[&(true, "bb".to_string())],
+        sessions[&(MISMATCH.to_string(), "bb".to_string())],
         dir.path().join("st1/mismatch_results/bb")
     );
-    assert_eq!(found.facts.len(), 2);
     let missing =
         parse_held_build_events(&events, &["//blocks/amp:other".to_string()]).unwrap_err();
     assert_eq!(
@@ -1096,42 +1220,42 @@ fn held_and_compare_held_take_their_arguments() {
 }
 
 #[test]
-fn members_scales_are_held_as_check_reads_them() {
-    // An invocation keeps a stressed entry of each of its simulations, so
-    // that two invocations of one member keep it a different number of
-    // times: [1.0] beside [1.0, 1.0] is one netlist, as `check` reads its
-    // distinct scales.
-    let dir = TestDir::new("held-scales");
-    let found = fixture(dir.path());
-    for stage in [1, 2] {
-        let path = found.pool_dir.join(format!("stage_{stage}.binpb"));
-        let mut plan: Preparation = build_decode::decode(&fs::read(&path).unwrap()).unwrap();
-        let a = plan.invocations[0].clone();
-        let entry = a.stressed[0].clone();
-        plan.invocations[0].stressed.push(entry.clone());
-        let c = PreparedInvocation {
-            id: "c".to_string(),
-            complete: true,
-            stages: 2,
-            sessions: vec![a.sessions[1].clone()],
-            stressed: vec![entry],
-            ..Default::default()
-        };
-        plan.invocations.push(c);
-        write_plan(&path, &plan);
+fn across_the_formats_what_one_alone_writes_is_set_aside() {
+    let dir = TestDir::new("held-across");
+    let (_, pool) = listed(dir.path());
+    let cleared = cross_format(pool.clone());
+    assert!(
+        cleared
+            .tables
+            .iter()
+            .flat_map(|t| &t.columns)
+            .all(|c| c.written.is_empty() && c.written_kind.is_empty())
+    );
+    let identities = |p: &HeldPool| -> BTreeSet<(String, Vec<String>, String, String)> {
+        p.tables
+            .iter()
+            .flat_map(|t| &t.columns)
+            .map(|c| {
+                (
+                    c.quantity.clone(),
+                    c.path.clone(),
+                    c.kind.clone(),
+                    c.unit.clone(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(identities(&cleared), identities(&pool));
+    for session in cleared.stages.iter().flat_map(|s| &s.sessions) {
+        for file in &session.files {
+            if let Some(Content::Plot(plot)) = &file.content {
+                assert!(plot.plot.is_empty() && !plot.role.is_empty());
+            }
+        }
     }
-    let pool = held_pool(
-        LABEL,
-        PoolKind::SPEC_SIMULATIONS,
-        &found.pool_dir,
-        2,
-        &found.sessions,
-        &facts(),
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    let stage = &pool.stages[1];
-    assert_eq!(stage.simulations.len(), 4);
-    let records = &stage.sessions[1].records;
-    assert!(records[0].problems.is_empty());
-    assert_eq!(records[1].counts.len(), 2);
+    // The records stay whole.
+    assert_eq!(
+        cleared.stages[1].sessions[1].records,
+        pool.stages[1].sessions[1].records
+    );
 }

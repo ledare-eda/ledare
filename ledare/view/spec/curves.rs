@@ -1368,7 +1368,6 @@ fn unwrapped(values: &[(f64, f64)]) -> Vec<f64> {
     out
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
+#[cfg(test)]
 #[path = "curves_tests.rs"]
 mod tests;

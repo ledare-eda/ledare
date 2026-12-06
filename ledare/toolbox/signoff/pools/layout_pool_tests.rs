@@ -10,15 +10,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use buffa::{MessageField, MessageName};
 use circuit_rust_proto::ledare::{Device, Package, PdkResistor, device, module};
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
-use preparation_rust_proto::ledare::spec::WorkflowState;
+use preparation_rust_proto::ledare::spec::{PreparedInvocation, WorkflowState};
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
 use signoff_measure::identity::PoolIdentity;
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_prepared::{Fault, Measurement, Next, Simulation, Stage, Start, plan_stage};
 use signoff_readings::{Class, Condition, Raised};
-use sim_compile::process::Process;
-use spec_decode::results::Results;
+use spec_decode::stages::Stages;
 use spec_fixtures::compile;
 use spec_fixtures::conditions::ALL_PASSIVE_CORNERS;
 
@@ -27,7 +26,9 @@ use super::{
 };
 use crate::channels_plan;
 use crate::em_plan::{self, Electromigration, conditions};
-use crate::pools_testing::{Fixed, gf180_facts, gf180_without, given, lifetime};
+use crate::pools_testing::{
+    Fixed, compiled, gf180_config_without, gf180_facts, gf180_without, given, lifetime,
+};
 use crate::testing::{fed, mirror};
 use signoff_measure::transform::held_devices;
 use sim_compile::deck;
@@ -372,13 +373,11 @@ fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
     }
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// Conditions that differ in their supply store an entry each, even where
 /// their decks are the same, as the mirror's fixed sources make them: of a
 /// use at three supplies, 150 logical entries and 30 stored ones, each
 /// group at one supply; the first stored entries at two supplies compile to
-/// one request.
+/// one session.
 #[test]
 fn conditions_of_other_supplies_store_an_entry_each() {
     let mut hooks = Fixed::of(&["rest"], &["cycling"]);
@@ -396,42 +395,29 @@ fn conditions_of_other_supplies_store_an_entry_each() {
         assert_eq!((members.len(), supplies.len()), (5, 1));
     }
     // The DC state's first two stored entries, at 0.9 and 1.0 of the
-    // supply, compile to one request.
+    // supply, compile to one session.
     let (first, second) = (pooled.own(0).clone(), pooled.own(2).clone());
     assert_eq!(first.measure, second.measure);
     assert_ne!(first.condition.supply_scale, second.condition.supply_scale);
     let both = Pooled::apart(vec![first, second]);
-    let measured = Electromigration {
-        hooks: Some(Box::new(hooks)),
-        dut: &dut,
-    };
-    let given = given(None);
-    let stage = plan_stage(
-        &Catalog::new(&both, &measured, DcTerminalsState::FULL_NAME),
-        "pool",
-        &[],
-        None,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
-        &Cells(None),
-        2,
-        0,
-    )
-    .expect("the stage");
-    let digests: Vec<&str> = stage
-        .plan
-        .invocations
-        .iter()
-        .map(|found| found.sessions[0].digest.as_str())
-        .collect();
-    assert_eq!(digests.len(), 2);
-    assert_eq!(digests[0], digests[1]);
+    let stage = first_stage(&both, hooks).expect("the stage");
+    assert_eq!(stage.simulations.simulations.len(), 2);
+    let output = compiled(&stage.simulations, gf180_config_without(&[]), gf180_facts())
+        .expect("the stage compiled");
+    let located = &output.compiled.simulations;
+    assert_eq!(located.len(), 2);
+    assert_eq!(located[0].member, located[1].member);
+    assert_eq!(output.compiled.members.len(), 1);
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
-/// The first stage of `catalog`, of the mirror's spec `hooks`, on `pdk`.
-fn first_stage(catalog: &Pooled, hooks: Fixed, pdk: &Process) -> Result<Stage, Fault> {
+/// A pool's planning of no stage before.
+fn no_stages() -> Stages {
+    // SAFETY: no results directory, so nothing to read.
+    unsafe { Stages::new(Vec::new(), Vec::new(), Vec::new()) }.expect("no stages")
+}
+
+/// The first stage of `catalog`, of the mirror's spec `hooks`.
+fn first_stage(catalog: &Pooled, hooks: Fixed) -> Result<Stage, Fault> {
     let dut = mirror();
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
@@ -442,23 +428,49 @@ fn first_stage(catalog: &Pooled, hooks: Fixed, pdk: &Process) -> Result<Stage, F
         "pool",
         &[],
         None,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
-        &Cells(None),
+        &no_stages(),
         2,
         0,
     )
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
+/// Why gf180mcuD's compile program, of its facts and its configuration
+/// without the passive corners `missing` beside its MOSFET corner "tt",
+/// refuses the first stage of `catalog`, of the mirror's spec `hooks`: of
+/// each simulation that it refuses, its stored entry's own logical entry's
+/// position and its words; none where it compiles the stage.
+fn refused(catalog: &Pooled, hooks: Fixed, missing: &[&str]) -> BTreeSet<(usize, String)> {
+    let stage = first_stage(catalog, hooks).expect("the first stage");
+    match compiled(
+        &stage.simulations,
+        gf180_config_without(missing),
+        gf180_without(missing),
+    ) {
+        Ok(_) => BTreeSet::new(),
+        Err(batch_compile::BatchError::Compile(refusals)) => refusals
+            .iter()
+            .map(|found| {
+                let (id, rest) = found.split_once(" simulation ").expect("its invocation");
+                let (_, words) = rest.split_once(": ").expect("its words");
+                let k: usize = id
+                    .strip_prefix("bench/")
+                    .and_then(|k| k.parse().ok())
+                    .expect("a stored entry's id");
+                (catalog.stored[k][0], words.to_string())
+            })
+            .collect(),
+        Err(other) => panic!("the compile program's refusal of the stage: {other:?}"),
+    }
+}
+
 /// Grouping reports nothing: where the PDK lacks a passive corner of a
 /// group's conditions, gf180mcuD without "ll", or without "tt" and "ll",
 /// beside its MOSFET corner "tt", that corner's logical entries form no
-/// group, each its own stored entry, as each was, and the planner fails
-/// where it failed before, at the first entry in the logical order whose
-/// condition the PDK lacks, in the deck compiler's words: "ll" at the
-/// second condition, "tt" at the first. The other corners' entries group.
+/// group, each its own stored entry, as each was, and its compile program
+/// refuses the simulations of the same logical entries as it refuses of
+/// them apart, in the same words, those of each entry whose condition the
+/// PDK lacks: "ll" first at the second condition, "tt" at the first. The
+/// other corners' entries group.
 #[test]
 fn grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner() {
     let hooks = || Fixed::of(&["rest"], &["cycling"]);
@@ -471,11 +483,11 @@ fn grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner() {
         let apart: Vec<Vec<usize>> = typical.iter().map(|&index| vec![index]).collect();
         assert_eq!(&grouped.stored[..10], &apart[..], "{missing:?}");
         assert_eq!(grouped.stored.len(), 10 + 4 * 2, "{missing:?}");
-        let found = first_stage(&grouped, hooks(), &pdk).err();
-        let before = first_stage(&Pooled::apart(grouped.logical.clone()), hooks(), &pdk).err();
+        let found = refused(&grouped, hooks(), missing);
+        let before = refused(&Pooled::apart(grouped.logical.clone()), hooks(), missing);
         assert_eq!(found, before, "{missing:?}");
-        let Some(Fault::Simulation(words)) = &found else {
-            panic!("the compiler's refusal: {found:?}");
+        let Some((_, words)) = found.first() else {
+            panic!("the compile program's refusal of {missing:?}");
         };
         assert!(
             words.starts_with(&format!(
@@ -483,22 +495,32 @@ fn grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner() {
             )),
             "{words}"
         );
+        assert!(
+            found
+                .iter()
+                .all(|(_, words)| missing.iter().any(|corner| words
+                    .starts_with(&format!("gf180mcuD has no passive corner '{corner}'")))),
+            "{found:?}"
+        );
     }
     // A condition of a passive corner that no PDK has forms no group of its
-    // corner either, and the planner refuses it in the same words as
-    // before.
+    // corner either, and the compile program refuses it in the same words
+    // as apart.
     let mut odd = at.clone();
     odd[1].passive_corner = "xx".to_string();
     let pdk = gf180_facts();
     let grouped = em_plan::pooled(Some(&hooks()), &dut, &odd, &pdk);
     assert_eq!(grouped.stored.len(), 10 + 4 * 2);
-    let found = first_stage(&grouped, hooks(), &pdk).err();
+    let found = refused(&grouped, hooks(), &[]);
     assert_eq!(
         found,
-        first_stage(&Pooled::apart(grouped.logical.clone()), hooks(), &pdk).err()
+        refused(&Pooled::apart(grouped.logical.clone()), hooks(), &[])
     );
     assert!(
-        matches!(&found, Some(Fault::Simulation(words)) if words.contains("no passive corner 'xx'")),
+        !found.is_empty()
+            && found
+                .iter()
+                .all(|(_, words)| words.contains("no passive corner 'xx'")),
         "{found:?}"
     );
 }
@@ -574,13 +596,11 @@ fn a_groups_stage_that_places_a_pdk_passive_is_refused() {
     assert!(Catalog::new(&grouped, &free, "").start("bench/0").is_ok());
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
-/// What the deck compiler and the readings rely on of a group: its logical
-/// entries, each planned apart, compile to its stored entry's sessions,
-/// the same request and what it reads back of the stress, of the DC
-/// state's first stage and the activity's one; and the stored entries'
-/// requests are every request of the logical entries'.
+/// What the compile program and the readings rely on of a group: its
+/// logical entries, each planned apart, compile to its stored entry's
+/// members, the same request and what it reads back of the stress, of the
+/// DC state's first stage and the activity's one; and the stored entries'
+/// members are every member of the logical entries'.
 #[test]
 fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
     let hooks = Fixed::of(&["rest"], &["cycling"]);
@@ -589,22 +609,22 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
     let pdk = gf180_facts();
     let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &pdk);
     let apart = Pooled::apart(pooled.logical.clone());
-    let measured = Electromigration {
-        hooks: Some(Box::new(hooks)),
-        dut: &dut,
+    let stage = first_stage(&apart, hooks).expect("the stage");
+    let output = compiled(&stage.simulations, gf180_config_without(&[]), gf180_facts())
+        .expect("the stage compiled");
+    let members = |invocation: &PreparedInvocation| -> Vec<String> {
+        invocation
+            .history
+            .last()
+            .expect("its stage")
+            .simulations
+            .iter()
+            .map(|&at| {
+                let located = &output.compiled.simulations[at as usize];
+                output.compiled.members[located.member as usize].key.clone()
+            })
+            .collect()
     };
-    let stage = plan_stage(
-        &Catalog::new(&apart, &measured, DcTerminalsState::FULL_NAME),
-        "pool",
-        &[],
-        None,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
-        &Cells(None),
-        2,
-        0,
-    )
-    .expect("the stage");
     let by_id: BTreeMap<&str, _> = stage
         .plan
         .invocations
@@ -613,26 +633,29 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
         .collect();
     let of = |index: usize| by_id[stored_id(index).as_str()];
     let mut stored = BTreeSet::new();
-    for members in &pooled.stored {
-        let own = of(members[0]);
-        stored.extend(own.sessions.iter().map(|s| s.digest.clone()));
-        for &index in &members[1..] {
+    for group in &pooled.stored {
+        let own = of(group[0]);
+        stored.extend(members(own));
+        for &index in &group[1..] {
             let found = of(index);
             assert_eq!(
-                (&found.sessions, &found.stressed, &found.state),
-                (&own.sessions, &own.stressed, &own.state),
+                (members(found), &found.state),
+                (members(own), &own.state),
                 "{}",
                 pooled.logical[index].id
             );
         }
     }
-    let every: BTreeSet<String> = stage.requests.keys().cloned().collect();
+    let every: BTreeSet<String> = output
+        .compiled
+        .members
+        .iter()
+        .map(|member| member.key.clone())
+        .collect();
     assert_eq!(stored, every);
     assert_eq!(every.len(), 10);
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// Every stage's plan is bound to the catalog that made it: a stage after
 /// a plan made the old way, of the pool's identity before its entries were
 /// grouped, or of another logical catalog of the same stored entries'
@@ -644,7 +667,7 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
     let at = use_of(&hooks);
     let dut = mirror();
     let given = given(None);
-    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &given.pdk);
+    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &given.facts);
     let mut other = pooled.clone();
     other.logical[1].condition.passive_corner = "lh".to_string();
     assert_eq!(other.ids(), pooled.ids());
@@ -672,9 +695,7 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
                 identity,
                 &[],
                 previous,
-                // SAFETY: the test's own directories, which nothing else writes while it reads them.
-                &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
-                &Cells(None),
+                &no_stages(),
                 2,
                 u32::from(previous.is_some()),
             )
@@ -690,17 +711,17 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
             )))
         );
     }
-    // After its own, it binds the plan and reads its first stage's results,
-    // which these aren't given.
+    // After its own, it binds the plan and reads its first stage through
+    // its index, which isn't given: a stage that doesn't read, in the
+    // words of the decoder that the readers replaced.
     let first = stage(&identity, None).expect("its first stage").plan;
     assert_eq!(first.invocations.len(), 5);
-    let found = stage(&identity, Some(&first)).err();
-    let Some(Fault::Raised(raised)) = &found else {
-        panic!("its results unread: {found:?}");
-    };
-    assert!(
-        raised.words.starts_with("missing simulation result "),
-        "{found:?}"
+    assert_eq!(
+        stage(&identity, Some(&first)).err(),
+        Some(Fault::Raised(Raised::new(
+            Class::DecodeError,
+            "Error parsing message with type 'ledare.sim.SessionResult'"
+        )))
     );
 }
 

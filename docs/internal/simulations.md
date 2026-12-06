@@ -152,28 +152,29 @@ Ordinary builds should reuse the cache.
 
 To inspect cached request files, add `--remote_download_outputs=all`, or limit
 downloads with `--remote_download_outputs=minimal` and
-`--remote_download_regex='.*/(stage_[0-9]+\.binpb|(mismatch_)?requests_[0-9]+(/.*)?)$'`.
-Read the session requests and results named by the pool's merged
-`stage_<n>.binpb` plans; a directory in `bazel-bin` can retain files from an
-earlier build that this plan doesn't name. A stage's requests are the pool's,
-`<pool>/requests_<n>` and `<pool>/mismatch_requests_<n>`; its results are the
-solver target's, `ledare/sim/sessions/solve/results` and `mismatch_results`, in
-the configuration of the stage's round, under `bazel-out/<cfg>-ST-<hash>/bin/`,
-which the stage's target, `<pool>_results_<n>`, gives
-(`bazel cquery --output=files`). With path mapping, the execution log names
-every solver action's paths `bazel-out/cfg/bin/ledare/sim/sessions/solve/...`,
-whichever pool and stage asked for its session, and its target
-`//ledare/sim/sessions:solve`; a session that another pool or stage simulated is
-a cache hit. There is no tool yet that times a pool's requests separately.
+`--remote_download_regex='.*/(stage_[0-9]+_plan\.binpb|compiled_[0-9]+\.binpb|[a-z0-9]+_requests_[0-9]+(/.*)?)$'`.
+Read the sessions that each stage's index, `compiled_<n>.binpb`, names; a
+directory in `bazel-bin` can retain files from an earlier build that this index
+doesn't name. A stage's requests are the pool's, `<pool>/<set>_requests_<n>` of
+each of the simulator's sets; its results are the solver target's,
+simulation.bzl's `solve/<set>_results`, in the configuration of the stage's
+round, under `bazel-out/<cfg>-ST-<hash>/bin/`, which the stage's target,
+`<pool>_results_<n>`, gives (`bazel cquery --output=files`). With path mapping,
+the execution log names every solver action's paths
+`bazel-out/cfg/bin/ledare/sim/sessions/solve/...`, whichever pool and stage
+asked for its session, and its target `//ledare/sim/sessions:solve`; a session
+that another pool or stage simulated is a cache hit. There is no tool yet that
+times a pool's requests separately.
 
 ### Comparing pools across commits
 
-To check that a change leaves simulation pools' merged plans and solver requests
-unchanged (for instance, across changes to planning or deck compilation), use
-the manual tool `//ledare/spec/gate:pool_gate`, which is `testonly`, as it links
-the ngspice simulator's merge, and which `bazel run` runs. Building a
-multi-stage pool's later plans needs its earlier stages' simulations, so `list`
-can execute `LedareSimulate` actions on a cache miss.
+To check that a change leaves simulation pools' plans and their compile actions'
+files unchanged (for instance, across changes to planning or to the compile
+program), use the manual tool `//ledare/spec/gate:pool_gate`, which is
+`testonly`, as it links the ngspice simulator's merge library, and which
+`bazel run` runs. Building a multi-stage pool's later plans needs its earlier
+stages' simulations, so `list` can execute `LedareSimulate` actions on a cache
+miss.
 
 To check both the plans/requests and that no solver action's key changed at the
 changed commit (see
@@ -231,26 +232,27 @@ pool. Pass target patterns before `--` to narrow or exclude pools (for example
 stopping its Bazel child with `SIGINT` and escalating to `SIGKILL` after 60 s;
 wrap the outer `bazel run` in `timeout -k 60 -s INT <s>` as well. It builds with
 `--remote_download_outputs=minimal`, a `--remote_download_regex` that downloads
-only `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>` (skipping
-result waveforms), and the aspect
-`//ledare/spec/gate:unlisted.bzl%unlisted_pool` with
+only each stage's plan and its compile action's files (skipping results), and
+the aspect `//ledare/spec/gate:unlisted.bzl%unlisted_pool` with
 `--output_groups=+pool_gate_unlisted`. Layout pools on PDKs that do not list
 their pool kind declare zero actions and set `SimulationsInfo.listed = False`,
 which that aspect surfaces in `pool_gate_unlisted`; `list` skips those pools,
 reports each skipped pool on stdout, and still refuses any active pool that
-emits no `stage_<N>.binpb`, any pool marked unlisted that nonetheless emits any
-output, and a scope with no active pool (writing no listing).
+emits no `stage_<N>_plan.binpb`, any pool marked unlisted that nonetheless emits
+any output, and a scope with no active pool (writing no listing).
 
-For each pool, `list` records its rule kind, decodes every stage's merged
-`stage_<n>.binpb` (`ledare.spec.Preparation`), writes `Preparation.identity` on
-its own line apart from the SHA-256 of the decoded plan with `identity` cleared,
-writes the SHA-256 of the plan without what else binds it to its identity
-(`unbound_plan_sha256`: a symmetry pool's `ledare.CalibrationState` carries a
-digest of the PDK, the circuit and the extracted netlist, and its batch a digest
-of that plan), and hashes each file in `requests_<n>` and
-`mismatch_requests_<n>` named by that stage's merged plan without scanning
-directories in `bazel-bin`. The output is a deterministic, sorted
-`ledare.spec.gate.PoolListing` textproto
+For each pool, `list` records its rule kind, decodes every stage's plan,
+`stage_<n>_plan.binpb` (`ledare.spec.Preparation`), writes
+`Preparation.identity` on its own line apart from the SHA-256 of the decoded
+plan with `identity` cleared, writes the SHA-256 of the plan without what else
+binds it to its identity (`unbound_plan_sha256`: a symmetry pool's
+`ledare.CalibrationState` carries a digest of the PDK, the circuit and the
+extracted netlist, and its batch a digest of that plan), and of each stage's
+compile action the SHA-256 of its file of simulations, its index and its state,
+of every request of each of the simulator's sets, `<set>_requests_<n>`, and of
+each plot's marker, as Bazel's record of the action's declared outputs gives
+them, without scanning directories in `bazel-bin`. The output is a
+deterministic, sorted `ledare.spec.gate.PoolListing` textproto
 ([gate.proto](../../ledare/spec/gate/gate.proto)).
 
 `compare` refuses empty listings, pools with no stages, and any pool whose
@@ -282,103 +284,25 @@ a dedicated empty `--disk_cache`, `--execution_log_json_file` records disk-cache
 hits as well as executed actions, so verify instead that every `LedareSimulate`
 record is a cache hit.
 
-#### Dealt Monte Carlo pairing and bound execution-log verification
-
-When a change legitimately alters only the dealt Monte Carlo mismatch values in
-`spec_simulations` or `symmetry_simulations` pools (Decided 4 of
-[measurement_api.md](../proposals/done/measurement_api.md#decided-4-inverse-normal-isolated-blake2b-and-pool_gate-pairing)),
-use pairing mode (`list --pairing` and
-`compare --allow-dealt-mismatch=<scope>`):
-
-```sh
-# At the base commit, warming this output base's local action cache:
-timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
-  list --pairing --timeout=7000 --output=/tmp/gate-before.binpb
-
-# At the changed commit, in the same checkout, output base and flags:
-timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
-  list --pairing --timeout=7000 --output=/tmp/gate-after.binpb
-
-# Compare with dealt-mismatch pairing limited to spec_simulations:
-timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
-  compare --allow-dealt-mismatch=spec /tmp/gate-before.binpb /tmp/gate-after.binpb
-```
-
-`list --pairing` writes a binary `ledare.spec.gate.PoolListing` (`.binpb`,
-identified by `Stage.plan` being present on every stage) and builds with
-`--output_groups=+gate_artifacts` (`ledare/spec/simulation.bzl` exposes each
-stage's `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>` in the
-`gate_artifacts` output group without adding actions). It captures a fresh
-`--execution_log_json_file` directly from its own successful build (refusing
-caller-supplied `--execution_log_*` flags) and embeds an `ExecutionLog` bound to
-the listing's `PoolListing.invocation_id` and active `queried_pools` (omitting
-unlisted layout pools skipped via `pool_gate_unlisted`).
-
-For every pool and stage, `list --pairing`:
-
-- authenticates each `stage_<n>.binpb` manifest by verifying
-  `sha256(raw_bytes) == bep_digest` before decoding (failing where BEP reports
-  no digest or mismatched bytes);
-- reads the current build's BEP `gate_artifacts` tree inventory for
-  `requests_<n>` and `mismatch_requests_<n>` directly (never scanning
-  `bazel-bin`), requiring exact set equality against the plan-derived inventory
-  and, for `stage < final_stage`, against the sessions of the solver target's
-  `results` and `mismatch_results` that the stage's results' target,
-  `<pool>_results_<n>`, which it builds too, gives in its `default` output
-  group, each a directory `<digest>/` of its `session.binpb` and its plots'
-  `<name>.arrow` files, listed as `<digest>.binpb`;
-- verifies `sha256(raw_bytes) == bep_digest == stem`, zero unknown protobuf
-  fields, and canonical re-encoding equality on every request file;
-- unmerges every combined mismatch session
-  (`mismatch_requests_<n>/<combined.digest>.binpb`), verifies every
-  reconstructed member's SHA-256 against `CombinedSession.members`, re-merges
-  the members in recorded sorted order via `preparation_merge::combined_request`
-  and requires exact byte equality with the combined file on disk plus exact
-  `shared_outputs` equality;
-- records a `MismatchMember` per mismatch member with positive dealt Monte Carlo
-  eligibility (`.param ledare_sign=1` immediately followed by contiguous
-  `.param ledare_mm_0..N-1=0` before `.control`, and one exact compiler seeded
-  draw block `setseed <seed>` / `alterparam ledare_sign=1` /
-  `alterparam ledare_mm_0..N-1=<val>` / `mc_source` / `save ...` per positive
-  `<seed>_0.raw` output, with finite numeric `<val>`), stripping only those
-  seeded draw-block values (comparing any other `alterparam ledare_mm_*`
-  assignment strictly) and adjusting char-counted `shared` and `seams` offsets
-  accordingly.
-
-`compare --allow-dealt-mismatch=<scope>` accepts only `spec`
-(`spec_simulations`) or `symmetry` (`symmetry_simulations`) — never `signoff`,
-`electromigration` or `channel`. Pools outside `<scope>` are strictly compared.
-Inside `<scope>`, `compare` requires pairing listings on both sides, validates
-carried-forward `combined` prefixes on each side independently, checks that
-every raw `combined` slice on both sides is in `preparation_merge`'s exact order
-before normalizing, pairs active-stage simulations by
-`(invocation_id, stage, position)` under a strict pool-wide 1:1 digest
-bijection, normalizes every stage's full decoded `Preparation` (matching
-non-eligible `CombinedSession` entries by their exact bytes while sorting
-normalized slices canonically across carried-forward and newly added `combined`
-slices) and compares the normalized plans by deterministic encoded bytes
-(`encode_to_vec()`). Finally, it verifies `after.execution_log` against the
-exact derived set of changed `--request` paths (including combined mismatch
-files holding a changed member), the solver target's, which name no pool and no
-stage (`ledare/sim/sessions/solve/mismatch_requests/<digest>.binpb`): each
-logged, by the solver target (`//ledare/sim/sessions:solve`), executed at most
-once, as the pools and stages that ask for a changed session share it, and no
-other logged; it reports `cache_hit: true` changed-key disk-cache hits
-separately from `cache_hit: false` solver executions.
-
-To verify pairing mode on a clean tree with zero `LedareSimulate` entries, run
-two `list --pairing` passes in one output base: pass 1 warms the local action
-cache from `~/.cache/bazel-disk`, and pass 2 captures a bound `ExecutionLog`
-with 0 `LedareSimulate` entries.
+The pairing mode of the merged plans' dealt Monte Carlo members
+(`list --pairing`, `compare --allow-dealt-mismatch`), which measurement_api.md's
+Decided 4 used, went with the merged plans at step 6 of
+[pdk_packages.md](../proposals/pdk_packages.md#step-6s-gate): a change of the
+dealt values is now one of the requests that a stage's compile action writes,
+which `list` reports by its digest and `compare-held` by what its session holds.
 
 #### The held-equal listing
 
 Step 6 of [pdk_packages.md](../proposals/pdk_packages.md#step-6s-gate) changes
 the format of every result, so its gate holds equal what the format leaves alone
 rather than bytes. `pool_gate held` lists it, and `pool_gate compare-held`
-compares two listings by place. Today the gate lists today's format and compares
-two listings of it; the new format's lister and the comparison of the two
-formats come with step 6's switch.
+compares two listings by place: two of step 6's format, or one that the lister
+before step 6 wrote at its commit (format 1, of the merged plans, their requests
+and results) with one of step 6's (format 2); a listing of format 2 before one
+of format 1 is refused. Across the formats, what only one of them writes is set
+aside: ngspice's names and its plots' names, which format 2 doesn't keep, and
+what the lister of format 1 read of a read-back's text, whose records the solve
+program writes in format 2.
 
 ```sh
 # At each commit, in one output base, which nothing else builds in meanwhile:
@@ -398,13 +322,13 @@ timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
 
 `held` queries the pools as `list` does, takes its target patterns and its Bazel
 flags after `--`, and builds them with a `--remote_download_regex` that
-downloads every session's result too, under the solver target's `results` and
-`mismatch_results` (about 9 GB of all pools), and
-`//ledare/spec/gate:pdk_facts`, each PDK's descriptor, its cell devices and its
-stress estimate's coefficients where it has one (gf180mcuD's), which add no
-action. It finds each pool's merged plans and requests by its `stage_<n>.binpb`,
-and its sessions' results in its `default` output group, which holds every
-stage's. The listing is a binary `ledare.spec.gate.HeldListing`
+downloads every session's result too, under the solver target's `<set>_results`
+(about 9 GB of all pools), and `//ledare/spec/gate:pdk_facts`, each PDK's
+descriptor, its cell devices and its stress estimate's coefficients where it has
+one (gf180mcuD's), which add no action. It finds each pool's plans, indexes and
+requests by its `stage_<n>_plan.binpb` and its compile actions' outputs, and its
+sessions' results in its `default` output group, which holds every stage's. The
+listing is a binary `ledare.spec.gate.HeldListing`
 ([held.proto](../../ledare/spec/gate/held.proto)), written a pool at a time,
 which holds of each pool:
 
@@ -450,7 +374,15 @@ and `I`, and `other` of any other letter, `E`, `G`, `B` and `L` among them. Of
 an instance of a PDK's cell, every piece takes the class that the cell's
 descriptor gives the cell (`other` where it gives none).
 
-What today's format holds is read thus:
+What step 6's format holds is read thus: a stage's simulations are its plan's
+invocations' history, each by its position in the stage's file of simulations;
+the stage's index places each in its member and each member in its session, of
+its set, and gives each file that it reads, by the index's names
+(`Located.outputs`); a plot's columns are named by Ledare's labels, whose
+identities and kinds the request's table gives; a listing's devices and a
+read-back's records are the session's result's (`SessionResult.devices` and
+`records`), as the solve program wrote them. What the format before held was
+read thus, by the lister of that commit:
 
 - **The merged plans.** A stage's merged plan holds its planner's plan whole,
   its invocations sorted by their ids, so the lister reads it and not

@@ -219,7 +219,10 @@ pub fn bound(name: &[&str], path: &[&str]) -> Bound {
 /// analysis's plot, in order, none where its file is missing, or the bytes
 /// of a file that the reader refuses; its member's read-backs' records,
 /// which its result holds, of its whole netlist and of its seed, and what
-/// its netlist states; and its captured operating points' devices.
+/// its netlist states; its listings' devices, which its result holds; its
+/// captured operating point's plot, of the listing of its devices, the
+/// first of `devices`, which its index names; and each analysis's plot of
+/// its noise totals, in order, none of an analysis of none.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Session {
     pub key: Option<String>,
@@ -233,6 +236,8 @@ pub struct Session {
     pub devices: Vec<Devices>,
     pub estimates: Vec<String>,
     pub added: Vec<String>,
+    pub capture: Option<Plot>,
+    pub noise_totals: Vec<Option<Plot>>,
 }
 
 impl Session {
@@ -325,6 +330,28 @@ impl Pool {
                     None => {}
                 }
             }
+            let (capture, listing) = match &session.capture {
+                Some(plot) => {
+                    let file = format!("{position}_capture.arrow");
+                    plot.write(&directory.join(&file));
+                    let listing = session.devices.first().map(|found| found.name.clone());
+                    (file, listing.unwrap_or_default())
+                }
+                None => (String::new(), String::new()),
+            };
+            let noise_totals: Vec<String> = session
+                .noise_totals
+                .iter()
+                .enumerate()
+                .map(|(index, plot)| match plot {
+                    Some(plot) => {
+                        let file = format!("{position}_{index}_noise_totals.arrow");
+                        plot.write(&directory.join(&file));
+                        file
+                    }
+                    None => String::new(),
+                })
+                .collect();
             let mut result = SessionResult {
                 request_digest: name.clone(),
                 devices: session.devices.clone(),
@@ -366,6 +393,9 @@ impl Pool {
                 seed: session.seed,
                 outputs: MessageField::some(Outputs {
                     analyses: files,
+                    noise_totals,
+                    capture,
+                    devices: listing,
                     ..Default::default()
                 }),
                 estimates: session.estimates.clone(),

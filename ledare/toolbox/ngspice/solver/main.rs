@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Simulates one solver session (`solver_kernel::execute`) for
-//! `LedareSimulate` (ledare/spec/simulation.bzl) and `kernel.execute`
+//! `LedareSimulate` (ledare/spec/simulation.bzl) and `kernel.solve`
 //! (ledare/sim/kernel.py). See `solver_kernel::Arguments` for the command
 //! line. It reads the ngspice simulator's SessionRequest and writes the
 //! session's files: a SessionResult of its digest, its listings' devices and
 //! its read-backs' records, and each plot's Arrow file.
 //!
 //! On failure it prints the reason to stderr. Its exit status lets
-//! `kernel.execute` raise `SimulationError` (1) for a failed session,
+//! `kernel.solve` raise `SimulationError` (1) for a failed session,
 //! `SimulationTimeout` (3) for an ngspice deadline, or `OSError` (4) if
 //! the kernel could not create the session, write files, start ngspice, or
 //! find it in the runfiles, where two of the session's files are one file

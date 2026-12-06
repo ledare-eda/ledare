@@ -1009,9 +1009,6 @@ py_binary(
     deps = [
         ":readings_py_pb2",
         "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/spec:recorded_plans_py_pb2",
         "//third_party/python:protobuf",
     ],
 )

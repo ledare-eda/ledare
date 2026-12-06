@@ -1,17 +1,19 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The deck compiler's decks of the simulations whose decks
-ledare/sim/simulator_test.py held, held to what ledare/sim/simulator.py
-wrote of the same simulations, recorded on main (`fe26b0159`) before step 8
-of proposals/done/measurement_api.md deleted it (testdata/decks/<case>.cir), with
-each session's shared lines, seams, read-back and counts of MOSFETs and
-fingers: operating points and AC analyses, which a session may share, of a
-nominal condition and of a Monte Carlo sample's; transients, DC sweeps and
-noise analyses, which share nothing; a gradient's decks; and the decks of a
-PDK whose subcircuits take Ledare's estimate of the stress, of a sample,
-of extracted fingers placed twice, and of MOSFETs placed in modules placed
-twice.
+"""The decks of the PDK's compile program, each simulation compiled alone,
+of the simulations whose decks ledare/sim/simulator_test.py held, held to
+what ledare/sim/simulator.py wrote of the same simulations, recorded on main
+(`fe26b0159`) before step 8 of proposals/done/measurement_api.md deleted it
+(testdata/decks/<case>.cir), with each session's read-back and counts of
+MOSFETs and fingers: operating points and AC analyses, which a session may
+share, of a nominal condition and of a Monte Carlo sample's; transients, DC
+sweeps and noise analyses, which share nothing; a gradient's decks; and the
+decks of a PDK whose subcircuits take Ledare's estimate of the stress, of a
+sample, of extracted fingers placed twice, and of MOSFETs placed in modules
+placed twice. Which decks share a session, by their shared lines and seams,
+is the compile program's own (ledare/toolbox/ngspice/merge), which its
+Rust tests and combined_test.py hold.
 
 And what every deck has, apart from its case: KLU, each library section
 from its own file under the kernel's placeholder of the models, no vntol
@@ -40,7 +42,6 @@ from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.tolerances import DEFAULT_RELTOL_OPTION, STATIC_RELTOL_OPTION, VNTOL
 from ledare.spec.conditions import Condition
-from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import measured
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import (
@@ -53,6 +54,7 @@ from ledare.spec.measurements.measurement_type import (
     Tran,
 )
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.toolbox.ngspice import request_pb2
 
 _GF = pdk_testing.load("gf180mcuD")
 _SKY = pdk_testing.load("sky130A")
@@ -182,7 +184,8 @@ _GRADIENTS = Condition(_SKY, gradient=_GRADIENT)
 
 # Each case: its testbench, its analyses, its condition and its session's
 # seeds; and what simulator.py's session had of it: its read-back, its
-# MOSFETs and fingers, its shared lines' length and its seams.
+# MOSFETs and fingers, its shared lines' length and its seams, the last two
+# the merge's, which the compile program keeps to itself.
 _CASES: dict[
     str,
     tuple[
@@ -303,14 +306,14 @@ def _compiled(
     analyses: Sequence[Analysis],
     condition: Condition,
     session_seeds: Sequence[int] = (),
-) -> protocol_pb2.PlannedSimulation:
+) -> measured.Alone:
     (planned,) = measured.compiled(
         fixture_proto(bench),
         [simulation_proto(Simulation(tuple(analyses)))],
         condition,
         session_seeds=session_seeds,
     )
-    return planned
+    return measured.alone(planned, condition.pdk)
 
 
 def _golden(case: str) -> str:
@@ -337,17 +340,18 @@ class DecksTest(unittest.TestCase):
             with self.subTest(case=case):
                 planned = _compiled(bench(), analyses, condition, seeds)
                 self.assertEqual(planned.request.deck, _golden(case))
-                found = planned.session
+                read_back, mosfets, fingers, _, _ = session
+                found = planned.request
                 self.assertEqual(
-                    (
-                        found.read_back,
-                        found.mosfets,
-                        found.fingers,
-                        found.shared,
-                        list(found.seams),
-                    ),
-                    session,
+                    "show" if found.HasField("read_back") else "", read_back
                 )
+                # A deck that reads back holds its MOSFETs' and fingers'
+                # counts to what ngspice reads back.
+                if read_back:
+                    self.assertEqual(
+                        (found.read_back.mosfets, found.read_back.fingers),
+                        (mosfets, fingers),
+                    )
 
     def test_what_every_deck_has(self) -> None:
         """KLU, which ngspice uses where it is built with it (it ignores an
@@ -420,72 +424,6 @@ class DecksTest(unittest.TestCase):
         self.assertEqual(vntols[1::2], [VNTOL] * (len(vntols) // 2))
         self.assertGreater(len(vntols), 0)
 
-    def test_decks_of_other_dc_values_share_their_lines(self) -> None:
-        """The decks of testbenches that differ only in their own sources'
-        DC values share every line up to what they save, the sources at 0
-        and the testbench named by what its deck shares, after which each
-        sets them, so that a solver session may simulate several
-        (ledare/toolbox/ngspice/merge/lib.rs)."""
-        decks = []
-        for drive, bias in ((1.0, 1e-3), (1.25, -2e-3)):
-            planned = _compiled(
-                _sources(drive, bias), (Op(), Ac(1, 10)), Condition(_GF)
-            )
-            shared = planned.session.shared
-            self.assertGreater(shared, 0)
-            deck = planned.request.deck
-            decks.append((deck[:shared], deck[shared:]))
-        (first, own), (second, other) = decks
-        self.assertEqual(first, second)
-        self.assertTrue(first.splitlines()[-1].startswith("save "))
-        self.assertIn("Vdrive voltage 0 DC 0.0 AC 2.0 90.0\n", first)
-        self.assertIn("Ibias 0 current DC 0.0 AC 0.001 0.0\n", first)
-        self.assertNotIn(_sources().name, first)
-        self.assertEqual(
-            own.splitlines()[:3],
-            ["alter Ibias dc = 0.001", "alter Vdrive dc = 1.0", "destroy all"],
-        )
-        self.assertEqual(
-            other.splitlines()[:2],
-            ["alter Ibias dc = -0.002", "alter Vdrive dc = 1.25"],
-        )
-
-    def test_a_samples_deck_shares_its_lines_between_its_seeds_own(self) -> None:
-        """Each seed's own lines set the sources after the circuit is read
-        again and run its analyses and its capture, between the lines that
-        it shares: the start, and each seed's read-back, which reads the
-        circuit again negated, and the next seed's start."""
-        decks = []
-        for drive in (1.0, 1.25):
-            planned = _compiled(_sources(drive), (Op(), Ac(1, 10)), _SAMPLE, (1, 2))
-            deck = planned.request.deck
-            self.assertEqual(len(planned.session.seams), 3)
-            cuts = [0, planned.session.shared, *planned.session.seams, len(deck)]
-            decks.append([deck[a:b] for a, b in zip(cuts, cuts[1:], strict=False)])
-        (first, own_1, between, own_2, end), other = decks
-        self.assertEqual([first, between, end], [other[0], other[2], other[4]])
-        self.assertNotEqual([own_1, own_2], [other[1], other[3]])
-        self.assertEqual(
-            first.splitlines()[-4:-1],
-            ["setseed 1", "alterparam ledare_sign=1", "mc_source"],
-        )
-        self.assertTrue(first.splitlines()[-1].startswith("save "))
-        for seed, own in ((1, own_1), (2, own_2)):
-            self.assertEqual(
-                own.splitlines()[:2],
-                ["alter Ibias dc = 0.001", "alter Vdrive dc = 1.0"],
-            )
-            self.assertIn(f"write @LEDARE_OUTPUT@/{seed}_1.raw all\n", own)
-            self.assertIn(f"set ledare_point = @LEDARE_OUTPUT@/{seed}_op.raw\n", own)
-        # Each seed's read-back, after its own lines, is shared.
-        self.assertTrue(between.startswith("destroy all\nset show_exact\n"))
-        self.assertIn("> @LEDARE_OUTPUT@/stress_1n.show\n", between)
-        self.assertIn(
-            "\nsetseed 2\nalterparam ledare_sign=1\nmc_source\nsave ", between
-        )
-        self.assertIn("> @LEDARE_OUTPUT@/stress_2n.show\n", end)
-        self.assertTrue(end.endswith(".endc\n.end\n"))
-
     def test_a_stress_read_backs_outputs(self) -> None:
         """On a PDK whose subcircuits take the scale of Ledare's estimate of
         each finger's stress, a deck reads back ngspice's instances by
@@ -493,7 +431,7 @@ class DecksTest(unittest.TestCase):
         deals mismatch, then its circuit with every dealt value negated.
         On sky130A, whose models take BSIM4's own stress, it reads none."""
         shared = _compiled(_pair(_GF), (Op(),), Condition(_GF))
-        own = shared.request.deck[shared.session.shared :]
+        own = shared.request.deck
         self.assertLess(
             own.index("write @LEDARE_OUTPUT@/0_0.raw all\n"),
             own.index("op >& ledare_capture.log\n"),
@@ -505,13 +443,14 @@ class DecksTest(unittest.TestCase):
                 "@LEDARE_OUTPUT@/stress_0.show\n"
             ),
         )
+        kind = request_pb2.Output
         self.assertEqual(
-            [(o.name, o.text) for o in shared.request.outputs],
+            [(o.name, o.kind) for o in shared.request.outputs],
             [
-                ("0_0.raw", False),
-                ("0_op.raw", False),
-                ("0_devices.show", True),
-                ("stress_0.show", True),
+                ("0_0.raw", kind.PLOT),
+                ("0_op.raw", kind.PLOT),
+                ("0_devices.show", kind.LISTING),
+                ("stress_0.show", kind.READ_BACK),
             ],
         )
         sample = _compiled(

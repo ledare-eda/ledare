@@ -43,7 +43,6 @@ import unittest
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 
@@ -51,20 +50,19 @@ from ledare.circuit import cards_testing, circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import simulation as simulation_lib
-from ledare.pdk import simulation_pb2, stress_estimates
+from ledare.pdk import simulation_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout, inp, out
-from ledare.sim import kernel, raw_testing, readback, session_pb2, session_testing
+from ledare.sim import kernel, raw_testing, session_pb2, session_testing
 from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Place, Places
-from ledare.spec import preparation
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.framework import measured
+from ledare.spec.measurements.framework import measured, sessions
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import (
     Ac,
@@ -79,6 +77,7 @@ from ledare.spec.measurements.measurement_type import (
     drive,
 )
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.toolbox.ngspice import request_pb2
 
 _GF = pdk_testing.load("gf180mcuD")
 _SKY = pdk_testing.load("sky130A")
@@ -196,7 +195,7 @@ def _sample(seed: int, pdk: Pdk = _GF) -> Condition:
     return Condition(pdk, sample=seed, mismatch=True)
 
 
-def _compiled(
+def _planned(
     bench: Block,
     simulation: Simulation,
     condition: Condition = _NOMINAL,
@@ -209,6 +208,19 @@ def _compiled(
         session_seeds=session_seeds,
     )
     return planned
+
+
+def _compiled(
+    bench: Block,
+    simulation: Simulation,
+    condition: Condition = _NOMINAL,
+    session_seeds: Sequence[int] = (),
+) -> measured.Alone:
+    """`simulation` of `bench` at `condition` compiled alone by the PDK's
+    compile program: its session's request, its member and its place."""
+    return measured.alone(
+        _planned(bench, simulation, condition, session_seeds), condition.pdk
+    )
 
 
 def _run(
@@ -238,7 +250,7 @@ def _run(
     return session
 
 
-def _simulated(request: session_pb2.SessionRequest, root: Path) -> dict[str, bytes]:
+def _simulated(request: request_pb2.SessionRequest, root: Path) -> dict[str, bytes]:
     """The outputs of `request` with the models in `root`, by their names,
     as ngspice wrote them, a plot without its lines that differ from run to
     run; held, as a solver action holds them, by the kernel, which they are
@@ -247,21 +259,31 @@ def _simulated(request: session_pb2.SessionRequest, root: Path) -> dict[str, byt
         return session_testing.simulated(request, root, Path(directory), timeout=300)
 
 
-def _executed(
-    planned: protocol_pb2.PlannedSimulation, pdk: Pdk = _GF
-) -> dict[str, bytes]:
+def _root(planned: measured.Alone, pdk: Pdk) -> Path:
+    """The directory of the models of `planned`'s set."""
+    return pdk_lib.model_set(pdk, planned.member.set)
+
+
+def _executed(planned: measured.Alone, pdk: Pdk = _GF) -> dict[str, bytes]:
     """The outputs of `planned`'s request, by their names, as ngspice wrote
-    them and the kernel holds them (`_simulated`), with no read-back held."""
-    root = (
-        pdk_lib.mismatch_root(pdk)
-        if planned.session.mismatch_models
-        else pdk_lib.models_root(pdk)
-    )
-    return _simulated(planned.request, root)
+    them and the solve program holds them (`_simulated`), with no read-back
+    held."""
+    return _simulated(planned.request, _root(planned, pdk))
+
+
+def _solved(
+    request: request_pb2.SessionRequest, root: Path
+) -> session_pb2.SessionResult:
+    """The session's result of `request` with the models in `root`, as the
+    solve program writes it of what ngspice wrote: its listings' devices and
+    its read-backs' records."""
+    with tempfile.TemporaryDirectory(prefix="decks-ngspice-test-") as directory:
+        found = session_testing.ran(request, root, timeout=300)
+        return session_testing.replayed(request, found, Path(directory) / "session")
 
 
 def _printed_streams(
-    request: session_pb2.SessionRequest, pdk: Pdk | None = _GF
+    request: request_pb2.SessionRequest, pdk: Pdk | None = _GF
 ) -> tuple[str, str]:
     """What ngspice prints to stdout and stderr for `request`'s deck, run alone
     in a directory of its own."""
@@ -271,9 +293,11 @@ def _printed_streams(
         (here / ".spiceinit").write_text(
             "".join(f"{line}\n" for line in request.spiceinit)
         )
-        deck_text = request.deck.replace(kernel.OUTPUT, directory)
+        deck_text = request.deck.replace(session_testing.OUTPUT, directory)
         if pdk is not None:
-            deck_text = deck_text.replace(kernel.MODELS, str(pdk_lib.models_root(pdk)))
+            deck_text = deck_text.replace(
+                session_testing.MODELS, str(pdk_lib.models_root(pdk))
+            )
         deck = here / "deck.cir"
         deck.write_text(deck_text)
         run = subprocess.run(
@@ -288,7 +312,7 @@ def _printed_streams(
     return run.stdout, run.stderr
 
 
-def _printed(request: session_pb2.SessionRequest, pdk: Pdk | None = _GF) -> str:
+def _printed(request: request_pb2.SessionRequest, pdk: Pdk | None = _GF) -> str:
     """What ngspice prints of `request`'s deck, run alone in a directory of
     its own, with the copy of `pdk`'s models in the deck's placeholder."""
     stdout, stderr = _printed_streams(request, pdk)
@@ -641,8 +665,8 @@ class SolverTest(unittest.TestCase):
             ]
 
         def with_debug(
-            request: session_pb2.SessionRequest,
-        ) -> session_pb2.SessionRequest:
+            request: request_pb2.SessionRequest,
+        ) -> request_pb2.SessionRequest:
             # Keep the compiled `.options ...` line verbatim; only turn on
             # `klu_refine_debug` in `.control` (and after `mc_source` reloads)
             # so ngspice reports what it parsed from `.options`.
@@ -654,13 +678,13 @@ class SolverTest(unittest.TestCase):
                     "mc_source"
                 ):
                     out_lines.append("option klu_refine_debug")
-            copy = session_pb2.SessionRequest()
+            copy = request_pb2.SessionRequest()
             copy.CopyFrom(request)
             copy.deck = "\n".join(out_lines) + "\n"
             return copy
 
         def check_request(
-            request: session_pb2.SessionRequest,
+            request: request_pb2.SessionRequest,
             *,
             pdk: Pdk | None,
             min_op_lines: int,
@@ -741,7 +765,10 @@ class SolverTest(unittest.TestCase):
             fixture_proto(_rc()), [sparse_plan], _NOMINAL
         )
         check_request(
-            sparse_planned.request, pdk=_GF, min_op_lines=2, label="sparse_tran_then_op"
+            measured.alone(sparse_planned, _GF).request,
+            pdk=_GF,
+            min_op_lines=2,
+            label="sparse_tran_then_op",
         )
 
         # 5. Across `mc_source` multi-seed reloads (both seeds keep both options).
@@ -770,7 +797,7 @@ class SolverTest(unittest.TestCase):
             switch_mc_req, pdk=_GF, min_op_lines=4, label="switch_mc_source_two_seeds"
         )
 
-        def switch_cards(request: session_pb2.SessionRequest) -> list[str]:
+        def switch_cards(request: request_pb2.SessionRequest) -> list[str]:
             return [
                 line for line in request.deck.splitlines() if line.startswith("BS1 ")
             ]
@@ -818,7 +845,7 @@ class SolverTest(unittest.TestCase):
             (planned,) = measured.compiled(fixture_proto(bench), [plan], _NOMINAL)
             return re.findall(
                 r"^Using (\S+)(?: \S+)? as Direct Linear Solver$",
-                _printed(planned.request),
+                _printed(measured.alone(planned, _GF).request),
                 re.MULTILINE,
             )
 
@@ -1182,50 +1209,47 @@ class GradientTest(unittest.TestCase):
         netlist.add("VDD", parts.vsource(1.8), p="vdd", n=GROUND)
         netlist.add("VIN", parts.vsource(0.8), p="in", n=GROUND)
         bench = netlist.build("testbench", [ground(GROUND)])
-        tight = _compiled(
+        tight = _planned(
             bench,
             Simulation((Op(),), drives=(drive("VIN", 0.9),)),
             Condition(_SKY, gradient=Gradient("current_factor", "nmos", 1, 0, 10)),
         )
         scan = [
-            _compiled(
+            _planned(
                 bench,
                 Simulation((Op(),), drives=(drive("VIN", 0.1 + i * 0.08),)),
                 Condition(_SKY),
             )
             for i in range(21)
         ]
-        prefix = tight.request.deck[: tight.session.shared]
-        for planned in scan:
-            self.assertEqual(planned.request.deck[: planned.session.shared], prefix)
 
-        def own(planned: protocol_pb2.PlannedSimulation, member: int) -> str:
-            """`planned`'s own lines, each file that they write under its
-            member's prefix, `m<member>_`, as the merge writes a session's
-            (the kernel runs no other names)."""
-            lines = planned.request.deck[planned.session.shared :]
-            return lines.removesuffix(".endc\n.end\n").replace(
-                "@LEDARE_OUTPUT@/", f"@LEDARE_OUTPUT@/m{member}_"
-            )
+        # Compiled together, as a pool's stage compiles them, the scan's
+        # simulations and the gradient's share one session, whose members'
+        # plots are each its own alone, to the bit.
+        def values(
+            simulated: sessions.Simulated, position: int
+        ) -> list[tuple[bytes, bytes]]:
+            """The vectors that `simulated`'s result at `position` names,
+            each its parts' bytes, in the order that it names them."""
+            found = []
+            for analysis in simulated.results[position].analyses:
+                place = analysis.plot
+                plot = simulated.plots.plot(
+                    place.set, place.session, place.file, place.points
+                )
+                for series in (
+                    analysis.sweep,
+                    *(named.values for named in analysis.voltages),
+                    *(named.values for named in analysis.currents),
+                ):
+                    found.append(plot.vector(series.vector))
+            return found
 
-        together = session_pb2.SessionRequest()
-        together.CopyFrom(scan[0].request)
-        together.deck = (
-            prefix
-            + own(tight, 0)
-            + "".join(own(planned, i + 1) for i, planned in enumerate(scan))
-            + ".endc\n.end\n"
-        )
-        del together.outputs[:]
+        together = [tight, *scan]
+        found = sessions.simulated(together, _SKY, "scan", timeout=300)
         for i, planned in enumerate(scan):
-            for output in planned.request.outputs:
-                renamed = together.outputs.add()
-                renamed.CopyFrom(output)
-                renamed.name = f"m{i + 1}_{output.name}"
-        found = _simulated(together, pdk_lib.models_root(_SKY))
-        for i, planned in enumerate(scan):
-            alone = _executed(planned, _SKY)
-            self.assertEqual(found[f"m{i + 1}_0_0.raw"], alone["0_0.raw"], i)
+            alone = sessions.simulated([planned], _SKY, "alone", timeout=300)
+            self.assertEqual(values(found, i + 1), values(alone, 0), i)
 
 
 class PdkCircuitTest(unittest.TestCase):
@@ -1341,28 +1365,28 @@ def _pair(pdk: Pdk) -> Block:
 
 
 # What ledare/sim/readback.py gave of the read-back's cases, as main
-# 95a3a85d6 has it, which the runner's crate, through preparation.py, is held
-# to exactly, as it ports readback.py's words and arithmetic and ngspice
-# gives the same values of one request on one machine: the words of the
-# fingers' session held to coefficients twice the copy's, after its
-# invocation and session, and the whole results of the finger whose sa
-# doesn't reach ngspice, with ngspice's counts held and without.
+# 95a3a85d6 has it, which the solve program's records are held to exactly,
+# as the conversions port readback.py's words and arithmetic and ngspice
+# gives the same values of one request on one machine: the first problem of
+# the fingers' session held to coefficients twice the copy's, and the whole
+# netlist's count of the finger whose sa doesn't reach ngspice.
 _DOUBLED = (
-    "ngspice didn't simulate Ledare's estimate of each finger's stress as its "
-    "netlist states it: seed 0: m.xb.x0.m0 (nfet_03v3.5): delvto "
-    "-0.014295931973681331, where the estimate at scale 1 gives "
-    "-0.02859186394736267 (and 1 more)"
+    "seed 0: m.xb.x0.m0 (nfet_03v3.5): delvto -0.014295931973681331, where the "
+    "estimate at scale 1 gives -0.02859186394736267"
 )
-_LOST_COUNTED = preparation.Checked(
-    instances=2,
-    fingers=0,
-    scales=frozenset(),
-    problems=(
-        "seed 0: the stress applies to 0 of ngspice's instances, by their sa, "
-        "sb and nf, where the netlist writes 2 such fingers",
-    ),
+_LOST = (
+    "seed 0: the stress applies to 0 of ngspice's instances, by their sa, "
+    "sb and nf, where the netlist writes 2 such fingers"
 )
-_LOST = preparation.Checked(instances=2, fingers=0, scales=frozenset(), problems=())
+
+
+def _seed_record(
+    planned: measured.Alone, result: session_pb2.SessionResult, seed: int
+) -> object:
+    """The record of `planned`'s seed `seed` in `result`."""
+    names = {covered.seed: covered.record for covered in planned.member.records}
+    (record,) = [found for found in result.records if found.name == names[seed]]
+    return record
 
 
 class ReadBackTest(unittest.TestCase):
@@ -1398,64 +1422,35 @@ class ReadBackTest(unittest.TestCase):
 
     def test_a_session_whose_stress_isnt_the_estimates_fails(self) -> None:
         """Held to coefficients twice the copy's, what ngspice simulated of
-        a finger isn't the estimate, and the session fails."""
-        doubled = {
-            cell: replace(found, kvth0=2 * found.kvth0)
-            for cell, found in stress_estimates.coefficients(_GF).items()
-        }
-        with patch.object(stress_estimates, "coefficients", lambda _: doubled):
-            with self.assertRaisesRegex(
-                readback.ReadbackError,
-                r"seed 0: m.x[ab].x0.m0 \(nfet_03v3\.\d+\): delvto .* \(and 1 more\)",
-            ) as raised:
-                _run(_fingers(_GF), Op())
+        a finger isn't the estimate: its seed's record holds the problem,
+        which fails its session in the runner's words."""
         planned = _compiled(_fingers(_GF), Simulation((Op(),)))
-        session = f"{fixture_proto(_fingers(_GF)).testbench.top}: session "
-        self.assertEqual(
-            str(raised.exception),
-            f"{session}{planned.session.digest}: {_DOUBLED}",
-        )
+        request = request_pb2.SessionRequest()
+        request.CopyFrom(planned.request)
+        for cell in request.read_back.cells:
+            cell.kvth0 *= 2
+        record = _seed_record(planned, _solved(request, _root(planned, _GF)), 0)
+        problems = list(getattr(record, "problems"))
+        self.assertEqual(len(problems), 2)
+        self.assertEqual(problems[0], _DOUBLED)
 
     def test_a_finger_whose_sa_doesnt_reach_ngspice_fails(self) -> None:
         """A deck whose finger loses its sa between the netlist and ngspice,
         as a subcircuit that didn't pass it on would: ngspice then takes no
-        stress for the finger, as its own sa says, which its record passes,
-        but ngspice's count of the fingers that the stress applies to isn't
-        the netlist's, and the session fails."""
+        stress for the finger, as its own sa says, but ngspice's count of
+        the fingers that the stress applies to isn't the netlist's, and the
+        seed's record holds the problem."""
         planned = _compiled(_fingers(_GF), Simulation((Op(),)))
-        self.assertEqual((planned.session.mosfets, planned.session.fingers), (2, 2))
+        read_back = planned.request.read_back
+        self.assertEqual((read_back.mosfets, read_back.fingers), (2, 2))
         self.assertEqual(planned.request.deck.count(" sa=9.4e-07 "), 1)
-        planned.request.deck = planned.request.deck.replace(" sa=9.4e-07 ", " ")
-        outputs = _executed(planned)
-        found = preparation.checked(
-            outputs,
-            planned.session.read_back,
-            [0],
-            False,
-            [1.0],
-            stress_estimates.coefficients(_GF),
-            mosfets=planned.session.mosfets,
-            fingers=planned.session.fingers,
-        )
-        self.assertEqual(
-            found.problems,
-            (
-                "seed 0: the stress applies to 0 of ngspice's instances, by their "
-                "sa, sb and nf, where the netlist writes 2 such fingers",
-            ),
-        )
-        self.assertEqual(found, _LOST_COUNTED)
-        # Its records alone pass: each finger as ngspice has it.
-        alone = preparation.checked(
-            outputs,
-            planned.session.read_back,
-            [0],
-            False,
-            [1.0],
-            stress_estimates.coefficients(_GF),
-        )
-        self.assertEqual((alone.problems, alone.instances, alone.fingers), ((), 2, 0))
-        self.assertEqual(alone, _LOST)
+        request = request_pb2.SessionRequest()
+        request.CopyFrom(planned.request)
+        request.deck = request.deck.replace(" sa=9.4e-07 ", " ")
+        record = _seed_record(planned, _solved(request, _root(planned, _GF)), 0)
+        self.assertEqual(list(getattr(record, "problems")), [_LOST])
+        counts = {count.name: count.count for count in getattr(record, "counts")}
+        self.assertEqual(counts, {"fingers": 0, "instances": 2})
 
 
 if __name__ == "__main__":

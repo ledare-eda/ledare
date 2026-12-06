@@ -159,18 +159,25 @@ pool_program(
 )
 
 _LAYOUT_POOLS_TEST_DATA = {
+    "GF180MCUD_CELL_DEVICES": "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
     "GF180MCUD_DESCRIPTOR": "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     "GF180MCUD_FACTS": "//pdks/gf180mcuD:ngspice_facts",
     "GF180MCUD_POOL_ANSWERS": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
     "GF180MCUD_SIMULATION": "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+    "GF180MCUD_STRESS_COEFFICIENTS": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
 }
 
 _LAYOUT_POOLS_TEST_DEPS = [
     "//ledare:parameters_rust_proto",
     "//ledare/sim:index_rust_proto",
+    "//ledare/sim:result_rust_proto",
     "//ledare/sim:session_testing_rust",
     "//ledare/sim:vector_rust_proto",
     "//ledare/spec/runner:stages_testing",
+    # The compile program, which the tests compile a stage with.
+    "//ledare/pdk:estimates_rust",
+    "//ledare/sim:simulations_rust_proto",
+    "//ledare/toolbox/ngspice/compile:batch_compile",
     "@crates//:sha2",
     "@rules_rust//rust/runfiles",
 ]
@@ -221,7 +228,6 @@ rust_test(
 
 _LAYOUT_POOLS_PHYSICS_TEST_DATA = _LAYOUT_POOLS_TEST_DATA | {
     "GF180MCUD_MODELS": "//pdks/gf180mcuD:gf180mcuD_models",
-    "GF180MCUD_STRESS_COEFFICIENTS": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
     "KERNEL": "//ledare/toolbox/ngspice/solver:kernel",
 }
 

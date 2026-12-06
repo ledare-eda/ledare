@@ -24,10 +24,9 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 
 use buffa::{Message, MessageField};
-use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
 use sha2::{Digest, Sha256};
-use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_format::MeasurementType;
 
 use crate::compile;
@@ -35,7 +34,7 @@ use crate::lookup::LookupCache;
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::readback;
 use crate::results::Unread;
-use crate::stages::{Stages, decoded, read_back};
+use crate::stages::{self, Stages, decoded, read_back};
 
 /// The error that the last round gives where a measurement isn't done or a
 /// stage is planned, as the Python pools' planning gave it (preparation.py,
@@ -192,16 +191,16 @@ impl First {
         Ok((fixture, condition, &inputs.estimates))
     }
 
-    /// Call `id`'s type name, fixture name, fixture message and PDK, from its
+    /// Call `id`'s type name, fixture name and fixture message, from its
     /// first round's compile inputs.
-    fn fixture(&self, id: &str) -> Result<(&str, &str, &compile::Fixture, Option<&Pdk>), String> {
+    fn fixture(&self, id: &str) -> Result<(&str, &str, &compile::Fixture), String> {
         let (name, request) = self.call(id)?;
         let inputs = &self.compile_inputs[name];
         let fixture = inputs
             .fixtures
             .get(&request.fixture)
             .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", request.fixture))?;
-        Ok((name, &request.fixture, fixture, inputs.pdk.as_option()))
+        Ok((name, &request.fixture, fixture))
     }
 }
 
@@ -219,8 +218,7 @@ pub fn stage_results(
     stages: &Stages,
     lookups: &mut LookupCache,
 ) -> Result<Vec<protocol::SimulationResult>, Unread> {
-    let (type_name, fixture_name, fixture, _) =
-        first.fixture(&invocation.id).map_err(Unread::Data)?;
+    let (type_name, fixture_name, fixture) = first.fixture(&invocation.id).map_err(Unread::Data)?;
     let last = invocation
         .history
         .last()
@@ -474,29 +472,20 @@ pub fn gathered(
                 found
             }
         };
-        // A Monte Carlo sample deals every choice of the block's, as each
-        // condition carried them before; a nominal simulation deals none,
-        // as the deck compiler drops a nominal condition's.
-        let dealt: Vec<u32> = if condition.sample > 0 {
-            (0..u32::try_from(estimates.len()).expect("a block's estimates fit in u32")).collect()
-        } else {
-            Vec::new()
-        };
         let mut positions = Vec::with_capacity(planned.len());
         for (position, simulation) in planned.iter().enumerate() {
             positions.push(
                 u32::try_from(simulations.simulations.len())
                     .expect("a stage's simulations fit in u32"),
             );
-            simulations.simulations.push(StageSimulation {
-                invocation: invocation.id.clone(),
-                position: u32::try_from(position).expect("a stage's simulations fit in u32"),
-                fixture: at,
-                condition: MessageField::some(condition.clone()),
-                simulation: MessageField::some(simulation.clone()),
-                estimates: dealt.clone(),
-                ..Default::default()
-            });
+            simulations.simulations.push(stages::planned(
+                &invocation.id,
+                u32::try_from(position).expect("a stage's simulations fit in u32"),
+                at,
+                condition,
+                simulation,
+                estimates.len(),
+            ));
         }
         invocation.history.push(Simulated {
             stage,

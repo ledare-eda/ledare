@@ -15,7 +15,7 @@ use gate_rust_proto::ledare::spec::gate::{
 };
 
 use crate::compare_held::{HeldComparison, HeldOptions, compare_held};
-use crate::held::{HELD_FORMAT, HeldReader, HeldWriter};
+use crate::held::{HELD_FORMAT, HELD_FORMAT_BEFORE, HeldReader, HeldWriter};
 use crate::held_tests::{K1, K2, listed};
 use crate::tests::TestDir;
 
@@ -604,10 +604,15 @@ fn compare_held_refuses_listings_of_another_format_or_of_no_pool() {
     let (_, pool) = listed(&dir.path().join("pool"));
     let one = dir.path().join("one.binpb");
     write_listing(&one, &[&pool]);
-    let other = dir.path().join("other.binpb");
-    let mut writer = HeldWriter::create(&other, 2).unwrap();
-    writer.pool(&pool).unwrap();
-    writer.finish().unwrap();
+    let listed_in = |name: &str, format: u32| {
+        let path = dir.path().join(name);
+        let mut writer = HeldWriter::create(&path, format).unwrap();
+        writer.pool(&pool).unwrap();
+        writer.finish().unwrap();
+        path
+    };
+    let other = listed_in("other.binpb", HELD_FORMAT + 1);
+    let before = listed_in("before.binpb", HELD_FORMAT_BEFORE);
     // A listing that a failure cut short is no file of its name.
     let cut = dir.path().join("cut.binpb");
     let mut writer = HeldWriter::create(&cut, HELD_FORMAT).unwrap();
@@ -621,7 +626,25 @@ fn compare_held_refuses_listings_of_another_format_or_of_no_pool() {
         options,
     )
     .unwrap_err();
-    assert!(refused.contains("two listings of format 1"), "{refused}");
+    assert!(refused.contains("two listings of format 2"), "{refused}");
+    // A listing of the format before step 6 compares with one of step 6's,
+    // before it, and not after it.
+    let across = compare_held(
+        &mut HeldReader::open(&before).unwrap(),
+        &mut HeldReader::open(&one).unwrap(),
+        options,
+    )
+    .unwrap();
+    assert!(across.passed(), "{}", across.format_report());
+    assert!(
+        compare_held(
+            &mut HeldReader::open(&one).unwrap(),
+            &mut HeldReader::open(&before).unwrap(),
+            options,
+        )
+        .unwrap_err()
+        .contains("not of Some(2) and Some(1)")
+    );
     let empty = dir.path().join("empty.binpb");
     write_listing(&empty, &[]);
     let refused = compare_held(

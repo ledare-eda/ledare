@@ -11,11 +11,11 @@ makes each type's calls of the tests that a test or a script names
 alone (`answered_alone`, `measured`), its plan and each advance by a fresh
 instance of its type's class, as its program answers each file of calls
 with an instance of its own (decisions/specs.md, "A measurement type holds
-no state between calls, ..."), compiled through the Rust deck compiler's
-`compile_bytes`, and each simulation simulated alone through
-`kernel.execute`. A spec check's report is its pool's targets'
-(ledare/spec/simulation.bzl), which a sweep's variant's are too
-(`ledare_sweep`).
+no state between calls, ..."), compiled by the PDK's compile program
+(`compile_responses`), and each stage's simulations compiled and solved by
+its two programs in process (`sessions.simulated`). A spec check's report is
+its pool's targets' (ledare/spec/simulation.bzl), which a sweep's variant's
+are too (`ledare_sweep`).
 """
 
 from __future__ import annotations
@@ -30,14 +30,13 @@ from google.protobuf.message import Message
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import simulation_pb2
 from ledare.quantity.quantity import value_in
-from ledare.sim import kernel
 from ledare.sim.compile import compile_pb2
 from ledare.spec import _runner, data_spec_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import _plots, description_pb2, program, protocol_pb2
 from ledare.spec.measurements.framework import sessions
-from ledare.spec.measurements.framework.compile_rust import compile_bytes
+from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import bound_probes, fixture_view
 from ledare.spec.measurements.measurement_type import MeasurementType
 from ledare.spec.measurements.protocol import pack, unpack
@@ -119,8 +118,9 @@ def test_names(found: data_spec_pb2.DataSpec) -> list[str]:
 @dataclass(frozen=True)
 class PlannedCalls:
     """One type's first-round calls (`requests`, sent to the type's program)
-    and compile inputs (`compile_inputs`, holding the PDK, full fixtures and
-    per-call conditions for the deck compiler and decoder)."""
+    and compile inputs (`compile_inputs`, holding the full fixtures, the
+    per-call conditions and the block's choices of the simulator's
+    estimates, of which its plans' simulations are written)."""
 
     requests: protocol_pb2.Requests
     compile_inputs: protocol_pb2.CompileInputs
@@ -190,40 +190,30 @@ def answered_alone(
     and of a search, from its last stage's, each stage after its plan's
     planned by an advance of the stage before, from its results and its
     state, by a fresh instance too, at the plan's condition, until an
-    advance ends it, as the runner advances it; each simulation simulated
-    alone, unmerged, through the kernel with the models that
-    its session takes (`PreparedSession.mismatch_models`), and held, as the
-    pool holds it, to what ngspice read back of Ledare's estimate of each
-    finger's stress, by the PDK's coefficients of it, of every seed that its
-    session simulated (`sessions.simulated`); or the error that its plan, an
-    advance or its extraction gives. Each stage's results name their plots,
-    as a spec check's do, and its advance or extraction reads the vectors
-    that they name of memory (`_plots.MemoryPlots`), held of the session's
-    files before they were removed: a stage's until its advance, and each
-    call's last stage's until the extractions. So a script or a test runs a
-    bench's instance as a spec's test calls it, or with its parameters
-    changed, without the spec's expectations or a pool's merging. Raises
-    kernel.SimulationError where a session fails, and
-    readback.ReadbackError where ngspice simulated a finger otherwise than
-    its netlist states, or read nothing back of it."""
+    advance ends it, as the runner advances it; each stage's simulations
+    compiled and solved by the PDK's two programs with the models of the
+    sets that its sessions take, and held, as the pool holds them, to what
+    their sessions' read-backs found of what their netlists state, of every
+    seed that a session simulated (`sessions.simulated`); or the error that
+    its plan, an advance or its extraction gives. Each stage's results name
+    their plots, as a spec check's do, and its advance or extraction reads
+    the vectors that they name of memory (`_plots.MemoryPlots`), held of the
+    sessions' files before they were removed: a stage's until its advance,
+    and each call's last stage's until the extractions. So a script or a
+    test runs a bench's instance as a spec's test calls it, or with its
+    parameters changed, without the spec's expectations or a pool's other
+    calls. Raises kernel.SimulationError where a simulation doesn't compile
+    or a session fails, and readback.ReadbackError where a session's
+    read-backs found what its netlist states otherwise, or read nothing
+    back."""
     requests = planned_calls.requests
     compile_inputs = planned_calls.compile_inputs
-    inputs_bytes = compile_inputs.SerializeToString(deterministic=True)
 
     def _compile(
-        batch: protocol_pb2.Requests,
-        plots: _plots.MemoryPlots | None = None,
-        *,
-        subset: bool = False,
+        batch: protocol_pb2.Requests, plots: _plots.MemoryPlots | None = None
     ) -> protocol_pb2.Responses:
-        plans = program.respond(made(), batch, plots)
-        return protocol_pb2.Responses.FromString(
-            compile_bytes(
-                inputs_bytes,
-                plans.SerializeToString(deterministic=True),
-                pdk=pdk,
-                subset=subset,
-            )
+        return compile_responses(
+            compile_inputs, program.respond(made(), batch, plots), pdk=pdk
         )
 
     planned = _compile(requests).responses
@@ -234,15 +224,13 @@ def answered_alone(
         request: protocol_pb2.Request,
         response: protocol_pb2.Response,
     ) -> sessions.Simulated:
-        """The decoded results of `response`'s planned simulations, in their
-        order, each simulated alone through the kernel, and the vectors that
-        they name."""
+        """The decoded results of `response`'s planned simulations, of
+        `request`, in their order, compiled and solved as one stage, and the
+        vectors that they name."""
         return sessions.simulated(
             response.planned.simulations,
-            compile_inputs.fixtures[request.fixture],
             pdk,
             response.id,
-            execute=kernel.execute,
             timeout=timeout,
         )
 
@@ -255,7 +243,7 @@ def answered_alone(
             views=requests.views,
             requests=[request],
         )
-        (response,) = _compile(advance_requests, plots, subset=True).responses
+        (response,) = _compile(advance_requests, plots).responses
         return response
 
     extractions = []
@@ -365,13 +353,11 @@ def call(
             else {},
         ),
         compile_inputs=protocol_pb2.CompileInputs(
-            pdk=planned_type.compile_inputs.pdk
-            if planned_type.compile_inputs.HasField("pdk")
-            else None,
             fixtures={
                 request.fixture: planned_type.compile_inputs.fixtures[request.fixture]
             },
             calls=[compile_call],
+            estimates=planned_type.compile_inputs.estimates,
         ),
         simulation=planned_type.simulation,
     )

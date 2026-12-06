@@ -13,8 +13,6 @@ diodes, is its own device, and has no entry."""
 
 from __future__ import annotations
 
-import subprocess
-import tempfile
 import unittest
 from collections import defaultdict
 from pathlib import Path
@@ -29,12 +27,13 @@ from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel
+from ledare.sim import session_testing
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements.framework.measured import compiled
+from ledare.spec.measurements.framework.measured import alone, compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import Op, Simulation
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.toolbox.ngspice import request_pb2
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -137,44 +136,28 @@ class CellDevicesTest(unittest.TestCase):
                     [simulation_proto(Simulation(analyses=(Op(),)))],
                     condition,
                 )
-                # The compiled deck with a listing of every device that
-                # ngspice built, `show all`, which no deck that the compiler
-                # writes holds, and which the solver kernel, running no deck
-                # of a command that the compiler doesn't write
-                # (ledare/toolbox/ngspice/solver/commands.rs), refuses: the
-                # test runs the pinned ngspice on it itself, as the kernel
-                # would, of the models' root and the session's directory in
-                # place of the deck's placeholders and its startup lines in
-                # its `.spiceinit`.
-                deck = planned.request.deck.replace(
+                # ngspice's listing of every device, as ngspice writes it,
+                # which the solve program would read as the request's devices:
+                # `show all`, which no deck that the compiler writes holds,
+                # and which the solve program, running no deck of a command
+                # that the compiler doesn't write
+                # (ledare/toolbox/ngspice/solver/commands.rs), refuses, so the
+                # test runs the pinned ngspice on it itself, as the solve
+                # program would (`session_testing.ran`).
+                request = alone(planned, pdk).request
+                request.deck = request.deck.replace(
                     ".endc\n",
-                    f"set show_exact\nshow all > {kernel.OUTPUT}/all.show\n.endc\n",
+                    f"set show_exact\nshow all > {session_testing.OUTPUT}/all.show\n"
+                    ".endc\n",
                 )
-                ngspice, environment = kernel.ngspice()
-                with tempfile.TemporaryDirectory() as directory:
-                    where = Path(directory)
-                    (where / "deck.cir").write_text(
-                        deck.replace(kernel.OUTPUT, ".").replace(
-                            kernel.MODELS, str(pdk_lib.models_root(pdk))
-                        )
+                request.outputs.append(
+                    request_pb2.Output(
+                        name="all.show", kind=request_pb2.Output.LISTING, result="all"
                     )
-                    (where / ".spiceinit").write_text(
-                        "".join(f"{line}\n" for line in planned.request.spiceinit)
-                    )
-                    ran = subprocess.run(
-                        [ngspice, "-b", "deck.cir"],
-                        cwd=where,
-                        env={
-                            **environment,
-                            "HOME": str(where),
-                            "PATH": "/usr/bin:/bin",
-                        },
-                        capture_output=True,
-                        timeout=300,
-                        check=False,
-                    )
-                    self.assertEqual(ran.returncode, 0, ran.stderr.decode())
-                    shown = (where / "all.show").read_bytes()
+                )
+                found = session_testing.ran(request, pdk_lib.models_root(pdk))
+                self.assertEqual(found.status, 0, found.stdout + found.stderr)
+                shown = found.outputs["all.show"]
                 # Each device's name, "<letter>.<path>.<name>", by its path.
                 built: dict[str, list[str]] = defaultdict(list)
                 for line in shown.decode().split("\n"):

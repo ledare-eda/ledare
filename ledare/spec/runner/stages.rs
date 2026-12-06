@@ -20,15 +20,15 @@
 //! the results module's readers are, and each caller says why the promise
 //! holds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use buffa::MessageField;
+use buffa::{Message, MessageField};
 use index_rust_proto::ledare::sim::{Bindings, Compiled, Located, Member};
 use result_rust_proto::ledare::sim::{Devices, Record};
 use session_buffa_proto::ledare::sim::SessionResult;
-use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
+use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations, TakenEstimate};
 use waveforms_read::{Waveforms, private_copy};
 
 use crate::compile;
@@ -753,4 +753,185 @@ pub fn read_back(simulated: &Simulated, session: &Session) -> Result<Vec<String>
         problems.extend(record.problems.iter().cloned());
     }
     Ok(problems)
+}
+
+/// What all of `member`'s read-backs found wrong of what its netlist states,
+/// of its session `session`: of every seed that the session simulated for
+/// it, not only one simulation's, as an in-process caller holds a session
+/// (ledare/spec/measurements/framework/sessions.py). A record that couldn't
+/// be read first, in the solve program's words, then the problems of the
+/// whole netlist's record and of each seed's, in order; none of a member
+/// that reads nothing back. Of the data, a record missing.
+pub fn read_backs(member: &Member, session: &Session) -> Result<Vec<String>, Unread> {
+    let Some(whole) = member.whole.as_option() else {
+        return Ok(Vec::new());
+    };
+    let records = std::iter::once(whole)
+        .chain(member.records.iter())
+        .map(|covered| {
+            session.record(&covered.record).ok_or_else(|| {
+                Unread::Data(format!(
+                    "the result of {} has no record {}",
+                    member.key,
+                    ledare_literals::quoted(&covered.record)
+                ))
+            })
+        })
+        .collect::<Result<Vec<&Record>, Unread>>()?;
+    if let Some(unread) = records.iter().find(|record| !record.unread.is_empty()) {
+        return Err(Unread::Data(unread.unread.clone()));
+    }
+    Ok(records
+        .iter()
+        .flat_map(|record| record.problems.iter().cloned())
+        .collect())
+}
+
+/// The error of `problems`, what a session's read-backs found wrong of what
+/// its netlist states (its records'), of `session`, where there are any: the
+/// first, the rest counted.
+pub fn refusal(problems: &[String], session: &str) -> Option<String> {
+    let first = problems.first()?;
+    let more = problems.len() - 1;
+    Some(format!(
+        "{session}: ngspice didn't simulate Ledare's estimate of each finger's stress as its netlist states it: {first}{}",
+        if more > 0 {
+            format!(" (and {more} more)")
+        } else {
+            String::new()
+        }
+    ))
+}
+
+/// The simulation `simulation` that the call `invocation` planned at
+/// `position` among its simulations of a stage, of the fixture at `fixture`
+/// in its stage's file of simulations, at `condition`, as a planner writes it
+/// into the file (`StageSimulation`): a Monte Carlo sample deals every one of
+/// the block's `estimates` choices of the simulator's estimates, as each
+/// condition carried them before; a nominal simulation deals none, as the
+/// deck compiler dropped a nominal condition's.
+pub fn planned(
+    invocation: &str,
+    position: u32,
+    fixture: u32,
+    condition: &compile::Condition,
+    simulation: &compile::Simulation,
+    estimates: usize,
+) -> StageSimulation {
+    let dealt: Vec<u32> = if condition.sample > 0 {
+        (0..u32::try_from(estimates).expect("a block's estimates fit in u32")).collect()
+    } else {
+        Vec::new()
+    };
+    StageSimulation {
+        invocation: invocation.to_string(),
+        position,
+        fixture,
+        condition: MessageField::some(condition.clone()),
+        simulation: MessageField::some(simulation.clone()),
+        estimates: dealt,
+        ..Default::default()
+    }
+}
+
+/// Each of `plans`, the simulations that the call `id` planned, of its
+/// fixture and condition in `inputs`, the first round's compile inputs of its
+/// type, as a file of simulations of it alone, with the block's choices of
+/// the simulator's estimates (`planned`), in order, which the testing facade
+/// keeps of each (`PlannedSimulation.simulation`); or why the compile inputs
+/// don't give the call.
+pub fn alone(
+    inputs: &protocol::CompileInputs,
+    id: &str,
+    plans: &[compile::Simulation],
+) -> Result<Vec<StageSimulations>, String> {
+    let call = inputs
+        .calls
+        .iter()
+        .find(|call| call.id == id)
+        .ok_or_else(|| format!("the compile inputs have no call {id}"))?;
+    let fixture = inputs.fixtures.get(&call.fixture).ok_or_else(|| {
+        format!(
+            "the compile inputs have no fixture {}",
+            ledare_literals::quoted(&call.fixture)
+        )
+    })?;
+    let condition = call
+        .condition
+        .as_option()
+        .ok_or_else(|| format!("call {id} has no condition"))?;
+    Ok(plans
+        .iter()
+        .enumerate()
+        .map(|(position, simulation)| StageSimulations {
+            fixtures: vec![fixture.clone()],
+            simulations: vec![planned(
+                id,
+                u32::try_from(position).expect("a call's simulations fit in u32"),
+                0,
+                condition,
+                simulation,
+                inputs.estimates.len(),
+            )],
+            estimates: inputs.estimates.clone(),
+            ..Default::default()
+        })
+        .collect())
+}
+
+/// `files`, each a file of simulations, as one, which the in-process adapter
+/// compiles and solves as a stage (ledare/sim/kernel.py): each fixture and
+/// each choice of an estimate once, equal by their bytes, in the order of
+/// their first simulation, and each simulation's positions renumbered into
+/// them, its place among the file's its position, so that two calls' places
+/// stay apart; or why a file's simulation names a fixture or an estimate
+/// that it doesn't hold.
+pub fn batch(files: &[StageSimulations]) -> Result<StageSimulations, String> {
+    let mut batch = StageSimulations::default();
+    let mut fixtures: HashMap<Vec<u8>, u32> = HashMap::new();
+    let mut estimates: HashMap<Vec<u8>, u32> = HashMap::new();
+    fn placed<M: Message + Clone>(
+        found: &M,
+        into: &mut Vec<M>,
+        seen: &mut HashMap<Vec<u8>, u32>,
+    ) -> u32 {
+        *seen.entry(found.encode_to_vec()).or_insert_with(|| {
+            into.push(found.clone());
+            u32::try_from(into.len() - 1).expect("a stage's entries fit in u32")
+        })
+    }
+    for (index, file) in files.iter().enumerate() {
+        for simulation in &file.simulations {
+            let fixture = file
+                .fixtures
+                .get(simulation.fixture as usize)
+                .ok_or_else(|| {
+                    format!(
+                        "simulations file {index}: its simulation names fixture {}, of {}",
+                        simulation.fixture,
+                        file.fixtures.len()
+                    )
+                })?;
+            let mut given = simulation.clone();
+            given.fixture = placed(fixture, &mut batch.fixtures, &mut fixtures);
+            given.estimates = simulation
+                .estimates
+                .iter()
+                .map(|&at| {
+                    let taken: &TakenEstimate =
+                        file.estimates.get(at as usize).ok_or_else(|| {
+                            format!(
+                                "simulations file {index}: its simulation names estimate {at}, of {}",
+                                file.estimates.len()
+                            )
+                        })?;
+                    Ok(placed(taken, &mut batch.estimates, &mut estimates))
+                })
+                .collect::<Result<Vec<u32>, String>>()?;
+            given.position =
+                u32::try_from(batch.simulations.len()).expect("a stage's simulations fit in u32");
+            batch.simulations.push(given);
+        }
+    }
+    Ok(batch)
 }

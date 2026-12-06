@@ -461,28 +461,6 @@ impl HooksSource for Hooks {
     }
 }
 
-/// A binary raw file of one plot, `name`, of the real `vectors`, each a
-/// name and its values, point by point, as ngspice writes it.
-pub fn raw(name: &str, vectors: &[(&str, &[f64])]) -> Vec<u8> {
-    let points = vectors.first().map_or(0, |(_, values)| values.len());
-    let mut header = format!(
-        "Title: * test\nDate: now\nPlotname: {name}\nFlags: real\nNo. Variables: {}\n\
-         No. Points: {points}\nVariables:\n",
-        vectors.len()
-    );
-    for (index, (vector, _)) in vectors.iter().enumerate() {
-        header.push_str(&format!("\t{index}\t{vector}\tvoltage\n"));
-    }
-    header.push_str("Binary:\n");
-    let mut bytes = header.into_bytes();
-    for point in 0..points {
-        for (_, values) in vectors {
-            bytes.extend_from_slice(&values[point].to_le_bytes());
-        }
-    }
-    bytes
-}
-
 /// The lower 95 % bound of the spread of `values`, of `unit`, as spec.py's
 /// `sigma` gives it.
 pub fn lower(values: &[f64], unit: &str) -> f64 {

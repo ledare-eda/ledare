@@ -39,9 +39,8 @@ from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inp, out
-from ledare.sim import raw_testing, session_pb2, session_testing
+from ledare.sim import raw_testing, session_testing
 from ledare.spec.conditions import Condition
-from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import measured
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import (
@@ -56,6 +55,7 @@ from ledare.spec.measurements.measurement_type import (
     drive,
 )
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.toolbox.ngspice import request_pb2
 from ledare.toolbox.ngspice.compile import netlister_testing
 
 _PDKS = ("sky130A", "gf180mcuD")
@@ -262,18 +262,18 @@ def _compiled(
     *,
     drives: Sequence[Drive] = (),
     session_seeds: Sequence[int] = (),
-) -> protocol_pb2.PlannedSimulation:
+) -> measured.Alone:
     (planned,) = measured.compiled(
         fixture_proto(bench),
         [simulation_proto(Simulation(tuple(analyses), drives=tuple(drives)))],
         condition,
         session_seeds=session_seeds,
     )
-    return planned
+    return measured.alone(planned, condition.pdk)
 
 
 def _run(
-    request: session_pb2.SessionRequest, pdk: Pdk, mismatch_models: bool = False
+    request: request_pb2.SessionRequest, pdk: Pdk, mismatch_models: bool = False
 ) -> dict[str, bytes]:
     """The outputs of `request`, by their names, as ngspice wrote them with
     the copy of `pdk`'s models, or of its models that deal mismatch, a plot
@@ -286,8 +286,8 @@ def _run(
 
 
 def _without_capture(
-    request: session_pb2.SessionRequest,
-) -> session_pb2.SessionRequest:
+    request: request_pb2.SessionRequest,
+) -> request_pb2.SessionRequest:
     """`request` as the deck was before the capture: without each seed's
     capture (from its `destroy all` to its `unset` of its variables, and the
     restore of the save list after it), the saves of each device's noise and
@@ -320,11 +320,12 @@ def _without_capture(
             del kept[start]
             while kept[start].startswith("save "):
                 del kept[start]
-    return session_pb2.SessionRequest(
-        deck="\n".join(kept),
-        spiceinit=request.spiceinit,
-        outputs=[o for o in request.outputs if not _CAPTURED.match(o.name)],
-    )
+    found = request_pb2.SessionRequest()
+    found.CopyFrom(request)
+    found.deck = "\n".join(kept)
+    del found.outputs[:]
+    found.outputs.extend(o for o in request.outputs if not _CAPTURED.match(o.name))
+    return found
 
 
 def _listed(text: str) -> dict[str, dict[str, float]]:
@@ -393,7 +394,7 @@ class CaptureTest(unittest.TestCase):
                         if samples
                         else _compiled(bench, analyses, Condition(pdk), drives=drives)
                     )
-                    mismatch = planned.session.mismatch_models
+                    mismatch = planned.member.set == "mismatch"
                     self.assertEqual(mismatch, samples)
                     before = _without_capture(planned.request)
                     self.assertNotIn("_op.raw", before.deck)
@@ -686,7 +687,7 @@ class CaptureTest(unittest.TestCase):
                     Condition(pdk, sample=1, mismatch=True),
                     session_seeds=(1, 2),
                 )
-                outputs = _run(planned.request, pdk, planned.session.mismatch_models)
+                outputs = _run(planned.request, pdk, planned.member.set == "mismatch")
                 first, second = (
                     _listed(outputs[f"{seed}_devices.show"].decode()) for seed in (1, 2)
                 )

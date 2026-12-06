@@ -22,7 +22,6 @@
 //! 1 / sqrt(0.51213), the F distribution's of 99 and 99 degrees
 //! (`fdtri(99, 99, 0.9995)` and `fdtri(99, 99, 0.0005)`).
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Instant;

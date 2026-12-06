@@ -875,12 +875,17 @@ A simulator is a `ledare_simulator` target (loaded from
 `@ledare//ledare:pdk.bzl`, returning `PdkSimulatorInfo`), closed by `kind`
 (`"ngspice"`):
 
-- **`compile`**, **`merge`**, and **`solve`**: the simulator's deck compiler,
-  stage merge, and solver executables, each in exec configuration.
-- **`models`** and **`mismatch_models`**: directories holding the ordinary and
-  mismatch copies of the PDK's models (required for `kind = "ngspice"`).
-  `ledare_pdk` also exposes them as `PdkInfo.models` and
-  `PdkInfo.mismatch_models` and records them in `PdkInfo.installed`.
+- **`compile`** and **`solve`**: the simulator's compile program, which a pool's
+  round runs once a stage on the stage's file of simulations, and its solve
+  program, which a solver action runs on one session's request, each in exec
+  configuration.
+- **`sets`**: the simulator's sets of models, each by its name, lower-case
+  letters and digits beginning with a letter, to the directory of its models, in
+  the simulator's order, which a reader's list of a pool's results follows; the
+  ngspice simulator's are `ordinary`, the PDK's own models, and `mismatch`, the
+  copy that deals each device's mismatch. A set that a simulator adds later
+  comes after its others; `ledare_pdk` refuses a set's name of another form, or
+  one that two sets share, and records each set in `PdkInfo.installed`.
 - **`cell_devices`**: the PDK's subcircuit cell devices (`ledare.CellDevices`),
   as `.txtpb` (compiled to binary) or `.binpb` (required for
   `kind = "ngspice"`), also exposed as `PdkInfo.cell_devices`. A `.txtpb` is
@@ -941,9 +946,10 @@ platform isn't supported yet.
 
 Ledare's toolbox provides `ngspice_simulator` in
 `@ledare//ledare/toolbox/ngspice:defs.bzl`, wrapping the bundled
-`@ledare//ledare/toolbox/ngspice:compile`, `:merge`, and `:kernel` executables
-so a PDK package passes only its model sets, cell devices, configuration, cards'
-facts (`spice_card_format`, the file that its extraction and LVS take), and
+`@ledare//ledare/toolbox/ngspice:compile` and `:kernel` executables so a PDK
+package passes only its model sets (`models` and `mismatch_models`, its sets
+`ordinary` and `mismatch`), cell devices, configuration, cards' facts
+(`spice_card_format`, the file that its extraction and LVS take), and
 mismatch/stress estimates; it declares `<name>_facts` beside the simulator,
 written of the configuration, as its `facts`. Compile the configuration,
 `<pdk>_simulation.txtpb`, with `ngspice_config`

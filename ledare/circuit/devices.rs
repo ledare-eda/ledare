@@ -300,4 +300,3 @@ pub fn pdk_passives(package: &Package) -> bool {
     }
     false
 }
-

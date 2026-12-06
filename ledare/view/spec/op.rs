@@ -941,7 +941,6 @@ pub fn json(points: &proto::OperatingPoints, out: &mut String) {
     out.push_str(&format!("}},\"note\":{}}}", js(&points.note)));
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
+#[cfg(test)]
 #[path = "op_tests.rs"]
 mod tests;

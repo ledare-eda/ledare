@@ -1080,6 +1080,9 @@ py_library(
     data = [
         ":sky130A_mismatch_models",
         ":sky130A_models",
+        # Its simulator's files and programs, which a test that simulates in
+        # process runs (ledare/sim/kernel.py).
+        ":ngspice",
     ],
     deps = [
         ":sky130A_fill",

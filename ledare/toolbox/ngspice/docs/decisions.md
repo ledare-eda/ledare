@@ -7,9 +7,10 @@ SPDX-License-Identifier: GPL-3.0-only
 
 How the toolbox's ngspice simulator (`ledare/toolbox/ngspice`) writes decks and
 netlists, copies and rewrites PDK models, extracts model bins, deals mismatch,
-merges stages into sessions, and runs the solver kernel. Framework-level
-simulation decisions (external SPICE and extraction netlists, probes, Arrow
-waveforms, Bazel pool wiring, worker budgets, and test sizes) live in
+compiles each stage's simulations into its sessions' requests, and solves them.
+Framework-level simulation decisions (external SPICE and extraction netlists,
+probes, Arrow waveforms, Bazel pool wiring, worker budgets, and test sizes) live
+in
 [netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md).
 
 [Before changing Ledare](../../../../AGENTS.md#before-changing-ledare) explains
@@ -193,57 +194,60 @@ point, which alters no instance: every BSIM4 instance that ngspice built, by its
 flattened name, with its model and its w, l, sa, sb, nf, delvto and mulu0 as
 ngspice has them, by ngspice's own listing of them, `show m`, which a patch of
 ngspice's makes print each name whole and each value exactly after
-`set show_exact` (third_party/ngspice/README.md, "Patches";
-ledare/sim/readback.py, and the runner's readback.rs, `shown`), so that the list
-is ngspice's, not Ledare's reading of the text, and of a Monte Carlo sample that
+`set show_exact` (third_party/ngspice/README.md, "Patches"; the solve program's
+reading of it, `ngspice_convert`'s `convert_read_backs`), so that the list is
+ngspice's, not Ledare's reading of the text, and of a Monte Carlo sample that
 deals mismatch, then its circuit with every dealt value negated (`ledare_sign`,
 the entry "Mismatch is dealt by device: ..."), as the subcircuits add each
 finger's mismatch to the same delvto and mulu0, so that the mean of the two is
 the stress alone, to rounding, by no mapping of names to fingers and no
-coefficient of the PDK's. A reader holds each instance to `stress.shift` for its
-own w, l, sa and sb at the scale that its session's netlist carries, (0, 1)
-where sa or sb isn't above 0 or nf isn't 1, as the subcircuit takes it, within
-1e-14 of the size of the terms that give it, as ngspice passes each `.param` on
-as 16 digits of text, which put the buck stage's 256 extracted fingers within
-2.2e-16 of it; it refuses an instance that isn't BSIM4's or of a MOSFET class's
-cell's model, by the model's name without ngspice's bin suffix, and a session
-whose netlist carries several scales; it holds ngspice's count of BSIM4
-instances, and of those that the stress applies to by their sa, sb and nf as
-ngspice has them, to the MOSFET instances and the fingers that the netlister
-wrote, each module's times the times that the deck places it
-(`spice_writer.Mosfets`, `PreparedSession.mosfets` and `fingers`), so that a
-finger whose sa and sb didn't reach ngspice, of which ngspice's own geometry
-takes no stress, fails; it refuses a value, a mean or a bound that isn't finite,
-as two near the largest double's overflow their mean and its bound, and inf >
-inf would pass them; and it records the scale that ngspice's delvto shows, in
-full: the session's where each finger's delvto is the estimate's at it, and none
-of a finger whose shift at scale 1 is within the bound of 0, which every scale
-gives, as at SA and SB of the reference's distance, or of other SA and SB whose
-OD is the reference's. A deck on such a PDK without a source of ngspice's
-instances is an error, and so is a sample that draws its mismatch by the models'
-own `agauss` rather than dealing it, which no read-back can tell from the
-stress. Planning, as it advances an adaptive measurement, and a measurement's
-reading fail a session that ngspice simulated otherwise (the runner's
-readback.rs, and `preparation.check_read_back` of a call alone and of the tests
-that simulate in process), and the report records what every stage's sessions
-read back (`ChosenStress.read_back_*`, `record_read_back`), which the spec test
-after layout holds to the choice: a session that read nothing back, a problem,
-and a scale that ngspice's values show other than the choice's are refused,
-whatever the netlister wrote. sky130A's models take BSIM4's own stress in their
-cards and no scale, so its decks read nothing back. The scale is no part of the
-circuit, but a plan's identity takes the scales that a spec's block and its
-benches' blocks carry, so that a plan prepared at one scale is refused at
-another (the runner's round's identity, of its compile inputs, which carry each
-block's `stress_scale`: ledare/spec/runner/rounds.rs). A schematic's netlist
-gets none, as it gets no sa or sb (above). The symmetry check simulates the
-schematic's operating point on both PDKs
-(ledare/signoff/measure/symmetry_plan.rs), so it takes neither PDK's stress.
-*Rejected:* the extracted module's text rewritten, each finger's gate through a
-source in series and its instance multiplier times the mobility's factor, as a
-gradient shifts a finger (the multiplier scaled the finger's charges and noise
-with its current, and each source added a node); the cards' own KVTH0, KU0 and
-KVSAT (pdks_and_tools.md, the same entry); `delvto` on the subcircuit's instance
-(GF's subcircuits declare none, so ngspice ignores it,
+coefficient of the PDK's. The solve program holds each instance to the
+estimate's shift for its own w, l, sa and sb, of the coefficients that the
+request carries (`ReadBack.cells`), at the scales that its netlist carries
+(`ReadBack.scales`), and records what it found of the whole netlist and of each
+seed (`SessionResult.records`), which the index names of each member
+(`Member.whole` and `records`): the shift, (0, 1) where sa or sb isn't above 0
+or nf isn't 1, as the subcircuit takes it, it holds each to within 1e-14 of the
+size of the terms that give it, as ngspice passes each `.param` on as 16 digits
+of text, which put the buck stage's 256 extracted fingers within 2.2e-16 of it;
+it refuses an instance that isn't BSIM4's or of a MOSFET class's cell's model,
+by the model's name without ngspice's bin suffix, and a session whose netlist
+carries several scales; it holds ngspice's count of BSIM4 instances, and of
+those that the stress applies to by their sa, sb and nf as ngspice has them, to
+the MOSFET instances and the fingers that the netlister wrote, each module's
+times the times that the deck places it (`spice_writer.Mosfets`, the request's
+`ReadBack.mosfets` and `fingers`), so that a finger whose sa and sb didn't reach
+ngspice, of which ngspice's own geometry takes no stress, fails; it refuses a
+value, a mean or a bound that isn't finite, as two near the largest double's
+overflow their mean and its bound, and inf > inf would pass them; and it records
+the scale that ngspice's delvto shows, in full: the session's where each
+finger's delvto is the estimate's at it, and none of a finger whose shift at
+scale 1 is within the bound of 0, which every scale gives, as at SA and SB of
+the reference's distance, or of other SA and SB whose OD is the reference's. A
+deck on such a PDK without a source of ngspice's instances is an error, and so
+is a sample that draws its mismatch by the models' own `agauss` rather than
+dealing it, which no read-back can tell from the stress. Planning, as it
+advances an adaptive measurement, and a measurement's reading fail a session
+whose records hold a problem, or that its solve program couldn't read
+(`spec_decode::stages`' `read_back`, of a pool and of a call simulated in
+process alike), and the report records what every stage's sessions read back
+(`ChosenStress.read_back_*`, `record_read_back`), which the spec test after
+layout holds to the choice: a session that read nothing back, a problem, and a
+scale that ngspice's values show other than the choice's are refused, whatever
+the netlister wrote. sky130A's models take BSIM4's own stress in their cards and
+no scale, so its decks read nothing back. The scale is no part of the circuit,
+but a plan's identity takes the scales that a spec's block and its benches'
+blocks carry, so that a plan prepared at one scale is refused at another (the
+runner's round's identity, of its compile inputs, which carry each block's
+`stress_scale`: ledare/spec/runner/rounds.rs). A schematic's netlist gets none,
+as it gets no sa or sb (above). The symmetry check simulates the schematic's
+operating point on both PDKs (ledare/signoff/measure/symmetry_plan.rs), so it
+takes neither PDK's stress. *Rejected:* the extracted module's text rewritten,
+each finger's gate through a source in series and its instance multiplier times
+the mobility's factor, as a gradient shifts a finger (the multiplier scaled the
+finger's charges and noise with its current, and each source added a node); the
+cards' own KVTH0, KU0 and KVSAT (pdks_and_tools.md, the same entry); `delvto` on
+the subcircuit's instance (GF's subcircuits declare none, so ngspice ignores it,
 ledare/pdk/conformance_test.py); a default scale for an extracted instance that
 no choice reaches, 1 or 0 (it would take an estimate that its block declines, or
 simulate GF's models without the estimate, whatever the block chose, without a
@@ -812,20 +816,25 @@ not, the marker of none, `no_operating_point` written as the failed solve's
 plot's one vector and the listing's one line "no operating point"; then
 `sim_status` as the analyses left it, by which ngspice exits, the options as
 they were, and `delete all` and the deck's own `save` lines, which put the list
-back. Each output's path is named once, in a variable, as the merge tool counts
-the paths that a request's lines write. So a capture that fails, as where no
-Newton iteration from the circuit's DC values converges though a sweep of one of
-them did (a source of 1e300 V,
-ledare/spec/measurements/framework/captured_test.py), keeps every analysis's
-output to the byte and fails no session: the kernel fails one on any line of
-ngspice's log that begins as an error, or a missing output, and a failed `op`
-writes "Error: The operating point could not be simulated successfully" and
-leaves `sim_status` 1, by which ngspice exits 1. One failure it doesn't catch: a
-solve that converges and whose load of the circuit after it fails writes
-`error: circuit reload failed.` to the process's own error stream (dcop.c), past
-the redirection, and fails the session; no circuit is known to do it. It is what
-it is for every kind of analysis: the circuit at its sources' DC values, the
-netlist's or what an `alter` last set (a shared deck's sources, an
+back. Each output's path is named once, in a variable, as the compile program
+counts the paths that a request's lines write. The solve program writes the
+capture's plot and each noise analysis's totals as Arrow files of the roles
+`capture` and `noise_totals`, their vectors by Ledare's labels of the request's
+tables, and reads the listing into the result's devices
+(`SessionResult.devices`, each by its card's path and piece), which a
+simulation's index names (`Outputs.capture`, `Outputs.devices` and
+`Outputs.noise_totals`). So a capture that fails, as where no Newton iteration
+from the circuit's DC values converges though a sweep of one of them did (a
+source of 1e300 V, ledare/spec/measurements/framework/captured_test.py), keeps
+every analysis's output to the byte and fails no session: the kernel fails one
+on any line of ngspice's log that begins as an error, or a missing output, and a
+failed `op` writes "Error: The operating point could not be simulated
+successfully" and leaves `sim_status` 1, by which ngspice exits 1. One failure
+it doesn't catch: a solve that converges and whose load of the circuit after it
+fails writes `error: circuit reload failed.` to the process's own error stream
+(dcop.c), past the redirection, and fails the session; no circuit is known to do
+it. It is what it is for every kind of analysis: the circuit at its sources' DC
+values, the netlist's or what an `alter` last set (a shared deck's sources, an
 `Op(sources=...)`'s, which persist), not the transient's start where a source's
 waveform starts elsewhere, and after a DC sweep at the swept source's own value;
 its own `op`, as `show` after a DC sweep gives its last point. The nets are the
@@ -880,12 +889,12 @@ inner nets again); the transient's true initial state (a deck would have to
 solve each source at its waveform's start, a second definition per kind of
 analysis); `show` and `save` of every device, the parasitics read out after (the
 cost above, for a figure that no designer reads); one capture shared by the
-requests of a session (they differ in their sources, and the merge tool would
-have to tell them apart); the capture at an `Op`'s tolerance after every
+requests of a session (they differ in their sources, and the compile program
+would have to tell them apart); the capture at an `Op`'s tolerance after every
 analysis (tighter than a transient's or an AC analysis's own operating point, so
-more likely to fail where it converged); outputs that the kernel lets be missing
-(a change of session.proto and the kernel, where the deck alone can say what
-failed); a long `save` line (above).
+more likely to fail where it converged); outputs that the solve program lets be
+missing (a change of the request's format and the solve program, where the deck
+alone can say what failed); a long `save` line (above).
 
 **Monte Carlo sample k has seed k, set with `setseed` before `mc_source`.**
 ngspice seeds its random numbers from its process ID at startup (in the Wallace
@@ -952,59 +961,60 @@ order, so that the same sample before and after layout differs by what the
 layout does. A module placed at several paths is written once per path; a dummy,
 no unit, takes the models' nominal values. Monte Carlo samples simulate in
 solver actions of their own, which depend on the copy, so that the others don't.
-Their sessions' plans name the models (`PreparedSession.mismatch_models`), not
-their requests: the kernel reads requests, and only planning, merging and
-readers need the models. So a result is named by its request's digest and its
-models, and a request that sessions simulate with both is simulated with each.
-Values are written to 12 significant digits, so that a machine's last bit of
-libm doesn't change a request. A sample's values are held to this definition,
-not to CPython's bits: the inverse normal is written from AS 241's published
-method and the sum from Shewchuk's, neither a translation of CPython's, which
-would carry its notice (../decisions.md, "Code that translates another project's
-code keeps its notice"), and a sample whose dealt values a change moves
-simulates again rather than a quirk being kept (the lead's words: "accept
-resimulation rather than keeping weirdness"; proposals/done/measurement_api.md,
-Decided 4). None moved: Rust's values matched Python's across all 12,642
-spec-pool Monte Carlo simulations, with zero changed requests, when
-`LedareMeasurementCompile` switched to `:compile_rust`, and across every draw of
-the symmetry calibration. A deck spells a float in Ledare's format, the spelling
-of Python's `repr`, as another spelling would simulate every pool again
-(layout_library.md, "Ledare writes floats and names as literals of its own,
-..."). Each PDK's conformance test checks that a sample doesn't depend on
-ngspice's seed for any class's cell, that the copy spreads NMOS and PMOS pairs,
-a resistor of each class and a capacitor as the PDK's models do (a capacitor
-whose mismatch it adds by its coefficient, a resistor whose mismatch Ledare
-estimates by the estimate's, and one whose mismatch it puts back by the PDK's
-own; the next two entries), and that a device of several fingers moves with its
-fingers written one at a time. *Rejected:* sorting the extracted netlist into a
-canonical order (a finger gained or lost moves every later device's draws);
-`alter` of each instance's `delvto` and `mulu0` with the switch off (SKY130's
-mismatch is in its model cards' vth0, toxe and voff, which no instance parameter
-reaches, and it names the PDKs' inner instances); a mismatch model of Ledare's
-from Pelgrom coefficients, at the gate and in `m`, for cells that the models
-vary (it would replace the PDKs' models, which sign off the spread; for one that
-they don't, see the next entry); copies of the models by hand (they drift from
-the pinned PDK, which the generated copy follows or fails on); one value for all
-of a device's fingers (each finger would vary as the whole device, not as its
-own area); the schematic's devices written a finger at a time in every sample,
-to share each finger's values exactly (the netlist would no longer be the
-schematic's, for a residual of 4 to 6 % of the spread, rms: the second order of
-SKY130's voff in each finger's own mismatch, and GF180MCU's models, which widen
-each instance by 0.1 µm, giving a device of several fingers a few percent more
-mismatch than its fingers apart); ranking a resistor's or capacitor's units by
-place (the extraction would need their points, and every extracted netlist would
-change); dealing extracted passives by cell and unordered nets alone (wrong for
-two sizes on one pair of nets, and for two capacitors back to back); the copy
-for every request (every simulation would run again); a line of a Monte Carlo
-sample's deck that marks its models (what only planning reads, in what the
-solver reads, in a format that one function knows); a field of `SessionRequest`
-for them (a change to session.proto reruns every simulation: "A solver action
-runs the kernel alone, ..."); a translation of CPython's `NormalDist.inv_cdf` (a
-quirk kept, under its licence's notice, to spare a re-simulation); the port held
-to the Python's `alterparam` text, translated only where it differs (the same
-quirk, kept by a test). The conformance tests' own copy of the dealing
-(`_dealt`, ledare/pdk's conformance_test.py) is an oracle that they hold the
-deck compiler to, not a second implementation.
+Their members name the models, the set that their sessions simulate with
+(`Member.set`), not their requests: the solve program reads requests, and only
+the compile program and readers need the set. So a result is named by its
+session's name and its set, and a request that sessions simulate with both is
+simulated with each. Values are written to 12 significant digits, so that a
+machine's last bit of libm doesn't change a request. A sample's values are held
+to this definition, not to CPython's bits: the inverse normal is written from AS
+241's published method and the sum from Shewchuk's, neither a translation of
+CPython's, which would carry its notice (../decisions.md, "Code that translates
+another project's code keeps its notice"), and a sample whose dealt values a
+change moves simulates again rather than a quirk being kept (the lead's words:
+"accept resimulation rather than keeping weirdness";
+proposals/done/measurement_api.md, Decided 4). None moved: Rust's values matched
+Python's across all 12,642 spec-pool Monte Carlo simulations, with zero changed
+requests, when `LedareMeasurementCompile` switched to `:compile_rust`, and
+across every draw of the symmetry calibration. A deck spells a float in Ledare's
+format, the spelling of Python's `repr`, as another spelling would simulate
+every pool again (layout_library.md, "Ledare writes floats and names as literals
+of its own, ..."). Each PDK's conformance test checks that a sample doesn't
+depend on ngspice's seed for any class's cell, that the copy spreads NMOS and
+PMOS pairs, a resistor of each class and a capacitor as the PDK's models do (a
+capacitor whose mismatch it adds by its coefficient, a resistor whose mismatch
+Ledare estimates by the estimate's, and one whose mismatch it puts back by the
+PDK's own; the next two entries), and that a device of several fingers moves
+with its fingers written one at a time. *Rejected:* sorting the extracted
+netlist into a canonical order (a finger gained or lost moves every later
+device's draws); `alter` of each instance's `delvto` and `mulu0` with the switch
+off (SKY130's mismatch is in its model cards' vth0, toxe and voff, which no
+instance parameter reaches, and it names the PDKs' inner instances); a mismatch
+model of Ledare's from Pelgrom coefficients, at the gate and in `m`, for cells
+that the models vary (it would replace the PDKs' models, which sign off the
+spread; for one that they don't, see the next entry); copies of the models by
+hand (they drift from the pinned PDK, which the generated copy follows or fails
+on); one value for all of a device's fingers (each finger would vary as the
+whole device, not as its own area); the schematic's devices written a finger at
+a time in every sample, to share each finger's values exactly (the netlist would
+no longer be the schematic's, for a residual of 4 to 6 % of the spread, rms: the
+second order of SKY130's voff in each finger's own mismatch, and GF180MCU's
+models, which widen each instance by 0.1 µm, giving a device of several fingers
+a few percent more mismatch than its fingers apart); ranking a resistor's or
+capacitor's units by place (the extraction would need their points, and every
+extracted netlist would change); dealing extracted passives by cell and
+unordered nets alone (wrong for two sizes on one pair of nets, and for two
+capacitors back to back); the copy for every request (every simulation would run
+again); a line of a Monte Carlo sample's deck that marks its models (what only
+planning reads, in what the solver reads, in a format that one function knows);
+a field of `SessionRequest` for them (a change to session.proto reruns every
+simulation: "A solver action runs the kernel alone, ..."); a translation of
+CPython's `NormalDist.inv_cdf` (a quirk kept, under its licence's notice, to
+spare a re-simulation); the port held to the Python's `alterparam` text,
+translated only where it differs (the same quirk, kept by a test). The
+conformance tests' own copy of the dealing (`_dealt`, ledare/pdk's
+conformance_test.py) is an oracle that they hold the deck compiler to, not a
+second implementation.
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
 matching, or, where it documents none, from Ledare's estimate, whose coefficient
@@ -1052,16 +1062,16 @@ declines the estimate, nothing, the cell's units at their nominal values, as a
 dummy's, so that the netlist is the one without the estimate (blocks.md, "A
 block declines one of Ledare's estimates ..."). The netlist's dealer keeps which
 of the two kinds the circuit has units of, dealt or, declined, not
-(`note_declined`), which the plan records of each session
-(`PreparedSession.estimates` and `added`). A unit's index after layout is its
-rank among its device's, as for the cells that the configuration lists
-(`places.units`, given the estimates' cells). The conformance test holds an
-estimated resistor's spread to the estimate's coefficient, its body's share of
-the resistance alone, as it holds the MIM's to the configuration's. *Rejected:*
-reading GF's MIM figure as one sigma (A = 16 % µm, for a figure in a column of
-maxima; the CDAC's units would need about nine times the area for the same DNL);
-for the MIM, a coefficient from other processes' MIM capacitors (not this PDK's,
-which publishes a figure; for a cell of which the PDK publishes none, it is an
+(`note_declined`), which the index records of each simulation
+(`Located.estimates` and `added`). A unit's index after layout is its rank among
+its device's, as for the cells that the configuration lists (`places.units`,
+given the estimates' cells). The conformance test holds an estimated resistor's
+spread to the estimate's coefficient, its body's share of the resistance alone,
+as it holds the MIM's to the configuration's. *Rejected:* reading GF's MIM
+figure as one sigma (A = 16 % µm, for a figure in a column of maxima; the CDAC's
+units would need about nine times the area for the same DNL); for the MIM, a
+coefficient from other processes' MIM capacitors (not this PDK's, which
+publishes a figure; for a cell of which the PDK publishes none, it is an
 estimate's basis); the instance's width scaled by its value (it would scale the
 sidewall's capacitance and the leakage too, and an extracted netlist's widths
 are Magic's); a capacitor beside each instance (a device that neither the
@@ -1430,7 +1440,7 @@ simulates. Only a deck with a `Noise` analysis appends `onoise_spectrum`,
 four are needed, or ngspice prints an error that fails the session), and the
 devices' totals on lines of their own, leaving every other deck's `save` lines
 as they were. The deck compiler's `shares` admits `Op` and `Ac` alone, so a
-`Noise` analysis simulates in its own session without changing the merge tool.
+`Noise` analysis simulates in its own session without changing the merging.
 *Rejected:* readers of ngspice's totals for a figure (its totals cover only the
 analysis's whole band, where a spec states its own); running the whole deck on
 SPARSE (changes other analyses in the same deck); adding the four noise vectors
@@ -1614,7 +1624,7 @@ conditions what KLU left was within the check's balance) or by
 `metered_transient` (`period` alone makes what it would refuse, so it would
 guard a state that the period's type leaves out).
 
-## Deck compiler, merge and solver kernel
+## Compile program and solve program
 
 **The deck compiler is the crate `sim_compile`, the ngspice simulator's, in the
 toolbox (`ledare/toolbox/ngspice/compile`), and depends on nothing of
@@ -1622,14 +1632,15 @@ ledare/spec; the messages that it compiles, a plan's, a fixture's and a
 condition's (compile.proto, package `ledare.sim`), and the probe walk (`probed`)
 stay the framework's, in `ledare/sim/compile`; the measurement protocol's
 envelope is ledare/spec/measurements'.** What to simulate, a fixture, a
-condition and a plan, goes in, and a request with its session's plan comes out,
-so that the spec checks' deck compiler (`compile_rust`, the extension
-`_compile`, on the protocol's adapter to the crate, `compile_protocol` and
-`prepared_session`, which are of the crate's package) and sign-off's Rust
-planners link one compiler. The messages moved with the crate at step 4
-(proposals/done/measurement_api.md, Decided 6), which changed no byte on the
-wire, as protobuf's encoding holds field numbers, not packages, so no request
-and no pool's identity. The crate is apart from the solver's kernel
+condition and a plan, goes in, and a lowered request comes out, which the
+compile program, its one user beside the toolbox's own tests, merges into the
+stage's sessions ("The compile program compiles a stage's file of simulations,
+..."); until step 6 the spec checks' deck compiler (`compile_rust`, the
+extension `_compile`) and sign-off's Rust planners linked it, and no planner,
+reader or Python of the framework does since. The messages moved with the crate
+at step 4 (proposals/done/measurement_api.md, Decided 6), which changed no byte
+on the wire, as protobuf's encoding holds field numbers, not packages, so no
+request and no pool's identity. The crate is apart from the solver's kernel
 (ledare/toolbox/ngspice/solver, session.proto), so that an edit of it reruns the
 deck compilations and the planners, and no solver action unless a request
 changes ("A solver action runs the kernel alone, ..."). Step 4.3a of
@@ -1642,29 +1653,29 @@ that the framework reads, and the probe walk, which the runner, the views and
 the symmetry calibration link and step 6 keeps Ledare's, in the framework. The
 move reran every deck compilation, planner, merge, block under test, readings
 action and reference netlist once, each to the bytes that it wrote, and no
-simulation. The framework's symmetry calibration links the crate through
-`//ledare/signoff/measure:prepared_rust`, the dependency test's one exception
-until step 6 (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
-package, ..."); the toolbox's layout pools' planners and LVS's reference netlist
-link it too, one toolbox package depending on another. *Rejected:* the messages
-kept in protocol.proto (the compiler, and through it sign-off's planners, would
-depend on the measurement protocol); the messages moved before the crate's place
-was decided (two renames had it lived elsewhere); compile.proto and the probe
-walk moved with the crate (the runner, the views and the conditions, framework
-code, would each depend on the toolbox).
+simulation. The framework's symmetry calibration linked the crate through
+`//ledare/signoff/measure:prepared_rust`, the dependency test's one exception,
+until step 6, when the planners came to write simulations, which the compile
+program compiles (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
+package, ..."); LVS's reference netlist links it, one toolbox package depending
+on another. *Rejected:* the messages kept in protocol.proto (the compiler, and
+through it sign-off's planners, would depend on the measurement protocol); the
+messages moved before the crate's place was decided (two renames had it lived
+elsewhere); compile.proto and the probe walk moved with the crate (the runner,
+the views and the conditions, framework code, would each depend on the toolbox).
 
 **The work that writes a session's deck from a plan is the deck compilation: its
 program the deck compiler, its verb "compile", and what is new of it named so,
 never "lowering".** The lowering is the layout's (docs/lowering.md; routing.md,
 "The lowering"), the older and the documented meaning, so the simulation's step
 takes another word, in the deck compiler's crate, programs, messages, rules and
-actions' mnemonics (`sim_compile`, `compile_rust`, compile.proto,
-`LedareMeasurementCompile`), and an entry that says "lowered" in the
-simulation's sense says "compiled" when it is next edited (the lead's words:
-"Would it be possible to not call it 'lowering'? That is overloaded with the
-layout concept"; proposals/done/measurement_api.md, Decided 9). *Rejected:*
-keeping the word (two meanings in one repository); renaming the Python's names
-at once (churn in code that step 8 deleted).
+actions' mnemonics (`sim_compile`, `ngspice_compile`, compile.proto,
+`LedareCompile`), and an entry that says "lowered" in the simulation's sense
+says "compiled" when it is next edited (the lead's words: "Would it be possible
+to not call it 'lowering'? That is overloaded with the layout concept";
+proposals/done/measurement_api.md, Decided 9). *Rejected:* keeping the word (two
+meanings in one repository); renaming the Python's names at once (churn in code
+that step 8 deleted).
 
 **A solver action runs the kernel alone, a Rust program, which `kernel.execute`
 runs too.** Every solver action runs the PDK simulator's solve program
@@ -1675,13 +1686,15 @@ holds the kernel's closure, and since sessions are keyed by their requests no
 pool's or stage's path ("A solver session is keyed by its request, ..."), so a
 change to any of it reruns every simulation of every block (about 28 CPU-hours
 at commit 22a235d3c): the kernel's binary (ledare/toolbox/ngspice/solver,
-`kernel`), by its path too, which links the code that prost generates from
-session.proto, prost, sha2, the writer of plots' Arrow files (`waveforms_write`,
-ledare/sim/waveforms) and the 25 crates of `@arrow_crates` that it links, and
-rules_rust's runfiles library, so that an edit of its Rust, of the writer or of
-session.proto (even of a comment, which prost writes into its code), or an
-upgrade of rustc, rules_rust, rules_rust_prost's prost, sha2 or arrow-rs,
-changes its bytes; and ngspice, its launcher and its init file.
+`kernel`), by its path too, which links the code that buffa generates from
+session.proto and from the simulator's request.proto, buffa, sha2, the
+conversions of a plot's vectors, a listing and a read-back to Ledare's names
+(`ngspice_convert`, which links `sim_label`), the writer of plots' Arrow files
+(`waveforms_write`, ledare/sim/waveforms) and the 25 crates of `@arrow_crates`
+that it links, and rules_rust's runfiles library, so that an edit of its Rust,
+of the conversions, of the writer or of session.proto or request.proto, or an
+upgrade of rustc, rules_rust, buffa, sha2 or arrow-rs, changes its bytes; and
+ngspice, its launcher and its init file.
 `//ledare/toolbox/ngspice:kernel_closure_test` pins the kernel's files and its
 runfiles', by their paths, those of ngspice's repository each by name, so that
 another of its files, as the card reader (`@ngspice//:cards`), fails it where it
@@ -1699,40 +1712,39 @@ Python is in it, so that an upgrade of Python, rules_python, the protobuf wheel
 or Python's runfiles library reruns no simulation, and a solver action neither
 links an interpreter's runfiles nor starts one. A session's result is a
 directory of its own (proposals/done/arrow_waveforms.md, "Results"): its
-protobuf, `session.binpb`, the request's digest and its text outputs, whose
-encoding is prost's, protobuf's deterministic one for these messages, as the
-merge tool's is ("Merging is a Rust program, ..."); and each plot's Arrow file,
-its output's name with `.raw` replaced by `.arrow`, which the kernel writes a
-batch of points at a time from ngspice's raw plot, holding the batch that it
-reads and the batch that it writes, about two batches of 8 MiB of values and
-never a whole plot. It writes a session's files, each under its final name, in a
-directory of its own beside the session's, `.<pid>-<n>.writing`, which names no
-output and whose mode is its own, and which, once made and before anything is
-written into it, it checks by identity (device and inode) not to be the
-session's directory, which it is where a filesystem folds case and the session's
-directory is named `.<pid>-0.WRITING`: one that is it removes, as the empty
-directory that it made, failing as the machine's (exit 4) where it can't, and
-takes the next number. A name that is taken it passes over too, taking the next
-number, and leaves what holds it as it is: where path mapping is off, a stopped
-run's directory, which the removal of stale results spares, stays, and the
-system may give its process's number to a later kernel, which would otherwise
-fail a valid build; the kernel never removes nor writes into a directory that it
-didn't make. After four tries it fails as the machine's (exit 4), in words that
-say whether every name was taken, every one the session's directory, or some of
-each. Once every file is written it renames that directory to the session's, by
-the one rename that is atomic: onto a session's directory that is absent or an
-empty directory, as Bazel makes the parent of an action's outputs. A session's
-directory that is anything else, a directory with entries or a file, it refuses
-as its caller's mistake before ngspice runs (exit 2, a `ValueError` of
-`kernel.execute`), and touches nothing; it never replaces one, and each
-in-process caller gives it a fresh directory of each execution (decode.py's
-`_owned`, of each simulation of sessions.py's `simulated`, which data_run.py and
-measured.py call, and of testing.py's; and a test's own). So a session's
-directory, where the kernel writes it, is absent, empty, or one run's whole
-outputs. A run stopped before its rename leaves the directory that it wrote
-beside the session's: a solver action's paths are mapped, which Bazel runs only
-in a sandbox or remotely, so that it is the sandbox's, which Bazel discards, and
-an action that fails leaves none of its outputs, their parent as Bazel made it,
+protobuf, `session.binpb`, the request's digest, its listings' devices and its
+read-backs' records, which buffa encodes deterministically; and each plot's
+Arrow file, its output's result's name, which the kernel writes a batch of
+points at a time from ngspice's raw plot, holding the batch that it reads and
+the batch that it writes, about two batches of 8 MiB of values and never a whole
+plot. It writes a session's files, each under its final name, in a directory of
+its own beside the session's, `.<pid>-<n>.writing`, which names no output and
+whose mode is its own, and which, once made and before anything is written into
+it, it checks by identity (device and inode) not to be the session's directory,
+which it is where a filesystem folds case and the session's directory is named
+`.<pid>-0.WRITING`: one that is it removes, as the empty directory that it made,
+failing as the machine's (exit 4) where it can't, and takes the next number. A
+name that is taken it passes over too, taking the next number, and leaves what
+holds it as it is: where path mapping is off, a stopped run's directory, which
+the removal of stale results spares, stays, and the system may give its
+process's number to a later kernel, which would otherwise fail a valid build;
+the kernel never removes nor writes into a directory that it didn't make. After
+four tries it fails as the machine's (exit 4), in words that say whether every
+name was taken, every one the session's directory, or some of each. Once every
+file is written it renames that directory to the session's, by the one rename
+that is atomic: onto a session's directory that is absent or an empty directory,
+as Bazel makes the parent of an action's outputs. A session's directory that is
+anything else, a directory with entries or a file, it refuses as its caller's
+mistake before ngspice runs (exit 2, a `ValueError` of `kernel.solve`), and
+touches nothing; it never replaces one, and each in-process caller gives it a
+fresh directory of each session (`kernel.execute`'s, in the directory that
+decode.py's `_owned` gives sessions.py's `simulated`, which data_run.py,
+measured.py and testing.py call; and a test's own). So a session's directory,
+where the kernel writes it, is absent, empty, or one run's whole outputs. A run
+stopped before its rename leaves the directory that it wrote beside the
+session's: a solver action's paths are mapped, which Bazel runs only in a
+sandbox or remotely, so that it is the sandbox's, which Bazel discards, and an
+action that fails leaves none of its outputs, their parent as Bazel made it,
 empty (seen of a scratch rule that runs the kernel so, of a plot that passes and
 one that fails); where a kernel runs without one (path mapping off and a local
 strategy, as the project template allows), it is an entry that no template
@@ -1772,112 +1784,116 @@ arguments to be exactly those, byte for byte: the protobuf's (`--output`), the
 session's directory's path, one separator and `session.binpb`, which the readers
 look for, the directory's path spelled once (not empty, of names, none `.` or
 `..`, one separator between them); and each plot's (`--plot`), the directory's
-path, one separator and its output's name with `.raw` replaced by `.arrow`, each
-once, and no other. Any other spelling, a trailing or doubled separator, a `.`
-component, another directory or name, is a wrong command line (exit 2), refused
-before ngspice runs, writing nothing, as are two of the session's names equal
-ignoring ASCII case, for an early message. What holds whatever names a
-filesystem takes for one is that it creates each file of the session exclusively
-in the directory that it writes, which is new and its own: a name found taken is
-one that the filesystem equates with another of the session's, and the session
-fails as the machine's (exit 4, an `OSError` of `kernel.execute`, which no cache
-keeps as the session's failure, as it is the filesystem's where the kernel runs
-and not the request's), naming both, publishing nothing. A flag given more than
-once is a wrong command line too (exit 2), where the kernel took the last,
-except `--plot`, whose repeats are checked as above, and `--env`, of which each
-name is given once. The kernel's command line is an internal interface of two
-callers, the solver's action (`_solve`) and kernel.py, and what the kernel
-promises of any command line is what it checks itself before it exits 0, not
-what follows from reasoning about every filesystem: a session's directory
-appears whole by one rename, whatever its destination, as the directory that it
-writes is checked, by identity, not to be the session's directory; and after the
-rename each file that it was asked for, the protobuf and every plot, opens at
-exactly the path that it was given. That check is the kernel's last act before
-it succeeds: all of its cleanup comes before it, the removal of the directory
-where ngspice ran among it, and nothing that touches the filesystem after, so
-that it checks what the caller will find (a session's directory given within the
-one where ngspice ran goes with it, and so fails the check). One that doesn't,
-as a path too long to open whose directory was short enough to rename, fails the
-session as the machine's (exit 4), in words that name the path and the error,
-and the kernel removes nothing of what it published: where the session's
-directory still exists it is whole, and it may already be gone, where it was
-given within a directory that the kernel's cleanup removes. Removing it could
-fail as the open did, and the caller, told of the failure, reads none of it. It
-fails where the Python kernel failed, with its messages, reading a plot's header
-with Python's semantics (`int`, `repr`, `splitlines`), and a variable's line of
-no name besides, which no plot of ngspice's has; its plots hold ngspice's values
-bit for bit: solver/kernel_test.py holds both, for sessions that take every
-branch, where it pinned the bytes that the Python wrote until the kernel came to
-write Arrow files. The merge request that made the change measured what a solver
-action's sandbox links (11 runfiles, where the Python's were 1,928) and the
-kernel's time a request (3 ms with a stand-in for ngspice, where the Python took
-160 ms), and found that both kernels wrote the bytes that the pools' cached
-results held, for 594 requests of eight pools on both PDKs and the 50 of the
-inverter's two, and failed alike on six broken ones. `kernel.execute`, for
-in-process callers (a call answered alone, data_run.py, the PDKs' conformance
-and the tests), runs the same binary, found in its runfiles, and gives it its
-ngspice and environment and its deadline (`--ngspice`, `--env`, `--timeout-s`),
-which a solver action's command line has none of, and the files of a directory
-that its caller gives, which nothing else writes and which the caller keeps as
-it is until it has decoded the session, as the reader's map requires; past the
-deadline the kernel kills ngspice, which it doesn't exec, as it validates and
-converts its plots after it, and returns at the deadline, as Python's
-`subprocess.run` did, waiting for no process that ngspice started (a deck's
-`shell` command) and that holds its pipes; and it exits with a status of its
-own, which `execute` raises as `SimulationTimeout`, which session_cache doesn't
-keep. Where the kernel's own I/O fails rather than the session (a full disk, too
-many open files, no temporary directory), it exits with another status of its
-own, which `execute` raises as `OSError`, as the Python kernel raised it, which
-session_cache doesn't keep either, so that it isn't raised to the run's other
-askers of the session as a failure of ngspice's is. Beside the plots, it keeps a
-text output, which a command's output sent there writes (`Output.text`), in the
-session's protobuf as it is, where it is UTF-8, as what ngspice reads back of
-its instances; it writes the session's directory in the deck as `.`, where
-ngspice runs, as ngspice lower-cases the path to which a command's output is
-sent, so that under a temporary directory whose path had a capital letter the
-file was lost without a word; and it fails a session whose ngspice printed a
-line that begins as ngspice 47's messages of an error do: "error", in any case,
-then a colon and a space or the line's end, a comma and a space, a spaced dash,
-a space and a parenthesis, a bracketed or parenthesized name and a colon, or one
-or two spaces and a word (lib.rs, `error_message`), or that ends with "no such
-command available in ngspice", though ngspice exited 0 and wrote its outputs, as
-it does after most errors in a `.control` script and for a deck that a
-`.title *ng_script` line makes a script, which runs its `.control` lines on
-another circuit; a warning fails nothing, as every session of GF180MCU's models
-prints one, nor a line of its tables of nodes, as the initial transient
-solution's, which begins with a node's name, "error" or "error_amp" as any
-other. Before the change none printed one: of the pools' 11,226 requests, every
-distinct circuit of gf180mcuD's, 2,229, and 640 of sky130A's 2,151 loaded, and
-the smallest request of each stage's directory, 444, simulated whole. Before
-ngspice's exit status and its errors, it checks whether ngspice didn't complete
-an analysis, which fails the session too (next entry). Its build is
-reproducible, so that every machine's solver actions have one key: its bytes
-name no path of the build's. What the rest of Ledare needs to know about a
-session and the solver doesn't, such as its models, travels in its plan
-(`PreparedSession`, preparation.proto), which merging and readers read and no
-solver action does, so it changes no solver action's key; session.proto holds
-what the kernel reads and writes, and says how. *Rejected:* the Python kernel
-(Python's closure, 1,928 files, in every key, so that an upgrade of Python or of
-the protobuf wheel reran every simulation, and its start in every action); a
-launcher around the kernel (a second program in every key: f484c67b changed the
-one that planning had to report other actions' phases, and so reran every
-simulation); a protobuf codec of the kernel's own, decoding and encoding
-session.proto's messages by hand so that neither prost nor the generated code is
-in the closure (a second reader of one schema to keep in step; prost's code is
-generated from session.proto, as the Python's was, so it is the schema's own
-codec, and rules_rust_prost pins prost, so that its upgrade is as rare as the
-protobuf wheel's was, and would rerun the merging too); the Python kernel kept
-for in-process callers (two implementations of one byte format, whose drift
-would make what a block's bench test or script simulates in process differ from
-the pool's); the kernel exec'ing ngspice, so that a deadline kills the process
-that the caller started (the kernel works after ngspice ends); a `genquery` of
-the kernel's `deps()` as the pin (it doesn't follow toolchains, and it holds
-rules that never reach the key); any line that begins with "error" as ngspice's
-error (a valid transient of a node "error" failed, by the initial solution's
-line of it); the kernel kept in ledare/sim/solver behind the toolbox's alias
-until step 6, which reruns every simulation anyway (a difference that step 6's
-gate found could then be the move's as well as step 6's own;
-proposals/pdk_packages.md, step 4 and its Acceptance).
+path, one separator and its output's result's name, a basename ending with
+`.arrow`, each once, and no other. Any other spelling, a trailing or doubled
+separator, a `.` component, another directory or name, is a wrong command line
+(exit 2), refused before ngspice runs, writing nothing, as are two of the
+session's names equal ignoring ASCII case, for an early message. What holds
+whatever names a filesystem takes for one is that it creates each file of the
+session exclusively in the directory that it writes, which is new and its own: a
+name found taken is one that the filesystem equates with another of the
+session's, and the session fails as the machine's (exit 4, an `OSError` of
+`kernel.execute`, which no cache keeps as the session's failure, as it is the
+filesystem's where the kernel runs and not the request's), naming both,
+publishing nothing. A flag given more than once is a wrong command line too
+(exit 2), where the kernel took the last, except `--plot`, whose repeats are
+checked as above, and `--env`, of which each name is given once. The kernel's
+command line is an internal interface of two callers, the solver's action
+(`_solve`) and kernel.py, and what the kernel promises of any command line is
+what it checks itself before it exits 0, not what follows from reasoning about
+every filesystem: a session's directory appears whole by one rename, whatever
+its destination, as the directory that it writes is checked, by identity, not to
+be the session's directory; and after the rename each file that it was asked
+for, the protobuf and every plot, opens at exactly the path that it was given.
+That check is the kernel's last act before it succeeds: all of its cleanup comes
+before it, the removal of the directory where ngspice ran among it, and nothing
+that touches the filesystem after, so that it checks what the caller will find
+(a session's directory given within the one where ngspice ran goes with it, and
+so fails the check). One that doesn't, as a path too long to open whose
+directory was short enough to rename, fails the session as the machine's (exit
+4), in words that name the path and the error, and the kernel removes nothing of
+what it published: where the session's directory still exists it is whole, and
+it may already be gone, where it was given within a directory that the kernel's
+cleanup removes. Removing it could fail as the open did, and the caller, told of
+the failure, reads none of it. It fails where the Python kernel failed, with its
+messages, reading a plot's header with Python's semantics (`int`, `repr`,
+`splitlines`), and a variable's line of no name besides, which no plot of
+ngspice's has; its plots hold ngspice's values bit for bit:
+solver/kernel_test.py holds both, for sessions that take every branch, where it
+pinned the bytes that the Python wrote until the kernel came to write Arrow
+files. The merge request that made the change measured what a solver action's
+sandbox links (11 runfiles, where the Python's were 1,928) and the kernel's time
+a request (3 ms with a stand-in for ngspice, where the Python took 160 ms), and
+found that both kernels wrote the bytes that the pools' cached results held, for
+594 requests of eight pools on both PDKs and the 50 of the inverter's two, and
+failed alike on six broken ones. `kernel.solve`, for in-process callers (a call
+answered alone, data_run.py, the PDKs' conformance and the tests, through
+`kernel.execute`, which compiles their batch with the PDK's compile program
+first), runs the same binary, the PDK's solve program that its manifest names,
+and gives it its ngspice and environment and its deadline (`--ngspice`, `--env`,
+`--timeout-s`), which a solver action's command line has none of, and the files
+of a directory that its caller gives, which nothing else writes and which the
+caller keeps as it is until it has decoded the session, as the reader's map
+requires; past the deadline the kernel kills ngspice, which it doesn't exec, as
+it validates and converts its plots after it, and returns at the deadline, as
+Python's `subprocess.run` did, waiting for no process that ngspice started (a
+deck's `shell` command) and that holds its pipes; and it exits with a status of
+its own, which `solve` raises as `SimulationTimeout`, which session_cache
+doesn't keep. Where the kernel's own I/O fails rather than the session (a full
+disk, too many open files, no temporary directory), it exits with another status
+of its own, which `solve` raises as `OSError`, as the Python kernel raised it,
+which session_cache doesn't keep either, so that it isn't raised to the run's
+other askers of the session as a failure of ngspice's is. Beside the plots, it
+reads a text output, which a command's output sent there writes, where it is
+UTF-8: a listing (`Output.LISTING`) into the result's devices, by the request's
+devices, and a read-back (`Output.READ_BACK`) into its records, held to what the
+request states (`ReadBack`, the crate `ngspice_convert`); it writes the
+session's directory in the deck as `.`, where ngspice runs, as ngspice
+lower-cases the path to which a command's output is sent, so that under a
+temporary directory whose path had a capital letter the file was lost without a
+word; and it fails a session whose ngspice printed a line that begins as ngspice
+47's messages of an error do: "error", in any case, then a colon and a space or
+the line's end, a comma and a space, a spaced dash, a space and a parenthesis, a
+bracketed or parenthesized name and a colon, or one or two spaces and a word
+(lib.rs, `error_message`), or that ends with "no such command available in
+ngspice", though ngspice exited 0 and wrote its outputs, as it does after most
+errors in a `.control` script and for a deck that a `.title *ng_script` line
+makes a script, which runs its `.control` lines on another circuit; a warning
+fails nothing, as every session of GF180MCU's models prints one, nor a line of
+its tables of nodes, as the initial transient solution's, which begins with a
+node's name, "error" or "error_amp" as any other. Before the change none printed
+one: of the pools' 11,226 requests, every distinct circuit of gf180mcuD's,
+2,229, and 640 of sky130A's 2,151 loaded, and the smallest request of each
+stage's directory, 444, simulated whole. Before ngspice's exit status and its
+errors, it checks whether ngspice didn't complete an analysis, which fails the
+session too (next entry). Its build is reproducible, so that every machine's
+solver actions have one key: its bytes name no path of the build's. What the
+rest of Ledare needs to know about a session and the solver doesn't, such as its
+models, travels in its plan (`PreparedSession`, preparation.proto), which
+merging and readers read and no solver action does, so it changes no solver
+action's key; session.proto holds what the kernel reads and writes, and says
+how. *Rejected:* the Python kernel (Python's closure, 1,928 files, in every key,
+so that an upgrade of Python or of the protobuf wheel reran every simulation,
+and its start in every action); a launcher around the kernel (a second program
+in every key: f484c67b changed the one that planning had to report other
+actions' phases, and so reran every simulation); a protobuf codec of the
+kernel's own, decoding and encoding session.proto's messages by hand so that
+neither prost nor the generated code is in the closure (a second reader of one
+schema to keep in step; prost's code is generated from session.proto, as the
+Python's was, so it is the schema's own codec, and rules_rust_prost pins prost,
+so that its upgrade is as rare as the protobuf wheel's was, and would rerun the
+merging too); the Python kernel kept for in-process callers (two implementations
+of one byte format, whose drift would make what a block's bench test or script
+simulates in process differ from the pool's); the kernel exec'ing ngspice, so
+that a deadline kills the process that the caller started (the kernel works
+after ngspice ends); a `genquery` of the kernel's `deps()` as the pin (it
+doesn't follow toolchains, and it holds rules that never reach the key); any
+line that begins with "error" as ngspice's error (a valid transient of a node
+"error" failed, by the initial solution's line of it); the kernel kept in
+ledare/sim/solver behind the toolbox's alias until step 6, which reruns every
+simulation anyway (a difference that step 6's gate found could then be the
+move's as well as step 6's own; proposals/pdk_packages.md, step 4 and its
+Acceptance).
 
 **A session fails where ngspice didn't complete an analysis, or interrupted one,
 or resumed one, whatever ngspice exits with, as the pinned ngspice states it on
@@ -2191,27 +2207,27 @@ Monte Carlo seeds or without (the deck compiler's `shares`, which takes no other
 analysis), writes its testbench's own independent sources at 0, its top module
 named by that structure (`_structure`), and sets each source's value by `alter`
 after what each seed saves: the decks of one structure share every line up to
-there, whose length its plan records (`PreparedSession.shared`), and a Monte
-Carlo sample's shares its lines again between each two seeds' own, the seed's
-read-back and the next seed's start, which its plan records too
-(`PreparedSession.seams`), written so by the simulator rather than found in the
-text. Merging simulates a stage's requests that share their lines in one
-session, with either models apart: those lines, and between them each request's
-own, which writes its outputs under names of its own (`combined_request` in
-ledare/toolbox/ngspice/merge/lib.rs, whose `key` and `sessions` say which
-requests share one). So every request's analyses of a Monte Carlo seed run on
-one reading of the circuit, and on a PDK whose subcircuits take Ledare's
-estimate of each finger's stress, the seed's read-back of it, which reads the
-circuit again with every dealt value negated, runs once after them, whose
-outputs are every member's (`CombinedSession.shared_outputs`). The plans name
-the session with its requests, each stage's with the earlier stages'
-(`Preparation.combined`), by which planning and readers read a request's result
-from its session's ("Merging is a Rust program, ..."). A request's results are
-those of its request simulated alone, to the bit, as ngspice carries nothing
-from one request's analyses to the next's that moves them (combined_test.py, on
-both PDKs, with Monte Carlo seeds and without). So a measurement of each figure
-under Monte Carlo costs no session more, two measurements' analyses of a chunk
-taking 28 to 51 % less time together than apart (the OTAs' chunks of 8 seeds, an
+there, whose length the deck compiler records of its lowered request
+(`LoweredRequest.shared`), and a Monte Carlo sample's shares its lines again
+between each two seeds' own, the seed's read-back and the next seed's start,
+which it records too (`seams`), written so by the simulator rather than found in
+the text. The compile program simulates a stage's requests that share their
+lines in one session, with each set of models apart: those lines, and between
+them each request's own, which writes its outputs under names of its own
+(`combined_request` in ledare/toolbox/ngspice/merge/lib.rs, whose `key` and
+`sessions` say which requests share one). So every request's analyses of a Monte
+Carlo seed run on one reading of the circuit, and on a PDK whose subcircuits
+take Ledare's estimate of each finger's stress, the seed's read-back of it,
+which reads the circuit again with every dealt value negated, runs once after
+them, whose records are every member's. The stage's index places each simulation
+at its member of the session (`Member`, `Located`), by which planning and
+readers read a simulation's result from its session's ("A stage's index is how
+every reader finds a simulation's results, ..."). A request's results are those
+of its request simulated alone, to the bit, as ngspice carries nothing from one
+request's analyses to the next's that moves them (combined_test.py, on both
+PDKs, with Monte Carlo seeds and without). So a measurement of each figure under
+Monte Carlo costs no session more, two measurements' analyses of a chunk taking
+28 to 51 % less time together than apart (the OTAs' chunks of 8 seeds, an
 operating point and an AC analysis a seed, which the merge request that made the
 change timed), and the points of a transfer that differ in their sources'
 values, as a DAC's codes, are each its own testbench, which share a session at
@@ -2240,8 +2256,8 @@ touch, its sources and each analysis's options, and only its testbench's own
 independent sources' DC values leave its netlist; a value or an option that they
 leave set, or a netlist that differs in anything else, would make a request's
 figures depend on what shares its session. *Rejected:* a corner's supplies alone
-(the conditions would have to reach merging, and the current DAC's codes at a
-corner, most of the gain, would simulate apart); operating points alone (the
+(the conditions would have to reach the merging, and the current DAC's codes at
+a corner, most of the gain, would simulate apart); operating points alone (the
 folded cascode's operating points and AC analyses, 135 sessions in 15, would
 simulate apart); Monte Carlo samples apart (a measurement of each figure would
 load the models and read the circuit again for each, and a transfer's points
@@ -2267,41 +2283,129 @@ values); an action a stage that splits each session's result into its requests',
 under their own digests (363 actions more for the blocks' pools, about 1 s each,
 which the plans' sessions spare); a session a request (the cost above).
 
-**Merging is a Rust program, the one implementation, which writes the bytes that
-the Python merging that it replaced wrote, but where requests with the models
-that deal mismatch share a session, which the Python never merged.** A stage's
-`LedareMerge` action runs the PDK's simulator's merge program
-(`PdkInfo.simulator.merge`), the ngspice simulator's `preparation_merge`
-(ledare/toolbox/ngspice/merge, in the toolbox since step 4.3a of
-proposals/pdk_packages.md), which reads its plan and requests and writes the
-merged plan and the stage's sessions. It is bookkeeping over protobufs, which
-the Python spent most of each action on, besides the sandbox's linking of its
-runfiles, most of them the hermetic interpreter's standard library, at some 600
-actions of a sign-off rebuild; compiled, it takes milliseconds on most stages
-(the merge request that made the change measured both). The tests that exercise
-merging (`combined_test.py`, ledare/spec/merge/copy_test.py and
-ledare/toolbox/ngspice/merge/merge_test.py) run the same binary directly. What
-it writes is in every solver action's key, so a change of a byte reruns every
-simulation of every block: its encoding is prost's, which is protobuf's
-deterministic one for these messages (no maps; prost writes a message's fields
-in the order of their numbers, and packs repeated numbers, as proto3 does, which
-copy_test.py holds to Python's, as recorded), a deck's shared length counts
-characters, as Python's `str` did, and merge_test.py pins the digests of what it
-writes for a stage that takes every branch that the Python had, which the Python
-wrote (and the pools of the voltage divider, the current DAC, the folded cascode
-and the OTA, before and after layout, merged again to the same bytes, when it
-replaced the Python), but the session of its requests with the models that deal
-mismatch, which the Python wrote alone; tests.rs pins a Monte Carlo session's
-deck, and copy_test.py the encoding of its plan's seams and sessions. A change
-that means to write other bytes updates those digests, and reruns the
-simulations. *Rejected:* the Python, made faster (imports trimmed or a zipapp
-still start the interpreter and link its standard library in every action's
-sandbox); a persistent worker (a protocol and a process to keep for a tool that,
-compiled, takes milliseconds); the Rust tool for the pool and Python for the
-stages in process (two implementations of one byte format to keep in step, whose
-drift would make the in-process sweep's sessions and results, as they were,
-differ from the pool's); merging in the planner's last batch, when stages
-planned in several (merging read every batch, which planned in parallel).
+**The compile program compiles a stage's file of simulations, in one process,
+into its sessions' requests, the stage's index and its state, and merges the
+stage's requests that share their lines into one session as the merge program
+did; its exit status says whose a failure is.** A stage's `LedareCompile` action
+runs the PDK's simulator's compile program (`PdkInfo.simulator.compile`, the
+ngspice simulator's `ngspice_compile`, batch_main.rs on the crate
+`batch_compile`) with the files that the simulator names for it
+(`PdkInfo.simulator.compile_files`: its configuration, its cells' devices, the
+facts that planning reads too and its estimates' coefficients, each a `File`
+input, so that a remote worker has each file that it reads), the stage's
+simulations and number and, of each stage after the first, the state that the
+stage before's action wrote (proposals/pdk_packages.md, "The compile program's
+batch interface"). It writes the stage's index, its next state, each session's
+request in the directory of its set of models, `<session>.binpb`, named by the
+SHA-256 of the request's bytes in lower-case hex, and an empty marker of each
+plot's Arrow file, `<plots>/<session>/<file>.arrow`, by which the solver's
+template declares the session's outputs; and nothing else. It exits 1 of a
+simulation that doesn't compile, printing every such simulation's invocation,
+position and the compiler's words; 2 of a command line, a file or a set that
+isn't the interface's; and 4 of a file that it can't read or write, so that a
+caller outside Bazel, `kernel.execute`, keeps its classes of failure
+(netlists_and_simulation.md, "A simulation pool's actions and a spec check's
+report actions have no deadline of their own"). It lowers each simulation with
+the deck compiler (`sim_compile`), keys each by the digest of its lowered
+request, the encoding that the merge read (`LoweredRequest`, lowered.proto), and
+groups a set's fresh members into sessions with the merge's library
+(`preparation_merge`'s `key`, `sessions` and `combined_request`), so that a
+member's key is the digest of the request that the merge was given and a
+session's deck is the merge's to the byte: step 6's deck firewall held every
+stage-0 session of every pool to the merge's deck, its `.spiceinit`, its outputs
+and its members, in order, before any simulation ran (proposals/pdk_packages.md,
+"Step 6's gate"). Its encoding is buffa's, deterministic, of a request in the
+simulator's own format (request.proto), which Ledare doesn't decode; what it
+writes is in every solver action's key, so a change of a byte reruns every
+simulation of every block. It holds each simulation's lowered request, its deck
+at its length, until the stage's sessions are merged, each distinct simulation's
+bindings once, and no parsed deck or table of every request: a parsed deck of an
+extracted block and its tables of every vector that it saves are many times its
+text, and a session's are made again of its own deck. So the current DAC's stage
+after layout on sky130A, 3,448 operating points of its extraction, compiles in 2
+minutes and 1.9 GB at most (2026-12-06), where a cache of every request's parsed
+deck and tables took more than 15 GB and the system killed the action.
+batch_tests.rs holds its requests to the gate's resolver of the members' decks
+and each refusal to its words, and the pool gate compares a stage's sessions
+across the cutover by their members' keys. *Rejected:* the deck compiler per
+call and the merge per stage, as before step 6 (two programs, the requests that
+the merge rewrote between them, and the framework's deck compiler an exception
+of the dependency test); a compile action per call (thousands of actions more,
+and a merge still); the framework compiling Ledare's simulations (the
+simulator's deck in Ledare's code); one batch of every stage (a later stage's
+simulations come of the earlier stages' results).
+
+**A stage's index is how every reader finds a simulation's results: its member
+in a session, its seed, its files and Ledare's labels of what its readers bind;
+the compile state is the compile program's own record between a pool's stages,
+which no reader reads.** The index (`ledare.sim.Compiled`,
+ledare/sim/index.proto) lists the stage's members, each its key, its set, its
+stage, its session's name, its seeds and what its read-backs record (`Member`);
+each simulation of the stage's file, at its position, located at its member, of
+its seed, with its analyses' plots' files, its capture's and its listing's
+names, its noise totals', and the estimates that it deals and the cells whose
+mismatch the copy of the models adds (`Located`); and each simulation's
+bindings, the labels of its testbench's nets and sources, its probes, the nets
+and parts inside the block under test and its kept devices' vectors
+(`Bindings`). Every reader opens a simulation's results through its stage's
+index (`spec_decode::stages`, the runner's, sign-off's, the views' and the
+gate's), never by a session's name that it computes or a file's name that it
+knows, so that a simulator names its sessions and files as it will
+(proposals/pdk_packages.md, "The index"). A planner's plan holds each
+invocation's history, the stage and the positions of its simulations in each
+stage's file (`PreparedInvocation.history`), and no session, digest or deck. The
+state (`CompileState`, this package's state.proto) records each member that the
+pool's stages so far located, by its set and key, with its stage and session, so
+that a later stage's simulation of a request that an earlier stage simulated is
+located at that session and not simulated again, as the plans' seen digests did.
+*Rejected:* the plans' sessions, seen digests and sessions of several, as before
+step 6 (the planner's format held the simulator's sessions, and every reader
+read a request's result by its digest); the state in the index (every reader's
+input would change with what only the compile program reads); a reader's own
+lookup of a simulation's session (each reader would know the simulator's names).
+
+**A PDK's sets of models are the ones its simulator lists, each a name and a
+directory of models, in the simulator's order: the ngspice simulator's
+`ordinary` and `mismatch`.** `PdkInfo.simulator.sets` replaced the two fixed
+roles, `models` and `mismatch_models`, at step 6, through every place that named
+them: the compile program's `--requests=<set>=<directory>`, a round's
+`<pool>/<set>_requests_<n>`, the solver target's `solve/<set>_requests` and
+`solve/<set>_results`, the removal's stamps and every reader's
+`--results=<set>=<directory>` (proposals/pdk_packages.md, "The map of model
+sets"). A reader's list of a pool's results directories is the sets' in the
+simulator's order, each set's in its stages' order, the order before step 6, so
+that a `Stored` reading's position names the directory that it named; every set
+has its pair at every stage, whether or not its sessions use it; and
+`ledare_pdk` refuses at analysis a set whose name isn't lower-case letters and
+digits, beginning with a letter, or that two sets share, as every rule and
+program that takes one holds it to the same before it makes a path or splits an
+argument of it. A set that a simulator adds is added after its others; one that
+reorders its sets changes what readings mean. *Rejected:* the two roles kept
+(the framework would name the ngspice simulator's sets); a map of sets in no
+order (a reading's position names a directory).
+
+**A PDK's solve program solves one session's request into the directory that its
+caller gives, as the solver's contract states of any simulator; Ledare checks
+each request and marker that a compile program names before any solve program
+runs.** The solver's template runs the solve program (`PdkInfo.simulator.solve`)
+on `--request`, `--output`, each `--plot` that the markers declare and
+`--model-root`, its set's models, as the ngspice simulator's kernel took them
+(proposals/pdk_packages.md, "The solver's contract"): it writes the session's
+directory whole or not at all, its result (`ledare.sim.SessionResult`: the
+request's digest, each listing's devices and each read-back's record) and each
+plot's Arrow file of Ledare's names, version 2; it exits 1 where the session
+fails, 2 of its caller's mistake, 3 past a deadline that an in-process caller
+gives, which a solver action never does, and 4 of the machine's. One artifact of
+a round's requests: each set's link, `solve/<set>_requests`, is what the
+template and the removal of stale results both read. The removal's stamps order
+whatever reads a stage's results, and no solver action or compile action takes
+one. The template refuses, naming the round and the entry, an entry of a set's
+requests that isn't a file directly in its directory named by the SHA-256 form,
+and a marker that isn't an empty file of a session's directory named as a plot's
+file, before it makes a path of a name. *Rejected:* each PDK's own solver wiring
+(the sharing of sessions across pools, and its sharing test, would be each
+PDK's); the framework reading a request (the simulator's format would be
+Ledare's).
 
 **Top-level `onoise*` and `inoise*` nets take ngspice-47's bare spelling before
 `deck.rs`'s `noise` analysis and its wrapped `v(...)` spelling afterward; any

@@ -1,29 +1,38 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The solver kernel's protocol, and `execute`, which runs the kernel for
-in-process callers, with ngspice where `ngspice` finds it.
+"""A PDK's simulator run in process, a thin adapter over its two programs
+(proposals/pdk_packages.md, "In-process callers"): `execute` compiles a
+batch of simulations with the PDK's compile program and solves each of its
+sessions' requests with the PDK's solve program, each a process, as a pool's
+round runs them (ledare/spec/simulation.bzl, `LedareCompile` and the solver
+actions), with ngspice where `ngspice` finds it.
 
-The kernel is a Rust program, the ngspice simulator's solve program
-(ledare/toolbox/ngspice/solver), which every solver action runs alone
-(ledare/spec/simulation.bzl), so whatever it holds is in every solver
-action's key: kernel_closure_test pins that. `execute` runs
-the same binary, so that what its in-process callers simulate, a block's
-bench test or characterization script (through data_run) and Ledare's
-tests, is the pool's to the byte where the request, the models that it is
-simulated with (the PDK's, or the copy that deals mismatch by device, which
-the kernel is given apart from the request) and ngspice are the same. Where
-the merge tool made one session of several requests, it prefixed the
-members' outputs, and so the request differs, and with it the digest in the
-session's protobuf, from that of a member simulated alone. A sweep's variant
-simulates through its pool. The action gives it no deadline; `execute`'s is
-for in-process callers.
+The PDK's manifest names both programs, the compile program's own files and
+the directory of each set of models (`PdkManifest.compile_program`,
+`compile_files`, `solve_program` and `sets`), which a caller's runfiles
+carry where it depends on the PDK's simulator, as each PDK's library does
+(`//pdks/<pdk>:<pdk>_library`). So what an in-process caller simulates, a
+block's bench test or characterization script (through data_run) and
+Ledare's tests, is the pool's to the byte where the simulations, the models
+and ngspice are the same. A pool's solver action gives the solve program no
+deadline; `execute`'s is for in-process callers.
 
-A session's result is a directory: its protobuf, `session.binpb`
-(`SESSION`), of the request's digest and its text outputs, and each plot's
-Arrow file, its output's name with `.raw` replaced by `.arrow`
-(`plot_file`), which the runner's decoder reads (ledare/spec/measurements/
-framework/decode.py); no Python reads a plot.
+`execute` leaves its batch in the directory that its caller gives: the
+stage's simulations (`simulations.binpb`), the compile program's index of
+them (`compiled.binpb`), and each session's result in its set's directory,
+`<set>/<session>/`, its protobuf, `session.binpb` (`SESSION`), and each
+plot's Arrow file, which the runner's reader reads through the index
+(ledare/spec/measurements/framework/decode_extension.rs,
+`simulation_results`); no Python reads a plot.
+
+Its failures keep their classes, by the programs' exit statuses: a
+simulation that doesn't compile, the compile program's 1, and a session
+that fails, the solve program's 1, raise SimulationError; a deadline
+passed, the solve program's 3, SimulationTimeout; either's 2, its caller's
+mistake, refused before it simulates, ValueError; and either's 4, or a
+signal that stops it, OSError, the machine's, which says nothing of the
+simulations, so that session_cache doesn't keep it.
 """
 
 from __future__ import annotations
@@ -33,24 +42,25 @@ import hashlib
 import signal
 import subprocess
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
+from ledare.pdk import pdk as pdk_lib
 from ledare.sim import session_pb2
-
-MODELS = "@LEDARE_MODELS@"
-OUTPUT = "@LEDARE_OUTPUT@"
 
 _KERNEL = "ledare/toolbox/ngspice/solver/kernel"
 _NGSPICE = "third_party/ngspice/ngspice"
 
-# The kernel's exit status where its command line is wrong, as files to
-# write that aren't the request's or a session's directory that isn't absent
-# or empty, the caller's mistake; where ngspice ran past its deadline; and
-# where its own I/O failed, not the session (solver/main.rs).
+# The programs' exit statuses where their command line is wrong, the
+# caller's mistake; where ngspice ran past its deadline (the solve
+# program's alone); and where their own I/O failed, not the simulations
+# (proposals/pdk_packages.md, "The compile program's batch interface" and
+# "The solver's contract").
 _USAGE = 2
 _TIMEOUT = 3
 _IO = 4
@@ -59,48 +69,44 @@ _IO = 4
 # `SESSION`).
 SESSION = "session.binpb"
 
+# The batch's files in its directory, beside each set's directory of
+# sessions, whose names, lower-case letters and digits, none of these is.
+SIMULATIONS = "simulations.binpb"
+COMPILED = "compiled.binpb"
+_STATE = "_state.binpb"
+_REQUESTS = "_requests"
+_PLOTS = "_plots"
+
 
 class SimulationError(RuntimeError):
-    """A failed solver invocation or invalid solver output."""
+    """A simulation that doesn't compile, a session that fails, or invalid
+    solver output."""
 
 
 class SimulationTimeout(SimulationError):
     """ngspice ran past its deadline, which a busy machine may make."""
 
 
-def digest(request: session_pb2.SessionRequest) -> str:
-    return hashlib.sha256(request.SerializeToString(deterministic=True)).hexdigest()
+def digest(request: bytes) -> str:
+    """The SHA-256 of a request's bytes, which names its session."""
+    return hashlib.sha256(request).hexdigest()
 
 
-def plot_file(name: str) -> str:
-    """The name of the file of the plot output `name` in its session's
-    directory, `name` with `.raw` replaced by `.arrow` (solver/lib.rs,
-    `plot_file`); raises SimulationError of a name that doesn't end with
-    `.raw`, which no plot output's does."""
-    if not name.endswith(".raw"):
-        raise SimulationError(f"{name} is a plot, whose output's name ends with .raw")
-    return name.removesuffix(".raw") + ".arrow"
-
-
-def files(request: session_pb2.SessionRequest, directory: Path) -> list[Path]:
-    """The files of `request`'s session in `directory`, as the kernel writes
-    them: its protobuf, and each plot output's Arrow file, in the request's
-    order."""
-    return [directory / SESSION] + [
-        directory / plot_file(output.name)
-        for output in request.outputs
-        if not output.text
-    ]
+def files(plots: Sequence[str], directory: Path) -> list[Path]:
+    """The files of a session in `directory`, as the solve program writes
+    them: its protobuf, and each of `plots`, the session's plots' files, in
+    their order."""
+    return [directory / SESSION] + [directory / plot for plot in plots]
 
 
 @functools.cache
 def _kernel() -> str:
-    files = runfiles.Create()
+    found = runfiles.Create()
     key = ledare_runfiles.own_path(_KERNEL)
-    path = files.Rlocation(key) if files is not None else None
+    path = found.Rlocation(key) if found is not None else None
     if path is None or not Path(path).exists():
         raise SimulationError(
-            f"the kernel ({key}) is not in the runfiles; depend on "
+            f"the solve program ({key}) is not in the runfiles; depend on "
             "//ledare/sim:kernel_lib"
         )
     return path
@@ -110,17 +116,17 @@ def ngspice() -> tuple[str, dict[str, str]]:
     """ngspice in the runfiles, and the runfiles' environment, which an
     in-process caller gives `execute` to run it with: its program carries
     //third_party/ngspice. Raises SimulationError where it isn't there."""
-    files = runfiles.Create()
+    found = runfiles.Create()
     path = (
-        files.Rlocation(ledare_runfiles.own_path(_NGSPICE))
-        if files is not None
+        found.Rlocation(ledare_runfiles.own_path(_NGSPICE))
+        if found is not None
         else None
     )
-    if files is None or path is None or not Path(path).exists():
+    if found is None or path is None or not Path(path).exists():
         raise SimulationError(
             "ngspice is not in the runfiles; depend on //third_party/ngspice"
         )
-    return path, files.EnvVars()
+    return path, found.EnvVars()
 
 
 def _signal(number: int) -> str:
@@ -131,52 +137,13 @@ def _signal(number: int) -> str:
         return f"signal {number}"
 
 
-def execute(
-    request: session_pb2.SessionRequest,
-    model_root: Path,
-    ngspice: str,
-    environment: Mapping[str, str],
-    *,
-    timeout: int | None,
-    directory: Path,
-) -> session_pb2.SessionResult:
-    """Simulates `request` with the models in `model_root` into
-    `directory`, its caller's, which it keeps until it has read what it
-    needs of the session's files (`files`), and which nothing else writes:
-    a fresh one of each execution, absent or an empty directory, which the
-    kernel replaces with the session's directory, which it writes beside it
-    and renames, so that `directory` holds one run's whole session, or is
-    left as it was where the session fails; any other is refused, a
-    ValueError, before ngspice runs. It runs
-    `ngspice` in `environment` and a directory of the session's own, its
-    HOME, which it removes as it returns, and, given a `timeout` in seconds,
-    kills it past that and raises SimulationTimeout; it raises
-    SimulationError where the session fails, which leaves none of its files,
-    and OSError where the kernel's own I/O does (a full disk, too many open
-    files, no temporary directory), as the Python kernel did, or a signal
-    stops the kernel (an interrupted test or script), which say nothing of the
-    session, so that session_cache doesn't keep them. Returns the session's
-    protobuf: its digest and its text outputs."""
-    written = files(request, directory)
-    with tempfile.TemporaryDirectory(prefix="ledare-kernel-") as temporary:
-        given = Path(temporary) / "request.binpb"
-        given.write_bytes(request.SerializeToString(deterministic=True))
-        completed = subprocess.run(
-            [
-                _kernel(),
-                f"--request={given}",
-                f"--output={written[0]}",
-                *(f"--plot={plot}" for plot in written[1:]),
-                f"--model-root={model_root}",
-                f"--ngspice={ngspice}",
-                *(f"--env={name}={value}" for name, value in environment.items()),
-                *([f"--timeout-s={timeout}"] if timeout is not None else []),
-            ],
-            capture_output=True,
-            check=False,
-        )
+def _ran(command: Sequence[str], what: str) -> None:
+    """Runs `command`, the program `what`, mapping its exit status to its
+    class: 3 SimulationTimeout, 2 ValueError, 4 or a signal OSError, and any
+    other failure SimulationError, each in the program's words."""
+    completed = subprocess.run(list(command), capture_output=True, check=False)
     if completed.returncode < 0:
-        raise OSError(f"the kernel was stopped by {_signal(-completed.returncode)}")
+        raise OSError(f"{what} was stopped by {_signal(-completed.returncode)}")
     if completed.returncode:
         message = completed.stderr.decode(errors="replace").removesuffix("\n")
         if completed.returncode == _TIMEOUT:
@@ -186,6 +153,204 @@ def execute(
         if completed.returncode == _USAGE:
             raise ValueError(message)
         raise SimulationError(
-            message or f"the kernel failed with status {completed.returncode}"
+            message or f"{what} failed with status {completed.returncode}"
+        )
+
+
+def solve(
+    request: bytes,
+    plots: Sequence[str],
+    model_root: Path,
+    ngspice: str,
+    environment: Mapping[str, str],
+    *,
+    timeout: int | None,
+    directory: Path,
+    program: str | None = None,
+) -> session_pb2.SessionResult:
+    """Solves `request`, a session's request in the simulator's format, with
+    the models in `model_root` into `directory`, its caller's, writing its
+    protobuf and each of `plots`, its plots' files (`files`). `directory`
+    is a fresh one of each session, absent or an empty directory, which the
+    solve program replaces with the session's directory, which it writes
+    beside it and renames, so that `directory` holds one run's whole session,
+    or is left as it was where the session fails; any other is refused, a
+    ValueError, before ngspice runs. It runs `program`, the PDK's solve
+    program (`Simulator.solve`), or Ledare's ngspice solve program where it
+    is None, with `ngspice` in `environment` and, given a `timeout` in
+    seconds, kills ngspice past that and raises SimulationTimeout; it raises
+    SimulationError where the session fails, and OSError where the program's
+    own I/O does or a signal stops it. Returns the session's protobuf."""
+    written = files(plots, directory)
+    with tempfile.TemporaryDirectory(prefix="ledare-solve-") as temporary:
+        given = Path(temporary) / "request.binpb"
+        given.write_bytes(request)
+        _ran(
+            [
+                program or _kernel(),
+                f"--request={given}",
+                f"--output={written[0]}",
+                *(f"--plot={plot}" for plot in written[1:]),
+                f"--model-root={model_root}",
+                f"--ngspice={ngspice}",
+                *(f"--env={name}={value}" for name, value in environment.items()),
+                *([f"--timeout-s={timeout}"] if timeout is not None else []),
+            ],
+            "the solve program",
         )
     return session_pb2.SessionResult.FromString(written[0].read_bytes())
+
+
+class Solve(Protocol):
+    """How a session is solved into the directory that its caller gives:
+    `solve`, or `session_cache.solve`, which shares a session's result
+    within a test's run, as Ledare's tests of Monte Carlo samples and of the
+    PDKs' conformance share theirs."""
+
+    def __call__(
+        self,
+        request: bytes,
+        plots: Sequence[str],
+        model_root: Path,
+        ngspice: str,
+        environment: Mapping[str, str],
+        *,
+        timeout: int | None,
+        directory: Path,
+        program: str | None = None,
+    ) -> session_pb2.SessionResult: ...
+
+
+@dataclass(frozen=True)
+class Simulator:
+    """A PDK's simulator, as its manifest names it: its compile program and
+    the arguments that give it the PDK's descriptor and its own files, in
+    the order of its compile action; its solve program; and each set of
+    models, by its name, with its directory, in the simulator's order."""
+
+    compile: str
+    arguments: tuple[str, ...]
+    solve: str
+    sets: tuple[tuple[str, Path], ...]
+
+
+def simulator(pdk: pdk_lib.Pdk) -> Simulator:
+    """`pdk`'s simulator, from its manifest, each file found where the
+    manifest's paths say. Raises SimulationError where the PDK names no
+    simulator, and FileNotFoundError where a file isn't there."""
+    manifest = pdk_lib.manifest_of(pdk)
+    if not manifest.compile_program or not manifest.solve_program:
+        raise SimulationError(f"{manifest.name} names no simulator")
+    descriptor = pdk_lib.resolve(pdk, manifest.descriptor, "descriptor")
+    return Simulator(
+        compile=str(pdk_lib.resolve(pdk, manifest.compile_program, "compile_program")),
+        arguments=(
+            f"--descriptor={descriptor}",
+            *(
+                f"{given.flag}={pdk_lib.resolve(pdk, given.path, given.flag)}"
+                for given in manifest.compile_files
+            ),
+        ),
+        solve=str(pdk_lib.resolve(pdk, manifest.solve_program, "solve_program")),
+        sets=tuple(
+            (found.name, pdk_lib.model_set(pdk, found.name)) for found in manifest.sets
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class Compiled:
+    """A batch compiled, and solved where `execute` made it: its file of
+    simulations, the compile program's index of them, and each set's
+    directory of sessions, by the set's name, in the simulator's order, as
+    the runner's reader takes them."""
+
+    simulations: Path
+    index: Path
+    results: tuple[tuple[str, Path], ...]
+
+
+def compile_batch(
+    simulations: bytes, given: Simulator, directory: Path
+) -> tuple[Compiled, dict[str, list[tuple[str, list[str]]]]]:
+    """Compiles `simulations`, a `StageSimulations`' bytes, as a pool's
+    first stage, with `given`'s compile program, into `directory`, an empty
+    directory of the caller's: the batch (`Compiled`), each set's directory
+    of sessions not yet made, and each set's sessions, by the set's name,
+    each its name and its plots' files, in their names' order. Raises
+    SimulationError, in the compile program's words, where a simulation
+    doesn't compile."""
+    path = directory / SIMULATIONS
+    path.write_bytes(simulations)
+    requests = directory / _REQUESTS
+    plots = directory / _PLOTS
+    _ran(
+        [
+            given.compile,
+            *given.arguments,
+            f"--simulations={path}",
+            "--stage=0",
+            f"--compiled={directory / COMPILED}",
+            f"--next-state={directory / _STATE}",
+            *(f"--requests={name}={requests / name}" for name, _ in given.sets),
+            f"--plots={plots}",
+        ],
+        "the compile program",
+    )
+    sessions: dict[str, list[tuple[str, list[str]]]] = {}
+    for name, _ in given.sets:
+        found = sorted(requests.joinpath(name).glob("*.binpb"))
+        sessions[name] = [
+            (
+                request.stem,
+                sorted(
+                    marker.name for marker in plots.joinpath(request.stem).glob("*")
+                ),
+            )
+            for request in found
+        ]
+    return (
+        Compiled(
+            simulations=path,
+            index=directory / COMPILED,
+            results=tuple((name, directory / name) for name, _ in given.sets),
+        ),
+        sessions,
+    )
+
+
+def execute(
+    simulations: bytes,
+    pdk: pdk_lib.Pdk,
+    ngspice: str,
+    environment: Mapping[str, str],
+    *,
+    timeout: int | None,
+    directory: Path,
+    solve: Solve = solve,
+) -> Compiled:
+    """Compiles `simulations`, a `StageSimulations`' bytes, with `pdk`'s
+    compile program once (`compile_batch`), and solves each of its sessions'
+    requests with its solve program on its set's models (`solve`, or the
+    `Solve` given), each within `timeout` seconds, into `directory`, its
+    caller's, an empty directory, which it keeps until it has read what it
+    needs of the sessions' files, and which nothing else writes. Raises as
+    `compile_batch` and `solve` do; a failure leaves the sessions solved before
+    it."""
+    given = simulator(pdk)
+    compiled, sessions = compile_batch(simulations, given, directory)
+    for name, model_root in given.sets:
+        results = directory / name
+        results.mkdir()
+        for session, plots in sessions[name]:
+            solve(
+                (directory / _REQUESTS / name / f"{session}.binpb").read_bytes(),
+                plots,
+                model_root,
+                ngspice,
+                environment,
+                timeout=timeout,
+                directory=results / session,
+                program=given.solve,
+            )
+    return compiled

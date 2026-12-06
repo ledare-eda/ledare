@@ -32,7 +32,6 @@ from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import raw_testing, session_testing
 from ledare.sim.gradient import Gradient
 from ledare.spec.conditions import Condition
-from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import measured
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import Ac, Analysis, Op, Simulation
@@ -436,10 +435,11 @@ def compiled(
     analyses: Sequence[Analysis] = (Op(), Ac(FREQUENCY_HZ, FREQUENCY_HZ, 1)),
     *,
     gradient: bool = False,
-) -> protocol_pb2.PlannedSimulation:
+) -> measured.Alone:
     """`block`'s simulation of `analyses` at 27 degC on gf180mcuD, compiled
-    by the deck compiler; under `GRADIENT` where `gradient`. Raises
-    ProtocolError where the compiler refuses it."""
+    alone by the PDK's compile program; under `GRADIENT` where `gradient`.
+    Raises ProtocolError, or kernel.SimulationError, where the compile
+    program refuses it."""
     fixture = fixture_proto(block)
     if gradient and not any(a.HasField("places") for a in fixture.annotated):
         # A gradient reads the places of the testbench's fingers, of which it
@@ -450,14 +450,12 @@ def compiled(
         [simulation_proto(Simulation(tuple(analyses)))],
         Condition(_PDK, gradient=GRADIENT if gradient else None),
     )
-    return planned
+    return measured.alone(planned, _PDK)
 
 
-def outputs(
-    planned: protocol_pb2.PlannedSimulation, timeout: int = 300
-) -> dict[str, bytes]:
+def outputs(planned: measured.Alone, timeout: int = 300) -> dict[str, bytes]:
     """The outputs of `planned`'s request, by their names, as the pinned
-    ngspice writes them and the kernel holds them."""
+    ngspice writes them and the solve program holds them."""
     with tempfile.TemporaryDirectory(prefix="switch-law-") as directory:
         return session_testing.simulated(
             planned.request,

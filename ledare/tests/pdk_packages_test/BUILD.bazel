@@ -5716,6 +5716,7 @@ ledare_simulator(
     ],
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
+    # buildifier: disable=unsorted-dict-items
     sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
@@ -5731,6 +5732,7 @@ ledare_simulator(
     config = "simulation.txtpb",
     facts = "simulator_facts.txtpb",
     kind = "ngspice",
+    # buildifier: disable=unsorted-dict-items
     sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
@@ -5992,6 +5994,7 @@ ledare_simulator(
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
+    # buildifier: disable=unsorted-dict-items
     sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch_models": "//pdks/sky130A:sky130A_mismatch_models",
@@ -6012,6 +6015,7 @@ ledare_simulator(
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
+    # buildifier: disable=unsorted-dict-items
     sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
@@ -6032,6 +6036,7 @@ ledare_simulator(
     compile = ":fixture_compile_bin",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
+    # buildifier: disable=unsorted-dict-items
     sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
@@ -6052,6 +6057,7 @@ ledare_simulator(
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     kind = "ngspice",
+    # buildifier: disable=unsorted-dict-items
     sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
@@ -6074,6 +6080,7 @@ ledare_simulator(
     estimates = ["//pdks/sky130A:estimated_well_bias"],
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
+    # buildifier: disable=unsorted-dict-items
     sets = {
         "ordinary": "//pdks/sky130A:sky130A_models",
         "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
@@ -6109,6 +6116,7 @@ ledare_simulator(
     ],
     facts = "//pdks/gf180mcuD:ngspice_facts",
     kind = "ngspice",
+    # buildifier: disable=unsorted-dict-items
     sets = {
         "ordinary": "//pdks/gf180mcuD:gf180mcuD_models",
         "mismatch": "//pdks/gf180mcuD:gf180mcuD_mismatch_models",

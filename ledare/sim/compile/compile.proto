@@ -216,9 +216,13 @@ message Condition {
   repeated Swept swept = 9;
   // A gradient across the block under test; unset where there is none.
   Gradient gradient = 10;
-  // Ledare's estimates of a mismatch that the PDK's models don't draw,
-  // which a sample that deals mismatch deals too (`Condition.estimated`).
-  repeated Estimate estimated = 11;
+  // Was Ledare's estimates of a mismatch that a sample dealt, in the deck
+  // compiler's terms; a sample deals the block's choices of the simulator's
+  // estimates in physical units since step 6 of proposals/pdk_packages.md
+  // (`StageSimulations.estimates`), which the compile program refuses
+  // beside a condition that carries this field (exit 2).
+  reserved 11;
+  reserved "estimated";
   // For a Monte Carlo sample, the seeds of the session that simulates it,
   // in their order, `sample` among them, each once and above 0, as whoever
   // plans resolves them: the symmetry calibration's chunks, of at least 32

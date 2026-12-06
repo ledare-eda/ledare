@@ -26,7 +26,8 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 /// A transient's plot of `columns` in `path`, its vectors `time`, then
-/// `v(n<k>)` of each further column, without its session's protobuf.
+/// `v(n<k>)` of each further column, each of its kind's unit, without its
+/// session's protobuf.
 fn orphan(path: &Path, columns: &[&[f64]]) {
     let plot = Written {
         name: "tran".to_string(),

@@ -513,9 +513,8 @@ impl Condition {
             .collect()
     }
 
-    /// The condition as a type's call holds it (`condition_proto`), with
-    /// `estimated`.
-    pub fn proto(&self, estimated: &[compile::Estimate]) -> compile::Condition {
+    /// The condition as a type's call holds it (`condition_proto`).
+    pub fn proto(&self) -> compile::Condition {
         let mut found = compile::Condition {
             corner: self.corner.clone(),
             passive_corner: self.passive_corner.clone(),
@@ -526,7 +525,6 @@ impl Condition {
             mismatch: self.mismatch,
             process: self.process,
             swept: self.compile_swept(),
-            estimated: estimated.to_vec(),
             ..Default::default()
         };
         if let Some(gradient) = &self.gradient {

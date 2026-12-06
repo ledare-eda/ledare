@@ -2,13 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What a round that only copies writes, and which arguments it reads.
-//! copy_test.py holds the tool to the bytes that the planner writes.
 
 use super::*;
 
-use preparation_proto::ledare::spec::{
-    CombinedSession, PreparedInvocation, Simulated, WorkflowState,
-};
+use preparation_proto::ledare::spec::{PreparedInvocation, Simulated, WorkflowState};
 
 fn invocation(id: &str, complete: bool) -> PreparedInvocation {
     PreparedInvocation {
@@ -16,10 +13,6 @@ fn invocation(id: &str, complete: bool) -> PreparedInvocation {
         complete,
         ..Default::default()
     }
-}
-
-fn strings(values: &[&str]) -> Vec<String> {
-    values.iter().map(|value| value.to_string()).collect()
 }
 
 fn os(values: &[&str]) -> Vec<OsString> {
@@ -53,34 +46,12 @@ fn a_finished_plan_is_copied_in_the_planners_order() {
     let previous = Preparation {
         identity: "block/gf180mcuD/schematic".to_string(),
         invocations: vec![invocation("test/2/0", true), stated.clone()],
-        ..Default::default()
     };
     let plan = copied(&previous).unwrap();
     assert_eq!(plan.identity, previous.identity);
     // By their ids, as strings: "test/10/0" before "test/2/0", each with its
     // history.
     assert_eq!(plan.invocations, vec![stated, invocation("test/2/0", true)]);
-}
-
-/// What the merge kept of the stages before, which the compile program's
-/// state holds since step 6 of proposals/pdk_packages.md, isn't copied.
-#[test]
-fn a_finished_plan_keeps_no_requests_of_the_merge() {
-    let previous = Preparation {
-        identity: "block".to_string(),
-        invocations: vec![invocation("a", true)],
-        seen_requests: strings(&["c", "a"]),
-        seen_mismatch_requests: strings(&["d"]),
-        combined: vec![CombinedSession {
-            digest: "e".repeat(64),
-            members: strings(&["b", "a"]),
-            ..Default::default()
-        }],
-    };
-    let plan = copied(&previous).unwrap();
-    assert!(plan.seen_requests.is_empty());
-    assert!(plan.seen_mismatch_requests.is_empty());
-    assert!(plan.combined.is_empty());
 }
 
 #[test]

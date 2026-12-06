@@ -43,17 +43,20 @@ _CHECKS = [
     "voltages",
 ]
 
-# Ten variants of the inverter on gf180mcuD: one healthy, `ok`; one whose
+# Eleven variants of the inverter on gf180mcuD: one healthy, `ok`; one whose
 # LVS action fails, `lvs`; one whose DRC action fails, `drc`, and one whose
 # sign-off action fails, `signoff`, each a check in its own column; one
 # whose LVS report fails to analyse, `analysis`; two whose spec reports
 # before layout wait on a solver stage that they share, in another package,
 # which fails, `shared_a` and `shared_b`; one whose spec reports before and
 # after layout wait on two such stages, `two`; and one every report of which
-# waits on one of its own targets, whose analysis fails, `whole`; and one
-# whose own target's action fails, which its spec report before layout waits
-# on, while its other reports build, `partial`, as a variant's requirements'
-# merge would fail, which its layout's checks don't read.
+# waits on one of its own targets, whose analysis fails, `whole`; one whose
+# own target's action fails, which its spec report before layout waits on,
+# while its other reports build, `partial`, as a variant's requirements'
+# merge would fail, which its layout's checks don't read; and one whose spec
+# report before layout waits on a stage's compile action, in another package,
+# whose simulation fails to compile, while its other reports build,
+# `compile`.
 rules_for_tests.sweep(
     name = "attr",
     block = "//blocks/inverter",
@@ -66,6 +69,7 @@ rules_for_tests.sweep(
     simulation_stages = 0,
     stand_ins = {
         "analysis|lvs": ":analysis_lvs",
+        "compile|schematic": ":compile_report",
         "drc|drc": ":drc_fails",
         "lvs|lvs": ":lvs_fails",
         "partial|schematic": ":partial_report",
@@ -80,6 +84,7 @@ rules_for_tests.sweep(
     },
     variants = {
         "analysis": json.encode({"wn": {"um": 1.5}}),
+        "compile": json.encode({"wn": {"um": 1.7}}),
         "drc": json.encode({}),
         "lvs": json.encode({"well_tap_between_rows": True}),
         "ok": json.encode({}),
@@ -131,6 +136,7 @@ broken(
         ("shared_b_report", "//framework_tests/private/sweeps/attribution/shared:stage"),
         ("two_report", "//framework_tests/private/sweeps/attribution/shared:stage"),
         ("two_postlayout_report", "//framework_tests/private/sweeps/attribution/shared:post_stage"),
+        ("compile_report", "//framework_tests/private/sweeps/attribution/shared:compile_stage"),
     ]
 ]
 

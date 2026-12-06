@@ -9,7 +9,10 @@ package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
 # labels name none, which the sweeps' reports of ../fixture wait on:
 # `stage`, which two variants' spec reports before layout share, and
 # `post_stage`, which a spec report after layout waits on, beside one before
-# layout that waits on `stage`.
+# layout that waits on `stage`; and for a stage's compile action whose
+# simulation fails to compile, `compile_stage`, which the PDK's compile
+# program fails with its status 1 (proposals/pdk_packages.md, "The compile
+# program's batch interface").
 [
     genrule(
         name = name,
@@ -22,6 +25,7 @@ package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
     for name, words in [
         ("stage", "ngspice stopped: a stand-in for a solver stage that two variants share"),
         ("post_stage", "ngspice stopped: a stand-in for a solver stage after layout"),
+        ("compile_stage", "ngspice_compile stopped: a stand-in for a stage's compile action whose simulation fails to compile"),
     ]
 ]
 

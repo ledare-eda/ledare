@@ -120,11 +120,9 @@ impl Condition {
                 )
             })
             .collect();
-        let estimated = message
-            .estimated
-            .iter()
-            .map(Estimated::from_proto)
-            .collect();
+        // A sample's estimates are the batch's to deal (`StageSimulations.
+        // estimates`), which it sets on the condition it lowers.
+        let estimated = Vec::new();
         Ok(Self {
             corner: message.corner.clone(),
             passive_corner: message.passive_corner.clone(),

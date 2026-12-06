@@ -3,8 +3,8 @@
 
 //! Command-line interface for `pool_gate`:
 //!
-//!     pool_gate list [--pairing] --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
-//!     pool_gate compare [--allow-identity-changes=<scope>]... [--allow-dealt-mismatch=<scope>]... <before> <after>
+//!     pool_gate list --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
+//!     pool_gate compare [--allow-identity-changes=<scope>]... <before> <after>
 //!     pool_gate held --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
 //!     pool_gate compare-held [--pair-sessions-by-place] <before> <after>
 //!
@@ -24,21 +24,18 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use buffa::{Message, MessageField};
 use gate_rust_proto::ledare::spec::gate::PoolListing;
 use lexopt::Arg;
 
 use crate::compare_held::{HeldOptions, compare_held};
 use crate::held::{
-    HELD_DOWNLOAD_REGEX, HELD_FORMAT, HeldReader, HeldWriter, PDK_FACTS, SessionDirectories,
-    held_pool, load_facts, parse_held_build_events,
+    HELD_DOWNLOAD_REGEX, HELD_FORMAT, HeldReader, HeldWriter, SessionDirectories, held_pool,
+    parse_held_build_events,
 };
 use crate::{
-    AllowDealtMismatch, AllowIdentityChanges, DOWNLOAD_REGEX, UNLISTED_ASPECT,
-    UNLISTED_OUTPUT_GROUP, compare_listings, format_listing, inspect_pool, inspect_pool_pairing,
-    load_listing, parse_build_events, parse_build_events_pairing, parse_execution_log,
-    parse_query_label_kind, query_expression, stage_results_query_expression, stage_results_stage,
-    validate_listing,
+    AllowIdentityChanges, DOWNLOAD_REGEX, UNLISTED_ASPECT, UNLISTED_OUTPUT_GROUP, compare_listings,
+    format_listing, inspect_pool, load_listing, parse_build_events, parse_query_label_kind,
+    query_expression, validate_listing,
 };
 
 /// Default finite deadline for `pool_gate list` (in seconds), matching
@@ -57,18 +54,16 @@ const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 const USAGE: &str = "\
 Usage:
-  pool_gate list [--pairing] --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
-  pool_gate compare [--allow-identity-changes=<scope>]... [--allow-dealt-mismatch=<scope>]... <before> <after>
+  pool_gate list --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
+  pool_gate compare [--allow-identity-changes=<scope>]... <before> <after>
   pool_gate held --output=<path> [--workspace=<dir>] [--timeout=<seconds>] [<patterns>...] [-- <bazel-options>...]
   pool_gate compare-held [--pair-sessions-by-place] <before> <after>
 
 Commands:
   list     Query and build simulation pools, then write a deterministic listing
-           of each stage's decoded plan (identity apart) and request digests.
-           With --pairing, writes a binary PoolListing (.binpb) with full
-           decoded plans, authenticated mismatch member records, and a bound
-           execution log captured directly from the build (refusing any
-           caller-supplied --execution_log_* flag after '--').
+           of each stage's decoded plan (identity apart) and its compile
+           action's files: its simulations, index and state, each set's
+           requests and its plots' markers, by their digests.
            Defaults to //blocks/... + //ledare/... + //framework_tests/...,
            excluding negative fails_to_build_test fixtures and wiring-only
            fixtures under //ledare/tests/ tagged 'no-pool-gate' (refused
@@ -86,23 +81,21 @@ Commands:
            only for the named pool kinds: 'spec' (spec_simulations, step 3),
            'signoff' (symmetry/electromigration/channel_simulations, step 7),
            or a comma-separated list of rule kinds.
-           --allow-dealt-mismatch=<scope> permits Decided 4 dealt-Monte Carlo
-           pairing only for 'spec' (spec_simulations) or 'symmetry'
-           (symmetry_simulations), requiring pairing (.binpb) listings and
-           verifying the after listing's bound execution log against expected
-           changed request paths and per-spawn execute-once counts.
            Exits 0 on pass, 1 on diff.
   held     Query and build the pools as list does, downloading every
            session's result too, and write a binary HeldListing (.binpb) of
            what step 6 holds equal: each stage's simulations by their places,
            its sessions by their members' keys, and every file of every
-           session, each plot's columns by their identities, which the
-           gate's own resolver gives them, with the SHA-256 of their values.
+           session, each plot's columns by the identities that its request's
+           table gives their labels, with the SHA-256 of their values.
   compare-held
-           Compare two held listings of one format, pool by pool, each pool
+           Compare two held listings of one format, or one of the format
+           before step 6 with one of step 6's, pool by pool, each pool
            validated whole first: the simulations by their places and what
            each reads, and the sessions by their sets and members' keys and
-           every file and record of each.
+           every file and record of each. Across the formats, what only one
+           writes is set aside: ngspice's names and its plots' names, and
+           what the lister before read of a read-back's text.
            --pair-sessions-by-place pairs sessions instead by the places of
            the simulations that name each of their ranks, for a change that
            renames members' keys (PR 6.3): keys, ranks, decks and files'
@@ -116,7 +109,6 @@ pub enum Action {
     Help,
     List {
         output: PathBuf,
-        pairing: bool,
         workspace: Option<PathBuf>,
         timeout_secs: u64,
         patterns: Vec<String>,
@@ -126,7 +118,6 @@ pub enum Action {
         before: PathBuf,
         after: PathBuf,
         allow_identity_changes: AllowIdentityChanges,
-        allow_dealt_mismatch: AllowDealtMismatch,
     },
     Held {
         output: PathBuf,
@@ -162,10 +153,9 @@ pub fn parse_args(argv: &[OsString]) -> Result<Action, String> {
     }
 }
 
-/// `held`'s arguments, `list`'s without `--pairing`.
+/// `held`'s arguments, `list`'s.
 fn parse_held_args(args: &[OsString]) -> Result<Action, String> {
     match parse_list_args(args)? {
-        Action::List { pairing: true, .. } => Err("held takes no --pairing".to_string()),
         Action::List {
             output,
             workspace,
@@ -219,16 +209,6 @@ fn parse_compare_held_args(args: &[OsString]) -> Result<Action, String> {
     })
 }
 
-/// Checks whether a Bazel flag in `-- <bazel-options>` is an
-/// `--execution_log_*` (or `--noexecution_log_*`) flag, which `list --pairing`
-/// refuses because it captures its own bound execution log.
-fn is_execution_log_flag(arg: &OsStr) -> bool {
-    let Some(s) = arg.to_str() else {
-        return false;
-    };
-    s.starts_with("--execution_log_") || s.starts_with("--noexecution_log_")
-}
-
 fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
     let (gate_args, bazel_args) = match args.iter().position(|a| a == "--") {
         Some(idx) => (&args[..idx], args[idx + 1..].to_vec()),
@@ -237,7 +217,6 @@ fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
 
     let mut parser = lexopt::Parser::from_args(gate_args);
     let mut output: Option<PathBuf> = None;
-    let mut pairing = false;
     let mut workspace: Option<PathBuf> = None;
     let mut timeout_secs: Option<u64> = None;
     let mut patterns: Vec<String> = Vec::new();
@@ -262,12 +241,6 @@ fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
         };
         match arg {
             Arg::Long("help") | Arg::Short('h') => return Ok(Action::Help),
-            Arg::Long("pairing") => {
-                if pairing {
-                    return Err("--pairing given twice".to_string());
-                }
-                pairing = true;
-            }
             Arg::Long("output") => {
                 let val = parser.value().map_err(|err| err.to_string())?;
                 if output.replace(PathBuf::from(val)).is_some() {
@@ -320,18 +293,9 @@ fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
         }
     }
 
-    if pairing && let Some(bad) = bazel_args.iter().find(|arg| is_execution_log_flag(arg)) {
-        return Err(format!(
-            "list --pairing refuses caller-supplied execution log flag {:?} \
-             (it captures a fresh bound --execution_log_json_file directly from its own build)",
-            bad.to_string_lossy()
-        ));
-    }
-
     let output = output.ok_or_else(|| "--output=<path> is required".to_string())?;
     Ok(Action::List {
         output,
-        pairing,
         workspace,
         timeout_secs: timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS),
         patterns,
@@ -342,7 +306,6 @@ fn parse_list_args(args: &[OsString]) -> Result<Action, String> {
 fn parse_compare_args(args: &[OsString]) -> Result<Action, String> {
     let mut parser = lexopt::Parser::from_args(args);
     let mut allow_identity_changes = AllowIdentityChanges::none();
-    let mut allow_dealt_mismatch = AllowDealtMismatch::none();
     let mut positional: Vec<PathBuf> = Vec::new();
 
     while let Some(arg) = parser
@@ -362,16 +325,6 @@ fn parse_compare_args(args: &[OsString]) -> Result<Action, String> {
                     .map_err(|_| "--allow-identity-changes scope must be valid UTF-8".to_string())?;
                 allow_identity_changes.add_scopes(&val)?;
             }
-            Arg::Long("allow-dealt-mismatch") => {
-                let val = parser
-                    .value()
-                    .map_err(|_| {
-                        "--allow-dealt-mismatch requires a scope ('spec' or 'symmetry')".to_string()
-                    })?
-                    .into_string()
-                    .map_err(|_| "--allow-dealt-mismatch scope must be valid UTF-8".to_string())?;
-                allow_dealt_mismatch.add_scopes(&val)?;
-            }
             Arg::Value(val) => positional.push(PathBuf::from(val)),
             Arg::Long(other) => return Err(format!("unknown option '--{other}'")),
             Arg::Short(ch) => return Err(format!("unknown option '-{ch}'")),
@@ -389,7 +342,6 @@ fn parse_compare_args(args: &[OsString]) -> Result<Action, String> {
         before: iter.next().expect("checked len == 2"),
         after: iter.next().expect("checked len == 2"),
         allow_identity_changes,
-        allow_dealt_mismatch,
     })
 }
 
@@ -610,7 +562,6 @@ pub fn execute(
         }
         Action::List {
             output,
-            pairing,
             workspace,
             timeout_secs,
             patterns,
@@ -632,7 +583,6 @@ pub fn execute(
                 &ctx.bazel,
                 ctx.extra_env,
                 &output_path,
-                pairing,
                 timeout_secs,
                 ctx.kill_grace,
                 &patterns,
@@ -650,17 +600,10 @@ pub fn execute(
             before,
             after,
             allow_identity_changes,
-            allow_dealt_mismatch,
         } => {
             let before_path = resolve_path(&ctx.working_dir, &before);
             let after_path = resolve_path(&ctx.working_dir, &after);
-            match run_compare(
-                &before_path,
-                &after_path,
-                &allow_identity_changes,
-                &allow_dealt_mismatch,
-                stdout,
-            ) {
+            match run_compare(&before_path, &after_path, &allow_identity_changes, stdout) {
                 Ok(true) => 0,
                 Ok(false) => 1,
                 Err(msg) => {
@@ -723,8 +666,9 @@ pub fn execute(
 }
 
 /// Lists what step 6 holds equal of the pools of `patterns`: queries them as
-/// `list` does, builds them with every session's result downloaded and the
-/// PDKs' facts, and writes each pool's listing as soon as it is made.
+/// `list` does, builds them with every session's result downloaded and every
+/// stage's compile action's files, and writes each pool's listing as soon as
+/// it is made.
 fn run_held(
     workspace: &Path,
     ctx: &Context<'_>,
@@ -761,8 +705,7 @@ fn run_held(
         return Err(format!("No simulation pools found for: {expr}"));
     }
     let targets: Vec<String> = pool_kinds.keys().cloned().collect();
-    let mut built = targets.clone();
-    built.push(PDK_FACTS.to_string());
+    let built = targets.clone();
 
     let tmp = TempDir::new("ledare-pool-gate-held")?;
     let targets_file = tmp.path().join("targets.txt");
@@ -777,6 +720,7 @@ fn run_held(
         .arg(format!("--remote_download_regex={HELD_DOWNLOAD_REGEX}"))
         .arg(format!("--aspects={UNLISTED_ASPECT}"))
         .arg(format!("--output_groups=+{UNLISTED_OUTPUT_GROUP}"))
+        .arg("--output_groups=+gate_artifacts")
         .arg(format!("--build_event_json_file={}", events_file.display()))
         .arg(format!("--target_pattern_file={}", targets_file.display()))
         .current_dir(workspace)
@@ -800,7 +744,6 @@ fn run_held(
     no_active_pools(bep.pools.is_empty(), bep.skipped_unlisted.len(), &expr)?;
     let listed: Vec<String> = bep.pools.keys().cloned().collect();
     let held_bep = parse_held_build_events(&events_file, &listed)?;
-    let facts = load_facts(&held_bep.facts)?;
 
     if let Some(parent) = output_path.parent()
         && !parent.as_os_str().is_empty()
@@ -827,7 +770,6 @@ fn run_held(
             &location.dir,
             location.final_stage,
             held_bep.sessions.get(target).unwrap_or(&empty),
-            &facts,
         )?;
         stages += pool.stages.len();
         for stage in &pool.stages {
@@ -885,7 +827,6 @@ fn run_list(
     bazel: &OsStr,
     extra_env: &[(OsString, OsString)],
     output_path: &Path,
-    pairing: bool,
     timeout_secs: u64,
     kill_grace: Duration,
     patterns: &[String],
@@ -925,26 +866,11 @@ fn run_list(
     }
     let targets: Vec<String> = pool_kinds.keys().cloned().collect();
 
-    // Of a pairing listing, each pool's stages' results' targets too,
-    // `<pool>_results_<stage>`, whose outputs are the solver target's
-    // results of the stage, in the configuration of the stage's round.
-    // Discovered from the selected pools' dependencies, then kept only
-    // where owned by a pool in `pool_kinds`.
-    let mut built = targets.clone();
-    if pairing {
-        let found = query(&stage_results_query_expression(patterns), "--output=label")?;
-        built.extend(found.lines().map(str::trim).filter_map(|line| {
-            let label = crate::normalize_label(line);
-            let (pool, _) = label.rsplit_once("_results_")?;
-            (pool_kinds.contains_key(pool) && stage_results_stage(label, pool).is_some())
-                .then(|| label.to_string())
-        }));
-    }
+    let built = targets.clone();
 
     let tmp = TempDir::new("ledare-pool-gate")?;
     let targets_file = tmp.path().join("targets.txt");
     let events_file = tmp.path().join("events.json");
-    let exec_log_file = tmp.path().join("execution_log.json");
     fs::write(&targets_file, format!("{}\n", built.join("\n")))
         .map_err(|err| format!("can't write {}: {err}", targets_file.display()))?;
 
@@ -955,13 +881,10 @@ fn run_list(
         .args(bazel_args)
         .arg(format!("--remote_download_regex={DOWNLOAD_REGEX}"))
         .arg(format!("--aspects={UNLISTED_ASPECT}"))
-        .arg(format!("--output_groups=+{UNLISTED_OUTPUT_GROUP}"));
-    if pairing {
-        build.arg("--output_groups=+gate_artifacts").arg(format!(
-            "--execution_log_json_file={}",
-            exec_log_file.display()
-        ));
-    }
+        .arg(format!("--output_groups=+{UNLISTED_OUTPUT_GROUP}"))
+        // Each stage's compile action's files, which the pool's readers
+        // don't all read: its state and its plots' markers among them.
+        .arg("--output_groups=+gate_artifacts");
     build
         .arg(format!("--build_event_json_file={}", events_file.display()))
         .arg(format!("--target_pattern_file={}", targets_file.display()))
@@ -987,64 +910,6 @@ fn run_list(
     {
         fs::create_dir_all(parent)
             .map_err(|err| format!("can't create {}: {err}", parent.display()))?;
-    }
-
-    if pairing {
-        let bep = parse_build_events_pairing(&events_file, &targets)?;
-        for skipped in &bep.skipped_unlisted {
-            let _ = writeln!(stdout, "Skipped unlisted pool: {skipped}");
-        }
-        no_active_pools(bep.pools.is_empty(), bep.skipped_unlisted.len(), &expr)?;
-        let listed_targets: Vec<String> = bep.pools.keys().cloned().collect();
-        let exec_log = parse_execution_log(&exec_log_file, &bep.invocation_id, &listed_targets)?;
-        let mut pools = Vec::with_capacity(bep.pools.len());
-        let mut total_stages = 0usize;
-        let mut total_requests = 0usize;
-        for (target, artifacts) in &bep.pools {
-            let &kind = pool_kinds
-                .get(target)
-                .ok_or_else(|| format!("{target}: missing rule kind from bazel query"))?;
-            let pool = inspect_pool_pairing(target, kind, artifacts)?;
-            total_stages += pool.stages.len();
-            total_requests += pool
-                .stages
-                .iter()
-                .map(|s| s.requests.len() + s.mismatch_requests.len())
-                .sum::<usize>();
-            pools.push(pool);
-        }
-        let logged_simulates = exec_log.simulate_actions.len();
-        let logged_cache_hits = exec_log
-            .simulate_actions
-            .iter()
-            .filter(|a| a.cache_hit)
-            .count();
-        let logged_executed = logged_simulates - logged_cache_hits;
-        let invocation_id = bep.invocation_id.clone();
-        let listed_count = pools.len();
-        let skipped_count = bep.skipped_unlisted.len();
-
-        let listing = PoolListing {
-            pools,
-            invocation_id: bep.invocation_id,
-            execution_log: MessageField::some(exec_log),
-            ..Default::default()
-        };
-        fs::write(output_path, listing.encode_to_vec())
-            .map_err(|err| format!("can't write {}: {err}", output_path.display()))?;
-        let skipped_suffix = if skipped_count > 0 {
-            format!(", skipped {skipped_count} unlisted")
-        } else {
-            String::new()
-        };
-        let _ = writeln!(
-            stdout,
-            "Listed {listed_count} pool(s){skipped_suffix} ({total_stages} stages, {total_requests} requests, \
-             invocation {invocation_id}, {logged_simulates} LedareSimulate: \
-             {logged_cache_hits} cache_hit, {logged_executed} executed) to {}.",
-            output_path.display()
-        );
-        return Ok(());
     }
 
     let bep = parse_build_events(&events_file, &targets)?;
@@ -1095,7 +960,6 @@ fn run_compare(
     before_path: &Path,
     after_path: &Path,
     allow_identity_changes: &AllowIdentityChanges,
-    allow_dealt_mismatch: &AllowDealtMismatch,
     stdout: &mut dyn Write,
 ) -> Result<bool, String> {
     let before =
@@ -1105,12 +969,7 @@ fn run_compare(
     validate_listing(&before).map_err(|err| format!("{}: {err}", before_path.display()))?;
     validate_listing(&after).map_err(|err| format!("{}: {err}", after_path.display()))?;
 
-    let comparison = compare_listings(
-        &before,
-        &after,
-        allow_identity_changes,
-        allow_dealt_mismatch,
-    )?;
+    let comparison = compare_listings(&before, &after, allow_identity_changes)?;
     let report = comparison.format_report();
     let _ = write!(stdout, "{report}");
     Ok(comparison.passed())

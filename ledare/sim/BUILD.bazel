@@ -139,6 +139,7 @@ py_library(
     deps = [
         ":session_py_pb2",
         "//ledare:runfiles",
+        "//ledare/pdk",
         "@rules_python//python/runfiles",
     ],
 )
@@ -156,6 +157,8 @@ py_test(
     deps = [
         ":kernel_lib",
         ":session_py_pb2",
+        ":vector_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
     ],
 )
 
@@ -318,6 +321,7 @@ py_library(
         ":raw_testing",
         ":session_py_pb2",
         "//ledare:runfiles",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "@pypi//numpy",
         "@rules_python//python/runfiles",
     ],
@@ -333,9 +337,9 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":raw_plot",
-        "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/waveforms:reader",
         "//ledare/sim/waveforms:writer",
+        "//ledare/toolbox/ngspice:request_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -380,6 +384,7 @@ py_test(
         ":kernel_lib",
         ":session_cache",
         ":session_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
     ],
 )
 

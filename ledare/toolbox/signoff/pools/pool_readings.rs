@@ -1844,7 +1844,6 @@ unsafe fn run_with(
     })())
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
+#[cfg(test)]
 #[path = "pool_readings_tests.rs"]
 mod tests;

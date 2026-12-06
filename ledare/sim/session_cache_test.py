@@ -16,17 +16,31 @@ import shutil
 import tempfile
 import threading
 import unittest
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
 from ledare.sim import kernel, session_cache, session_pb2
+from ledare.toolbox.ngspice import request_pb2
+
+_PLOTS = ["0_0.arrow"]
 
 
-def _request(deck: str) -> session_pb2.SessionRequest:
-    return session_pb2.SessionRequest(
-        deck=deck, outputs=[session_pb2.Output(name="0_0.raw", plot_prefix="op")]
-    )
+def _request(deck: str) -> bytes:
+    """A session's request in the simulator's format, of one plot."""
+    return request_pb2.SessionRequest(
+        deck=deck,
+        outputs=[
+            request_pb2.Output(
+                name="0_0.raw",
+                kind=request_pb2.Output.PLOT,
+                plot_prefix="op",
+                role="op",
+                result="0_0.arrow",
+            )
+        ],
+    ).SerializeToString(deterministic=True)
 
 
 class SessionCacheTest(unittest.TestCase):
@@ -40,14 +54,16 @@ class SessionCacheTest(unittest.TestCase):
         self.lock = threading.Lock()
         self.failing = ""
 
-        def execute(
-            request: session_pb2.SessionRequest,
+        def solve(
+            request: bytes,
+            plots: Sequence[str],
             model_root: Path,
             ngspice: str,
             environment: object,
             *,
             timeout: int | None,
             directory: Path,
+            program: str | None = None,
         ) -> session_pb2.SessionResult:
             with self.lock:
                 self.calls.append((kernel.digest(request), str(model_root)))
@@ -58,8 +74,9 @@ class SessionCacheTest(unittest.TestCase):
                 raise kernel.SimulationTimeout("ngspice exceeded its 1 s")
             if self.failing == "io":
                 raise OSError("can't create a directory: No space left on device")
-            # The session's files, as the kernel writes them: its plot's,
-            # which names its call, and its protobuf.
+            # The session's files, as the solve program writes them: its
+            # plot's, which names its call, and its protobuf.
+            directory.mkdir(exist_ok=True)
             (directory / "0_0.arrow").write_bytes(b"%d" % count)
             result = session_pb2.SessionResult(request_digest=kernel.digest(request))
             (directory / kernel.SESSION).write_bytes(
@@ -67,18 +84,16 @@ class SessionCacheTest(unittest.TestCase):
             )
             return result
 
-        patcher = patch.object(kernel, "execute", side_effect=execute)
+        patcher = patch.object(kernel, "solve", side_effect=solve)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def simulate(
-        self, request: session_pb2.SessionRequest, root: str = "/models"
-    ) -> dict[str, bytes]:
+    def simulate(self, request: bytes, root: str = "/models") -> dict[str, bytes]:
         """The session's files that the asker is given, in a directory of
         its own, by their names."""
         given = Path(tempfile.mkdtemp(dir=self.asked))
-        result = session_cache.execute(
-            request, Path(root), "ngspice", {}, timeout=1, directory=given
+        result = session_cache.solve(
+            request, _PLOTS, Path(root), "ngspice", {}, timeout=1, directory=given
         )
         found = {path.name: path.read_bytes() for path in given.iterdir()}
         self.assertEqual(

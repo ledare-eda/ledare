@@ -1,31 +1,30 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Standalone Python interface to the runner's Rust decoder of a session's
-files, fixture-view builder and probe walk (`ledare/spec/runner/results.rs`
-and `lookup.rs`), used by `data_run.answered_alone`, `measured.py`, the
-measurement API's test facade and tests without pulling the decoder into
-measurement types' own programs.
+"""Standalone Python interface to the runner's Rust fixture-view builder and
+probe walk (`ledare/spec/runner/lookup.rs`), used by `data_run.py`,
+`measured.py`, the testing facade and tests without pulling the runner into
+measurement types' own programs; the directory that the framework owns, in
+which sessions.py has a batch compiled and solved and read in place; and
+the directories that it keeps for the life of its process, of the sessions
+whose results a type's program reads (`Kept`, `kept_results`).
 
 A session's decoded results name each analysis's plot and each series its
-vector there, holding no value, as a spec check's extractions do: of
-files that a type's program reads, which the caller keeps (`named`, of a
-`Kept`'s sessions, `kept_results`); or, for a caller in the type's own process
-that removes the session's files once they are decoded, with the vectors
-that they name read of those files before then and held in memory, behind
-the same interface as a program's reader of files (`held`,
-`_plots.MemoryPlots`).
+vector there, holding no value, as a spec check's extractions do: of files
+that a type's program reads, which the caller keeps (`Kept`); or, for a
+caller in the type's own process that removes the session's files once they
+are decoded, with the vectors that they name read of those files before
+then and held in memory, behind the same interface as a program's reader of
+files (sessions.py's `simulated`, `_plots.MemoryPlots`).
 
-The decoder reads a plot through a map of its file, which is sound only
-while no other writer changes the file, a promise that Python can't make
-of a path as Rust's `unsafe` does. So the rule is this module's: the
-bindings that take a session's directory (`_decode.named`, `_decode.held`)
-are private to the framework, and read each plot of a private copy of its
-file but where they are told that the directory is one that the framework
-itself made and owns (`_Owned`, made by `_owned`, which sessions.py gives
-the kernel, and by `Kept`). `named` and `held`, the functions that the
-framework offers its callers, say so of an `_Owned` directory alone, and
-have a path that they didn't create read of copies."""
+The reader of a stage's results reads a plot through a map of its file,
+which is sound only while no other writer changes the file, a promise that
+Python can't make of a path as Rust's `unsafe` does. So the rule is this
+module's: the binding that takes a batch's directories
+(`_decode.simulation_results`) is private to the framework, and reads each
+plot of a private copy of its file but where it is told that the
+directories are ones that the framework itself made and owns (`_Owned`,
+made by `_owned`, which sessions.py gives the in-process adapter)."""
 
 from __future__ import annotations
 
@@ -45,7 +44,6 @@ from google.protobuf.message import Message
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.sim.compile import compile_pb2
-from ledare.spec import preparation_pb2
 from ledare.spec.measurements import _plots, protocol_pb2
 from ledare.spec.measurements.framework import _decode
 from ledare.spec.measurements.measurement_type import Role, roles
@@ -89,41 +87,25 @@ def packed_bound_probes(packed: protocol_pb2.Packed) -> list[str]:
 @dataclass(frozen=True)
 class _Owned:
     """Private to the framework: a directory that the framework itself made
-    and owns, which nothing else writes, made only by `_owned` and by
-    `Kept`; the decoder reads a session's files there in place, through
-    maps of its plots' files."""
+    and owns, which nothing else writes, made only by `_owned`; the decoder
+    reads a session's files there in place, through maps of its plots'
+    files."""
 
     path: Path
 
 
-def _session_name(session: preparation_pb2.PreparedSession) -> str:
-    """The name of `session`'s directory among its results' directories, or
-    its start: its request's digest, as a solver action names it; raises
-    ValueError where it isn't one directory entry's."""
-    name = session.digest
-    if not name or name in (".", "..") or "/" in name or "\0" in name:
-        raise ValueError(f"{name!r} isn't a session's digest")
-    return name
-
-
 @contextmanager
-def _owned(
-    session: preparation_pb2.PreparedSession, prefix: str = "ledare-session-"
-) -> Iterator[_Owned]:
-    """Private to the framework (sessions.py): a new, empty directory, named
-    by `session`'s request's digest, inside a directory of this process's
-    own (`tempfile.mkdtemp`, mode 0700), as Bazel gives a solver action the
-    parent of its outputs, for the session that the kernel writes there,
-    beside which it writes it first, and that the decoder reads in place;
-    removed as the context ends. Its caller writes nothing there but
-    through `kernel.execute`, and keeps it as it is until it is decoded.
-    The directory's name is the one that the decoded results name their
-    session by, so that results of several sessions name their plots
-    apart."""
+def _owned(prefix: str = "ledare-session-") -> Iterator[_Owned]:
+    """Private to the framework (sessions.py): a new, empty directory inside
+    a directory of this process's own (`tempfile.mkdtemp`, mode 0700), for
+    the batch that the in-process adapter compiles and solves there, each
+    session written beside its directory first, and that the reader reads in
+    place; removed as the context ends. Its caller writes nothing there but
+    through `kernel.execute`, and keeps it as it is until it is decoded."""
     with tempfile.TemporaryDirectory(prefix=prefix) as temporary:
-        directory = Path(temporary) / _session_name(session)
-        directory.mkdir()
-        yield _Owned(directory)
+        session = Path(temporary) / "session"
+        session.mkdir()
+        yield _Owned(session)
 
 
 class Kept:
@@ -133,17 +115,18 @@ class Kept:
     that a caller whose results cross into a program's request, as the
     measurement API's test facade's do, gives it them (`results`, a
     directory of each set of models, `harness.run`'s `results`): each
-    simulation's session in a directory of its
-    own, named apart from every other's (`session`), beside its
-    `session.binpb`, as a solver action's results are.
+    simulation's session in a directory of its own in its set's, named by
+    its request's digest and apart from every other's (`keep`, `session`),
+    beside its `session.binpb`, as a solve program's results are.
 
     That the program maps them in place is sound because nothing modifies
     or truncates a file of them while the process lives: the directories
     are this process's own (`tempfile.mkdtemp`, mode 0700), and each
-    session is written once, by the kernel, into a directory that no other
-    simulation shares, and never again; nothing is reused, so every
-    simulation runs, and is held to its read-back where its caller holds
-    it, as it did before results named their plots.
+    session's is moved in whole, once, after its programs wrote it, into a
+    directory that no other session shares, and never written again;
+    nothing is reused, so every simulation runs, and is held to its
+    read-back as it is decoded, as it did before results named their
+    plots.
 
     Its limits: it lives until its process exits, and every session that
     it was given stays on disk until then; it is removed as that process
@@ -156,32 +139,57 @@ class Kept:
     a result can't be saved, or given to a program without them."""
 
     def __init__(self, prefix: str = "ledare-kept-") -> None:
-        root = Path(tempfile.mkdtemp(prefix=prefix))
-        atexit.register(_removed_by, os.getpid(), root)
-        self.root = root
-        self.directories = {name: root / name for name in _PLANNED_SETS}
-        for directory in self.directories.values():
-            directory.mkdir()
+        self.root = Path(tempfile.mkdtemp(prefix=prefix))
+        atexit.register(_removed_by, os.getpid(), self.root)
+        self.directories: dict[str, Path] = {}
+        self._made = threading.Lock()
+
+    def directory(self, name: str) -> Path:
+        """The directory of the set of models `name`, made at its first
+        use."""
+        with self._made:
+            found = self.directories.get(name)
+            if found is None:
+                found = self.root / name
+                found.mkdir()
+                self.directories[name] = found
+            return found
 
     def results(self) -> list[tuple[str, Path]]:
         """Its directories, each of a set of models, as a program's
         `--results` names them (`harness.run`'s `results`)."""
-        return list(self.directories.items())
+        with self._made:
+            return list(self.directories.items())
+
+    def keep(self, results: Sequence[tuple[str, Path]]) -> dict[tuple[str, str], str]:
+        """Moves each session's directory of `results`, each a set's
+        directory as the in-process adapter leaves it (`kernel.execute`),
+        whole, into a new directory of its own in its set's directory here,
+        named by the session and apart from every other
+        (`tempfile.mkdtemp`); gives each new directory's name by its set and
+        its session's, which a plot that names the session names it by.
+        Two simulations of one request get two directories, each its own
+        result."""
+        renamed: dict[tuple[str, str], str] = {}
+        for name, directory in results:
+            into = self.directory(name)
+            for session in sorted(directory.iterdir()):
+                own = Path(tempfile.mkdtemp(prefix=f"{session.name}-", dir=into))
+                session.replace(own)
+                renamed[name, session.name] = own.name
+        return renamed
 
     def session(
-        self,
-        session: preparation_pb2.PreparedSession,
-        write: Callable[[Path], object],
+        self, name: str, prefix: str, write: Callable[[Path], object]
     ) -> _Owned:
-        """A new, empty directory of `session`'s own in the directory of
-        its set of models, named by its request's digest and apart from every
-        other (`tempfile.mkdtemp`), which `write`, the kernel's `execute`,
-        writes the session in, and which nothing writes again; removed
-        where `write` raises. Two simulations of one request get two
-        directories, each its own result."""
-        models = self.directories[_PLANNED_SETS[session.mismatch_models]]
+        """A new, empty directory of a session's own in the directory of
+        the set of models `name`, named `prefix` and apart from every other
+        (`tempfile.mkdtemp`), which `write` writes the session in, and which
+        nothing writes again; removed where `write` raises: for a session
+        that no solve program writes, as the testing facade's synthetic
+        plots."""
         directory = Path(
-            tempfile.mkdtemp(prefix=f"{_session_name(session)}-", dir=models)
+            tempfile.mkdtemp(prefix=f"{prefix}-", dir=self.directory(name))
         )
         try:
             write(directory)
@@ -196,12 +204,6 @@ class Kept:
         where `serve` says that its caller keeps the files."""
         return _plots.Plots(self.results())
 
-
-# The sets of models of the sessions of the prepared plan, as the ngspice
-# simulator names them, by whether a session simulated with the models that
-# deal mismatch, as the runner's decoder names the set of a plot of one
-# (results.rs, `planned_set`).
-_PLANNED_SETS = ("ordinary", "mismatch")
 
 # The process's one `Kept` (`kept_results`), made at its first use.
 _kept: list[Kept] = []
@@ -242,90 +244,6 @@ def _removed_by(maker: int, root: Path) -> None:
         shutil.rmtree(root, ignore_errors=True)
 
 
-def named(
-    session: preparation_pb2.PreparedSession,
-    result: _Owned | Path,
-    fixture: compile_pb2.Fixture,
-    probes: Sequence[str] = (),
-) -> protocol_pb2.SimulationResult:
-    """The decoded results of the simulation that `session` plans, from the
-    solver's result, the session's files in the directory `result`, where the
-    kernel wrote them (`kernel.execute`), decoded by the runner's Rust
-    decoder using `fixture` and `probes`, each analysis naming its plot
-    there, by the name of `result`, its session's, and each series its
-    vector, holding no value: for a caller that keeps the files where a
-    type's program finds them, as `Kept`'s, its set's directory the
-    program's `--results`. Raises `ProtocolError` where the
-    result is another request's, lacks an output or expected vector, or
-    doesn't decode.
-
-    The decoder maps the plots' files that it reads, which another writer
-    mustn't change while it does: a directory that the framework owns
-    (`_Owned`) is read in place; of any other, the decoder reads the
-    session's protobuf and checks it as in place, then each analysis's plot
-    of a private copy of its file, made as the plot is reached, so that no
-    file that another writer may change is mapped and what it refuses, and
-    in what words, is what it refuses of the directory in place."""
-    directory, in_place = _directory(result)
-    try:
-        raw = _decode.named(
-            session.SerializeToString(deterministic=True),
-            directory,
-            fixture.SerializeToString(deterministic=True),
-            list(probes),
-            in_place=in_place,
-        )
-    except ValueError as error:
-        raise ProtocolError(str(error)) from None
-    return protocol_pb2.SimulationResult.FromString(raw)
-
-
-@dataclass(frozen=True)
-class Held:
-    """A simulation's decoded results, each analysis naming its plot, and
-    the vectors that they name, held in memory (`_plots.MemoryPlots`), which
-    `results_of` and `program.respond` read them through in this process."""
-
-    result: protocol_pb2.SimulationResult
-    plots: _plots.MemoryPlots
-
-
-def held(
-    session: preparation_pb2.PreparedSession,
-    result: _Owned | Path,
-    fixture: compile_pb2.Fixture,
-    probes: Sequence[str] = (),
-) -> Held:
-    """The decoded results of the simulation that `session` plans, as
-    `named` decodes them, and the vectors that they name, read of the very
-    plot that the decoder opened and found their positions in, once, and
-    held in memory, as many as the results name and no more, so that the
-    caller may remove the files once this returns: for a caller in the
-    type's own process. The files are read in place or of private copies
-    as `named` reads them, and refused as it refuses them."""
-    directory, in_place = _directory(result)
-    try:
-        raw, plots = _decode.held(
-            session.SerializeToString(deterministic=True),
-            directory,
-            fixture.SerializeToString(deterministic=True),
-            list(probes),
-            in_place=in_place,
-        )
-        memory = _plots.MemoryPlots(plots)
-    except ValueError as error:
-        raise ProtocolError(str(error)) from None
-    return Held(protocol_pb2.SimulationResult.FromString(raw), memory)
-
-
-def _directory(result: _Owned | Path) -> tuple[Path, bool]:
-    """The session's directory of `result`, and whether the framework owns
-    it, so that it is read in place."""
-    if isinstance(result, _Owned):
-        return result.path, True
-    return result, False
-
-
 def probed(
     package: circuit_pb2.Package,
     probe: str,
@@ -334,8 +252,7 @@ def probed(
     """Resolves `probe` inside `package` through the runner's Rust probe
     walk, returning a `Probed`. `pdk` is read no more: a probe inside a
     module of cards resolves among its cards' nets
-    (ledare/sim/compile/probed.rs); it stays for its callers until step 6 of
-    proposals/pdk_packages.md rewrites the facade."""
+    (ledare/sim/compile/probed.rs)."""
     try:
         inside, net, vector = _decode.probed(
             package.SerializeToString(deterministic=True),

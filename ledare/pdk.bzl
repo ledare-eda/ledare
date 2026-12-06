@@ -160,7 +160,8 @@ def _write_manifest(
         simulator_facts,
         spice_card_format,
         estimate_read_files,
-        stress_coefficients):
+        stress_coefficients,
+        simulator):
     out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
     lines = [
         "name: " + _textproto_str(pdk_name),
@@ -178,6 +179,7 @@ def _write_manifest(
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
+
     # The simulator's sets of models, in its order, each by its name and
     # the directory of its models.
     for found in sets:
@@ -185,6 +187,17 @@ def _write_manifest(
         lines.append("  name: " + _textproto_str(found.name))
         lines.append("  root: " + _textproto_str(path_of(found.models)))
         lines.append("}")
+
+    # The simulator's programs, and the compile program's own files, as its
+    # action gives them, for an in-process caller (ledare/sim/kernel.py).
+    if simulator != None:
+        for flag, file in simulator.compile_files:
+            lines.append("compile_files {")
+            lines.append("  flag: " + _textproto_str(flag))
+            lines.append("  path: " + _textproto_str(path_of(file)))
+            lines.append("}")
+        lines.append("compile_program: " + _textproto_str(path_of(simulator.compile.executable)))
+        lines.append("solve_program: " + _textproto_str(path_of(simulator.solve.executable)))
     for field_name, entries in [
         ("estimate_read_files", estimate_read_files),
         ("stress_coefficients", stress_coefficients),
@@ -441,6 +454,7 @@ def _ledare_pdk_impl(ctx):
         spice_card_format,
         estimate_read_files,
         stress_coefficients,
+        simulator,
     )
     runfiles_manifest = _write_manifest(
         ctx,
@@ -459,6 +473,7 @@ def _ledare_pdk_impl(ctx):
         spice_card_format,
         estimate_read_files,
         stress_coefficients,
+        simulator,
     )
 
     return [

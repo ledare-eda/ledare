@@ -19,10 +19,10 @@ use signoff_readings::{Class, Raised};
 use spec_fixtures::compile;
 
 use crate::layout_pool::Given;
-pub use crate::stage_testing::{
-    Scratch, gf180, gf180_facts, operating_point, runfile, runfile_path, write_result,
-};
+pub use crate::stage_testing::{Scratch, gf180, gf180_facts, runfile, runfile_path};
 use crate::testing::{fed, mirror};
+use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 /// gf180mcuD's simulator's facts without the passive corners `missing`
@@ -37,6 +37,44 @@ pub fn gf180_without(missing: &[&str]) -> SimulatorFacts {
         }
     }
     facts
+}
+
+/// gf180mcuD's configuration of the ngspice simulator, without the passive
+/// corners `missing` beside its MOSFET corner "tt", as `gf180_without`'s
+/// facts lack them.
+pub fn gf180_config_without(missing: &[&str]) -> SimulatorConfig {
+    let mut config = SimulatorConfig::decode_from_slice(&runfile("GF180MCUD_SIMULATION"))
+        .expect("the configuration");
+    for corner in &mut config.corners {
+        if corner.name == "tt" {
+            corner
+                .passive_corners
+                .retain(|found| !missing.contains(&found.name.as_str()));
+        }
+    }
+    config
+}
+
+/// A stage's `simulations`, compiled as gf180mcuD's compile program
+/// compiles them, of its configuration `config` and its facts `facts`,
+/// given Ledare's estimate of each finger's stress.
+pub fn compiled(
+    simulations: &StageSimulations,
+    config: SimulatorConfig,
+    facts: SimulatorFacts,
+) -> Result<batch_compile::StageOutput, batch_compile::BatchError> {
+    let config = batch_compile::PdkConfig {
+        pdk: gf180(),
+        simulation: config,
+        cell_devices: sim_compile::deck::load_cell_devices(&runfile("GF180MCUD_CELL_DEVICES"))
+            .expect("the cells' devices"),
+        facts: Some(facts),
+        estimates: vec![
+            estimates::parsed("gf180mcuD", &runfile("GF180MCUD_STRESS_COEFFICIENTS"))
+                .expect("the coefficients"),
+        ],
+    };
+    batch_compile::compile_stage(&config, simulations, 0, None)
 }
 
 /// gf180mcuD's answers file of the pool's programs, its electromigration
@@ -62,6 +100,7 @@ pub fn lifetime(celsius: f64, supplies: &[f64]) -> Lifetime {
 /// the words that refuse it, and the testbench of every hook, the mirror fed
 /// as testing.rs's `fed` feeds it, an activity's a transient of 20 ns, 10
 /// ps a step, whose last 10 ns are its period.
+#[derive(Clone)]
 pub struct Fixed {
     pub declared: DeclaredSpec,
     pub lifetime: Result<Lifetime, String>,

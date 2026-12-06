@@ -191,8 +191,17 @@ def _ledare_simulator_impl(ctx):
         estimate_files
     )
 
+    # Its runfiles carry its files and its two programs, so that a test that
+    # simulates in process, given the simulator as data, finds what the PDK's
+    # manifest names (`PdkManifest.compile_program`, ledare/sim/kernel.py).
+    compile = ctx.attr.compile[DefaultInfo]
+    solve = ctx.attr.solve[DefaultInfo]
+    runfiles = ctx.runfiles(
+        files = default_files + [compile.files_to_run.executable, solve.files_to_run.executable],
+    ).merge_all([compile.default_runfiles, solve.default_runfiles])
+
     return [
-        DefaultInfo(files = depset(default_files)),
+        DefaultInfo(files = depset(default_files), runfiles = runfiles),
         PdkSimulatorInfo(
             cell_devices = cell_devices,
             compile = ctx.attr.compile[DefaultInfo].files_to_run,

@@ -16,6 +16,7 @@ DAC's tests run its bench's instances so
 from __future__ import annotations
 
 import unittest
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
@@ -40,6 +41,7 @@ from ledare.sim import kernel, readback, session_pb2
 from ledare.spec import data_run, data_spec, data_spec_pb2
 from ledare.spec.dut import dut
 from ledare.spec.measurements import description_pb2, protocol_pb2
+from ledare.spec.measurements.framework import sessions
 from ledare.spec.measurements.library.operating_point import OperatingPoint
 from ledare.spec.measurements.library.operating_point_pb2 import (
     OperatingPointParameters,
@@ -347,7 +349,7 @@ class DataRunTest(unittest.TestCase):
         which holds; and where its analysis's output is ngspice's and what
         it read back of the finger isn't, or there is none, the call is
         refused before its type reads the session, as the pool refuses it
-        (`preparation.check_read_back`)."""
+        (ledare/spec/runner/stages.rs, `read_backs`)."""
         block = dut.block_under_test(
             label="//ledare/signoff:loaded",
             reference="ledare.signoff.testing:loaded",
@@ -382,34 +384,53 @@ class DataRunTest(unittest.TestCase):
         (request,) = planned.requests.requests
         answered = data_run.answered_alone(OperatingPoint, planned, self.pdk)
         self.assertEqual(answered[request.id].WhichOneof("outcome"), "result")
-        execute = kernel.execute
+        simulated = sessions.simulated
 
-        def reading_back(read: bytes | None) -> Any:
-            """`kernel.execute`, its result's read-back `read`, or
-            none, its analyses' outputs as ngspice wrote them."""
+        def reading_back(unread: str | None) -> Any:
+            """`sessions.simulated`, of sessions solved by the solve program,
+            whose read-back's record its solve program couldn't read,
+            `unread`, or of which there is none, its analyses' plots as it
+            wrote them."""
 
-            def executed(*args: Any, **kwargs: Any) -> session_pb2.SessionResult:
-                result = execute(*args, **kwargs)
-                shown = [
-                    wave for wave in result.waveforms if wave.name.startswith("stress_")
-                ]
-                self.assertEqual([wave.name for wave in shown], ["stress_0.show"])
-                kept = [
-                    wave
-                    for wave in result.waveforms
-                    if not wave.name.startswith("stress_")
-                ]
-                del result.waveforms[:]
-                result.waveforms.extend(kept)
-                if read is not None:
-                    result.waveforms.add(name="stress_0.show", raw=read)
+            def solve(
+                request: bytes,
+                plots: Sequence[str],
+                model_root: Path,
+                ngspice: str,
+                environment: Mapping[str, str],
+                *,
+                timeout: int | None,
+                directory: Path,
+                program: str | None = None,
+            ) -> session_pb2.SessionResult:
+                result = kernel.solve(
+                    request,
+                    plots,
+                    model_root,
+                    ngspice,
+                    environment,
+                    timeout=timeout,
+                    directory=directory,
+                    program=program,
+                )
+                self.assertTrue(result.records)
+                if unread is None:
+                    del result.records[:]
+                for record in result.records:
+                    record.unread = unread or ""
+                (directory / kernel.SESSION).write_bytes(
+                    result.SerializeToString(deterministic=True)
+                )
                 return result
 
-            return executed
+            def simulating(*args: Any, **kwargs: Any) -> Any:
+                return simulated(*args, **kwargs, solve=solve)
 
-        for read in (b"garbage\n", None):
-            with self.subTest(read=read):
-                with patch.object(kernel, "execute", reading_back(read)):
+            return simulating
+
+        for unread in ("stress_0.show: garbage", None):
+            with self.subTest(unread=unread):
+                with patch.object(sessions, "simulated", reading_back(unread)):
                     with self.assertRaisesRegex(
                         readback.ReadbackError, rf"{request.id}: session "
                     ):
