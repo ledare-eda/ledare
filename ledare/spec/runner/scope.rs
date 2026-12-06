@@ -140,24 +140,9 @@ impl Messages {
         read(&self.pool, message, root, path)
     }
 
-    /// Whether `path` of `root`, `p()` or `r()`, ends at a list of
-    /// quantities or of exact lengths, which a list parameter takes whole
-    /// (`list`), whatever its elements hold.
-    pub fn is_list(&self, root: &str, path: &[String]) -> bool {
-        let message = match root {
-            PARAMETERS => &self.parameters,
-            _ => &self.requirements,
-        };
-        matches!(
-            walk(&self.pool, message, root, path),
-            Ok(Walked::Crossed(crossing, _))
-                if crossing.figures && !crossing.slice && crossing.at + 1 == path.len()
-        )
-    }
-
-    /// The elements of the list that `path` reads of `root`, `p()` or
-    /// `r()`, read whole, each by its own path (`list`).
-    pub fn list(&self, root: &str, path: &[String]) -> Result<Vec<(Vec<String>, Value)>, String> {
+    /// The paths of the elements of the list that `path` reads of `root`,
+    /// `p()` or `r()`, read whole, whatever they hold (`list`).
+    pub fn list(&self, root: &str, path: &[String]) -> Result<Vec<Vec<String>>, String> {
         let message = match root {
             PARAMETERS => &self.parameters,
             _ => &self.requirements,
@@ -234,19 +219,19 @@ impl Crossing {
     }
 }
 
-/// The elements of the list that `path` of `message`, which `root` names,
-/// ends at, read whole, in its order, as a type's repeated quantity
-/// parameter takes it, `plates = r().plates`: each a quantity, or an exact
-/// length, read as `read` reads one element, `r().plates[0]`, with its own
-/// path; or why it reads none, where the path ends at no such list, a map, a
-/// list of numbers or a range of a list among them, which the checker
-/// refuses, an empty one too, by its field.
+/// The paths of the elements of the list that `path` of `message`, which
+/// `root` names, ends at, read whole, in its order, as a type's repeated
+/// quantity parameter takes it, `plates = r().plates`: a list of quantities
+/// or of exact lengths, each element's path the one that reads it alone,
+/// `plates[0]`, whatever it holds; or why it is none, where the path ends at
+/// no such list, a map, a list of numbers or a range of a list among them,
+/// which the checker refuses, an empty one too, by its field.
 pub fn list(
     pool: &DescriptorPool,
     message: &DynamicMessage,
     root: &str,
     path: &[String],
-) -> Result<Vec<(Vec<String>, Value)>, String> {
+) -> Result<Vec<Vec<String>>, String> {
     let named = spec_format::shown(
         &std::iter::once(root.to_string())
             .chain(path.iter().cloned())
@@ -265,17 +250,11 @@ pub fn list(
         }
         _ => return Err(none()),
     };
-    crossing
+    Ok(crossing
         .keys
         .iter()
-        .map(|(_, part)| {
-            let element = crossing.element(path, part);
-            match read(pool, message, root, &element)? {
-                (value, false) => Ok((element, value)),
-                (_, true) => Err(none()),
-            }
-        })
-        .collect()
+        .map(|(_, part)| crossing.element(path, part))
+        .collect())
 }
 
 /// The collection that `path` reads across of `message`, which `root`
@@ -1028,9 +1007,15 @@ pub fn evaluated_list(
                 .messages
                 .list(&path[0], &path[1..])
                 .map_err(|why| placed(file, at, &why))?;
+            // Each element read, typed and evaluated before the next, so
+            // that the first that is refused is, as of a list of them.
             elements
                 .into_iter()
-                .map(|(rest, value)| {
+                .map(|rest| {
+                    let (value, _) = scope
+                        .messages
+                        .read(&path[0], &rest)
+                        .map_err(|why| placed(file, at, &why))?;
                     let element: Vec<String> =
                         std::iter::once(path[0].clone()).chain(rest).collect();
                     let named = spec_format::shown(&element);

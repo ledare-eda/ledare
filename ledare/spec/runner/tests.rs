@@ -2226,6 +2226,48 @@ fn a_list_parameter_takes_a_list_of_the_blocks_whole() {
         &infinite.encode_to_vec(),
     )
     .expect("the messages");
+    // Of several that no plan takes, the first is refused, as of a list of
+    // them written out: here one not finite before one without its value.
+    let mut first = message(
+        &pool,
+        REQUIREMENTS,
+        vec![(
+            "loads",
+            Field::List(vec![
+                quantity(&pool, f64::INFINITY, "F"),
+                Field::Message(message(
+                    &pool,
+                    "ledare.Quantity",
+                    vec![("unit", Field::String("F".to_string()))],
+                )),
+            ]),
+        )],
+    );
+    crate::plan::set(&mut first, "load", quantity(&pool, 1e-12, "F")).expect("the load");
+    let first = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &message(&pool, PARAMETERS, vec![]).encode_to_vec(),
+        REQUIREMENTS,
+        &first.encode_to_vec(),
+    )
+    .expect("the messages");
+    let errors = planned_given(
+        &with("loads = r().loads,"),
+        &spec_text(TESTS),
+        &types,
+        1,
+        &unsimulated,
+        &first,
+    )
+    .expect_err("a refusal");
+    assert!(
+        !errors.is_empty()
+            && errors.iter().all(
+                |error| error.ends_with("r().loads[0]: the value is inf F, which isn't finite")
+            ),
+        "{errors:?}"
+    );
     // The element written alone is refused at its place; read whole, the
     // list's is refused at the list's, by its position.
     for (given, why) in [

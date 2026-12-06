@@ -671,7 +671,7 @@ pub enum Across {
 fn read_one(named: &str, what: &str, example: &str, across: Across) -> String {
     if across == Across::Whole {
         return format!(
-            "{named} is {what}, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions, as [{named}{example}]"
+            "{named} is {what}, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions"
         );
     }
     let every = if across == Across::Never {

@@ -250,6 +250,11 @@ fn a_list_of_the_blocks_read_whole_shows_each_element() {
         ),
     ] {
         let loads = unread_loads(given);
+        // Every element's name, whatever it holds.
+        assert_eq!(
+            read_names(&loads),
+            [format!("{given}[0]"), format!("{given}[1]")]
+        );
         let Some(crate::proto::evaluated::Value::Unavailable(found)) =
             &loads.evaluated.as_option().expect("evaluated").value
         else {

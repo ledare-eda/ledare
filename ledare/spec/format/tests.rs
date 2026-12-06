@@ -2861,15 +2861,15 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
         ),
         (
             "samples = p().levels",
-            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions, as [p().levels[\"VDD\"]]",
+            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().windows",
-            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions, as [r().windows[\"...\"].field]",
+            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().windows.times",
-            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions, as [r().windows[\"...\"].field]",
+            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities or of exact lengths whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().sample_times * 2",

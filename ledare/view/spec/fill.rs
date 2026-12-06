@@ -1489,24 +1489,23 @@ impl Filler<'_> {
         let [root, rest @ ..] = path.as_slice() else {
             return None;
         };
-        if rest.is_empty()
-            || (root != PARAMETERS && root != REQUIREMENTS)
-            || !self.loaded.messages.is_list(root, rest)
-        {
+        if rest.is_empty() || (root != PARAMETERS && root != REQUIREMENTS) {
             return None;
         }
-        let names = match self.loaded.messages.list(root, rest) {
-            Ok(found) => found
-                .iter()
-                .map(|(element, _)| {
-                    let element: Vec<String> = std::iter::once(root.clone())
-                        .chain(element.iter().cloned())
-                        .collect();
-                    self.name(&element, None, Of::Bench, &[], &mut Vec::new())
-                })
-                .collect(),
-            Err(_) => Vec::new(),
-        };
+        // Every element's name, whatever it holds.
+        let names = self
+            .loaded
+            .messages
+            .list(root, rest)
+            .ok()?
+            .iter()
+            .map(|element| {
+                let element: Vec<String> = std::iter::once(root.clone())
+                    .chain(element.iter().cloned())
+                    .collect();
+                self.name(&element, None, Of::Bench, &[], &mut Vec::new())
+            })
+            .collect();
         let condition = Condition::default();
         let value = match condition.vdd(self.pdk).and_then(|vdd| {
             let values = Values::new(&self.loaded.bench_formulas, self.file(Of::Bench));
