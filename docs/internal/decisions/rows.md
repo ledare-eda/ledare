@@ -1897,10 +1897,13 @@ over the row in its upright frame (devices/heads.rs, from what `mos_row` draws,
 `placed_sketches`):
 
 - **What may move.** Each head may stand off the centre of its run of gates on
-  the grid by no more than it reaches past that run centred, on either side
-  (`span_overhang`), so that its poly still covers its gates. A head with the
-  matched enclosure doesn't move, as its straps and its members' surroundings
-  are to stay alike, nor one drawn whole across a mirrored row's axis.
+  the grid, left by no more than its poly reaches past that run on the right
+  when centred and right by no more than it reaches on the left, which differ by
+  a grid step where its centre snaps (an unmatched 285 nm gate on gf180mcuD
+  reaches 40 nm left and 35 nm right), so that its poly still covers its gates
+  (`head_offsets`). A head with the matched enclosure doesn't move, as its
+  straps and its members' surroundings are to stay alike, nor one drawn whole
+  across a mirrored row's axis.
 - **What must hold.** Between every two neighbouring heads, across the fixed gap
   or the region without a contact between them, poly's least space and, where
   either is matched, each strap's drawn space, measured on the heads as drawn at
@@ -1920,56 +1923,75 @@ over the row in its upright frame (devices/heads.rs, from what `mos_row` draws,
   no image (building_tests.rs's `heads`), and a region without a contact and its
   image take one length, the longer that either half's heads need, counted once.
 
-The solution is exact: dynamic programming over the groups' places, a state the
-places of the heads that hold the group at that place in each half, its cost the
-three criteria in turn, the third a vector of each head's rank among its places,
-which every way to a state has filled for the same heads (devices/heads.rs's
-`placed`). A head whose run spans a region without a contact that the other
-half's heads stand on either side of, whose length the other half sets, may not
-move, its span longer than its contacts need on both PDKs (refused where it
-isn't), and is held to the most that it reaches at any length that the region
-could take, as its contacts' places move with its span; every other head's
-reaches are measured where it stands, so its arithmetic is exact. A row with no
-region without a contact draws as before, every head centred, byte for byte. By
-that arithmetic an isolated pair of gate nets draws the region at the figure,
-260 nm on gf180mcuD and 210 nm on sky130A at the least length, gf180mcuD's heads
-20 nm left and 40 nm right, the first nearest its centre; a chain of three's two
-regions at 280 nm each on gf180mcuD and 300 nm on sky130A, its middle head
-centred; and two matched gf180mcuD groups 360 nm long at 355 nm, their matched
-pads 50 nm past their gates and "m1"'s drawn space, where `head_spacing`'s
-allowance of a grid step for a centred head of unknown place gives 370 nm.
+The solution is exact over the problem as modelled: dynamic programming over the
+groups' places, a state the places of the heads that hold the group at that
+place in each half, its cost the three criteria in turn, the third a vector of
+each head's rank among its places, which every way to a state has filled for the
+same heads (devices/heads.rs's `placed`). Every head's reaches are measured
+where it stands, but one: a head of a mirrored row whose run spans a region
+without a contact whose image stands between two heads of the other half, the
+other half setting the region's length and so its span. It may not move, and is
+held to an envelope, the most that it reaches at any length that the region
+could take, as its contacts' places move with its span; the envelope is
+conservative, and can rule out a shorter placement that the head as drawn would
+keep (a gf180mcuD probe of three groups a half, the left's matched, chose 355
+and 260 nm where 300 and 260 nm kept every space). Such a head is refused where
+its span is shorter than its contacts need, as its place would then move with
+the region's length (`placed_sketches`), which no head on either PDK is: its two
+gates and the region between them are longer than its contacts' poly. A place's
+states are the products of the halves' heads' places there, so a row that isn't
+mirrored costs its places times P² at most, and a mirrored one its places times
+P⁴, P the most places of a head, 37 on sky130A at the least length: the review
+measured mirrored rows of 20, 64 and 128 heads a half, 37 places each, at 2.4,
+8.7 and 19.2 CPU seconds, 103 MB at 128, and a row of 1,000 heads that isn't
+mirrored at 0.13 s. A row with no region without a contact draws as before,
+every head centred, byte for byte. By that arithmetic an isolated pair of gate
+nets draws the region at the figure, 260 nm on gf180mcuD and 210 nm on sky130A
+at the least length, gf180mcuD's heads 20 nm left and 40 nm right, the first
+nearest its centre; a chain of three's two regions at 280 nm each on gf180mcuD
+and 300 nm on sky130A, its middle head centred; and two matched gf180mcuD groups
+360 nm long at 355 nm, their matched pads 50 nm past their gates and "m1"'s
+drawn space, where `head_spacing`'s allowance of a grid step for a centred head
+of unknown place gives 370 nm.
 
 The cell records them with the row's plan (cell.proto's
 `TransistorRow.uncontacted`, finishing_records.rs), and sign-off draws the row
 again from its record (`building::redrawn`), its regions without a contact as
-recorded and its heads placed by the same rule, which reads nothing of the row
-but its plan and the descriptor; a record without them, every cell before them,
-draws every region contacted, as it was drawn. Python's values of the plan and
-the record carry them too (native.py's `MosRow`, cell.py's
-`TransistorRowRecord`).
+recorded and its heads placed by the same rule, of the row's plan, the
+descriptor and the cell's records of the rows' figures kept at the PDK's least
+and the nets that keep single cuts (`least_rows`, `single_cuts`;
+signoff/cells/sources.rs), by which the rows drew it; a record without them,
+every cell before them, draws every region contacted, as it was drawn. Python's
+values of the plan and the record carry them too (native.py's `MosRow`,
+cell.py's `TransistorRowRecord`).
 
 The tests: devices/heads_tests.rs holds the problem case by case, on each PDK's
 descriptor (the pair, its tie-break, the chain's middle, the review's four gates
 of sky130A, 150, 280, 280 and 150 nm long, the outer regions without a contact
-and the middle one contacted, matched heads, a descriptor without the figure and
-a step) and the solver on problems of its own (a fixed gap that holds its heads,
-a mirrored row's axis); rows/building_tests.rs a mirrored row of unlike heads, a
-head across the axis and the halves' last heads across a contacted axis region,
-and a recorded row drawn again; and stick/cases/uncontacted_check_test\_<pdk>
-draws a series pair, a chain of three, a mirrored pair of stacks and a matched
-pair, at the least length and twice it, of the narrowest fingers that hold a
-contact, through DRC, LVS and the sign-off checks, which read the record, and
-fail without it. *Rejected:* step 1's local rule, each head moved away from its
-region alone (two moved heads met across a contacted region, as the review's
-four gates of sky130A showed, and ties were open); `head_spacing`'s allowances
-for the regions without a contact (they hold a centred head of unknown place,
-where the problem measures each head where it stands); each half of a mirrored
-row placed alone (the halves' regions and their images would take unlike
-lengths); enumerating every placement (exponential in the heads, where the
-chain's states are a few dozen places a head); recording the heads' places in
-the cell (the rule reads only the plan, which the record holds, so a second
-record could only disagree); a syntax of the regions in a row's string before
-step 4 (the mark `.`, the rule and their refusals are its step's).
+and the middle one contacted, matched heads, a head that reaches unlike amounts
+on its two sides, a descriptor without the figure and a step, which draws and
+keeps its contact) and the solver on problems of its own (a fixed gap that holds
+its heads, a mirrored row's axis); rows/building_tests.rs a mirrored row of
+unlike heads, a head across the axis and the halves' last heads across a
+contacted axis region, and a recorded row drawn again; and
+stick/cases/uncontacted_check_test\_<pdk> draws a series pair, a chain of three,
+a mirrored pair of stacks and a matched pair, at the least length and twice it,
+of the narrowest fingers that hold a contact, through DRC, LVS and the sign-off
+checks, which read the record, and fail without it: the contact coverage leaves
+the regions out however the cell tiles them, and the source's distance to its
+taps, whose findings the fixtures' tracks between their rows and taps make,
+holds each least to the case's drawn contacted. *Rejected:* step 1's local rule,
+each head moved away from its region alone (two moved heads met across a
+contacted region, as the review's four gates of sky130A showed, and ties were
+open); `head_spacing`'s allowances for the regions without a contact (they hold
+a centred head of unknown place, where the problem measures each head where it
+stands); each half of a mirrored row placed alone (the halves' regions and their
+images would take unlike lengths); enumerating every placement (exponential in
+the heads, where the chain's states are a few dozen places a head); recording
+the heads' places in the cell (the rule reads only the plan, which the record
+holds, so a second record could only disagree); a syntax of the regions in a
+row's string before step 4 (the mark `.`, the rule and their refusals are its
+step's).
 
 ## Tests
 

@@ -327,12 +327,17 @@ frame, left to right:
 
 A row with no region drawn without a contact places every head centred, as
 today. The problem is a chain of a few heads, each with a few dozen places on
-the grid, which the rows solve exactly. Its arithmetic for two gate nets' heads,
-both free to move, gives the figures, 260 nm on gf180mcuD and 210 nm on sky130A;
-for the middle of a chain of three on three gate nets, whose head can't move
-away from both regions, 280 nm and 300 nm, the outer heads moved; for two
-matched gf180mcuD groups on two gate nets at 360 nm, 355 nm at the drawn space
-of their straps, each matched pad 50 nm past its gates as drawn, which a block's
+the grid, which the rows solve exactly over the problem as modelled: a head
+whose run spans a region whose image stands between two heads of the other half,
+which so sets the region's length and the head's span, is held to the most that
+it reaches at any length that the region could take, an envelope that is
+conservative and can rule out a shorter placement, and is refused where its span
+is shorter than its contacts need. Its arithmetic for two gate nets' heads, both
+free to move, gives the figures, 260 nm on gf180mcuD and 210 nm on sky130A; for
+the middle of a chain of three on three gate nets, whose head can't move away
+from both regions, 280 nm and 300 nm, the outer heads moved; for two matched
+gf180mcuD groups on two gate nets at 360 nm, 355 nm at the drawn space of their
+straps, each matched pad 50 nm past its gates as drawn, which a block's
 `least_spaces` of metal doesn't change for the rows' own metal (`head_spacing`'s
 allowance of a grid step for a centred head of unknown place gave 370 nm).
 
