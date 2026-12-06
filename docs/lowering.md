@@ -1199,7 +1199,7 @@ places by matched groups' gates".
 A work limit applies to each level of a solve and to each query separately. A
 solve runs the objective's levels in one call, so the units that it spent are
 those of all its levels, the earlier ones' and then the stopped level's, which
-ran to the limit: a solve that spent 12.15 of a limit of 10 isn't a little over
+reached the limit: a solve that spent 12.15 of a limit of 10 isn't a little over
 it, and what its level needs to finish is unknown, 17 to 22 units in one block's
 measurement. CP-SAT applies a conflict limit to each internal search of a level
 or query, and a level may run several, so that its words name the level or query
@@ -1209,8 +1209,8 @@ units with nothing stated, `cut_choices("heuristic")` brought it to 15.0, each
 via's `cuts` as a drawing that drew chose them to 8.3, each gap between rows as
 chosen to 10.1 and both to 2.9, each drawing the same cell; the words name these
 first and an order between two items last, which wasn't measured. The single-cut
-pass draws every via with one cut, frees every gap and opens no choice among
-ambiguous orders, so its advice is subcells alone. For a stick diagram the
+pass models every via with room for one cut, frees every gap and opens no choice
+among ambiguous orders, so its advice is subcells alone. For a stick diagram the
 `<block>_<pdk>_choices` target holds what a drawing chose, from a version of the
 diagram that drew, with the statement that states each where it has one
 ([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)).

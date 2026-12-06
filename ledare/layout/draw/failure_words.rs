@@ -851,15 +851,13 @@ fn open_orders(open: &OpenChoices) -> i128 {
 
 /// What to state to shrink a metric solve that stopped at its limit or its
 /// budget, of a pass that left `open` (failures.py's `shrinks`), in the order
-/// that shrinks it most: the cuts of vias and the gaps as a drawing chose
-/// them, the heuristic mode of the cuts' choices where one room isn't in it,
-/// and subcells for a large layout; an order between two items, where one is
-/// open, last. The single-cut pass draws every via with one cut, frees
-/// every gap, stated or not, opens no choice of an ambiguous order (a
-/// stated one enters as constraints alone) and builds no pad's side
-/// (`dry`), so that stating cuts, gaps, the heuristic mode or an order
-/// removes none of its choices: subcells are all that it is advised. Its
-/// matched groups' keep-off choices, which a waiver skips, aren't advised.
+/// that the words advise them: the cuts of vias and the gaps as a drawing
+/// chose them, the heuristic mode of the cuts' choices where one room isn't
+/// in it, and subcells for a large layout; an order between two items, where
+/// one is open, last. The single-cut pass models every via with room for one
+/// cut, frees every gap, stated or not, and opens no choice among ambiguous
+/// orders (`dry`), so that it has no cut, gap or ambiguous order to pin:
+/// subcells are all that it is advised.
 fn shrinks(pass: Pass, open: &OpenChoices) -> String {
     let subcells = "draw a large layout as subcells".to_string();
     if matches!(pass, Pass::SingleCut) {

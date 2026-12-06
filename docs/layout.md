@@ -239,20 +239,21 @@ A work limit, or the budget, met in a pass's solve keeps its words. A work
 limit's say that it applies to each level of a solve and to each query
 separately, so that the units that the solve spent in all are no measure of what
 its stopped level needs, which is unknown, and a conflict limit's that CP-SAT
-applies it to each search of a solve. They say what shrinks the solve most
-(stating each via's cuts and each gap between rows as a drawing chose them, the
-heuristic mode of the cuts' choices, subcells for a large layout and an order
-between two items last; the single-cut pass, which draws every via with one cut,
-frees every gap and opens no choice among ambiguous orders, is advised subcells
-alone), then count what the pass left open. A stick diagram's notes then say
-where what a drawing chose is (`:<block>_<pdk>_choices`, "What the lowering
-chose" above), with the statement that states each as chosen where it has one (a
-gap's needs its bands or frames labelled), whether or not the failure names an
-item to place, and list each pair whose order the pass left open by the
-diagram's tracks and columns that hold its two items, the most pairs first, each
-item at its place, and each choice of vias' cuts by its group's first via, which
-stands for the vias that choose with it. A subcell's own drawing names its def's
-derived source, `ringed:25:17`, as its steps do.
+applies it to each search of a solve. They advise, in this order, stating each
+via's cuts and each gap between rows as a drawing chose them, the heuristic mode
+of the cuts' choices, subcells for a large layout and an order between two items
+last (the single-cut pass, which models every via with room for one cut, frees
+every gap and opens no choice among ambiguous orders, is advised subcells
+alone), then count what the pass left open. Where the pass, not the single-cut
+pass, left a via's cuts or a gap open, a stick diagram's notes then say where
+what a drawing chose is (`:<block>_<pdk>_choices`, "What the lowering chose"
+above), with the statement that states each as chosen where it has one (a gap's
+needs its bands or frames labelled), whether or not the failure names an item to
+place, and list each pair whose order the pass left open by the diagram's tracks
+and columns that hold its two items, the most pairs first, each item at its
+place, and each choice of vias' cuts by its group's first via, which stands for
+the vias that choose with it. A subcell's own drawing names its def's derived
+source, `ringed:25:17`, as its steps do.
 
 **Track edits.** One diagram covers every variant of its block on every PDK, by
 its formulas and `when`. `<block>_stick_edit` makes a track edit

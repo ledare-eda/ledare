@@ -738,8 +738,9 @@ def _choices_note(pass_: Pass, open_: OpenChoices, writer: str) -> str | None:
 
 def _only_choices(error: ValueError, diagram: Diagram) -> ValueError:
     """The work limit ``error`` that names nothing placed, with the note of
-    where what a drawing chose is (`_choices_note`), which needs no name;
-    any other failure as it is."""
+    where what a drawing chose is (`_choices_note`), which needs no name,
+    where its pass, not the single-cut pass, left a via's cuts or a gap
+    open; any other failure as it is."""
     if isinstance(error, WorkLimit) and error.open_ is not None:
         note = _choices_note(error.pass_, error.open_, diagram.writer)
         if note is not None:
@@ -756,7 +757,8 @@ def _left_open(
 ) -> list[str]:
     """What a work limit's pass left open, in the diagram's names, each
     named by `locate`, as notes after its words, which count them: where to
-    find what a drawing chose (`_choices_note`), then each pair whose order
+    find what a drawing chose (`_choices_note`, where the pass, not the
+    single-cut pass, left a via's cuts or a gap open), then each pair whose order
     it left open, grouped by the diagram's tracks and columns that hold its
     items (`_pairs`), the most pairs first; and each choice of vias' cuts by
     its group's first via, which is all that the record holds of it
@@ -828,7 +830,8 @@ def located(
     box decides, each variable by its point; and of a work limit or a
     budget met in a pass's solve or its proof, its words kept, which count
     what the pass left open, and after them, of a diagram, where what a
-    drawing chose is (`_choices_note`, which needs no name placed), then each
+    drawing chose is (`_choices_note`, which needs no name placed, where
+    the pass, not the single-cut pass, left a via's cuts or a gap open), then each
     pair whose order it left open, grouped by the diagram's tracks and columns that hold its items,
     the most pairs first, and each choice of vias' cuts by its group's
     first via (`_left_open`). A name is looked up whole, never split by its

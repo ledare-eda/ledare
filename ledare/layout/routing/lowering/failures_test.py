@@ -774,12 +774,12 @@ class LeftOpenTest(unittest.TestCase):
     def test_a_solves_limit_states_what_its_pass_left_open_in_its_advices_place(
         self,
     ) -> None:
-        # The draw pass's solve of the wire length at its work limit, its
-        # pass having left open a pad's side and two places by a matched
-        # group's gates: what shrinks the solve, then what it left open, one
-        # of each said as one, in the place of the advice to state some of
-        # the open choices. A pad's side adds an order, which settles it; the
-        # places say nothing, which no statement settles. A frame's gap is
+        # A synthetic formatting case (the draw pass checks the decide pass's
+        # point and solves no wire length): a record that left open a pad's
+        # side and two places by a matched group's gates gives the advice,
+        # then what it left open, one of each said as one. A count of pads'
+        # sides above zero brings the advice of an order; the places bring
+        # none. A frame's gap is
         # stated as a drawing chose it, while the frame clearances and the
         # latch-up steps, which no statement settles, and nothing open,
         # leave subcells alone to shrink it. Nothing is said of a heuristic
