@@ -855,7 +855,7 @@ fn walk_fields(
         let slice = next.and_then(|part| slice_of(part));
         if let Some(element) = named_elements(pool, found) {
             if let Some(key) = key {
-                named = format!("{named}[{key:?}]");
+                named = format!("{named}[{}]", crate::print::quote(key));
                 descriptor = element;
                 rest = &after[1..];
                 continue;
@@ -936,7 +936,7 @@ fn walk_fields(
                     ));
                 }
                 if let Some(key) = key {
-                    let keyed = format!("{named}[{key:?}]");
+                    let keyed = format!("{named}[{}]", crate::print::quote(key));
                     ends(&keyed, "a quantity", &after[1..])?;
                     let unit = quantity(dimension, &named);
                     return figure(unit, crossed);
@@ -989,7 +989,7 @@ fn walk_fields(
                     .expect("a map's values' message is its pool's");
                 match key {
                     Some(key) => {
-                        named = format!("{named}[{key:?}]");
+                        named = format!("{named}[{}]", crate::print::quote(key));
                         rest = &after[1..];
                     }
                     None => {

@@ -367,7 +367,7 @@ fn walk(
                 ));
             };
             parts.next();
-            named = format!("{named}[{key:?}]");
+            named = format!("{named}[{}]", spec_format::quote(key));
             let by = element
                 .field_by_name(ELEMENT_NAME)
                 .expect("a named element has a name")
@@ -425,7 +425,7 @@ fn walk(
                     ));
                 };
                 parts.next();
-                named = format!("{named}[{key:?}]");
+                named = format!("{named}[{}]", spec_format::quote(key));
                 let entry = match set {
                     Some(Field::Map(map)) => map.get_str(key),
                     _ => None,

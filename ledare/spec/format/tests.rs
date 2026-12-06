@@ -2877,6 +2877,12 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
             "samples = condition().vdd",
             "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
         ),
+        // A key that the file escapes is written again so that it reads
+        // back.
+        (
+            "samples = r().windows[\"\\x07\"].times[0]",
+            "bench:66:64: r().windows[\"\\u0007\"].times[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().windows[\"\\u0007\"].times[0]]",
+        ),
         (
             "samples = r().missing",
             "bench:66:64: r() has no field missing: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times and windows",
@@ -2884,6 +2890,11 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
     ] {
         assert_eq!(with(written), [why], "{written}");
     }
+    // The rewrite that it suggests reads, and checks.
+    assert_eq!(
+        with("samples = [r().windows[\"\\u0007\"].times[0]]"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

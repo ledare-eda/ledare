@@ -550,7 +550,9 @@ pub fn written_quantity(expression: &Expression) -> Result<(f64, String), (Optio
 }
 
 /// `path` as an expression writes it: `levels.currents["VDD"]`,
-/// `step.error[0]`, `cycles.cycles[1:]`.
+/// `step.error[0]`, `cycles.cycles[1:]`, each key quoted as the printer
+/// writes a string (`print::quote`), so that a diagnostic's rewrite reads
+/// back, `["\u0007"]`.
 pub fn shown(path: &[String]) -> String {
     let mut text = String::new();
     for part in path {
@@ -564,7 +566,7 @@ pub fn shown(path: &[String]) -> String {
             continue;
         }
         match key_of(part) {
-            Some(key) => text.push_str(&format!("[{key:?}]")),
+            Some(key) => text.push_str(&format!("[{}]", crate::print::quote(key))),
             None if text.is_empty() => text.push_str(part),
             None => {
                 text.push('.');
