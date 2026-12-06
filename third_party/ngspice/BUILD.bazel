@@ -31,6 +31,7 @@ exports_files([
     "keep_lines.patch",
     "klu_refine.patch",
     "ngspice.sh.tpl",
+    "numparse_int_range.patch",
     "op_soundness.patch",
     "show_exact.patch",
 ])
@@ -74,6 +75,20 @@ py_test(
     name = "show_exact_test",
     size = "small",
     srcs = ["show_exact_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# A regression test of numparse_int_range.patch, which fails without it on
+# arm64: `set` keeps a real written as a whole number outside int's range,
+# `rshunt` takes one from `.options` and from `option`, at and around int's
+# bounds, and a real read as an int outside its range is INT_MIN.
+py_test(
+    name = "numparse_int_range_test",
+    size = "small",
+    srcs = ["numparse_int_range_test.py"],
     data = [":ngspice"],
     env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     python_version = PYTHON_VERSION,

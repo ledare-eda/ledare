@@ -1392,6 +1392,34 @@ compare the KLU decision above); `optran 0 0 0 0 0 0` (also disables direct
 Newton iteration, gmin stepping and source stepping instead of removing only the
 transient fallback).
 
+**ngspice's front end keeps a real written as a whole number outside int's range
+a real, and reads a real outside int's range as INT_MIN where it wants an int,
+on every platform (`third_party/ngspice/numparse_int_range.patch`).**
+`ft_numparse` (`src/frontend/parser/numparse.c`) tells an integer by
+`(double) (int) val == val`, and `cp_setparse` (`src/frontend/variable.c`)
+stores a number that passes as an int. C leaves `(int)` of a value outside int's
+range undefined. Clang on arm64 folds the test to "`val` is integral" and the
+conversion saturates, so on a Mac `.options rshunt=1e12`, `option rshunt=1T` and
+`set foo=1e12` gave 2147483647: `rshunt` shunted every node by 2.1 GΩ, not 1 TΩ,
+with no message. On x86-64 the conversion gives INT_MIN, the test fails and the
+value stays a real, by accident: an x86-64 build with SSE4.1
+(`-march=x86-64-v2`) folds the test as arm64 does. The patch tests the range
+before converting, and gives the two other conversions that a real outside the
+range reaches in `variable.c` (`set history`, and `cp_getvar`'s coercion of a
+real variable to the int its reader asks for, as `csnumprec`) INT_MIN, which is
+what x86-64 gave, so baseline x86-64's results are unchanged for every input and
+arm64's now equal them. Ledare's own decks set no such value; a deck or bench
+command written by hand can. `numparse_int_range_test` fails without the patch
+on arm64. *Limits:* `options.c` still converts `numdgt` and `measureprec` with
+an unchecked `(int) floor(x + 0.5)`, which a value of 2^31 or more makes
+undefined too; they format output and are left. *Rejected:* changing
+`klu_refine_test`'s `rshunt` to a value below 2^31 (it would hide a wrong
+simulation that users can write); building ngspice with `-ffp-contract=off`
+(contraction is not the cause here, and the no-contraction build still read
+`rshunt=1e12` as 2147483647); saturating to INT_MAX or INT_MIN as arm64 does (it
+would change x86-64's results, where INT_MIN made the readers' range checks fall
+back to their defaults).
+
 **A `Noise` analysis's output is its spectra plot, which readers integrate over
 the band that they state; its totals plot, of each device's contribution, is the
 capture's, a second output; it saves the four noise vectors only in decks that

@@ -1,0 +1,85 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985 Wayne A. Christopher
+SPDX-FileCopyrightText: 1990 Regents of the University of California
+SPDX-License-Identifier: BSD-3-Clause
+
+Source: ngspice 47.
+
+Keeps a real written as a whole number outside int's range a real on every
+platform. ft_numparse (src/frontend/parser/numparse.c) tells an integer by
+`(double) (int) val == val`, and the front end stores a number for which it
+says so as an int, `(int) val` (src/frontend/variable.c, cp_setparse). C leaves
+(int) of a value outside int's range undefined. Clang on arm64 folds the test
+to "val is integral" and the conversion saturates, so `.options rshunt=1e12`,
+`option rshunt=1T` and `set foo=1e12` gave 2147483647 there; on x86-64 the
+conversion gives INT_MIN, the test fails, and the value stays a real. The
+patch tests the range before converting, which gives every input the result
+that x86-64 gave it.
+
+It also gives a real outside int's range read as an int, where `set history`
+rounds one and where cp_getvar coerces a real variable to the int that its
+reader asks for (`set csnumprec=1e12`), INT_MIN, as x86-64 did, rather than
+leaving the conversion undefined.
+
+diff --git a/src/frontend/parser/numparse.c b/src/frontend/parser/numparse.c
+--- a/src/frontend/parser/numparse.c
++++ b/src/frontend/parser/numparse.c
+@@ -162,8 +162,12 @@
+                     val, p_cur);
+         }
+ 
+-        /* Test if the number can be represented as an intger */
+-        return (double) (int) val == val;
++        /* Test if the number can be represented as an intger. C leaves
++         * (int) of a value outside int's range undefined, and arm64
++         * saturates it, so that 1e12 passed for the integer 2147483647:
++         * test the range before converting. */
++        return val >= (double) INT_MIN && val < -(double) INT_MIN &&
++                (double) (int) val == val;
+     }
+ } /* end of function ft_numparse */
+ 
+diff --git a/src/frontend/variable.c b/src/frontend/variable.c
+--- a/src/frontend/variable.c
++++ b/src/frontend/variable.c
+@@ -18,7 +18,22 @@
+ #include "ngspice/cpextern.h"
+ #include "variable.h"
+ 
++#include <limits.h>
+ 
++
++/* A real as an int, for a variable read as a number. C leaves the
++   conversion of a value outside int's range undefined: x86-64 gives
++   INT_MIN, arm64 the nearest end of the range. Give INT_MIN for every such
++   value, and for NaN, as x86-64 always has. */
++static int
++real_to_int(double d)
++{
++    if (d >= (double) INT_MIN && d < -(double) INT_MIN)
++        return (int) d;
++    return INT_MIN;
++}
++
++
+ bool cp_noglob = FALSE;
+ bool cp_nonomatch = FALSE;
+ bool cp_noclobber = FALSE;
+@@ -316,7 +331,7 @@
+                     n = p_v->va_num;
+                 }
+                 else if (type == CP_REAL) {
+-                    n = (int) round(p_v->va_real);
++                    n = real_to_int(round(p_v->va_real));
+                 }
+                 if (n >= 0) {
+                     cp_maxhistlength = n;
+@@ -756,7 +771,7 @@
+ 
+     /* Try to coerce it.. */
+     if ((type == CP_NUM) && (v->va_type == CP_REAL)) {
+-        *(int *) retval = (int) v->va_real;
++        *(int *) retval = real_to_int(v->va_real);
+     } else if ((type == CP_REAL) && (v->va_type == CP_NUM)) {
+         *(double *) retval = (double) v->va_num;
+     } else if ((type == CP_STRING) && (v->va_type == CP_NUM)) {
