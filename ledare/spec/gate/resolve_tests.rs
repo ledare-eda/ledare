@@ -215,27 +215,33 @@ fn a_neighbours_letter_decides_a_card_on_gf180mcud() {
 #[test]
 fn onoise_total_is_a_net_or_the_total_by_its_plots_role() {
     let deck = Deck::parse(DECK).expect("the deck");
-    // Before `noise` runs (no `noise2` plot yet), ngspice-47 writes a top-level
-    // `onoise*`/`inoise*` net bare; after `noise` runs, it wraps it as `v(...)`.
+    // In `DECK`, no `noise` runs: ngspice-47 writes top-level `onoise_total`
+    // bare in `op` and `capture`, and never wrapped as `v(onoise_total)`.
     assert_eq!(
         resolved(&deck, Role::Op, "onoise_total"),
         identity("voltage", &["onoise_total"])
     );
-    assert_eq!(
-        resolved(&deck, Role::Op, "v(onoise_total)"),
-        identity("voltage", &["onoise_total"])
+    assert!(
+        deck.vector(&cells(), Role::Op, "v(onoise_total)").is_err(),
+        "wrapped v(onoise_total) must be refused before noise2"
     );
     assert_eq!(
         resolved(&deck, Role::Capture, "onoise_total"),
         identity("voltage", &["onoise_total"])
     );
-    assert_eq!(
-        resolved(&deck, Role::Capture, "v(onoise_total)"),
-        identity("voltage", &["onoise_total"])
+    assert!(
+        deck.vector(&cells(), Role::Capture, "v(onoise_total)")
+            .is_err(),
+        "wrapped v(onoise_total) must be refused in capture before noise2"
     );
     assert_eq!(
         resolved(&deck, Role::NoiseTotals, "v(onoise_total)"),
         identity("output_noise_total", &[])
+    );
+    assert!(
+        deck.vector(&cells(), Role::NoiseTotals, "onoise_total")
+            .is_err(),
+        "bare onoise_total must be refused in noise_totals"
     );
     assert_eq!(
         resolved(&deck, Role::NoiseTotals, "v(inoise_total)"),
@@ -257,6 +263,83 @@ fn onoise_total_is_a_net_or_the_total_by_its_plots_role() {
     assert_eq!(
         resolved(&deck, Role::NoiseTotals, "v(onoise_total_r.xdut.rload)"),
         identity("noise_total", &["DUT", "load"])
+    );
+
+    // Deck with `op` before `noise` (saving `onoise_total`) and capture (`0_op.raw`)
+    // after `noise`: bare is accepted ONLY before noise2, wrapped ONLY after it;
+    // subcircuit `xdut.onoise_total` is always wrapped.
+    let before_and_capture = Deck::parse(
+        "* t\n.subckt s a\nR1 a onoise_total 1k\nR2 onoise_total 0 1k\n.ends\n\
+         XDUT in s\nVVIN in 0 DC 1 AC 1\nRTOP in onoise_total 1k\nRBOT onoise_total 0 1k\n\
+         .control\n\
+         save v(in) v(onoise_total) v(xdut.onoise_total) onoise_spectrum onoise_total\n\
+         op\nwrite 0_0.raw all\n\
+         noise v(onoise_total) VVIN dec 2 1k 10k 1\nwrite 0_1_noise.raw all\n\
+         set ledare_status = $sim_status\n\
+         op\nwrite 0_op.raw all\n\
+         set sim_status = $ledare_status\n\
+         .endc\n.end\n",
+    )
+    .expect("before_and_capture");
+    assert_eq!(
+        resolved(&before_and_capture, Role::Op, "onoise_total"),
+        identity("voltage", &["onoise_total"])
+    );
+    assert!(
+        before_and_capture
+            .vector(&cells(), Role::Op, "v(onoise_total)")
+            .is_err()
+    );
+    assert_eq!(
+        resolved(&before_and_capture, Role::Capture, "v(onoise_total)"),
+        identity("voltage", &["onoise_total"])
+    );
+    assert!(
+        before_and_capture
+            .vector(&cells(), Role::Capture, "onoise_total")
+            .is_err()
+    );
+    assert_eq!(
+        resolved(&before_and_capture, Role::Op, "v(xdut.onoise_total)"),
+        identity("voltage", &["DUT", "onoise_total"])
+    );
+    assert_eq!(
+        resolved(&before_and_capture, Role::Capture, "v(xdut.onoise_total)"),
+        identity("voltage", &["DUT", "onoise_total"])
+    );
+
+    // Deck where `op` runs BOTH before and after a `noise` plot: neither
+    // spelling is valid for a single `Role::Op` table.
+    let spanning = Deck::parse(
+        "* t\nVVIN in 0 DC 1 AC 1\nRTOP in onoise_total 1k\nRBOT onoise_total 0 1k\n\
+         .control\nsave v(in) v(onoise_total) onoise_spectrum onoise_total\n\
+         op\nnoise v(onoise_total) VVIN dec 2 1k 10k 1\nop\n.endc\n.end\n",
+    )
+    .expect("spanning");
+    assert!(spanning.vector(&cells(), Role::Op, "onoise_total").is_err());
+    assert!(
+        spanning
+            .vector(&cells(), Role::Op, "v(onoise_total)")
+            .is_err()
+    );
+
+    // Deck where `noise` runs WITHOUT saving `onoise_spectrum`/`inoise_spectrum`
+    // (or `all`): ngspice opens no noise plot, so `op` after `noise` still uses
+    // bare `onoise_total` and refuses `v(onoise_total)`.
+    let no_noise_plot = Deck::parse(
+        "* t\nVVIN in 0 DC 1 AC 1\nRTOP in onoise_total 1k\nRBOT onoise_total 0 1k\n\
+         .control\nsave v(in) v(onoise_total)\n\
+         noise v(onoise_total) VVIN dec 2 1k 10k 1\nop\n.endc\n.end\n",
+    )
+    .expect("no_noise_plot");
+    assert_eq!(
+        resolved(&no_noise_plot, Role::Op, "onoise_total"),
+        identity("voltage", &["onoise_total"])
+    );
+    assert!(
+        no_noise_plot
+            .vector(&cells(), Role::Op, "v(onoise_total)")
+            .is_err()
     );
     // A noise analysis's spectra, and an analysis's own vectors.
     let spectrum = deck
@@ -593,11 +676,11 @@ fn the_pinned_ngspice_onoise_total_top_net_flips_before_and_after_noise() {
          set filetype=ascii\n\
          save v(in) v(onoise_total) i(VVIN) onoise_spectrum inoise_spectrum onoise_total inoise_total\n\
          op\n\
-         write {dir}/before.raw all\n\
+         write {dir}/0_0.raw all\n\
          noise v(onoise_total) VVIN dec 2 1k 10k 1\n\
-         write {dir}/totals.raw all\n\
+         write {dir}/0_1_noise.raw all\n\
          op\n\
-         write {dir}/after.raw all\n\
+         write {dir}/0_op.raw all\n\
          .endc\n\
          .end\n",
         dir = directory.display(),
@@ -620,7 +703,7 @@ fn the_pinned_ngspice_onoise_total_top_net_flips_before_and_after_noise() {
     let parsed = Deck::parse(&deck).expect("the deck");
     let empty_cells = Cells::default();
 
-    let before = raw_plots(&std::fs::read_to_string(directory.join("before.raw")).unwrap());
+    let before = raw_plots(&std::fs::read_to_string(directory.join("0_0.raw")).unwrap());
     assert_eq!(before.len(), 1);
     assert!(
         before[0].1.iter().any(|v| v == "onoise_total"),
@@ -636,8 +719,14 @@ fn the_pinned_ngspice_onoise_total_top_net_flips_before_and_after_noise() {
             assert_eq!(r.identity, identity("voltage", &["onoise_total"]));
         }
     }
+    assert!(
+        parsed
+            .vector(&empty_cells, Role::Op, "v(onoise_total)")
+            .is_err(),
+        "wrapped spelling must be refused before noise2"
+    );
 
-    let totals = raw_plots(&std::fs::read_to_string(directory.join("totals.raw")).unwrap());
+    let totals = raw_plots(&std::fs::read_to_string(directory.join("0_1_noise.raw")).unwrap());
     assert_eq!(totals.len(), 1);
     assert!(
         totals[0].1.iter().any(|v| v == "v(onoise_total)"),
@@ -651,8 +740,14 @@ fn the_pinned_ngspice_onoise_total_top_net_flips_before_and_after_noise() {
             assert_eq!(r.identity, identity("output_noise_total", &[]));
         }
     }
+    assert!(
+        parsed
+            .vector(&empty_cells, Role::NoiseTotals, "onoise_total")
+            .is_err(),
+        "bare spelling must be refused in noise_totals"
+    );
 
-    let after = raw_plots(&std::fs::read_to_string(directory.join("after.raw")).unwrap());
+    let after = raw_plots(&std::fs::read_to_string(directory.join("0_op.raw")).unwrap());
     assert_eq!(after.len(), 1);
     assert!(
         after[0].1.iter().any(|v| v == "v(onoise_total)"),
@@ -665,4 +760,67 @@ fn the_pinned_ngspice_onoise_total_top_net_flips_before_and_after_noise() {
             assert_eq!(r.identity, identity("voltage", &["onoise_total"]));
         }
     }
+    assert!(
+        parsed
+            .vector(&empty_cells, Role::Capture, "onoise_total")
+            .is_err(),
+        "bare spelling must be refused after noise2"
+    );
+
+    // Also confirm with pinned ngspice that when `save` omits
+    // `onoise_spectrum`/`inoise_spectrum` (and `all`), `noise` opens no noise
+    // plot and does NOT flip the top-level net from bare to wrapped in a
+    // subsequent `op` plot.
+    let no_noise_plot_deck = format!(
+        "* ledare testbench synthetic_onoise_no_plot\n\
+         VVIN in 0 DC 1 AC 1\n\
+         R1 in onoise_total 1k\n\
+         R2 onoise_total 0 1k\n\
+         .control\n\
+         set filetype=ascii\n\
+         save v(in) v(onoise_total) i(VVIN)\n\
+         noise v(onoise_total) VVIN dec 2 1k 10k 1\n\
+         op\n\
+         write {dir}/after_no_plot.raw all\n\
+         .endc\n\
+         .end\n",
+        dir = directory.display(),
+    );
+    std::fs::write(directory.join("no_plot.cir"), &no_noise_plot_deck).expect("no_plot deck");
+    let ran2 = Command::new(&ngspice)
+        .arg("-b")
+        .arg("no_plot.cir")
+        .current_dir(&directory)
+        .env("RUNFILES_DIR", &runfiles)
+        .env("HOME", &directory)
+        .output()
+        .expect("ngspice runs no_plot");
+    assert!(
+        ran2.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&ran2.stdout),
+        String::from_utf8_lossy(&ran2.stderr)
+    );
+    let parsed2 = Deck::parse(&no_noise_plot_deck).expect("no_plot parsed");
+    let after2 = raw_plots(&std::fs::read_to_string(directory.join("after_no_plot.raw")).unwrap());
+    assert_eq!(after2.len(), 1);
+    assert!(
+        after2[0].1.iter().any(|v| v == "onoise_total"),
+        "expected bare onoise_total when noise opened no plot: {after2:?}"
+    );
+    assert!(
+        !after2[0].1.iter().any(|v| v == "v(onoise_total)"),
+        "{after2:?}"
+    );
+    for name in &after2[0].1 {
+        let r = parsed2.vector(&empty_cells, Role::Op, name).unwrap();
+        if name == "onoise_total" {
+            assert_eq!(r.identity, identity("voltage", &["onoise_total"]));
+        }
+    }
+    assert!(
+        parsed2
+            .vector(&empty_cells, Role::Op, "v(onoise_total)")
+            .is_err()
+    );
 }

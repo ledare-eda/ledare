@@ -329,6 +329,17 @@ pub fn build_bindings(
         }
     }
 
+    // Keep `probes` in `simulation.probes` order and `kept` in `simulation.kept`
+    // order (as `index.proto` requires). Sort `nets`, `sources`, `parts`
+    // (stably by `name`, preserving finger order for split MOSFETs), and
+    // `part_nets` canonically so driven (`adapt::driven` canonicalizes the
+    // package) and undriven simulations on the same fixture deduplicate to one
+    // `Bindings` entry in `Compiled.bindings`.
+    bound_nets.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
+    bound_sources.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
+    bound_parts.sort_by(|a, b| a.name.cmp(&b.name));
+    bound_part_nets.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
+
     Ok(Bindings {
         probes: bound_probes,
         nets: bound_nets,

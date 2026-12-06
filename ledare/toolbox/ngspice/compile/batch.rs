@@ -240,7 +240,7 @@ pub fn compile_stage(
                 stage - 1
             )));
         };
-        if !state.has_stage || state.last_stage + 1 != stage {
+        if !state.has_stage || state.last_stage != stage - 1 {
             return Err(BatchError::Usage(format!(
                 "--state is for stage {} (has_stage={}), expected stage {}",
                 state.last_stage,

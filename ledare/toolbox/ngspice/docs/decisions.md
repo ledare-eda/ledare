@@ -1858,30 +1858,30 @@ differ from the pool's); merging in the planner's last batch, when stages
 planned in several (merging read every batch, which planned in parallel).
 
 **Top-level `onoise*` and `inoise*` nets take ngspice-47's bare spelling before
-`noise` and its wrapped `v(...)` spelling after `noise`, and a role that spans
-both is refused.** Pinned `//third_party/ngspice` (ngspice-47) changes how it
-names a top-level net whose folded name starts with `onoise` or `inoise` (for
-example `onoise_total`) once a `noise` command creates the `noise2`
-integrated-totals plot, which exists because `deck.rs` saves `onoise_total` and
-`inoise_total`: in plots executed before that `noise` command, ngspice writes
-the vector bare (`onoise_total`, type `notype`); in plots executed after it
-(such as the post-analysis `capture` operating point, or a later `op`), ngspice
-writes the same top-level net wrapped as `v(onoise_total)` (type `voltage`).
-Subcircuit nodes (`xdut.onoise_total`) are always written wrapped. The batch
-compile program's table builder
-(`ledare/toolbox/ngspice/compile/deck_tables.rs`) tracks per-role timing
-relative to `noise` while walking `.control`, emits the exact spelling
-ngspice-47 produces for each role, and refuses a deck (exit 1) if one role runs
-both before and after `noise` with such a top-level net, because a single
+a `noise` plot opens and its wrapped `v(...)` spelling afterward, and a role
+that spans both is refused.** Pinned `//third_party/ngspice` (ngspice-47)
+changes how it names a top-level net whose folded name starts with `onoise` or
+`inoise` (for example `onoise_total`) once a `noise` command opens a noise plot
+(`noise1`, which happens whenever no `save` filter is active or `save` includes
+`all`, `onoise_spectrum`, or `inoise_spectrum`, as `deck.rs` always writes for
+`Noise`): in plots executed before that `noise` command, ngspice writes the
+vector bare (`onoise_total`, type `notype`); in plots executed after it (such as
+the post-analysis `capture` operating point, or a later `op`, even after
+`destroy all`), ngspice writes the same top-level net wrapped as
+`v(onoise_total)` (type `voltage`). Subcircuit nodes (`xdut.onoise_total`) are
+always written wrapped. Both the batch compile program's table builder
+(`ledare/toolbox/ngspice/compile/deck_tables.rs`) and the pool gate's
+independent resolver (`ledare/spec/gate/resolve.rs`) derive per-role timing
+relative to `noise` independently from `.control`: bare is accepted only before
+a noise plot opens, wrapped `v(...)` only afterward, and a role that runs both
+before and after is refused (exit 1 in `ngspice_compile`), because a single
 bijective role `Table` cannot map two ngspice vector names to one Ledare vector
-identity. The pool gate's independent resolver (`ledare/spec/gate/resolve.rs`),
-which parses no `.control` section, accepts both bare and wrapped spellings
-outside `noise` and `noise_totals` when the bare name matches a top-level node
-of the deck. *Rejected:* always mapping `v(onoise_total)` (fails on real
-ngspice-47 plots written before `noise`, which emit bare `onoise_total`);
-relaxing `Table` bijectivity so two ngspice names map to one Ledare identity
-(breaks the strict bijection contract held by
-`ngspice_convert::CompiledTable::from_proto` and
+identity. *Rejected:* always mapping `v(onoise_total)` (fails on real ngspice-47
+plots written before `noise`, which emit bare `onoise_total`); accepting both
+bare and wrapped spellings unconditionally in `resolve.rs` (would let a wrong
+spelling slip past Step 6's independent gate); relaxing `Table` bijectivity so
+two ngspice names map to one Ledare identity (breaks the strict bijection
+contract held by `ngspice_convert::CompiledTable::from_proto` and
 [netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md));
 emitting a separate `Table` per analysis output rather than per plot role
 (bloats multi-analysis sessions for a rare net-name clash); forbidding

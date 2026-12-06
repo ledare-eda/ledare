@@ -170,7 +170,6 @@ pub struct DeckModel {
     flattened_by_ngspice: HashMap<String, usize>,
     analysis_saves: Vec<String>,
     capture_saves: Vec<String>,
-    dc_sweep_kinds: Vec<Kind>,
     /// For each plot role, whether any analysis/capture of that role runs
     /// before (`saw_before_noise`) and/or after (`saw_after_noise`) a `noise`
     /// command in `.control`.
@@ -308,8 +307,7 @@ impl DeckModel {
             }
         }
 
-        let (analysis_saves, capture_saves, dc_sweep_kinds, role_noise_timing) =
-            parse_control(&control_lines)?;
+        let (analysis_saves, capture_saves, role_noise_timing) = parse_control(&control_lines)?;
 
         Ok(Self {
             top,
@@ -319,7 +317,6 @@ impl DeckModel {
             flattened_by_ngspice,
             analysis_saves,
             capture_saves,
-            dc_sweep_kinds,
             role_noise_timing,
         })
     }
@@ -383,16 +380,10 @@ impl DeckModel {
                 )?;
             }
             Role::Dc => {
-                for &kind in &self.dc_sweep_kinds {
-                    let ngspice = match kind {
-                        Kind::Voltage => "v(v-sweep)",
-                        Kind::Current => "i(i-sweep)",
-                        other => {
-                            return Err(format!("unsupported DC sweep kind {}", other.as_str()));
-                        }
-                    };
-                    builder.insert(ngspice, quantities::SWEEP, Vec::new(), kind)?;
-                }
+                // Every supported `Dc` analysis lowers to `dc V{source}`
+                // (`deck.rs::Analysis::command_under`), whose sweep vector
+                // ngspice always writes as `v(v-sweep)`.
+                builder.insert("v(v-sweep)", quantities::SWEEP, Vec::new(), Kind::Voltage)?;
                 self.add_saved_tokens(
                     &mut builder,
                     &self.analysis_saves,
@@ -701,13 +692,14 @@ impl DeckModel {
 ///   `-`, so ngspice's `i-sweep` and `temp-sweep` cannot collide with a net.)
 /// - Top-level nets whose lower-case name begins with `onoise` or `inoise` are
 ///   written bare (`onoise_total`, `notype`) in plots executed BEFORE any
-///   `noise` command creates a `noise2` integrated-totals plot (which exists
-///   because `deck.rs` saves `onoise_total` and `inoise_total`), and wrapped
-///   as `v(onoise_total)` (`voltage`) in plots executed AFTER that `noise`
-///   command (such as the post-analysis `capture` operating point). If plots
-///   of the same `role` run both before and after `noise`, no single bijective
-///   role table can map both names to one identity, so compilation refuses the
-///   deck cleanly.
+///   `noise` command opens a noise plot (`noise1`, which happens whenever no
+///   `save` filter is set or `save` includes `all`, `onoise_spectrum`, or
+///   `inoise_spectrum`, as `deck.rs` always does for `Noise`), and wrapped as
+///   `v(onoise_total)` (`voltage`) in plots executed AFTER that `noise`
+///   command (such as the post-analysis `capture` operating point, even after
+///   `destroy all`). If plots of the same `role` run both before and after
+///   `noise`, no single bijective role table can map both names to one
+///   identity, so compilation refuses the deck cleanly.
 /// - Every subcircuit node (`xdut.onoise_total`, etc.) and every other
 ///   top-level node is always written `v(<inner_lower>)`.
 fn ngspice_voltage_vector_name(
@@ -1025,7 +1017,7 @@ fn flatten_scope(
 }
 
 /// Parses `.control` lines into `(analysis_saves, capture_saves,
-/// dc_sweep_kinds, role_noise_timing)`.
+/// role_noise_timing)`.
 ///
 /// In `deck.rs::captured`, inner-net `save` lines are the contiguous `save ...`
 /// lines immediately preceding `set ledare_status = $sim_status`; all other
@@ -1033,15 +1025,7 @@ fn flatten_scope(
 #[allow(clippy::type_complexity)]
 fn parse_control(
     lines: &[String],
-) -> Result<
-    (
-        Vec<String>,
-        Vec<String>,
-        Vec<Kind>,
-        HashMap<Role, (bool, bool)>,
-    ),
-    String,
-> {
+) -> Result<(Vec<String>, Vec<String>, HashMap<Role, (bool, bool)>), String> {
     let mut is_capture_save = vec![false; lines.len()];
     for (idx, line) in lines.iter().enumerate() {
         if line == "set ledare_status = $sim_status" {
@@ -1059,8 +1043,6 @@ fn parse_control(
 
     let mut analysis_saves = Vec::new();
     let mut capture_saves = Vec::new();
-    let mut dc_sweep_kinds = Vec::new();
-    let mut seen_dc_kinds = BTreeSet::new();
     let mut role_noise_timing: HashMap<Role, (bool, bool)> = HashMap::new();
     let mut seen_noise = false;
     let mut in_capture = false;
@@ -1102,17 +1084,14 @@ fn parse_control(
             let src = words
                 .next()
                 .ok_or_else(|| format!("dc command without source: {line:?}"))?;
-            let kind = match src.as_bytes().first().map(u8::to_ascii_lowercase) {
-                Some(b'v') => Kind::Voltage,
-                Some(b'i') => Kind::Current,
-                _ => {
-                    return Err(format!(
-                        "unsupported DC sweep source {src:?} in command {line:?}"
-                    ));
-                }
-            };
-            if seen_dc_kinds.insert(kind) {
-                dc_sweep_kinds.push(kind);
+            if !src
+                .as_bytes()
+                .first()
+                .is_some_and(|b| b.eq_ignore_ascii_case(&b'v'))
+            {
+                return Err(format!(
+                    "unsupported DC sweep source {src:?} in command {line:?}; only voltage sources are supported"
+                ));
             }
         } else if cmd.eq_ignore_ascii_case("ac") {
             record_role(Role::Ac, seen_noise);
@@ -1125,12 +1104,7 @@ fn parse_control(
         }
     }
 
-    Ok((
-        analysis_saves,
-        capture_saves,
-        dc_sweep_kinds,
-        role_noise_timing,
-    ))
+    Ok((analysis_saves, capture_saves, role_noise_timing))
 }
 
 fn is_save_line(line: &str) -> bool {

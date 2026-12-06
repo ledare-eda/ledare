@@ -24,7 +24,7 @@ use compile_rust_proto::ledare::sim::{
     Places, Simulation, Tran, Unit, Units, analysis, gradient, tran,
 };
 use estimate_part_rust_proto::ledare::{ClassStress, DiffusionStress, EstimatePart, estimate_part};
-use index_rust_proto::ledare::sim::Compiled;
+use index_rust_proto::ledare::sim::{Bindings, Bound, Compiled, Vectors};
 use kept_rust_proto::ledare::sim::Kept;
 use ngspice_convert::{
     CompiledTable, DeviceTable, convert_listing, convert_read_backs, rename_output_plot,
@@ -33,7 +33,9 @@ use pdk_rust_proto::ledare::{
     DeviceClass, DiodeClass, DiodeSpice, MosfetCell, Pdk, ResistorClass, ResistorNoise,
     SourceDrain, SpiceGeometry,
 };
-use pool_gate_resolve::{Cells as GateCells, Deck as GateDeck, Role as GateRole};
+use pool_gate_resolve::{
+    Cells as GateCells, Deck as GateDeck, Role as GateRole, card_ids as gate_card_ids,
+};
 use preparation_proto::ledare::spec::{
     Preparation, PreparedInvocation, PreparedSession, StressedSession,
 };
@@ -46,6 +48,7 @@ use quantity_rust_proto::ledare::Quantity;
 use request_rust_proto::ledare::toolbox::ngspice::{
     SessionRequest as NgspiceSessionRequest, output as ngspice_output,
 };
+use result_rust_proto::ledare::sim::{Count, Record, Values};
 use session_proto::ledare::sim::SessionRequest as LegacyProstRequest;
 use sim_compile::deck;
 use sim_names::Role;
@@ -55,6 +58,7 @@ use simulation_rust_proto::ledare::{
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations, TakenEstimate};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use state_rust_proto::ledare::toolbox::ngspice::CompileState;
+use vector_rust_proto::ledare::sim::Vector;
 
 // ---------------------------------------------------------------------------
 // Helpers: runfiles, temp dirs, PDK loading, circuit builders
@@ -1238,6 +1242,737 @@ fn assert_request_matches_gate_resolver(
     }
 }
 
+/// Independent scope-card index parsed directly from a legacy deck's text using
+/// `pool_gate_resolve::card_ids` (no code shared with `batch_compile::bindings`
+/// or `batch_compile::deck_tables`).
+struct IndependentScope {
+    /// `(written_name, target_subckt_if_X, gate_card_id)`
+    cards: Vec<(String, Option<String>, String)>,
+}
+
+impl IndependentScope {
+    fn find_card(&self, spice_name: &str) -> Option<&(String, Option<String>, String)> {
+        self.cards
+            .iter()
+            .find(|(name, _, _)| name.eq_ignore_ascii_case(spice_name))
+    }
+}
+
+fn parse_deck_scopes_independently(
+    deck_text: &str,
+) -> (IndependentScope, HashMap<String, IndependentScope>) {
+    let mut joined: Vec<String> = Vec::new();
+    for (idx, raw) in deck_text.split('\n').enumerate() {
+        if idx == 0 {
+            continue;
+        }
+        let line = raw.trim_end_matches('\r');
+        if let Some(rest) = line.strip_prefix('+') {
+            let last = joined.last_mut().expect("continuation of card");
+            last.push(' ');
+            last.push_str(rest);
+        } else {
+            joined.push(line.to_string());
+        }
+    }
+
+    let mut top_raw: Vec<(String, Option<String>)> = Vec::new();
+    let mut subckts_raw: HashMap<String, Vec<(String, Option<String>)>> = HashMap::new();
+    let mut cur_subckt: Option<String> = None;
+    let mut in_control = false;
+
+    for line in &joined {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if in_control {
+            if lower.starts_with(".endc") {
+                in_control = false;
+            }
+            continue;
+        }
+        if trimmed.is_empty() || trimmed.starts_with('*') {
+            continue;
+        }
+        if lower.starts_with(".control") {
+            in_control = true;
+            continue;
+        }
+        let words: Vec<&str> = trimmed
+            .split_whitespace()
+            .take_while(|w| !w.starts_with('$') && !w.starts_with(';'))
+            .collect();
+        if words.is_empty() {
+            continue;
+        }
+        if lower.starts_with(".subckt") {
+            let name = words[1].to_ascii_lowercase();
+            subckts_raw.entry(name.clone()).or_default();
+            cur_subckt = Some(name);
+            continue;
+        }
+        if lower.starts_with(".ends") {
+            cur_subckt = None;
+            continue;
+        }
+        if trimmed.starts_with('.') {
+            continue;
+        }
+        let card_name = words[0].to_string();
+        let target = if card_name.starts_with(['X', 'x']) {
+            words
+                .iter()
+                .skip(1)
+                .take_while(|w| !w.contains('='))
+                .last()
+                .map(|s| (*s).to_string())
+        } else {
+            None
+        };
+        match &cur_subckt {
+            Some(sub) => subckts_raw.get_mut(sub).unwrap().push((card_name, target)),
+            None => top_raw.push((card_name, target)),
+        }
+    }
+
+    let finalize = |raw: Vec<(String, Option<String>)>| -> IndependentScope {
+        let names: Vec<&str> = raw.iter().map(|(n, _)| n.as_str()).collect();
+        let ids = gate_card_ids(&names);
+        IndependentScope {
+            cards: raw
+                .into_iter()
+                .zip(ids)
+                .map(|((n, t), id)| (n, t, id))
+                .collect(),
+        }
+    };
+
+    let top = finalize(top_raw);
+    let subckts = subckts_raw
+        .into_iter()
+        .map(|(k, v)| (k, finalize(v)))
+        .collect();
+    (top, subckts)
+}
+
+fn independent_device_spice_name(dev: &Device, config: &PdkConfig) -> String {
+    let prefix = match dev.kind.as_ref().expect("device kind") {
+        device::Kind::Mosfet(_) => {
+            if config.simulation.mosfet_form.as_known() == Some(simulation::MosfetForm::SUBCIRCUIT)
+            {
+                "X"
+            } else {
+                "M"
+            }
+        }
+        device::Kind::PdkResistor(_) | device::Kind::PdkCapacitor(_) => "X",
+        device::Kind::PdkDiode(d) => {
+            let subckt = config
+                .pdk
+                .diode_classes
+                .iter()
+                .find(|c| c.cell == d.cell)
+                .expect("diode class")
+                .spice
+                .as_option()
+                .expect("diode spice")
+                .subcircuit;
+            if subckt { "X" } else { "D" }
+        }
+        device::Kind::IdealResistor(_) => "R",
+        device::Kind::IdealCapacitor(_) => "C",
+        device::Kind::IdealInductor(_) => "L",
+        device::Kind::VoltageSource(_) => "V",
+        device::Kind::CurrentSource(_) => "I",
+        device::Kind::Vcvs(_) => "E",
+        device::Kind::Vccs(_) => "G",
+    };
+    format!("{prefix}{}", dev.name)
+}
+
+fn independent_resolve_voltage_node(
+    gate_deck: &GateDeck,
+    gate_cells: &GateCells,
+    flat_node_lower: &str,
+) -> Vec<String> {
+    if let Ok(res) = gate_deck.vector(gate_cells, GateRole::Op, &format!("v({flat_node_lower})")) {
+        return res.identity.path;
+    }
+    if let Ok(res) = gate_deck.vector(
+        gate_cells,
+        GateRole::Capture,
+        &format!("v({flat_node_lower})"),
+    ) {
+        return res.identity.path;
+    }
+    gate_deck
+        .vector(gate_cells, GateRole::Op, flat_node_lower)
+        .unwrap_or_else(|e| panic!("independent node resolution failed for {flat_node_lower}: {e}"))
+        .identity
+        .path
+}
+
+/// Independently derives the complete expected `Bindings` record (`probes`,
+/// `nets`, `sources`, `kept`, `parts`, `part_nets` — every name, path, vector,
+/// and exact order) from the neutral `Fixture`/`SimCase` and the legacy deck
+/// text using `pool_gate_resolve::{Deck, card_ids, unit}` alone.
+fn independent_expected_bindings(
+    config: &PdkConfig,
+    gate_cells: &GateCells,
+    fixture: &Fixture,
+    sim_case: &SimCase,
+    legacy_deck: &str,
+) -> Bindings {
+    let gate_deck = GateDeck::parse(legacy_deck).expect("independent GateDeck::parse");
+    let (top_scope, subckt_scopes) = parse_deck_scopes_independently(legacy_deck);
+
+    let pkg = fixture.testbench.as_option().expect("fixture.testbench");
+    let modules: HashMap<&str, &Module> =
+        pkg.modules.iter().map(|m| (m.name.as_str(), m)).collect();
+    let top_mod = modules[pkg.top.as_str()];
+    let Some(module::Body::Netlist(top_nl)) = &top_mod.body else {
+        panic!("top module must be a Netlist");
+    };
+
+    // 1. Probes (in `simulation.probes` order).
+    let mut probes = Vec::with_capacity(sim_case.simulation.probes.len());
+    for probe in &sim_case.simulation.probes {
+        let mut cur_mod = top_mod;
+        let mut rest: &str = probe.as_str();
+        let mut name_parts: Vec<String> = Vec::new();
+        let mut flat_insts: Vec<String> = Vec::new();
+
+        loop {
+            match &cur_mod.body {
+                Some(module::Body::Netlist(nl)) => {
+                    if nl.nets.iter().any(|n| n == rest) {
+                        name_parts.push(rest.to_string());
+                        let mut flat = flat_insts.clone();
+                        flat.push(rest.to_ascii_lowercase());
+                        let path = independent_resolve_voltage_node(
+                            &gate_deck,
+                            gate_cells,
+                            &flat.join("."),
+                        );
+                        probes.push(Bound {
+                            name: name_parts,
+                            path,
+                            ..Default::default()
+                        });
+                        break;
+                    }
+                    let (head, tail) = rest
+                        .split_once('.')
+                        .unwrap_or_else(|| panic!("cannot split probe {probe:?} at {rest:?}"));
+                    let inst = nl
+                        .instances
+                        .iter()
+                        .find(|i| i.name == head)
+                        .unwrap_or_else(|| panic!("no instance {head:?} in {}", cur_mod.name));
+                    name_parts.push(head.to_string());
+                    flat_insts.push(format!("x{}", head.to_ascii_lowercase()));
+                    cur_mod = modules[inst.module.as_str()];
+                    rest = tail;
+                }
+                Some(module::Body::Cards(_)) => {
+                    // Check schematic hierarchy first (e.g. `X1.mid` -> `XX1.mid`),
+                    // else treat `rest` as a literal extracted node (e.g. `XX1.mid`).
+                    let ann = fixture.annotated.iter().find(|a| a.module == cur_mod.name);
+                    let mut extracted_node = rest.to_string();
+                    let mut schem_names: Vec<String> = vec![rest.to_string()];
+                    if let Some(schem_pkg) = ann.and_then(|a| a.schematic.as_option()) {
+                        let smods: HashMap<&str, &Module> = schem_pkg
+                            .modules
+                            .iter()
+                            .map(|m| (m.name.as_str(), m))
+                            .collect();
+                        let mut sm = smods[schem_pkg.top.as_str()];
+                        let mut srest = rest;
+                        let mut sprefix = String::new();
+                        let mut snames = Vec::new();
+                        let mut matched_schem = false;
+                        while let Some(module::Body::Netlist(snl)) = &sm.body {
+                            if snl.nets.iter().any(|n| n == srest) {
+                                snames.push(srest.to_string());
+                                extracted_node = format!("{sprefix}{srest}");
+                                schem_names = snames;
+                                matched_schem = true;
+                                break;
+                            }
+                            if let Some((h, t)) = srest.split_once('.')
+                                && let Some(sinst) = snl.instances.iter().find(|i| i.name == h)
+                            {
+                                snames.push(h.to_string());
+                                sprefix.push_str(&format!("X{h}."));
+                                sm = smods[sinst.module.as_str()];
+                                srest = t;
+                            } else {
+                                break;
+                            }
+                        }
+                        let _ = matched_schem;
+                    }
+                    name_parts.extend(schem_names);
+                    let mut flat = flat_insts.clone();
+                    flat.push(extracted_node.to_ascii_lowercase());
+                    let path =
+                        independent_resolve_voltage_node(&gate_deck, gate_cells, &flat.join("."));
+                    probes.push(Bound {
+                        name: name_parts,
+                        path,
+                        ..Default::default()
+                    });
+                    break;
+                }
+                None => panic!("module {} has no body", cur_mod.name),
+            }
+        }
+    }
+
+    // 2. Top-level non-ground nets (in `top_nl.nets` order), each resolved via GateDeck.
+    let grounds: BTreeSet<&str> = top_mod
+        .ports
+        .iter()
+        .filter(|p| p.role.as_known() == Some(port::Role::GROUND))
+        .map(|p| p.name.as_str())
+        .collect();
+    let mut nets = Vec::new();
+    for net in &top_nl.nets {
+        if !grounds.contains(net.as_str()) {
+            let path =
+                independent_resolve_voltage_node(&gate_deck, gate_cells, &net.to_ascii_lowercase());
+            nets.push(Bound {
+                name: vec![net.clone()],
+                path,
+                ..Default::default()
+            });
+        }
+    }
+
+    // 3. Top-level voltage sources (in `top_nl.devices` order), resolved independently
+    //    via BOTH `gate_deck.vector(i(v<name>))` AND `gate_deck.device(v<name>)`!
+    let mut sources = Vec::new();
+    for dev in &top_nl.devices {
+        if matches!(dev.kind, Some(device::Kind::VoltageSource(_))) {
+            let flat_src = format!("v{}", dev.name.to_ascii_lowercase());
+            let vec_res = gate_deck
+                .vector(gate_cells, GateRole::Op, &format!("i({flat_src})"))
+                .unwrap_or_else(|e| panic!("gate_deck.vector(i({flat_src})): {e}"));
+            let dev_res = gate_deck
+                .device(gate_cells, &flat_src)
+                .unwrap_or_else(|e| panic!("gate_deck.device({flat_src}): {e}"));
+            assert_eq!(vec_res.identity.path, dev_res.card);
+            assert_eq!(dev_res.device_class, "source");
+            sources.push(Bound {
+                name: vec![dev.name.clone()],
+                path: vec_res.identity.path,
+                ..Default::default()
+            });
+        }
+    }
+
+    // 4. Kept vectors (in `sim_case.kept` order), each vector resolved through
+    //    `gate_deck.vector(GateRole::Tran, "i(@<flat_dev>[id])")`!
+    let mut kept = Vec::with_capacity(sim_case.kept.len());
+    for item in &sim_case.kept {
+        assert_eq!(item.quantity, "channel_current");
+        let (leaf, insts) = item.device.split_last().expect("kept path non-empty");
+        let mut cur_mod = top_mod;
+        let mut cur_scope = &top_scope;
+        let mut flat_insts: Vec<String> = Vec::new();
+        for inst_name in insts {
+            let Some(module::Body::Netlist(nl)) = &cur_mod.body else {
+                panic!("kept instance in non-netlist");
+            };
+            let inst = nl
+                .instances
+                .iter()
+                .find(|i| i.name == *inst_name)
+                .expect("kept instance");
+            let spice_inst = format!("X{inst_name}");
+            let (written, target, _) = cur_scope
+                .find_card(&spice_inst)
+                .expect("kept instance card");
+            flat_insts.push(written.to_ascii_lowercase());
+            cur_mod = modules[inst.module.as_str()];
+            cur_scope = &subckt_scopes[&target.as_ref().unwrap().to_ascii_lowercase()];
+        }
+        let cards_for_leaf: Vec<&(String, Option<String>, String)> = match &cur_mod.body {
+            Some(module::Body::Netlist(nl)) => {
+                let dev = nl
+                    .devices
+                    .iter()
+                    .find(|d| d.name == *leaf)
+                    .expect("kept dev");
+                let sname = independent_device_spice_name(dev, config);
+                if let Some(c) = cur_scope.find_card(&sname) {
+                    vec![c]
+                } else {
+                    let Some(device::Kind::Mosfet(m)) = &dev.kind else {
+                        panic!("unmatched non-MOSFET {sname}");
+                    };
+                    let count = (i64::from(m.fingers) * i64::from(m.multiplier)) as usize;
+                    (0..count)
+                        .map(|f| {
+                            cur_scope
+                                .find_card(&format!("{sname}_f{f}"))
+                                .expect("split finger card")
+                        })
+                        .collect()
+                }
+            }
+            Some(module::Body::Cards(_)) => {
+                vec![cur_scope.find_card(leaf).expect("cards kept leaf")]
+            }
+            None => panic!("no body"),
+        };
+        let mut vectors = Vec::new();
+        for (card_name, target, _) in cards_for_leaf {
+            let mut prefix_parts = flat_insts.clone();
+            prefix_parts.push(card_name.to_ascii_lowercase());
+            if card_name.starts_with(['M', 'm']) {
+                let flat = if flat_insts.is_empty() {
+                    card_name.to_ascii_lowercase()
+                } else {
+                    format!("m.{}", prefix_parts.join("."))
+                };
+                let res = gate_deck
+                    .vector(gate_cells, GateRole::Tran, &format!("i(@{flat}[id])"))
+                    .expect("gate kept M vector");
+                vectors.push(Vector {
+                    quantity: res.identity.quantity,
+                    path: res.identity.path,
+                    kind: res.kind.to_string(),
+                    unit: pool_gate_resolve::unit(res.kind).to_string(),
+                    ..Default::default()
+                });
+            } else {
+                let cell_lower = target.as_ref().expect("X target").to_ascii_lowercase();
+                for cell_dev in &config.cell_devices[&cell_lower] {
+                    if cell_dev.starts_with(['m', 'M']) {
+                        let flat = format!(
+                            "m.{}.{}",
+                            prefix_parts.join("."),
+                            cell_dev.to_ascii_lowercase()
+                        );
+                        let res = gate_deck
+                            .vector(gate_cells, GateRole::Tran, &format!("i(@{flat}[id])"))
+                            .expect("gate kept X vector");
+                        vectors.push(Vector {
+                            quantity: res.identity.quantity,
+                            path: res.identity.path,
+                            kind: res.kind.to_string(),
+                            unit: pool_gate_resolve::unit(res.kind).to_string(),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+        }
+        kept.push(Vectors {
+            vectors,
+            ..Default::default()
+        });
+    }
+
+    // 5 & 6. Parts and part_nets recursively under every top-level instance.
+    #[allow(clippy::too_many_arguments)]
+    fn walk_instance(
+        module: &Module,
+        scope: &IndependentScope,
+        name_prefix: &[String],
+        path_prefix: &[String],
+        flat_insts: &[String],
+        fixture: &Fixture,
+        modules: &HashMap<&str, &Module>,
+        subckt_scopes: &HashMap<String, IndependentScope>,
+        config: &PdkConfig,
+        gate_deck: &GateDeck,
+        gate_cells: &GateCells,
+        parts: &mut Vec<Bound>,
+        part_nets: &mut Vec<Bound>,
+    ) {
+        match &module.body {
+            Some(module::Body::Netlist(nl)) => {
+                let ports: BTreeSet<&str> = module.ports.iter().map(|p| p.name.as_str()).collect();
+                for net in &nl.nets {
+                    if !ports.contains(net.as_str()) {
+                        let mut flat = flat_insts.to_vec();
+                        flat.push(net.to_ascii_lowercase());
+                        let path = independent_resolve_voltage_node(
+                            gate_deck,
+                            gate_cells,
+                            &flat.join("."),
+                        );
+                        let mut name = name_prefix.to_vec();
+                        name.push(net.clone());
+                        part_nets.push(Bound {
+                            name,
+                            path,
+                            ..Default::default()
+                        });
+                    }
+                }
+                for dev in &nl.devices {
+                    let sname = independent_device_spice_name(dev, config);
+                    let cards: Vec<&(String, Option<String>, String)> =
+                        if let Some(c) = scope.find_card(&sname) {
+                            vec![c]
+                        } else {
+                            let Some(device::Kind::Mosfet(m)) = &dev.kind else {
+                                panic!("missing card {sname} in {}", module.name);
+                            };
+                            let count = (i64::from(m.fingers) * i64::from(m.multiplier)) as usize;
+                            (0..count)
+                                .map(|f| {
+                                    scope
+                                        .find_card(&format!("{sname}_f{f}"))
+                                        .expect("split finger")
+                                })
+                                .collect()
+                        };
+                    for (card_name, target, comp) in cards {
+                        let mut name = name_prefix.to_vec();
+                        name.push(dev.name.clone());
+                        let mut path = path_prefix.to_vec();
+                        path.push(comp.clone());
+                        // Also cross-check device card path via `gate_deck.device`!
+                        let letter = card_name.chars().next().unwrap().to_ascii_lowercase();
+                        if letter == 'x' {
+                            let cell_lower = target.as_ref().unwrap().to_ascii_lowercase();
+                            if let Some(first_dev) =
+                                config.cell_devices.get(&cell_lower).and_then(|v| v.first())
+                            {
+                                let dlet = first_dev.chars().next().unwrap().to_ascii_lowercase();
+                                let flat = format!(
+                                    "{dlet}.{}.{}.{}",
+                                    flat_insts.join("."),
+                                    card_name.to_ascii_lowercase(),
+                                    first_dev.to_ascii_lowercase()
+                                );
+                                let gcard = gate_deck
+                                    .device(gate_cells, &flat)
+                                    .unwrap_or_else(|e| panic!("gate_deck.device({flat}): {e}"));
+                                assert_eq!(gcard.card, path);
+                            }
+                        } else {
+                            let flat = format!(
+                                "{letter}.{}.{}",
+                                flat_insts.join("."),
+                                card_name.to_ascii_lowercase()
+                            );
+                            let gcard = gate_deck
+                                .device(gate_cells, &flat)
+                                .unwrap_or_else(|e| panic!("gate_deck.device({flat}): {e}"));
+                            assert_eq!(gcard.card, path);
+                        }
+                        parts.push(Bound {
+                            name,
+                            path,
+                            ..Default::default()
+                        });
+                    }
+                }
+                for inst in &nl.instances {
+                    let child_mod = modules[inst.module.as_str()];
+                    let (written, target, comp) = scope
+                        .find_card(&format!("X{}", inst.name))
+                        .expect("child inst card");
+                    let child_scope =
+                        &subckt_scopes[&target.as_ref().unwrap().to_ascii_lowercase()];
+                    let mut child_name = name_prefix.to_vec();
+                    child_name.push(inst.name.clone());
+                    let mut child_path = path_prefix.to_vec();
+                    child_path.push(comp.clone());
+                    let mut child_flat = flat_insts.to_vec();
+                    child_flat.push(written.to_ascii_lowercase());
+                    parts.push(Bound {
+                        name: child_name.clone(),
+                        path: child_path.clone(),
+                        ..Default::default()
+                    });
+                    walk_instance(
+                        child_mod,
+                        child_scope,
+                        &child_name,
+                        &child_path,
+                        &child_flat,
+                        fixture,
+                        modules,
+                        subckt_scopes,
+                        config,
+                        gate_deck,
+                        gate_cells,
+                        parts,
+                        part_nets,
+                    );
+                }
+            }
+            Some(module::Body::Cards(_)) => {
+                let mut seen = BTreeSet::new();
+                let mut card_names = Vec::new();
+                if let Some(ann) = fixture.annotated.iter().find(|a| a.module == module.name) {
+                    if let Some(pl) = ann.places.as_option() {
+                        for p in &pl.places {
+                            if !p.instance.is_empty()
+                                && seen.insert(p.instance.to_ascii_lowercase())
+                            {
+                                card_names.push(p.instance.as_str());
+                            }
+                        }
+                    }
+                    if let Some(un) = ann.units.as_option() {
+                        for u in &un.units {
+                            if !u.instance.is_empty()
+                                && seen.insert(u.instance.to_ascii_lowercase())
+                            {
+                                card_names.push(u.instance.as_str());
+                            }
+                        }
+                    }
+                    for card_name in card_names {
+                        if let Some((_, _, comp)) = scope.find_card(card_name) {
+                            let mut name = name_prefix.to_vec();
+                            name.push(card_name.to_string());
+                            let mut path = path_prefix.to_vec();
+                            path.push(comp.clone());
+                            parts.push(Bound {
+                                name,
+                                path,
+                                ..Default::default()
+                            });
+                        }
+                    }
+                    if let Some(schem_pkg) = ann.schematic.as_option() {
+                        let smods: HashMap<&str, &Module> = schem_pkg
+                            .modules
+                            .iter()
+                            .map(|m| (m.name.as_str(), m))
+                            .collect();
+                        #[allow(clippy::too_many_arguments)]
+                        fn walk_schem(
+                            sm: &Module,
+                            smods: &HashMap<&str, &Module>,
+                            name_prefix: &[String],
+                            flat_insts: &[String],
+                            schem_insts: &mut Vec<String>,
+                            spice_prefix: &str,
+                            gate_deck: &GateDeck,
+                            gate_cells: &GateCells,
+                            part_nets: &mut Vec<Bound>,
+                        ) {
+                            let Some(module::Body::Netlist(snl)) = &sm.body else {
+                                return;
+                            };
+                            let sports: BTreeSet<&str> =
+                                sm.ports.iter().map(|p| p.name.as_str()).collect();
+                            for net in &snl.nets {
+                                if !sports.contains(net.as_str()) {
+                                    let candidate = format!("{spice_prefix}{net}");
+                                    let mut flat = flat_insts.to_vec();
+                                    flat.push(candidate.to_ascii_lowercase());
+                                    if let Ok(res) = gate_deck.vector(
+                                        gate_cells,
+                                        GateRole::Capture,
+                                        &format!("v({})", flat.join(".")),
+                                    ) && res.identity.path.last().map(String::as_str)
+                                        == Some(candidate.as_str())
+                                    {
+                                        let mut name = name_prefix.to_vec();
+                                        name.extend(schem_insts.iter().cloned());
+                                        name.push(net.clone());
+                                        part_nets.push(Bound {
+                                            name,
+                                            path: res.identity.path,
+                                            ..Default::default()
+                                        });
+                                    }
+                                }
+                            }
+                            for inst in &snl.instances {
+                                schem_insts.push(inst.name.clone());
+                                let next_prefix = format!("{spice_prefix}X{}.", inst.name);
+                                walk_schem(
+                                    smods[inst.module.as_str()],
+                                    smods,
+                                    name_prefix,
+                                    flat_insts,
+                                    schem_insts,
+                                    &next_prefix,
+                                    gate_deck,
+                                    gate_cells,
+                                    part_nets,
+                                );
+                                schem_insts.pop();
+                            }
+                        }
+                        let mut schem_insts = Vec::new();
+                        walk_schem(
+                            smods[schem_pkg.top.as_str()],
+                            &smods,
+                            name_prefix,
+                            flat_insts,
+                            &mut schem_insts,
+                            "",
+                            gate_deck,
+                            gate_cells,
+                            part_nets,
+                        );
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+
+    let mut parts = Vec::new();
+    let mut part_nets = Vec::new();
+    for inst in &top_nl.instances {
+        let child_mod = modules[inst.module.as_str()];
+        let (written, target, comp) = top_scope
+            .find_card(&format!("X{}", inst.name))
+            .expect("top inst card");
+        let child_scope = &subckt_scopes[&target.as_ref().unwrap().to_ascii_lowercase()];
+        let name_prefix = vec![inst.name.clone()];
+        let path_prefix = vec![comp.clone()];
+        let flat_insts = vec![written.to_ascii_lowercase()];
+        parts.push(Bound {
+            name: name_prefix.clone(),
+            path: path_prefix.clone(),
+            ..Default::default()
+        });
+        walk_instance(
+            child_mod,
+            child_scope,
+            &name_prefix,
+            &path_prefix,
+            &flat_insts,
+            fixture,
+            &modules,
+            &subckt_scopes,
+            config,
+            &gate_deck,
+            gate_cells,
+            &mut parts,
+            &mut part_nets,
+        );
+    }
+
+    nets.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
+    sources.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
+    parts.sort_by(|a, b| a.name.cmp(&b.name));
+    part_nets.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
+
+    Bindings {
+        probes,
+        nets,
+        sources,
+        kept,
+        parts,
+        part_nets,
+        ..Default::default()
+    }
+}
+
 fn read_request_dir<M: Default>(dir: &Path, decode_fn: impl Fn(&[u8]) -> M) -> BTreeMap<String, M> {
     let mut out = BTreeMap::new();
     for entry in fs::read_dir(dir).expect("read_dir") {
@@ -1933,13 +2668,10 @@ fn assert_stages_equivalent_via_binaries(
                 "{ctx}: missing LISTING output {expected_dev} in session request"
             );
 
-            // Check `Member.netlisted` vs legacy `StressedSession`.
-            match legacy_stressed {
+            // Check `Member.netlisted` IN FULL against legacy `StressedSession`
+            // (record metadata, counts, values, and scale quantity units).
+            let expected_netlisted: Option<Record> = match legacy_stressed {
                 Some(st) if !st.modules.is_empty() => {
-                    let rec = member
-                        .netlisted
-                        .as_option()
-                        .unwrap_or_else(|| panic!("{ctx}: missing Member.netlisted"));
                     let exp_instances: u64 =
                         st.modules.iter().map(|m| u64::from(m.instances)).sum();
                     let exp_scaled: u64 = st.modules.iter().map(|m| u64::from(m.scaled)).sum();
@@ -1952,31 +2684,49 @@ fn assert_stages_equivalent_via_binaries(
                         }
                     }
                     exp_scales.sort_by(f64::total_cmp);
-                    assert_eq!(rec.counts.len(), 2, "{ctx}: netlisted counts len");
-                    assert_eq!(rec.counts[0].name, "instances");
-                    assert_eq!(rec.counts[0].count, exp_instances);
-                    assert_eq!(rec.counts[1].name, "scaled");
-                    assert_eq!(rec.counts[1].count, exp_scaled);
-                    if exp_scales.is_empty() {
-                        assert!(rec.values.is_empty(), "{ctx}: netlisted values");
+                    let values = if exp_scales.is_empty() {
+                        Vec::new()
                     } else {
-                        assert_eq!(rec.values.len(), 1);
-                        assert_eq!(rec.values[0].name, "scale");
-                        let actual_scales: Vec<f64> = rec.values[0]
-                            .values
-                            .iter()
-                            .map(|q| q.value.expect("scale value"))
-                            .collect();
-                        assert_eq!(actual_scales, exp_scales, "{ctx}: netlisted scales");
-                    }
+                        vec![Values {
+                            name: "scale".to_string(),
+                            values: exp_scales
+                                .into_iter()
+                                .map(|value| Quantity {
+                                    value: Some(value),
+                                    unit: Some("1".to_string()),
+                                    ..Default::default()
+                                })
+                                .collect(),
+                            ..Default::default()
+                        }]
+                    };
+                    Some(Record {
+                        name: String::new(),
+                        problems: Vec::new(),
+                        counts: vec![
+                            Count {
+                                name: "instances".to_string(),
+                                count: exp_instances,
+                                ..Default::default()
+                            },
+                            Count {
+                                name: "scaled".to_string(),
+                                count: exp_scaled,
+                                ..Default::default()
+                            },
+                        ],
+                        values,
+                        unread: String::new(),
+                        ..Default::default()
+                    })
                 }
-                _ => {
-                    assert!(
-                        !member.netlisted.is_set(),
-                        "{ctx}: unexpected Member.netlisted"
-                    );
-                }
-            }
+                _ => None,
+            };
+            assert_eq!(
+                member.netlisted.as_option(),
+                expected_netlisted.as_ref(),
+                "{ctx}: full Member.netlisted mismatch"
+            );
 
             // Check `Member.whole` and `Member.records` vs `read_back` and
             // `CombinedSession.shared_outputs`.
@@ -2020,19 +2770,53 @@ fn assert_stages_equivalent_via_binaries(
                     );
                 }
             }
+        }
 
-            // Check `Located.bindings` points to a valid `Bindings` matching
-            // this simulation's probes and kept requests.
-            let sim_bindings = &compiled.bindings[loc.bindings as usize];
-            assert_eq!(
-                sim_bindings.probes.len(),
-                sc.simulation.probes.len(),
-                "{ctx}: Bindings.probes length"
+        // Compare COMPLETE `Compiled.bindings` (`probes`, `nets`, `sources`,
+        // `kept`, `parts`, `part_nets` — paths, order, and deduplication) and
+        // every `Located.bindings` index against independently derived
+        // expectations from `pool_gate_resolve::Deck` + the legacy deck.
+        let mut expected_bindings_table: Vec<Bindings> = Vec::new();
+        let mut expected_bindings_indices: Vec<u32> =
+            Vec::with_capacity(stage_case.simulations.len());
+        for (sim_idx, sc) in stage_case.simulations.iter().enumerate() {
+            let expected_b = independent_expected_bindings(
+                &config,
+                &gate_cells,
+                &stage_case.fixtures[sc.fixture],
+                sc,
+                &legacy_per_sim[sim_idx].0.deck,
             );
+            let pos = match expected_bindings_table
+                .iter()
+                .position(|b| b == &expected_b)
+            {
+                Some(existing) => existing as u32,
+                None => {
+                    let next = expected_bindings_table.len() as u32;
+                    expected_bindings_table.push(expected_b);
+                    next
+                }
+            };
+            expected_bindings_indices.push(pos);
+        }
+        assert_eq!(
+            compiled.bindings,
+            expected_bindings_table,
+            "{} stage {stage_idx}: Compiled.bindings mismatch (paths, order, or deduplication)",
+            pdk.name()
+        );
+        for (sim_idx, (loc, &exp_idx)) in compiled
+            .simulations
+            .iter()
+            .zip(&expected_bindings_indices)
+            .enumerate()
+        {
             assert_eq!(
-                sim_bindings.kept.len(),
-                sc.kept.len(),
-                "{ctx}: Bindings.kept length"
+                loc.bindings,
+                exp_idx,
+                "{} stage {stage_idx} sim {sim_idx}: Located.bindings index mismatch",
+                pdk.name()
             );
         }
 
@@ -5518,7 +6302,59 @@ fn state_and_stage_simulations_validation_errors() {
         assert_eq!(err.exit_code(), 2, "{err}");
     }
 
-    // 4. Duplicate `(invocation, position)` in `StageSimulations` -> exit 2.
+    // 4. `last_stage = u32::MAX` (4294967295) with `--stage=1` must exit 2
+    //    (not overflow/panic with exit 101) both in-process and via CLI!
+    let overflow_state = CompileState {
+        has_stage: true,
+        last_stage: u32::MAX,
+        members: Vec::new(),
+        ..Default::default()
+    };
+    let err = compile_stage(&config, &good_stage, 1, Some(&overflow_state))
+        .expect_err("last_stage = u32::MAX must exit 2 without overflowing");
+    assert_eq!(err.exit_code(), 2, "{err}");
+
+    let tmp_ovf = fresh_temp_dir("state_u32_max");
+    let (pdk_path, sim_path, cd_path, _, _) = RealPdk::Sky130A.file_paths();
+    let sims_path = tmp_ovf.join("stage1.binpb");
+    let state_path = tmp_ovf.join("state_max.binpb");
+    fs::write(&sims_path, good_stage.encode_to_vec()).expect("write sims");
+    fs::write(&state_path, overflow_state.encode_to_vec()).expect("write state");
+    let ovf_out = Command::new(rlocation("NGSPICE_COMPILE_BIN"))
+        .arg(format!("--descriptor={}", pdk_path.display()))
+        .arg(format!("--simulation={}", sim_path.display()))
+        .arg(format!("--cell-devices={}", cd_path.display()))
+        .arg(format!("--simulations={}", sims_path.display()))
+        .arg("--stage=1")
+        .arg(format!("--state={}", state_path.display()))
+        .arg(format!(
+            "--compiled={}",
+            tmp_ovf.join("compiled.binpb").display()
+        ))
+        .arg(format!(
+            "--next-state={}",
+            tmp_ovf.join("next_state.binpb").display()
+        ))
+        .arg(format!(
+            "--requests=ordinary={}",
+            tmp_ovf.join("ord").display()
+        ))
+        .arg(format!(
+            "--requests=mismatch={}",
+            tmp_ovf.join("mm").display()
+        ))
+        .arg(format!("--plots={}", tmp_ovf.join("plots").display()))
+        .output()
+        .expect("spawn ngspice_compile");
+    assert_eq!(
+        ovf_out.status.code(),
+        Some(2),
+        "expected exit 2 (not panic 101) for last_stage=u32::MAX, stderr: {}",
+        String::from_utf8_lossy(&ovf_out.stderr)
+    );
+    let _ = fs::remove_dir_all(&tmp_ovf);
+
+    // 5. Duplicate `(invocation, position)` in `StageSimulations` -> exit 2.
     let dup_stage = StageSimulations {
         fixtures: vec![fix],
         simulations: vec![
