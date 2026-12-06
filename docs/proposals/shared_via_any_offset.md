@@ -436,17 +436,18 @@ prototype the second first.
    shared via takes and draws, two that agree and two that differ, the drawn
    cuts asserted, how many and along which axis; joins on two layers; a
    `mirror_x` that pairs two pairs, both taken, and one whose image isn't, where
-   neither reaches; a `mirror_y` of four rows whose two wires' pairs are each
-   other's images with their upper and lower joins exchanged, where neither
-   reaches; the grid points at each side of the hand-off, one stack under it and
-   two from it on; a pair with the lower join alone marked, its matched
-   enclosure drawn on both metals; and the failure of a crossing escape in its
-   words. The fixture of step 2 is written as a diagram. stick_format.md's
-   "Wires and joins" says the rule as [What](#what) does, and the routing
-   decision "Two rows' contacts, or two rows' gate straps, that face each other
-   on one wire share one via, ..." under "Stick diagrams" of
-   decisions/routing.md is rewritten to it, with what was measured. The goldens
-   that change are listed in the change and are the ones that the rule means.
+   neither reaches; a `mirror_y` that maps a pair's two rows onto each other,
+   and one of four rows whose two wires' pairs are each other's images with
+   their upper and lower joins exchanged, where none reaches; the grid points at
+   each side of the hand-off, one stack under it and two from it on; a pair with
+   the lower join alone marked, its matched enclosure drawn on both metals; and
+   the failure of a crossing escape in its words. The fixture of step 2 is
+   written as a diagram. stick_format.md's "Wires and joins" says the rule as
+   [What](#what) does, and the routing decision "Two rows' contacts, or two
+   rows' gate straps, that face each other on one wire share one via, ..." under
+   "Stick diagrams" of decisions/routing.md is rewritten to it, with what was
+   measured. The goldens that change are listed in the change and are the ones
+   that the rule means.
 
 4. **Contacts** that the [decision](#decided) doesn't except, as step 3 did gate
    straps, once the expansion can read the exception. Its tests add a pair with
