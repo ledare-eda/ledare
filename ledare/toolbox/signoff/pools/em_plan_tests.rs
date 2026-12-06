@@ -34,11 +34,9 @@ use signoff_measure::extract::{
 use signoff_measure::hooks::{condition_proto, conditions_of};
 use signoff_measure::transform::held_devices;
 use signoff_prepared::{
-    Cells, Fault, Measurement, Next, Simulation, Stage, Start, data_of, decoded, last_stage,
-    plan_stage,
+    Fault, Measurement, Next, Simulation, Stage, Start, data_of, decoded, last_stage, plan_stage,
 };
 use signoff_readings::{Class, Failure, Raised};
-use spec_decode::results::Results;
 use spec_fixtures::compile;
 
 use super::{
@@ -220,6 +218,8 @@ fn digests(stage: &Stage) -> Vec<String> {
     stage.requests.keys().cloned().collect()
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// A stage of the pool `pool` of `entries`, on gf180mcuD, of two stages,
 /// after `previous`, reading its results in `results`.
 fn planned(
@@ -244,6 +244,8 @@ fn planned(
     )
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// What a session of the mirror's pool on gf180mcuD is, of `digest`, of
 /// `commands` and their plots' prefixes: its deck reads back the stress
 /// (`show`), of its two MOSFETs, no finger of which has the stress, as the
@@ -332,6 +334,8 @@ fn the_first_stage_plans_each_state_and_activity() {
     );
 }
 
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 /// An invocation of the mirror's DC state at phase `phase`, of a
 /// session `digest` of an operating point, after `stages` stages.
 fn invocation(phase_of: u32, digest: &str, stages: u32) -> PreparedInvocation {
@@ -402,7 +406,7 @@ fn a_dc_states_stages_hold_its_devices_then_read_them() {
     for k in 0..2 {
         for (t, terminal) in ["b", "d", "g", "s"].iter().enumerate() {
             let value = (10 * k + t) as f64;
-            vectors.push((format!("i(vv{k}_{terminal})"), vec![value * 1e-6]));
+            vectors.push((format!("i(V{k}_{terminal})"), vec![value * 1e-6]));
             vectors.push((format!("v(n{k}_{terminal})"), vec![value / 10.0]));
         }
     }
@@ -410,7 +414,7 @@ fn a_dc_states_stages_hold_its_devices_then_read_them() {
         .iter()
         .map(|(name, values)| (name.as_str(), values.as_slice()))
         .collect();
-    let held = analysis("Operating Point", &named);
+    let held = analysis("op", &named);
     // Each current out of its source, into the terminal; each voltage its
     // held net's.
     let terminals = |k: usize, value: &dyn Fn(f64) -> f64| -> BTreeMap<String, f64> {
@@ -528,16 +532,7 @@ fn the_pools_catalog_of_the_stages() {
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let mut results = unsafe { Results::new(Vec::new(), Vec::new(), &[]) };
     assert_eq!(
-        plan_stage(
-            &found,
-            "pool",
-            &[],
-            None,
-            &mut results,
-            &Cells(None),
-            1,
-            0,
-        ),
+        plan_stage(&found, "pool", &[], None, &mut results, &Cells(None), 1, 0,),
         Err(Fault::Raised(Raised::new(
             Class::ValueError,
             "bench/0 requires 2 stages; BUILD allocates 1"

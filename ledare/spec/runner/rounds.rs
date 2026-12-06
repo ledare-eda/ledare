@@ -8,9 +8,10 @@
 //! into the `Preparation` and the requests that a sign-off pool's
 //! `plan_stage` writes too (signoff/measure/prepared.rs), which the merge,
 //! round copy and solver actions take alike; and after the last, each call's
-//! extraction from its last stage's results. Every result reaches an
-//! advance or an extraction after what ngspice read back of each finger's
-//! stress is held to the estimate (readback.rs), as `data_of` holds it.
+//! extraction from its last stage's results, each stage's found through
+//! its index (spec_decode's `stages`). Every result reaches an advance or
+//! an extraction after what its session read back of each finger's stress
+//! is found to be what its netlist states, as `data_of` finds it.
 //!
 //! A call is named by its id, `<test>/<index>/<measure>/<sample>`, its
 //! plan's invocation's; the first round's calls (`Requests`) hold each call's
@@ -30,10 +31,11 @@ use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_format::MeasurementType;
 
 use crate::compile;
-use crate::lookup::{LookupCache, StagePlans};
+use crate::lookup::LookupCache;
 use crate::protocol::{self, request::Call, response::Outcome};
-use crate::readback::{self, Coefficients};
-use crate::results::{Results, Unread, simulation_result};
+use crate::readback;
+use crate::results::Unread;
+use crate::stages::{Stages, decoded, read_back};
 
 /// The error that the last round gives where a measurement isn't done or a
 /// stage is planned, as the Python pools' planning gave it (preparation.py,
@@ -203,60 +205,44 @@ impl First {
     }
 }
 
-/// The decoded results of `invocation`'s last stage's sessions, each held
-/// first to what it read back of each finger's stress, by `cells`, as
-/// `data_of` holds them, and each plot opened of its Arrow file and decoded
-/// using the simulation's fixture and planned probes (`plans`), naming the
-/// plot and each series' vector's position there; or why they can't be
-/// given, in `data_of`'s words: the data's, or the machine's, which no
-/// call's refusal may hold.
+/// The decoded results of `invocation`'s last stage's simulations, as its
+/// history names them in `stages`, each refused first where what its
+/// session read back of each finger's stress isn't what its netlist states
+/// (`stages::read_back`), and each plot opened of its Arrow file and named
+/// by the labels that its bindings give its fixture's names and its planned
+/// probes (`stages::decoded`), naming the plot and each series' vector's
+/// position there; or why they can't be given: the data's, or the
+/// machine's, which no call's refusal may hold.
 pub fn stage_results(
     invocation: &PreparedInvocation,
     first: &First,
-    plans: &StagePlans,
-    results: &mut Results,
-    cells: &BTreeMap<String, Coefficients>,
+    stages: &Stages,
     lookups: &mut LookupCache,
 ) -> Result<Vec<protocol::SimulationResult>, Unread> {
     let (type_name, fixture_name, fixture, _) =
         first.fixture(&invocation.id).map_err(Unread::Data)?;
-    let sim_probes = plans
-        .probes_for(&invocation.id, invocation.stages, invocation.sessions.len())
-        .map_err(Unread::Data)?;
-    let mut found = Vec::with_capacity(invocation.sessions.len());
-    for (session, probes) in invocation.sessions.iter().zip(sim_probes) {
-        let result = results.result(&session.digest, session.mismatch_models)?;
-        if !session.read_back.is_empty() {
-            let scales: Vec<f64> = invocation
-                .stressed
-                .iter()
-                .filter(|stressed| {
-                    stressed.digest == session.digest
-                        && stressed.mismatch_models == session.mismatch_models
-                })
-                .flat_map(|stressed| &stressed.modules)
-                .flat_map(|module| module.scales.iter().copied())
-                .collect();
-            let checked = readback::checked(
-                &result.texts(),
-                &session.read_back,
-                &[session.seed],
-                session.mismatch_models,
-                &scales,
-                cells,
-                Some(session.mosfets),
-                Some(session.fingers),
-            )
-            .map_err(Unread::Data)?;
-            let label = format!("{}: session {}", invocation.id, session.digest);
-            if let Some(why) = readback::problems(&checked, &label) {
-                return Err(Unread::Data(why));
-            }
+    let last = invocation
+        .history
+        .last()
+        .ok_or_else(|| Unread::Data(format!("{} simulated no stage", invocation.id)))?;
+    let simulated = stages.each(last.stage, &last.simulations)?;
+    let mut found = Vec::with_capacity(simulated.len());
+    for simulation in &simulated {
+        let session = stages.session(simulation.member, false)?;
+        let problems = read_back(simulation, &session)?;
+        let label = format!("{}: session {}", invocation.id, simulation.member.key);
+        if let Some(why) = readback::refusal(&problems, &label) {
+            return Err(Unread::Data(why));
         }
         let lookup = lookups
-            .lookup(type_name, fixture_name, fixture, probes)
+            .lookup(
+                type_name,
+                fixture_name,
+                fixture,
+                &simulation.simulation.probes,
+            )
             .map_err(Unread::Data)?;
-        found.push(simulation_result(session, &result, &lookup)?);
+        found.push(decoded(simulation, &session, &lookup)?);
     }
     Ok(found)
 }
@@ -270,16 +256,14 @@ pub fn stage_results(
 pub fn advances(
     previous: &Preparation,
     first: &First,
-    plans: &StagePlans,
-    results: &mut Results,
-    cells: &BTreeMap<String, Coefficients>,
+    stages: &Stages,
 ) -> Result<BTreeMap<String, protocol::Requests>, String> {
     let mut calls = BTreeMap::new();
     let mut lookups = LookupCache::new();
     for invocation in previous.invocations.iter().filter(|i| !i.complete) {
         let advance = protocol::Advance {
             state: invocation.state.clone(),
-            results: stage_results(invocation, first, plans, results, cells, &mut lookups)
+            results: stage_results(invocation, first, stages, &mut lookups)
                 .map_err(|why| why.to_string())?,
             stage: invocation.stages,
             ..Default::default()
@@ -554,9 +538,7 @@ fn planned<'r>(
 pub fn extractions(
     plan: &Preparation,
     first: &First,
-    plans: &StagePlans,
-    results: &mut Results,
-    cells: &BTreeMap<String, Coefficients>,
+    stages: &Stages,
 ) -> Result<(BTreeMap<String, protocol::Requests>, protocol::Responses), String> {
     let mut calls = BTreeMap::new();
     let mut refused = protocol::Responses::default();
@@ -565,7 +547,7 @@ pub fn extractions(
         if !invocation.complete {
             return Err(format!("{}: {EXCEEDED}", invocation.id));
         }
-        match stage_results(invocation, first, plans, results, cells, &mut lookups) {
+        match stage_results(invocation, first, stages, &mut lookups) {
             Ok(found) => {
                 let state = MessageField::from(
                     invocation

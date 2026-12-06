@@ -3,17 +3,21 @@
 
 //! The crate's tests' fixtures: circuits built as operating_point_test.py's
 //! are, each module named by hand, as the transforms read a circuit by its
-//! modules' names alone; and binary raw plots, as ngspice writes them, of
-//! vectors given by name, which `Analysis` reads.
+//! modules' names alone; binary raw plots, as ngspice writes them, of
+//! vectors given by name, which the raw files' reader reads; and analyses
+//! of vectors given by label, each name that a reader binds its own path
+//! (`names_of`), which `Analysis` reads.
 
 use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::{
     Connection, CurrentSource, Device, IdealCapacitor, Instance, Module, Mosfet, Netlist, Package,
     Polarity, Port, SourceValue, VoltageSource, device, module, port,
 };
-use raw_plot::Plot;
+use index_rust_proto::ledare::sim::{Bindings, Bound, Vectors};
+use raw_plot::{Plot, Variable};
+use vector_rust_proto::ledare::sim::Vector as Identity;
 
-use crate::extract::Analysis;
+use crate::extract::{Analysis, Names};
 
 /// A port of `name`, `direction` and `role`.
 pub fn port(name: &str, direction: port::Direction, role: port::Role) -> Port {
@@ -346,13 +350,83 @@ pub fn reals(vectors: &[(&str, &[f64])]) -> Vec<(String, Vec<(f64, f64)>)> {
         .collect()
 }
 
-/// The analysis of a real plot, `name`, of `vectors`.
-pub fn analysis(name: &str, vectors: &[(&str, &[f64])]) -> Analysis {
-    let given = reals(vectors);
-    let named: Vec<(&str, Vec<(f64, f64)>)> = given
+/// The labels' bindings, each name that a reader binds its own path, of
+/// each of `labels`: `v(<path>)` a net's, of the instances and the net that
+/// its path joins with `.`; `i(<name>)` a voltage source's; and
+/// `<device>[channel_current]` a kept device's one vector.
+pub fn names_of(labels: &[&str]) -> Names {
+    let mut bindings = Bindings::default();
+    let mut kept = Vec::new();
+    let bound = |path: Vec<String>| Bound {
+        name: path.clone(),
+        path,
+        ..Default::default()
+    };
+    for label in labels {
+        if let Some(inner) = label
+            .strip_prefix("v(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            bindings
+                .probes
+                .push(bound(inner.split('.').map(String::from).collect()));
+        } else if let Some(inner) = label
+            .strip_prefix("i(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            bindings.sources.push(bound(vec![inner.to_string()]));
+        } else if let Some(device) = label.strip_suffix("[channel_current]") {
+            kept.push(vec![device.to_string()]);
+            bindings.kept.push(Vectors {
+                vectors: vec![Identity {
+                    quantity: "channel_current".to_string(),
+                    path: vec![device.to_string()],
+                    kind: "current".to_string(),
+                    unit: "A".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        }
+    }
+    Names::bound(&bindings, &kept).expect("the labels' bindings")
+}
+
+/// The plot `name` of `vectors`, each its label and its values, point by
+/// point, complex where `complex`, as `raw_plot` holds a plot, its labels
+/// as given.
+pub fn plot_of(name: &str, vectors: &[(String, Vec<(f64, f64)>)], complex: bool) -> Plot {
+    let points = vectors.first().map_or(0, |(_, values)| values.len());
+    let mut values = Vec::new();
+    for point in 0..points {
+        for (_, given) in vectors {
+            let (re, im) = given[point];
+            values.push(re);
+            if complex {
+                values.push(im);
+            }
+        }
+    }
+    let variables = vectors
         .iter()
-        .map(|(name, values)| (name.as_str(), values.clone()))
+        .map(|(label, _)| Variable {
+            name: label.clone(),
+            kind: "voltage".to_string(),
+        })
         .collect();
-    let mut plots: Vec<Plot> = raw_plot::read(&raw(name, &named, false)).expect("a raw plot");
-    Analysis::of(plots.remove(0))
+    Plot::new(name.to_string(), complex, variables, points, values)
+}
+
+/// The analysis of the plot `name` of `vectors`, each its label and its
+/// values, complex where `complex`, named by its labels' bindings
+/// (`names_of`).
+pub fn analysis_of(name: &str, vectors: &[(String, Vec<(f64, f64)>)], complex: bool) -> Analysis {
+    let labels: Vec<&str> = vectors.iter().map(|(label, _)| label.as_str()).collect();
+    Analysis::of(plot_of(name, vectors, complex), names_of(&labels))
+}
+
+/// The analysis of a real plot, `name`, of `vectors`, each its label and
+/// its values (`analysis_of`).
+pub fn analysis(name: &str, vectors: &[(&str, &[f64])]) -> Analysis {
+    analysis_of(name, &reals(vectors), false)
 }

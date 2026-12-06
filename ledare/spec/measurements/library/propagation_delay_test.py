@@ -162,7 +162,6 @@ def _synthetic_shown(
             ],
         ),
         results=dirs.results,
-        mismatch_results=dirs.mismatch_results,
     ).responses
     assert extracted.WhichOneof("outcome") == "result", extracted
     (shown_resp,) = run(
@@ -181,7 +180,6 @@ def _synthetic_shown(
             ],
         ),
         results=dirs.results,
-        mismatch_results=dirs.mismatch_results,
     ).responses
     assert shown_resp.WhichOneof("outcome") == "figure", shown_resp
     return unpack(extracted.result, PropagationDelayResult), shown_resp.figure

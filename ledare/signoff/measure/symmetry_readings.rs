@@ -22,12 +22,12 @@ use preparation_rust_proto::ledare::spec::Preparation;
 use quantity_rust_proto::ledare::Quantity;
 use signoff_measure::hooks::{DeclaredSpec, HooksSource};
 use signoff_symmetry::compare;
-use spec_decode::results::Results;
+use spec_decode::stages::Stages;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Unit};
 
 use buffa::{Message, MessageField};
-use signoff_prepared::{Cells, Fault, Measurement, data_of, validate, value_error};
+use signoff_prepared::{Fault, Measurement, data_of, validate, value_error};
 use signoff_readings::Class;
 
 use crate::symmetry_plan::{
@@ -253,9 +253,9 @@ fn declared(calibration: &Calibration, given: &Given) -> Result<Option<DeclaredS
 }
 
 /// The symmetry check's readings of `calibration`, of `given`, and of its
-/// pool's terminal plan `planned`, whose results `results` reads, held to
-/// what they read back by `cells`' coefficients, in the order that read.py's `written`
-/// refused them: the plan, held to the catalog and to be complete; every
+/// pool's terminal plan `planned`, whose simulations `stages` places and
+/// reads, each held to what it read back, in the order that read.py's
+/// `written` refused them: the plan, held to the catalog and to be complete; every
 /// session of its measurement's last stage read; the calibration reduced;
 /// then the spec's declarations, the symmetry intents and the extracted
 /// netlist parsed.
@@ -263,8 +263,7 @@ pub fn written(
     calibration: &Calibration,
     given: &Given,
     planned: &Preparation,
-    results: &mut Results,
-    cells: &Cells,
+    stages: &Stages,
 ) -> Result<SymmetryReadings, Fault> {
     let found = validate(planned, &calibration.identity, &calibration.ids(), true)?;
     let mut readings = SymmetryReadings::default();
@@ -273,7 +272,7 @@ pub fn written(
     // program reduced it before it measured the netlist. Its measurement's
     // sessions are read first, as binding its bench read them.
     if let Some(invocation) = found.get(BENCH) {
-        data_of(invocation, results, cells, &invocation.id)?;
+        data_of(invocation, stages, &invocation.id)?;
         let state = calibration_state(&invocation.state.as_option().cloned().unwrap_or_default())?;
         let batch = state.batch.as_option().cloned().unwrap_or_default();
         let reduced = reduce(

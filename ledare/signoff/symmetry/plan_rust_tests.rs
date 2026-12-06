@@ -59,7 +59,6 @@ fn its_command_line_is_read_strictly() {
         "--estimate=x",
         "--estimate=y",
         "--taken-estimates=t",
-        "--stress-coefficients=z",
         "--simulation-previous=v",
         "--simulation-compiled=k0",
         "--simulation-simulations=s0",
@@ -86,7 +85,6 @@ fn its_command_line_is_read_strictly() {
                 requirements: Some(path("q")),
                 estimates: vec![path("x"), path("y")],
                 taken: vec![path("t")],
-                stress: vec![path("z")],
                 compiled: vec![path("k0")],
                 simulations: vec![path("s0")],
                 results: vec![
@@ -277,9 +275,15 @@ fn a_netlist_not_named_is_refused_and_the_last_stage_is_done() {
     let found =
         Preparation::decode_from_slice(&std::fs::read(here.join("plan.binpb")).unwrap()).unwrap();
     assert_eq!(found.invocations.len(), 1);
-    assert_eq!(found.invocations[0].sessions.len(), 100);
-    // Four sessions of 32 seeds, each a request.
-    assert_eq!(std::fs::read_dir(here.join("requests")).unwrap().count(), 4);
+    // The unit's 100 samples, each a simulation of the stage's file, which
+    // the PDK's compile program groups into sessions.
+    let positions: Vec<u32> = (0..100).collect();
+    assert_eq!(found.invocations[0].history[0].simulations, positions);
+    let simulations = simulations_rust_proto::ledare::sim::StageSimulations::decode_from_slice(
+        &std::fs::read(here.join("simulations.binpb")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(simulations.simulations.len(), 100);
     let here = directory("last");
     assert_eq!(
         plan(&planned(&here, &spice, true)).unwrap_err(),
@@ -346,20 +350,10 @@ fn a_blocks_extraction_plans_what_its_text_planned() {
         read(&of_message, "plan.binpb"),
         read(&of_text, "plan.binpb")
     );
-    let requests = |here: &Path| {
-        let mut found: Vec<(std::ffi::OsString, Vec<u8>)> =
-            std::fs::read_dir(here.join("requests"))
-                .unwrap()
-                .map(|entry| {
-                    let entry = entry.unwrap();
-                    (entry.file_name(), std::fs::read(entry.path()).unwrap())
-                })
-                .collect();
-        found.sort();
-        found
-    };
-    assert_eq!(requests(&of_message), requests(&of_text));
-    assert_eq!(requests(&of_text).len(), 4);
+    assert_eq!(
+        read(&of_message, "simulations.binpb"),
+        read(&of_text, "simulations.binpb")
+    );
 }
 
 /// The planning of the array of its block's extraction, `message`, in
@@ -369,11 +363,12 @@ fn planned_of(here: &Path, message: &Extraction) -> Given {
 }
 
 /// The review of 3.3's case: the array's MIMs as comment lines of their
-/// words, which the text writes as the MIMs' lines, so that the text and the
-/// pool's identity are those of the MIMs, are refused before anything is
-/// planned, as the readings would record a netlist of no MIM.
+/// words, which the text writes as the MIMs' lines, plan a pool of their
+/// own, as the pool's identity binds the extraction's bytes whole, not its
+/// text: no plan of the MIMs' extraction is carried on as one of their
+/// comments'.
 #[test]
-fn an_extractions_cards_that_its_text_doesnt_mean_are_refused() {
+fn an_extractions_cards_that_its_text_doesnt_mean_plan_another_pool() {
     let mut message = array_extraction();
     for (found, line) in message.cards.iter_mut().zip([
         "XC10 top b1 cap_mim_2f0fF",
@@ -389,14 +384,16 @@ fn an_extractions_cards_that_its_text_doesnt_mean_are_refused() {
         extraction_cards::text(&message).unwrap(),
         extraction_cards::text(&array_extraction()).unwrap()
     );
-    let here = directory("commented");
-    assert_eq!(
-        plan(&planned_of(&here, &message)).unwrap_err(),
-        value_error(
-            "array: its extraction's cards aren't the cards that the grammar parses of its text"
-        )
+    let identity = |here: &Path, message: &Extraction| {
+        plan(&planned_of(here, message)).unwrap();
+        Preparation::decode_from_slice(&std::fs::read(here.join("plan.binpb")).unwrap())
+            .unwrap()
+            .identity
+    };
+    assert_ne!(
+        identity(&directory("commented"), &message),
+        identity(&directory("carded"), &array_extraction())
     );
-    assert!(!here.join("plan.binpb").exists());
 }
 
 /// The review of 3.3's case: an extraction whose ports and `.subckt` pins

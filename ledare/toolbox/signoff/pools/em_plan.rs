@@ -20,16 +20,16 @@
 //!     electromigration_planner --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
 //!         --parameters-file=<path> --answers=<path>
-//!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]
+//!         [--max-conditions=<n>]
 //!         --simulation-plan-out=<path> --simulation-requests-out=<path>
 //!         [--simulation-previous=<path> --simulation-results=<path> ...]
 //!         [--simulation-stages=<n>] [--simulation-final]
 
 use buffa::{EnumValue, MessageField, MessageName};
 use circuit_rust_proto::ledare::Package;
-use kept_rust_proto::ledare::sim::Kept;
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
+use kept_rust_proto::ledare::sim::Kept;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use quantity_rust_proto::ledare::Quantity;
 use signoff_prepared::upb_maps::{delimited, double, map};
@@ -255,7 +255,12 @@ pub fn kept_channels(copy: &Package) -> Vec<Kept> {
         .devices
         .iter()
         .filter(|device| device.name.starts_with("METERED"))
-        .filter(|device| matches!(device.kind, Some(circuit_rust_proto::ledare::device::Kind::Mosfet(_))))
+        .filter(|device| {
+            matches!(
+                device.kind,
+                Some(circuit_rust_proto::ledare::device::Kind::Mosfet(_))
+            )
+        })
         .map(|device| Kept {
             device: vec![device.name.clone()],
             quantity: CHANNEL_CURRENT.to_string(),

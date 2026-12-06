@@ -125,6 +125,7 @@ rust_library(
         "decode_tests.rs",
         "lookup.rs",
         "results.rs",
+        "stages.rs",
     ],
     crate_name = "spec_decode",
     crate_root = "decode.rs",
@@ -137,11 +138,57 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/sim:index_rust_proto",
         "//ledare/sim:raw_plot",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:probed",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/names:label",
         "//ledare/sim/waveforms:reader",
+        "@crates//:buffa",
+    ],
+)
+
+# A pool's stages for the Rust tests of their readers, as a PDK's compile
+# and solve programs would write them of a test's simulations
+# (stages_testing.rs).
+rust_library(
+    name = "stages_testing",
+    testonly = True,
+    srcs = ["stages_testing.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":decode",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/sim/waveforms:writer",
+        "@crates//:buffa",
+    ],
+)
+
+# The reader of a pool's stages, of stages that stages_testing writes as
+# the PDK's programs would. 0.1 s.
+rust_test(
+    name = "stages_test",
+    size = "small",
+    srcs = ["stages_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [
+        ":decode",
+        ":stages_testing",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/sim:result_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -199,6 +246,8 @@ rust_library(
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:result_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",
@@ -368,9 +417,8 @@ _FORMULAS_AT_RANDOM = "formulas_tests::a_part_of_any_expression_bound_to_a_formu
             # a sharded check's reports are held to.
             "//ledare/spec:reading_rust",
             "//ledare/sim:session_testing_rust",
-            # The plots' reader, of which a test reads the vectors that an
-            # advance's or an extraction's results name.
-            "//ledare/sim/waveforms:reader",
+            # A pool's stages, as the PDK's programs would write them.
+            ":stages_testing",
             # The netlister, which a fixture's testbench reaches
             # (a_fixtures_switch_and_controlled_sources_reach_the_deck).
             "//ledare/toolbox/ngspice/compile",

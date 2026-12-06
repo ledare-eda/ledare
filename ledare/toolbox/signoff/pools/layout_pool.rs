@@ -27,7 +27,6 @@ use buffa::Message;
 use circuit_rust_proto::ledare::Package;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
-use estimate_part_rust_proto::ledare::EstimatePart;
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, WorkflowState};
@@ -35,12 +34,13 @@ use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::{DataSpecHooks, HooksSource};
 use signoff_measure::identity::{PoolIdentity, digest, pool_identity};
 use signoff_prepared::{
-    Cells, Fault, Measurement, Next, Simulation, Start, cells, decoded, last_stage, plan_stage,
-    read, value_error, write_simulations,
+    Fault, Measurement, Next, Simulation, Start, decoded, last_stage, plan_stage, read,
+    value_error, write_simulations,
 };
 use signoff_readings::{Class, Condition, Failure, Raised};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
-use spec_decode::results::Results;
+use spec_decode::results::Unread;
+use spec_decode::stages::Stages;
 use std::collections::BTreeMap;
 use tech::Tech;
 
@@ -74,8 +74,7 @@ pub(crate) fn value_error_class(class: Class) -> bool {
 /// data's hooks, `ledare.spec.DataSpec`, none of a block without a spec;
 /// its parameters and its use's requirements; the PDK's answers file of
 /// the pool's programs, of the electromigration limits filled from
-/// Ledare's estimates as the block takes them; the coefficients of Ledare's
-/// estimates of each finger's stress (`Cells`); and how many of the use's
+/// Ledare's estimates as the block takes them; and how many of the use's
 /// conditions it plans, all where none is given (`--max-conditions`, of a
 /// fixture's recording, which simulates the first one or two). Each
 /// message is kept with its bytes, as its identity binds them.
@@ -92,7 +91,6 @@ pub struct Given {
     pub requirements: Option<Vec<u8>>,
     pub answers: DescriptorAnswers,
     pub answers_bytes: Vec<u8>,
-    pub cells: Cells,
     pub max_conditions: Option<usize>,
 }
 
@@ -108,7 +106,6 @@ pub struct Paths {
     pub parameters: PathBuf,
     pub requirements: Option<PathBuf>,
     pub answers: PathBuf,
-    pub stress: Vec<PathBuf>,
     pub max_conditions: Option<usize>,
 }
 
@@ -141,15 +138,6 @@ impl Given {
         };
         let answers_bytes = read(&paths.answers)?;
         let answers = decoded(&answers_bytes)?;
-        let mut parts = Vec::with_capacity(paths.stress.len());
-        for path in &paths.stress {
-            parts.push(decoded::<EstimatePart>(&read(path)?)?);
-        }
-        let cells = if paths.stress.is_empty() {
-            Cells(None)
-        } else {
-            Cells(Some(cells(&pdk, &parts)?))
-        };
         Ok(Given {
             block: paths.block.clone(),
             pdk,
@@ -163,7 +151,6 @@ impl Given {
             requirements,
             answers,
             answers_bytes,
-            cells,
             max_conditions: paths.max_conditions,
         })
     }
@@ -696,11 +683,6 @@ impl Flags {
             parameters: PathBuf::from(self.required("parameters-file")?),
             requirements: path("requirements-file")?,
             answers: PathBuf::from(self.required(answers)?),
-            stress: self
-                .all("stress-coefficients")
-                .iter()
-                .map(PathBuf::from)
-                .collect(),
             max_conditions,
         })
     }
@@ -708,7 +690,7 @@ impl Flags {
 
 /// What a pool's files and its readings' action take of a pool's files:
 /// the flags of `Flags::paths`, but its answers'.
-pub const POOL_FLAGS: [&str; 10] = [
+pub const POOL_FLAGS: [&str; 9] = [
     "block",
     "pdk",
     "descriptor",
@@ -717,7 +699,6 @@ pub const POOL_FLAGS: [&str; 10] = [
     "spec-file",
     "parameters-file",
     "requirements-file",
-    "stress-coefficients",
     "max-conditions",
 ];
 
@@ -760,10 +741,15 @@ pub fn set_directories(flag: &str, given: &[String]) -> Result<Vec<(String, Path
         .iter()
         .map(|value| {
             let (set, directory) = value.split_once('=').ok_or_else(|| {
-                format!("argument --{flag}: {} isn't <set>=<directory>", quoted(value))
+                format!(
+                    "argument --{flag}: {} isn't <set>=<directory>",
+                    quoted(value)
+                )
             })?;
             let named = set.starts_with(|c: char| c.is_ascii_lowercase())
-                && set.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+                && set
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
             if !named || directory.is_empty() {
                 return Err(format!(
                     "argument --{flag}: {} isn't <set>=<directory>, a set named by lower-case \
@@ -812,7 +798,11 @@ impl Planning {
             stage,
             stages,
             last: flags.given("simulation-final"),
-            compiled: flags.all("simulation-compiled").iter().map(PathBuf::from).collect(),
+            compiled: flags
+                .all("simulation-compiled")
+                .iter()
+                .map(PathBuf::from)
+                .collect(),
             stage_simulations: flags
                 .all("simulation-simulations")
                 .iter()
@@ -835,7 +825,7 @@ impl Planning {
 ///
 /// No file under `run`'s results' directories may be modified or truncated
 /// while this runs, as it reads plots through maps of their files
-/// (`spec_decode::results`'s account).
+/// (`spec_decode::stages`' account).
 pub unsafe fn planned(
     run: &Planning,
     kind: pool_identity::Kind,
@@ -851,17 +841,16 @@ pub unsafe fn planned(
         None => None,
     };
     // SAFETY: this function's own contract, of `run`'s results'
-    // directories; the results and all that is read of them are gone
-    // before it returns.
-    let mut results = unsafe { legacy_results(&run.results, previous.as_ref()) };
+    // directories; the stages and all that is read of them are gone before
+    // it returns.
+    let stages = unsafe { run.read() }?;
     // A layout pool's samples deal no estimate of the block's.
     let stage = plan_stage(
         &Catalog::new(&pooled, measuring.as_ref(), type_name),
         &identity,
         &[],
         previous.as_ref(),
-        &mut results,
-        &given.cells,
+        &stages,
         run.stages,
         run.stage,
     )?;
@@ -873,25 +862,34 @@ pub unsafe fn planned(
         .map_err(|e| Fault::Io(format!("{}: {e}", run.plan.display())))
 }
 
-/// The pool's results as the readers of sessions by request read them,
-/// the first set's directories, and the other sets', until they read each
-/// stage's index.
-///
-/// # Safety
-///
-/// As `Results::new`'s, of `results`' directories.
-pub unsafe fn legacy_results(results: &[(String, PathBuf)], previous: Option<&Preparation>) -> Results {
-    let first = results.first().map(|(set, _)| set.clone());
-    let (ordinary, others): (Vec<_>, Vec<_>) = results
-        .iter()
-        .partition(|(set, _)| Some(set) == first.as_ref());
-    // SAFETY: this function's own contract.
-    unsafe {
-        Results::new(
-            ordinary.into_iter().map(|(_, directory)| directory.clone()).collect(),
-            others.into_iter().map(|(_, directory)| directory.clone()).collect(),
-            previous.map_or(&[][..], |plan| plan.combined.as_slice()),
-        )
+/// What a pool's readers couldn't read of its stages, as a fault: what the
+/// filesystem failed to give, the machine's, an `OSError`; else a
+/// ValueError, as a plan held to stages that don't place its simulations
+/// is refused.
+pub fn unread_stages(why: Unread) -> Fault {
+    match why {
+        Unread::Io(words) => Fault::Io(words),
+        Unread::Data(words) => value_error(words),
+    }
+}
+
+impl Planning {
+    /// The stages so far of the run, each index and file of simulations and
+    /// each set's results.
+    ///
+    /// # Safety
+    ///
+    /// As `Stages::new`'s, of the run's results' directories.
+    pub unsafe fn read(&self) -> Result<Stages, Fault> {
+        // SAFETY: this function's own contract.
+        unsafe {
+            Stages::read(
+                &self.compiled,
+                &self.stage_simulations,
+                self.results.clone(),
+            )
+        }
+        .map_err(unread_stages)
     }
 }
 

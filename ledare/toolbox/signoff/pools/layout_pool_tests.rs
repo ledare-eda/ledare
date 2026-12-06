@@ -15,7 +15,7 @@ use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
 use signoff_measure::identity::PoolIdentity;
 use signoff_measure::identity::pool_identity::Kind;
-use signoff_prepared::{Cells, Fault, Measurement, Next, Simulation, Stage, Start, plan_stage};
+use signoff_prepared::{Fault, Measurement, Next, Simulation, Stage, Start, plan_stage};
 use signoff_readings::{Class, Condition, Raised};
 use sim_compile::process::Process;
 use spec_decode::results::Results;
@@ -71,8 +71,6 @@ fn a_planners_command_line() {
         "--simulation-results=ordinary=results_0",
         "--simulation-results=ordinary=results_1",
         "--simulation-results=mismatch=mismatch_0",
-        "--stress-coefficients=one.binpb",
-        "--stress-coefficients=two.binpb",
         "--max-conditions=2",
         "--simulation-final",
     ]);
@@ -89,12 +87,14 @@ fn a_planners_command_line() {
             ("mismatch".to_string(), "mismatch_0".into()),
         ]
     );
-    assert_eq!(run.compiled, paths(&["compiled_0.binpb", "compiled_1.binpb"]));
+    assert_eq!(
+        run.compiled,
+        paths(&["compiled_0.binpb", "compiled_1.binpb"])
+    );
     assert_eq!(
         run.stage_simulations,
         paths(&["simulations_0.binpb", "simulations_1.binpb"])
     );
-    assert_eq!(run.paths.stress, paths(&["one.binpb", "two.binpb"]));
     assert_eq!(run.paths.max_conditions, Some(2));
     assert_eq!(run.paths.requirements, Some("r.binpb".into()));
     assert_eq!(run.paths.facts, std::path::PathBuf::from("n.binpb"));
@@ -713,18 +713,13 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
 /// testbench that places one beside the block, the testbench alone.
 #[test]
 fn a_dc_states_second_stage_places_a_pdk_passive_only_where_its_first_does() {
-    let point = signoff_measure::extract::Analysis::of(
-        raw_plot::read(&crate::testing::raw(
-            "Operating Point",
-            &[
-                ("v(iin)", vec![(0.75, 0.0)]),
-                ("v(iout)", vec![(1.65, 0.0)]),
-                ("v(vdd)", vec![(3.3, 0.0)]),
-            ],
-            false,
-        ))
-        .expect("a raw plot")
-        .remove(0),
+    let point = crate::testing::analysis(
+        "op",
+        &[
+            ("v(iin)", &[0.75]),
+            ("v(iout)", &[1.65]),
+            ("v(vdd)", &[3.3]),
+        ],
     );
     let placed = |dut: &Package, bench: &Package| {
         let held = held_devices(bench, dut, &point).expect("the held devices");

@@ -25,7 +25,7 @@ use circuit_rust_proto::ledare::{Device, Package, module};
 use compile_rust_proto::ledare::sim as compile;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use quantity_rust_proto::ledare::Quantity;
-use spec_decode::results::Results;
+use spec_decode::stages::Stages;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 
 use super::{
@@ -40,7 +40,7 @@ use crate::symmetry_testing::{
 use signoff_prepared::Process;
 use signoff_prepared::upb_maps::upb_order;
 use signoff_prepared::{
-    Cells, Measurement, Next, Simulation, Stage, Start, data_of, plan_stage, value_error,
+    Measurement, Next, Simulation, Stage, Start, data_of, plan_stage, value_error,
 };
 
 /// The calibration of `package`, extracted as `spice`, on `pdk`, of the
@@ -68,20 +68,45 @@ fn gf180_estimates() -> Vec<Vec<u8>> {
     vec![runfile("GF180MCUD_ESTIMATED_RESISTOR_MISMATCH")]
 }
 
+/// A pool of no stage, of a plan that simulated nothing.
+fn no_stages() -> Stages {
+    // SAFETY: no directory, which nothing writes.
+    unsafe { Stages::new(Vec::new(), Vec::new(), Vec::new()) }.expect("no stages")
+}
+
 /// The first stage of `next` on `pdk`.
 fn first_stage(next: Next, _pdk: &Process) -> Stage {
-    plan_stage(
-        &Fixed(next),
-        "identity",
-        &[],
-        None,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(vec![], vec![], &[]) },
-        &Cells(None),
-        3,
-        0,
-    )
-    .expect("the stage")
+    plan_stage(&Fixed(next), "identity", &[], None, &no_stages(), 3, 0).expect("the stage")
+}
+
+/// The stage `stage` of the PDK `pdk`, its samples' fixtures `name`'s,
+/// compiled as the ngspice simulator's compile program compiles it, given
+/// the PDK's estimates: of gf180mcuD, its resistors' mismatch and each
+/// finger's stress.
+fn compiled(pdk: &Process, name: &str, stage: &Stage) -> batch_compile::StageOutput {
+    let estimates = if name == "gf180mcuD" {
+        [
+            "GF180MCUD_ESTIMATED_RESISTOR_MISMATCH",
+            "GF180MCUD_STRESS_COEFFICIENTS",
+        ]
+        .iter()
+        .map(|variable| estimates::parsed(name, &runfile(variable)).unwrap())
+        .collect()
+    } else {
+        Vec::new()
+    };
+    let config = batch_compile::PdkConfig {
+        pdk: pdk.descriptor.clone(),
+        simulation: crate::symmetry_testing::config(name),
+        cell_devices: sim_compile::deck::load_cell_devices(&runfile(&format!(
+            "{}_CELL_DEVICES",
+            name.to_uppercase()
+        )))
+        .unwrap(),
+        facts: Some(pdk.facts.clone()),
+        estimates,
+    };
+    batch_compile::compile_stage(&config, &stage.simulations, 0, None).unwrap()
 }
 
 /// The first stage's simulations, of a Step.
@@ -225,8 +250,6 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
     );
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// Replaces calibration_test.py's
 /// `test_declared_and_serial_calibration_requests_match`, on both PDKs: the
 /// samples of a MOSFET's units and a resistor's, 35 each, are the nominal
@@ -255,18 +278,20 @@ fn declared_requests_use_complete_32_seed_chunks() {
             ..Default::default()
         });
         let next = found.samples_of(plan.clone()).unwrap();
+        // A MOSFET unit's samples deal none of the block's choices of the
+        // simulator's estimates, a passive unit's all of them.
         let expected: Vec<Simulation> = [
             (
-                unit_of_member(&pdk, 2000),
+                false,
                 signoff_measure::transform::unit_bench(&unit_of_member(&pdk, 2000), 5e-6).unwrap(),
             ),
             (
-                unit_of_member(&pdk, 2000),
+                true,
                 signoff_measure::transform::passive_bench(&resistor).unwrap(),
             ),
         ]
         .into_iter()
-        .flat_map(|(_, testbench)| {
+        .flat_map(|(deals, testbench)| {
             (1..=35).map(move |sample| {
                 let first = if sample <= 32 { 1 } else { 33 };
                 Simulation {
@@ -285,7 +310,7 @@ fn declared_requests_use_complete_32_seed_chunks() {
                         probes: vec![],
                         ..Default::default()
                     },
-                    deals: false,
+                    deals,
                 }
             })
         })
@@ -299,24 +324,33 @@ fn declared_requests_use_complete_32_seed_chunks() {
             "{name}"
         );
         let stage = first_stage(next, &pdk);
-        let sessions = &stage.plan.invocations[0].sessions;
-        let seeds: Vec<u32> = sessions.iter().map(|s| s.seed).collect();
+        let output = compiled(&pdk, name, &stage);
+        let index = &output.compiled;
+        let seeds: Vec<u32> = index.simulations.iter().map(|s| s.seed).collect();
         assert_eq!(
             seeds,
             [(1..=35).collect::<Vec<_>>(), (1..=35).collect()].concat()
         );
-        assert!(sessions.iter().all(|s| s.mismatch_models), "{name}");
-        // One request for each unit's session.
-        let digests: Vec<&str> = sessions.iter().map(|s| s.digest.as_str()).collect();
-        for unit in [&digests[..35], &digests[35..]] {
+        let members: Vec<&index_rust_proto::ledare::sim::Member> = index
+            .simulations
+            .iter()
+            .map(|s| &index.members[s.member as usize])
+            .collect();
+        assert!(members.iter().all(|m| m.set == "mismatch"), "{name}");
+        // One session for each unit's chunk of 32 seeds.
+        let sessions: Vec<&str> = members.iter().map(|m| m.session.as_str()).collect();
+        for unit in [&sessions[..35], &sessions[35..]] {
             assert!(unit[..32].iter().all(|d| *d == unit[0]), "{name}");
             assert!(unit[32..].iter().all(|d| *d == unit[32]), "{name}");
             assert_ne!(unit[0], unit[32], "{name}");
         }
-        assert_eq!(stage.requests.len(), 4, "{name}");
-        for (digest, first) in [(digests[0], 1), (digests[32], 33)] {
-            let request: session_buffa_proto::ledare::sim::SessionRequest =
-                Message::decode_from_slice(&stage.requests[digest]).unwrap();
+        assert_eq!(members[0].seeds, (1..=32).collect::<Vec<_>>(), "{name}");
+        assert_eq!(members[32].seeds, (33..=64).collect::<Vec<_>>(), "{name}");
+        assert_eq!(output.requests["mismatch"].len(), 4, "{name}");
+        assert!(output.requests["ordinary"].is_empty(), "{name}");
+        for (session, first) in [(sessions[0], 1), (sessions[32], 33)] {
+            let request: request_rust_proto::ledare::toolbox::ngspice::SessionRequest =
+                Message::decode_from_slice(&output.requests["mismatch"][session]).unwrap();
             let seeds: Vec<u32> = request
                 .deck
                 .lines()
@@ -338,8 +372,6 @@ fn gate(seed: u32) -> f64 {
     0.5 + f64::from(seed * seed) * 1e-5
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// Replaces calibration_test.py's `test_sky130_sessions_stay_in_one_action`:
 /// 67 samples on sky130A are three complete sessions of 32 seeds, 1..32,
 /// 33..64 and 65..96, their requests three; each session's result read,
@@ -351,7 +383,7 @@ fn sky130_samples_are_three_complete_sessions() {
     let pdk = pdk("sky130A");
     for (sample, first) in [(1, 1), (32, 1), (33, 33), (64, 33), (65, 65), (67, 65)] {
         assert_eq!(
-            session_seeds(&pdk.simulation, sample),
+            session_seeds(&pdk.facts, sample),
             (first..first + 32).collect::<Vec<u32>>()
         );
     }
@@ -377,51 +409,69 @@ fn sky130_samples_are_three_complete_sessions() {
         ..Default::default()
     };
     let stage = first_stage(next, &pdk);
-    assert_eq!(stage.requests.len(), 3);
-    // Each request's result, as the solver writes it, of each of its 32
-    // seeds.
+    let output = compiled(&pdk, "sky130A", &stage);
+    assert_eq!(output.requests["mismatch"].len(), 3);
+    let index = &output.compiled;
     let invocation = &stage.plan.invocations[0];
-    let mut firsts: BTreeMap<&str, u32> = BTreeMap::new();
-    for session in &invocation.sessions {
-        let first = firsts
-            .entry(session.digest.as_str())
-            .or_insert(session.seed);
-        *first = (*first).min(session.seed);
-    }
-    let mut starts: Vec<u32> = firsts.values().copied().collect();
+    let mut starts: Vec<u32> = index
+        .members
+        .iter()
+        .map(|m| m.seeds.first().copied().unwrap_or_default())
+        .collect();
     starts.sort_unstable();
+    starts.dedup();
     assert_eq!(starts, vec![1, 33, 65]);
+    // Each session's result, as the solve program writes it, of each of its
+    // simulations' seeds: each sample's plot, its vectors by the labels
+    // that its bindings give its nets.
     let results = std::env::var_os("TEST_TMPDIR")
         .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
         .join("sky130_sessions");
     let _ = std::fs::remove_dir_all(&results);
-    std::fs::create_dir_all(&results).unwrap();
-    for (digest, first) in &firsts {
-        let outputs: Vec<(String, Vec<u8>)> = (*first..first + 32)
-            .map(|seed| {
-                (
-                    format!("{seed}_0.raw"),
-                    raw(
-                        "Operating Point",
-                        &[("v(g1)", &[gate(seed)]), ("v(g2)", &[0.5])],
-                    ),
-                )
-            })
-            .collect();
-        let given: Vec<(&str, &[u8])> = outputs
-            .iter()
-            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
-            .collect();
-        session_testing::write_session(&results.join(digest), digest, &given);
+    let directories: Vec<(String, std::path::PathBuf)> = ["ordinary", "mismatch"]
+        .iter()
+        .map(|set| (set.to_string(), results.join(set)))
+        .collect();
+    for located in &index.simulations {
+        let member = &index.members[located.member as usize];
+        let session = directories[1].1.join(&member.session);
+        std::fs::create_dir_all(&session).unwrap();
+        let bindings = &index.bindings[located.bindings as usize];
+        let label = |net: &str| -> String {
+            let bound = bindings
+                .nets
+                .iter()
+                .find(|bound| bound.name == [net])
+                .expect("the net's binding");
+            format!("v({})", bound.path.join("."))
+        };
+        let (g1, g2) = (label("g1"), label("g2"));
+        let file = &located.outputs.as_option().expect("its outputs").analyses[0];
+        stages_testing::Plot::real(
+            "op",
+            &[(g1.as_str(), &[gate(located.seed)]), (g2.as_str(), &[0.5])],
+        )
+        .write(&session.join(file));
+        let result = session_buffa_proto::ledare::sim::SessionResult {
+            request_digest: member.session.clone(),
+            ..Default::default()
+        };
+        std::fs::write(session.join("session.binpb"), result.encode_to_vec()).unwrap();
     }
-    let sessions = data_of(
-        invocation,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(vec![], vec![results], &[]) },
-        &Cells(None),
-        &invocation.id,
-    )
+    for (_, directory) in &directories {
+        std::fs::create_dir_all(directory).unwrap();
+    }
+    // SAFETY: the test's own directories, which nothing else writes while
+    // it reads them.
+    let stages = unsafe {
+        Stages::new(
+            vec![output.compiled.clone()],
+            vec![stage.simulations.clone()],
+            directories,
+        )
+    }
     .unwrap();
+    let sessions = data_of(invocation, &stages, &invocation.id).unwrap();
     assert_eq!(sessions.len(), 67);
     let Next::Done { state } = found.advance("bench/0", &samples_state, sessions).unwrap() else {
         panic!("the calibration done");
@@ -560,8 +610,6 @@ fn no_operating_point_and_off_groups_need_no_samples() {
     assert!(reduced.sigmas.is_empty() && reduced.units.is_empty());
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// Replaces calibration_test.py's
 /// `test_capacitors_units_without_an_operating_point`: a group of MIM
 /// capacitors asks for its units' spread for its coupling without a DC
@@ -602,16 +650,13 @@ fn capacitors_units_without_an_operating_point() {
     let next = found.start("bench/0").unwrap();
     let simulations = started(&next);
     assert_eq!(simulations.len(), 19);
-    // gf180mcuD's estimate of its poly resistors' mismatch, 3.47 % um, in
-    // the netlists' unit of length.
-    let dealt = vec![compile::Estimate {
-        name: "estimated_resistor_mismatch".to_string(),
-        cell: "ppolyf_u_1k".to_string(),
-        parameter: "r_rsh0".to_string(),
-        parallel: "par".to_string(),
-        scale: Some(3.47 / 100.0 * 1e-6 / pdk.simulation.length_unit_m),
-        ..Default::default()
-    }];
+    // The samples deal the block's choices of the simulator's estimates,
+    // gf180mcuD's estimate of its poly resistors' mismatch, taken whole.
+    let taken = found.taken().unwrap();
+    assert_eq!(taken.len(), 1);
+    assert_eq!(taken[0].name, "estimated_resistor_mismatch");
+    assert!(!taken[0].declined);
+    assert!(!taken[0].figure.is_set());
     assert_eq!(
         simulations[18],
         Simulation {
@@ -624,7 +669,6 @@ fn capacitors_units_without_an_operating_point() {
             condition: compile::Condition {
                 sample: 19,
                 mismatch: true,
-                estimated: dealt,
                 session_seeds: (1..=32).collect(),
                 ..nominal()
             },
@@ -634,7 +678,7 @@ fn capacitors_units_without_an_operating_point() {
                 probes: vec![],
                 ..Default::default()
             },
-            deals: false,
+            deals: true,
         }
     );
 }
@@ -725,28 +769,31 @@ fn a_session_without_its_result_fails_the_stage_after() {
     let pdk = pdk("gf180mcuD");
     let (array, spice) = array(&pdk, &[Electrical::EQUAL_COUPLING_PER_UNIT]);
     let found = calibration(&pdk, &array, &spice, None, 19, gf180_estimates());
-    let cells = Cells(None);
-    let first = plan_stage(
-        &found,
-        &found.identity,
-        &[],
-        None,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(vec![], vec![], &[]) },
-        &cells,
-        3,
-        0,
-    )
-    .unwrap();
-    let digest = first.plan.invocations[0].sessions[0].digest.clone();
+    let first = plan_stage(&found, &found.identity, &[], None, &no_stages(), 3, 0).unwrap();
+    // The first stage simulated, each sample with the models that deal
+    // mismatch, but the first's session lost.
+    let directory = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+        .join("without_its_result");
+    let _ = std::fs::remove_dir_all(&directory);
+    let mut pool = stages_testing::Pool::new(&directory);
+    let sessions = first
+        .simulations
+        .simulations
+        .iter()
+        .map(|_| stages_testing::Session {
+            set: Some("mismatch".to_string()),
+            ..Default::default()
+        })
+        .collect();
+    pool.stage(first.simulations.clone(), sessions);
+    std::fs::remove_dir_all(pool.directory("mismatch", 0).join("s0_0")).unwrap();
     let refused = plan_stage(
         &found,
         &found.identity,
         &[],
         Some(&first.plan),
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(vec![], vec![], &[]) },
-        &cells,
+        &pool.stages(),
         3,
         1,
     )
@@ -755,8 +802,7 @@ fn a_session_without_its_result_fails_the_stage_after() {
         words(&refused),
         (
             "ValueError",
-            format!("missing simulation result {digest} with the models that deal mismatch")
-                .as_str()
+            "missing simulation result k0_0 of the set mismatch"
         )
     );
 }
@@ -833,8 +879,6 @@ fn unbatched_and_larger_pdk_sessions_are_kept() {
     }
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
 /// Replaces operating_point_test.py's `CalibrationSchedulingTest`'s
 /// canonical chunks, of both kinds of unit: a population of 8 samples is
 /// the first chunk's of one of 35, its requests among the larger
@@ -864,12 +908,13 @@ fn fewer_samples_reuse_the_larger_populations_sessions() {
             };
             first_stage(found.samples_of(plan).unwrap(), &pdk)
         };
-        let fewer = requested(8);
-        let more = requested(35);
-        assert_eq!(fewer.requests.len(), 2, "{name}");
-        assert_eq!(more.requests.len(), 4, "{name}");
-        for (digest, request) in &fewer.requests {
-            assert_eq!(more.requests.get(digest), Some(request), "{name}");
+        let fewer = compiled(&pdk, name, &requested(8));
+        let more = compiled(&pdk, name, &requested(35));
+        let (fewer, more) = (&fewer.requests["mismatch"], &more.requests["mismatch"]);
+        assert_eq!(fewer.len(), 2, "{name}");
+        assert_eq!(more.len(), 4, "{name}");
+        for (session, request) in fewer {
+            assert_eq!(more.get(session), Some(request), "{name}");
         }
     }
 }
@@ -958,7 +1003,7 @@ fn the_specs_operating_point_is_measured_in_two_stages() {
             ("s", amperes, 0.0),
             ("b", 0.0, 0.0),
         ] {
-            vectors.push((format!("i(vv{k}_{terminal})"), vec![current]));
+            vectors.push((format!("i(V{k}_{terminal})"), vec![current]));
             vectors.push((format!("v(n{k}_{terminal})"), vec![volts]));
         }
     }

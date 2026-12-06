@@ -162,10 +162,10 @@ class Executed:
 @dataclass(frozen=True)
 class ResultDirectories:
     """Directories holding the facade's simulated and synthetic plot sessions
-    for the life of this process, as `harness.run` takes them."""
+    for the life of this process, each a set of models' and its directory,
+    as `harness.run` takes them."""
 
-    results: tuple[Path, ...]
-    mismatch_results: tuple[Path, ...]
+    results: tuple[tuple[str, Path], ...]
 
 
 def results_directories() -> ResultDirectories:
@@ -176,11 +176,7 @@ def results_directories() -> ResultDirectories:
     the caller: measurement programs map plots in place under the contract that
     nothing modifies or truncates them while the process lives.
     """
-    kept = _kept_results()
-    return ResultDirectories(
-        results=(kept.results,),
-        mismatch_results=(kept.mismatch,),
-    )
+    return ResultDirectories(results=tuple(_kept_results().results()))
 
 
 def plot_reader() -> _PlotReader:
@@ -433,9 +429,7 @@ def analysis_result(
             )
         if imag is not None and first_complex_label is None:
             first_complex_label = label
-        current_entries.append(
-            (source, _writer.label("current", [source]), real, imag)
-        )
+        current_entries.append((source, _writer.label("current", [source]), real, imag))
 
     probe_entries: list[tuple[tuple[str, ...], str, str, bytes, bytes | None]] = []
     for probe_key, series in (probes or {}).items():
@@ -583,7 +577,9 @@ def analysis_result(
         ground=ground,
         sweep=_protocol_pb2.Series(vector=0),
         plot=_protocol_pb2.Plot(
-            mismatch_models=False,
+            # The set of the kept session of a plan that deals no
+            # mismatch, in which `write` below publishes it (`Kept.session`).
+            set="ordinary",
             session="",
             file=_SYNTHETIC_PLOT_FILE,
             points=points,
@@ -608,7 +604,7 @@ def analysis_result(
     kept = _kept_results()
 
     def write(directory: Path) -> None:
-        # Stage outside `kept.results` and replace the empty session directory
+        # Stage outside the kept directories and replace the empty session directory
         # atomically once both the plot and `session.binpb` are written, so no
         # reader can observe a half-written fixture and failures leave nothing
         # behind. Populate `result.plot.session` before publishing so nothing
@@ -691,8 +687,7 @@ def call(
     responses = _run(
         _program(program_path),
         requests,
-        results=[kept.results],
-        mismatch_results=[kept.mismatch],
+        results=kept.results(),
     )
     if sent.WhichOneof("call") in ("plan", "advance"):
         (condition,) = _nominal.resolve(loaded)

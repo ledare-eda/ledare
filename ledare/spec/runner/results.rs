@@ -738,6 +738,20 @@ pub fn simulation_result(
     simulation_result_reading(session, files, lookup, |_, _| Ok(()))
 }
 
+/// The set of models that a session of the prepared plan's simulated with,
+/// as the ngspice simulator names its sets (`ngspice_simulator`'s `sets`):
+/// `mismatch` of one with the models that deal mismatch, `ordinary` of any
+/// other, so that a plot that the framework's in-process callers name of a
+/// session of the prepared plan is found among the directories that they
+/// keep by those sets (decode.py's `Kept`).
+pub fn planned_set(mismatch_models: bool) -> &'static str {
+    if mismatch_models {
+        "mismatch"
+    } else {
+        "ordinary"
+    }
+}
+
 /// The decoded results of the simulation that `session` plans, as
 /// [`simulation_result`] decodes them, giving `read` each analysis's result
 /// and the plot that it was decoded of, opened once, before the next
@@ -771,7 +785,7 @@ pub fn simulation_result_reading(
             }
         };
         let place = protocol::Plot {
-            mismatch_models: session.mismatch_models,
+            set: planned_set(session.mismatch_models).to_string(),
             session: files.session()?.to_string(),
             file: files.plot_file(&analysis.name)?.ok_or_else(|| {
                 Unread::Data(format!(
