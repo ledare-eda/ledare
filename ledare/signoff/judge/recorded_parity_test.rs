@@ -16,8 +16,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use answers_program::drc::known_from;
-use answers_program::signoff::{judge_report, read_signoff_config, slice_report};
 use answers_reading::ProblemKind::{StatedCuts, Unlisted};
 use answers_reading::{Problem, ProblemKind};
 use buffa::Message;
@@ -32,7 +30,6 @@ use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, UnimplementedCheck,
     check_entry::Kind as CheckKind,
 };
-use listing::Taken;
 use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
 use report_golden_rust_proto::ledare::ReportGoldens;
 use report_rust_proto::ledare::{
@@ -41,7 +38,6 @@ use report_rust_proto::ledare::{
 use runfiles::{Runfiles, rlocation};
 use signoff_judge::filter::Filter;
 use signoff_judge::junit::{CaseOutcome, Suite};
-use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 const GF180_MANIFEST: &str = "_main/pdks/gf180mcuD/gf180mcuD_manifest.binpb";
 const SKY130_MANIFEST: &str = "_main/pdks/sky130A/sky130A_manifest.binpb";
@@ -247,7 +243,8 @@ impl Harness {
 
     /// The judge on `argv` in the test's process, by `pdk_list`: its suite,
     /// each case with its outcome and, of a failing entry, the problems
-    /// that its entry gave, whole (`CaseOutcome::Failed`'s `problems`).
+    /// that its entry gave, each with its kind (`CaseOutcome::Failed`'s
+    /// `signoff`).
     fn run_judge_suite(&mut self, pdk_list: &PdkList, argv: &[String]) -> Result<Suite, String> {
         let args = signoff_judge::arguments::parse_slice(argv)?;
         let outputs = PathBuf::from(self.next_out_dir());
@@ -739,23 +736,10 @@ fn verdict_hazards(report: &SignoffReport) -> BTreeSet<&str> {
     held
 }
 
-/// Runs one recorded `SignoffReport` through `signoff_judge` on `pdk_list`,
-/// asserting first that every hazard that can carry a verdict of the report
-/// (`verdict_hazards`), and every one of `expected_failing`, is one of the
-/// list's sign-off tool entries, which the judge runs, so that none of its
-/// verdicts goes unjudged, or is skipped as an unimplemented entry is; that
-/// the report says that each of those entries ran, its hazard checked, so
-/// that an expected failure is a verdict of the check's and not the judge's
-/// of a check that never ran ("did not report it"), nor an error of
-/// measuring it in a finding's place, which the judge takes as a run too;
-/// then the run's status, one case of each of the list's entries, and
-/// each entry's outcome: `skipped` of an unimplemented one, `failure` of one
-/// of `expected_failing`, else `passed`. It runs the judge in its process
-/// (`judge_list`), and gives the problems of each entry that failed as its
-/// judging builds them (`entry_problems`), each with its kind, given where it
-/// is built, which it holds to be the problems that the judge's entry gave,
-/// whole and in order (`CaseOutcome::Failed`'s `problems`), apart from what
-/// the judge prints of anything else.
+/// Runs one recorded `SignoffReport` through `signoff_judge` on `pdk_list`
+/// (`judge_recorded`) and checks its result (`check_recorded_outcome`),
+/// giving the problems of each entry that failed, each with its kind as the
+/// judge's entry gave it.
 ///
 /// Called by `recorded_signoff_reports_keep_their_verdicts_per_entry` for
 /// every recorded report, and directly exercised by
@@ -774,6 +758,42 @@ fn verify_recorded_signoff_verdicts(
     pdk_manifest: &str,
     signoff_config: &str,
 ) -> Result<BTreeMap<String, Vec<Problem>>, String> {
+    let suite = judge_recorded(
+        h,
+        name,
+        tag,
+        report,
+        expected_failing,
+        pdk_list,
+        list_rloc,
+        pdk_manifest,
+        signoff_config,
+    )?;
+    check_recorded_outcome(name, expected_failing, pdk_list, &suite)
+}
+
+/// The judge's result of one recorded `SignoffReport` on `pdk_list`, run in
+/// the test's process (`judge_list`), after asserting that every hazard that
+/// can carry a verdict of the report (`verdict_hazards`), and every one of
+/// `expected_failing`, is one of the list's sign-off tool entries, which the
+/// judge runs, so that none of its verdicts goes unjudged, or is skipped as
+/// an unimplemented entry is; and that the report says that each of those
+/// entries ran, its hazard checked, so that an expected failure is a verdict
+/// of the check's and not the judge's of a check that never ran ("did not
+/// report it"), nor an error of measuring it in a finding's place, which the
+/// judge takes as a run too.
+#[allow(clippy::too_many_arguments)]
+fn judge_recorded(
+    h: &mut Harness,
+    name: &str,
+    tag: &str,
+    report: &SignoffReport,
+    expected_failing: &BTreeSet<&str>,
+    pdk_list: &PdkList,
+    list_rloc: &str,
+    pdk_manifest: &str,
+    signoff_config: &str,
+) -> Result<Suite, String> {
     let judged = judged_signoff_keys(pdk_list);
     let mut held = verdict_hazards(report);
     held.extend(expected_failing.iter().copied());
@@ -804,7 +824,23 @@ fn verify_recorded_signoff_verdicts(
         argv.push(format!("--report={rep_rloc}"));
         argv.push(format!("--config={signoff_config}"));
     }
-    let suite = h.run_judge_suite(pdk_list, &argv)?;
+    h.run_judge_suite(pdk_list, &argv)
+}
+
+/// The problems of each entry that failed in the judge's result, `suite`,
+/// of the recorded report `name` on `pdk_list`, each with its kind and, of a
+/// stated cut, its item and count, as the judge's entry gave them
+/// (`CaseOutcome::Failed`'s `signoff`), after checking the run's status, one
+/// case of each of the list's entries, and each entry's outcome: `skipped`
+/// of an unimplemented one, `failure` of one of `expected_failing`, else
+/// `passed`; and that each failure's words, its message and its details, are
+/// its problems' words, whole and in order.
+fn check_recorded_outcome(
+    name: &str,
+    expected_failing: &BTreeSet<&str>,
+    pdk_list: &PdkList,
+    suite: &Suite,
+) -> Result<BTreeMap<String, Vec<Problem>>, String> {
     let status = i32::from(suite.failures() + suite.errors() != 0);
     let outcomes: BTreeMap<&str, &CaseOutcome> = suite
         .cases
@@ -846,56 +882,29 @@ fn verify_recorded_signoff_verdicts(
             ));
         }
     }
-    let config = h
-        .in_runfiles(|| read_signoff_config(signoff_config))
-        .map_err(|raised| raised.line())?;
     let mut problems = BTreeMap::new();
-    for entry in &pdk_list.checks {
-        let Some(CaseOutcome::Failed {
-            problems: given, ..
-        }) = outcomes.get(entry.key.as_str())
+    for (key, outcome) in outcomes {
+        let CaseOutcome::Failed {
+            message,
+            details,
+            signoff,
+        } = outcome
         else {
             continue;
         };
-        let found = entry_problems(report, entry, &config)?;
-        let words: Vec<&str> = found.iter().map(|problem| problem.text.as_str()).collect();
-        if words != given.iter().map(String::as_str).collect::<Vec<_>>() {
+        let words: Vec<&str> = signoff
+            .iter()
+            .map(|problem| problem.text.as_str())
+            .collect();
+        if words.is_empty() || words[0] != message || words.join("\n") != *details {
             return Err(format!(
-                "{} on {name}: the judge's entry gave the problems {given:?}, not those that its \
-                 judging builds, {words:?}",
-                entry.key
+                "{key} on {name}: the failure's words, {message:?} and {details:?}, aren't its \
+                 sign-off problems', {words:?}"
             ));
         }
-        problems.insert(entry.key.clone(), found);
+        problems.insert(key.to_owned(), signoff.clone());
     }
     Ok(problems)
-}
-
-/// The problems that fail `entry` of a recorded report, `report`, as the
-/// judge's sign-off entry builds them of a report that holds the check, with
-/// nothing listed and no estimate taken (signoff/judge/signoff.rs): of the
-/// report's part of the hazard (`slice_report`), by `judge_report`, a list
-/// of typed problems, so that each problem counts once, of the kind given
-/// where it is built, whatever its words hold.
-fn entry_problems(
-    report: &SignoffReport,
-    entry: &CheckEntry,
-    config: &SignoffToolConfig,
-) -> Result<Vec<Problem>, String> {
-    let key = entry.key.as_str();
-    let mut part = slice_report(report, key);
-    let known = known_from(&[], &[key]).map_err(|raised| raised.line())?;
-    let guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
-    judge_report(
-        &mut part,
-        &Taken::default(),
-        &known,
-        Some(config),
-        Some((key, &entry.source, guideline)),
-        entry,
-        &mut Vec::new(),
-    )
-    .map_err(|raised| raised.line())
 }
 
 // =========================================================================
@@ -1897,6 +1906,69 @@ fn each_substitution_is_refused_by_its_problem_kinds() {
             "{err}"
         );
     }
+}
+
+/// The kinds are the judge's own result's: one problem's kind changed in it,
+/// its words kept, as a stale listing's and an unmeasured item's words can
+/// be the same, passes every check of the failure's words and is refused by
+/// the kinds' counts.
+#[test]
+fn a_kind_changed_in_the_judge_s_result_is_refused() {
+    let goldens = load_goldens("CONFORMANCE_REPORTS");
+    let case = "matched_cuts_gf180mcuD";
+    let (_, expected) = *RECORDED_SIGNOFF_FAILURES
+        .iter()
+        .find(|(name, _)| *name == case)
+        .expect("the case's expectation");
+    let report = goldens
+        .reports
+        .iter()
+        .find(|g| g.name == case)
+        .and_then(|g| g.report.as_option())
+        .expect("the recorded report")
+        .clone();
+    let mut h = Harness::new("kind_changed");
+    let list = declared_signoff_list("gf180mcuD");
+    let list_rloc = h.write_proto("_main/list.binpb", &list);
+    let failing: BTreeSet<&str> = expected.iter().map(|&(hazard, _)| hazard).collect();
+    let suite = judge_recorded(
+        &mut h,
+        case,
+        case,
+        &report,
+        &failing,
+        &list,
+        &list_rloc,
+        GF180_MANIFEST,
+        GF180_SIGNOFF_CONFIG,
+    )
+    .unwrap_or_else(|err| panic!("{err}"));
+    let problems =
+        check_recorded_outcome(case, &failing, &list, &suite).unwrap_or_else(|err| panic!("{err}"));
+    check_problem_kinds(case, expected, &problems).unwrap_or_else(|err| panic!("{err}"));
+
+    let mut changed = suite.clone();
+    let matched = changed
+        .cases
+        .iter_mut()
+        .find(|c| c.name == "matched_cuts")
+        .expect("the matched cuts' case");
+    let CaseOutcome::Failed { signoff, .. } = &mut matched.outcome else {
+        panic!("{:?}", matched.outcome);
+    };
+    assert_eq!(signoff[0].kind, ProblemKind::Unlisted);
+    signoff[0].kind = ProblemKind::StaleListing;
+    let problems = check_recorded_outcome(case, &failing, &list, &changed)
+        .unwrap_or_else(|err| panic!("its words are the judge's: {err}"));
+    let err = check_problem_kinds(case, expected, &problems)
+        .expect_err("a kind changed in the judge's result must be refused");
+    assert!(
+        err.starts_with(&format!(
+            "matched_cuts on {case}: its failure names the problems {{Unlisted: 1, StaleListing: \
+             1}}, expected {{Unlisted: 2}}"
+        )),
+        "{err}"
+    );
 }
 
 /// Each problem of a failing entry counts once, whatever its words hold: a

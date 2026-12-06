@@ -68,6 +68,24 @@ fn errored_case(key: &str, duration: Duration, raised: &Raised) -> Case {
     }
 }
 
+/// The outcome of the entry `key` that `problems` fail, their words: the
+/// first its message, all its details, with the typed problems of a
+/// sign-off entry, `signoff`, whose words they are.
+fn failed_outcome(
+    key: &str,
+    problems: &[String],
+    signoff: Vec<answers_reading::Problem>,
+) -> CaseOutcome {
+    CaseOutcome::Failed {
+        message: problems
+            .first()
+            .cloned()
+            .unwrap_or_else(|| format!("{key} failed")),
+        details: problems.join("\n"),
+        signoff,
+    }
+}
+
 /// Formats a `Holds` tag for a `spec_held` entry's skip reason.
 fn holds_name(holds: Option<Holds>) -> &'static str {
     match holds {
@@ -212,14 +230,19 @@ pub fn judge_list(
                     Ok(EntryVerdict::Failed(problems)) => Case {
                         name: entry.key.clone(),
                         duration,
-                        outcome: CaseOutcome::Failed {
-                            message: problems
-                                .first()
-                                .cloned()
-                                .unwrap_or_else(|| format!("{} failed", entry.key)),
-                            details: problems.join("\n"),
+                        outcome: failed_outcome(&entry.key, &problems, Vec::new()),
+                    },
+                    Ok(EntryVerdict::SignoffFailed(problems)) => Case {
+                        name: entry.key.clone(),
+                        duration,
+                        outcome: failed_outcome(
+                            &entry.key,
+                            &problems
+                                .iter()
+                                .map(|problem| problem.text.clone())
+                                .collect::<Vec<_>>(),
                             problems,
-                        },
+                        ),
                     },
                     Ok(EntryVerdict::Skipped(reason)) => Case {
                         name: entry.key.clone(),

@@ -351,12 +351,12 @@ pub(crate) fn judge_signoff_entry(
     }
 }
 
-/// The verdict of the entry `key` that `problems` fail, whose words it
-/// prints under the entry's heading.
+/// The verdict of the entry `key` that `problems` fail, each with its kind,
+/// whose words it prints under the entry's heading.
 fn failed(out: &mut dyn Write, key: &str, problems: Vec<Problem>) -> Result<EntryVerdict, Raised> {
-    let problems = texts(problems);
-    print_problems(out, &format!("The {key} check fails:"), &problems)?;
-    Ok(EntryVerdict::Failed(problems))
+    let words = texts(problems.clone());
+    print_problems(out, &format!("The {key} check fails:"), &words)?;
+    Ok(EntryVerdict::SignoffFailed(problems))
 }
 
 /// The problem of the target's listing of `item` of a check that it opted

@@ -609,16 +609,19 @@ an error of measuring), `as_taken`'s of what the target takes of the estimates
 (a stale decline or override, an override of the estimate's own figure), the
 entry to paste, which `judge_report` adds, and the judge's own lines of a check
 that the report doesn't hold, marks unchecked, has no report of or ran though
-the target opted out; the callers that want words alone take its text, which is
-the words that the failure prints, unchanged. The test counts the kinds and
-reads the stated cuts of the problems that each failing entry's judging builds
-(`judge_report`), held whole and in order to the problems that the judge's entry
-gave in its result (`CaseOutcome::Failed`'s `problems`), apart from what else
-the judge prints, so that no problem's words, a line break or another kind's
-words among them, nor a copy of a failure in a report's name, can make it count
-twice or as another, and a failing entry's problems can't shrink or grow, nor
-one kind stand for another (an error for a finding, a stated cut for a
-shortfall, a stale statement for a finding), unseen. Two cases whose
+the target opted out. The judge carries a sign-off entry's typed problems
+through its verdict into its result (`EntryVerdict::SignoffFailed`,
+`CaseOutcome::Failed`'s `signoff`), and renders their words alone into what it
+prints and its JUnit failure, as before; the callers that want words alone take
+each problem's text, which is the words that the failure prints, unchanged. The
+test runs the judge in its process (`judge_list`) and counts the kinds and reads
+the stated cuts of the problems in the judge's own result, whose words it holds
+to be the failure's message and details, so that no problem's words, a line
+break or another kind's words among them, nor a copy of a failure in a report's
+name, can make it count twice or as another, nor a kind change in the judge's
+result pass behind unchanged words, and a failing entry's problems can't shrink
+or grow, nor one kind stand for another (an error for a finding, a stated cut
+for a shortfall, a stale statement for a finding), unseen. Two cases whose
 expectations are all alike may still swap payloads under their names, a
 near-copy that changes no verdict, count of a kind, stated cut or error passes,
 as does a failing finding swapped for another of its kind in its entry, and a

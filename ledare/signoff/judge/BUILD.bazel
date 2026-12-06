@@ -233,15 +233,11 @@ rust_test(
     deps = [
         ":judge_rust",
         "//ledare:exceptions_rust_proto",
-        # What the target takes of the estimates, none, of the problems that
-        # each recorded entry's judging builds (`entry_problems`).
-        "//ledare:listing_rust",
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:manifest_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
-        "//ledare/pdk:signoff_tool_rust_proto",
         "//ledare/signoff:answers_reading_rust",
         "//ledare/signoff:configs_rust",
         "//ledare/signoff:report_golden_rust_proto",

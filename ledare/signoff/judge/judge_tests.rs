@@ -154,6 +154,39 @@ impl Workspace {
         )
     }
 
+    /// The judge's result of `argv` by `pdk_list`, run in the test's process
+    /// (`judge_list`) in the workspace's runfiles, each case with its
+    /// outcome and, of a failing sign-off entry, its typed problems.
+    fn suite(&self, pdk_list: &PdkList, argv: &[String]) -> Suite {
+        let manifest = self.dir.join("MANIFEST");
+        let mut text = String::new();
+        for (rloc, path) in &self.entries {
+            text.push_str(&format!("{rloc} {}\n", path.display()));
+        }
+        std::fs::write(&manifest, text).unwrap();
+        let outputs = self.dir.join("suite_outputs");
+        let _ = std::fs::remove_dir_all(&outputs);
+        std::fs::create_dir_all(&outputs).unwrap();
+        let args = parse_slice(argv).unwrap();
+        let manifest_s = manifest.display().to_string();
+        with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&manifest_s)),
+                ("RUNFILES_DIR", None),
+            ],
+            || {
+                judge_list(
+                    pdk_list,
+                    &args,
+                    &Filter::default(),
+                    &outputs,
+                    &mut Vec::new(),
+                )
+            },
+        )
+        .unwrap_or_else(|raised| panic!("{}", raised.line()))
+    }
+
     fn run_judge(
         &self,
         argv: &[String],
@@ -432,7 +465,7 @@ fn junit_xml_schema_and_escaping() {
                 outcome: CaseOutcome::Failed {
                     message: "rule <ANT.1> & \"quote\"".into(),
                     details: "bad <line> ]]> here".into(),
-                    problems: Vec::new(),
+                    signoff: Vec::new(),
                 },
             },
             Case {
@@ -2126,70 +2159,109 @@ fn signoff_takes_estimates_after_writing_the_report() {
     );
 }
 
-/// A problem's kind is given where the judge builds it, not read from its
-/// words: a counted finding whose item holds the words of a stated cut's pin
-/// is a count's pin; and the target's stale listing and its listing of an
-/// item of a check that it opted out of are a stale listing and an
-/// unmeasured item, though their words are the same.
+/// A problem's kind is the judge's own result's, given where the judge
+/// builds it, not read from its words: in the judge's result of one run, a
+/// counted finding whose item holds the words of a stated cut's pin is a
+/// count's pin; and the target's stale listing and its listing of an item of
+/// a check that it opted out of are a stale listing and an unmeasured item,
+/// though their words are the same.
 #[test]
 fn a_problem_s_kind_is_given_where_it_is_built() {
-    use answers_reading::{Items, Known, ProblemKind, Section, typed_signoff_problems};
+    use answers_reading::ProblemKind;
 
-    let known = |key: &str, item: &str, at_most: Option<f64>| {
-        let mut items = Items::new();
-        items.set(item, ("why".to_owned(), at_most));
-        let mut known = Known::new();
-        known.set(key, items);
-        known
-    };
-    let item = "n has 2 stated single cuts, not the 1";
-    let counted = SignoffReport {
-        pdk: "toy".into(),
-        findings: vec![SignoffFinding {
-            hazard: "u_shaped_diffusion".into(),
-            item: item.into(),
-            value: 2.0,
-            ..Default::default()
-        }],
+    let mut ws = Workspace::new("problem_kinds");
+    let mut opted = tool_entry("well_bias", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF);
+    opted.opt_out = true;
+    let list = PdkList {
+        name: "toy".into(),
+        checks: vec![
+            tool_entry(
+                "u_shaped_diffusion",
+                CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF,
+            ),
+            tool_entry("tap_distance", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+            opted,
+        ],
         ..Default::default()
     };
-    let problems = typed_signoff_problems(
-        &counted,
-        &known("u_shaped_diffusion", item, Some(1.0)),
-        &|_, _| Section::GuidelineDeclines,
-    )
-    .unwrap();
-    let [problem] = &problems[..] else {
-        panic!("{problems:?}");
-    };
-    assert_eq!(problem.kind, ProblemKind::CountPin, "{}", problem.text);
-    assert!(
-        problem.text.contains(" stated single cuts, not the "),
-        "{}",
-        problem.text
-    );
-
-    let stale = typed_signoff_problems(
+    let list_rloc = ws.write_proto("_main/list.binpb", &list);
+    let item = "n has 2 stated single cuts, not the 1";
+    let report_rloc = ws.write_proto(
+        "_main/signoff.binpb",
         &SignoffReport {
+            cell: "inv".into(),
             pdk: "toy".into(),
+            checked: vec!["u_shaped_diffusion".into(), "tap_distance".into()],
+            findings: vec![SignoffFinding {
+                hazard: "u_shaped_diffusion".into(),
+                item: item.into(),
+                value: 2.0,
+                ..Default::default()
+            }],
             ..Default::default()
         },
-        &known(
+    );
+    let pinned = ws.write_proto(
+        "_main/u_shaped_diffusion.binpb",
+        &check_exceptions("u_shaped_diffusion", &[(item, "why", Some(1.0))], None),
+    );
+    let stale = ws.write_proto(
+        "_main/tap_distance.binpb",
+        &check_exceptions(
             "tap_distance",
-            "M9 on toy, which the check doesn't measure on toy: x",
+            &[(
+                "M9 on toy, which the check doesn't measure on toy: x",
+                "why",
+                None,
+            )],
             None,
         ),
-        &|_, _| Section::KnownViolations,
-    )
-    .unwrap();
-    let [stale] = &stale[..] else {
-        panic!("{stale:?}");
-    };
-    let unmeasured = crate::signoff::unmeasured(
-        "tap_distance's M9 on toy",
-        "toy",
-        "x on toy, which doesn't fall short, or is nothing that the check measures: remove it",
     );
+    let unmeasured = ws.write_proto(
+        "_main/well_bias.binpb",
+        &check_exceptions(
+            "well_bias",
+            &[("tap_distance's M9 on toy", "why", None)],
+            Some("x on toy, which doesn't fall short, or is nothing that the check measures: remove it"),
+        ),
+    );
+    let mut argv = vec![format!("--pdk-list={list_rloc}"), "--block=//b:inv".into()];
+    for (key, listed) in [
+        ("u_shaped_diffusion", &pinned),
+        ("tap_distance", &stale),
+        ("well_bias", &unmeasured),
+    ] {
+        argv.push(format!("--entry={key}"));
+        argv.push(format!("--report={report_rloc}"));
+        argv.push(format!("--listed={key}|{listed}"));
+    }
+    let suite = ws.suite(&list, &argv);
+    let problems = |key: &str| -> Vec<answers_reading::Problem> {
+        match suite
+            .cases
+            .iter()
+            .find(|c| c.name == key)
+            .map(|c| &c.outcome)
+        {
+            Some(CaseOutcome::Failed { signoff, .. }) => signoff.clone(),
+            other => panic!("{key}: {other:?}"),
+        }
+    };
+    let [count] = &problems("u_shaped_diffusion")[..] else {
+        panic!("{:?}", problems("u_shaped_diffusion"));
+    };
+    assert_eq!(count.kind, ProblemKind::CountPin, "{}", count.text);
+    assert!(
+        count.text.contains(" stated single cuts, not the "),
+        "{}",
+        count.text
+    );
+    let [stale] = &problems("tap_distance")[..] else {
+        panic!("{:?}", problems("tap_distance"));
+    };
+    let [unmeasured] = &problems("well_bias")[..] else {
+        panic!("{:?}", problems("well_bias"));
+    };
     assert_eq!(stale.text, unmeasured.text);
     assert_eq!(
         (stale.kind, unmeasured.kind),
