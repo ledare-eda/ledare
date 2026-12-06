@@ -51,12 +51,13 @@ fn reading_a_vector_allocates_a_small_part_of_one() {
     let vectors = 33;
     let points = 4 * rows_per_batch(vectors);
     let plot = Plot {
-        name: "Transient Analysis".to_string(),
+        name: "tran".to_string(),
         complex: false,
         vectors: (0..vectors)
             .map(|k| Vector {
                 name: format!("v(n{k})"),
                 kind: "voltage".to_string(),
+                unit: "V".to_string(),
             })
             .collect(),
     };

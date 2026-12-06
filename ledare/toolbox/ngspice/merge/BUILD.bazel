@@ -25,8 +25,8 @@ rust_library(
     crate_name = "preparation_merge",
     edition = RUST_EDITION,
     deps = [
-        "//ledare/sim:session_rust_proto",
         "//ledare/spec/merge:preparation_rust_proto",
+        "//ledare/toolbox/ngspice/compile:lowered_prost_proto",
         "//ledare/toolbox/ngspice/words",
         "@crates//:sha2",
         "@rrprd//:prost",

@@ -163,9 +163,9 @@ class AnalysisResultTest(unittest.TestCase):
         self.assertEqual(session_proto.request_digest, op.plot.session)
 
         raw_op = session_testing.plot(session_dir / op.plot.file)
-        self.assertEqual(raw_op.name, "Operating Point")
+        self.assertEqual(raw_op.name, "op")
         self.assertFalse(raw_op.complex)
-        self.assertEqual(raw_op.variables, ["v-sweep", "v(out)", "i(vvin)"])
+        self.assertEqual(raw_op.variables, ["sweep", "v(Out)", "i(VIN)"])
         self.assertEqual(raw_op.kinds, ["voltage", "voltage", "current"])
 
         read_op = Result(op, plots=testing.plot_reader())
@@ -182,8 +182,8 @@ class AnalysisResultTest(unittest.TestCase):
             kind="dc",
         )
         raw_dc = session_testing.plot(dirs.results[0] / dc.plot.session / dc.plot.file)
-        self.assertEqual(raw_dc.name, "DC transfer characteristic")
-        self.assertEqual(raw_dc.variables, ["v(v-sweep)", "v(out)"])
+        self.assertEqual(raw_dc.name, "dc")
+        self.assertEqual(raw_dc.variables, ["sweep", "v(out)"])
         self.assertEqual(raw_dc.kinds, ["voltage", "voltage"])
 
         tran = testing.analysis_result(
@@ -194,7 +194,7 @@ class AnalysisResultTest(unittest.TestCase):
         raw_tran = session_testing.plot(
             dirs.results[0] / tran.plot.session / tran.plot.file
         )
-        self.assertEqual(raw_tran.name, "Transient Analysis")
+        self.assertEqual(raw_tran.name, "tran")
         self.assertEqual(raw_tran.variables, ["time", "v(out)"])
         self.assertEqual(raw_tran.kinds, ["time", "voltage"])
 
@@ -221,9 +221,9 @@ class AnalysisResultTest(unittest.TestCase):
         )
         dirs = testing.results_directories()
         raw_ac = session_testing.plot(dirs.results[0] / ac.plot.session / ac.plot.file)
-        self.assertEqual(raw_ac.name, "AC Analysis")
+        self.assertEqual(raw_ac.name, "ac")
         self.assertTrue(raw_ac.complex)
-        self.assertEqual(raw_ac.variables, ["frequency", "v(in)", "v(out)", "i(vvin)"])
+        self.assertEqual(raw_ac.variables, ["frequency", "v(in)", "v(out)", "i(VIN)"])
         self.assertEqual(raw_ac.kinds, ["frequency", "voltage", "voltage", "current"])
         np.testing.assert_array_equal(raw_ac.vectors["frequency"], freqs + 0.0j)
         np.testing.assert_array_equal(
@@ -250,7 +250,7 @@ class AnalysisResultTest(unittest.TestCase):
         raw_explicit = session_testing.plot(
             dirs.results[0] / ac_real_inputs.plot.session / ac_real_inputs.plot.file
         )
-        self.assertEqual(raw_explicit.name, "AC Analysis")
+        self.assertEqual(raw_explicit.name, "ac")
         self.assertTrue(raw_explicit.complex)
         read_explicit = Result(ac_real_inputs, plots=testing.plot_reader())
         self.assertEqual(read_explicit.v("out").dtype, np.complex128)
@@ -259,8 +259,8 @@ class AnalysisResultTest(unittest.TestCase):
         )
 
     def test_noise_analysis(self) -> None:
-        """A noise analysis writes Noise Spectral Density Curves with both
-        spectra and reads them back identically in process and subprocess."""
+        """A noise analysis writes a noise plot with both spectra and reads
+        them back identically in process and subprocess."""
         freqs = np.array([1e3, 1e4, 1e5], dtype=np.float64)
         onoise = np.array([1e-8, 2e-8, 1e-8], dtype=np.float64)
         inoise = np.array([2e-8, 4e-8, 2e-8], dtype=np.float64)
@@ -274,13 +274,14 @@ class AnalysisResultTest(unittest.TestCase):
         raw_noise = session_testing.plot(
             dirs.results[0] / noise.plot.session / noise.plot.file
         )
-        self.assertEqual(raw_noise.name, "Noise Spectral Density Curves")
+        self.assertEqual(raw_noise.name, "noise")
         self.assertFalse(raw_noise.complex)
         self.assertEqual(
-            raw_noise.variables, ["frequency", "inoise_spectrum", "onoise_spectrum"]
+            raw_noise.variables,
+            ["frequency", "input_noise_spectrum", "output_noise_spectrum"],
         )
         self.assertEqual(
-            raw_noise.kinds, ["frequency", "voltage-density", "voltage-density"]
+            raw_noise.kinds, ["frequency", "voltage_density", "voltage_density"]
         )
 
         read_noise = Result(noise, plots=testing.plot_reader())
@@ -322,9 +323,10 @@ class AnalysisResultTest(unittest.TestCase):
 
     def test_plot_metadata_matches_real_ngspice_for_every_kind(self) -> None:
         """Holds `analysis_result`'s plot name, complex flag, vector names,
-        kinds, and order to real ngspice plots simulated on a divider for all
-        five analysis kinds (noting that synthetic `op` adds a 1-point
-        `v-sweep` vector at index 0 whereas ngspice has no separate op sweep)."""
+        kinds, and order to the solve program's plots simulated on a divider
+        for all five analysis kinds (noting that synthetic `op` adds a 1-point
+        `sweep` vector at index 0 whereas the solve program's has no separate
+        op sweep)."""
         netlist = testing.Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("VIN", testing.parts.vsource(1.5, ac=1.0), p="in", n="gnd")
         netlist.add("R1", testing.parts.resistor(1e3), a="in", b="out")
@@ -403,9 +405,9 @@ class AnalysisResultTest(unittest.TestCase):
                 synthetic = list(zip(sy_plot.variables, sy_plot.kinds, strict=True))
                 solved = list(zip(ng_plot.variables, ng_plot.kinds, strict=True))
                 if label == "op":
-                    # ngspice has no separate sweep vector on an op plot;
-                    # synthetic op keeps a 1-point `v-sweep` at index 0.
-                    self.assertEqual(synthetic[0], ("v-sweep", "voltage"))
+                    # A solve program's op plot has no separate sweep vector;
+                    # synthetic op keeps a 1-point `sweep` at index 0.
+                    self.assertEqual(synthetic[0], ("sweep", "voltage"))
                     synthetic = synthetic[1:]
                 elif label == "noise":
                     # The two spectra, in ngspice's order.
@@ -441,7 +443,7 @@ class AnalysisResultTest(unittest.TestCase):
         )
         self.assertEqual(
             raw.variables,
-            ["time", "v(xdut.r1.b)", "v(xdut.xx1.mid)", "v(xdut.x1.mid)"],
+            ["time", r"v(DUT.R1\.b)", "v(DUT.X1.mid)", r"v(DUT.X1\.mid)"],
         )
 
     def test_invalid_inputs_and_duplicate_names_refused_without_residue(self) -> None:
@@ -554,24 +556,6 @@ class AnalysisResultTest(unittest.TestCase):
             (
                 "op_with_two_points",
                 {"ground": "gnd", "sweep": [0.0, 1.0], "kind": "op"},
-            ),
-            (
-                "dc_net_collides_with_v_sweep",
-                {
-                    "ground": "gnd",
-                    "sweep": [0.0, 1.0],
-                    "voltages": {"v-sweep": [0.0, 1.0]},
-                    "kind": "dc",
-                },
-            ),
-            (
-                "dc_net_collides_with_v_sweep_case_insensitive",
-                {
-                    "ground": "gnd",
-                    "sweep": [0.0, 1.0],
-                    "voltages": {"V-SWEEP": [0.0, 1.0]},
-                    "kind": "dc",
-                },
             ),
             (
                 "unknown_kind",

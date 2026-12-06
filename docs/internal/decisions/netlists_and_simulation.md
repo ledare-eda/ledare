@@ -475,12 +475,17 @@ code of Ledare names an Arrow type of.** A plot is one file: a float64 column
 for each vector, or two of a complex plot, its real part and then its imaginary
 part, in the plot's order; never null, without compression or dictionaries; its
 messages and buffers aligned to 64 bytes. The schema's metadata holds
-`ledare.waveforms.plot`, the plot's name, and `ledare.waveforms.version`, `1`; a
-field's, `ledare.waveforms.name` and `ledare.waveforms.kind`, as ngspice wrote
-them, and, of a complex plot, `ledare.waveforms.part`, `real` or `imaginary`; a
-field's own name is the vector's, or `real(<name>)` and `imag(<name>)`, so that
-a name that a plot repeats repeats a field's. A record batch is a range of
-consecutive points, every one but the last of
+`ledare.waveforms.plot`, the plot's name, its role, and
+`ledare.waveforms.version`, `2`; a field's, `ledare.waveforms.name`,
+`ledare.waveforms.kind` and `ledare.waveforms.unit`, its vector's label, kind
+and unit as the next entry gives them, and, of a complex plot,
+`ledare.waveforms.part`, `real` or `imaginary`; a field's own name is the
+vector's, or `real(<name>)` and `imag(<name>)`, so that a name that a plot
+repeats repeats a field's. Version 2 is a cutover from 1, whose names and kinds
+were ngspice's: the reader refuses 1, and no reader of Ledare's reads it, as
+step 6's gate lists the commit before with that commit's own readers
+(proposals/pdk_packages.md, "Version 2, a cutover"). A record batch is a range
+of consecutive points, every one but the last of
 `max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, of `C` float64 columns, a
 complex vector's two among them, and the last of the rows left. The writer
 states its options, `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`,

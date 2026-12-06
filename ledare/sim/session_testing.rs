@@ -45,6 +45,8 @@ pub fn write_plot(path: &Path, raw: &[u8]) -> bool {
             .map(|variable| Vector {
                 name: variable.name.clone(),
                 kind: variable.kind.clone(),
+                // A raw plot states no unit.
+                unit: String::new(),
             })
             .collect(),
     };

@@ -18,8 +18,8 @@ package(
 #     `circuit.proto` into the solver kernel's closure),
 #   - captured operating-point `show` device listings -> `ledare.sim.Devices`,
 #   - stress read-back `show` files -> `ledare.sim.Record`s.
-# Not yet linked by `//ledare/toolbox/ngspice/solver:kernel`; step 6.6 wires
-# it in at the switch.
+# The solve program, `//ledare/toolbox/ngspice/solver:kernel`, links it, so
+# an edit of it reruns every simulation of every block.
 rust_library(
     name = "convert",
     srcs = [

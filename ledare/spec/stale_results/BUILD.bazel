@@ -42,8 +42,8 @@ rust_test(
     env = {"KERNEL_RLOCATION": "$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)"},
     deps = [
         ":stale_results",
-        "//ledare/sim:session_rust_proto",
-        "@rrprd//:prost",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
 )
