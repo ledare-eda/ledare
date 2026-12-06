@@ -127,6 +127,7 @@ py_library(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:edit",
         "//ledare/pdk",
         "@rules_python//python/runfiles",
     ],

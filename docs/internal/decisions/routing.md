@@ -11130,27 +11130,35 @@ and leaves the solve less to search: on that sampler, with no statements, the
 decide pass took 21.1 of CP-SAT's units free, 8.3 with every via's `cuts` stated
 as chosen, 10.1 with every gap between rows stated, and 2.9 with both, all
 drawing one cell. The owner's decision (2026-12-05). A pin is a join's
-`cuts = "<way>" if <switch> else None` or a statement
-`exact_gap(a, b, <nm>, when = <switch>)`, the switch `pinned` unless `--when`
-names another; anything else that names the switch is the designer's. A run
+`cuts = "<way>" if <switch> else None`, `<way>` one that a run writes, `"two_x"`
+or `"two_y"`, or a statement `exact_gap(a, b, <nm>, when = <switch>)`, the
+switch `pinned` unless `--when` names another; anything else that names the
+switch is the designer's, a `cuts = "one"` under it among it, a single cut that
+the block accepts, which no run writes and so takes out. A run
 (ledare/layout/stick/pin/pin.py, stick_pin.rs) takes the pins under its switch
-out of the text, so that a run again starts from the free problem; draws the
-rest in the block's own variant on a PDK at raised limits, `--limits`, by
-default the track search's 1000, 10,000,000 and 11,000; writes as pins the rooms
-that took two cuts' room and that no statement gives, on every join of each, and
-the gaps between bands or frames that no `least_gap` or `exact_gap` of the
-diagram's names, through Stick's front end's document, printed canonically,
-mapping the drawing's places through the scope's derived source where they are
-of one ("A step of a diagram's build names the diagram's file only at its own
-lines, ..."); draws the pinned text at the build's limits; and writes the file
-where that cell is the same, byte for byte. It reads the file's bytes once,
-which both of its steps on the text read, and writes only where the file still
-holds them just before it writes, through a new file beside it renamed onto it,
-so that a save meanwhile, line ends' alone too, is never overwritten unread, nor
-the file left half written, as the track search's `--apply` writes only the text
-that it read; a second run at once may still race the first, which nothing
-serializes. Each run of the drawing program, of either drawing and of each
-subcell's, is stopped at a deadline of wall-clock time, an hour unless
+out of the document, so that a run again starts from the free problem; draws the
+rest, with anchors of its own that read each name that only the pins read
+(`require(<switch> or True, ...)`, `exact_gap(a, b, None)`), as a formula or a
+frame's label that nothing reads is refused, in the block's own variant on a PDK
+at raised limits, `--limits`, by default the track search's 1000, 10,000,000 and
+11,000; writes as pins the rooms that took two cuts' room and that no statement
+gives, on every join of each, and the gaps between bands or frames that no
+`least_gap` or `exact_gap` of the diagram's names, into the document without its
+pins or its anchors, the designer's, every formula and label of it kept in its
+place, through Stick's front end's document, printed canonically, mapping the
+drawing's places through the scope's derived source where they are of one ("A
+step of a diagram's build names the diagram's file only at its own lines, ...");
+draws the pinned text at the build's limits; and writes the file where that cell
+is the same, byte for byte. It reads the file's bytes once, which both of its
+steps on the text read, and writes only where the file still holds them: it
+writes a new file beside it whole, flushed and closed, finds the source again
+and reads its bytes again, and renames the new file onto it, so that a save
+meanwhile, line ends' alone too, is never overwritten unread, nor the file left
+half written, as the track search's `--apply` writes only the text that it read;
+a save in the instant between that last read and the rename is still lost, and a
+second run at once may race the first, which nothing serializes. Each run of
+Stick's front end, its expansion and the drawing program, of either drawing and
+of each subcell's, is stopped at a deadline of wall-clock time, an hour unless
 `--deadline` gives another, as no Bazel timeout bounds a tool that `bazel run`
 runs ("Budget the metric solve's work ..."). A room is pinned whole or not at
 all, as a statement of two cuts that names some of a group's vias is refused ("A
@@ -11159,44 +11167,47 @@ names every via that it makes, so a run leaves open, and lists with why, a join
 that writes its own `cuts`, one that the report writes no join for (a part of a
 set), one whose vias' rooms chose different ways, one that makes a via that no
 room is of, and every room of such a join's vias. The switch binds `True` at the
-top of the file where nothing binds it, and a run drops a binding that only its
-pins read, as a formula that nothing reads is refused, but a run that would
-write no pin leaves the file as it is where that binding is the designer's
-formula, not `True`, which a later run would bind `True`, its pins then holding
-in every variant; the designer may change its formula to keep the pins to some
-variants, and a second set of pins is a run with another switch, to which the
-first's pins are joins with their own `cuts` and gaps that the diagram states,
-so that it pins only what the first left open. A run refuses a switch that is
-false in the variant that it draws, as its pins wouldn't hold in their own
-drawing, and draws that variant alone: another variant where the switch holds
-takes the same pins, which may fail there with a conflict at a pinned line or
-draw a little worse, which is accepted. A diagram's subcells are pinned in their
-own scopes, each by its own lowering's choices, read in its own expansion
+top of the file where nothing binds it; a run that writes no pin drops that
+binding, its own, where only the earlier pins read it, as a formula that nothing
+reads is refused, and leaves the file as it is where they alone read anything
+else, the designer's formula of the switch, which a later run would bind `True`,
+its pins then holding in every variant, a formula that it reads, or a frame's
+label; the designer may change its formula to keep the pins to some variants,
+and a second set of pins is a run with another switch, to which the first's pins
+are joins with their own `cuts` and gaps that the diagram states, so that it
+pins only what the first left open. A run refuses a switch that is false in the
+variant that it draws, as its pins wouldn't hold in their own drawing, and draws
+that variant alone: another variant where the switch holds takes the same pins,
+which may fail there with a conflict at a pinned line or draw a little worse,
+which is accepted. A diagram's subcells are pinned in their own scopes, each by
+its own lowering's choices, read in its own expansion
 (`DrawnLayout.expansions`); the work that a run reports is the block's own
 lowering's, as a subcell's drawing writes none (`--drawn`). A pinned gap that a
 later parameter or rule leaves wider than the rows need wastes the area until a
 run again, which the guide says. Rooms of one cut's room are left to the
 designer, as that pin would state a single cut, a shortfall that the block
 accepts only with its exceptions entry ("The redundant cuts hold every
-connection to two cuts: ...", signoff.md), an opt-out that is made in the open:
-the author's call, pending the owner's review. *Rejected:* a lockfile
-(proposals/done/lowering.md, step 7, which this supersedes: too heavyweight in
-its workflow and its implementation for a niche problem, the owner's decision of
-2026-12-05; a large single solve isn't an intended use, and this tool, subcells
-and hand-stated constraints are its remedies); pins marked by a coded `why` (a
-`why` is a note without meaning, and a join takes no `why`); drawing every
-variant and pinning what they agree on (over-engineered for a niche problem);
-pinning orders and pads' sides (Stick can't name most of their items: of the
-sampler's 257 open orders, 32 were between items that a statement can name, and
-naming the rest needs new references for wire pieces, per-contact vias and rows'
-own shapes, about 366 statements and 128 labels on a 91-line diagram, where the
-rooms and the gaps take most of the work); a check in each build that solves a
-pinned gap again (the accepted limitation above); a run that finds its switch in
-the text (it is told, so that a designer's own switch is never taken for the
-run's); the report's join texts spliced into the file by their byte ranges (the
-places are of a derived source where the diagram has a note or subcells, and an
-edit of the document keeps the text canonical and turns a pinned bare column
-back into its name).
+connection to two cuts: ...", signoff.md), an opt-out that is made in the open,
+as two reviews agreed. *Rejected:* a lockfile (proposals/done/lowering.md, step
+7, which this supersedes: too heavyweight in its workflow and its implementation
+for a niche problem, the owner's decision of 2026-12-05; a large single solve
+isn't an intended use, and this tool, subcells and hand-stated constraints are
+its remedies); pins marked by a coded `why` (a `why` is a note without meaning,
+and a join takes no `why`); drawing every variant and pinning what they agree on
+(over-engineered for a niche problem); pinning orders and pads' sides (Stick
+can't name most of their items: of the sampler's 257 open orders, 32 were
+between items that a statement can name, and naming the rest needs new
+references for wire pieces, per-contact vias and rows' own shapes, about 366
+statements and 128 labels on a 91-line diagram, where the rooms and the gaps
+take most of the work); a check in each build that solves a pinned gap again
+(the accepted limitation above); a run that finds its switch in the text (it is
+told, so that a designer's own switch is never taken for the run's); taking out
+with the pins the formulas and labels that only they read (they are the
+designer's: a formula of the switch dropped so made a later run bind it `True`,
+its pins then holding in every variant); the report's join texts spliced into
+the file by their byte ranges (the places are of a derived source where the
+diagram has a note or subcells, and an edit of the document keeps the text
+canonical and turns a pinned bare column back into its name).
 
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and

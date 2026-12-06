@@ -8,13 +8,16 @@
 //! cuts and the gaps that its free lowering chose, ...").
 //!
 //! A pin is one of two forms, by which a run knows its own and nothing
-//! else: a join's `cuts = "<way>" if <switch> else None`, and a statement
+//! else: a join's `cuts = "<way>" if <switch> else None`, `<way>` one that
+//! a run writes, `"two_x"` or `"two_y"`, and a statement
 //! `exact_gap(a, b, <nm>, when = <switch>)`. A run takes its pins out of the
-//! text ([`strip`]), which a lowering then draws free, and writes the rooms
-//! of vias' cuts and the gaps that it chose back as pins ([`pin`],
-//! [`choose::decided`]), through Stick's front end's document, printed as
-//! the canonical text. Anything else that names the switch is the
-//! designer's, and no run touches it.
+//! document ([`strip`]), draws the rest free, with anchors that read what
+//! only the pins read so that the text reads, and writes the rooms of vias'
+//! cuts and the gaps that it chose back as pins into the document without
+//! its pins ([`pin`], [`choose::decided`]), through Stick's front end's
+//! document, printed as the canonical text. Anything else that names the
+//! switch is the designer's, a `cuts = "one" if <switch> else None` among
+//! it, and no run touches it, nor drops any of the designer's text.
 
 pub mod choose;
 pub mod joins;
@@ -27,17 +30,24 @@ use std::collections::{BTreeSet, HashMap};
 use choices_rust_proto::ledare::stick::DiagramChoices;
 use expansion_rust_proto::ledare::stick::Expanded;
 use stick_frontend::{
-    Binding, Diagnostic, Document, DynamicMessage, Entry, Expr, Formula, Layout, Node, Pdk, Ref,
-    Schema, Span, Spanned, Statement, StatementKind, Value, When, WhenTerm, bound_names, derived,
-    evaluate, print, read, read_derived,
+    Binding, Diagnostic, Document, DynamicMessage, Entry, Expr, Formula, Layout, LogicOp, Node,
+    Pdk, Ref, Schema, Span, Spanned, Statement, StatementKind, Value, When, WhenTerm, bound_names,
+    derived, evaluate, print, read, read_derived,
 };
 
 use crate::choose::{Decided, Joins, RoomWhy, Skip, Stated};
 use crate::joins::{Cuts, slots};
 use pin_report_rust_proto::ledare::stick::pin::{Item, PinReport, item::Kind};
 
-/// The ways that a pin's `cuts` may state.
-const WAYS: [&str; 3] = ["one", "two_x", "two_y"];
+/// The ways that a pin's `cuts` states, the rooms of two cuts that a run
+/// pins: a `cuts = "one"` under the switch is the designer's, a single cut
+/// that the block accepts, which a run neither writes nor takes out.
+const WAYS: [&str; 2] = ["two_x", "two_y"];
+
+/// The `why` of the anchor that reads the switch in the text that a run
+/// draws free, which no file holds.
+const ANCHOR_WHY: &str = "reads the switch while a run of <block>_stick_pin draws the diagram without \
+                          its pins";
 
 /// Why a run can't go on: a diagram that doesn't read, with its
 /// diagnostics at their places, or a refusal in words.
@@ -179,37 +189,90 @@ fn scope_mut<'a>(document: &'a mut Document, subcell: Option<&str>) -> Option<&'
     }
 }
 
-/// A diagram's text with a run's pins under a switch taken out.
+/// A diagram with a run's pins under a switch taken out.
 #[derive(Debug)]
 pub struct Stripped {
-    /// The canonical text, without the pins.
-    pub text: String,
-    /// The switch's binding where the pins were all that read it, which the
-    /// text then leaves out, as a formula that nothing reads is refused,
-    /// with its index among the file's formulas, which a run that writes
-    /// pins again writes it back at.
-    pub binding: Option<(usize, Binding)>,
+    /// The diagram without the pins: the designer's own, which a run
+    /// writes its pins into, every formula and label of it kept, though
+    /// only the pins read some of them.
+    pub document: Document,
+    /// The text that a run draws free: `document` printed, with an anchor
+    /// for each name that the pins read, so that a name that only they read
+    /// is read still, as a formula or a frame's label that nothing reads is
+    /// refused: `require(<switch> or True, why = ...)` in the block's own
+    /// layout, which every variant holds, and `exact_gap(a, b, None)` of
+    /// each gap's pin in its scope, which no variant holds.
+    pub drawn: String,
     /// How many pins it took out.
     pub removed: u32,
 }
 
+/// A gap's pin taken out: its scope, the block's own where `None`, and its
+/// two ends' labels.
+pub type GapTaken = (Option<String>, String, String);
+
 /// `document` with every pin under `switch` taken out, in each of its
-/// scopes, and how many.
-pub fn without_pins(document: &Document, switch: &str) -> (Document, u32) {
+/// scopes, how many, and the two ends of each gap's pin by its scope.
+pub fn without_pins(document: &Document, switch: &str) -> (Document, u32, Vec<GapTaken>) {
     let mut found = document.clone();
     let mut removed = 0;
-    for (_, layout) in scopes_mut(&mut found) {
+    let mut gaps = Vec::new();
+    for (scope, layout) in scopes_mut(&mut found) {
         for mut slot in slots(layout) {
             if slot.cuts().is_some_and(|c| pinned_way(c, switch).is_some()) {
                 slot.set_cuts(None);
                 removed += 1;
             }
         }
-        let before = layout.statements.len();
-        layout.statements.retain(|s| !is_gap_pin(s, switch));
-        removed += (before - layout.statements.len()) as u32;
+        let mut kept = Vec::new();
+        for statement in std::mem::take(&mut layout.statements) {
+            match &statement.kind {
+                StatementKind::ExactGap { a, b, .. } if is_gap_pin(&statement, switch) => {
+                    gaps.push((scope.clone(), a.name.clone(), b.name.clone()));
+                    removed += 1;
+                }
+                _ => kept.push(statement),
+            }
+        }
+        layout.statements = kept;
     }
-    (found, removed)
+    (found, removed, gaps)
+}
+
+/// `require(<switch> or True, why = ...)`: a statement that reads the
+/// switch and holds in every variant.
+fn switch_anchor(switch: &str) -> Statement {
+    Statement {
+        kind: StatementKind::Require {
+            test: Formula::new(node(Expr::Logic {
+                op: LogicOp::Or,
+                operands: vec![node(Expr::Name(switch.to_string())), node(Expr::Bool(true))],
+            })),
+        },
+        entry: Entry {
+            why: Some(Spanned {
+                value: ANCHOR_WHY.to_string(),
+                range: Span::default(),
+            }),
+            when: None,
+        },
+        range: Span::default(),
+    }
+}
+
+/// `exact_gap(a, b, None)`: a statement that names two bands or frames and
+/// holds in no variant.
+fn gap_anchor(a: &str, b: &str) -> Statement {
+    let at = Span::default();
+    Statement {
+        kind: StatementKind::ExactGap {
+            a: Ref::new(a.to_string(), at),
+            b: Ref::new(b.to_string(), at),
+            length: Formula::new(node(Expr::None)),
+        },
+        entry: Entry::default(),
+        range: at,
+    }
 }
 
 /// Refuses `switch` where the diagram binds it to anything but a formula of
@@ -239,28 +302,27 @@ fn check_switch(document: &Document, switch: &str) -> Result<(), Refusal> {
 }
 
 /// `text`, named `name`, read with `schema`, without the pins under
-/// `switch` (`without_pins`): the canonical text, with the switch's binding
-/// left out where only the pins read it.
+/// `switch` (`without_pins`), and the text that a run draws free, with its
+/// anchors, which must read.
 pub fn strip(text: &str, name: &str, schema: &Schema, switch: &str) -> Result<Stripped, Refusal> {
     let document = read_named(text, name, schema)?;
     check_switch(&document, switch)?;
-    let (mut found, removed) = without_pins(&document, switch);
-    let kept = print(&found);
-    if let Some(index) = found.formulas.iter().position(|b| b.name.value == switch) {
-        let binding = found.formulas.remove(index);
-        let left = print(&found);
-        if read(&left, schema).is_ok() {
-            return Ok(Stripped {
-                text: left,
-                binding: Some((index, binding)),
-                removed,
-            });
-        }
+    let (found, removed, gaps) = without_pins(&document, switch);
+    let mut drawn = found.clone();
+    if removed > 0 && drawn.formulas.iter().any(|b| b.name.value == switch) {
+        drawn.layout.statements.push(switch_anchor(switch));
     }
-    read_named(&kept, name, schema)?;
+    for (scope, a, b) in &gaps {
+        scope_mut(&mut drawn, scope.as_deref())
+            .expect("the scope that a pin was taken out of")
+            .statements
+            .push(gap_anchor(a, b));
+    }
+    let drawn = print(&drawn);
+    read_named(&drawn, name, schema)?;
     Ok(Stripped {
-        text: kept,
-        binding: None,
+        document: found,
+        drawn,
         removed,
     })
 }
@@ -373,30 +435,32 @@ enum Placed {
     Nowhere,
 }
 
-/// `stripped`, the canonical text that a lowering drew free, named `name`,
-/// with the rooms of vias' cuts and the gaps that each of its scopes'
-/// drawings chose, `chosen`, written as pins under `switch`
-/// ([`choose::decided`]), and the switch bound where nothing binds it: at
-/// `binding`, the binding that stripping took out, where it is given, else
-/// `<switch> = True` at the top of the file. `removed` is how many pins
-/// stripping took out, which the report says.
+/// `stripped`, a diagram without its pins whose text a lowering drew free
+/// (`Stripped::drawn`), named `name`, with the rooms of vias' cuts and the
+/// gaps that each of its scopes' drawings chose, `chosen`, written as pins
+/// under `switch` into its document ([`choose::decided`]), the switch bound
+/// `<switch> = True` at the top of the file where nothing binds it. A run
+/// that writes no pin and leaves the text without a read of a name that
+/// only the earlier pins read drops the switch's binding where it is
+/// `True`, the run's own, and refuses where it is the designer's, a
+/// formula of its own or a name that it reads, or a frame's label, which
+/// no run drops.
 pub fn pin(
-    stripped: &str,
+    stripped: &Stripped,
     name: &str,
     schema: &Schema,
     switch: &str,
-    binding: Option<(usize, Binding)>,
     chosen: &[Chosen],
-    removed: u32,
 ) -> Result<Pinned, Refusal> {
-    let mut document = read_named(stripped, name, schema)?;
+    // The document as drawn, with its anchors, whose scopes' derived
+    // sources the drawings' places are of; the pins are written into the
+    // document without them, the designer's.
+    let drawn = read_named(&stripped.drawn, name, schema)?;
+    let mut document = stripped.document.clone();
     check_switch(&document, switch)?;
-    // The document as drawn, whose scopes' derived sources the drawings'
-    // places are of, apart from the one that the pins are written into.
-    let drawn = document.clone();
     let mut report = PinReport {
         switch: switch.to_string(),
-        stripped: removed,
+        stripped: stripped.removed,
         ..Default::default()
     };
     // Each scope's items, by its name, to be placed in the written text.
@@ -410,12 +474,14 @@ pub fn pin(
                 subcell.unwrap_or("of the block's own layout")
             )));
         }
-        // The text that the drawing's places are of: the diagram itself,
-        // where the drawing's derived source is the diagram byte for byte,
-        // as of a diagram without subcells or a note, named as the file;
-        // else the scope's derived source (stick_format.md, "Subcells").
+        // The text that the drawing's places are of: the drawn text
+        // itself, where the drawing's derived source is the diagram byte
+        // for byte, as of a diagram without subcells or a note, named as
+        // the file; else the scope's derived source (stick_format.md,
+        // "Subcells"). Its joins stand where they stand in the document
+        // without the anchors, which are statements alone.
         let (text, mut places) = if subcell.is_none() && scope.choices.source == name {
-            (stripped.to_string(), drawn.clone())
+            (stripped.drawn.clone(), drawn.clone())
         } else {
             let Some(text) = derived(&drawn, subcell) else {
                 return Err(Refusal::Said(format!(
@@ -473,45 +539,47 @@ pub fn pin(
             .count() as u32;
     }
     let wrote = items.iter().any(|item| matches!(item.why, Why::Pinned));
-    // A run that writes no pin would leave out the binding that only an
-    // earlier run's pins read, as a formula that nothing reads is refused;
-    // the designer's own formula, other than `True`, isn't the run's to
-    // drop, as a later run would bind the name `True` and its pins would
-    // hold in every variant.
-    if !wrote
-        && let Some((_, found)) = &binding
-        && found.value.expr != Expr::Bool(true)
-    {
-        return Err(Refusal::Said(format!(
-            "{name}: the run has no pin to write under `{switch}`, and the diagram without the \
-             earlier pins would lose `{switch}`'s binding, a formula of the designer's that only \
-             those pins read, so the diagram is left as it is: take out the pins under \
-             `{switch}` and its binding by hand where they should go"
-        )));
-    }
     if wrote && !document.formulas.iter().any(|b| b.name.value == switch) {
-        match binding {
-            Some((index, found)) => {
-                let index = index.min(document.formulas.len());
-                document.formulas.insert(index, found);
-            }
-            None => {
-                document.formulas.insert(
-                    0,
-                    Binding {
-                        name: Spanned {
-                            value: switch.to_string(),
-                            range: Span::default(),
-                        },
-                        value: node(Expr::Bool(true)),
-                        range: Span::default(),
-                    },
-                );
-                report.bound = format!("{switch} = True");
-            }
-        }
+        document.formulas.insert(
+            0,
+            Binding {
+                name: Spanned {
+                    value: switch.to_string(),
+                    range: Span::default(),
+                },
+                value: node(Expr::Bool(true)),
+                range: Span::default(),
+            },
+        );
+        report.bound = format!("{switch} = True");
     }
-    let text = print(&document);
+    let mut text = print(&document);
+    if let Err(diagnostics) = read(&text, schema) {
+        // Only the earlier pins read a name that the text keeps: the
+        // switch's binding where it is the run's own, `True`, goes with
+        // them; any other is the designer's, which the run doesn't drop.
+        let own = document
+            .formulas
+            .iter()
+            .position(|b| b.name.value == switch && b.value.expr == Expr::Bool(true));
+        let mut without = document.clone();
+        let dropped = own.is_some_and(|index| {
+            without.formulas.remove(index);
+            read(&print(&without), schema).is_ok()
+        });
+        if wrote || !dropped {
+            let said: String = diagnostics.iter().map(|d| d.render(name, &text)).collect();
+            return Err(Refusal::Said(format!(
+                "{name}: the diagram with the run's pins under `{switch}` doesn't read, as the \
+                 earlier pins alone read what it names below, which is the designer's, and a \
+                 run drops none of it: the diagram is left as it is; take out the pins under \
+                 `{switch}` and what only they read by hand where they should go\n{said}"
+            )));
+        }
+        document = without;
+        text = print(&document);
+        report.dropped = format!("{switch} = True");
+    }
     let mut written = read_named(&text, name, schema)?;
     place(&mut written, &text, items, &mut report);
     Ok(Pinned { text, report })
@@ -750,6 +818,12 @@ pub fn words(report: &PinReport, name: &str) -> String {
         said.push_str(&format!(
             "Bound the switch at the top of the file: `{}`.\n",
             report.bound
+        ));
+    }
+    if !report.dropped.is_empty() {
+        said.push_str(&format!(
+            "Dropped the switch's binding, `{}`, which only the earlier pins read.\n",
+            report.dropped
         ));
     }
     for item in &report.pinned {

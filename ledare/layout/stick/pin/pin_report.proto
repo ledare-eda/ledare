@@ -29,6 +29,10 @@ message PinReport {
   uint32 stripped = 7;
   // The rooms that the pins state, of every join of each.
   uint32 rooms = 8;
+  // The binding of the switch that the run dropped, `pinned = True`, its
+  // own, where it wrote no pin and only the earlier pins read the switch;
+  // "" where it dropped none.
+  string dropped = 9;
 }
 
 // A pin or a choice left open, at its place in the diagram as the run

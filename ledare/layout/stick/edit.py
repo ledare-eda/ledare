@@ -61,10 +61,12 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-class _Repository(argparse.Action):
+class Repository(argparse.Action):
     """`--repository`, of another module's block: given once, as the macro
-    gives it, and not empty, so that a later one, as an edit's argument,
-    can't name none and let the edit read and write the workspace's file."""
+    gives it, and not empty, so that a later one, as a user's argument,
+    can't name none and let the tool read and write the workspace's file:
+    a block's `<block>_stick_edit`'s and its `<block>_stick_pin`'s
+    (ledare/layout/stick/pin/pin.py)."""
 
     def __call__(
         self,
@@ -78,7 +80,7 @@ class _Repository(argparse.Action):
         if not values:
             parser.error(
                 "--repository is empty: it names the repository of another "
-                "module's block, whose diagram the edit refuses"
+                "module's block, whose diagram the tool refuses"
             )
         setattr(namespace, self.dest, values)
 
@@ -96,7 +98,7 @@ def main(argv: Sequence[str]) -> int:
         parser.add_argument(flag, required=True)
     parser.add_argument("--pdk-descriptors-file", default="")
     parser.add_argument("--variant", action="append", default=[])
-    parser.add_argument("--repository", action=_Repository, default="")
+    parser.add_argument("--repository", action=Repository, default="")
     args, edit = parser.parse_known_args(argv)
     if args.repository:
         print(

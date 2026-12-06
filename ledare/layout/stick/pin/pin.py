@@ -23,9 +23,11 @@ CP-SAT work of the free lowering and of the pinned one.
 
 It reads the diagram's bytes once, which both steps on the text read, and
 writes the pinned text, canonically formatted, only where that cell is the
-same and the file still holds those bytes, through a new file beside it
-that replaces it whole (`replaced`), so that a save meanwhile is never
-overwritten unread, nor a file left half written: exit 0 where it wrote
+same and the file still holds those bytes, through a new file beside it,
+written whole and then renamed onto it (`replaced`), the file's bytes read
+again just before the rename, so that a save meanwhile is never
+overwritten unread, but one in the instant between that read and the
+rename, nor a file left half written: exit 0 where it wrote
 it, or the file holds the pins already, 1 where it didn't, 2 where its
 arguments don't read or it isn't run by `bazel run`, before it reads or
 writes anything, and of a block of another module's repository, whose
@@ -58,7 +60,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -70,6 +72,7 @@ from ledare.layout.child_cells import ChildCells
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering.results import Limits, Work
 from ledare.layout.stick import diagram as stick_diagram
+from ledare.layout.stick.edit import Repository
 from ledare.layout.stick.pin import pin_report_pb2
 from ledare.pdk import pdk as pdk_lib
 
@@ -130,7 +133,7 @@ def parser() -> argparse.ArgumentParser:
     found.add_argument("--pdk-manifest", action="append", default=[])
     found.add_argument("--child-layout", action="append", default=[])
     found.add_argument("--source", required=True)
-    found.add_argument("--repository", default="")
+    found.add_argument("--repository", action=Repository, default="")
     found.add_argument("--stick-pin", required=True)
     found.add_argument(
         "--pdk", help="the PDK whose variant draws; the block's one where it has one"
@@ -209,27 +212,39 @@ def source_of(workspace: str, given: str) -> Path | None:
     return found if found.is_relative_to(root) else None
 
 
-def replaced(path: Path, data: bytes) -> None:
-    """`data` written as the file `path` through a new file beside it,
-    `.<name>.stick_pin.<pid>`, created exclusively, with `path`'s mode, and
-    renamed onto it (`os.replace`), so that `path` holds its old bytes or
-    the new ones whole, never a part; the new file removed where anything
-    fails before it replaces `path`."""
-    written = path.with_name(f".{path.name}.stick_pin.{os.getpid()}")
-    with written.open("xb") as file:
+def replaced(
+    path: Path, data: bytes, original: bytes, again: Callable[[], Path | None]
+) -> bool:
+    """`data` written as the file `path` where it still holds `original`:
+    through a new file beside it, `.<name>.stick_pin.<pid>`, created
+    exclusively, written whole, flushed to the disk, closed and given
+    `path`'s mode; then the source found again, `again()`, which must still
+    be `path`, and `path`'s bytes read again, which must still be
+    `original`; then that file renamed onto `path` (`os.replace`), so that
+    `path` holds its old bytes or the new ones whole, never a part. False,
+    the new file removed and `path` left as it is, where the source or its
+    bytes changed. The new file is removed too where anything fails between
+    its creation and the rename, its close included. A save in the instant
+    between that last read and the rename is still overwritten: nothing
+    serializes an editor's writes with a run's."""
+    staged = path.with_name(f".{path.name}.stick_pin.{os.getpid()}")
+    file = staged.open("xb")
+    try:
         try:
             file.write(data)
             file.flush()
             os.fsync(file.fileno())
-            os.chmod(written, stat.S_IMODE(path.stat().st_mode))
-        except BaseException:
-            written.unlink(missing_ok=True)
-            raise
-    try:
-        os.replace(written, path)
+        finally:
+            file.close()
+        os.chmod(staged, stat.S_IMODE(path.stat().st_mode))
+        if again() != path or path.read_bytes() != original:
+            staged.unlink()
+            return False
+        os.replace(staged, path)
     except BaseException:
-        written.unlink(missing_ok=True)
+        staged.unlink(missing_ok=True)
         raise
+    return True
 
 
 def _ran(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
@@ -348,7 +363,7 @@ def main(argv: Sequence[str]) -> int:
             free = replace(
                 layout, diagram=replace(layout.diagram, path=stripped)
             ).drawn(params, pdk, children, limits=args.limits, deadline=args.deadline)
-        except diagram_drawer.DrawingStopped as stopped:
+        except stick_diagram.Stopped as stopped:
             print(
                 f"The free lowering was stopped, so nothing is pinned: {stopped}",
                 file=sys.stderr,
@@ -398,7 +413,7 @@ def main(argv: Sequence[str]) -> int:
             confirmed = replace(
                 layout, diagram=replace(layout.diagram, path=pinned)
             ).drawn(params, pdk, children, deadline=args.deadline)
-        except diagram_drawer.DrawingStopped as stopped:
+        except stick_diagram.Stopped as stopped:
             print(
                 f"The pinned diagram's drawing was stopped, so {args.source} is left as "
                 f"it was: {stopped}",
@@ -442,7 +457,14 @@ def main(argv: Sequence[str]) -> int:
         if new == original:
             print(f"{args.source} holds these pins already.")
             return 0
-        replaced(source, new)
+        root: str = workspace
+        if not replaced(source, new, original, lambda: source_of(root, args.source)):
+            print(
+                f"{args.source} changed while the run wrote its pins, so they aren't "
+                "written: run again.",
+                file=sys.stderr,
+            )
+            return 1
         print(f"Wrote {args.source}: {len(written.pinned)} pins under `{args.when}`.")
     return 0
 

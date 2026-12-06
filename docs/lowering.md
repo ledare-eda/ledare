@@ -1112,9 +1112,10 @@ A solve near a build's work limits, which a small edit tips between drawing and
 failing, needs fewer open choices: subcells, statements of the choices that
 matter, or, for a stick diagram, its block's `<block>_stick_pin`. That tool
 draws the diagram free at raised limits and writes the rooms of vias' cuts and
-the gaps that the solve chose back into the diagram under a switch. The pinned
-text draws the same cell for less work, which the tool confirms at the build's
-limits (see
+the gaps that the solve chose back into the diagram under a switch. It draws the
+pinned text at the build's limits and writes it only where its cell is the free
+one's, the same cells' Library, and it reports the CP-SAT work of both drawings
+(see
 [Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
 
 In one downstream GF180MCU CDAC experiment, the flat 256-unit layout's drawing

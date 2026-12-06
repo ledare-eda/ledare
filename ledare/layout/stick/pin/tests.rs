@@ -167,23 +167,37 @@ fn gap(upper: &str, lower: &str, nm: i64) -> Gap {
     }
 }
 
-/// `text` stripped and pinned with `chosen` of its stripped text's derived
-/// source, which `chosen` is given.
+/// `text` stripped and pinned with `chosen` of the derived source of the
+/// text that a run draws, which `chosen` is given.
 fn pinned(text: &str, chosen: impl Fn(&str) -> Vec<Chosen>) -> Pinned {
     let schema = schema();
     let found = strip(text, "fixture.stk", &schema, "pinned").expect("it strips");
-    let document = read(&found.text, &schema).expect("the stripped text reads");
-    let places = derived(&document, None).expect("its derived source");
     pin(
-        &found.text,
+        &found,
         "fixture.stk",
         &schema,
         "pinned",
-        found.binding,
-        &chosen(&places),
-        found.removed,
+        &chosen(&places(&found.drawn)),
     )
     .expect("it pins")
+}
+
+/// The derived source of `drawn`, the text that a run draws, which the
+/// drawing's places are of.
+fn places(drawn: &str) -> String {
+    let document = read(drawn, &schema()).expect("the drawn text reads");
+    derived(&document, None).expect("its derived source")
+}
+
+/// A drawing's choices of nothing that a pin states.
+fn nothing() -> Vec<Chosen> {
+    vec![Chosen {
+        choices: DiagramChoices {
+            source: "layout".to_string(),
+            ..Default::default()
+        },
+        expanded: Expanded::default(),
+    }]
 }
 
 /// The choices of a drawing of `diagram("", tracks, "")`'s derived
@@ -246,11 +260,19 @@ fn a_run_again_strips_its_pins_and_writes_the_same_text() {
     let text = canonical(&diagram("", TRACK, ""));
     let first = pinned(&text, two_rooms);
     // Stripped, the pinned text is the text that the first run drew, its
-    // bare columns bare again and its binding gone with its pins.
+    // bare columns bare again, with the anchors that read the switch and
+    // the gap's bands, as only the pins read them.
     let schema = schema();
     let again = strip(&first.text, "fixture.stk", &schema, "pinned").unwrap();
-    assert_eq!(again.text, text);
     assert_eq!(again.removed, 3);
+    let anchors = canonical(&diagram(
+        "pinned = True\n",
+        TRACK,
+        "        require(pinned or True, why = \"reads the switch while a run of \
+         <block>_stick_pin draws the diagram without its pins\"),\n        exact_gap(top, \
+         bottom, None),\n",
+    ));
+    assert_eq!(again.drawn, anchors);
     let second = pinned(&first.text, two_rooms);
     assert_eq!(second.text, first.text);
     assert_eq!(second.report.stripped, 3);
@@ -309,8 +331,7 @@ fn a_switch_that_the_designer_binds_and_uses_keeps_its_formula_and_its_uses() {
     assert_eq!(found.report.stated_gaps, 1);
     // A run again takes out its own pin alone.
     let again = strip(&found.text, "fixture.stk", &schema(), "pinned").unwrap();
-    assert_eq!(again.text, text);
-    assert_eq!(again.binding, None);
+    assert_eq!(stick_frontend::print(&again.document), text);
 }
 
 #[test]
@@ -562,24 +583,7 @@ fn a_run_with_no_pin_to_write_keeps_the_designers_formula_of_its_switch() {
     ));
     let schema = schema();
     let found = strip(&text, "fixture.stk", &schema, "pinned").unwrap();
-    assert!(found.binding.is_some());
-    let nothing = vec![Chosen {
-        choices: DiagramChoices {
-            source: "layout".to_string(),
-            ..Default::default()
-        },
-        expanded: Expanded::default(),
-    }];
-    let refused = pin(
-        &found.text,
-        "fixture.stk",
-        &schema,
-        "pinned",
-        found.binding,
-        &nothing,
-        found.removed,
-    )
-    .unwrap_err();
+    let refused = pin(&found, "fixture.stk", &schema, "pinned", &nothing()).unwrap_err();
     assert!(
         refused.words().contains("the diagram is left as it is"),
         "{}",
@@ -593,15 +597,118 @@ fn a_run_with_no_pin_to_write_keeps_the_designers_formula_of_its_switch() {
         "",
     ));
     let found = strip(&text, "fixture.stk", &schema, "pinned").unwrap();
-    let written = pin(
-        &found.text,
-        "fixture.stk",
-        &schema,
-        "pinned",
-        found.binding,
-        &nothing,
-        found.removed,
-    )
-    .unwrap();
+    let written = pin(&found, "fixture.stk", &schema, "pinned", &nothing()).unwrap();
     assert_eq!(written.text, canonical(&diagram("", TRACK, "")));
+    assert_eq!(written.report.dropped, "pinned = True");
+}
+
+#[test]
+fn a_cut_of_one_under_the_switch_is_the_designers() {
+    // A run writes no `cuts = "one"`, a single cut that the block accepts,
+    // so one under the switch is the designer's: it stays, and keeps the
+    // switch read.
+    let text = canonical(&diagram(
+        "pinned = True\n",
+        "                t1 := track(wire(\"a\", via(c1, cuts = \"one\" if pinned else None), \
+         c2)),\n",
+        "",
+    ));
+    let schema = schema();
+    let found = strip(&text, "fixture.stk", &schema, "pinned").unwrap();
+    assert_eq!(found.removed, 0);
+    assert_eq!(found.drawn, text);
+    let written = pin(&found, "fixture.stk", &schema, "pinned", &nothing()).unwrap();
+    assert_eq!(written.text, text);
+}
+
+#[test]
+fn a_formula_that_only_the_pins_read_stays_in_its_place() {
+    // `pinned` reads `on_gf`, and only the pins read `pinned`: without the
+    // pins neither is read, so the text that a run draws reads the switch
+    // by its anchor, and the written text keeps both formulas where they
+    // were.
+    let formulas = "on_gf = pdk() == \"gf180mcuD\"\npinned = on_gf\n";
+    let pins = |c2: &str| {
+        format!(
+            "                t1 := track(wire(\"a\", via(c1, cuts = \"two_x\" if pinned else \
+             None), {c2})),\n"
+        )
+    };
+    let gap = "        exact_gap(top, bottom, 500, when = pinned),\n";
+    let text = canonical(&diagram(formulas, &pins("c2"), gap));
+    let found = pinned(&text, two_rooms);
+    let expected = canonical(&diagram(
+        formulas,
+        &pins("via(c2, cuts = \"two_y\" if pinned else None)"),
+        gap,
+    ));
+    assert_eq!(found.text, expected);
+    assert_eq!(found.report.bound, "");
+    // With nothing to pin, the formulas would be read nowhere: the run
+    // refuses, as they are the designer's.
+    let schema = schema();
+    let stripped = strip(&text, "fixture.stk", &schema, "pinned").unwrap();
+    let refused = pin(&stripped, "fixture.stk", &schema, "pinned", &nothing()).unwrap_err();
+    assert!(refused.words().contains("the diagram is left as it is"));
+}
+
+/// A diagram of two frames side by side, `f1` and `f2`, labelled where the
+/// statements `statements` name them.
+fn two_frames(formulas: &str, statements: &str) -> String {
+    canonical(&format!(
+        "{formulas}
+layout(
+    frames = [
+        f1 := frame(
+            columns = [left_end(top, bottom), c1 := column(\"a\"), right_end(top, bottom)],
+            rows = [top := rail(\"a\", c1), bottom := rail(\"a\", c1)],
+        ),
+        f2 := frame(
+            columns = [left_end(top2, bottom2), c2 := column(\"a\"), right_end(top2, bottom2)],
+            rows = [top2 := rail(\"a\", c2), bottom2 := rail(\"a\", c2)],
+        ),
+    ],
+    statements = [
+{statements}    ],
+)
+"
+    ))
+}
+
+#[test]
+fn a_frames_label_that_only_a_gap_pin_names_stays() {
+    // Only the pin names the frames, whose labels a statement must name:
+    // the text that a run draws names them by its anchor, and the written
+    // text keeps the labels.
+    let text = two_frames(
+        "pinned = True\n",
+        "        exact_gap(f1, f2, 700, when = pinned),\n",
+    );
+    let chosen = |_: &str| {
+        vec![Chosen {
+            choices: DiagramChoices {
+                source: "layout".to_string(),
+                frame_gaps: vec![FrameGap {
+                    taken: MessageField::some(FrameGapTaken {
+                        left: "top".to_string(),
+                        right: "top2".to_string(),
+                        nm: 700,
+                        ..Default::default()
+                    }),
+                    statement: "exact_gap(f1, f2, 700)".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            expanded: Expanded::default(),
+        }]
+    };
+    let found = pinned(&text, chosen);
+    assert_eq!(found.text, text);
+    // With nothing to pin, the labels would be named nowhere: the run
+    // refuses, as they are the designer's.
+    let schema = schema();
+    let stripped = strip(&text, "fixture.stk", &schema, "pinned").unwrap();
+    let refused = pin(&stripped, "fixture.stk", &schema, "pinned", &nothing()).unwrap_err();
+    assert!(refused.words().contains("the diagram is left as it is"));
 }

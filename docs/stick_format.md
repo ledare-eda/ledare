@@ -2613,9 +2613,13 @@ where the block has one:
 It prints what it pinned, what it left to the lowering and why, and the CP-SAT
 work of the free lowering and of the pinned one. It writes the diagram only
 where the pinned text draws the same cell and the file still holds the bytes
-that it read, and replaces the file whole. Each run of the drawing program is
-stopped at a deadline, an hour by default, which `--deadline` sets in seconds,
-as no build's timeout bounds a tool that `bazel run` runs.
+that it read, and replaces the file whole: it writes a new file beside it, reads
+the diagram's bytes again, and renames the new file onto it. A save in the
+instant between that read and the rename is still lost, as nothing serializes an
+editor's writes with a run's. Each run of Stick's front end, its expansion and
+the drawing program is stopped at a deadline, an hour by default, which
+`--deadline` sets in seconds, as no build's timeout bounds a tool that
+`bazel run` runs.
 
 A pin is one of two forms, by which a run knows its own:
 
@@ -2625,14 +2629,16 @@ via(g_col, cuts = "two_x" if pinned else None)
 exact_gap(ground, m1, 515, when = pinned)
 ```
 
-- **A room's `cuts`**, on each join of its vias, of each room that the solve
-  gave two cuts' room and that no statement gives. A bare column's name in a
-  wire's list becomes `via(<label>, cuts = ...)`, and its bare name again where
-  a run takes the pin out.
+- **A room's `cuts`**, `"two_x"` or `"two_y"`, on each join of its vias, of each
+  room that the solve gave two cuts' room and that no statement gives. A bare
+  column's name in a wire's list becomes `via(<label>, cuts = ...)`, and its
+  bare name again where a run takes the pin out.
 - **A gap's `exact_gap`**, of each gap between neighbouring bands or frames that
   no `least_gap` or `exact_gap` of the diagram names.
 
-Anything else that names the switch is the designer's, and no run touches it.
+Anything else that names the switch is the designer's, and no run touches it: a
+`cuts = "one" if pinned else None` among it, a single cut that the block
+accepts, which no run writes.
 
 A room is pinned whole or not at all, as the lowering refuses a statement of two
 cuts that names some of a group's vias. A run leaves to the lowering, and lists:
@@ -2653,9 +2659,8 @@ of their items, and the rooms and the gaps take most of the work.
 
 **The switch.** The pins stand under a switch, `pinned` where `--when` names
 none. Where the diagram binds no formula of that name, a run binds
-`pinned = True` at the top of the file, after the file comment and the note, and
-it drops a binding that only its pins read. The designer owns the switch's
-formula:
+`pinned = True` at the top of the file, after the file comment and the note. The
+designer owns the switch's formula:
 
 - `True` pins every variant.
 - `pinned = pdk() == "gf180mcuD"`, or a test of a parameter, keeps the pins to
@@ -2665,8 +2670,13 @@ formula:
 A pin occupies its join or its gap in every variant, its switch true there or
 not: to a run under another switch, it is a join with its own `cuts` or a gap
 that the diagram states. So a second switch pins only what the first left open.
-A run that would write no pin, and would so drop the binding of a switch whose
-formula is the designer's, leaves the file as it is and says why.
+A run keeps every formula and label of the designer's, those that only its pins
+read too: the switch's formula and the formulas that it reads, and a frame's
+label that only a gap's pin names. While it draws the diagram without its pins,
+it reads them by anchors of its own, which it never writes. A run that writes no
+pin drops `pinned = True` where only the earlier pins read it, and where they
+alone read anything else of the designer's, it leaves the file as it is and says
+why.
 
 A run refuses where its switch is false in the variant that it draws, as its
 pins wouldn't hold in their own drawing. It draws one variant, and its pins are

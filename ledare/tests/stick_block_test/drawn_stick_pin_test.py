@@ -146,10 +146,57 @@ class PinTest(unittest.TestCase):
             path = Path(directory, "d.stk")
             path.write_bytes(b"old\n")
             path.chmod(0o640)
-            pin.replaced(path, b"new\n")
+            self.assertTrue(pin.replaced(path, b"new\n", b"old\n", lambda: path))
             self.assertEqual(path.read_bytes(), b"new\n")
             self.assertEqual(path.stat().st_mode & 0o777, 0o640)
             self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
+
+    def test_a_save_while_it_stages_its_write_keeps_the_save(self) -> None:
+        # An editor's save, written whole and renamed onto the file, while
+        # the run flushes its own new file: the run reads the file again
+        # after, and leaves the save.
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "d.stk")
+            path.write_bytes(b"old\n")
+            fsync = os.fsync
+
+            def saving(descriptor: int) -> None:
+                fsync(descriptor)
+                saved = Path(directory, "saved")
+                saved.write_bytes(b"saved\n")
+                os.replace(saved, path)
+
+            with mock.patch.object(pin.os, "fsync", saving):
+                found = pin.replaced(path, b"new\n", b"old\n", lambda: path)
+            self.assertFalse(found)
+            self.assertEqual(path.read_bytes(), b"saved\n")
+            self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
+
+    def test_a_failure_while_it_stages_its_write_leaves_no_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "d.stk")
+            path.write_bytes(b"old\n")
+
+            def failing(_: int) -> None:
+                raise OSError("the disk is full")
+
+            with (
+                mock.patch.object(pin.os, "fsync", failing),
+                self.assertRaises(OSError),
+            ):
+                pin.replaced(path, b"new\n", b"old\n", lambda: path)
+            self.assertEqual(path.read_bytes(), b"old\n")
+            self.assertEqual([p.name for p in Path(directory).iterdir()], ["d.stk"])
+
+    def test_an_empty_or_second_repository_is_refused(self) -> None:
+        # The macro gives none of a block of the main repository; a user's
+        # empty one would clear another module's block's.
+        text = _diagram()
+        for given in (["--repository="], ["--repository=x", "--repository="]):
+            with self.subTest(given=given):
+                code, said, after = _pinned(text, "--pdk=gf180mcuD", *given)
+                self.assertEqual(code, 2, said)
+                self.assertEqual(after, text)
 
     def test_it_runs_only_under_bazel_run(self) -> None:
         environment = {

@@ -13,9 +13,10 @@
 //!
 //! `strip` refuses where the switch is false in the variant that SCHEMA
 //! gives, where its pins wouldn't apply to their own source, and writes
-//! FILE's canonical text without the pins under the switch, which a
-//! lowering then draws free. `pin` takes the pins out of FILE again, checks
-//! that the text is the one drawn, `STRIPPED`, and writes the rooms of vias'
+//! FILE's canonical text without the pins under the switch, with anchors
+//! that read what only the pins read (`Stripped::drawn`), which a lowering
+//! then draws free. `pin` takes the pins out of FILE again, checks that the
+//! text is the one drawn, `STRIPPED`, and writes the rooms of vias'
 //! cuts and the gaps that each scope's drawing chose (its `DiagramChoices`
 //! and its `Expanded`, in binary) as pins, its canonical text to PINNED, and
 //! what it pinned and left open, `PinReport` in binary, to REPORT, and in
@@ -157,7 +158,7 @@ fn stripped(
             found.removed
         );
     }
-    write_file(one(flags, "--output")?, found.text.as_bytes())
+    write_file(one(flags, "--output")?, found.drawn.as_bytes())
 }
 
 /// `pin`: the pins of each scope's drawing written into the text that was
@@ -172,7 +173,7 @@ fn pinned(
     let found = strip(text, name, &schema, switch)?;
     let drawn = String::from_utf8(read_file(one(flags, "--stripped")?)?)
         .map_err(|e| Failed::Unread(format!("--stripped: {e}")))?;
-    if drawn != found.text {
+    if drawn != found.drawn {
         return Err(Failed::Refused(format!(
             "{name} changed since its lowering drew it without its pins: run again\n"
         )));
@@ -191,15 +192,7 @@ fn pinned(
                 .map_err(|e| Failed::Unread(format!("{expanded}: {e}")))?,
         });
     }
-    let written = pin(
-        &found.text,
-        name,
-        &schema,
-        switch,
-        found.binding,
-        &chosen,
-        found.removed,
-    )?;
+    let written = pin(&found, name, &schema, switch, &chosen)?;
     write_file(one(flags, "--output")?, written.text.as_bytes())?;
     write_file(one(flags, "--report")?, &written.report.encode_to_vec())?;
     print!("{}", words(&written.report, name));

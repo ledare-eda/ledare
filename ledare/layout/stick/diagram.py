@@ -68,6 +68,8 @@ subcells drawn first, level by level, then the block, at a depth given
 
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -244,12 +246,69 @@ def parameters_of(descriptors: Path, message: str, data: bytes) -> Message:
     return found
 
 
+class Stopped(RuntimeError):
+    """A program of a diagram's steps stopped at the deadline that a tool
+    gave it (`bounded`'s `deadline`, in seconds of wall-clock time), with every
+    process that it started, as nothing else bounds a run outside Bazel:
+    what it was, in words, and the deadline (`deadline`)."""
+
+    def __init__(self, deadline: float, what: str) -> None:
+        super().__init__(
+            f"{what} was stopped at its deadline, {deadline:g} s of wall-clock time"
+        )
+        self.deadline = deadline
+
+
+def bounded(
+    argv: list[str], deadline: float | None, what: str
+) -> subprocess.CompletedProcess[str]:
+    """`argv` run to its end, its output captured: as `subprocess.run` runs
+    it where `deadline` is None; else in a session of its own, so that at
+    the deadline, in seconds of wall-clock time, or where this process is
+    interrupted, it is stopped with every process that it started
+    (`_stop`), at the deadline a `Stopped` that names it as `what`."""
+    if deadline is None:
+        return subprocess.run(argv, capture_output=True, text=True, check=False)
+    with subprocess.Popen(
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            out, said = process.communicate(timeout=deadline)
+        except subprocess.TimeoutExpired:
+            _stop(process)
+            raise Stopped(deadline, what) from None
+        except BaseException:
+            _stop(process)
+            raise
+    return subprocess.CompletedProcess(argv, process.returncode, out, said)
+
+
+def _stop(process: subprocess.Popen[str]) -> None:
+    """`process`, which leads a session of its own, killed with every
+    process of its group, and waited for."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.communicate()
+
+
 def _run(
-    program: Path, diagram: Diagram, programs: Programs, variant: Variant, *flags: str
+    program: Path,
+    diagram: Diagram,
+    programs: Programs,
+    variant: Variant,
+    *flags: str,
+    deadline: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """`program`, one of Stick's, on `diagram` in `variant`, with `flags`
-    after its own; a RuntimeError where its inputs don't read (exit 2)."""
-    ran = subprocess.run(
+    after its own, stopped at `deadline` where a tool gives one (`bounded`); a
+    RuntimeError where its inputs don't read (exit 2)."""
+    found = bounded(
         [
             str(program),
             f"--diagram={diagram.path}",
@@ -260,13 +319,12 @@ def _run(
             variant.flag,
             *flags,
         ],
-        capture_output=True,
-        text=True,
-        check=False,
+        deadline,
+        f"`{program.name}` on {diagram.path.name}",
     )
-    if ran.returncode not in (0, 1):
-        raise RuntimeError(f"{program.name} on {diagram.path}: {ran.stderr}")
-    return ran
+    if found.returncode not in (0, 1):
+        raise RuntimeError(f"{program.name} on {diagram.path}: {found.stderr}")
+    return found
 
 
 # The name of the block's own layout's derived source where it isn't the
@@ -303,6 +361,7 @@ def declarations(
     statements: Path,
     subcell_depth: int = 1,
     subcells: Subcells | None = None,
+    deadline: float | None = None,
 ) -> None:
     """Step 1: the rows' declarations of `diagram` in `variant`, a binary
     `ledare.rows.Declarations`, written to `output`, and the statements
@@ -328,7 +387,7 @@ def declarations(
     subcells or a note, `ROOT`, its lines being no lines of the file's, so
     that no step names the file at a line that holds another statement.
     The steps after read it by its file (`derived_source`), and name it
-    so."""
+    so. A tool's `deadline` stops the front end there (`bounded`)."""
     flags = [
         f"--output={output}",
         f"--statements={statements}",
@@ -336,7 +395,9 @@ def declarations(
     ]
     if subcells is not None:
         flags += [f"--subcells={subcells.directory}", f"--source={subcells.source}"]
-    ran = _run(programs.declarations, diagram, programs, variant, *flags)
+    ran = _run(
+        programs.declarations, diagram, programs, variant, *flags, deadline=deadline
+    )
     if ran.returncode:
         raise DiagramError("declarations", diagram.block, ran.stdout)
     if subcells is not None:
@@ -434,6 +495,7 @@ def expand(
     part: Path | None = None,
     subcells: Path | None = None,
     callees: Sequence[Path] = (),
+    deadline: float | None = None,
 ) -> None:
     """Step 3: `stick_expand` on `diagram` in `variant`, on the rows placed,
     `rows`: its `Expanded`, in binary, written to `output`, and as text to
@@ -446,7 +508,8 @@ def expand(
     expanded given a subcell's part, `part`, with the parts of the subcells
     that it calls, `callees`, or the directory of the parts of the subcells
     that the block's own layout calls, `subcells`, as `stick_expand` takes
-    them (`--part`, `--callee`, `--subcells`)."""
+    them (`--part`, `--callee`, `--subcells`). A tool's `deadline` stops it
+    there (`bounded`)."""
     ran = _run(
         programs.expand,
         diagram,
@@ -458,6 +521,7 @@ def expand(
         *([f"--part={part}"] if part is not None else []),
         *([f"--subcells={subcells}"] if subcells is not None else []),
         *(f"--callee={callee}" for callee in callees),
+        deadline=deadline,
     )
     if ran.returncode:
         raise DiagramError("expansion", diagram.block, ran.stdout, diagram.subcell)

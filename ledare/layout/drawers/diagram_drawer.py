@@ -211,18 +211,16 @@ class DrawingRefused(LayoutError):
         self.room_limit = room_limit
 
 
-class DrawingStopped(RuntimeError):
+class DrawingStopped(stick_diagram.Stopped):
     """The drawing program stopped at the deadline that a tool gave it
     (`run_drawing`'s `deadline`, in seconds of wall-clock time), with every
     process that it started, as nothing else bounds a run outside Bazel:
-    the deadline, in its words (`deadline`)."""
+    the deadline, in its words (`deadline`). The steps before it, Stick's
+    front end and expansion, stop at a tool's deadline as a
+    `stick_diagram.Stopped`, which this is too."""
 
     def __init__(self, deadline: float) -> None:
-        super().__init__(
-            f"the drawing program was stopped at its deadline, {deadline:g} s "
-            "of wall-clock time"
-        )
-        self.deadline = deadline
+        super().__init__(deadline, "the drawing program")
 
 
 def limit_words(limits: Limits | None) -> list[str]:
@@ -353,39 +351,14 @@ def run_drawing(
 
 
 def _ran(argv: list[str], deadline: float | None) -> subprocess.CompletedProcess[str]:
-    """`argv` run to its end, its output captured: as `subprocess.run` runs
-    it where `deadline` is None; else in a session of its own, so that at
-    the deadline, or where this process is interrupted, it is stopped with
-    every process that it started (`_stop`), at the deadline a
-    DrawingStopped."""
-    if deadline is None:
-        return subprocess.run(argv, capture_output=True, text=True, check=False)
-    with subprocess.Popen(
-        argv,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    ) as process:
-        try:
-            out, said = process.communicate(timeout=deadline)
-        except subprocess.TimeoutExpired:
-            _stop(process)
-            raise DrawingStopped(deadline) from None
-        except BaseException:
-            _stop(process)
-            raise
-    return subprocess.CompletedProcess(argv, process.returncode, out, said)
-
-
-def _stop(process: subprocess.Popen[str]) -> None:
-    """`process`, which leads a session of its own, killed with every
-    process of its group, and waited for."""
+    """`argv`, the drawing program's line, run to its end, its output
+    captured, as Stick's steps are run (`stick_diagram.bounded`): where a
+    tool gives a `deadline`, in a session of its own, stopped there with
+    every process that it started, a DrawingStopped."""
     try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    process.communicate()
+        return stick_diagram.bounded(argv, deadline, "the drawing program")
+    except stick_diagram.Stopped as stopped:
+        raise DrawingStopped(stopped.deadline) from None
 
 
 def _record(written: Path) -> DrawFailure | None:
@@ -785,8 +758,9 @@ def drawn_by_program(
     """The cells' Library of `block` on `pdk` drawn from `diagram` in
     `variant`, given `children`, in `work`, by the build's steps, each
     lowering at `limits`, a build's where None (`limit_words`), and each
-    run of the drawing program stopped at `deadline`, in seconds of
-    wall-clock time, where a tool gives one (`run_drawing`): each
+    run of Stick's front end, its expansion and the drawing program
+    stopped at `deadline`, in seconds of wall-clock time, where a tool
+    gives one (`stick_diagram.bounded`, `run_drawing`): each
     subcell's level by level and then the block's own, each drawing the
     drawing program's
     (`programs.draw`, `run_drawing`) on the command line that the build's
@@ -804,7 +778,14 @@ def drawn_by_program(
     given = stick_diagram.Subcells(work / "subcells", work / "parts", work / "source")
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     stick_diagram.declarations(
-        programs, diagram, variant, declared, statements, subcell_depth, given
+        programs,
+        diagram,
+        variant,
+        declared,
+        statements,
+        subcell_depth,
+        given,
+        deadline=deadline,
     )
     written = stick_diagram.levels(given.directory, subcell_depth)
     variant_words = drawing_variant(
@@ -860,6 +841,7 @@ def drawn_by_program(
                 expanded,
                 part=at / "part.binpb",
                 callees=parts,
+                deadline=deadline,
             )
             out = {
                 kind: work / f"level_{level}_{kind}" / at.name
@@ -917,7 +899,15 @@ def drawn_by_program(
         subcells=stick_diagram.subcells(given.parts, level_one),
     )
     expanded = work / "expanded.binpb"
-    stick_diagram.expand(programs, own, variant, rows, expanded, subcells=given.parts)
+    stick_diagram.expand(
+        programs,
+        own,
+        variant,
+        rows,
+        expanded,
+        subcells=given.parts,
+        deadline=deadline,
+    )
     drawn = work / "drawn"
     drawn.mkdir()
     run_drawing(
@@ -1125,10 +1115,11 @@ class DiagramLayout:
         (`drawn_by_program`): its subcells first, level by level, then the
         block, with what the lowering drew, for a tool or a test that
         inspects the routes; each lowering at `limits`, a tool's or a
-        test's, a build's where None, and each run of the drawing program
-        stopped at `deadline`, a tool's, in seconds of wall-clock time, a
-        `DrawingStopped`, where given, as no Bazel timeout bounds a tool
-        that a designer runs."""
+        test's, a build's where None, and each run of Stick's front end,
+        its expansion and the drawing program stopped at `deadline`, a
+        tool's, in seconds of wall-clock time, a `stick_diagram.Stopped`
+        (of the drawing program a `DrawingStopped`), where given, as no
+        Bazel timeout bounds a tool that a designer runs."""
         self._refuse_edited(pdk)
         # The schematic's block, whose instances' blocks the rows of cells
         # flatten (`Block.instance`), as the draw step's `Block.of_package`.
