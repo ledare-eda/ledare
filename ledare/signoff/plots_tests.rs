@@ -49,6 +49,7 @@ pub(crate) fn written(
             .map(|name| Vector {
                 name: name.to_string(),
                 kind: "voltage".to_string(),
+                unit: "V".to_string(),
             })
             .collect(),
     };

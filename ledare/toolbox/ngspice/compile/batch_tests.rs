@@ -26,6 +26,7 @@ use compile_rust_proto::ledare::sim::{
 use estimate_part_rust_proto::ledare::{ClassStress, DiffusionStress, EstimatePart, estimate_part};
 use index_rust_proto::ledare::sim::{Bindings, Bound, Compiled, Vectors};
 use kept_rust_proto::ledare::sim::Kept;
+use lowered_proto::ledare::toolbox::ngspice::LoweredRequest as LegacyProstRequest;
 use ngspice_convert::{
     CompiledTable, DeviceTable, convert_listing, convert_read_backs, rename_output_plot,
 };
@@ -49,7 +50,6 @@ use request_rust_proto::ledare::toolbox::ngspice::{
     SessionRequest as NgspiceSessionRequest, Table, output as ngspice_output,
 };
 use result_rust_proto::ledare::sim::{Count, Record, Values};
-use session_proto::ledare::sim::SessionRequest as LegacyProstRequest;
 use sim_compile::deck;
 use sim_names::Role;
 use simulation_rust_proto::ledare::{

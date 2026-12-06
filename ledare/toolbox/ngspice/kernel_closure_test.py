@@ -5,14 +5,18 @@
 runfiles', as an action runs it (`tool_files`). Every solver action runs the
 kernel alone (ledare/spec/simulation.bzl), so a file or repository that
 enters them reruns every simulation of every block. The kernel is a Rust
-binary, which holds what it links (prost, sha2, rules_rust's runfiles
-library, the code generated from session.proto, the writer of plots' Arrow
-files, `waveforms_write`, with the 25 crates of `@arrow_crates` that it
-links, and Rust's standard library) in its bytes, not its runfiles: an
-upgrade of one of them, or of rustc, changes the binary and reruns every
-simulation too, which no list of files can show. What it must not link is
-the reader's: `waveforms_read`, the map (`memmap2`) and the decoder, so
-that an edit of the reader reruns no simulation; the kernel's dependencies
+binary, which holds what it links (buffa, sha2, rules_rust's runfiles
+library, the code generated from the ngspice simulator's request.proto and
+from Ledare's session.proto and result.proto, the conversion of its plots,
+listings and read-backs, `ngspice_convert`, with Ledare's labels, the writer
+of plots' Arrow files, `waveforms_write`, with the 25 crates of
+`@arrow_crates` that it links, and Rust's standard library) in its bytes,
+not its runfiles: an upgrade of one of them, or of rustc, changes the binary
+and reruns every simulation too, which no list of files can show. What it
+must not link is the reader's: `waveforms_read`, the map (`memmap2`) and the
+decoder, so that an edit of the reader reruns no simulation; nor the deck
+compiler or the circuit's schema, which the compile program holds
+(proposals/pdk_packages.md, "The simulator"); the kernel's dependencies
 (`kernel_deps`, a query of the build's graph) are held to that."""
 
 from __future__ import annotations
@@ -49,8 +53,14 @@ _EXTERNAL = {
 
 # What the kernel never links: the reader of plots' Arrow files and its map,
 # whose edit would rerun every simulation (decisions/netlists_and_simulation.md,
-# "ngspice's raw plots are read by the solver's kernel, ...").
-_UNLINKED = ("//ledare/sim/waveforms:reader", "memmap2")
+# "ngspice's raw plots are read by the solver's kernel, ..."); and the deck
+# compiler and the circuit's schema, the compile program's.
+_UNLINKED = (
+    "//ledare/sim/waveforms:reader",
+    "memmap2",
+    "//ledare/toolbox/ngspice/compile",
+    "//ledare/circuit",
+)
 
 
 def _runfile(path: str) -> str:
@@ -75,8 +85,8 @@ class KernelClosureTest(unittest.TestCase):
         message = (
             "the kernel's files changed, which reruns every simulation of every "
             "block: list a file that the kernel needs, or an upgrade's new "
-            "name, here; pass what the solver doesn't need in the session's "
-            "plan instead (see session.proto)"
+            "name, here; keep what the solve program doesn't need in the "
+            "compile program instead (see the ngspice simulator's request.proto)"
         )
         self.assertEqual(own, _OWN, message)
         self.assertEqual(external, _EXTERNAL, message)

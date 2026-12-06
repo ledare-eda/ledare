@@ -221,6 +221,32 @@ class WriterExtensionTest(unittest.TestCase):
                 )
             self.assertEqual(existing.read_bytes(), sentinel)
 
+    def test_a_vector_of_no_kind_of_ledares_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "unknown.arrow"
+            with self.assertRaisesRegex(ValueError, "no kind of Ledare's"):
+                _writer.write_plot(
+                    target,
+                    "tran",
+                    False,
+                    [("time", "time"), ("v(out)", "voltage-density")],
+                    [struct.pack("=d", 0.0), struct.pack("=d", 1.0)],
+                )
+            self.assertFalse(target.exists())
+
+    def test_labels_are_ledares(self) -> None:
+        """A vector's label as a solve program names it: a voltage's and a
+        current's of their paths, each component escaped, and a quantity of
+        no path by its name; a voltage of no path is refused."""
+        self.assertEqual(
+            _writer.label("voltage", ["DUT", "X1", "mid"]), "v(DUT.X1.mid)"
+        )
+        self.assertEqual(_writer.label("voltage", ["DUT", "R1.b"]), r"v(DUT.R1\.b)")
+        self.assertEqual(_writer.label("current", ["VIN"]), "i(VIN)")
+        self.assertEqual(_writer.label("time", []), "time")
+        with self.assertRaises(ValueError):
+            _writer.label("voltage", [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,20 +23,27 @@ use arrow_ipc::writer::{FileWriter, IpcWriteOptions};
 use arrow_schema::{DataType, Field, Metadata, Schema, SchemaRef};
 
 /// The format's version, which a file's schema states under
-/// [`VERSION_KEY`] and which the reader requires.
-pub const VERSION: &str = "1";
+/// [`VERSION_KEY`] and which the reader requires: 2, whose plots and vectors
+/// are named in Ledare's words, a plot by its role and a vector by its
+/// label, kind and unit, where 1's were ngspice's (proposals/pdk_packages.md,
+/// "Version 2, a cutover").
+pub const VERSION: &str = "2";
 
 /// The schema's metadata key of the format's version.
 pub const VERSION_KEY: &str = "ledare.waveforms.version";
 
-/// The schema's metadata key of the plot's name, "Transient Analysis".
+/// The schema's metadata key of the plot's name, its role: `tran`.
 pub const PLOT_KEY: &str = "ledare.waveforms.plot";
 
-/// A field's metadata key of its vector's name, as ngspice wrote it.
+/// A field's metadata key of its vector's name, its label: `v(DUT.X1.mid)`.
 pub const NAME_KEY: &str = "ledare.waveforms.name";
 
-/// A field's metadata key of its vector's kind, as ngspice wrote it.
+/// A field's metadata key of its vector's kind, Ledare's: `voltage`.
 pub const KIND_KEY: &str = "ledare.waveforms.kind";
+
+/// A field's metadata key of its vector's unit, its kind's of Ledare's
+/// registry (`ledare/quantity`): `V`.
+pub const UNIT_KEY: &str = "ledare.waveforms.unit";
 
 /// A field's metadata key of the part of a complex vector that it holds,
 /// `real` or `imaginary`; a real plot's fields have none.
@@ -89,25 +96,27 @@ impl Part {
     }
 }
 
-/// A vector of a plot: its name, `v(out)`, and its kind, `voltage`, as
-/// ngspice wrote them.
+/// A vector of a plot: its name, its label `v(DUT.X1.mid)`, its kind,
+/// `voltage`, and its unit, `V`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Vector {
     pub name: String,
     pub kind: String,
+    pub unit: String,
 }
 
-/// A column of a plot's file: its vector's name and kind, and, of a complex
-/// plot, which part of the vector it holds.
+/// A column of a plot's file: its vector's name, kind and unit, and, of a
+/// complex plot, which part of the vector it holds.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Column {
     pub name: String,
     pub kind: String,
+    pub unit: String,
     pub part: Option<Part>,
 }
 
-/// A plot as ngspice describes it: its name, whether its values are complex,
-/// and its vectors in its order, the first the sweep where it has one.
+/// A plot: its name, its role, whether its values are complex, and its
+/// vectors in ngspice's order, the first the sweep where it has one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plot {
     pub name: String,
@@ -135,6 +144,7 @@ impl Plot {
                 parts.iter().map(|&part| Column {
                     name: vector.name.clone(),
                     kind: vector.kind.clone(),
+                    unit: vector.unit.clone(),
                     part,
                 })
             })
@@ -163,9 +173,9 @@ fn options() -> Result<IpcWriteOptions, WriteError> {
         .map_err(|error| WriteError(format!("the writer's options: {error}")))
 }
 
-/// The name of `column`'s field: the vector's name, or of a complex plot
-/// `real(<name>)` or `imag(<name>)`, as ngspice names the parts in its
-/// expressions. A reader finds a vector by the field's metadata, not by
+/// The name of `column`'s field: the vector's name, its label, or of a
+/// complex plot `real(<label>)` or `imag(<label>)`, as ngspice names the
+/// parts in its expressions. A reader finds a vector by the field's metadata, not by
 /// this name, which is for other tools; a name that a plot repeats repeats
 /// a field's.
 pub fn field_name(column: &Column) -> String {
@@ -177,12 +187,13 @@ pub fn field_name(column: &Column) -> String {
 }
 
 /// The field of `column`: float64, never null, named by [`field_name`]; its
-/// metadata the vector's name, kind and part.
+/// metadata the vector's name, kind and unit, and its part.
 fn field(column: &Column) -> Field {
     let label = field_name(column);
     let mut metadata = vec![
         (NAME_KEY, column.name.as_str()),
         (KIND_KEY, column.kind.as_str()),
+        (UNIT_KEY, column.unit.as_str()),
     ];
     if let Some(part) = column.part {
         metadata.push((PART_KEY, part.as_str()));
@@ -353,16 +364,18 @@ mod tests {
     #[test]
     fn a_complex_plot_has_two_columns_for_each_vector() {
         let plot = Plot {
-            name: "AC Analysis".to_string(),
+            name: "ac".to_string(),
             complex: true,
             vectors: vec![
                 Vector {
                     name: "frequency".to_string(),
                     kind: "frequency".to_string(),
+                    unit: "Hz".to_string(),
                 },
                 Vector {
                     name: "v(out)".to_string(),
                     kind: "voltage".to_string(),
+                    unit: "V".to_string(),
                 },
             ],
         };
@@ -373,6 +386,7 @@ mod tests {
             Column {
                 name: "v(out)".to_string(),
                 kind: "voltage".to_string(),
+                unit: "V".to_string(),
                 part: Some(Part::Real),
             }
         );

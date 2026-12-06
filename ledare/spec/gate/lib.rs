@@ -46,13 +46,15 @@ use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, Calibrat
 use gate_rust_proto::ledare::spec::gate::{
     ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
 };
+use lowered_proto::ledare::toolbox::ngspice::{
+    LoweredOutput as ProstOutput, LoweredRequest as ProstSessionRequest,
+};
 use preparation_rust_proto::ledare::spec::{CombinedSession, Preparation, PreparedInvocation};
 use prost::Message as ProstMessage;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::Value;
 use session_buffa_proto::ledare::sim::SessionRequest as BuffaSessionRequest;
-use session_proto::ledare::sim::{Output as ProstOutput, SessionRequest as ProstSessionRequest};
 use sha2::{Digest, Sha256};
 
 pub mod cli;

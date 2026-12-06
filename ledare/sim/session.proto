@@ -5,30 +5,19 @@ syntax = "proto3";
 
 package ledare.sim;
 
-// What the kernel reads and writes: a session's request, and its result,
-// a directory of its own (ledare/sim/solver), which holds a SessionResult,
-// `session.binpb`, of the request's digest and its text outputs, and each
-// plot's Arrow file beside it, its output's name with `.raw` replaced by
-// `.arrow`, which the crate `waveforms_write` writes and `waveforms_read`
-// reads (proposals/done/arrow_waveforms.md, "Results"). No plot is a message
-// here.
+import "ledare/sim/result.proto";
+
+// A session's result, which a PDK's solve program writes in a directory of
+// its own, named by its request's digest: a SessionResult, `session.binpb`,
+// of the request's digest, the captured operating points' listings and the
+// read-backs' records, and each plot's Arrow file beside it, named as the
+// stage's index names it (`Outputs`, ledare/sim/index.proto), which the
+// crate `waveforms_write` writes and `waveforms_read` reads, each column
+// named by Ledare's names (proposals/pdk_packages.md, "The session's
+// result"). No plot is a message here.
 //
-// To tell the rest of Ledare something about a session that the solver
-// doesn't need, put it in the session's plan, which no solver action reads:
-// add a field to PreparedSession (ledare/spec/preparation.proto), set it
-// in `plan_stage` (ledare/spec/preparation.py) from the `Simulation`, and
-// read it where it is needed, in `merge` or `data_of`. Adding the field
-// reruns planning, not simulations. If it decides what a solver action gets,
-// as `mismatch_models` decides which models, name results and seen requests
-// by it too, as `Results.read`, `seen_mismatch_requests` and a sweep's
-// shared results (`session_cache.execute`, by the model root) do, or a
-// result simulated one way will be read for the other.
-//
-// Not here, because every solver action runs the kernel, whose binary links
-// this file's generated code (ledare/sim/solver): a change to these
-// messages, even a field that the kernel ignores, reruns every simulation,
-// and so does a change to a comment here, which prost writes into the code
-// that it generates, and which moves the binary's bytes.
+// The solve program links this file's generated code, so a change to these
+// messages reruns every simulation.
 
 // The solver's complete instructions. Paths use the two literal placeholders
 // @LEDARE_MODELS@ and @LEDARE_OUTPUT@, resolved only by the execution kernel:
@@ -62,9 +51,16 @@ message Waveform {
   bytes raw = 2;
 }
 
-// A session's `session.binpb`: its request's digest, and its text outputs in
-// the request's order, each by its name. Its plots are files beside it.
+// A session's `session.binpb`: its request's digest; the devices of each
+// operating point that it captured, by the listing's name that the index
+// gives (`Outputs.devices`); and the records of its read-backs, by the
+// names that the index gives (`Member.whole`, `Member.records`). Its plots
+// are files beside it. `waveforms`, its text outputs as ngspice wrote them,
+// which no solve program writes since step 6 of proposals/pdk_packages.md,
+// goes with its last reader.
 message SessionResult {
   string request_digest = 1;
   repeated Waveform waveforms = 2;
+  repeated Devices devices = 3;
+  repeated Record records = 4;
 }

@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+syntax = "proto3";
+
+package ledare.toolbox.ngspice;
+
+// A member's request as the ngspice simulator's deck compiler lowers a
+// simulation to it (proposals/pdk_packages.md, "The compile program's batch
+// interface"): its deck, its `.spiceinit` and the files that its deck
+// writes. The compile program keys a member by the SHA-256 of this message's
+// encoding and its set, groups members into sessions by it, and writes it
+// nowhere: a session's request is `SessionRequest` (request.proto), which
+// carries the session's deck with its tables of names. Its fields are those
+// that `ledare.sim.SessionRequest` held, by number, so that a member's key is
+// the digest of the request that the deck compiler wrote before step 6.
+message LoweredRequest {
+  string deck = 1;
+  repeated string spiceinit = 2;
+  repeated LoweredOutput outputs = 3;
+}
+
+message LoweredOutput {
+  string name = 1;
+  // Of a binary raw plot: the beginning of its plot's name, in lower case.
+  string plot_prefix = 2;
+  // A text file, which a command's output sent there writes: the capture's
+  // listing or a read-back. Otherwise a binary raw plot, whose name ends
+  // with `.raw`.
+  bool text = 3;
+}
