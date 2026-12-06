@@ -99,7 +99,8 @@ pub fn identifier_refusal(name: &str) -> Option<String> {
         ),
         Some(read) => format!("{name} reads as {read}, another name: write {read}"),
         None => format!(
-            "{name:?} is no name that a file can write: a name is an identifier, as follower"
+            "{q_name} is no name that a file can write: a name is an identifier, as follower",
+            q_name = crate::print::quote(name)
         ),
     })
 }
@@ -116,7 +117,8 @@ pub fn is_element_name(name: &str) -> bool {
 pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
     if key == Key::Name && is_reserved(name) {
         return Some(format!(
-            "{name:?} is no name of {what}: it is one of Python's own words, which no name can be"
+            "{q_name} is no name of {what}: it is one of Python's own words, which no name can be",
+            q_name = crate::print::quote(name)
         ));
     }
     let valid = match key {
@@ -134,7 +136,10 @@ pub fn refusal(name: &str, what: &str, key: Key) -> Option<String> {
             }
             Key::Map => "a map's key, a string of no control character, as \"outp\" or \"VDD\"",
         };
-        return Some(format!("{name:?} is no name of {what}: a name is {form}"));
+        return Some(format!(
+            "{q_name} is no name of {what}: a name is {form}",
+            q_name = crate::print::quote(name)
+        ));
     }
     None
 }
@@ -191,8 +196,9 @@ pub fn axis_refusal(name: &str) -> Option<String> {
     }
     CONDITION_OWN.contains(&name).then(|| {
         format!(
-            "{name:?} is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, {}",
-            crate::diagnostic::listed(CONDITION_OWN)
+            "{q_name} is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, {}",
+            crate::diagnostic::listed(CONDITION_OWN),
+            q_name = crate::print::quote(name)
         )
     })
 }
@@ -329,7 +335,10 @@ pub fn dimension_refusal(dimension: &str) -> Option<String> {
             Err(error) => error.to_string(),
         }
     };
-    Some(format!("{dimension:?} is no dimension: {why}"))
+    Some(format!(
+        "{q_dimension} is no dimension: {why}",
+        q_dimension = crate::print::quote(dimension)
+    ))
 }
 
 /// The least number of Monte Carlo samples, which a statistic of their

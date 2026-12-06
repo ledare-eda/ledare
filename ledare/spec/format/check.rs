@@ -282,7 +282,7 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
                     choice.units.insert(name.clone(), unit.clone());
                     (
                         choice,
-                        vec![format!("condition()[{name:?}] is in {unit}")],
+                        vec![format!("condition()[{q_name}] is in {unit}", q_name = crate::print::quote(name))],
                         Vec::new(),
                     )
                 })
@@ -500,9 +500,17 @@ fn keyed_dimension(over: &[&KeyedUnits]) -> Option<Dimension> {
                     choice.cases.insert((keyed.file, keyed.name.clone()), index);
                     let (key, unit, dependent) = &keyed.entries[index];
                     said.push(if *dependent {
-                        format!("{} is at its key {key:?}", keyed.name)
+                        format!(
+                            "{} is at its key {q_key}",
+                            keyed.name,
+                            q_key = crate::print::quote(key)
+                        )
                     } else {
-                        format!("{} is at its key {key:?}, in {unit}", keyed.name)
+                        format!(
+                            "{} is at its key {q_key}, in {unit}",
+                            keyed.name,
+                            q_key = crate::print::quote(key)
+                        )
                     });
                 }
                 (choice, Vec::new(), said)
@@ -677,14 +685,16 @@ fn unit_fault(name: &str, other: &str, place: Option<At>, unit: &str) -> Option<
                     "the axis {name} has values in {other} and in {unit}, of two dimensions: an axis's values are of one, as conditions.py's sweep holds them"
                 ),
                 Some(_) => format!(
-                    "the axis {name} is swept in {other}{where_other} and here in {unit}, two dimensions: condition()[{name:?}] reads one quantity across the spec, the bench's reads too, so every sweep of it is of one dimension"
+                    "the axis {name} is swept in {other}{where_other} and here in {unit}, two dimensions: condition()[{q_name}] reads one quantity across the spec, the bench's reads too, so every sweep of it is of one dimension",
+                    q_name = crate::print::quote(name)
                 ),
             },
         )),
         Unlike::Kind(a, b) => Some((
             false,
             format!(
-                "the axis {name} is swept in {other}{where_other}, {a}, and in {unit}, {b}: each read of condition()[{name:?}] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as {other} and {unit} are of one dimension and not one kind: state every value in {unit}, or every one in {other}"
+                "the axis {name} is swept in {other}{where_other}, {a}, and in {unit}, {b}: each read of condition()[{q_name}] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as {other} and {unit} are of one dimension and not one kind: state every value in {unit}, or every one in {other}",
+                q_name = crate::print::quote(name)
             ),
         )),
     }
@@ -716,7 +726,7 @@ struct TableRead {
 impl AxisRead {
     /// What reads the axis, as a message names it.
     fn reader(&self) -> String {
-        let read = format!("condition()[{:?}]", self.axis);
+        let read = format!("condition()[{}]", crate::print::quote(&self.axis));
         match &self.via {
             Some(formula) => format!("{formula}, which reads {read},"),
             None => read,
@@ -1126,7 +1136,7 @@ impl Checker<'_> {
                     file,
                     expression::at(expression, &location),
                     format!(
-                        "a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., {unit:?})"
+                        "a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., {q_unit})", q_unit = crate::print::quote(&unit)
                     ),
                 );
                 None
@@ -1617,7 +1627,7 @@ impl Checker<'_> {
     /// `condition[name]` gives one; else why not, saying what the spec
     /// sweeps, or what reads the condition's own.
     fn swept(&self, name: &str, rest: &[String]) -> Result<Named, Unresolved> {
-        let read = format!("{CONDITION}[{name:?}]");
+        let read = format!("{CONDITION}[{q_name}]", q_name = crate::print::quote(name));
         if !rest.is_empty() {
             return Err(Some(format!(
                 "{read} is a quantity, an axis's value, which has no fields"
@@ -1645,7 +1655,10 @@ impl Checker<'_> {
                 "{read} reads an axis of the block's own, and {name} is the condition's: an expression reads its fields as {CONDITION}.vdd"
             )));
         }
-        let sweep = format!("sweep({name:?}, q(\"5 uA\"), q(\"20 uA\"))");
+        let sweep = format!(
+            "sweep({q_name}, q(\"5 uA\"), q(\"20 uA\"))",
+            q_name = crate::print::quote(name)
+        );
         Err(Some(if self.axes.is_empty() {
             format!(
                 "{read} reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as {sweep}"
@@ -1900,7 +1913,8 @@ impl Checker<'_> {
         }
         if attribute != "multiplier" {
             return Err(Some(format!(
-                "of a MOSFET of the block's schematic, {SCHEMATIC} reads its multiplier, a whole number, as {SCHEMATIC}.mosfets[{name:?}].multiplier, not its {attribute}"
+                "of a MOSFET of the block's schematic, {SCHEMATIC} reads its multiplier, a whole number, as {SCHEMATIC}.mosfets[{q_name}].multiplier, not its {attribute}",
+                q_name = crate::print::quote(name)
             )));
         }
         Ok(Named::figure("1".to_string(), true))
@@ -1923,7 +1937,8 @@ impl Checker<'_> {
                 };
                 if !self.crossable.get() {
                     return Err(Some(format!(
-                        "layout().coupling[{victim:?}] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[{victim:?}])), each(...) or every(...), or one aggressor's, layout().coupling[{victim:?}][\"outa\"]"
+                        "layout().coupling[{q_victim}] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[{q_victim}])), each(...) or every(...), or one aggressor's, layout().coupling[{q_victim}][\"outa\"]",
+                        q_victim = crate::print::quote(&victim)
                     )));
                 }
                 self.crossings
@@ -2035,11 +2050,13 @@ impl Checker<'_> {
             });
         match instance.bindings.get(field) {
             Some(bound) if repeated && !bound.contains(key) && bound.is_empty() => Err(format!(
-                "{name}.{field} has no {key:?}: its instance reads no {field}; bind them in the bench, {field} = [{key:?}]"
+                "{name}.{field} has no {q_key}: its instance reads no {field}; bind them in the bench, {field} = [{q_key}]",
+                q_key = crate::print::quote(key)
             )),
             Some(bound) if repeated && !bound.contains(key) => Err(format!(
-                "{name}.{field} has no {key:?}: its instance reads {field} of {}",
-                listed(bound)
+                "{name}.{field} has no {q_key}: its instance reads {field} of {}",
+                listed(bound),
+                q_key = crate::print::quote(key)
             )),
             _ => Ok(()),
         }
@@ -2276,8 +2293,8 @@ impl Checker<'_> {
                     file,
                     place,
                     format!(
-                        "{name}'s {:?} is a number, and a dict by key holds quantities, each weighing a figure: write it as one, as q(\"0.5 1\")",
-                        entry.name
+                        "{name}'s {} is a number, and a dict by key holds quantities, each weighing a figure: write it as one, as q(\"0.5 1\")",
+                        crate::print::quote(&entry.name)
                     ),
                 );
                 typed = false;
@@ -2293,15 +2310,15 @@ impl Checker<'_> {
                     Some(Unlike::Dimension) => faults.push((
                         true,
                         format!(
-                            "{name}'s values are of one dimension, as each use reads one: its {key:?} is in {other} and its {:?} in {unit}",
-                            entry.name
+                            "{name}'s values are of one dimension, as each use reads one: its {q_key} is in {other} and its {q_entry} in {unit}", q_key = crate::print::quote(key),
+                            q_entry = crate::print::quote(&entry.name)
                         ),
                     )),
                     Some(Unlike::Kind(a, b)) => faults.push((
                         false,
                         format!(
-                            "{name}'s values are of one kind, as each use is typed in one unit: its {key:?} is in {other}, {a}, and its {:?} in {unit}, {b}, of one dimension, whose arithmetic differs: state every value in {other}, or every one in {unit}",
-                            entry.name
+                            "{name}'s values are of one kind, as each use is typed in one unit: its {q_key} is in {other}, {a}, and its {q_entry} in {unit}, {b}, of one dimension, whose arithmetic differs: state every value in {other}, or every one in {unit}", q_key = crate::print::quote(key),
+                            q_entry = crate::print::quote(&entry.name)
                         ),
                     )),
                     None => {}
@@ -3454,8 +3471,8 @@ impl Checker<'_> {
                 file,
                 at(&corner.place),
                 format!(
-                    "{:?} is no corner: the corners are {}",
-                    corner.name,
+                    "{} is no corner: the corners are {}",
+                    crate::print::quote(&corner.name),
                     listed(CORNERS)
                 ),
             );
@@ -3960,10 +3977,10 @@ impl Checker<'_> {
                     self.table_keys(test, &read, &values, None);
                     if !swept.contains(&read.axis) {
                         let message = format!(
-                            "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({:?}, ...)",
+                            "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({}, ...)",
                             read.reader(),
                             test.name,
-                            read.axis
+                            crate::print::quote(&read.axis)
                         );
                         self.error(read.file, read.at, message);
                     }
@@ -4122,13 +4139,13 @@ impl Checker<'_> {
                 File::Spec,
                 at(&measure.instance.place),
                 format!(
-                    "test {} measures bench().{}, which reads {} at {}, and its conditions don't sweep {}: sweep it in them, as sweep({:?}, ...), or measure an instance that reads none",
+                    "test {} measures bench().{}, which reads {} at {}, and its conditions don't sweep {}: sweep it in them, as sweep({}, ...), or measure an instance that reads none",
                     test.name,
                     measure.instance.name,
                     read.reader(),
                     read.where_in(),
                     read.axis,
-                    read.axis
+                    crate::print::quote(&read.axis)
                 ),
             );
         }
@@ -4162,8 +4179,8 @@ impl Checker<'_> {
                 file,
                 at(&holds.place),
                 format!(
-                    "{:?} is no guideline that a limit holds: they are {}",
-                    holds.name,
+                    "{} is no guideline that a limit holds: they are {}",
+                    crate::print::quote(&holds.name),
                     listed(&names)
                 ),
             );
@@ -4207,7 +4224,11 @@ impl Checker<'_> {
                         self.error(
                             file,
                             at(&name.place),
-                            format!("{:?} is no corner: they are {}", name.name, listed(known)),
+                            format!(
+                                "{} is no corner: they are {}",
+                                crate::print::quote(&name.name),
+                                listed(known)
+                            ),
                         );
                     }
                 }

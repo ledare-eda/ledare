@@ -3738,6 +3738,14 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
             "spec:48:31: step.taps has no \"out\": its instance reads no taps; bind them in the bench, taps = [\"out\"]"
         ]
     );
+    // A key that the file escapes is written as the printer writes it, so
+    // that the binding that the message gives reads back.
+    assert_eq!(
+        spec_with(kick, &tap("\\x07")),
+        [
+            "spec:48:31: step.taps has no \"\\u0007\": its instance reads no taps; bind them in the bench, taps = [\"\\u0007\"]"
+        ]
+    );
 }
 
 #[test]

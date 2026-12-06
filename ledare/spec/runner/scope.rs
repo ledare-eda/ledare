@@ -343,7 +343,8 @@ fn walk(
                         {
                             if keys.iter().any(|(seen, _): &(String, String)| seen == name) {
                                 return Err(format!(
-                                    "{named} has two elements named {name:?}, which its figures across it would name alike"
+                                    "{named} has two elements named {q_name}, which its figures across it would name alike",
+                                    q_name = spec_format::quote(name)
                                 ));
                             }
                             keys.push((name.clone(), key_part(name)));
@@ -779,10 +780,12 @@ impl Scope<'_> {
                     return match (condition.swept_value(name), &rest[1..]) {
                         (Some((value, unit)), []) => Ok((Value::new(value, unit), false)),
                         (Some(_), _) => Err(format!(
-                            "condition()[{name:?}] is a quantity, an axis's value, which has no fields"
+                            "condition()[{q_name}] is a quantity, an axis's value, which has no fields",
+                            q_name = spec_format::quote(name)
                         )),
                         (None, _) => Err(format!(
-                            "the condition has no axis {name}, which condition()[{name:?}] reads: a test's conditions sweep it, and a DC state's or an activity's, which a check gives, sweep none"
+                            "the condition has no axis {name}, which condition()[{q_name}] reads: a test's conditions sweep it, and a DC state's or an activity's, which a check gives, sweep none",
+                            q_name = spec_format::quote(name)
                         )),
                     };
                 }

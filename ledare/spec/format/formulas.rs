@@ -722,8 +722,9 @@ impl<'f> Values<'f> {
                 self.file,
                 &place,
                 &format!(
-                    "{name} has no key {key:?}: its keys are {}",
-                    keys.join(", ")
+                    "{name} has no key {q_key}: its keys are {}",
+                    keys.join(", "),
+                    q_key = crate::print::quote(key)
                 ),
             )));
         };
