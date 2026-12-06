@@ -710,21 +710,53 @@ fn the_pinned_ngspice_saves_no_vector_that_the_resolver_cant_name() {
             }
         );
     }
-    // Control node and source current (emitted by ngspice under empty `save`)
-    // resolve cleanly too.
-    assert_eq!(
-        parsed
-            .vector(&cells, Role::Op, "v(s1#control)")
-            .unwrap()
-            .identity,
-        identity("voltage", &["S1#control"])
+    // Run a bare-`save` ground-only switch deck through pinned ngspice to
+    // verify ngspice actually emits `v(s1#control)` and `i(es1#control)` under
+    // a bare `save` and that `Deck::vector` resolves every emitted vector.
+    let bare_save_deck = format!(
+        "* ledare testbench bare_save_switch\n\
+         ES1#control S1#control 0 0 0 1.0\n\
+         BS1 0 0 I = v(0,0) * exp(-27.631021116 + (27.631021116 - 6.907755279) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1) * (3 - 2 * min(max(0.5 + (v(S1#control) - 0.5) / 0.1, 0), 1)))\n\
+         .control\nset filetype=ascii\nsave \nop\nwrite {dir}/bare_op.raw all\n.endc\n.end\n",
+        dir = directory.display(),
     );
+    std::fs::write(directory.join("bare_save.cir"), &bare_save_deck).expect("bare_save deck");
+    let ran_bare = Command::new(&ngspice)
+        .arg("-b")
+        .arg("bare_save.cir")
+        .current_dir(&directory)
+        .env("RUNFILES_DIR", &runfiles)
+        .env("HOME", &directory)
+        .output()
+        .expect("ngspice runs bare_save");
+    assert!(
+        ran_bare.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&ran_bare.stdout),
+        String::from_utf8_lossy(&ran_bare.stderr)
+    );
+    let bare_parsed = Deck::parse(&bare_save_deck).expect("bare_save parsed");
+    let bare_plots = raw_plots(&std::fs::read_to_string(directory.join("bare_op.raw")).unwrap());
+    assert_eq!(bare_plots.len(), 1);
+    let mut bare_raw_names = bare_plots[0].1.clone();
+    bare_raw_names.sort();
+    assert_eq!(bare_raw_names, vec!["i(es1#control)", "v(s1#control)"]);
+    let bare_resolved: BTreeSet<Identity> = bare_plots[0]
+        .1
+        .iter()
+        .map(|name| {
+            bare_parsed
+                .vector(&cells, Role::Op, name)
+                .unwrap_or_else(|e| panic!("bare_op.raw {name}: {e}"))
+                .identity
+        })
+        .collect();
     assert_eq!(
-        parsed
-            .vector(&cells, Role::Op, "i(es1#control)")
-            .unwrap()
-            .identity,
-        identity("current", &["ES1#control"])
+        bare_resolved,
+        BTreeSet::from([
+            identity("voltage", &["S1#control"]),
+            identity("current", &["ES1#control"]),
+        ])
     );
     assert!(
         found.contains(&identity("voltage", &["DUT", "mid"])),

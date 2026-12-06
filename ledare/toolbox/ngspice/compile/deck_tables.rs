@@ -170,11 +170,6 @@ pub struct DeckModel {
     flattened_by_ngspice: HashMap<String, usize>,
     analysis_saves: Vec<String>,
     capture_saves: Vec<String>,
-    /// True if `.control` emitted an empty analysis `save` line (`save ` with
-    /// no arguments, as `deck.rs::analysis_saves(&[])` does for a ground-only
-    /// testbench), in which case ngspice saves every non-ground node voltage
-    /// and every `v`/`e`/`h`/`l` branch current.
-    has_empty_analysis_save: bool,
     /// For each plot role, whether any analysis/capture of that role runs
     /// before (`saw_before_noise`) and/or after (`saw_after_noise`) a
     /// `deck.rs`-form `noise` command in `.control`.
@@ -316,13 +311,8 @@ impl DeckModel {
             }
         }
 
-        let (
-            analysis_saves,
-            capture_saves,
-            has_empty_analysis_save,
-            role_noise_timing,
-            unsupported_noise,
-        ) = parse_control(&control_lines)?;
+        let (analysis_saves, capture_saves, role_noise_timing, unsupported_noise) =
+            parse_control(&control_lines)?;
 
         Ok(Self {
             top,
@@ -332,7 +322,6 @@ impl DeckModel {
             flattened_by_ngspice,
             analysis_saves,
             capture_saves,
-            has_empty_analysis_save,
             role_noise_timing,
             unsupported_noise,
         })
@@ -386,48 +375,28 @@ impl DeckModel {
             .copied()
             .unwrap_or((true, false));
 
-        let empty_analysis_save = self.analysis_saves.is_empty() && self.has_empty_analysis_save;
-
         match role {
             Role::Op => {
-                if empty_analysis_save {
-                    self.add_all_deck_vectors(
-                        &mut builder,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                } else {
-                    self.add_saved_tokens(
-                        &mut builder,
-                        &self.analysis_saves,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                }
+                self.add_saved_tokens(
+                    &mut builder,
+                    &self.analysis_saves,
+                    role,
+                    saw_before_noise,
+                    saw_after_noise,
+                )?;
             }
             Role::Dc => {
                 // Every supported `Dc` analysis lowers to `dc V{source}`
                 // (`deck.rs::Analysis::command_under`), whose sweep vector
                 // ngspice always writes as `v(v-sweep)`.
                 builder.insert("v(v-sweep)", quantities::SWEEP, Vec::new(), Kind::Voltage)?;
-                if empty_analysis_save {
-                    self.add_all_deck_vectors(
-                        &mut builder,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                } else {
-                    self.add_saved_tokens(
-                        &mut builder,
-                        &self.analysis_saves,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                }
+                self.add_saved_tokens(
+                    &mut builder,
+                    &self.analysis_saves,
+                    role,
+                    saw_before_noise,
+                    saw_after_noise,
+                )?;
             }
             Role::Ac => {
                 builder.insert(
@@ -436,41 +405,23 @@ impl DeckModel {
                     Vec::new(),
                     Kind::Frequency,
                 )?;
-                if empty_analysis_save {
-                    self.add_all_deck_vectors(
-                        &mut builder,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                } else {
-                    self.add_saved_tokens(
-                        &mut builder,
-                        &self.analysis_saves,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                }
+                self.add_saved_tokens(
+                    &mut builder,
+                    &self.analysis_saves,
+                    role,
+                    saw_before_noise,
+                    saw_after_noise,
+                )?;
             }
             Role::Tran => {
                 builder.insert("time", quantities::TIME, Vec::new(), Kind::Time)?;
-                if empty_analysis_save {
-                    self.add_all_deck_vectors(
-                        &mut builder,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                } else {
-                    self.add_saved_tokens(
-                        &mut builder,
-                        &self.analysis_saves,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                }
+                self.add_saved_tokens(
+                    &mut builder,
+                    &self.analysis_saves,
+                    role,
+                    saw_before_noise,
+                    saw_after_noise,
+                )?;
             }
             Role::Noise => {
                 builder.insert(
@@ -499,29 +450,20 @@ impl DeckModel {
                     Vec::new(),
                     Kind::None,
                 )?;
-                if empty_analysis_save && self.capture_saves.is_empty() {
-                    self.add_all_deck_vectors(
-                        &mut builder,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                } else {
-                    self.add_saved_tokens(
-                        &mut builder,
-                        &self.analysis_saves,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                    self.add_saved_tokens(
-                        &mut builder,
-                        &self.capture_saves,
-                        role,
-                        saw_before_noise,
-                        saw_after_noise,
-                    )?;
-                }
+                self.add_saved_tokens(
+                    &mut builder,
+                    &self.analysis_saves,
+                    role,
+                    saw_before_noise,
+                    saw_after_noise,
+                )?;
+                self.add_saved_tokens(
+                    &mut builder,
+                    &self.capture_saves,
+                    role,
+                    saw_before_noise,
+                    saw_after_noise,
+                )?;
             }
             Role::NoiseTotals => {
                 builder.insert(
@@ -544,104 +486,29 @@ impl DeckModel {
             self.add_savecurrents(&mut builder)?;
         }
 
+        // Pinned ngspice-47's `write ... all` appends an unmapped `v(all)`
+        // vector to operating-point plots that have only one saved vector (and
+        // emits no vectors at all when zero connected vectors are saved).
+        match role {
+            Role::Op if builder.len() <= 1 => {
+                return Err(format!(
+                    "role {role} saves only {} vector(s); ngspice's `write ... all` appends an unmapped `v(all)` vector to single-vector operating-point plots",
+                    builder.len()
+                ));
+            }
+            Role::Capture => {
+                // Exclude the `no_operating_point` failure sentinel.
+                let real_vectors = builder.len().saturating_sub(1);
+                if real_vectors <= 1 {
+                    return Err(format!(
+                        "role {role} saves only {real_vectors} operating-point vector(s); ngspice's `write ... all` appends an unmapped `v(all)` vector to single-vector operating-point plots"
+                    ));
+                }
+            }
+            _ => {}
+        }
+
         Ok(builder.finish())
-    }
-
-    /// When `.control` emits a bare `save ` (no vectors, as `deck.rs` writes
-    /// for a ground-only testbench), ngspice ignores `save` and writes every
-    /// non-ground node voltage and every `v`/`e`/`h`/`l` branch current.
-    fn add_all_deck_vectors(
-        &self,
-        builder: &mut TableBuilder,
-        role: Role,
-        saw_before_noise: bool,
-        saw_after_noise: bool,
-    ) -> Result<(), String> {
-        let mut x_prefix = Vec::new();
-        let mut ledare_prefix = Vec::new();
-        self.walk_all_nodes(
-            &self.top,
-            &mut x_prefix,
-            &mut ledare_prefix,
-            builder,
-            role,
-            saw_before_noise,
-            saw_after_noise,
-        )?;
-        for dev in &self.flattened {
-            if matches!(dev.letter, 'v' | 'e' | 'h' | 'l') {
-                builder.insert(
-                    &format!("i({})", dev.ngspice),
-                    quantities::CURRENT,
-                    dev.path.clone(),
-                    Kind::Current,
-                )?;
-            }
-        }
-        Ok(())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn walk_all_nodes(
-        &self,
-        scope: &DeckScope,
-        x_prefix: &mut Vec<String>,
-        ledare_prefix: &mut Vec<String>,
-        builder: &mut TableBuilder,
-        role: Role,
-        saw_before_noise: bool,
-        saw_after_noise: bool,
-    ) -> Result<(), String> {
-        let is_top = x_prefix.is_empty();
-        for lower in scope.nodes_by_lower.keys() {
-            if lower == "0" || (!is_top && scope.pins_lower.contains(lower)) {
-                continue;
-            }
-            let Some(exact) = scope.resolve_node(lower)? else {
-                continue;
-            };
-            let flat_lower = if is_top {
-                lower.clone()
-            } else {
-                format!("{}.{lower}", x_prefix.join("."))
-            };
-            let mut path = ledare_prefix.clone();
-            path.push(exact.to_string());
-            let ngspice = ngspice_voltage_vector_name(
-                &flat_lower,
-                is_top,
-                role,
-                saw_before_noise,
-                saw_after_noise,
-                self.unsupported_noise,
-            )?;
-            builder.insert(&ngspice, quantities::VOLTAGE, path, Kind::Voltage)?;
-        }
-        for card in &scope.cards {
-            if card.letter == 'x'
-                && let Some(target) = card.target.as_deref()
-                && let Some(child_scope) = self.subckt(target)
-            {
-                let comp = scope
-                    .card_names
-                    .get(&card.name)
-                    .ok_or_else(|| format!("missing card component for {:?}", card.name))?;
-                x_prefix.push(card.name.to_ascii_lowercase());
-                ledare_prefix.push(comp.to_string());
-                self.walk_all_nodes(
-                    child_scope,
-                    x_prefix,
-                    ledare_prefix,
-                    builder,
-                    role,
-                    saw_before_noise,
-                    saw_after_noise,
-                )?;
-                ledare_prefix.pop();
-                x_prefix.pop();
-            }
-        }
-        Ok(())
     }
 
     /// Resolves `v(...)` and `i(...)` save tokens into `builder`, skipping
@@ -1249,24 +1116,17 @@ fn is_deck_noise_command(tokens: &[&str]) -> bool {
 }
 
 /// Parses `.control` lines into `(analysis_saves, capture_saves,
-/// has_empty_analysis_save, role_noise_timing, unsupported_noise)`.
+/// role_noise_timing, unsupported_noise)`.
 ///
 /// In `deck.rs::captured`, inner-net `save` lines are the contiguous `save ...`
 /// lines immediately preceding `set ledare_status = $sim_status`; all other
-/// `save ...` lines belong to the analyses.
+/// `save ...` lines belong to the analyses. Bare `save` lines (no vectors) and
+/// decks that run analyses without any `save` filter are refused rather than
+/// modeling ngspice's default save.
 #[allow(clippy::type_complexity)]
 fn parse_control(
     lines: &[String],
-) -> Result<
-    (
-        Vec<String>,
-        Vec<String>,
-        bool,
-        HashMap<Role, (bool, bool)>,
-        bool,
-    ),
-    String,
-> {
+) -> Result<(Vec<String>, Vec<String>, HashMap<Role, (bool, bool)>, bool), String> {
     let mut is_capture_save = vec![false; lines.len()];
     for (idx, line) in lines.iter().enumerate() {
         if line == "set ledare_status = $sim_status" {
@@ -1284,12 +1144,14 @@ fn parse_control(
 
     let mut analysis_saves = Vec::new();
     let mut capture_saves = Vec::new();
-    let mut has_empty_analysis_save = false;
     let mut role_noise_timing: HashMap<Role, (bool, bool)> = HashMap::new();
     let mut saved_noise_vectors = [false; 4];
     let mut seen_noise = false;
     let mut unsupported_noise = false;
     let mut in_capture = false;
+    let mut has_active_save = false;
+
+    const UNFILTERED_ANALYSIS_ERR: &str = "deck runs analyses without an active `save` filter: ngspice's default save includes internal nodes inside included PDK cells that Ledare cannot name";
 
     let mut record_role = |role: Role, after_noise: bool| {
         let entry = role_noise_timing.entry(role).or_insert((false, false));
@@ -1317,22 +1179,36 @@ fn parse_control(
             continue;
         };
         if cmd.eq_ignore_ascii_case("save") {
+            if tokens.len() == 1 {
+                return Err(
+                    "bare `save` line with no saved vectors is not supported: ngspice's default save includes internal nodes inside included PDK cells that Ledare cannot name; add at least one non-ground net, voltage source, or probe to the testbench"
+                        .to_string(),
+                );
+            }
+            has_active_save = true;
             let target = if is_capture_save[idx] {
                 &mut capture_saves
             } else {
-                if tokens.len() == 1 {
-                    has_empty_analysis_save = true;
-                }
                 for &tok in &tokens[1..] {
                     record_noise_save_token(&mut saved_noise_vectors, tok);
                 }
                 &mut analysis_saves
             };
             target.extend(tokens[1..].iter().map(|s| (*s).to_string()));
+        } else if cmd.eq_ignore_ascii_case("delete")
+            && tokens.get(1).is_some_and(|t| t.eq_ignore_ascii_case("all"))
+        {
+            has_active_save = false;
         } else if cmd.eq_ignore_ascii_case("op") {
+            if !has_active_save {
+                return Err(UNFILTERED_ANALYSIS_ERR.to_string());
+            }
             let role = if in_capture { Role::Capture } else { Role::Op };
             record_role(role, seen_noise);
         } else if cmd.eq_ignore_ascii_case("dc") {
+            if !has_active_save {
+                return Err(UNFILTERED_ANALYSIS_ERR.to_string());
+            }
             record_role(Role::Dc, seen_noise);
             let src = tokens
                 .get(1)
@@ -1348,10 +1224,19 @@ fn parse_control(
                 ));
             }
         } else if cmd.eq_ignore_ascii_case("ac") {
+            if !has_active_save {
+                return Err(UNFILTERED_ANALYSIS_ERR.to_string());
+            }
             record_role(Role::Ac, seen_noise);
         } else if cmd.eq_ignore_ascii_case("tran") {
+            if !has_active_save {
+                return Err(UNFILTERED_ANALYSIS_ERR.to_string());
+            }
             record_role(Role::Tran, seen_noise);
         } else if cmd.eq_ignore_ascii_case("noise") {
+            if !has_active_save {
+                return Err(UNFILTERED_ANALYSIS_ERR.to_string());
+            }
             record_role(Role::Noise, seen_noise);
             record_role(Role::NoiseTotals, seen_noise);
             if saved_noise_vectors == [true; 4] && is_deck_noise_command(&tokens) {
@@ -1365,7 +1250,6 @@ fn parse_control(
     Ok((
         analysis_saves,
         capture_saves,
-        has_empty_analysis_save,
         role_noise_timing,
         unsupported_noise,
     ))
@@ -1390,6 +1274,10 @@ impl TableBuilder {
             by_ngspice: BTreeMap::new(),
             by_identity: BTreeMap::new(),
         }
+    }
+
+    fn len(&self) -> usize {
+        self.by_ngspice.len()
     }
 
     fn insert(

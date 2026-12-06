@@ -1918,3 +1918,34 @@ instead of `resistor` in operating-point views); adding finer classes such as
 `result.proto`'s six words that no view or sign-off check distinguishes);
 folding `V` and `I` into `other` (views group independent sources separately
 from controlled and behavioral elements).
+
+**The batch compile program refuses bare `save` lines (no saved vectors) and
+single-vector operating-point plots rather than modeling ngspice's default save
+or `v(all)`.** When `deck.rs::analysis_saves(&[])` emits a bare `save ` line (a
+ground-only testbench with no non-ground nets, voltage sources, or probes) or a
+deck runs analyses without a `save` filter, pinned `//third_party/ngspice`
+(ngspice-47) falls back to its default save, which cannot be modeled cleanly
+from the deck text alone: (1) ngspice writes internal node voltages inside
+external `.include`'d PDK subcircuit cells (such as `v(xrp.mid)` for a grounded
+PDK resistor), which Ledare cannot name without reading model text; (2) under
+`.options savecurrents_bsim4` ngspice drops default node/branch saves while
+keeping only device currents; (3) in a merged session where one ground-only
+member saves inner capture nets and another does not, the uncaptured member
+still emits ngspice's default save; and (4) whenever an operating-point (`op` or
+`capture`) plot saves only a single vector (whether from a single explicit
+`save` or a bare analysis `save` followed by a single inner capture net),
+ngspice-47's `write ... all` appends an unmapped `v(all)` vector. Across every
+active simulation pool in `//...` at `aaaa2a7d9` (1,469 pool targets, 391 active
+pools with requests, 1,464 stage plans, 13,055 compiled request decks), 0
+requests contain a bare `save ` line or omit `save`, and every analysis and
+capture saves at least 2 vectors (`min_analysis_saves = 2`,
+`min_capture_saves = 2`). `deck_tables.rs` therefore refuses bare `save` lines,
+unfiltered analyses, and single-vector `op`/`capture` tables cleanly (exit 1 in
+`ngspice_compile`, naming the offending simulation), keeping `deck.rs`'s bytes
+unchanged. *Rejected:* modeling ngspice's default save from deck-defined scopes
+alone (misses internal nodes of external `.include`'d PDK cells, disagrees with
+`savecurrents_bsim4`, breaks on mixed merged captures, and still fails on
+`v(all)`); adding droppable-vector wildcards and per-member capture tables to
+`SessionRequest` (adds converter complexity and weakens unmapped-vector checking
+for a degenerate ground-only fixture shape no real pool emits); rewriting bare
+`save ` lines in `deck.rs` (breaks byte-identity with today's compiled decks).

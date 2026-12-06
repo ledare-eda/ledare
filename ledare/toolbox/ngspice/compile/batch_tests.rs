@@ -5853,31 +5853,8 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         ..Default::default()
     };
 
-    // Fixture 3: ground-only testbench with a single switch (`save ` empty so
-    // ngspice writes `v(s1#control)` and `i(es1#control)`).
-    let fix_grounded_switch = Fixture {
-        testbench: MessageField::some(Package {
-            top: "bench_gndsw_0000".to_string(),
-            modules: vec![Module {
-                name: "bench_gndsw_0000".to_string(),
-                kind: EnumValue::Known(module::Kind::TESTBENCH),
-                ports: vec![port_inout("gnd", port::Role::GROUND)],
-                body: Some(module::Body::Netlist(Box::new(Netlist {
-                    nets: vec!["gnd".to_string()],
-                    devices: vec![switch_dev(
-                        "S1", "gnd", "gnd", "gnd", "gnd", 1e3, 1e12, 0.5, 0.1,
-                    )],
-                    ..Default::default()
-                }))),
-                ..Default::default()
-            }],
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-
     let stage_sims = StageSimulations {
-        fixtures: vec![fix, fix_stressed, fix_no_op, fix_grounded_switch],
+        fixtures: vec![fix, fix_stressed, fix_no_op],
         simulations: vec![
             StageSimulation {
                 invocation: "all_roles".to_string(),
@@ -5911,20 +5888,12 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                 simulation: MessageField::some(simple_op.clone()),
                 ..Default::default()
             },
-            StageSimulation {
-                invocation: "grounded_switch".to_string(),
-                position: 0,
-                fixture: 3,
-                condition: MessageField::some(nominal_condition()),
-                simulation: MessageField::some(simple_op),
-                ..Default::default()
-            },
         ],
         ..Default::default()
     };
 
     let batch = compile_stage(&synth_config, &stage_sims, 0, None).expect("compile synth");
-    assert_eq!(batch.requests[SET_ORDINARY].len(), 5);
+    assert_eq!(batch.requests[SET_ORDINARY].len(), 4);
 
     let mut synth_gate_cells = GateCells::default();
     for (cell, devs) in &synth_config.cell_devices {
@@ -5957,7 +5926,6 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
     let mut saw_top_vccs_saved_i = false;
     let mut saw_dut_vccs_saved_i = false;
     let mut saw_switch_devices_listed = false;
-    let mut saw_grounded_switch_empty_save = false;
 
     for (session_sha, req_bytes) in &batch.requests[SET_ORDINARY] {
         let req = build_decode::decode::<NgspiceSessionRequest>(req_bytes).expect("decode req");
@@ -5969,7 +5937,6 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         let is_no_op = req.deck.contains("bench_noop_");
         let is_stressed = req.deck.contains("bench_stress_");
         let is_all_roles = req.deck.contains("bench_e2e_");
-        let is_grounded_sw = req.deck.contains("bench_gndsw_");
 
         let run_dir = tmp.join(format!("run_{session_sha}"));
         fs::create_dir_all(&run_dir).expect("mkdir run");
@@ -6094,13 +6061,6 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                             saw_unsolved_capture = true;
                         }
                     }
-                    if is_grounded_sw && renamed.role == Role::Op {
-                        let mut labels: Vec<&str> =
-                            renamed.vectors.iter().map(|v| v.label.as_str()).collect();
-                        labels.sort_unstable();
-                        assert_eq!(labels, vec!["i(ES1#control)", "v(S1#control)"]);
-                        saw_grounded_switch_empty_save = true;
-                    }
                 }
                 Some(ngspice_output::Kind::LISTING) => {
                     let text = fs::read_to_string(&file_path).expect("read listing");
@@ -6157,7 +6117,7 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
             }
         }
 
-        if is_no_op || is_grounded_sw {
+        if is_no_op {
             continue;
         }
         let borrowed: BTreeMap<String, &str> = read_back_texts
@@ -6200,10 +6160,6 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         saw_switch_devices_listed,
         "must convert ASRC/VCVS/VCCS listings (including #control) with class other"
     );
-    assert!(
-        saw_grounded_switch_empty_save,
-        "must convert ground-only switch empty-save plot through real ngspice"
-    );
     assert!(saw_top_onoise_net, "must rename top-level onoise_total net");
     assert!(
         saw_bare_onoise_before_noise,
@@ -6233,6 +6189,382 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         saw_unsolved_capture,
         "must convert failed capture listing and no_operating_point plot"
     );
+
+    // Bare `save` lines and single-vector operating-point plots must be refused
+    // cleanly (exit 1, naming each simulation) because ngspice-47's default save
+    // writes internal nodes inside `.include`'d PDK cells (e.g. `v(xrp.mid)`),
+    // drops default vectors under `savecurrents_bsim4`, and appends `v(all)` to
+    // single-vector `op`/`capture` plots.
+    // 1. Ground-only switch + grounded PDK resistor (`synth_res` has internal `mid`).
+    let fix_gnd_pdk_res = Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench_gndres_0000".to_string(),
+            modules: vec![Module {
+                name: "bench_gndres_0000".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![port_inout("gnd", port::Role::GROUND)],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string()],
+                    devices: vec![
+                        switch_dev("S1", "gnd", "gnd", "gnd", "gnd", 1e3, 1e12, 0.5, 0.1),
+                        pdk_resistor_dev("RP", "gnd", "gnd", "gnd", "synth_res"),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    // 2. Ground-only switch pair sharing an identical `Cards` child module `ch`
+    //    where one fixture attaches a schematic with 2 inner capture nets (`a`, `b`)
+    //    and the other has no inner capture nets.
+    let gnd_cards_pkg = Package {
+        top: "bench_gndmrg_0000".to_string(),
+        modules: vec![
+            Module {
+                name: "ch_cards".to_string(),
+                kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                ports: vec![port_inout("vss", port::Role::GROUND)],
+                body: Some(module::Body::Cards(Box::new(Cards {
+                    cards: vec![
+                        cards::Card {
+                            name: "R1".to_string(),
+                            element: Some(cards::card::Element::Resistor(Box::new(cards::Ideal {
+                                nets: vec!["a".to_string(), "vss".to_string()],
+                                value: "1000".to_string(),
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                        cards::Card {
+                            name: "R2".to_string(),
+                            element: Some(cards::card::Element::Resistor(Box::new(cards::Ideal {
+                                nets: vec!["b".to_string(), "vss".to_string()],
+                                value: "1000".to_string(),
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "bench_gndmrg_0000".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![port_inout("gnd", port::Role::GROUND)],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string()],
+                    devices: vec![switch_dev(
+                        "S1", "gnd", "gnd", "gnd", "gnd", 1e3, 1e12, 0.5, 0.1,
+                    )],
+                    instances: vec![Instance {
+                        name: "CH".to_string(),
+                        module: "ch_cards".to_string(),
+                        connections: vec![Connection {
+                            port: "vss".to_string(),
+                            net: "gnd".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let fix_gnd_merged_plain = Fixture {
+        testbench: MessageField::some(gnd_cards_pkg.clone()),
+        ..Default::default()
+    };
+    let fix_gnd_merged_inner = Fixture {
+        testbench: MessageField::some(gnd_cards_pkg),
+        annotated: vec![Annotated {
+            module: "ch_cards".to_string(),
+            schematic: MessageField::some(Package {
+                top: "ch_cards".to_string(),
+                modules: vec![Module {
+                    name: "ch_cards".to_string(),
+                    kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                    ports: vec![port_inout("vss", port::Role::GROUND)],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["vss".to_string(), "a".to_string(), "b".to_string()],
+                        devices: vec![
+                            ideal_res("R1", "a", "vss", 1e3),
+                            ideal_res("R2", "b", "vss", 1e3),
+                        ],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // 3. Ground-only switch fixture with a child having 1 internal capture net `mid`.
+    let fix_gnd_single_capture = Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench_gnd1cap_0000".to_string(),
+            modules: vec![
+                Module {
+                    name: "ch_one".to_string(),
+                    kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                    ports: vec![port_inout("vss", port::Role::GROUND)],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["vss".to_string(), "mid".to_string()],
+                        devices: vec![ideal_res("R1", "mid", "vss", 1e3)],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "bench_gnd1cap_0000".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![port_inout("gnd", port::Role::GROUND)],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["gnd".to_string()],
+                        devices: vec![switch_dev(
+                            "S1", "gnd", "gnd", "gnd", "gnd", 1e3, 1e12, 0.5, 0.1,
+                        )],
+                        instances: vec![Instance {
+                            name: "CH".to_string(),
+                            module: "ch_one".to_string(),
+                            connections: vec![Connection {
+                                port: "vss".to_string(),
+                                net: "gnd".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    // 4. Ground-only switch `Tran` with kept MOSFET (`savecurrents_bsim4`).
+    let fix_gnd_savecurrents = Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench_gndsc_0000".to_string(),
+            modules: vec![Module {
+                name: "bench_gndsc_0000".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![port_inout("gnd", port::Role::GROUND)],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string()],
+                    devices: vec![
+                        switch_dev("S1", "gnd", "gnd", "gnd", "gnd", 1e3, 1e12, 0.5, 0.1),
+                        mosfet_dev(
+                            "M1",
+                            "gnd",
+                            "gnd",
+                            "gnd",
+                            "gnd",
+                            Polarity::NMOS,
+                            "synth_nmos",
+                            1,
+                        ),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut gnd_sc_sim = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                step: qty(1e-9, "s"),
+                stop: qty(10e-9, "s"),
+                method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    attach_kept(
+        &mut gnd_sc_sim,
+        &[Kept {
+            device: vec!["M1".to_string()],
+            quantity: "channel_current".to_string(),
+            ..Default::default()
+        }],
+    );
+    // 5. Non-bare single-vector `Op` and `Tran` (1 top-level net `only_net`,
+    //    no voltage source, no `savecurrents` -> `save v(only_net)` alone,
+    //    which makes ngspice-47's `write ... all` append `v(all)`).
+    let fix_single_vec = Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench_onevec_0000".to_string(),
+            modules: vec![Module {
+                name: "bench_onevec_0000".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![port_inout("gnd", port::Role::GROUND)],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string(), "only_net".to_string()],
+                    devices: vec![
+                        ideal_res("R1", "only_net", "gnd", 1e3),
+                        Device {
+                            name: "I1".to_string(),
+                            kind: Some(device::Kind::CurrentSource(Box::new(CurrentSource {
+                                p: "gnd".to_string(),
+                                n: "only_net".to_string(),
+                                value: MessageField::some(SourceValue {
+                                    dc: 1e-6,
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let simple_tran = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                step: qty(1e-9, "s"),
+                stop: qty(10e-9, "s"),
+                method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let refused_stage = StageSimulations {
+        fixtures: vec![
+            fix_gnd_pdk_res,
+            fix_gnd_merged_plain,
+            fix_gnd_merged_inner,
+            fix_gnd_single_capture,
+            fix_gnd_savecurrents,
+            fix_single_vec,
+        ],
+        simulations: vec![
+            StageSimulation {
+                invocation: "gnd_pdk_res".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(simple_op.clone()),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "gnd_merged_plain".to_string(),
+                position: 0,
+                fixture: 1,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(simple_op.clone()),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "gnd_merged_inner".to_string(),
+                position: 0,
+                fixture: 2,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(simple_op.clone()),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "gnd_single_capture".to_string(),
+                position: 0,
+                fixture: 3,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(simple_op.clone()),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "gnd_savecurrents".to_string(),
+                position: 0,
+                fixture: 4,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(gnd_sc_sim),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "single_vec_op".to_string(),
+                position: 0,
+                fixture: 5,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(simple_op),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "single_vec_capture".to_string(),
+                position: 0,
+                fixture: 5,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(simple_tran),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let refused_err =
+        compile_stage(&synth_config, &refused_stage, 0, None).expect_err("must refuse");
+    assert_eq!(refused_err.exit_code(), 1, "{refused_err}");
+    let batch_compile::BatchError::Compile(refused_msgs) = refused_err else {
+        panic!("expected BatchError::Compile, got {refused_err:?}");
+    };
+    assert_eq!(refused_msgs.len(), 7, "{refused_msgs:#?}");
+    for (sim_label, expected_reason) in [
+        ("gnd_pdk_res simulation 0", "bare `save`"),
+        ("gnd_merged_plain simulation 0", "bare `save`"),
+        ("gnd_merged_inner simulation 0", "bare `save`"),
+        ("gnd_single_capture simulation 0", "bare `save`"),
+        ("gnd_savecurrents simulation 0", "bare `save`"),
+        ("single_vec_op simulation 0", "v(all)"),
+        ("single_vec_capture simulation 0", "v(all)"),
+    ] {
+        assert!(
+            refused_msgs
+                .iter()
+                .any(|m| m.contains(sim_label) && m.contains(expected_reason)),
+            "missing expected refusal ({sim_label:?}, {expected_reason:?}) in {refused_msgs:#?}"
+        );
+    }
+
+    // Direct `DeckModel::parse` also refuses decks that run analyses without an
+    // active `save` filter (either never set or cleared by `delete all`).
+    for (label, bad_deck) in [
+        (
+            "no save before op",
+            "* ledare testbench nosave\nR1 a 0 1k\nR2 b 0 1k\n.control\nop\n.endc\n.end\n",
+        ),
+        (
+            "delete all clears save before tran",
+            "* ledare testbench delsave\nR1 a 0 1k\nR2 b 0 1k\n.control\nsave v(a) v(b)\nop\ndelete all\ntran 1n 10n\n.endc\n.end\n",
+        ),
+    ] {
+        let err = DeckModel::parse(bad_deck, &synth_config.pdk, &synth_config.cell_devices)
+            .expect_err(label);
+        assert!(
+            err.contains("without an active `save` filter"),
+            "{label}: unexpected error {err:?}"
+        );
+    }
 
     let _ = fs::remove_dir_all(&tmp);
 }
