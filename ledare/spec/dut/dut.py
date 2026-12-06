@@ -349,6 +349,7 @@ def block_under_test(
     found = dut_pb2.BlockUnderTest(
         pdk=pdk.descriptor,
         simulation=pdk_lib.simulation_of(pdk),
+        facts=pdk_lib.simulator_facts_of(pdk),
         dut=fixture_proto(dut),
         parameters=parameters.SerializeToString(deterministic=True),
         requirements=requirements.SerializeToString(deterministic=True),

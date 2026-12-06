@@ -24,9 +24,10 @@
 //!                                each reader of those, by the fields that
 //!                                its estimates answer (`ESTIMATE_READERS`)
 //! --descriptor=<rlocation>       after --process: the PDK's descriptor
-//! --simulation=<rlocation>       after --process: the PDK's simulator's
-//!                                configuration, a Simulation, where it
-//!                                names a simulator
+//! --simulator-facts=<rlocation>  after --process: what Ledare's planning
+//!                                reads of the PDK's simulator, a
+//!                                SimulatorFacts, where it names a
+//!                                simulator
 //! --matching-config=<rlocation>  after --process: the PDK's matching
 //!                                configuration, a MatchingConfig
 //! --config=<family>|<rlocation>  after --process: the configuration of the
@@ -79,8 +80,9 @@ pub struct Estimate {
 /// runfiles; what the block lists there (`--listed`, `--listed-guidelines`,
 /// `--transient-figures`), and what it takes of Ledare's estimates there, its
 /// extraction's file of them (`--estimates`); and, the Rust table's own, the
-/// PDK's descriptor, simulator's configuration and matching configuration,
-/// and the configurations of the runs whose lines read them, by their report
+/// PDK's descriptor, what Ledare's planning reads of its simulator
+/// (`--simulator-facts`) and its matching configuration, and the
+/// configurations of the runs whose lines read them, by their report
 /// families (`--config`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Process {
@@ -91,7 +93,7 @@ pub struct Process {
     pub transient_figures: Vec<String>,
     pub estimates: Vec<String>,
     pub descriptor: Option<String>,
-    pub simulation: Option<String>,
+    pub facts: Option<String>,
     pub matching: Option<String>,
     pub configs: Vec<(String, String)>,
 }
@@ -229,7 +231,7 @@ const PROCESS_FLAGS: [&str; 9] = [
     "--transient-figures",
     "--estimates",
     "--descriptor",
-    "--simulation",
+    "--simulator-facts",
     "--matching-config",
     "--config",
 ];
@@ -341,7 +343,7 @@ fn of_process(
         }
         _ => {
             let given = match name {
-                "--simulation" => &mut process.simulation,
+                "--simulator-facts" => &mut process.facts,
                 "--matching-config" => &mut process.matching,
                 _ => &mut process.descriptor,
             };

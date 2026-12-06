@@ -338,6 +338,7 @@ parallel_py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:simulation_py_pb2",
+        "//ledare/pdk:simulator_facts_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",

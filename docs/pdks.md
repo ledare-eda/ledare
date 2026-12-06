@@ -598,12 +598,14 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
 - **`simulation`** (required for `kind = "extraction"` and `kind = "lvs"`,
   refused for `fill`): the PDK's compiled `ledare.Simulation`
   (`<pdk>_simulation.binpb`, [below](#simulator)), the facts of its cells and
-  the netlists' unit of length, which the extraction writes its netlist in and
-  LVS reads the capacitors' sizes and writes its reference netlist by. A PDK
-  that runs no simulation still states it for these tools. A PDK with a
-  simulator gives its tools the file that the simulator takes as `config`:
-  `ledare_pdk` refuses a PDK whose simulator and tools take different files, as
-  the simulator reads the extraction's netlists in that unit.
+  the netlists' unit of length, which the extraction writes its netlist in, and
+  reads each resistor's and capacitor's size in to give it in whole nanometres
+  on its typed result, and LVS reads the capacitors' sizes and writes its
+  reference netlist by. A PDK that runs no simulation still states it for these
+  tools. A PDK with a simulator gives its tools the file that the simulator
+  takes as `config`: `ledare_pdk` refuses a PDK whose simulator and tools take
+  different files, as the simulator reads the extraction's netlists in that
+  unit.
 - **`mnemonic`**, **`progress_message`** (and **`reference_netlist_mnemonic`**,
   **`reference_netlist_progress_message`** for `kind = "lvs"`,
   **`mirrored_mnemonic`**, **`mirrored_progress_message`** for `kind = "fill"`):
@@ -734,6 +736,17 @@ extraction target's `extraction` output group, and the SPICE text written of it,
 `<block>_<pdk>_extracted.spice`, as the target's file. The spec check after
 layout and the symmetry check read the typed result; the text is for scripts and
 tests that read it.
+
+The typed result gives each device of a PDK resistor's or capacitor's cell (a
+capacitor's `extracted_cell` too) its size, `Device.size`: its width and length
+in whole nanometres, above 0, read of the parameters that the class's
+`SpiceGeometry` names in the netlists' unit of length, and a fixed-width
+resistor's width its class's. An extraction tool of your own must write it of
+every such device. Ledare reads no unit of length of the simulator's to size an
+extracted passive, so a passive without a size, or with one not above 0, is
+refused where its size is needed: by a Monte Carlo sample that deals its
+mismatch after layout, and by the symmetry check's drops where passives in
+parallel share a net.
 
 ### The LVS tool's configuration
 
@@ -885,6 +898,15 @@ A simulator is a `ledare_simulator` target (loaded from
   checks read, so that an edit of the configuration reruns no drawing, DRC or
   fill. Name the PDK's model files by their paths under its root; never copy
   model text into the configuration or the PDK's package.
+- **`facts`**: required for `kind = "ngspice"`; what Ledare's planning reads of
+  the simulator, a `ledare.SimulatorFacts`
+  (`@ledare//ledare/pdk:simulator_facts.proto`): how many Monte Carlo samples a
+  session takes, its corners, the cells whose mismatch its models add with their
+  coefficients, and the cells whose mismatch its models draw, add or restore. It
+  is exposed as `PdkInfo.simulator.facts` and named by the PDK's manifest.
+  `ngspice_simulator` writes it of `config` (as `<name>_facts`), so that each
+  fact is stated once, in the configuration; a `ledare_simulator` of your own
+  takes a `.txtpb` (compiled to binary) or a compiled `.binpb`.
 - **`estimates`**: the PDK's `"mismatch"` and `"stress"` `ledare_estimate`
   targets (`"signoff"` estimates are refused here). `ledare_pdk` gathers them
   alongside `ledare_pdk.estimates` into `PdkInfo.estimates` (ordered by name)
@@ -901,7 +923,8 @@ Ledare's toolbox provides `ngspice_simulator` in
 `@ledare//ledare/toolbox/ngspice:compile`, `:merge`, and `:kernel` executables
 so a PDK package passes only its model sets, cell devices, configuration
 (`<pdk>_simulation.txtpb`, compiled with `binary_proto` or passed directly), and
-mismatch/stress estimates:
+mismatch/stress estimates; it declares `<name>_facts` beside the simulator,
+written of the configuration, as its `facts`:
 
 ```starlark
 load("@ledare//ledare:pdk.bzl", "ledare_pdk")

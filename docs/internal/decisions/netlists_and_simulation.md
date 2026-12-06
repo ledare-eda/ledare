@@ -220,6 +220,27 @@ writes a typed result, ..."), and its readers read it
   modules' texts bind already: the compiler compiles a message's cards only
   where they are those that the grammar parses of its module's text, and the
   module's ports, so that equal texts are equal decks.
+- Each PDK resistor's and capacitor's width and length are the message's, in
+  whole nanometres (`Device.size`, proposals/pdk_packages.md, step 6.2): the
+  extraction reads them of the parameters that the class's `SpiceGeometry`
+  names, in its own unit of length (its tool's `simulation`), as a parameter's
+  number, rounded half to even, a fixed-width resistor's width its class's, and
+  writes none where they aren't at least 1 nm
+  (ledare/toolbox/extraction/sizes.rs). The block under test's places pool an
+  extracted passive by them (ledare/layout/places.py, `units`, of
+  `extracted.Extracted.sizes`), and the symmetry check's drops attribute a
+  parallel passive's current by them (signoff.md, "The symmetry test's drops
+  attribute each extracted card ..."), so that neither reads the netlists' unit
+  of length of the simulator's configuration. A passive that a reader needs the
+  size of and that has none, as one of a block made of text, is refused, as #170
+  refused one whose parameters gave none. *Rejected:* each reader converting the
+  cards' parameters with the configuration's unit of length, as they did (the
+  framework would read a setting of the simulator's netlists, which step 6 moves
+  into the toolbox); the sizes in the symmetry readings beside their cards
+  (every readings file of a block with passives would change its bytes, where
+  the report reads the message, which its action has); every device's
+  dimensions, a MOSFET's and a diode's too (no reader reads them, and a diode's
+  are an area and a perimeter).
 
 The module keeps its text because the text names it: every testbench's name is
 its circuit's content hash, the extracted module's body included

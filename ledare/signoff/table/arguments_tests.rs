@@ -296,6 +296,39 @@ fn a_processs_descriptor_and_configurations() {
     );
 }
 
+/// What Ledare's planning reads of the PDK's simulator, its
+/// `SimulatorFacts`, once, after its --process; the simulator's
+/// configuration, which the table read until step 6.2 of
+/// proposals/pdk_packages.md, refused as any argument that it doesn't take.
+#[test]
+fn a_processs_simulator_facts() {
+    let (_, block) = parsed(&[
+        "--process=sky130A",
+        "--simulator-facts=_main/pdks/sky130A/ngspice_facts.binpb",
+    ])
+    .expect("parsed");
+    assert_eq!(
+        block.processes[0].facts.as_deref(),
+        Some("_main/pdks/sky130A/ngspice_facts.binpb")
+    );
+    assert_eq!(
+        refused(&["--simulator-facts=a"]),
+        "--simulator-facts=a names no process: give --process first"
+    );
+    assert_eq!(
+        refused(&[
+            "--process=sky130A",
+            "--simulator-facts=a",
+            "--simulator-facts=b"
+        ]),
+        "--simulator-facts=b: --simulator-facts of sky130A is given already"
+    );
+    assert_eq!(
+        refused(&["--process=sky130A", "--simulation=a"]),
+        "--simulation=a: no such argument"
+    );
+}
+
 /// Where the Rust table writes its data, an option of its own.
 #[test]
 fn where_its_data_goes() {

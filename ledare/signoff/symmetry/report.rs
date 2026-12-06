@@ -13,7 +13,6 @@ use std::rc::Rc;
 use buffa::MessageField;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
-use simulation_rust_proto::ledare::Simulation;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_report_rust_proto::ledare::{
     GroupParasitics, MemberComparison as Member, MirrorComparison, ParasiticRule, SymmetryMismatch,
@@ -21,12 +20,14 @@ use symmetry_report_rust_proto::ledare::{
 };
 
 use crate::Raised;
+use crate::allocation::Sizes;
 use crate::calibration::{Collecting, InProcess, Request};
 use crate::groups::MemberComparison;
 use crate::{calibration, cards, compare, groups};
 
 /// The report of the extracted netlist of `package`'s top module, as
-/// `readings` give it, on `pdk`: its nets' parasitics against
+/// `readings` give it, its passives' sizes `sizes`, on `pdk`: its nets'
+/// parasitics against
 /// their mirror images', where the circuit has symmetric or mirrored
 /// pairs, and the members of its matched groups by their explicit
 /// electrical intents, at the readings' calibration; and what the spec
@@ -38,7 +39,7 @@ use crate::{calibration, cards, compare, groups};
 pub fn report(
     package: &Package,
     pdk: &Pdk,
-    simulation: &Simulation,
+    sizes: &Sizes,
     readings: &SymmetryReadings,
     given: Option<&InProcess>,
 ) -> Result<SymmetryReport, Raised> {
@@ -96,7 +97,7 @@ pub fn report(
             })
             .collect();
     }
-    found.groups = compared_groups(&read, package, pdk, simulation, readings, given)?;
+    found.groups = compared_groups(&read, package, pdk, sizes, readings, given)?;
     Ok(found)
 }
 
@@ -114,14 +115,14 @@ pub fn report(
 pub fn plan_calibrations(
     package: &Package,
     pdk: &Pdk,
-    simulation: &Simulation,
+    sizes: &Sizes,
     readings: &SymmetryReadings,
 ) -> Result<Vec<Request>, Raised> {
     let collecting = Rc::new(Collecting::default());
     let calibrated = calibration::collecting(readings, &collecting)?;
     let empty = Default::default();
     let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
-    groups::compare_groups(&read, package, pdk, simulation, &calibrated)?;
+    groups::compare_groups(&read, package, pdk, sizes, &calibrated)?;
     Ok(collecting.requests())
 }
 
@@ -145,7 +146,7 @@ fn compared_groups(
     read: &[cards::Card<'_>],
     package: &Package,
     pdk: &Pdk,
-    simulation: &Simulation,
+    sizes: &Sizes,
     readings: &SymmetryReadings,
     given: Option<&InProcess>,
 ) -> Result<Vec<GroupParasitics>, Raised> {
@@ -154,7 +155,7 @@ fn compared_groups(
         None => calibration::calibrated(readings)?,
     };
     let mut found = Vec::new();
-    for group in groups::compare_groups(read, package, pdk, simulation, &calibrated)? {
+    for group in groups::compare_groups(read, package, pdk, sizes, &calibrated)? {
         let rules = group
             .rules
             .iter()

@@ -31,7 +31,8 @@ use preparation_rust_proto::ledare::spec::{
 };
 use quantity_rust_proto::ledare::Quantity;
 use session_testing::write_session;
-use simulation_rust_proto::ledare::{AddedMismatch, MismatchCell, Simulation, mismatch_cell};
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
+use simulator_facts_rust_proto::ledare::simulator_facts::Added;
 use spec_format::model::Test;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
 
@@ -1616,18 +1617,16 @@ fn classed() -> Pdk {
     }
 }
 
-/// The simulator's configuration of the tests' PDK, with a cell whose
-/// mismatch the copy of the models adds.
-fn classed_simulation() -> Simulation {
-    Simulation {
-        mismatch_cells: vec![MismatchCell {
+/// What the tests' PDK's simulator states, with a cell whose mismatch its
+/// models add.
+fn classed_facts() -> SimulatorFacts {
+    SimulatorFacts {
+        added: vec![Added {
             cell: "cap_c".to_string(),
-            form: Some(mismatch_cell::Form::Added(Box::new(AddedMismatch {
-                coefficient: MessageField::some(q(1.0, "%*um")),
-                ..Default::default()
-            }))),
+            coefficient: MessageField::some(q(1.0, "%*um")),
             ..Default::default()
         }],
+        mismatch_cells: vec!["cap_c".to_string()],
         ..Default::default()
     }
 }
@@ -1652,7 +1651,7 @@ fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
     };
     let block = BlockUnderTest {
         pdk: MessageField::some(classed()),
-        simulation: MessageField::some(classed_simulation()),
+        facts: MessageField::some(classed_facts()),
         mismatches: vec![
             chosen("est_a", "res_a", false, 0.0),
             chosen("est_b", "res_b", true, 0.0),
@@ -1929,7 +1928,7 @@ fn the_chosen_mismatches_are_these_records_of_the_same_plan() {
         crate::report::record_chosen(
             &mut found,
             block.pdk.as_option().expect("a PDK"),
-            &block.simulation,
+            &block.facts,
             plan,
             &block.mismatches,
         )

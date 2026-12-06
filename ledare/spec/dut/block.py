@@ -584,14 +584,21 @@ def with_places(
     units, those of the cells of `estimated`, Ledare's estimates of a
     mismatch, too (see ledare/layout/places.py). They are found when a
     test first simulates under a gradient or a sample deals them. Of a
-    block of an extraction's typed result, its devices and their points are
-    `extracted`'s, the message's cards and fields, in place of its module's
-    text and marks."""
+    block of an extraction's typed result, its devices, their points and its
+    passives' sizes are `extracted`'s, the message's cards and fields, in
+    place of its module's text and marks."""
     if cell is None:
         return dut
     cells = [estimate.mismatch.cell for estimate in estimated]
     if extracted is None:
         return places.attach(dut, cell, package, pdk, cells)
     return places.attach(
-        dut, cell, package, pdk, cells, extracted.cards, extracted.points
+        dut,
+        cell,
+        package,
+        pdk,
+        cells,
+        extracted.cards,
+        extracted.points,
+        extracted.sizes,
     )

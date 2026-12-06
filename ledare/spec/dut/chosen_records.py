@@ -67,6 +67,7 @@ def main(argv: Sequence[str]) -> int:
         block = dut_pb2.BlockUnderTest(
             pdk=pdk.descriptor,
             simulation=pdk_lib.simulation_of(pdk),
+            facts=pdk_lib.simulator_facts_of(pdk),
             mismatches=[
                 dut.chosen_mismatch(estimate, declined, overrides)
                 for estimate in sorted(estimated, key=lambda estimate: estimate.name)

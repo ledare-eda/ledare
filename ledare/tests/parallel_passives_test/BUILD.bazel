@@ -97,6 +97,17 @@ fixture_block(
     deps = [":parallel_caps_py_pb2"],
 )
 
+# The extraction's typed result of each PDK's layout, whose passives' sizes
+# the units are pooled by.
+[
+    filegroup(
+        name = "parallel_caps_%s_extraction_binpb" % pdk,
+        srcs = [":parallel_caps_%s_extraction" % pdk],
+        output_group = "extraction",
+    )
+    for pdk in _PDKS
+]
+
 # Checks that `parallel_caps`'s real Magic-extracted netlist deals the exact
 # same mismatch unit identities as its schematic before layout (each of the
 # four parallel capacitors across X1 and X2 dealt to a distinct extracted card)
@@ -112,6 +123,7 @@ py_test(
             pdk,
             "$(rlocationpath :parallel_caps_%s_schematic_circuit.binpb)" % pdk,
             "$(rlocationpath :parallel_caps_%s_extracted.spice)" % pdk,
+            "$(rlocationpath :parallel_caps_%s_extraction_binpb)" % pdk,
             "$(rlocationpath :parallel_caps_%s_matching_report)" % pdk,
         ])
         for pdk in _PDKS
@@ -122,6 +134,7 @@ py_test(
         for suffix in (
             "_schematic_circuit.binpb",
             "_extracted.spice",
+            "_extraction_binpb",
             "_matching_report",
         )
     ],
@@ -129,6 +142,7 @@ py_test(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:places",
         "//ledare/pdk:testing",
         "//ledare/schematic",

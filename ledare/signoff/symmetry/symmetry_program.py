@@ -79,10 +79,12 @@ def _run(
     circuit: circuit_pb2.Package | Path,
     readings: bytes | Path,
     calibration: Asked | None = None,
+    extraction: bytes | Path | None = None,
 ) -> symmetry_report_pb2.SymmetryReport | Asked:
     """The report that the program writes, or, given `calibration`, the
     answers so far of a calibration asked in process, what it asks past
-    them."""
+    them; given `extraction`, the extraction's typed result or its file,
+    of its passives' sizes (`--extraction`)."""
     with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
         asked = Path(directory) / "asked.binpb"
         extra: list[str] = []
@@ -91,14 +93,13 @@ def _run(
             if isinstance(circuit, Path)
             else circuit.SerializeToString(),
             "descriptor": pdk.descriptor.SerializeToString(),
-            # The PDK's `ledare.Simulation`, in whose unit of length the
-            # extracted cards state the passives' sizes, which the
-            # report's action gives the program beside the descriptor.
-            "simulation": pdk_lib.simulation_of(pdk).SerializeToString(),
             "readings": readings,
         }
+        if extraction is not None:
+            extra.append("--extraction={extraction}")
+            inputs["extraction"] = extraction
         if calibration is not None:
-            extra = ["--calibration={calibration}", "--asked={asked}"]
+            extra += ["--calibration={calibration}", "--asked={asked}"]
             inputs["calibration"] = calibration.SerializeToString()
             # A path of the caller's, which the program writes and which is
             # read after it exits 3, when `run` gives no outputs.
@@ -111,7 +112,6 @@ def _run(
                     "--circuit={circuit}",
                     f"--pdk={_literal(pdk.name)}",
                     "--descriptor={descriptor}",
-                    "--simulation={simulation}",
                     "--readings={readings}",
                     "--report={report}",
                     *extra,
@@ -130,12 +130,17 @@ def report_of(
     pdk: pdk_lib.Pdk,
     circuit: circuit_pb2.Package | Path,
     readings: bytes | Path,
+    extraction: bytes | Path | None = None,
 ) -> symmetry_report_pb2.SymmetryReport:
     """The report that the action's program writes of `circuit`, the
-    layout's circuit or its file, on `pdk`, and `readings`, the check's
-    readings' bytes or their file (symmetry_readings.proto), without what
-    the block lists, which its test reads."""
-    found = _run(pdk, circuit, readings)
+    layout's circuit or its file, on `pdk`, `readings`, the check's
+    readings' bytes or their file (symmetry_readings.proto), and
+    `extraction`, the extraction's typed result's bytes or its file, whose
+    passives' sizes the drops attribute currents by (`--extraction`), as
+    the action gives it; without what the block lists, which its test
+    reads. Without `extraction`, as of readings of a netlist of text,
+    parallel passives that the drops need the sizes of are refused."""
+    found = _run(pdk, circuit, readings, None, extraction)
     assert isinstance(found, symmetry_report_pb2.SymmetryReport)
     return found
 
@@ -148,9 +153,12 @@ def symmetry_report(
     *,
     spec_class: type[Spec] | None,
     units: Units | None = None,
+    extraction: bytes | Path | None = None,
 ) -> symmetry_report_pb2.SymmetryReport:
     """The report of `spice`, the extracted netlist of `schematic`'s top
-    module on `pdk`, at `operating`, the operating point, its passive units'
+    module on `pdk`, its passives' sizes `extraction`'s, the typed result
+    of the extraction that `spice` is the text of, where it is given
+    (`report_of`), at `operating`, the operating point, its passive units'
     spreads `units`, as a test measures it: of its readings
     built in process (symmetry_readings.py's `in_process`), the netlist
     parsed with the PDK's vocabulary, `spec_class` the block's spec's class
@@ -160,8 +168,8 @@ def symmetry_report(
     the readings' program does (read_rust.rs)."""
     readings = _readings(pdk, spice, schematic, operating, spec_class)
     if operating is None and units is None:
-        return report_of(pdk, schematic, readings)
-    found, _ = _asked(pdk, schematic, readings, operating, units)
+        return report_of(pdk, schematic, readings, extraction)
+    found, _ = _asked(pdk, schematic, readings, operating, units, extraction)
     return found
 
 
@@ -193,12 +201,14 @@ def _asked(
     readings: bytes,
     operating: mirror.OperatingPoint | None,
     units: Units | None,
+    extraction: bytes | Path | None = None,
 ) -> tuple[symmetry_report_pb2.SymmetryReport, Asked]:
-    """The report of `readings`, its calibration asked of `operating` and
-    `units`, request by request, and the answers that it took."""
+    """The report of `readings`, its passives' sizes `extraction`'s, where
+    it is given, its calibration asked of `operating` and `units`, request
+    by request, and the answers that it took."""
     answers = Asked(units=units is not None)
     while True:
-        found = _run(pdk, schematic, readings, answers)
+        found = _run(pdk, schematic, readings, answers, extraction)
         if isinstance(found, symmetry_report_pb2.SymmetryReport):
             return found, answers
         if len(found.requests) != 1:

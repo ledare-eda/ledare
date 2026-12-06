@@ -168,7 +168,12 @@ class Extracted:
     block's module's text and its marks (ledare/spec/dut/block.py): its
     cards, the card writer's netlist of the message, parsed and renamed to
     the module, which are those that the grammar parses of the module's
-    text; the points of its transistors' channels, in nm, by device; how
+    text; the points of its transistors' channels, in nm, by device; each
+    resistor's and capacitor's width and length, in whole nm, by its card,
+    which the extraction measured in its own unit of length (`Device.size`),
+    as the typed result gives them, which `places.units` refuses where one
+    isn't above 0;
+    how
     many transistors' squares rest on Ledare's estimate, and the most that
     it adds to a terminal to six figures, as the text's mark has it, None of
     a netlist without transistors; the block's own fill that it took out;
@@ -180,6 +185,7 @@ class Extracted:
     extraction: extraction_pb2.Extraction
     cards: Spice
     points: Mapping[str, tuple[int, int]]
+    sizes: Mapping[str, tuple[int, int]]
     estimated_squares: extracted_marks.EstimatedSquares | None
     own_fill: extracted_marks.OwnFill
 
@@ -218,6 +224,11 @@ def of_extraction(
         extraction=extraction,
         cards=cards,
         points={point.device: (point.x_nm, point.y_nm) for point in extraction.points},
+        sizes={
+            card.name: (card.device.size.width_nm, card.device.size.length_nm)
+            for card in extraction.cards
+            if card.WhichOneof("element") == "device" and card.device.HasField("size")
+        },
         estimated_squares=(
             extracted_marks.EstimatedSquares(
                 squares.estimated,

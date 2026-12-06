@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import math
 import threading
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
@@ -209,17 +208,6 @@ _PassiveKind = Literal["pdk_capacitor", "pdk_resistor"]
 
 
 @dataclasses.dataclass(frozen=True)
-class _PassiveClass:
-    """How an extracted card of a PDK resistor or capacitor cell gives its
-    size (`SpiceGeometry` and `ResistorClass.fixed_width_nm`)."""
-
-    kind: _PassiveKind
-    width_param: str
-    length_param: str
-    fixed_width_nm: int
-
-
-@dataclasses.dataclass(frozen=True)
 class _PoolKey:
     """What an extracted passive card can't be told apart among: for a
     capacitor, its cell, top and bottom plates' nets in order, and size in
@@ -263,73 +251,15 @@ def _size(width_nm: int, length_nm: int) -> str:
     return f"{_um(width_nm)} by {_um(length_nm)} um"
 
 
-def _nm(value: str, unit_m: float) -> int | None:
-    """A length parameter read as LVS reads it (`lvs.rs`'s `nm`), in whole nm;
-    None where `value` isn't a finite number of the grammar."""
-    try:
-        read = external_spice.number(value, 0)
-    except external_spice.SpiceError:
-        return None
-    scaled = read * unit_m * 1e9
-    if not math.isfinite(scaled):
-        return None
-    return round(scaled)
-
-
-def _passive_classes(pdk: Pdk) -> dict[str, _PassiveClass]:
-    """The PDK's resistor and capacitor classes, by schematic cell name."""
-    classes: dict[str, _PassiveClass] = {}
+def _passive_kinds(pdk: Pdk) -> dict[str, _PassiveKind]:
+    """The PDK's resistor and capacitor classes' kinds, by schematic cell
+    name."""
+    kinds: dict[str, _PassiveKind] = {}
     for resistor in pdk.descriptor.resistor_classes:
-        classes[resistor.cell] = _PassiveClass(
-            kind="pdk_resistor",
-            width_param=resistor.spice.width,
-            length_param=resistor.spice.length,
-            fixed_width_nm=resistor.fixed_width_nm,
-        )
+        kinds[resistor.cell] = "pdk_resistor"
     for capacitor in pdk.descriptor.capacitor_classes:
-        classes[capacitor.cell] = _PassiveClass(
-            kind="pdk_capacitor",
-            width_param=capacitor.spice.width,
-            length_param=capacitor.spice.length,
-            fixed_width_nm=0,
-        )
-    return classes
-
-
-def _card_size(
-    card: external_spice.Card,
-    spec: _PassiveClass,
-    unit_m: float,
-) -> tuple[tuple[int, int] | None, list[str]]:
-    """The card's `(width_nm, length_nm)` from `spec` and `unit_m`, and any
-    missing or unreadable parameter names."""
-    params = {name.lower(): value for name, value in card.parameters.items()}
-    missing: list[str] = []
-    width_nm: int | None
-    if spec.width_param:
-        raw_w = params.get(spec.width_param.lower())
-        width_nm = None if raw_w is None else _nm(raw_w, unit_m)
-        if width_nm is None:
-            missing.append(spec.width_param)
-    elif spec.fixed_width_nm > 0:
-        width_nm = spec.fixed_width_nm
-    else:
-        width_nm = None
-        missing.append("width")
-
-    length_nm: int | None
-    if spec.length_param:
-        raw_l = params.get(spec.length_param.lower())
-        length_nm = None if raw_l is None else _nm(raw_l, unit_m)
-        if length_nm is None:
-            missing.append(spec.length_param)
-    else:
-        length_nm = None
-        missing.append("length")
-
-    if width_nm is None or length_nm is None:
-        return None, missing
-    return (width_nm, length_nm), []
+        kinds[capacitor.cell] = "pdk_capacitor"
+    return kinds
 
 
 def units(
@@ -341,6 +271,7 @@ def units(
     # ledare/spec/dut/block.py, which states the estimates that its check
     # loaded.
     estimated: Collection[str] = (),
+    sizes: Mapping[str, tuple[int, int]] | None = None,
 ) -> list[Unit]:
     """Which unit of which schematic device of `package` each device of the
     extracted netlist `spice`, parsed, of a cell that varies is, those of
@@ -349,6 +280,9 @@ def units(
     device's fingers by its place (`extracted`'s `places`), y then x; a
     resistor's or a capacitor's unit dealt from its pool in the extracted
     netlist's order, Magic's order, as the netlist gives no place of them.
+    A passive's size is `sizes`', by its card's name, its width and length
+    in whole nm, as the extraction's typed result gives them
+    (extraction.proto's `Device.size`); a netlist of text gives none.
 
     Passives in the flat netlist are pooled among the schematic devices that
     an extracted card can't be told apart among: a capacitor by its cell,
@@ -358,11 +292,10 @@ def units(
     devices sorted by path, each as many as its multiplier, so every
     schematic unit index is dealt to one card and the pool keeps the same
     set of draws as before layout. Raises a PlacesError if a passive card
-    lacks its class's width or length, has no candidate matching its plates'
+    has no size or one not above 0, has no candidate matching its plates'
     order or size, or a pool has another number of cards than its
     multipliers' sum."""
-    simulation = pdk_lib.simulation_of(pdk)
-    varying = {c.cell for c in simulation.mismatch_cells} | set(estimated)
+    varying = set(pdk_lib.simulator_facts_of(pdk).mismatch_cells) | set(estimated)
     found: list[Unit] = []
     fingers: dict[str, list[Place]] = defaultdict(list)
     for place in places:
@@ -383,7 +316,8 @@ def units(
         if c.extracted_cell
     }
     mosfets = names.mosfet_cells(package)
-    passive_classes = _passive_classes(pdk)
+    passive_kinds = _passive_kinds(pdk)
+    typed_sizes = sizes or {}
     pools: dict[_PoolKey, list[_SchematicPassive]] = defaultdict(list)
     schematic_passives: dict[str, _SchematicPassive] = {}
     passive_order: list[_SchematicPassive] = []
@@ -438,30 +372,37 @@ def units(
         schematic_passives[passive.flat_name] = passive
         passive_order.append(passive)
 
-    cards = {card.name: card for card in spice.cards}
     pool_cards: dict[_PoolKey, list[str]] = defaultdict(list)
     problems: list[str] = []
     for device, candidates in names.matched(spice, package, extracted_cells):
         if device.cell in mosfets or device.cell not in varying:
             continue
-        spec = passive_classes.get(device.cell)
-        if spec is None:
+        kind = passive_kinds.get(device.cell)
+        if kind is None:
             problems.append(
                 f"{device.name} ({device.describe()}): {device.cell} isn't a "
                 f"resistor or capacitor class of {pdk.name}"
             )
             continue
-        expected_terminals = 2 if spec.kind == "pdk_capacitor" else 3
+        expected_terminals = 2 if kind == "pdk_capacitor" else 3
         if len(device.nets) != expected_terminals:
             problems.append(
                 f"{device.name} ({device.describe()}) has {len(device.nets)} "
                 f"terminals, expected {expected_terminals}"
             )
             continue
-        size, missing = _card_size(cards[device.name], spec, simulation.length_unit_m)
+        size = typed_sizes.get(device.name)
         if size is None:
             problems.append(
-                f"{device.name} ({device.describe()}) has no {' or '.join(missing)}"
+                f"{device.name} ({device.describe()}) has no size in the "
+                "extraction's typed result"
+            )
+            continue
+        if min(size) <= 0:
+            problems.append(
+                f"{device.name} ({device.describe()}) has a size of {size[0]} by "
+                f"{size[1]} nm in the extraction's typed result, where a size "
+                "is above 0"
             )
             continue
         cand_passives = [
@@ -469,7 +410,7 @@ def units(
             for c in candidates
             if c.name in schematic_passives
         ]
-        if spec.kind == "pdk_capacitor":
+        if kind == "pdk_capacitor":
             ordered_cands = [c for c in cand_passives if c.key.nets == device.nets]
             if not ordered_cands:
                 problems.append(
@@ -541,6 +482,7 @@ def attach(
     estimated: Collection[str] = (),
     cards: Spice | None = None,
     points: Mapping[str, tuple[int, int]] | None = None,
+    sizes: Mapping[str, tuple[int, int]] | None = None,
 ) -> Block:
     """`dut` with the places of its fingers, found when a simulation first
     asks for them: from the block's cell, which `cell` gives when it is
@@ -552,10 +494,11 @@ def attach(
     ledare/sim/mismatch.py), those of the cells of `estimated`, whose
     mismatch Ledare estimates, too. `cell` is called once, for both. A cell
     or a `dut` before layout of another module than `package`'s top is an
-    error. Of a block of an extraction's typed result, the cards and the
-    devices' points are `cards` and `points`, the extraction's
-    (`extracted.of_extraction`), in place of `dut`'s module's text, parsed,
-    and its marks."""
+    error. Of a block of an extraction's typed result, the cards, the
+    devices' points and the passives' sizes are `cards`, `points` and
+    `sizes`, the extraction's (`extracted.of_extraction`), in place of
+    `dut`'s module's text, parsed, and its marks; a block of text gives no
+    passive's size (`units`)."""
     lock = threading.Lock()
     cells: list[Cell] = []
 
@@ -593,7 +536,7 @@ def attach(
         return drawn(draw(), package)
 
     def find_units() -> Sequence[Unit]:
-        return units(spice(), package, pdk, found(), estimated)
+        return units(spice(), package, pdk, found(), estimated, sizes)
 
     found = Places(find)
 

@@ -71,6 +71,12 @@ message PdkManifest {
   // (`PdkInfo.simulator.config`, ledare/pdk/simulation.proto), or empty if
   // the PDK names no simulator.
   string simulation = 13;
+
+  // Compiled `ledare.SimulatorFacts` `.binpb`, what Ledare's planning reads
+  // of the simulator (`PdkInfo.simulator.facts`,
+  // ledare/pdk/simulator_facts.proto), or empty if the PDK names no
+  // simulator.
+  string simulator_facts = 14;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's
