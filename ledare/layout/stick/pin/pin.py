@@ -336,8 +336,9 @@ class Source:
         creation and the rename, its close included. A save, or a move of
         the directory, in the instant between those last checks and the
         rename, or between the first check and the new file's creation,
-        is still not seen: nothing serializes an editor's writes, or a
-        move, with a run's."""
+        is still not seen, nor the diagram's deletion in the first of
+        those, which the rename then undoes: nothing serializes an
+        editor's writes, or a move, with a run's."""
         if not self.here():
             return False
         staged = f".{self.name}.stick_pin.{os.getpid()}"
