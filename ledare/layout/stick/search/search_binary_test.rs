@@ -382,7 +382,7 @@ fn limits_reach_the_freed_draws_alone_and_the_report_says_them() {
     for (given, words) in [
         (
             None,
-            "needs raised limits at work=10 (the `decide` pass's solve of the wire length)",
+            "needs raised limits at work=50 (the `decide` pass's solve of the wire length)",
         ),
         (
             Some("1000,10000000,11000.5"),
@@ -441,7 +441,7 @@ fn limits_reach_the_freed_draws_alone_and_the_report_says_them() {
             .chain(report.proposal.as_option().unwrap().results.iter())
         {
             let l = result.limits.as_option().unwrap();
-            assert_eq!((l.work, l.conflicts, l.budget), (10.0, 100_000, 110.0));
+            assert_eq!((l.work, l.conflicts, l.budget), (50.0, 100_000, 200.0));
         }
         let table = std::fs::read_to_string(output.join("table.md")).unwrap();
         let at = match given {

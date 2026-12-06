@@ -159,6 +159,48 @@ fn each_name_named_again_is_compared_once() {
 }
 
 #[test]
+fn a_work_limit_that_names_nothing_placed_still_says_where_the_choices_are() {
+    // A pass that left only gaps open names no item to place, and a
+    // diagram's words say where what a drawing chose is all the same, where
+    // a script's, which writes no such record, and the single-cut pass's,
+    // whose solve no statement of a gap shrinks, say nothing more.
+    let failure = |pass: Pass| Failure::WorkLimit {
+        pass,
+        limited: Limited {
+            what: "the wire length".to_string(),
+            limit: Limit::Work(10.0),
+            spent: Vec::new(),
+        },
+        open: Some(OpenChoices {
+            row_gaps: 2,
+            ..Default::default()
+        }),
+    };
+    let said = |pass: Pass, writer: &str| {
+        located(&failure(pass), &Expanded::default(), b"", "b.stk", writer).expect("located")
+    };
+    let plain = text(&failure(Pass::Decide));
+    assert_eq!(
+        said(Pass::Decide, "diagram"),
+        format!(
+            "{plain}\nWhat a version of the diagram that drew chose is in `bazel build \
+             :<block>_<pdk>_choices`, with the statement that states each as chosen where it \
+             has one: a gap as `exact_gap(ground, m1, 515)` where its bands or frames are \
+             labelled. `bazel run :<block>_stick_pin -- --pdk=<pdk>` draws the diagram at \
+             raised limits and writes those statements into it, under a switch, where they \
+             draw the same cell."
+        )
+    );
+    assert_eq!(said(Pass::Decide, "script"), plain);
+    let single = text(&failure(Pass::SingleCut));
+    assert_eq!(said(Pass::SingleCut, "diagram"), single);
+    assert!(
+        !single.contains("each gap between rows") && single.contains("draw a large layout"),
+        "{single}"
+    );
+}
+
+#[test]
 fn a_gap_statements_place_is_read_as_python_reads_it() {
     // `_statement`: a call closed on its line, one wrapped over lines with
     // a string's bracket, one whose bracket is on the next line, which is

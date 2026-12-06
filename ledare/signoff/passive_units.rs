@@ -473,7 +473,19 @@ pub fn units_of_with_modules(
                 Some(device::Kind::PdkCapacitor(c)) => {
                     capacitors.insert(&d.name, capacitor(c));
                 }
-                _ => {}
+                Some(
+                    device::Kind::Mosfet(_)
+                    | device::Kind::PdkDiode(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => {}
             }
         }
         for (name, r) in &resistors {

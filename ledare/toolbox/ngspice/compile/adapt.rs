@@ -672,6 +672,7 @@ pub(crate) fn device_kind_label(kind: Option<&device::Kind>) -> &'static str {
         Some(device::Kind::CurrentSource(_)) => DeviceKind::CurrentSource.name(),
         Some(device::Kind::Vcvs(_)) => DeviceKind::Vcvs.name(),
         Some(device::Kind::Vccs(_)) => DeviceKind::Vccs.name(),
+        Some(device::Kind::Switch(_)) => DeviceKind::Switch.name(),
         None => "None",
     }
 }
@@ -739,7 +740,8 @@ pub fn driven(fixture: &ExtractedFixture, drives: &[Drive]) -> Result<ExtractedF
                 | device::Kind::IdealCapacitor(_)
                 | device::Kind::IdealInductor(_)
                 | device::Kind::Vcvs(_)
-                | device::Kind::Vccs(_),
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
             )
             | None) => {
                 let label = device_kind_label(other.as_ref());

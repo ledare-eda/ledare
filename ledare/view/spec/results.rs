@@ -2212,8 +2212,8 @@ impl Filler<'_> {
         spec_test: &Test,
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Result<f64, String> {
-        let mut values: BTreeMap<String, Value> = BTreeMap::new();
-        let mut numbers: BTreeSet<String> = BTreeSet::new();
+        let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
+        let mut numbers: BTreeSet<Vec<String>> = BTreeSet::new();
         for (path, _) in spec_format::names(expr) {
             let (value, is_number) = match path.split_first() {
                 Some((root, rest))
@@ -2231,13 +2231,12 @@ impl Filler<'_> {
                 }
                 _ => scope.named(path)?,
             };
-            let joined = path.join(".");
             if is_number {
-                numbers.insert(joined.clone());
+                numbers.insert(path.to_vec());
             }
-            values.insert(joined, value);
+            values.insert(path.to_vec(), value);
         }
-        let units: BTreeMap<String, String> = values
+        let units: BTreeMap<Vec<String>, String> = values
             .iter()
             .map(|(name, value)| (name.clone(), value.unit.clone()))
             .collect();
@@ -2276,7 +2275,7 @@ impl Filler<'_> {
             Some(SampleMember::Every { key, .. }) => Some(key.to_string()),
             _ => key_hint.map(str::to_string),
         };
-        let mut values: BTreeMap<String, Value> = BTreeMap::new();
+        let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
         let all_names = spec_format::names(argument);
         let resolve_crossed = |crossed: Crossing,
                                rest: &[String],
@@ -2327,7 +2326,7 @@ impl Filler<'_> {
             };
             if root == measure {
                 let value = read_measure(message, measure, rest, &mut resolved_key)?;
-                values.insert(path.join("."), value);
+                values.insert(path.to_vec(), value);
             } else if spec_test
                 .measures
                 .iter()
@@ -2338,7 +2337,7 @@ impl Filler<'_> {
                     .decoded(outcomes.get(id.as_str()).copied())
                     .map_err(|why| SampleError::Extraction(format!("{root}: {why}")))?;
                 let value = read_measure(&other, root, rest, &mut resolved_key)?;
-                values.insert(path.join("."), value);
+                values.insert(path.to_vec(), value);
             } else if root == spec_format::LAYOUT {
                 let value = match scope.layout_crossing(rest) {
                     Ok(Some(crossed)) => {
@@ -2355,14 +2354,13 @@ impl Filler<'_> {
                             .to_string(),
                     )
                 })?;
-                values.insert(path.join("."), value);
+                values.insert(path.to_vec(), value);
             }
         }
         // Second pass: resolve spec formulas (including keyed formulas at the
         // collection key), parameters, requirements, condition and PDK names.
         for &(path, _) in &all_names {
-            let joined = path.join(".");
-            if values.contains_key(&joined) {
+            if values.contains_key(path) {
                 continue;
             }
             let value = match path.split_first() {
@@ -2389,9 +2387,9 @@ impl Filler<'_> {
                 }
                 _ => scope.value(path).map_err(|_| cannot_eval())?,
             };
-            values.insert(joined, value);
+            values.insert(path.to_vec(), value);
         }
-        let units: BTreeMap<String, String> = values
+        let units: BTreeMap<Vec<String>, String> = values
             .iter()
             .map(|(name, value)| (name.clone(), value.unit.clone()))
             .collect();

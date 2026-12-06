@@ -40,6 +40,7 @@
 
 mod check;
 mod diagnostic;
+mod elements;
 pub mod estimates;
 mod expression;
 pub mod formulas;
@@ -73,6 +74,9 @@ pub use check::{
     reads_layout_size,
 };
 pub use diagnostic::{At, Diagnostic, File};
+pub use elements::{
+    GAIN, SWITCH_VALUES, SwitchValue, TRANSCONDUCTANCE, element_values, switch_values,
+};
 pub use expression::{
     CONDITION, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
     SCHEMATIC, STATISTICS, Statistic, WORDS, axis_of, index_of, index_part, key_of, key_part,
@@ -80,13 +84,17 @@ pub use expression::{
 };
 pub use formulas::{Expanded, Factor, Formulas, MOST_AXES, Values, placed};
 pub use geometry::{
-    Axis, connectivity_input, driver_symbol, fixture_places, fixture_scene, format_element_value,
-    infer_dut_ports, resolve_geometry_fixture, shift_bench, strip_fixture_geometry,
+    Axis, circuit_port_kind, connectivity_input, driver_symbol, fixture_places, fixture_scene,
+    format_element_value, infer_dut_ports, resolve_geometry_fixture, shift_bench,
+    strip_fixture_geometry,
 };
 pub use names::keyed_read;
 pub use print::{WIDTH, canonical_expression, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
-pub use roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, ROLES, Role, port_words, role};
+pub use roles::{
+    Binds, CONTROLLED_PINS, ElementKind, ROLES, Role, SWITCH_PINS, chained_input, driver_pins,
+    port_words, role,
+};
 pub use schema::{
     ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, PortKinds, Schema,
     TypeRole, field_type, is_nanometres, named_elements,

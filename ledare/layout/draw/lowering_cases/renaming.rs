@@ -250,7 +250,18 @@ pub fn renamed_request(request: &lowering::Request) -> (lowering::Request, Names
                     c.a = net_of(nets, &c.a);
                     c.b = net_of(nets, &c.b);
                 }
-                other => panic!("a device that the renaming doesn't rename: {other:?}"),
+                other @ (Some(
+                    device::Kind::PdkDiode(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None) => panic!("a device that the renaming doesn't rename: {other:?}"),
             }
         }
     }

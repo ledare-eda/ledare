@@ -1108,6 +1108,16 @@ solver's budgets below cover its search. Lowering also spends time building
 constraints and preparing separation proofs and conflict explanations. A device
 count alone gives no reliable size limit.
 
+A solve near a build's work limits, which a small edit tips between drawing and
+failing, needs fewer open choices: subcells, statements of the choices that
+matter, or, for a stick diagram, its block's `<block>_stick_pin`. That tool
+draws the diagram free at raised limits and writes the rooms of vias' cuts and
+the gaps that the solve chose back into the diagram under a switch. It draws the
+pinned text at the build's limits and writes it only where its cell is the free
+one's, the same cells' Library, and it reports the CP-SAT work of both drawings
+(see
+[Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
+
 In one downstream GF180MCU CDAC experiment, the flat 256-unit layout's drawing
 action took 228 seconds, with a profile of lowering dominated by conflict
 explanation work. The tiled version's eight 32-unit subcells each lowered in
@@ -1141,28 +1151,32 @@ constraints, with each choice's option that the point stands in
 order. The metric solver, CP-SAT on one worker with presolve but without its
 dual reductions, behind a native boundary (`routing/lowering/solve/cpsat.h`),
 runs a solve's levels in one call, each solve after the first from the point
-before it, within 10 of its deterministic units and 100,000 conflicts a solve
-and 110 units a metric's solves in all, a build's limits, which only a tool that
-a designer runs raises, and its point is checked with exact integer arithmetic
-before Ledare accepts geometry. Every metric solve and query ranges over a box:
-coordinates stand within ±2^31 grid units, so every drawing that it solves lies
-in it, and a clearance's minimum is over it, which bounds every drawing whatever
-its sign. Where nothing else bounds it, it is near the box's edge, which fails
-the clearance; where the box binds a variable through another, it may be
-anywhere, and still bounds every drawing. A solve whose ties or objective end
-beyond half the box is `Unanchored`. A separation proof is sought only in a pass
-that draws, and there only on the sides on which the chosen coordinates keep the
-two shapes apart, where a sound proof holds too. The single-cut pass draws
-nothing and proves nothing, so a work limit in a minimum, or the decks' 32 bits
-at a shape where it would stand it, is no failure of a lowering's, and the pass
-that draws meets one of the request's own values, as a layer's least width past
-the decks' 32 bits; a room's request proves nothing either. Narrowing an
-infeasible solve's rows to a conflict shares the budget, and checks the sum that
-a conflict without binaries reports in exact arithmetic. A solve that meets a
-limit raises `metric.WorkLimit`, an `OutOfBudget` where the limit is the budget,
-which holds what spent the work: the pass whose metric met it (`pass_`,
-`"single_cut"`, `"decide"`, `"draw"` or `"room"`), the level or the query whose
-solve met a solve's limit (`what`), the limit at its value (`limit`,
+before it, within 50 of its deterministic units for each level of a solve and
+each query (10 for each solve of a conflict's narrowing, or less where the work
+limit is less), 100,000 conflicts for each search of a solve and 200 units a
+metric's solves in all, a build's limits, which only a tool that a designer runs
+raises, and its point is checked with exact integer arithmetic before Ledare
+accepts geometry. Every metric solve and query ranges over a box: coordinates
+stand within ±2^31 grid units, so every drawing that it solves lies in it, and a
+clearance's minimum is over it, which bounds every drawing whatever its sign.
+Where nothing else bounds it, it is near the box's edge, which fails the
+clearance; where the box binds a variable through another, it may be anywhere,
+and still bounds every drawing. A solve whose ties or objective end beyond half
+the box is `Unanchored`. A separation proof is sought only in a pass that draws,
+and there only on the sides on which the chosen coordinates keep the two shapes
+apart, where a sound proof holds too. The single-cut pass draws nothing and
+proves nothing, so a work limit in a minimum, or the decks' 32 bits at a shape
+where it would stand it, is no failure of a lowering's, and the pass that draws
+meets one of the request's own values, as a layer's least width past the decks'
+32 bits; a room's request proves nothing either. Narrowing an infeasible solve's
+rows to a conflict shares the budget, each of its solves held to 10 units at
+most, as a search that finds no more conflicts can grow its memory with its
+work; one that stops there gives the rows that it has so far, saying so. It
+checks the sum that a conflict without binaries reports in exact arithmetic. A
+solve that meets a limit raises `metric.WorkLimit`, an `OutOfBudget` where the
+limit is the budget, which holds what spent the work: the pass whose metric met
+it (`pass_`, `"single_cut"`, `"decide"`, `"draw"` or `"room"`), the level or the
+query whose solve met a solve's limit (`what`), the limit at its value (`limit`,
 `failures.Limit`) and what each kind of the metric's calls of CP-SAT spent, the
 work that the metric carried in from those before it among it (`spent`,
 `failures.Spent`: solves, clearance queries, points within half the box and
@@ -1180,16 +1194,45 @@ its own: the pads' sides, the frame clearances (two frames' shapes' sides and a
 pinned gap's larger of the stated gap and the rules'), the places by a matched
 group's gates (a side of a gate kept off, or a place over the gates under equal
 coverage) and the latch-up step choices, which several rows may share. Its words
-say the same, the three largest groups of pairs and the others' count, and what
-to state, as the current DAC's diagram with every track freed
-(`stick_draw_report --free='*'`) says on gf180mcuD: "the decide pass's metric
-solve of the wire length reached its work limit, 10 of CP-SAT's deterministic
-units (its 1 solve spent 15.03 of them): it proves nothing of the layouts that
-the routing states; the pass left open 213 order choices (160 between a via and
-a segment, 20 between two segments, 16 between a via and a row's metal and 17
-between other items), 81 choices of vias' cuts, 15 gaps between rows, 848 pads'
-sides of shapes and 8 places by matched groups' gates: state an order between
-two items, a via's cuts or a gap in nm".
+give the advice that applies, in a fixed order, then the same, the three largest
+groups of pairs and the others' count, as the current DAC's diagram with every
+track freed, held to a work limit of 10
+(`stick_draw_report --free='*' --limits=10,100000,110`), says on gf180mcuD: "the
+decide pass's metric solve of the lengths reached its work limit, 10 of CP-SAT's
+deterministic units, which applies to each level of a solve and to each query
+separately, so that what the one that stopped there would need to finish is
+unknown (in all, its 1 solve spent 18.7 of them): it proves nothing of the
+layouts that the routing states; to shrink the solve, state each via's cuts and
+each gap between rows as a drawing that finished chose them, use
+`cut_choices("heuristic")`, draw a large layout as subcells or state an order
+between two items; the pass left open 379 order choices (204 between a via and a
+segment, 131 between two vias, 20 between two segments and 24 between other
+items), 81 choices of vias' cuts, 15 gaps between rows, 780 pads' sides of
+shapes and 12 places by matched groups' gates".
+
+A work limit applies to each level of a solve and to each query separately. A
+solve runs the objective's levels in one call, so the units that it spent are
+those of all its levels, the earlier ones' and then the stopped level's, which
+reached the limit: a solve that spent 12.15 of a limit of 10 isn't a little over
+it, and what its level needs to finish is unknown, 17 to 22 units in one block's
+measurement. CP-SAT applies a conflict limit to each internal search of a level
+or query, and a level may run several, so that its words name the level or query
+whose solve met it and say that the limit applies to each search. Stating
+choices is what shrinks the solve. On that block's decide pass, which spent 21.1
+units with nothing stated, `cut_choices("heuristic")` brought it to 15.0, each
+via's `cuts` as a drawing that drew chose them to 8.3, each gap between rows as
+chosen to 10.1 and both to 2.9, each drawing the same cell; the words name, each
+where it applies, the vias' cuts and the gaps between rows and between frames,
+the heuristic mode and subcells first and an order between two items last,
+which, like a gap between frames, wasn't measured. The single-cut pass models
+every via with room for one cut, frees every gap and opens no choice among
+ambiguous orders, so its advice is subcells alone. For a stick diagram the
+`<block>_<pdk>_choices` target holds what a drawing chose, from a version of the
+diagram that drew, with the statement that states each where it has one
+([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)),
+and the block's `<block>_stick_pin` writes those statements into the diagram
+from a drawing at raised limits, as the failure's note says too
+([Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
 
 The drawing program locates lowering failures at the diagram's or script's
 places through `draw/failure_words.rs`'s `located_with` (and `located`), which

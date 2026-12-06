@@ -30,6 +30,7 @@ Kind = Literal[
     "current_source",
     "vcvs",
     "vccs",
+    "switch",
 ]
 
 
@@ -199,6 +200,20 @@ KINDS: dict[Kind, Facts] = {
         limits=None,
         voltage_figures=None,
         spice_prefix="G",
+        extracted_prefixes="",
+        unit_passive=False,
+        body=None,
+    ),
+    # A behavioural source's letter: the law of its resistance is no SPICE
+    # switch's (circuit.proto's `Switch`).
+    "switch": Facts(
+        terminals=("a", "b", "cp", "cn"),
+        ends=("a", "b"),
+        ideal=True,
+        classes=None,
+        limits=None,
+        voltage_figures=None,
+        spice_prefix="B",
         extracted_prefixes="",
         unit_passive=False,
         body=None,

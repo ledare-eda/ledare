@@ -282,6 +282,29 @@ pub(crate) fn made_of_options(
     all_curves: bool,
     saved_curves: bool,
 ) -> Result<BenchView, Vec<String>> {
+    made_of_bench(
+        BENCH,
+        spec,
+        schematic,
+        extracted,
+        unsimulated,
+        all_curves,
+        saved_curves,
+    )
+}
+
+/// The view of `bench` and `spec`, with `unsimulated`, `all_curves`, and
+/// `saved_curves`.
+pub(crate) fn made_of_bench(
+    bench: &'static str,
+    spec: &'static str,
+    schematic: Option<crate::results::Check>,
+    extracted: Option<crate::results::Check>,
+    unsimulated: Vec<(String, String)>,
+    all_curves: bool,
+    saved_curves: bool,
+) -> Result<BenchView, Vec<String>> {
+    let text = bench;
     let descriptors = descriptors();
     let pool = Arc::new(DescriptorPool::new(descriptors.clone()).expect("a pool"));
     let parameters = message(
@@ -299,7 +322,7 @@ pub(crate) fn made_of_options(
         ],
     );
     let package = circuit();
-    let bench = read_bench(BENCH).expect("the bench reads");
+    let bench = read_bench(text).expect("the bench reads");
     let scenes: BTreeMap<_, _> = bench
         .fixtures
         .iter()
@@ -316,7 +339,7 @@ pub(crate) fn made_of_options(
             pdk_name: "test",
             bench: Text {
                 path: "test.bench",
-                text: BENCH,
+                text,
             },
             spec: Text {
                 path: "test.spec",

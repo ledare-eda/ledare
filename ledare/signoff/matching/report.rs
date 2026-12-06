@@ -506,7 +506,17 @@ fn measured_kind(kind: Option<DeviceKind>) -> &'static str {
         Some(DeviceKind::Mosfet) => "mosfet",
         Some(DeviceKind::PdkResistor) => "resistor",
         Some(DeviceKind::PdkCapacitor) => "capacitor",
-        Some(other) => other.name(),
+        Some(
+            other @ (DeviceKind::PdkDiode
+            | DeviceKind::IdealResistor
+            | DeviceKind::IdealCapacitor
+            | DeviceKind::IdealInductor
+            | DeviceKind::VoltageSource
+            | DeviceKind::CurrentSource
+            | DeviceKind::Vcvs
+            | DeviceKind::Vccs
+            | DeviceKind::Switch),
+        ) => other.name(),
         None => "",
     }
 }
@@ -871,7 +881,23 @@ fn members(
                     Some(r.body.clone()),
                     r.device_class.clone(),
                 ),
-                (_, true) => (
+                (
+                    None
+                    | Some(
+                        device::Kind::Mosfet(_)
+                        | device::Kind::PdkCapacitor(_)
+                        | device::Kind::PdkDiode(_)
+                        | device::Kind::IdealResistor(_)
+                        | device::Kind::IdealCapacitor(_)
+                        | device::Kind::IdealInductor(_)
+                        | device::Kind::VoltageSource(_)
+                        | device::Kind::CurrentSource(_)
+                        | device::Kind::Vcvs(_)
+                        | device::Kind::Vccs(_)
+                        | device::Kind::Switch(_),
+                    ),
+                    true,
+                ) => (
                     String::new(),
                     String::new(),
                     Some(String::new()),
@@ -880,7 +906,23 @@ fn members(
                 (Some(device::Kind::PdkCapacitor(c)), false) => {
                     (c.a.clone(), c.b.clone(), None, c.device_class.clone())
                 }
-                (_, false) => (String::new(), String::new(), None, String::new()),
+                (
+                    None
+                    | Some(
+                        device::Kind::Mosfet(_)
+                        | device::Kind::PdkResistor(_)
+                        | device::Kind::PdkDiode(_)
+                        | device::Kind::IdealResistor(_)
+                        | device::Kind::IdealCapacitor(_)
+                        | device::Kind::IdealInductor(_)
+                        | device::Kind::VoltageSource(_)
+                        | device::Kind::CurrentSource(_)
+                        | device::Kind::Vcvs(_)
+                        | device::Kind::Vccs(_)
+                        | device::Kind::Switch(_),
+                    ),
+                    false,
+                ) => (String::new(), String::new(), None, String::new()),
             };
             devices.insert(d.name.as_str(), found);
         }

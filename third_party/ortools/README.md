@@ -95,10 +95,11 @@ any time that matters. With presolve, whose affine relations make it trivial, it
 solves at once, which is one reason the metric solve runs with presolve
 (decisions/routing.md, "The metric solve runs CP-SAT, ..."); it bounds each
 solve's conflicts too (`kConflictLimit` in cpsat.h, 100,000, where a layout's
-solves take 1,881 at most and a test's 6,240), a deterministic backstop for a
-clock that can misaccount, and `cpsat_rust_test`
-(`a_model_whose_search_climbed_a_domain_solves_at_once`) holds that the model
-solves at once, by itself and in a narrowing. The upstream issue is to be filed.
+solves took 1,881 at most and a test's 6,240, and at Ledare fbcbaa972 every
+layout's 247 at most), a deterministic backstop for a clock that can misaccount,
+and `cpsat_rust_test` (`a_model_whose_search_climbed_a_domain_solves_at_once`)
+holds that the model solves at once, by itself and in a narrowing. The upstream
+issue is to be filed.
 
 ## A level-zero propagation that crept across the box
 
@@ -157,19 +158,22 @@ decisions in all, until the work limit of 10 units stops it, as UNKNOWN, after
 32.6 s and at 3.8 GB, about 0.9 GB per unit of its work past the descent's
 start. So it is bounded but costly: a narrowing can take that more than once,
 each trial up to the work limit, and several solves run at once under Bazel's
-`--local_test_jobs`, each taking its own. The same rows without the literals are
-infeasible at once, and with `lp_primal_tolerance` at 1e-10 rather than 1e-7 the
-narrowing's form is too, in 4 conflicts, which suggests that the LP's relaxation
-of the rows over the box hides the contradiction, unconfirmed. No layout's solve
-or test's reaches it (`kConflictLimit` stays 100,000: a limit under the
-descent's start would leave too little room over the solves' conflicts,
-decisions/routing.md, "Budget the metric solve's work in CP-SAT's deterministic
-time and its conflicts, ..."). `lp_primal_tolerance` stays at CP-SAT's default,
-1e-7: the metric solve's parameters are one pinned configuration for every
-solve, whose work the limits were measured in and metric_expectations.txtpb
-holds to its bits (the same entry), and 1e-10 moves that work (commit 7e66f9dc4)
-to end a case that no layout's solve or test's reaches, that the work limit
-bounds and whose cause is unconfirmed. The upstream issue is to be filed.
+`--local_test_jobs`, each taking its own. Each solve of a narrowing keeps a work
+limit of 10 (metric.rs's `NARROW_WORK_LIMIT`) where a build's other solves have
+50 (from 2026-12-05), as at 50 a descent at that rate could take about 40 GB.
+The same rows without the literals are infeasible at once, and with
+`lp_primal_tolerance` at 1e-10 rather than 1e-7 the narrowing's form is too, in
+4 conflicts, which suggests that the LP's relaxation of the rows over the box
+hides the contradiction, unconfirmed. No layout's solve or test's reaches it
+(`kConflictLimit` stays 100,000: a limit under the descent's start would leave
+too little room over the solves' conflicts, decisions/routing.md, "Budget the
+metric solve's work in CP-SAT's deterministic time and its conflicts, ...").
+`lp_primal_tolerance` stays at CP-SAT's default, 1e-7: the metric solve's
+parameters are one pinned configuration for every solve, whose work the limits
+were measured in and metric_expectations.txtpb holds to its bits (the same
+entry), and 1e-10 moves that work (commit 7e66f9dc4) to end a case that no
+layout's solve or test's reaches, that the work limit bounds and whose cause is
+unconfirmed. The upstream issue is to be filed.
 
 ## Presolve's dual reductions
 

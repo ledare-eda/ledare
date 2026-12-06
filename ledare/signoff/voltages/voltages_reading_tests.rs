@@ -115,6 +115,52 @@ fn an_own_figure_holds_each_finding_again() {
 }
 
 #[test]
+fn a_refused_own_figure_leaves_the_transients_figure_holding() {
+    let mut figures = Dict::new();
+    figures.set(
+        "core",
+        TransientFigure {
+            peak: 1.3,
+            duty: 0.05,
+            why: "brief".to_string(),
+        },
+    );
+    let transient_met = |held: &Held| {
+        held.events
+            .iter()
+            .any(|e| matches!(e, Event::Transient { met: true, .. }))
+    };
+    // The estimate's own figure, refused, holds nothing: the finding stays
+    // the estimate's, which the class's figure for its transients holds, as
+    // without the override.
+    let held = hold(&report(), &own("core: nmos", 1.0), &figures);
+    let messages: Vec<&str> = held.issues.iter().map(|i| i.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "the target gives e's own figure of 'core: nmos', 1 V, on gf180mcuD: a block \
+             overrides an estimate with a figure of its own, or takes it"
+        ]
+    );
+    assert!(
+        !held.events.iter().any(|e| matches!(e, Event::Held { .. })),
+        "{:?}",
+        held.events
+    );
+    assert!(transient_met(&held), "{:?}", held.events);
+    assert_eq!(held.figure_problems, Vec::<String>::new());
+    assert_eq!(
+        hold(&report(), &Taken::default(), &figures).events,
+        held.events
+    );
+    // A figure of the block's own that holds it leaves the transients'
+    // figure none of it.
+    let held = hold(&report(), &own("core: nmos", 1.1), &figures);
+    assert!(held.issues.is_empty(), "{:?}", held.issues);
+    assert!(!transient_met(&held), "{:?}", held.events);
+}
+
+#[test]
 fn a_transient_meets_its_class_s_own_figure() {
     let mut figures = Dict::new();
     figures.set(
@@ -1241,6 +1287,108 @@ fn an_override_keeps_the_statement_held() {
 }
 
 #[test]
+fn an_item_s_entry_of_a_stated_junction_is_refused_unmarked() {
+    // As a block that listed the junction, was refused, and then stated it:
+    // the entry that stays is refused, whatever its at_most, and marks
+    // nothing known.
+    for most in [1.2, 1.5] {
+        let (mut report, held) = held_report(&forward(0.4, true), &Taken::default(), &Dict::new());
+        assert_eq!(held_problems(&held), Vec::<String>::new());
+        let listed = entries_of(&[("M1: forward V_DB", "a test's", Some(most))]);
+        let mut marks = Vec::new();
+        let words = judge(&mut report, TARGET, "", &listed, &mut marks).unwrap();
+        assert_eq!(
+            words,
+            [
+                "known_violations lists M1: forward V_DB, which the block states \
+                 forward-biased (ForwardBiased), so that its forward bias past its figure is \
+                 the block's and needs no entry on sky130A: remove it from the list"
+            ],
+            "{most}"
+        );
+        assert!(
+            !marks.iter().any(|m| matches!(m, Mark::Known { .. })),
+            "{marks:?}"
+        );
+        assert!(report.terminals[0].known.is_empty());
+        assert_eq!(report.terminals[0].stated, "a pad's");
+    }
+}
+
+#[test]
+fn an_item_s_entry_of_a_stated_junction_is_refused_by_any_of_its_findings() {
+    // The junction's DC finding is over its figure, which the statement
+    // makes the block's; its transient is further, within its tolerance, so
+    // not over and not marked by the statement, and is the item's worst.
+    let mut measured = forward(0.301, true);
+    measured.terminals[0].beyond_v = 0.301;
+    let mut transient = measured.terminals[0].clone();
+    transient.volts = 0.305;
+    transient.ratio = 0.305 / 0.3;
+    transient.beyond_v = 0.295;
+    transient.over = false;
+    measured.transients.push(transient);
+    let (mut report, held) = held_report(&measured, &Taken::default(), &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    assert_eq!(report.terminals[0].stated, "a pad's");
+    assert_eq!(report.transients.last().unwrap().stated, "");
+    let listed = entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]);
+    let mut marks = Vec::new();
+    let words = judge(&mut report, TARGET, "", &listed, &mut marks).unwrap();
+    assert_eq!(
+        words,
+        [
+            "known_violations lists M1: forward V_DB, which the block states forward-biased \
+             (ForwardBiased), so that its forward bias past its figure is the block's and \
+             needs no entry on sky130A: remove it from the list"
+        ]
+    );
+    assert!(
+        !marks.iter().any(|m| matches!(m, Mark::Known { .. })),
+        "{marks:?}"
+    );
+    assert!(report.terminals[0].known.is_empty());
+    assert!(report.transients.last().unwrap().known.is_empty());
+}
+
+#[test]
+fn an_override_of_the_estimate_s_own_figure_leaves_it_the_estimate_s() {
+    // The override is refused, and the finding stays held by the estimate,
+    // which its failure names: not the block's own figure.
+    let taken = override_taken("estimated_forward_bias", "a test's", "core: nmos", 0.3);
+    let measured = forward(0.4, false);
+    let (mut report, held) = held_report(&measured, &taken, &Dict::new());
+    let problems = held_problems(&held);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("gives estimated_forward_bias's own figure of 'core: nmos'"),
+        "{problems:?}"
+    );
+    assert!(!report.terminals[0].own_figure);
+    assert_eq!(
+        (report.terminals[0].limit_v, report.terminals[0].over),
+        (measured.terminals[0].limit_v, true)
+    );
+    let words = judged_words(&mut report, "", &[]);
+    assert!(
+        words.iter().any(|w| w.starts_with(
+            "M1: forward V_DB is forward-biased past its figure, which is the PDK package's \
+             estimate (estimated_forward_bias);"
+        )),
+        "{words:?}"
+    );
+    // A decline clears the mark of a report that an own figure held before.
+    let mut again = measured.clone();
+    again.terminals[0].own_figure = true;
+    let mut declined = Taken::default();
+    declined
+        .declined
+        .set("estimated_forward_bias", "a test's".to_string());
+    let (after, _) = held_report(&again, &declined, &Dict::new());
+    assert!(!after.terminals[0].own_figure);
+}
+
+#[test]
 fn a_stale_statement_fails_unless_listed() {
     let (mut report, held) = held_report(&forward(0.2, true), &Taken::default(), &Dict::new());
     assert_eq!(held_problems(&held), Vec::<String>::new());
@@ -1286,36 +1434,196 @@ fn a_stale_statement_fails_unless_listed() {
     );
 }
 
+const ESTIMATE_WAY: &str = "give the block's own figure in an estimate_override of \
+                            estimated_forward_bias, with why";
+
+/// What an unstated junction past its figure fails with, by what its figure
+/// is: the PDK package's estimate, the PDK's own figure, or the block's own
+/// in place of the estimate.
 #[test]
 fn an_unstated_junction_past_its_figure_needs_the_statement() {
     let (report, held) = held_report(&forward(0.4, false), &Taken::default(), &Dict::new());
     assert_eq!(held_problems(&held), Vec::<String>::new());
-    let expected = [
-        "M1: forward V_DB is forward-biased past its figure, which GF180MCU's 14.3 asks a block \
-         to state (ForwardBiased), marking its diffusion and ringing it, and which no entry of \
-         the exceptions file waives on sky130A: M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical \
-         at tt",
-    ];
-    for known in [
-        vec![],
-        entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]),
-    ] {
+    let described = "M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical at tt";
+    let estimate = format!(
+        "M1: forward V_DB is forward-biased past its figure, which is the PDK package's \
+         estimate (estimated_forward_bias); GF180MCU's 14.3 asks a block to state such a \
+         junction (ForwardBiased), marking its diffusion and ringing it, and on sky130A no \
+         known_violations entry can accept it, so state it, or {ESTIMATE_WAY}: {described}"
+    );
+    let refusal = format!(
+        "known_violations lists M1: forward V_DB, which can't accept it on sky130A: it is \
+         forward-biased past its figure, and GF180MCU's 14.3 asks a block to state such a \
+         junction (ForwardBiased): remove it from the list, and state it, or {ESTIMATE_WAY}"
+    );
+    // An item's entry accepts nothing of it, whatever its at_most, and marks
+    // nothing known.
+    for most in [0.5, 1.5, 100.0] {
+        let known = entries_of(&[("M1: forward V_DB", "a test's", Some(most))]);
         let mut judged = report.clone();
-        assert_eq!(judged_words(&mut judged, "", &known), expected);
+        let mut marks = Vec::new();
+        assert_eq!(
+            judge(&mut judged, TARGET, "", &known, &mut marks).unwrap(),
+            [estimate.clone(), refusal.clone()],
+            "{most}"
+        );
+        assert_eq!(marks, [Mark::Cleared], "{most}");
+        assert!(judged.terminals[0].known.is_empty(), "{most}");
+        assert!(judged.terminals[0].known_by.is_empty(), "{most}");
     }
+    let mut judged = report.clone();
+    assert_eq!(
+        judged_words(&mut judged, "", &[]),
+        std::slice::from_ref(&estimate)
+    );
+    // Where the PDK's own figure holds it, there is no estimate to override.
+    let mut pdk = report.clone();
+    pdk.terminals[0].estimate.clear();
+    pdk.estimated.clear();
+    assert_eq!(
+        judged_words(&mut pdk, "", &[]),
+        [format!(
+            "M1: forward V_DB is forward-biased past its figure; GF180MCU's 14.3 asks a block \
+             to state such a junction (ForwardBiased), marking its diffusion and ringing it, \
+             and on sky130A no known_violations entry can accept it, so state it: {described}"
+        )]
+    );
+    // Where the block's own figure holds it, it is that figure to change.
+    let taken = override_taken(
+        "estimated_forward_bias",
+        "a test's",
+        "core: nmos",
+        0.3 - 1e-3,
+    );
+    let (mut own, held) = held_report(&forward(0.4, false), &taken, &Dict::new());
+    assert_eq!(held_problems(&held), Vec::<String>::new());
+    assert!(own.terminals[0].own_figure);
+    let words = judged_words(&mut own, "", &[]);
+    assert_eq!(words.len(), 1);
+    assert!(
+        words[0].starts_with(
+            "M1: forward V_DB is forward-biased past its figure, which is the block's own \
+             figure of estimated_forward_bias; GF180MCU's 14.3 asks a block to state such a \
+             junction (ForwardBiased), marking its diffusion and ringing it, and on sky130A no \
+             known_violations entry can accept it, so state it, or change the block's own \
+             figure in its estimate_override of estimated_forward_bias, with why: "
+        ),
+        "{words:?}"
+    );
     // Without a latchup_mark_source on the report, fall back to neutral wording.
     let mut without_source = forward(0.4, false);
     without_source.latchup_mark_source.clear();
     let (mut neutral, _) = held_report(&without_source, &Taken::default(), &Dict::new());
     assert_eq!(
         judged_words(&mut neutral, "", &[]),
+        [estimate.replace("GF180MCU's 14.3", "the PDK's latch-up rule")]
+    );
+}
+
+/// `kicked`'s block on a PDK that marks a forward-biased diffusion, whose M3
+/// is forward-biased past its figure, which y puts there, unstated.
+fn kicked_unstated() -> Report {
+    let mut report = kicked();
+    report.latchup_marked = true;
+    report.latchup_mark_source = "GF180MCU's 14.3".into();
+    report
+}
+
+/// The refusals among a verdict's words.
+fn refusals(words: Vec<String>) -> Vec<String> {
+    words
+        .into_iter()
+        .filter(|word| word.starts_with("known_violations lists"))
+        .collect()
+}
+
+#[test]
+fn a_node_s_entry_can_t_accept_an_unstated_junction() {
+    let state = ": remove it from the list, and state it";
+    let listed = entries_of(&[("y: PMOS forward bias", "a forward bias", Some(1.6))]);
+    let mut report = kicked_unstated();
+    let words = judged_words(&mut report, "", &listed);
+    assert!(
+        words
+            .iter()
+            .any(|w| w.starts_with("M3: forward V_DB is forward-biased past its figure;")),
+        "{words:?}"
+    );
+    assert_eq!(
+        refusals(words),
+        [format!(
+            "known_violations lists y: PMOS forward bias, which can't accept M3: forward V_DB on \
+             sky130A: y puts it past its figure, and GF180MCU's 14.3 asks a block to state such \
+             a junction (ForwardBiased){state}"
+        )]
+    );
+    assert_eq!(report.transients[3].known, "");
+    // The estimate that holds it can be given a figure of the block's own.
+    let mut estimated = kicked_unstated();
+    estimated.transients[3].estimate = "estimated_forward_bias".into();
+    estimated.estimated.push(EstimatedFigure {
+        hazard: "voltages".into(),
+        figure: "core: pmos".into(),
+        field: "forward_bias".into(),
+        estimate: "estimated_forward_bias".into(),
+        firmness: "Ledare's rough estimate".into(),
+        held: 1,
+        ..Default::default()
+    });
+    let words = judged_words(&mut estimated, "", &listed);
+    assert!(
+        words.iter().any(|w| w.starts_with(
+            "M3: forward V_DB is forward-biased past its figure, which is the PDK package's \
+             rough estimate (estimated_forward_bias);"
+        )),
+        "{words:?}"
+    );
+    assert_eq!(
+        refusals(words),
+        [format!(
+            "known_violations lists y: PMOS forward bias, which can't accept M3: forward V_DB on \
+             sky130A: y puts it past its figure, and GF180MCU's 14.3 asks a block to state such \
+             a junction (ForwardBiased){state}, or {ESTIMATE_WAY}"
+        )]
+    );
+    // A node that puts no item over its figure keeps its own refusal, and a
+    // node that puts one that needs no statement there accepts it.
+    let mut report = kicked_unstated();
+    let listed = entries_of(&[
+        ("z: PMOS forward bias", "why", Some(1.6)),
+        ("y: overshoot", "a kick", Some(1.14)),
+    ]);
+    assert_eq!(
+        refusals(judged_words(&mut report, "", &listed)),
         [
-            "M1: forward V_DB is forward-biased past its figure, which the PDK's latch-up rule \
-             asks a block to state (ForwardBiased), marking its diffusion and ringing it, and \
-             which no entry of the exceptions file waives on sky130A: M1: forward V_DB, 0.4 V, \
-             1.33 of 0.3 V; typical at tt",
+            "known_violations lists z: PMOS forward bias, but z puts no item over its figure by \
+             PMOS forward bias in block on sky130A: remove it from the list"
         ]
     );
+}
+
+#[test]
+fn an_item_s_entry_can_t_accept_an_unstated_junction() {
+    for most in [1.2, 1.6] {
+        let listed = entries_of(&[("M3: forward V_DB", "why", Some(most))]);
+        let mut report = kicked_unstated();
+        let mut marks = Vec::new();
+        let words = judge(&mut report, TARGET, "", &listed, &mut marks).unwrap();
+        assert_eq!(
+            refusals(words),
+            [
+                "known_violations lists M3: forward V_DB, which can't accept it on sky130A: it \
+                 is forward-biased past its figure, and GF180MCU's 14.3 asks a block to state \
+                 such a junction (ForwardBiased): remove it from the list, and state it"
+            ],
+            "{most}"
+        );
+        assert!(
+            !marks.iter().any(|m| matches!(m, Mark::Known { .. })),
+            "{marks:?}"
+        );
+        assert!(report.transients[3].known.is_empty());
+    }
 }
 
 #[test]
@@ -1352,10 +1660,12 @@ known_violation {
   why: \"<why>\"
   item { name: \"a: overshoot\" at_most: 1.21 }
 }
-For voltages on sky130A, which marks a forward-biased diffusion and no exceptions-file entry \
-waives, the block's schematic would state each junction forward-biased, in its intents, with \
-why, which marks its diffusion and rings its row:
-    ForwardBiased(\"M1\", \"d\", \"<why>\"),  # M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical at tt";
+For voltages on sky130A, which marks a forward-biased diffusion and where no known_violations \
+entry can accept a junction past its figure, the block's schematic would state each junction \
+forward-biased, in its intents, with why, which marks its diffusion and rings its row:
+    forward_biased(\"M1\", \"d\", why = \"<why>\"),  # M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical at tt
+Or, where the figure is the PDK package's estimate, an estimate_override of \
+estimated_forward_bias in the target's exceptions file, with the block's own figure and why.";
     for known in [
         vec![],
         entries_of(&[("M1: forward V_DB", "a test's", Some(1.5))]),
@@ -1373,12 +1683,12 @@ fn a_placed_block_s_statement_is_in_its_module() {
     let text = to_list_text(&report, &[], &Taken::default(), "");
     let statements: Vec<&str> = text
         .lines()
-        .filter(|line| line.contains("ForwardBiased("))
+        .filter(|line| line.contains("forward_biased("))
         .collect();
     assert_eq!(
         statements,
         [
-            "    ForwardBiased(\"M1\", \"s\", \"<why>\"),  # X1:M1: forward V_SB, 0.4 V, 1.33 of \
+            "    forward_biased(\"M1\", \"s\", why = \"<why>\"),  # X1:M1: forward V_SB, 0.4 V, 1.33 of \
              0.3 V; typical at tt in X1's module"
         ]
     );

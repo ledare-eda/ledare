@@ -848,12 +848,13 @@ reports {
       device_class: "thick_oxide"
       kind: "nmos"
       quantity: "forward V_SB"
-      volts: 0.01
+      volts: 0.34
       state: "MN1: forward V_SB"
       condition: "tt, 90 °C, vdd 7.27 V"
-      ratio: inf
+      limit_v: 0.3
+      ratio: 1.1333333333333335
       over: true
-      beyond_v: 0.00999799
+      beyond_v: 0.33999766000000003
       estimate: "estimated_forward_bias"
     }
     terminals {
@@ -862,12 +863,13 @@ reports {
       device_class: "thick_oxide"
       kind: "nmos"
       quantity: "forward V_DB"
-      volts: 0.01
+      volts: 0.34
       state: "MN1: forward V_SB"
       condition: "tt, 90 °C, vdd 7.27 V"
-      ratio: inf
+      limit_v: 0.3
+      ratio: 1.1333333333333335
       over: true
-      beyond_v: 0.00999799
+      beyond_v: 0.33999766000000003
       estimate: "estimated_forward_bias"
     }
     terminals {
@@ -953,13 +955,13 @@ reports {
       device_class: "core"
       kind: "pmos"
       quantity: "forward V_SB"
-      volts: 0.12000000000000001
+      volts: 0.34
       state: "MP0: forward V_SB"
       condition: "tt, 90 °C, vdd 7.27 V"
-      limit_v: 0.1
-      ratio: 1.2
+      limit_v: 0.3
+      ratio: 1.1333333333333335
       over: true
-      beyond_v: 0.11999788000000002
+      beyond_v: 0.33999766000000003
       estimate: "estimated_forward_bias"
     }
     terminals {
@@ -971,8 +973,8 @@ reports {
       volts: 4.003
       state: "MP0: V_DS"
       condition: "tt, 90 °C, vdd 7.27 V"
-      limit_v: 0.1
-      ratio: 40.03
+      limit_v: 0.3
+      ratio: 13.343333333333334
       over: true
       beyond_v: 4.002993997
       estimate: "estimated_forward_bias"
@@ -1061,12 +1063,13 @@ reports {
       device_class: "thick_oxide"
       kind: "pmos"
       quantity: "forward V_SB"
-      volts: 0.01
+      volts: 0.34
       state: "MP1: forward V_SB"
       condition: "tt, 90 °C, vdd 7.27 V"
-      ratio: inf
+      limit_v: 0.3
+      ratio: 1.1333333333333335
       over: true
-      beyond_v: 0.00999799
+      beyond_v: 0.33999766000000003
       estimate: "estimated_forward_bias"
     }
     terminals {
@@ -1078,7 +1081,8 @@ reports {
       volts: 7.27
       state: "MP1: V_DS"
       condition: "tt, 90 °C, vdd 7.27 V"
-      ratio: inf
+      limit_v: 0.3
+      ratio: 24.233333333333334
       over: true
       beyond_v: 7.26999073
       estimate: "estimated_forward_bias"
@@ -1428,17 +1432,18 @@ reports {
       device_class: "thick_oxide"
       kind: "nmos"
       quantity: "forward V_SB"
-      volts: 0.01
+      volts: 0.34
       state: "MN1: forward V_SB"
       condition: "tt, 90 °C, vdd 7.27 V"
-      ratio: inf
+      limit_v: 0.3
+      ratio: 1.1333333333333335
       over: true
       time_s: 1e-09
-      beyond_v: 0.009988
+      beyond_v: 0.339658
       estimate: "estimated_forward_bias"
       past {
-        fraction: 0.9997997997997998
-        seconds: 1.9995995995995998e-09
+        fraction: 0.11675793440499328
+        seconds: 2.335158688099866e-10
         state: "MN1: forward V_SB"
         condition: "tt, 90 °C, vdd 7.27 V"
       }
@@ -1449,17 +1454,18 @@ reports {
       device_class: "thick_oxide"
       kind: "nmos"
       quantity: "forward V_DB"
-      volts: 0.01
+      volts: 0.34
       state: "MN1: forward V_SB"
       condition: "tt, 90 °C, vdd 7.27 V"
-      ratio: inf
+      limit_v: 0.3
+      ratio: 1.1333333333333335
       over: true
       time_s: 1e-09
-      beyond_v: 0.009988
+      beyond_v: 0.339658
       estimate: "estimated_forward_bias"
       past {
-        fraction: 0.9997997997997998
-        seconds: 1.9995995995995998e-09
+        fraction: 0.11675793440499328
+        seconds: 2.335158688099866e-10
         state: "MN1: forward V_SB"
         condition: "tt, 90 °C, vdd 7.27 V"
       }
@@ -1581,18 +1587,18 @@ reports {
       device_class: "core"
       kind: "pmos"
       quantity: "forward V_SB"
-      volts: 0.12000000000000001
+      volts: 0.34
       state: "MP0: forward V_SB"
       condition: "tt, 90 °C, vdd 7.27 V"
-      limit_v: 0.1
-      ratio: 1.2
+      limit_v: 0.3
+      ratio: 1.1333333333333335
       over: true
       time_s: 1e-09
-      beyond_v: 0.11987800000000001
+      beyond_v: 0.339658
       estimate: "estimated_forward_bias"
       past {
-        fraction: 0.16581581581581586
-        seconds: 3.3163163163163174e-10
+        fraction: 0.11675793440499328
+        seconds: 2.335158688099866e-10
         state: "MP0: forward V_SB"
         condition: "tt, 90 °C, vdd 7.27 V"
       }
@@ -1606,15 +1612,15 @@ reports {
       volts: 4.003
       state: "MP0: V_DS"
       condition: "tt, 90 °C, vdd 7.27 V"
-      limit_v: 0.1
-      ratio: 40.03
+      limit_v: 0.3
+      ratio: 13.343333333333334
       over: true
       time_s: 1e-09
       beyond_v: 3.9989950000000003
       estimate: "estimated_forward_bias"
       past {
-        fraction: 0.9749932295523103
-        seconds: 1.9499864591046206e-09
+        fraction: 0.9249806889077437
+        seconds: 1.8499613778154874e-09
         state: "MP0: V_DS"
         condition: "tt, 90 °C, vdd 7.27 V"
       }
@@ -1737,17 +1743,18 @@ reports {
       device_class: "thick_oxide"
       kind: "pmos"
       quantity: "forward V_SB"
-      volts: 0.01
+      volts: 0.34
       state: "MP1: forward V_SB"
       condition: "tt, 90 °C, vdd 7.27 V"
-      ratio: inf
+      limit_v: 0.3
+      ratio: 1.1333333333333335
       over: true
       time_s: 1e-09
-      beyond_v: 0.009988
+      beyond_v: 0.339658
       estimate: "estimated_forward_bias"
       past {
-        fraction: 0.9997997997997998
-        seconds: 1.9995995995995998e-09
+        fraction: 0.11675793440499328
+        seconds: 2.335158688099866e-10
         state: "MP1: forward V_SB"
         condition: "tt, 90 °C, vdd 7.27 V"
       }
@@ -1761,14 +1768,15 @@ reports {
       volts: 7.27
       state: "MP1: V_DS"
       condition: "tt, 90 °C, vdd 7.27 V"
-      ratio: inf
+      limit_v: 0.3
+      ratio: 24.233333333333334
       over: true
       time_s: 1e-09
       beyond_v: 7.262727999999999
       estimate: "estimated_forward_bias"
       past {
-        fraction: 0.9999997246214577
-        seconds: 1.9999994492429154e-09
+        fraction: 0.958692943287166
+        seconds: 1.9173858865743322e-09
         state: "MP1: V_DS"
         condition: "tt, 90 °C, vdd 7.27 V"
       }
@@ -1849,8 +1857,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       held: 4
     }
@@ -1862,8 +1870,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       held: 4
     }
@@ -1875,8 +1883,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       held: 4
     }
@@ -1888,8 +1896,8 @@ reports {
       phrase: "junctions\' forward bias"
       firmness: "Ledare\'s rough estimate"
       estimated: "Ledare\'s roughly estimated"
-      basis: "another PDK\'s model range"
-      source: "SKY130\'s"
+      basis: "a rule of thumb"
+      source: "GF180MCU\'s own junction model against its devices\' body current in normal operation"
       missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       held: 4
     }

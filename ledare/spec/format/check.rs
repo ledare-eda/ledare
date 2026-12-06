@@ -58,6 +58,7 @@ use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, ev
 use quantity_from_python::Location;
 
 use crate::diagnostic::{At, Diagnostic, File, listed};
+use crate::elements::{self, SWITCH_VALUES};
 use crate::estimates::{Operand, analysis};
 use crate::expression::{
     self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read, SCHEMATIC,
@@ -66,11 +67,11 @@ use crate::expression::{
 use crate::formulas::{Expanded, Factor, Formulas};
 use crate::model::{
     Bench, Binding, Element, Expectation, Expression, Fixture, FixtureUse, Formula, Instance,
-    Keyed, Reference, Spec, Table, Test, argument, axis, element, expectation, formula, measure,
-    source,
+    Keyed, Reference, Source, Spec, Table, Test, argument, axis, element, expectation, formula,
+    measure, source,
 };
 use crate::names::RENAMED;
-use crate::roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, Role, port_words};
+use crate::roles::{Binds, ElementKind, Role, chained_input};
 use crate::schema::{
     Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required,
     read_condition, read_path,
@@ -868,11 +869,11 @@ struct TypedExpression {
     constant: bool,
     fixed: bool,
     tree: quantity::evaluator::Expr<Location>,
-    numbers: BTreeSet<String>,
-    estimates: BTreeMap<String, Option<At>>,
+    numbers: BTreeSet<Vec<String>>,
+    estimates: BTreeMap<Vec<String>, Option<At>>,
     sigma: bool,
     process: Option<&'static str>,
-    constants: BTreeMap<String, Value>,
+    constants: BTreeMap<Vec<String>, Value>,
 }
 
 impl TypedExpression {
@@ -1004,16 +1005,16 @@ impl Checker<'_> {
                     self.read_axes(file, expression::at(expression, location), &named);
                     fixed &= named.fixed || named.number || named.constant.is_some();
                     if named.number {
-                        numbers.insert(path.join("."));
+                        numbers.insert(path.to_vec());
                     }
                     process = process.or(named.process);
                     match named.constant {
                         Some(value) => {
-                            constants.insert(path.join("."), value);
+                            constants.insert(path.to_vec(), value);
                         }
                         None => constant = false,
                     }
-                    units.insert(path.join("."), named.unit);
+                    units.insert(path.to_vec(), named.unit);
                 }
                 Err(why) => {
                     resolved = false;
@@ -1033,10 +1034,10 @@ impl Checker<'_> {
             match self.statistic(file, expression, read, scope) {
                 Some(unit) => {
                     if read.statistic.population == Population::MonteCarlo {
-                        estimates.insert(read.marker.clone(), read.at);
+                        estimates.insert(vec![read.marker.clone()], read.at);
                     }
                     sigma |= read.statistic.name == "sigma";
-                    units.insert(read.marker.clone(), unit);
+                    units.insert(vec![read.marker.clone()], unit);
                 }
                 None => resolved = false,
             }
@@ -1113,7 +1114,7 @@ impl Checker<'_> {
     ) -> Option<(String, bool, bool)> {
         let typed = self.checked(file, expression, scope)?;
         let unit = typed.checked.unit().to_string();
-        let estimates: BTreeSet<String> = typed.estimates.keys().cloned().collect();
+        let estimates: BTreeSet<Vec<String>> = typed.estimates.keys().cloned().collect();
         match analysis(&typed.tree, &estimates, &typed.numbers) {
             Err((location, why)) => {
                 self.error(file, expression::at(expression, &location), why);
@@ -1338,10 +1339,10 @@ impl Checker<'_> {
             );
             return;
         }
-        let Some(typed) = measure
-            .instance
-            .and_then(|instance| instance.measurement.as_ref())
-        else {
+        let Some(instance) = measure.instance else {
+            return;
+        };
+        let Some(typed) = &instance.measurement else {
             return;
         };
         let cross = if expectation.every {
@@ -1351,12 +1352,16 @@ impl Checker<'_> {
         };
         match read_condition(&self.schema.pool, &typed.result, root, rest, cross) {
             Err(why) => self.error(file, valued, format!("{label}: {why}")),
-            Ok(None) if expectation.every => self.error(
+            Ok(reading) if reading.crossed.is_none() && expectation.every => self.error(
                 file,
                 valued,
                 format!("{label}: every(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, {EXAMPLE}"),
             ),
-            Ok(_) => {}
+            Ok(reading) => {
+                if let Err(why) = self.bound(root, reading.keyed.as_ref(), instance, typed) {
+                    self.error(file, valued, format!("{label}: {why}"));
+                }
+            }
         }
     }
 
@@ -1918,24 +1923,46 @@ impl Checker<'_> {
                 .borrow_mut()
                 .push(crate::expression::shown(&whole));
         }
-        if let Some((field, key)) = &reading.keyed {
-            // A map of the result keyed by a role of the same name holds
-            // what the instance binds that role to.
-            if let Some(bound) = instance.bindings.get(field)
-                && !bound.contains(key)
-            {
-                if bound.is_empty() {
-                    return Err(Some(format!(
-                        "{name}.{field} has no {key:?}: its instance reads no {field}; bind them in the bench, {field} = [{key:?}]"
-                    )));
-                }
-                return Err(Some(format!(
-                    "{name}.{field} has no {key:?}: its instance reads {field} of {}",
-                    listed(bound)
-                )));
-            }
-        }
+        self.bound(name, reading.keyed.as_ref(), instance, measurement)
+            .map_err(Some)?;
         Ok(Named::figure(reading.unit, reading.number))
+    }
+
+    /// Whether `keyed`, the map of `name`'s result and the key that a path
+    /// reads of it, is one that the instance binds: a map of the result
+    /// keyed by a repeated role of the same name holds what the instance
+    /// binds that role to; a singular role keys nothing. Else why not.
+    fn bound(
+        &self,
+        name: &str,
+        keyed: Option<&(String, String)>,
+        instance: &InstanceFacts,
+        measurement: &Typed,
+    ) -> Result<(), String> {
+        let Some((field, key)) = keyed else {
+            return Ok(());
+        };
+        let repeated = self
+            .schema
+            .pool
+            .message_by_name(&measurement.parameters)
+            .and_then(|parameters| parameters.field_by_name(field))
+            .is_some_and(|found| {
+                matches!(
+                    field_type(&self.schema.pool, found),
+                    FieldType::Role { repeated: true, .. }
+                )
+            });
+        match instance.bindings.get(field) {
+            Some(bound) if repeated && !bound.contains(key) && bound.is_empty() => Err(format!(
+                "{name}.{field} has no {key:?}: its instance reads no {field}; bind them in the bench, {field} = [{key:?}]"
+            )),
+            Some(bound) if repeated && !bound.contains(key) => Err(format!(
+                "{name}.{field} has no {key:?}: its instance reads {field} of {}",
+                listed(bound)
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// The unit of a statistic, of what it reads of each sample or case of a
@@ -1994,9 +2021,9 @@ impl Checker<'_> {
                 Ok(named) => {
                     self.read_axes(file, at, &named);
                     if named.number {
-                        numbers.insert(path.join("."));
+                        numbers.insert(path.to_vec());
                     }
-                    units.insert(path.join("."), named.unit);
+                    units.insert(path.to_vec(), named.unit);
                 }
                 Err(why) => {
                     resolved = false;
@@ -2517,83 +2544,11 @@ impl Checker<'_> {
         let name = &element.name;
         let file = File::Bench;
         match &element.kind {
-            Some(element::Kind::VoltageSource(source))
-            | Some(element::Kind::CurrentSource(source)) => {
-                let (dimension, what) = match &element.kind {
-                    Some(element::Kind::VoltageSource(_)) => ("V", "a voltage source"),
-                    _ => ("A", "a current source"),
-                };
-                self.of_dimension(
-                    file,
-                    &source.dc,
-                    &scope,
-                    dimension,
-                    &format!("{name}'s DC value, of {what},"),
-                );
-                if source.ac.is_set() {
-                    self.of_dimension(
-                        file,
-                        &source.ac,
-                        &scope,
-                        dimension,
-                        &format!("{name}'s AC magnitude, of {what},"),
-                    );
-                }
-                if let Some(phase) = source.ac_phase.as_option() {
-                    self.of_dimension(file, phase, &scope, "rad", &format!("{name}'s AC phase"));
-                    if !source.ac.is_set() {
-                        self.error(
-                            file,
-                            at(&phase.place),
-                            format!(
-                                "{name} has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
-                            ),
-                        );
-                    }
-                }
-                match &source.transient {
-                    Some(source::Transient::Pulse(pulse)) => {
-                        let levels = transient::pulse_levels(pulse);
-                        for (level, which) in levels.into_iter().zip(["initial", "pulsed"]) {
-                            self.of_dimension(
-                                file,
-                                level,
-                                &scope,
-                                dimension,
-                                &format!("{name}'s pulse's {which} level, of {what},"),
-                            );
-                        }
-                        for (keyword, time) in transient::pulse_times(pulse) {
-                            self.of_dimension(
-                                file,
-                                time,
-                                &scope,
-                                "s",
-                                &format!("{name}'s pulse's {keyword}, a time,"),
-                            );
-                        }
-                    }
-                    Some(source::Transient::Pwl(pwl)) => {
-                        for (k, (time, value)) in transient::pwl_points(pwl).into_iter().enumerate()
-                        {
-                            self.of_dimension(
-                                file,
-                                time,
-                                &scope,
-                                "s",
-                                &format!("{name}'s pwl's time of point {k}, a time,"),
-                            );
-                            self.of_dimension(
-                                file,
-                                value,
-                                &scope,
-                                dimension,
-                                &format!("{name}'s pwl's value of point {k}, of {what},"),
-                            );
-                        }
-                    }
-                    None => {}
-                }
+            Some(element::Kind::VoltageSource(source)) => {
+                self.source(name, source, &scope, "V", "a voltage source");
+            }
+            Some(element::Kind::CurrentSource(source)) => {
+                self.source(name, source, &scope, "A", "a current source");
             }
             Some(element::Kind::Resistor(passive)) => {
                 self.of_dimension(
@@ -2622,10 +2577,66 @@ impl Checker<'_> {
                     &format!("{name}'s inductance"),
                 );
             }
+            // Each of its values written, as the reader holds them, and of
+            // its dimension.
+            Some(element::Kind::Switch(switch)) => {
+                let missing: Vec<&str> = elements::switch_values(switch)
+                    .into_iter()
+                    .filter(|(_, written)| !written.is_set())
+                    .map(|(value, _)| value.keyword)
+                    .collect();
+                if !missing.is_empty() {
+                    let keywords: Vec<String> = SWITCH_VALUES
+                        .iter()
+                        .map(|value| format!("{} = ...", value.keyword))
+                        .collect();
+                    self.error(
+                        file,
+                        at(&element.place),
+                        format!(
+                            "{name} is a switch without its {}: a switch writes {}, none of which has a default",
+                            listed(&missing),
+                            listed(&keywords)
+                        ),
+                    );
+                }
+                for (value, written) in elements::switch_values(switch) {
+                    if let Some(written) = written.as_option() {
+                        self.of_dimension(
+                            file,
+                            written,
+                            &scope,
+                            value.dimension,
+                            &format!("{name}'s {}, of a switch,", value.what),
+                        );
+                    }
+                }
+            }
+            Some(element::Kind::Vcvs(controlled)) => {
+                let (dimension, what) = elements::GAIN;
+                self.of_dimension(
+                    file,
+                    &controlled.value,
+                    &scope,
+                    dimension,
+                    &format!("{name}'s {what}, of a voltage-controlled voltage source,"),
+                );
+            }
+            Some(element::Kind::Vccs(controlled)) => {
+                let (dimension, what) = elements::TRANSCONDUCTANCE;
+                self.of_dimension(
+                    file,
+                    &controlled.value,
+                    &scope,
+                    dimension,
+                    &format!("{name}'s {what}, of a voltage-controlled current source,"),
+                );
+            }
             // Its copies of the block under test are chained by a logic
-            // gate's ports, which the block's are to be, and as its
+            // gate's ports, which the block's are to be, through its one
+            // input or the one that the driver names, and as its
             // interface, each by its direction and role, where the schema
-            // carries them.
+            // carries them (`chained_input`).
             Some(element::Kind::Driver(driver)) => {
                 let child = driver
                     .gate
@@ -2670,46 +2681,15 @@ impl Checker<'_> {
                             .collect(),
                     )
                 };
-                let mut sorted: Vec<&str> = ports.iter().map(String::as_str).collect();
-                sorted.sort_unstable();
-                let mut pins = DRIVER_PINS;
-                pins.sort_unstable();
-                if sorted != pins {
-                    self.error(
-                        file,
-                        at(&element.place),
-                        format!(
-                            "{name} chains copies of {gate} by a logic gate's ports, {}, and {owner} are {}",
-                            listed(&DRIVER_PINS),
-                            listed(&ports)
-                        ),
-                    );
-                    return;
-                }
-                let otherwise: Vec<String> = DRIVER_INTERFACE
-                    .iter()
-                    .filter_map(|(pin, direction, role)| {
-                        let (is, as_): &(String, String) = kinds.get(*pin)?;
-                        (is != direction || as_ != role)
-                            .then(|| format!("its {pin} is {}", port_words(is, as_)))
-                    })
-                    .collect();
-                if !otherwise.is_empty() {
-                    let interface: Vec<String> = DRIVER_INTERFACE
-                        .iter()
-                        .map(|(pin, direction, role)| {
-                            format!("{pin} {}", port_words(direction, role))
-                        })
-                        .collect();
-                    self.error(
-                        file,
-                        at(&element.place),
-                        format!(
-                            "{name} chains copies of {gate} as a logic gate, {}, and {}",
-                            listed(&interface),
-                            listed(&otherwise)
-                        ),
-                    );
+                if let Err(why) = chained_input(
+                    name,
+                    &gate,
+                    &owner,
+                    &ports,
+                    &kinds,
+                    driver.input.as_option().map(|input| input.name.as_str()),
+                ) {
+                    self.error(file, at(&element.place), why);
                 }
             }
             // A child of the block under test is a driver's gate alone, as
@@ -2728,11 +2708,99 @@ impl Checker<'_> {
         }
     }
 
+    /// The values of `source`, the element `name`'s, of `dimension`, as
+    /// `what` is: its DC value, its AC drive and its waveform in a
+    /// transient.
+    fn source(&mut self, name: &str, source: &Source, scope: &Scope, dimension: &str, what: &str) {
+        let file = File::Bench;
+        self.of_dimension(
+            file,
+            &source.dc,
+            scope,
+            dimension,
+            &format!("{name}'s DC value, of {what},"),
+        );
+        if source.ac.is_set() {
+            self.of_dimension(
+                file,
+                &source.ac,
+                scope,
+                dimension,
+                &format!("{name}'s AC magnitude, of {what},"),
+            );
+        }
+        if let Some(phase) = source.ac_phase.as_option() {
+            self.of_dimension(file, phase, scope, "rad", &format!("{name}'s AC phase"));
+            if !source.ac.is_set() {
+                self.error(
+                    file,
+                    at(&phase.place),
+                    format!(
+                        "{name} has an AC phase and no AC magnitude: give ac = ..., the drive whose phase it is"
+                    ),
+                );
+            }
+        }
+        match &source.transient {
+            Some(source::Transient::Pulse(pulse)) => {
+                let levels = transient::pulse_levels(pulse);
+                for (level, which) in levels.into_iter().zip(["initial", "pulsed"]) {
+                    self.of_dimension(
+                        file,
+                        level,
+                        scope,
+                        dimension,
+                        &format!("{name}'s pulse's {which} level, of {what},"),
+                    );
+                }
+                for (keyword, time) in transient::pulse_times(pulse) {
+                    self.of_dimension(
+                        file,
+                        time,
+                        scope,
+                        "s",
+                        &format!("{name}'s pulse's {keyword}, a time,"),
+                    );
+                }
+            }
+            Some(source::Transient::Pwl(pwl)) => {
+                for (k, (time, value)) in transient::pwl_points(pwl).into_iter().enumerate() {
+                    self.of_dimension(
+                        file,
+                        time,
+                        scope,
+                        "s",
+                        &format!("{name}'s pwl's time of point {k}, a time,"),
+                    );
+                    self.of_dimension(
+                        file,
+                        value,
+                        scope,
+                        dimension,
+                        &format!("{name}'s pwl's value of point {k}, of {what},"),
+                    );
+                }
+            }
+            None => {}
+        }
+    }
+
     /// The nets of `fixture`, resolved through
     /// `schematic_geometry::resolve_connectivity`, with pinless-net, SPICE
     /// ground-name, and case-collision checking.
     fn geometry(&mut self, fixture: &Fixture) -> Option<BTreeSet<String>> {
-        let input = crate::geometry::connectivity_input(fixture, &self.schema.ports);
+        // A driver's pins are its gate's ports: the block's, or a child's
+        // where the schema carries the block's children; of a child that
+        // it doesn't, those that the fixture names, which the runner holds.
+        let schema = self.schema;
+        let gates = |child: &str| -> Option<Vec<String>> {
+            if child.is_empty() {
+                return Some(schema.ports.clone());
+            }
+            let ports = schema.children.as_ref()?.get(child)?;
+            Some(ports.iter().map(|(port, _, _)| port.clone()).collect())
+        };
+        let input = crate::geometry::connectivity_input(fixture, &self.schema.ports, &gates);
         let connectivity = match schematic_geometry::resolve_connectivity(&input) {
             Ok(connectivity) => connectivity,
             Err(errors) => {
@@ -4160,6 +4228,9 @@ fn kind(element: &Element) -> Option<ElementKind> {
         element::Kind::Capacitor(_) => ElementKind::Capacitor,
         element::Kind::Inductor(_) => ElementKind::Inductor,
         element::Kind::Driver(_) => ElementKind::Driver,
+        element::Kind::Switch(_) => ElementKind::Switch,
+        element::Kind::Vcvs(_) => ElementKind::Vcvs,
+        element::Kind::Vccs(_) => ElementKind::Vccs,
     })
 }
 

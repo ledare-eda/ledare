@@ -2407,16 +2407,17 @@ top, ..."), each name bound once: no name bound again, no other statement, no
 computed name. A fixture draws its testbench on `.schi`'s grid: every element
 takes `at = (x, y)` (with optional `flip` and `turn`), keyed by its name
 (`dut()`, `vsource(dc, ac = ...)`, `isource(...)`, `resistor(...)`,
-`capacitor(...)`, `inductor(...)`, or `driver(dut(...))`), and `wires` and
-`labels` connect its pins; an instance is a call of its type's name, its fixture
-first, by its name, `follower`, or given its parameters,
-`testbench(open_loop, common_mode = condition().vdd / 2)`, then its parameters
-by keyword, and `at = pvt(corner = ..., temperature = ..., supply = ...)`; a
-fixture's own parameters are a list, each labelled with its name and stating its
-dimension, `parameters = [common_mode := parameter("V")]`. A spec reads what its
-bench names through `bench()`: a test's measures are a list, each labelled with
-its name, of `bench().<instance>`,
-`monte_carlo(bench().<instance>, samples = n)` or
+`capacitor(...)`, `inductor(...)`, `driver(dut(...))`,
+`switch(on = ..., off = ..., threshold = ..., width = ...)`, `vcvs(...)` or
+`vccs(...)`), and `wires` and `labels` connect its pins; an instance is a call
+of its type's name, its fixture first, by its name, `follower`, or given its
+parameters, `testbench(open_loop, common_mode = condition().vdd / 2)`, then its
+parameters by keyword, and
+`at = pvt(corner = ..., temperature = ..., supply = ...)`; a fixture's own
+parameters are a list, each labelled with its name and stating its dimension,
+`parameters = [common_mode := parameter("V")]`. A spec reads what its bench
+names through `bench()`: a test's measures are a list, each labelled with its
+name, of `bench().<instance>`, `monte_carlo(bench().<instance>, samples = n)` or
 `gradients(bench().<instance>)`, and a hook's fixture `bench().<fixture>` or
 `testbench(bench().<fixture>, ...)`; so a bench's fixtures and its measurements
 are one namespace, which the checker holds a model to. An expectation is
@@ -2797,12 +2798,22 @@ no crate of protocol.proto is built, which imports the simulator's protos. A
 result's map whose name is a repeated role's of the type's parameters is keyed
 by what the instance binds it to, which the checker holds a spec's key to,
 `supply_current.currents["VDD"]`, and one of a role of nets by its probes' nets'
-names too, as a type gives them beside the nets', `voltages["tail"]`.
-*Rejected:* the references defined in the format (the types own their schemas,
-which import them; the proposal's decision 5); a role recognized by an option on
-the field (a second statement of what the message's type says); the roles taken
-from the description alone (the field's message says it too, and a description
-that disagreed would go unseen).
+names too, as a type gives them beside the nets', `voltages["tail"]`. The map is
+the result's own field, of quantities, of exact lengths or of messages, whose
+key the path reads first, `channels["out"].taps["min"]` held at `"out"`; a map
+further in is no role's, whatever its name, nor a list of named messages, which
+the same brackets read by an element's name, `groups["baseline"]`, and a
+singular role keys nothing, as it binds one name, which a map of its name
+needn't be keyed by (`walk_path`, schema.rs); a functional check's condition
+read at a key, `is_true(channels["inp"].settled, ...)`, is held as a figure is
+(`bound`, check.rs). *Rejected:* the references defined in the format (the types
+own their schemas, which import them; the proposal's decision 5); a role
+recognized by an option on the field (a second statement of what the message's
+type says); the roles taken from the description alone (the field's message says
+it too, and a description that disagreed would go unseen); the last map that a
+path reads held to a role of its name (a map inside a message of the result,
+`outputs["a"].taps["min"]`, was held to the instance's `taps`, and the result's
+own map of messages to none, which the run then refused).
 
 **A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
@@ -2834,6 +2845,46 @@ a fraction, at run, without the file's place); a type's description refused for
 a parameter that a bench can't set (Python callers set every kind, and a bench
 leaves the field at its default); lists of bools and strings, which no type has
 asked for, and a list of strings is a repeated role's.
+
+**Every expression reads an element of a list or a map of quantities or exact
+lengths of the block's parameters or requirements, `r().plates[0]`,
+`r().plates[-1]`, `p().levels["low"]`, wherever it reads `p()` and `r()`, a
+bench's values, a formula and a hook's as a spec's expectation does; one element
+alone, as the list or the map whole, or a range of a list, is refused in every
+expression, an expectation's value of several too, which reads across a
+measure's collections and the layout's coupling alone.** The ADC's DAC driver
+drives an array of thirteen plates, each with its own capacitance, bottom-plate
+parasitic and series resistance, which its bench's fixtures wire plate by plate
+and its children's requirements read from one list each: held as requirements,
+the parent's bench reads each plate's figure from them, where it had restated
+the thirteen literals in two fixtures and seven calls, which nothing held to the
+children's. The checker typed such a path of quantities (`read_path`), though
+not yet one of exact lengths, the runner walked both (`walk`), and the checker's
+own word for a list read whole was to read `p().steps[0]`, but the expression's
+reader refused it outside a spec's expectation as a subscript: it took a key
+there of `pdk()`, an axis and `schematic()` alone (`holds_own`). A list's
+position is an integer written, from the end where it is negative, as an
+expectation's is; the checker reads no file's values, so it can't hold a
+position to the list's length, and the run refuses a position that the file's
+list lacks, and a key that its map lacks, as it refuses a measure's
+(`//ledare/spec/runner:runner_test`). An element of exact lengths reads as a
+singular one does ("An exact length, a field of `ledare.Length`, reads as a
+quantity of length in nm, ..."), in the checker and the runner alike, and its
+fields are refused. Since a key is any string, the values and units that an
+expression's evaluation reads are keyed by their paths' parts, not by their
+parts joined with dots, which two paths whose keys hold `].` and `.[` would join
+alike, `r().groups["a"].levels["b].levels.[c"]` and
+`r().groups["a].levels.[b"].levels["c"]`, each reading the other's value (the
+quantity crate's `Units` and `Values` of a map by `Vec<String>`; the checker,
+the formulas, the runner and the results view). A measure's map's key stays an
+expectation's, and a bench has no measure. *Rejected:* a field for each plate's
+figure (a block's requirements would be its uses' counts, as a type's parameters
+would be, "A type's repeated quantity parameter is a list of expressions, ...");
+the figures written in the bench (two places, the parent's copy and the list
+that its children read, which nothing holds alike); a computed position,
+`r().plates[k]` of a formula `k` (an index is a table's key, read of an axis
+alone, "A table of cases chosen by an axis of the block's own is a formula,
+...", and a written position is what each element's use states).
 
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each
@@ -3505,22 +3556,23 @@ Python bench refused).
 
 **A logic block's driver is an element of its fixture,
 `driver(dut(), at = (x, y))`, a chain of `COPIES` copies of the block under
-test, the logic gate whose pins it has, `a`, `y`, `vdd` and `vss`, the first
-copy's input and the last one's output; the runner builds the chain as a module
-of its own, `logic_driver_<hash>`, as `Netlist.build` builds one, which the
-fixture places once; and the count is the framework's, four.** The inverter's
-and the buffer's activities drive their input from copies of the gate that it
-drives ("A logic block's activity drives its input from gates, ..."), which
-their Python benches placed as one module, `XDRIVER`, so that the testbench
-places the block's module once, as the electromigration and voltage checks
-require. That chain is the framework's already, by that decision, so the format
-states it in a word of its own, built at the inverter's port: the runner's
-testbench builder makes the chain (ledare/spec/runner, `testbench`), a spec of
-data's hooks place the block at each copy, as at the block under test
+test, the logic gate whose pins it has, an inverter's `a`, `y`, `vdd` and `vss`,
+the first copy's input and the last one's output; the runner builds the chain as
+a module of its own, `logic_driver_<hash>`, as `Netlist.build` builds one, which
+the fixture places once; and the count is the framework's, four.** The
+inverter's and the buffer's activities drive their input from copies of the gate
+that it drives ("A logic block's activity drives its input from gates, ..."),
+which their Python benches placed as one module, `XDRIVER`, so that the
+testbench places the block's module once, as the electromigration and voltage
+checks require. That chain is the framework's already, by that decision, so the
+format states it in a word of its own, built at the inverter's port: the
+runner's testbench builder makes the chain (ledare/spec/runner, `testbench`), a
+spec of data's hooks place the block at each copy, as at the block under test
 (`data_spec._placed`), and an activity of a driven inverter is the testbench
 that `Netlist.build` draws to the byte (`//ledare/spec:data_spec_test`). The
 checker refuses a driver of a block whose ports aren't a logic gate's interface,
-`a` an input, `y` an output, `vdd` a supply and `vss` a ground, by their
+its inputs, `y` an output, `vdd` a supply and `vss` a ground ("A driver of a
+gate of several inputs names the input that its copies chain, ..."), by their
 directions and roles, which the runner's schema carries of the block's circuit
 (`Schema::with_port_kinds`), as a gate of those names whose `a` is its output
 would chain backwards; and the runner's builder refuses the same. A driver's
@@ -3536,10 +3588,10 @@ its schematic's; the runner chains the child's module, refusing a child that the
 block doesn't place; and a spec of data's hooks place the child at each copy by
 its module, the first by its name of children of one module, which are one
 circuit, as a sweep's variant of the buffer whose stages are alike makes them. A
-fixture connects the driver's pins (`a`, `y`, `vdd`, `vss`) to nets with `wires`
-and `labels`, so the bench's source drives the chain's input on the net
-`insource`, which the Python benches named `in_source` until the inverter's
-port. *Rejected:* a bench's own module,
+fixture connects the driver's pins (its gate's ports, an inverter's `a`, `y`,
+`vdd`, `vss`) to nets with `wires` and `labels`, so the bench's source drives
+the chain's input on the net `insource`, which the Python benches named
+`in_source` until the inverter's port. *Rejected:* a bench's own module,
 `block(ports = ..., elements = {...}, wires = [...], labels = [...])`, its
 copies placed (more general, but larger: ports and their roles, its own checks,
 naming and nesting, which no block needs before fixtures that a program
@@ -3549,6 +3601,78 @@ more than once, `dut()` can't name a child, and the requests would not be the
 Python's); the count a keyword (four is the decision's rule, not each fixture's
 choice); leaving the logic blocks in Python until fixtures that a program
 generates (no other reason keeps them there).
+
+**A driver of a gate of several inputs names the input that its copies chain,
+`driver(dut(), input = "a")`, and its pins are its gate's ports, so that the
+fixture holds each copy's other inputs as it holds the block's, on one net; a
+gate of one input names none, and its chain is the module that it was (decided
+by the user, 2026-12-05).** A NAND2's or a NOR2's activity cycles one input and
+holds the others, as a downstream library of logic cells found when the driver
+refused every gate whose ports weren't an inverter's: its cells' activities took
+a source's ramp of 100 ps in the driver's place, the stimulus that "A logic
+block's activity drives its input from gates, ..." rejects. Each copy held so is
+the gate in its activity's state, a fanout of one through the input that the
+activity cycles, so that decision's rule holds unchanged: the block's own code
+or its child's, no dependency, four copies, whose even number keeps the input's
+sense whatever the gate. The chain's module has the gate's ports, its inputs in
+their order, then `y`, `vdd` and `vss` (`spec_format::driver_pins`): the chained
+input the first copy's, `y` the last one's, and each other input every copy's,
+on the chain's port of its name. So the fixture states where an input is held
+once, for the block and for the copies that drive it, a wire or a label as any
+pin's, `wire("held", ["VHELD.p", "XDRIVER.b"])` and
+`label("held", at = "DUT.b")`, on a source or a rail; a copies' input left open
+is a pin on no net, which the fixture's check refuses, as the block's would be;
+and `XDRIVER.b` is the copies' `b`, where pins of the driver's own, `a` and `y`
+whatever the gate, would have fed the source's edge at `a` into the copies' `b`.
+The checker and the runner hold a driver alike (`spec_format::chained_input`): a
+gate's ports are an output `y`, a supply `vdd`, a ground `vss` and inputs, every
+other port, each by its direction and role where the schema carries them; the
+named input is one of them; and a gate of several that names none is refused
+with what to write, `input = "a"`. A gate of one input may name it, to the same
+chain. An inverter's chain has the ports, the nets and the instances that it
+had, byte for byte, so its module's name and its testbench are unchanged
+(runner_test, `an_inverters_chain_is_the_module_that_it_was`;
+`//ledare/spec:data_spec_test`). A fixture's picture draws the driver as a
+triangle of its gate's inputs ("A fixture's picture uses `.schi`'s grid, ...").
+In the fixture's connectivity and the hooks' stripping of its geometry, where
+the caller has no circuit of the gate, the spec's hooks, or the checker of a
+child whose ports its schema lacks, or the gate's ports aren't a gate's, which
+the driver's own check refuses, the driver's pins are those that the fixture's
+wires and labels name of it (`element_pins`), so that one fault is one message;
+a picture, which draws the gate's pins, holds the gate as the checker and the
+runner do, by its ports' directions and roles where its circuit states them
+(`chained_input`), and refuses what they refuse rather than draw it. The runner
+builds each driver's chain before it resolves the fixture's nets, so that a gate
+of several inputs that names none is refused with what to write there too,
+rather than as the pins that the fixture leaves open; and it names the nets
+between the copies apart from the gate's ports as SPICE reads them, whatever
+their case. `//ledare/tests/gate_driver_test` simulates a NAND2 driven through
+each input, which times its delays only where the chain passes the source's
+edge; measured on the downstream NAND2 and NOR2 on gf180mcuD, at their worst
+corners (a probe, outside git): the NAND2's output forward-biases its PMOS's
+drain junction by 0.197 V from the bench's 20 ps edges, 0.096 V from the 100 ps
+ramp and 0.069 V from four copies, against a figure of 0.1 V; the NOR2's series
+node by 0.57 V, 0.24 V and 0.15 V; and the copies kick the block's own input
+past the supply, by 0.10 V and 0.19 V, which an ideal source, a ramp's too,
+holds at the rails. A gate whose output no one input drives combinationally, a
+flip-flop's clock, has no chain of its copies; its activity keeps the bench's
+edges until a decision says what drives it. *Rejected:* the held inputs as the
+driver's keywords, `high = ["b"]` and `low = ["b"]`, on the chain's own rails,
+its pins `a`, `y`, `vdd` and `vss` whatever the gate, as this change first had
+it (where an input is held would be written twice, a keyword for the copies and
+a wire for the block, which nothing holds alike; the chained input would be the
+one left unnamed; and the pin `a` would feed whichever input that is);
+`held = {"b": "vdd"}` (the same, and a dict of strings that name pins as
+values); the levels inferred from the gate (no port states which level enables
+it); the gate's output and rails found by their ports' kinds, of any name (a
+second rule beside the names', for a schema that carries no kinds; no gate here
+names them otherwise); the driver drawn as its gate's own symbol (a child's
+symbol isn't the fixture's to draw, and an inverter's picture would change);
+another block as a driver, the library's inverter (each of the block's actions
+would depend on that block's code, as for the comparators' clocks in "A logic
+block's activity drives its input from gates, ..."); a ramp on the ideal source
+(rejected there, a figure of the bench's that still holds its node at the
+rails).
 
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in
@@ -3563,6 +3687,137 @@ excitation is what it is, which every instance on it and its DC states share, as
 its DC values are); the phase in degrees as a number (a figure of a dimension is
 a quantity).
 
+**A fixture's switch and controlled sources are elements,
+`switch(on = ..., off = ..., threshold = ..., width = ...)`, `vcvs(gain)` and
+`vccs(transconductance)`, circuit.proto's `Switch`, `Vcvs` and `Vccs`: the
+switch's four values by keyword, each written, and a controlled source's one by
+position, as a passive's; each in its dimension, ohm, V, V/V and S; and a
+switch's values held to the circuit's bounds where its testbench is built.** A
+fixture holds a neighbour of the block that is driven for part of a transient
+and left to itself for the rest, a sampler that opens, or the DAC and the
+comparator of a loop around a logic block
+([fixture_switches.md](../../proposals/fixture_switches.md), "Why" and "The loop
+around a logic block"), which a resistor of two values only stood in for. The
+model holds a switch as format.proto's `Switch`, of four expressions, and both
+controlled sources as `Controlled`, of one, as the three passives share
+`Passive`; the runner writes each figure into its field of the circuit's device,
+in its unit, and holds a switch's to validate.py's bounds through validate.rs's
+`switch_problems`, in its words, as it holds a passive's to its rule
+(`testbench::problems`). A switch's values are keywords because they are four
+figures of two dimensions that read only by their order otherwise, as a pulse's
+times are keywords ("A source's waveform in a transient that its bench fixes is
+its fixture's, ..."): `on` and `off` are both resistances, which a position
+would swap without a word. Each is written, none defaulted: ngspice's own
+default `off`, 1 TΩ, is a time constant of 2 s on 2 pF, and a default threshold
+or width would be a choice of the bench made unseen (fixture_switches.md,
+"Decided"); the reader refuses one left out at the call, naming the element and
+each that it lacks, and the checker the same of a model edited as a proto, at
+its element. The values of each kind are stated once, elements.rs's
+`switch_values` and `element_values`, which the checker, the printer, the
+runner, the view and the hooks' file read, so that a switch's values reach a
+sign-off activity's fixture as a source's do (`hooks_spec`). The control is a
+net of the fixture, never a waveform of the element's own, so a simulation still
+drives independent sources alone ("A simulation drives its fixture's sources
+otherwise than the fixture only by its drives, ..."). The three are drawn with
+built-in symbols of their own
+([schematics](schematics.md#drawn-schematics-files), "A switch's and the
+controlled sources' symbols are ..."). *Rejected:* a switch's values by position
+(above); defaults for any of them (above); a value message of each controlled
+source's own, `Vcvs { gain }` and `Vccs { transconductance }` (one expression
+each, which `Passive` already shows can be shared); `gain = ...` and
+`transconductance = ...` as keywords (one value, which a passive takes by
+position); a behavioural source, an expression of the fixture's node voltages
+and time ("A fixture has no behavioural element, ...", below).
+
+**A fixture's switch is its law of its control at each instant, without state,
+charge, noise or mismatch: at DC and in a transient the law at that instant, at
+an operating point the state that its control's value there gives, in an AC
+analysis its linearisation there, in a noise analysis an element that
+contributes no noise of its own, and in a Monte Carlo run the same in every
+sample.** bench_format.md states this beside the element, as what a bench may
+rely on of any simulator's compiler. It is the neighbour without what the real
+one adds, so that a block's bench measures the block's own share, and the real
+neighbour's share, its charge injection, its capacitive feedthrough and its
+noise, is measured where it is placed, in the parent's bench. The linearisation
+holds the control's transconductance, `v(a, b)` times the conductance's slope,
+as ngspice's AC analysis of the behavioural source returns it (9.830 µS at the
+middle of a band of 0.1 V with 1 V across a switch of 1 kΩ and 1 TΩ,
+[fixture_switches.md](../../proposals/fixture_switches.md), "What"), and the
+conductance from `a` to `b` that the control gives, apart. The transconductance
+is 0 outside the band and where no voltage is across the switch; the conductance
+is the law's wherever the control stands, so a switch held on or off is a
+resistor of `on` or `off`, and one at its band's middle with no voltage across
+it a resistor of their geometric mean, about 31.6 MΩ of 1 kΩ and 1 TΩ. In a
+noise analysis that conductance still shapes how the other elements' noise
+reaches an output. It contributes none of its own because a behavioural source
+has no noise to give, and a fixture that wants its on resistance's states it
+with a `resistor` in series and a small `on`, where a noise of its own would be
+a second resistance that the bench doesn't write. It has no mismatch as no ideal
+element has, as a `resistor` of a fixture has none. *Rejected:* the on
+resistance's thermal noise (a `B` source has none, and a series resistor states
+it where a fixture wants it); a state, so that the switch has hysteresis or
+holds a decision (a model of one neighbour's latch, which the parent measures
+with the real one); a charge, injected at its edges or coupled from its control
+(the real switch's, which depends on its devices, sized in the parent); mismatch
+of its values (no other ideal element has any, and a Monte Carlo sample would
+move the fixture as well as the block).
+
+**A fixture has no behavioural element, an expression of its node voltages or of
+time: a neighbour that switches or decides is drawn of `switch`, `vcvs` and
+`vccs`, or stood in for by a resistor at two values or a type that drives the
+decisions, and one that none of these draws is measured in the parent.** A
+behavioural source, as ngspice's `B`, would put one simulator's expression
+language inside a bench, or add node voltages and time to the bench's typed
+expressions; a discontinuous expression would be the bench author's convergence
+problem; and a wrong model of a neighbour would be an error inside a spec that
+no check reads. The three elements draw both reports that asked for one: a
+sampler that opens, and the loop around a SAR logic block, whose DAC is `vcvs`
+in series and whose comparator is two switches; the loop converted the
+downstream logic's four inputs to their codes, and inputs 0.02 LSB either side
+of a threshold to the codes either side (fixture_switches.md, "The loop around a
+logic block" and "The SAR logic's loop"). The comparator's decision is the ideal
+one only where its aperture, its settling and its level at the read hold, which
+the elements don't check, so bench_format.md says what the bench states and its
+measurement holds. The stand-ins stay valid. A resistor whose value is a
+parameter of its fixture, at the on resistance and at a large one, is the
+simpler choice where each run is of one state, or where a large resistance only
+gives a node a level at DC; it simulates no moment of opening, and its open run
+starts from its own operating point. A type that drives the decisions and checks
+them ("A simulation drives its fixture's sources otherwise than the fixture only
+by its drives, ...") states the neighbour's timing exactly, and reports a wrong
+logic at its first wrong decision, where the loop reports the code that it
+converts. *Rejected:* a behavioural source (above); a resistor whose value a
+waveform gives (its control would be a waveform of the element's own, a second
+kind of thing that a type drives, and an output of the block could not control
+it); the controlled sources without the switch (they are linear: a DAC and no
+comparator, and no node that is released); documenting the limit and adding
+nothing (three of this repository's fixtures already stood a large resistor in
+for an open switch); a bench's own module, `block(...)`, to hold the loop's 24
+elements as one ("A logic block's driver is an element of its fixture, ...",
+which rejects it until a program generates fixtures).
+
+**The first fixture to hold a switch is the double tail's, adopted where no
+limit of its spec moves: a figure that moves within its limit is reported beside
+the resistor's, and one that moves enough to need its limit changed is explained
+before the limit is.** Its `RDP` and `RDN`, 100 MΩ beside the DAC's capacitors
+so that the comparator's inputs have a level at DC, become switches that a
+source of its fixture opens in the first reset. Its fixture is one comparator on
+two held nodes, the case of the downstream report; the change is two resistors
+for two switches and a source; and three of its decks solved with the switch,
+their inputs within 3 µV of the resistor's and their decision times and charges
+the same to six digits (fixture_switches.md, "The double tail's decks"). The
+gate is its spec's checks before and after layout, with its Monte Carlo, its
+offset searches and its gradient test, and its six activities' sign-off checks,
+each figure beside the resistor's, and each activity's last period shown to be
+periodic with the switch ("A spec's activities are what its use sustains at
+most, ..."). The adoption's results stay with the block and the proposal.
+*Rejected:* the folded cascode's or the Miller OTA's `RF` first (the feedback of
+a stage whose step a library type drives and times, a larger change); adopting
+it in every fixture with a large resistor at once (each moves its spec's
+figures, which each gate holds apart); adopting it only where no figure moves (a
+shift within its limit is the switch's effect, which a gate reports, not a
+failure).
+
 **A fixture's picture uses `.schi`'s grid, wires and labels — `at`, `flip` and
 `turn` on each element and `wires` and `labels` on `fixture`, without `when` or
 `port(...)`.** Reusing `schematic_geometry` gives `.bench` fixtures the same
@@ -3573,18 +3828,19 @@ checks, SVG/PNG renderers and helper tools (`bench_places`, `bench_shift`) as
 A fixture passes `check_nets_rule = false` (testbenches allow single-pin labeled
 nets for probing) and `ground_net = Some(ground)` (so ground labels render with
 the ground symbol and refuse `side`), draws `dut()` with the block's symbol or
-`default_box`, draws `driver(...)` as a 6×6 triangle of `a`, `y`, `vdd` and
-`vss`, and writes each ideal element's value expression as the `.bench` file
-writes it because one fixture picture serves every condition. Both `check_bench`
-and `testbench::built` resolve connectivity through
-`schematic_geometry::resolve_connectivity` without symbols or picture checks,
-producing the exact same canonical testbench `Package` bytes as the deleted
-ASCII path. *Rejected:* keeping legacy ASCII `drawing` fixtures once all benches
-moved to geometry (two representations and the deleted ASCII drawing parser in
-`spec_format` and `spec_runner`); a bench-specific diagram syntax or separate
-renderer (splits rules and maintenance from `.schi`); requiring a block symbol
-to simulate (Python-generated blocks have no `.schi` symbol and rely on
-`default_box` for pictures only).
+`default_box`, draws `driver(...)` as a triangle of its gate's pins, its inputs
+down the left, named where there are several, and `y`, `vdd` and `vss`, an
+inverter's 6×6 as it was (`driver_symbol`), and writes each ideal element's
+value expression as the `.bench` file writes it because one fixture picture
+serves every condition. Both `check_bench` and `testbench::built` resolve
+connectivity through `schematic_geometry::resolve_connectivity` without symbols
+or picture checks, producing the exact same canonical testbench `Package` bytes
+as the deleted ASCII path. *Rejected:* keeping legacy ASCII `drawing` fixtures
+once all benches moved to geometry (two representations and the deleted ASCII
+drawing parser in `spec_format` and `spec_runner`); a bench-specific diagram
+syntax or separate renderer (splits rules and maintenance from `.schi`);
+requiring a block symbol to simulate (Python-generated blocks have no `.schi`
+symbol and rely on `default_box` for pictures only).
 
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list

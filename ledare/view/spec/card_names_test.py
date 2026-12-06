@@ -107,7 +107,8 @@ def _block(pdk: pdk_pb2.Pdk) -> circuit_pb2.Module:
 
 
 def _package(pdk: pdk_pb2.Pdk) -> circuit_pb2.Package:
-    """The block in a testbench of each ideal element."""
+    """The block in a testbench of each ideal element that the netlister
+    writes."""
     value = circuit_pb2.SourceValue(dc=1.0)
     bench = circuit_pb2.Module(
         name="bench",
@@ -163,6 +164,19 @@ def _package(pdk: pdk_pb2.Pdk) -> circuit_pb2.Package:
                     name="G1",
                     vccs=circuit_pb2.Vccs(
                         p="b", n="gnd", cp="a", cn="gnd", siemens=1e-3
+                    ),
+                ),
+                circuit_pb2.Device(
+                    name="S1",
+                    switch=circuit_pb2.Switch(
+                        a="a",
+                        b="b",
+                        cp="a",
+                        cn="gnd",
+                        on=1e3,
+                        off=1e12,
+                        threshold=0.5,
+                        width=0.1,
                     ),
                 ),
             ],
@@ -228,12 +242,20 @@ class CardNamesTest(unittest.TestCase):
             named = _named(package, pdk)
             with self.subTest(pdk=name):
                 for module in package.modules:
-                    # The instances' cards are the netlister's alone.
-                    instances = {"X" + i.name for i in module.netlist.instances}
+                    # The instances' cards are the netlister's alone, and so
+                    # is the source of each switch's control, which is no
+                    # device's card.
+                    own = {"X" + i.name for i in module.netlist.instances} | {
+                        f"E{d.name}#control"
+                        for d in module.netlist.devices
+                        if d.WhichOneof("kind") == "switch"
+                    }
                     self.assertEqual(
                         sorted(named[module.name]),
-                        sorted(c for c in written[module.name] if c not in instances),
+                        sorted(c for c in written[module.name] if c not in own),
                     )
+                    if module.name == "bench":
+                        self.assertIn("ES1#control", written[module.name])
 
     def test_the_circuit_holds_every_kind_and_both_forms_of_each_letter(self) -> None:
         """A kind that the circuit format adds fails here until it is held
@@ -254,7 +276,7 @@ class CardNamesTest(unittest.TestCase):
                 cards.update(found)
         for card in ("XM1", "MM1", "XD0", "DD0", "XRP1", "XCP1"):
             self.assertIn(card, cards)
-        for card in ("RR1", "CC1", "LL1", "VV1", "II1", "EE1", "GG1"):
+        for card in ("RR1", "CC1", "LL1", "VV1", "II1", "EE1", "GG1", "BS1"):
             self.assertIn(card, cards)
 
 

@@ -227,6 +227,15 @@ pub enum DeviceKind {
     Inductor,
     /// Two-terminal ideal resistor (no substrate body terminal).
     IdealResistor,
+    /// Ideal voltage-controlled switch (`a`, `b` its contact, `cp`, `cn`
+    /// its control).
+    Switch,
+    /// Ideal voltage-controlled voltage source (`p`, `n` its output, `cp`,
+    /// `cn` its control).
+    Vcvs,
+    /// Ideal voltage-controlled current source (current flows `p -> n`;
+    /// `cp`, `cn` its control).
+    Vccs,
 }
 
 impl DeviceKind {
@@ -244,6 +253,9 @@ impl DeviceKind {
             Self::Isource => "isource",
             Self::Inductor => "inductor",
             Self::IdealResistor => "ideal_resistor",
+            Self::Switch => "switch",
+            Self::Vcvs => "vcvs",
+            Self::Vccs => "vccs",
         }
     }
 
@@ -262,6 +274,9 @@ impl DeviceKind {
             Self::Isource => &["p", "n"],
             Self::Inductor => &["a", "b"],
             Self::IdealResistor => &["a", "b"],
+            Self::Switch => &["a", "b", "cp", "cn"],
+            Self::Vcvs => &["p", "n", "cp", "cn"],
+            Self::Vccs => &["p", "n", "cp", "cn"],
         }
     }
 }

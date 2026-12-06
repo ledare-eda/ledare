@@ -6,20 +6,137 @@
 //! names (proposals/done/measurements.md, the user's decision 2), which the
 //! library of types defines in ledare/spec/measurements.
 
-/// A driver's pins, a logic gate's: its input, its output and its supplies,
-/// which each copy of the gate has (`DRIVER_INTERFACE`'s names).
-pub const DRIVER_PINS: [&str; 4] = ["a", "y", "vdd", "vss"];
+/// A switch's pins: the ends of its resistance, `a` and `b`, and its
+/// control's, `cp` and `cn`, as circuit.proto's `Switch` names them.
+pub const SWITCH_PINS: [&str; 4] = ["a", "b", "cp", "cn"];
 
-/// A driver's gate's interface: its input `a`, its output `y`, its supply
-/// `vdd` and its ground `vss`, each by its port's direction and role, as
-/// circuit.proto's `Port` names them, so that its copies chain as a gate's
-/// output drives the next one's input.
-pub const DRIVER_INTERFACE: [(&str, &str, &str); 4] = [
-    ("a", "INPUT", "SIGNAL"),
-    ("y", "OUTPUT", "SIGNAL"),
-    ("vdd", "INOUT", "SUPPLY"),
-    ("vss", "INOUT", "GROUND"),
+/// A controlled source's pins: its output's, `p` and `n`, and its
+/// control's, `cp` and `cn`, as circuit.proto's `Vcvs` and `Vccs` name them.
+pub const CONTROLLED_PINS: [&str; 4] = ["p", "n", "cp", "cn"];
+
+/// A logic gate's ports beside its inputs: its output `y`, its supply `vdd`
+/// and its ground `vss`, each by its port's direction and role, as
+/// circuit.proto's `Port` names them, and in words.
+const GATE_RAILS: [(&str, &str, &str, &str); 3] = [
+    ("y", "OUTPUT", "SIGNAL", "output"),
+    ("vdd", "INOUT", "SUPPLY", "supply"),
+    ("vss", "INOUT", "GROUND", "ground"),
 ];
+
+/// A driver's pins, of its gate's `ports`: the gate's own, its inputs in
+/// their order, then its output `y`, its supply `vdd` and its ground `vss`
+/// where it has them, the order of the chain's module's ports
+/// (ledare/spec/runner, `testbench`'s `driver`), an inverter's `a`, `y`,
+/// `vdd` and `vss`.
+pub fn driver_pins(ports: &[String]) -> Vec<String> {
+    let rail = |port: &String| GATE_RAILS.iter().any(|(pin, _, _, _)| pin == port);
+    ports
+        .iter()
+        .filter(|port| !rail(port))
+        .cloned()
+        .chain(
+            GATE_RAILS
+                .iter()
+                .filter(|(pin, _, _, _)| ports.iter().any(|port| port == pin))
+                .map(|(pin, _, _, _)| (*pin).to_string()),
+        )
+        .collect()
+}
+
+/// Whether `ports` are a logic gate's by their names: its output `y`, its
+/// supply `vdd`, its ground `vss` and at least one input beside them.
+pub(crate) fn gate_named(ports: &[String]) -> bool {
+    let rail = |port: &String| GATE_RAILS.iter().any(|(pin, _, _, _)| pin == port);
+    ports.iter().filter(|port| rail(port)).count() == GATE_RAILS.len()
+        && ports.iter().any(|port| !rail(port))
+}
+
+/// The input of a driver's gate that its copies chain, of `gate`'s `ports`
+/// (its name for a message, as "the block under test", whose ports `owner`
+/// names, as "the block's"), each of `kinds` a port's direction and role
+/// where its maker gives them: `input` where the driver names one, which a
+/// gate of several inputs needs, or the gate's one input; of a logic gate's
+/// interface, `y` its output, `vdd` its supply and `vss` its ground, and
+/// every other port an input. Or why there is none, as a sentence of
+/// `subject`'s, the element that drives.
+pub fn chained_input(
+    subject: &str,
+    gate: &str,
+    owner: &str,
+    ports: &[String],
+    kinds: &std::collections::BTreeMap<String, (String, String)>,
+    input: Option<&str>,
+) -> Result<String, String> {
+    use crate::diagnostic::listed;
+    let has = |pin: &str| ports.iter().any(|port| port == pin);
+    let inputs: Vec<&str> = ports
+        .iter()
+        .map(String::as_str)
+        .filter(|port| !GATE_RAILS.iter().any(|(pin, _, _, _)| pin == port))
+        .collect();
+    if !gate_named(ports) {
+        return Err(format!(
+            "{subject} chains copies of {gate} by a logic gate's ports, its inputs, y, vdd and vss, and {owner} are {}",
+            listed(ports)
+        ));
+    }
+    let chained = match input {
+        Some(named) => {
+            if let Some((_, _, _, words)) = GATE_RAILS.iter().find(|(pin, _, _, _)| *pin == named) {
+                return Err(format!(
+                    "{subject} chains copies of {gate} through {named}, which is a logic gate's {words}: its copies chain through one of its inputs, {}",
+                    listed(&inputs)
+                ));
+            }
+            if !has(named) {
+                return Err(format!(
+                    "{subject} chains copies of {gate} through {named}, which isn't among {owner} inputs, {}",
+                    listed(&inputs)
+                ));
+            }
+            named
+        }
+        None => match &inputs[..] {
+            [one] => one,
+            [first, ..] => {
+                return Err(format!(
+                    "{subject} chains copies of {gate} through one input, and {owner} inputs are {}: name the one that the copies chain, as input = \"{first}\"",
+                    listed(&inputs)
+                ));
+            }
+            [] => unreachable!("a gate of no input was refused"),
+        },
+    };
+    let interface: Vec<(&str, &str, &str)> = inputs
+        .iter()
+        .map(|pin| (*pin, "INPUT", "SIGNAL"))
+        .chain(
+            GATE_RAILS
+                .iter()
+                .map(|(pin, direction, role, _)| (*pin, *direction, *role)),
+        )
+        .collect();
+    let otherwise: Vec<String> = interface
+        .iter()
+        .filter_map(|(pin, direction, role)| {
+            let (is, as_) = kinds.get(*pin)?;
+            (is != direction || as_ != role)
+                .then(|| format!("its {pin} is {}", port_words(is, as_)))
+        })
+        .collect();
+    if !otherwise.is_empty() {
+        let words: Vec<String> = interface
+            .iter()
+            .map(|(pin, direction, role)| format!("{pin} {}", port_words(direction, role)))
+            .collect();
+        return Err(format!(
+            "{subject} chains copies of {gate} as a logic gate, {}, and {}",
+            listed(&words),
+            listed(&otherwise)
+        ));
+    }
+    Ok(chained.to_string())
+}
 
 /// A port of `direction` and `role`, circuit.proto's names, in words: an
 /// input or an output of a signal, a supply or a ground, or its role and
@@ -48,11 +165,18 @@ pub enum ElementKind {
     /// A chain of copies of a logic gate, which drives a logic block's
     /// input: the runner builds it (ledare/spec/runner, `testbench`).
     Driver,
+    /// A voltage-controlled switch, whose four values are its keywords
+    /// (`SWITCH_VALUES`).
+    Switch,
+    /// A voltage-controlled voltage source.
+    Vcvs,
+    /// A voltage-controlled current source.
+    Vccs,
 }
 
 impl ElementKind {
     /// Every kind, in the order in which a message lists them.
-    pub const ALL: [ElementKind; 7] = [
+    pub const ALL: [ElementKind; 10] = [
         ElementKind::Dut,
         ElementKind::VoltageSource,
         ElementKind::CurrentSource,
@@ -60,6 +184,9 @@ impl ElementKind {
         ElementKind::Capacitor,
         ElementKind::Inductor,
         ElementKind::Driver,
+        ElementKind::Switch,
+        ElementKind::Vcvs,
+        ElementKind::Vccs,
     ];
 
     /// Its word in a bench file.
@@ -72,6 +199,9 @@ impl ElementKind {
             ElementKind::Capacitor => "capacitor",
             ElementKind::Inductor => "inductor",
             ElementKind::Driver => "driver",
+            ElementKind::Switch => "switch",
+            ElementKind::Vcvs => "vcvs",
+            ElementKind::Vccs => "vccs",
         }
     }
 
@@ -85,16 +215,21 @@ impl ElementKind {
             ElementKind::Capacitor => "a capacitor",
             ElementKind::Inductor => "an inductor",
             ElementKind::Driver => "a driver of copies of a gate",
+            ElementKind::Switch => "a switch",
+            ElementKind::Vcvs => "a voltage-controlled voltage source",
+            ElementKind::Vccs => "a voltage-controlled current source",
         }
     }
 
-    /// Its pins, in order, but the block under test's, which are its ports.
+    /// Its pins, in order, but the block under test's, which are its
+    /// ports, and a driver's, which are its gate's (`driver_pins`).
     pub fn pins(self) -> &'static [&'static str] {
         match self {
-            ElementKind::Dut => &[],
+            ElementKind::Dut | ElementKind::Driver => &[],
             ElementKind::VoltageSource | ElementKind::CurrentSource => &["p", "n"],
             ElementKind::Resistor | ElementKind::Capacitor | ElementKind::Inductor => &["a", "b"],
-            ElementKind::Driver => &DRIVER_PINS,
+            ElementKind::Switch => &SWITCH_PINS,
+            ElementKind::Vcvs | ElementKind::Vccs => &CONTROLLED_PINS,
         }
     }
 

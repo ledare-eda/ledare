@@ -218,8 +218,12 @@ How a listing's values read, in SI units:
 - A diode's `vd` is its anode less its cathode and `id` its current from anode
   to cathode; a voltage source's `i` its current into its positive terminal,
   through it, to its negative one, as ngspice's `i(v...)`; a current source's
-  `v` its voltage; a behavioural source's, a controlled source's and an
-  inductor's as ngspice gives them.
+  `v` its voltage; a testbench's switch's (circuit.proto's `Switch`), the
+  behavioural source `b<name>` that it is written as, `i` its current from `a`
+  through it to `b` and `v` the voltage `v(a, b)`, and its control's source's,
+  the controlled source `e<name>#control`, `v` the control `v(cp, cn)`; another
+  behavioural source's, a controlled source's and an inductor's as ngspice gives
+  them.
 
 A listing names each device of an extracted block by its card's path:
 `m.xdut.x7.m0` is the device that card X7 of the extraction of DUT instantiates.

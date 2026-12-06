@@ -386,22 +386,24 @@ deterministic time and conflicts, a solve's and a metric's, on one worker at a
 pinned commit ("The metric solve runs CP-SAT, ..." and "Budget the metric
 solve's work in CP-SAT's deterministic time and its conflicts, ..."), so that
 every machine gets the same answer or the same failure; a solve that reaches
-them fails, saying to state some of the choices, or to keep a lockfile where the
-block has one, a failure that, unlike a conflict, proves nothing of the set and
-gives no room, and that nothing recovers from. The frames' gaps and the arrays'
-rule are in the one solve too ("Frames side by side are placed in the one solve,
-...", "Where the lowering's cuts make a cluster ..."), since step 5 of
-proposals/done/lowering.md removed the last two loops that decided by failing
-and solving again there, `lower`'s placing again of frames side by side at the
-room of a failed solve and `_lower_clustered`'s solves again at the gaps that a
-cluster asked. A change adds no loop that decides so. *Rejected:* deciding by
-failing and solving again (what it draws can depend on its path, as above, and
-it takes most of the time: the folded cascode's second cuts' search, run again
-in every lowering that `draw` repeats, is 229 of its 301 s,
-proposals/done/lowering.md, "Profile"); a time limit on a build's solve (whether
-it finishes would depend on the machine's speed and load); no limit (a solve
-that a block's open choices made too large would run until Bazel's timeout
-stopped it, saying nothing of which choices to state).
+them fails, saying to state some of the choices, as a stick diagram's
+`<block>_stick_pin` states the rooms and the gaps that a free solve chose ("A
+block's `<block>_stick_pin` states back into its diagram ..."), a failure that,
+unlike a conflict, proves nothing of the set and gives no room, and that nothing
+recovers from. The frames' gaps and the arrays' rule are in the one solve too
+("Frames side by side are placed in the one solve, ...", "Where the lowering's
+cuts make a cluster ..."), since step 5 of proposals/done/lowering.md removed
+the last two loops that decided by failing and solving again there, `lower`'s
+placing again of frames side by side at the room of a failed solve and
+`_lower_clustered`'s solves again at the gaps that a cluster asked. A change
+adds no loop that decides so. *Rejected:* deciding by failing and solving again
+(what it draws can depend on its path, as above, and it takes most of the time:
+the folded cascode's second cuts' search, run again in every lowering that
+`draw` repeats, is 229 of its 301 s, proposals/done/lowering.md, "Profile"); a
+time limit on a build's solve (whether it finishes would depend on the machine's
+speed and load); no limit (a solve that a block's open choices made too large
+would run until Bazel's timeout stopped it, saying nothing of which choices to
+state).
 
 **The lowering is a pure function from data to data, a program, and its caller,
 the drawing program, applies the result to its drawing: it reads a request of
@@ -495,12 +497,13 @@ two of them at its decide pass's point too, and the CP-SAT work of its passes,
 and reads nothing from a name's spelling; and it states none of them back into a
 layout file: the lowering reports, its clients state, each pinning a choice by
 the statement that lowering.md gives for its kind, in its own form, a block's
-author in its diagram or its script, Stick's search in a diagram's text, a
-lockfile's search should proposals/done/lowering.md's step 7 come (its step 6).
-Protobuf messages are the boundary (the proposal's step 11). The program reads
-the PDK's descriptor, the schematic's module and the graph as their messages,
-and decodes the rest into records of its own, refusing what they can't hold (the
-crate `messages`), so that its code reads typed values, not the wire's form; the
+author in its diagram or its script, Stick's search in a diagram's text, and a
+block's `<block>_stick_pin` in its diagram's, which supersedes
+proposals/done/lowering.md's step 7, the lockfile (its step 6). Protobuf
+messages are the boundary (the proposal's step 11). The program reads the PDK's
+descriptor, the schematic's module and the graph as their messages, and decodes
+the rest into records of its own, refusing what they can't hold (the crate
+`messages`), so that its code reads typed values, not the wire's form; the
 Python that reads the messages, the drawers', the tools' and the tests', keeps
 frozen dataclasses (results.py), as a message's class isn't hashable and the
 code tells the IR's kinds apart by their types; an order that the solve's
@@ -565,10 +568,12 @@ pictures that are being removed), and a writer of Stick's text in the lowering
 (each of a join's cuts, `left_of`, `above` and `exact_gap` new edits of the
 text, agreed across a diagram's variants: Stick's, which reads the same report
 through the expansion's provenance, and which proposals/done/stick_blocks.md
-defers until a block needs a pin, its step 6 reporting each choice and writing
-none, the user's decision of 2026-11-22, its Decided, 9); the draw pass reading
-again what the decide pass read before its solve (on the rows as placed, its
-proofs, with the decided orders stated, proved more native metal clear of a
+deferred until a block needed a pin, its step 6 reporting each choice and
+writing none, the user's decision of 2026-11-22, its Decided, 9, a pin that
+Stick's `<block>_stick_pin` now writes from that report, outside the lowering,
+"A block's `<block>_stick_pin` states back into its diagram ..."); the draw pass
+reading again what the decide pass read before its solve (on the rows as placed,
+its proofs, with the decided orders stated, proved more native metal clear of a
 landing, and its choices, one option each, read a via's rooms with the routing
 that its wires lead to at that option alone, smaller than at every option, so
 that it drew a shorter wire than the decide pass had proved least in four block
@@ -1073,11 +1078,12 @@ The proof's names what the pass left before `settle` dropped its choices. Every
 name is the graph's, so that a client maps them to its own elements through its
 index, and a client groups the pairs by its own statements through its
 provenance. The words (`failures.left_open`) say each kind's count, the three
-largest groups of pairs by their kinds and the others' together, and what to
-state of the kinds that a statement settles: an order, for a pair or a pad's
-side, a via's cuts, or a gap; the record holds every pair. A limit that
-something other than a pass's solve or proof met, as a room's search of its
-gaps, names none, which the pass's choices don't size.
+largest groups of pairs by their kinds and the others' together, after what to
+state to shrink the solve (`failures.shrinks`: a via's cuts and a gap, the
+heuristic mode, subcells and an order, by the pass; "Budget the metric solve's
+work in CP-SAT's deterministic time and its conflicts, ..."); the record holds
+every pair. A limit that something other than a pass's solve or proof met, as a
+room's search of its gaps, names none, which the pass's choices don't size.
 
 *Rejected:* each refusal a template of a table (some 700 lines to give structure
 to text that no caller parses); the words composed where the failures are
@@ -3744,84 +3750,154 @@ make them stale); solving again merely to print them.
 
 **Budget the metric solve's work in CP-SAT's deterministic time and its
 conflicts, never in time, as a guard against a solve that runs away, not as a
-target, each limit set from measurement with stated headroom: 10 deterministic
-units and 100,000 conflicts a solve, and 110 units for a metric's solves in all,
-always a build's; only a tool that a designer runs, or a test, gives others, as
-the drawing program's own flags, which it passes on as the lowering program's,
-never a field of a request nor a build's line, and each result names its limits;
-Bazel's timeouts stop a hang in a build or a test, and in a tool, which no Bazel
-timeout bounds, the tool's deadline on the drawing program.** The units are
-CP-SAT's own count of its work, the same on every machine, at every load and
-whatever the thread solved before (a patch of OR-Tools' keeps the last,
-third_party/ortools/README.md), so a solve that reaches a limit does so
-everywhere, and its error says to state some of the lowering's open choices
-("The lowering decides every open choice inside one solve, ..."). Of the 11,155
-solves that lowering step 3 exported, the most that one took was 1.574 units,
-6.4 times below its limit; at OR-Tools 0ea2bb6cf, a solve of the 59 layouts
-takes 1,881 conflicts at most, the double tail's on gf180mcuD, 53 times below
-the limit, and a test's 6,240, in 3.1 units, 16 times below: metric_test's
-minimum of a folded cascode tie-break that HiGHS 1.8.0 called infeasible; and
-the folded cascode's whole layout, every lowering's metrics, took 72.1 units. In
-step 1's ten layouts, drawn afresh, the most that a metric's solves took in all
-was 3.6 units, the folded cascode's, 5.5 times below the budget. The conflict
-limit is a deterministic backstop, as CP-SAT's deterministic time can
-misaccount: without presolve, its search tried a free column's values from the
-box's bottom one conflict at a time, and counted about 5e-7 units a conflict
-(third_party/ortools/README.md); presolve solves that model at once, and the
-conflict limit stopped such a search in about 11 s of CPU. A `Constraints`
-carries its metric's work on to the next one (`settle`), with what each kind of
-its calls spent. A limit is no target for a block's lowering to fit: it is set
-at about twice the most that every block's layout measured, and a block whose
-solve needs more states some of its choices, as the error says. When the vias'
-rooms, the rows' gaps and the orders joined one solve (step 3 of
-proposals/done/lowering.md), the most that a metric's solves took in all, on the
-59 layouts, was the current DAC's decide pass on gf180mcuD, 44.2 units, 22.9 on
-sky130A, and under 7 everywhere else, at the OR-Tools of then; the most that one
-solve took was 1.23 units, a run of 24 binary ties ("The metric solve breaks its
-ties in the graph's order"). With the pads' line ends and the connections
-counted by the rooms, the current DAC's decide pass on gf180mcuD took 53.2
-units, 22.0 on sky130A, and every other layout's lowering under 6 in all: the
-basis on which the budget was set, 110 units, 2.07 times that most; the 20
-before fit no decide pass of the current DAC's, which with each binary tie a
-solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf, measured per pass
-(`Work`), the most is the current DAC's decide pass on gf180mcuD, drawn from its
-stick diagram since commit 00f832203: 13.5 units before the rooms of the end
-pads, and 28.9 with them ("The lowering keeps the room of the end pad ..."), 3.8
-times below the budget (its picture's layout before the port, 17.8 and 36.4);
-the folded cascode's 2.6 and 9.3, the mirror bank's 2.0 and 3.5, every other
-layout's under 1.2. With every coordinate's tie in the decide pass's one solve
-and the draw pass drawing its point (proposals/done/lowering_objective.md, step
-4), the most is the folded cascode's decide pass, 50.5 units, 2.2 times below
-the budget, where it took 35.2 before, and the current DAC's on gf180mcuD 32.8,
-where it took 30.3; the 45 layouts' decide passes take 137.7 units in all, where
-they took 105.2, and their draw passes none, as they solve nothing and prove
-each side by the differences; every solve stays under its 10, as each layout
-draws at a build's limits. With the lengths one level, the cell's box K times
-with the wire length (proposals/done/lowering_objective.md, step 7), the most is
-still the folded cascode's decide pass, 51.8 units, 2.1 times below the budget;
-the 45 layouts' decide passes take 163.6 units in all, 19 % more, and some twice
-what they took: the mirror bank's on gf180mcuD 10.5 where it took 5.7, the
-resistor preamp's 9.0 where 4.7, the low-offset OTA's on sky130A 6.1 where 2.4.
-What doubles it is the completion: a room at the bound of its via's rooms for
-its cuts comes near more shapes than the via's pads at one cut, and each such
-pair is a candidate whose relations are binaries of the solve, with the option
-rows of the rooms' edges. Every limit's failure propagates (`metric.WorkLimit`):
-nothing recovers from it by drawing other geometry, as the second cuts' recovery
-did before step 3, and the layout states choices where it says so. The 60
-CPU-second and 300 wall-second budgets that these replace counted time, which
-depended on the machine and its load: a parallel run of the repository exhausted
-a 30-second wall limit, and then a 30 CPU-second one, on nominal geometry. A
-golden test of many size variants selects a larger Bazel test size and shards
+target, each limit set from measurement with stated headroom: 50 deterministic
+units for each level of a solve and each query, 10 for each solve of a
+conflict's narrowing, 100,000 conflicts for each search of one, and 200 units
+for a metric's solves in all, always a build's; only a tool that a designer
+runs, or a test, gives others, as the drawing program's own flags, which it
+passes on as the lowering program's, never a field of a request nor a build's
+line, and each result names its limits; Bazel's timeouts stop a hang in a build
+or a test, and in a tool, which no Bazel timeout bounds, the tool's deadline on
+the drawing program.** The units are CP-SAT's own count of its work, the same on
+every machine, at every load and whatever the thread solved before (a patch of
+OR-Tools' keeps the last, third_party/ortools/README.md), so a solve that
+reaches a limit does so everywhere, and its error says to state some of the
+lowering's open choices ("The lowering decides every open choice inside one
+solve, ..."). Of the 11,155 solves that lowering step 3 exported, the most that
+one took was 1.574 units, 6.4 times below its limit; at OR-Tools 0ea2bb6cf, a
+solve of the 59 layouts takes 1,881 conflicts at most, the double tail's on
+gf180mcuD, 53 times below the limit, and a test's 6,240, in 3.1 units, 16 times
+below: metric_test's minimum of a folded cascode tie-break that HiGHS 1.8.0
+called infeasible; and the folded cascode's whole layout, every lowering's
+metrics, took 72.1 units. In step 1's ten layouts, drawn afresh, the most that a
+metric's solves took in all was 3.6 units, the folded cascode's, 5.5 times below
+the budget. The conflict limit is a deterministic backstop, as CP-SAT's
+deterministic time can misaccount: without presolve, its search tried a free
+column's values from the box's bottom one conflict at a time, and counted about
+5e-7 units a conflict (third_party/ortools/README.md); presolve solves that
+model at once, and the conflict limit stopped such a search in about 11 s of
+CPU. A `Constraints` carries its metric's work on to the next one (`settle`),
+with what each kind of its calls spent. A limit is no target for a block's
+lowering to fit: it is set at about twice the most that every block's layout
+measured, and a block whose solve needs more states some of its choices, as the
+error says. When the vias' rooms, the rows' gaps and the orders joined one solve
+(step 3 of proposals/done/lowering.md), the most that a metric's solves took in
+all, on the 59 layouts, was the current DAC's decide pass on gf180mcuD, 44.2
+units, 22.9 on sky130A, and under 7 everywhere else, at the OR-Tools of then;
+the most that one solve took was 1.23 units, a run of 24 binary ties ("The
+metric solve breaks its ties in the graph's order"). With the pads' line ends
+and the connections counted by the rooms, the current DAC's decide pass on
+gf180mcuD took 53.2 units, 22.0 on sky130A, and every other layout's lowering
+under 6 in all: the basis on which the budget was set, 110 units, 2.07 times
+that most; the 20 before fit no decide pass of the current DAC's, which with
+each binary tie a solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf,
+measured per pass (`Work`), the most is the current DAC's decide pass on
+gf180mcuD, drawn from its stick diagram since commit 00f832203: 13.5 units
+before the rooms of the end pads, and 28.9 with them ("The lowering keeps the
+room of the end pad ..."), 3.8 times below the budget (its picture's layout
+before the port, 17.8 and 36.4); the folded cascode's 2.6 and 9.3, the mirror
+bank's 2.0 and 3.5, every other layout's under 1.2. With every coordinate's tie
+in the decide pass's one solve and the draw pass drawing its point
+(proposals/done/lowering_objective.md, step 4), the most is the folded cascode's
+decide pass, 50.5 units, 2.2 times below the budget, where it took 35.2 before,
+and the current DAC's on gf180mcuD 32.8, where it took 30.3; the 45 layouts'
+decide passes take 137.7 units in all, where they took 105.2, and their draw
+passes none, as they solve nothing and prove each side by the differences; every
+solve stays under its 10, as each layout draws at a build's limits. With the
+lengths one level, the cell's box K times with the wire length
+(proposals/done/lowering_objective.md, step 7), the most is still the folded
+cascode's decide pass, 51.8 units, 2.1 times below the budget; the 45 layouts'
+decide passes take 163.6 units in all, 19 % more, and some twice what they took:
+the mirror bank's on gf180mcuD 10.5 where it took 5.7, the resistor preamp's 9.0
+where 4.7, the low-offset OTA's on sky130A 6.1 where 2.4. What doubles it is the
+completion: a room at the bound of its via's rooms for its cuts comes near more
+shapes than the via's pads at one cut, and each such pair is a candidate whose
+relations are binaries of the solve, with the option rows of the rooms' edges.
+Every limit's failure propagates (`metric.WorkLimit`): nothing recovers from it
+by drawing other geometry, as the second cuts' recovery did before step 3, and
+the layout states choices where it says so. The 60 CPU-second and 300
+wall-second budgets that these replace counted time, which depended on the
+machine and its load: a parallel run of the repository exhausted a 30-second
+wall limit, and then a 30 CPU-second one, on nominal geometry. A golden test of
+many size variants selects a larger Bazel test size and shards
 (`layout_golden_test`'s `size` and `shard_count`, as `framework_tests`' do); the
 blocks' goldens, of their parameters only, are small.
+
+The work limit rose from 10 to 50 and the budget from 110 to 200 (2026-12-05),
+with the conflict limit kept at 100,000 and each solve of a conflict's narrowing
+kept at 10 units, so that a moderate one-frame block isn't on a cliff edge. A
+downstream sampler of 29 transistors, one frame of eight rows, about 45 tracks
+and 16 columns, met the work limit of 10 in its decide pass's level of the
+cell's extent, and a small edit of its diagram moved it from failing to drawing:
+its lowering rerun with no statements at the Ledare it was pinned to then
+(80355afd2), at raised limits, finished that level in 21.8 units and its decide
+pass in 42.38 in all (42.68 with its single-cut pass), with no conflict in the
+level, which is the solver's headroom alone, as the drawing then failed a fill
+layer's clearance (`ndmy`) after the lowering. Four more blocks of that project
+state choices only because they met the work limit. Large flat solves are no
+intended use (their iteration time is poor). Their remedies are stated choices,
+subcells and pinned choices, not the limits, so the limits are the smallest
+values that give a moderate block ample headroom. They keep a failing build's
+time to fail tolerable, and a designer who accepts a slow build gets one.
+Measured with each CP-SAT call's units and conflicts logged (at main fbcbaa972),
+the repository's 273 block layouts that drew, of the 280 asked for (the other
+seven fail by design, as fixtures of failures), took at most 4.21 units in one
+logged call (the current DAC's decide pass on gf180mcuD), 52.3 in a pass's
+metric solves in all (the folded cascode's decide pass) and 247 conflicts in a
+call. Of the moderate downstream blocks drawn at that main without the
+statements that they state for the limit, the most was 6.8 units in a call, in
+the SAR logic's control's own decide pass (48.5 in all, without
+`cut_choices("heuristic")`), and the most in a pass's solves in all 82.5, in the
+decide pass of the control's subcell `hold` (3.3 at most in a call); the
+sampler's decide pass took 2.8 and 21.1. The comparator's preamp without its
+`single_cuts` and `cut_choices("heuristic")` took 109.6 units in its first level
+and 217.4 in its decide pass, a flat solve of 9,277 columns and 54,350 rows,
+which the limits are not raised to admit. 50 is 2.3 times the sampler's hard
+level, whose need moves by more than twice between neighbouring diagrams, 7.4
+times the control's and 12 times the repository's most. 200 is 2.4 times the
+control's subcell's 82.5 and 3.8 times the repository's 52.3. The current DAC's
+diagram with every track freed, whose decide pass met a work limit of 10 at 18.7
+units of its solve of the lengths, solves within these and stops at a proof. The
+conflict limit stays: no logged layout solve took more than 636 conflicts (a
+level of the preamp's `logic` subcell, drawn at raised limits), where the
+narrowing probes below reached 100,000, and the hard levels are CP-SAT's
+presolve and linear relaxation, not search, at about none a unit, while the
+searches of the probes below took 1,800 to 8,700 a unit. Five rows that can't
+hold, in the narrowing's form, in four constructions, each stopped at a work
+limit of 10, after 30,816 to 87,549 conflicts; at a work limit of 40, three of
+the four stopped at the conflict limit, at 16 to 22 units, and the fourth at the
+work limit, at 40 units and 70,912 conflicts. So in those three the conflict
+limit, not the work limit, bounded the search, and raising it with the work
+limit would let such a search run longer for no solve that needs it. A
+narrowing's solves keep 10 units (metric.rs's `NARROW_WORK_LIMIT`, a field of
+the limits, `narrow`, that each trace's model records, or the work limit where
+that is less, and the budget left where that is less still), as the conflict
+limit can't bound every such search: the narrowing's search that descends a
+decision level a value (third_party/ortools/README.md) takes no conflict past
+its first 12,925 and took 3.8 GB at 10 units, about 0.9 GB a unit past its
+descent's start, so that at 50 it would take about 40 GB, a projection, as four
+reconstructions of such rows stayed under 280 MB. A narrowing that a solve's
+limit stops returns the rows that it has so far, saying that it stopped, as it
+did at 10, and the solve's infeasibility stands. A trace whose limits don't hold
+the narrowing's, written before it, replays its narrowings at its own work
+limit, as they ran, so that a tool's trace at raised limits replays exactly, and
+one that holds it replays at it. A level that meets the work limit takes about
+15 s of wall-clock time at 0.3 s a unit, as the sampler's hard level took on a
+lightly loaded machine, and about 2 minutes at a load of 40 on 18 cores, where
+the preamp's first level took 2.5 s a unit. A metric that spends the budget
+takes about 1 minute at the first rate and about 9 at the second, where 110 took
+about 5. The contradictions measured failed well within that: the mirror bank's
+same metal kept off its gates at its proof in 5.7 s of the lowering's CPU, at
+the limits of then, 10, 100,000 and 110, and the lowering's test cases that
+narrow a conflict in seconds each.
 
 The limits are one value, `Limits` (metric.rs), which the program `lower` takes
 from its flags, `--work-limit`, `--conflict-limit`, `--budget` and `--workers`,
 a build's where they are left out, and hands its entries (the crate `passes`),
 whose solver, the request's (traces.rs's `Recorder`), gives it to each metric as
 it is built, of every pass and of the room, and each metric each of its calls of
-CP-SAT (cpsat.h's `SolveLimits`). A build always solves at a build's limits (10
-units, 100,000 conflicts, 110 budget, 1 worker), and the build enforces it:
+CP-SAT (cpsat.h's `SolveLimits`). A build always solves at a build's limits (50
+units, 100,000 conflicts, 200 budget, 1 worker), and the build enforces it:
 nothing that block code can import gives the program a flag. One route gives
 them: the drawing program takes the four as flags of its own
 (draw/draw_arguments.rs's `LIMITS`), which it passes on to each request's run,
@@ -3843,26 +3919,87 @@ second rerun of every layout for the same four flags. The Python runner that
 gave the lowering's program flags, routing/tool_limits.py, a target that
 framework_tests alone could see, went when the harness moved onto the program,
 its one tool, and `routing/lowered.py` and its tests went with Python `Layout`
-in step 17. The tool that raises them is the search for a better track order
+in step 17. The tools that raise them are the search for a better track order
 ("The search for a better track order proposes, ..."), for its freed draws
 alone, as a freed lowering may need more work and benefits from parallel
 branching solves (`stick_search --limits` and `--workers`, handed to
 `stick_draw_report`, through the harness's `stick_layouts.draw`), whose report
-records them (`DrawReport.limits`). A tool that a designer runs, `bazel run`'s,
-is under no Bazel timeout, so stick_draw_report, whose draws stick_search's are,
-gives the drawing program a deadline of an hour of wall-clock time
-(`stick_layouts.draw`'s and `run_drawing`'s `deadline`), far past any variant's
-drawing, and stops it there with the processes that it started, the lowering's
-among them, the report's DEADLINE; a test gives none, as Bazel's timeouts bound
-it. Every result names its limits (lowering.proto's `Result.limits`), which the
-drawing program's failure records carry (`LoweringRefusal.limits` in
-`draw/lowering.rs` and `DrawFailure.limits` in `draw_failure.proto`, surfaced on
+records them (`DrawReport.limits`), and a block's `<block>_stick_pin`, for its
+free draw alone ("A block's `<block>_stick_pin` states back into its diagram
+..."). A tool that a designer runs, `bazel run`'s, is under no Bazel timeout, so
+stick_draw_report, whose draws stick_search's are, gives the drawing program a
+deadline of an hour of wall-clock time (`stick_layouts.draw`'s and
+`run_drawing`'s `deadline`), far past any variant's drawing, and stops it there
+with the processes that it started, the lowering's among them, the report's
+DEADLINE, as `<block>_stick_pin` does each run of it, through
+`DiagramLayout.drawn`'s `deadline`, an hour unless its `--deadline` gives
+another; a test gives none, as Bazel's timeouts bound it. Every result names its
+limits (lowering.proto's `Result.limits`), which the drawing program's failure
+records carry (`LoweringRefusal.limits` in `draw/lowering.rs` and
+`DrawFailure.limits` in `draw_failure.proto`, surfaced on
 `DrawingRefused.limits` in `drawers/diagram_drawer.py`), and so does every
 metric's trace (trace.proto's `Model.limits`), which the replay builds it again
 at, so that a tool's solve is never taken for a build's. A failure names the
 limit that it met at its value: a solve's work limit, a solve's conflict limit
-where the stopped solve took as many conflicts, or the budget, each the shortest
-decimal that reads back as it (10 and 110 at a build's). It names too what spent
+where one of the searches of the stopped level or query reached it and that call
+stopped short of its deterministic-time cap (the work limit, or what is left of
+the budget where that is less; `cpsat.cc`'s `Limit` and `Stopped`), the
+conflicts that a call reports being worker 0's count across its searches and
+those that a solve reports the most of its levels', or the budget, each the
+shortest decimal that reads back as it (50 and 200 at a build's). A solve's work
+limit applies to each level of the solve and each query separately: CP-SAT's
+native solve (`cpsat.cc`'s `Solve`) runs the objective's levels in one call,
+each limited to the work limit, its `solved.work` adding up the work that each
+level reports, so that a stopped solve's total is the earlier levels' work and
+the stopped level's, which reached the limit (a parallel level may pass it a
+little), and what that level needs to finish is unknown. A conflict limit isn't
+a level's alone: CP-SAT applies `max_number_of_conflicts` to each internal
+search of a level or query, and a level may run several and report their
+conflicts together (`cpsat.cc`'s `Stopped`), so that the conflict limit's words
+name the level or query whose solve met it, as the work limit's do, and say that
+CP-SAT applies the limit to each search of a solve separately, and that what the
+one that stopped would need is unknown. The words say so: "reached its work
+limit, 10 of CP-SAT's deterministic units, which applies to each level of a
+solve and to each query separately, so that what the one that stopped there
+would need to finish is unknown", and what the calls spent follows as added up,
+"(in all, its 1 solve spent 12.15 of them)". The budget is a total across a
+metric's solves, which may run out with the work added up exactly at it, or, of
+a parallel solve, a little past it, as CP-SAT checks a portfolio's limits at its
+workers' synchronization points, so that its words say that the solve "exhausted
+its total budget of 200 of CP-SAT's deterministic units", which holds either
+way, not that it exceeded it, and what the calls spent follows as it did. A
+downstream block's decide pass said "its 1 solve spent 12.15 of them" of a limit
+of 10, which its user read as a little over it, and so as a diagram to tip with
+details; at the pin, with the limit raised by hand to 11, 12, 14 and 17, the
+words said 13.5, 14.5, 16.5 and 19.5 (the earlier levels' 2.5 and the limit each
+time), and the level finished at 22.
+
+The advice of a solve's limit and of the budget comes first, in the order below,
+and the counts of what the pass left open after it. Measured on that block's
+decide pass alone, which spent 21.1 units with nothing stated:
+`cut_choices("heuristic")` 15.0; each via's `cuts` stated as a drawing that drew
+chose them 8.3; each gap between rows stated as chosen 10.1; both 2.9, each
+drawing the same cell. So the words name the vias' cuts and the gaps, as a
+drawing chose them, then the heuristic mode where a room isn't in it, and
+subcells for a large layout ("Lowering boundary and limits" of lowering.md), and
+an order between two items last, where an order or a pad's side is open, each
+where it applies: neither an order nor a gap between frames was measured
+(pinning a frame's gap may add a clearance choice, `row_places.rs`), so the
+words don't quantify them. The single-cut pass models every via with room for
+one cut, frees every gap, stated or not (`stated_gaps`' `dry`), and opens no
+choice among ambiguous orders (`open_orders`' `choose`), so that it has no cut,
+gap or ambiguous order to pin: its advice is subcells alone, its counts staying;
+it may still build its matched groups' keep-off choices, which a group's waiver
+skips, and the words don't advise waiving an intent. Words that name a statement
+of Stick, the `<block>_<pdk>_choices` target that holds what a drawing chose, or
+the block's `<block>_stick_pin`, which writes those statements, are the located
+notes' of a stick diagram (a script's drawings write no such record), where the
+pass, not the single-cut pass, left a via's cuts or a gap open, before the lists
+of pairs and rooms and whether or not the failure names anything placed, as the
+pass that left a gap open alone names no item; they say a gap's statement needs
+its bands or frames labelled, as an unlabelled band has none and an unlabelled
+frame's stands with a placeholder (`draw/choices.rs`); the lowering's own words
+serve procedural layouts too, and say nothing of either. It names too what spent
 the work, so that a designer knows which choices to state and a tool which limit
 to raise: the pass whose metric met it, the level or the query whose solve met a
 solve's limit, and the calls of CP-SAT of the metric's chain
@@ -3882,29 +4019,52 @@ that isn't a positive, finite double, a conflict limit that isn't a whole number
 from 1 to 2^63 - 1, or a worker count that isn't a whole number from 1 to 2^31 -
 1\) is a wrong command line, exit 2.
 
-*Rejected:* budgets of CPU or wall-clock time (above); a limit set as a target,
-at the most that a layout needs (the next layout to need more would fail where
-nothing runs away); no limit (a solve that a block's open choices made too large
-would run until Bazel's timeout stopped it, saying nothing of which choices to
-state); deterministic time alone (it missed the climb above, which ran for as
-long as it was let, and any other that it misses would too); a field of the
-request for the limits (a build's request is the caller's side's, built from a
-layout's snapshot on every path, so any path that builds one could raise them,
-and nothing in the build would show it); a parameter of limits on the caller's
-side's functions, `apply_lowering`'s among them (block code can import them, so
-that no build raising a limit would rest on a convention); a purity rule that
-refuses the call (a lint of names, where visibility is the build's own
-judgement); an environment variable or another setting of the process (a build
-would take it from wherever it ran, which the build can't see, and the result
-wouldn't name it); refusing a limit below a build's (a guard set lower still
-guards, and a tool's quicker answer names its limits); words that quote the
-constants (a tool's raised limit would be misnamed, and a solve that met its
-conflict limit would be said to have met its work limit); a failure that names
-the limit alone (a budget that a proof's hundreds of clearance queries spent
-reads as one that the solve spent, whose choices a designer would state in
-vain); the calls' work in a trace alone (a build writes none, and the failure is
-what a designer and a tool read); the work by call rather than by kind (a
-proof's hundreds of queries, where a count and a sum say which kind spent it).
+*Rejected:* budgets of CPU or wall-clock time (above); keeping 10 and 110 (a
+moderate block's solve sat on their edge, and whether it drew turned on edits
+that had nothing to do with its correctness); ten times every limit, 100,
+1,000,000 and 1,100 (a work limit of 100 nearly admits the preamp's flat solve
+of 109.6 units, an unintended use whose answer is stated choices, and a failing
+build would take ten times as long to fail, for headroom no moderate block
+measured needs); a conflict limit raised with the work limit (the hard levels
+take no conflicts, and only a search that runs away would use them); a
+narrowing's solves at the work limit of 50 (a search that descends without
+conflicts could take tens of gibibytes, where a narrowing stopped at 10 still
+returns its rows so far); a budget of 11 times the work limit, 550 (a failing
+build could take about 25 minutes at a load of 40 to fail, where the most that a
+block's metric measured is 82.5); a limit set as a target, at the most that a
+layout needs (the next layout to need more would fail where nothing runs away);
+no limit (a solve that a block's open choices made too large would run until
+Bazel's timeout stopped it, saying nothing of which choices to state);
+deterministic time alone (it missed the climb above, which ran for as long as it
+was let, and any other that it misses would too); a field of the request for the
+limits (a build's request is the caller's side's, built from a layout's snapshot
+on every path, so any path that builds one could raise them, and nothing in the
+build would show it); a parameter of limits on the caller's side's functions,
+`apply_lowering`'s among them (block code can import them, so that no build
+raising a limit would rest on a convention); a purity rule that refuses the call
+(a lint of names, where visibility is the build's own judgement); an environment
+variable or another setting of the process (a build would take it from wherever
+it ran, which the build can't see, and the result wouldn't name it); refusing a
+limit below a build's (a guard set lower still guards, and a tool's quicker
+answer names its limits); words that quote the constants (a tool's raised limit
+would be misnamed, and a solve that met its conflict limit would be said to have
+met its work limit); a failure that names the limit alone (a budget that a
+proof's hundreds of clearance queries spent reads as one that the solve spent,
+whose choices a designer would state in vain); the calls' work in a trace alone
+(a build writes none, and the failure is what a designer and a tool read); the
+work by call rather than by kind (a proof's hundreds of queries, where a count
+and a sum say which kind spent it); the total beside the limit with no word of
+the levels (the words of a total over a limit read as a little over it); one
+wording for both limits (a conflict limit holds each search, not each level,
+which a level may run several of); the stopped level's own work and the earlier
+levels' carried in the record (the native solve returns the total alone, so that
+it is a change of `cpsat.h`'s result, the crate's and the proto's for words that
+the limit's meaning already makes); the advice in the order of the counts, the
+orders first (the list invited a dozen builds of trial of orders, which the
+measurement didn't cover, before the cuts and gaps, which it did); the same
+advice for every pass (the single-cut pass has no cut, gap or ambiguous order to
+pin); the budget said to be exceeded (the work added up may stand exactly at it
+where it runs out).
 
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that the
@@ -10823,23 +10983,31 @@ itself: a `least_gap`'s, with its statement's place, and those that no statement
 states. `located` reads the declarations that its caller gives it, the build's
 drawing step, a tool's process, the harness and the cases (`draw`'s `declared`),
 and gives the room's words to the conflict (`ConstraintError.located`'s
-`room_words`), so the lowering's records are as they were; a room that gives no
-gaps, widens none, or widens none that a statement pins, as of rows that a test
-declares, keeps its own words, `Room.describe`'s. *Rejected:* the conflict
-rewritten in the diagram's words alone (a place can't tell a set's members
-apart); a work limit's pairs listed by the IR's kinds alone, as its words count
-them (a designer states an order of the diagram's things, which its tracks and
-columns hold); each room listed with the vias of its group (the lowering's
-record would change, which step 6 doesn't); the located failure a class of the
-client's, or its text set without its records (a reader of the kind or the limit
-would read the client's class, or a record whose text isn't its own); a name
-inside a quoted statement placed too (the statement's words would no longer read
-as written); the room's gaps read back from the placed rows (they hold no
-statement's place, and a gap's place in them would rerun the expansion where a
-line moves); each gap statement rewritten from its two bands and its length (a
-formula's length, or `when`, would read otherwise than written); a `least_gap`
-named to raise or remove, as an `exact_gap` is (the lowering widens past its at
-least already, so changing it cures nothing).
+`room_words`), so the lowering's records are as they were; a work limit's notes
+of a diagram (not a script), where its pass, not the single-cut pass, left a
+via's cuts or a gap open, begin with where what a drawing chose is
+(`<block>_<pdk>_choices`, with the statement that states a via's cuts as chosen
+where a room is open and a gap's where a gap between rows or frames is, and the
+block's `<block>_stick_pin`, which writes those statements into the diagram from
+a drawing at raised limits, "A block's `<block>_stick_pin` states back into its
+diagram ..."), before its lists of pairs and rooms, so that the advice precedes
+them (`_choices_note`); a room that gives no gaps, widens none, or widens none
+that a statement pins, as of rows that a test declares, keeps its own words,
+`Room.describe`'s. *Rejected:* the conflict rewritten in the diagram's words
+alone (a place can't tell a set's members apart); a work limit's pairs listed by
+the IR's kinds alone, as its words count them (a designer states an order of the
+diagram's things, which its tracks and columns hold); each room listed with the
+vias of its group (the lowering's record would change, which step 6 doesn't);
+the located failure a class of the client's, or its text set without its records
+(a reader of the kind or the limit would read the client's class, or a record
+whose text isn't its own); a name inside a quoted statement placed too (the
+statement's words would no longer read as written); the room's gaps read back
+from the placed rows (they hold no statement's place, and a gap's place in them
+would rerun the expansion where a line moves); each gap statement rewritten from
+its two bands and its length (a formula's length, or `when`, would read
+otherwise than written); a `least_gap` named to raise or remove, as an
+`exact_gap` is (the lowering widens past its at least already, so changing it
+cures nothing).
 
 **Stick's expansion depends on its front end, never the reverse, and Bazel's
 visibility enforces it.** The front end reads, evaluates and checks a diagram
@@ -11037,14 +11205,16 @@ fields of the report's own for each value (a second vocabulary for what the
 lowering reports, which a test could compare only through a translation); the
 subcells' choices in their level's `cells` (the block's drawing reads that
 directory whole, so a record that changed where the cells didn't would rerun its
-solve), or beside their Drawings (the target would gather those too); writing
-the statements back into the diagram, or offering statements of orders and sides
-(the user's decision of 2026-11-22: a writer of pins, and Stick's statements of
-orders and sides, wait for a block that needs them); a frame's gap stated by its
-declared name, its top labelled band's label (a statement takes that label for
-the band, and `resolve` refuses it); a room stated by a statement of the
-layout's naming its vias (`two_cuts(at = ...)`, which a diagram doesn't write:
-its `cuts` is written on the join).
+solve), or beside their Drawings (the target would gather those too); a drawing
+that writes the statements back into the diagram, or offers statements of orders
+and sides (the user's decision of 2026-11-22: a writer of pins, and Stick's
+statements of orders and sides, wait for a block that needs them; the writer is
+a tool of its own that the designer runs, "A block's `<block>_stick_pin` states
+back into its diagram ...", and orders and sides still have none); a frame's gap
+stated by its declared name, its top labelled band's label (a statement takes
+that label for the band, and `resolve` refuses it); a room stated by a statement
+of the layout's naming its vias (`two_cuts(at = ...)`, which a diagram doesn't
+write: its `cuts` is written on the join).
 
 **The expansion's freeing is the search's own mode: `stick_expand --free=`
 leaves out the orders between each two freed tracks that the written order
@@ -11130,6 +11300,105 @@ needs it, as the StrongARM's freed solves all finish within the build's); a
 search that writes the diagram by default, or in a build (the layout would
 follow the lowering's choices, not a text that a designer read); a lockfile of
 the search's result (proposals/done/lowering.md, "Without a lockfile").
+
+**A block's `<block>_stick_pin` states back into its diagram the rooms of vias'
+cuts and the gaps that a free lowering of one variant chose, under a switch that
+the designer names and owns, as pins that a run knows by their form alone; it
+runs only when the designer asks, and writes the diagram only where the pinned
+text draws the same cell at the build's limits and the file is still the text
+that it read, with no record but the text.** A diagram near a build's work
+limits tips between drawing and failing on small edits: a downstream sampler's
+author spent many rounds stating choices by trial. Stating whole choices at the
+values that the solve chose draws the same cell ("The lowering's input, the IR
+and the statements, and its definition of optimality are a stable contract ...")
+and leaves the solve less to search: on that sampler, with no statements, the
+decide pass took 21.1 of CP-SAT's units free, 8.3 with every via's `cuts` stated
+as chosen, 10.1 with every gap between rows stated, and 2.9 with both, all
+drawing one cell. The owner's decision (2026-12-05). A pin is a join's
+`cuts = "<way>" if <switch> else None`, `<way>` one that a run writes, `"two_x"`
+or `"two_y"`, or a statement `exact_gap(a, b, <nm>, when = <switch>)`, the
+switch `pinned` unless `--when` names another; anything else that names the
+switch is the designer's, a `cuts = "one"` under it among it, a single cut that
+the block accepts, which no run writes or takes out, nor one on a part of a set
+(`inner`, `outer`), which no run pins. A run (ledare/layout/stick/pin/pin.py,
+stick_pin.rs) takes the pins under its switch out of the document, so that a run
+again starts from the free problem; draws the rest, with anchors of its own that
+read each name that only the pins read (`require(<switch> or True, ...)`,
+`exact_gap(a, b, None)`), as a formula or a frame's label that nothing reads is
+refused, in the block's own variant on a PDK at raised limits, `--limits`, by
+default the track search's 1000, 10,000,000 and 11,000; writes as pins the rooms
+that took two cuts' room and that no statement gives, on every join of each, and
+the gaps between bands or frames that no `least_gap` or `exact_gap` of the
+diagram's names, into the document without its pins or its anchors, the
+designer's, every formula and label of it kept in its place, through Stick's
+front end's document, printed canonically, mapping the drawing's places through
+the scope's derived source where they are of one ("A step of a diagram's build
+names the diagram's file only at its own lines, ..."); draws the pinned text at
+the build's limits; and writes the file where that cell is the same, byte for
+byte. It reads the file's bytes once, which both of its steps on the text read,
+and writes only where the file still holds them, through the file's directory,
+opened once, whose descriptor every read, the new file, its removal and the
+rename go through (`pin.Source`): where the file's path still names that
+directory beneath the workspace, it writes a new file beside it whole, flushed
+and closed, finds the source again, which must still name that directory, and
+reads its bytes again, and renames the new file onto it, so that a save
+meanwhile, line ends' alone too, is never overwritten unread, nor the file left
+half written, nor a new file made or left outside the workspace where the
+directory moves, as the track search's `--apply` writes only the text that it
+read; a save or a move in the instant between those checks and what they guard
+is still not seen, and a second run at once may race the first, which nothing
+serializes. Each run of Stick's front end, its expansion and the drawing
+program, of either drawing, of each subcell's and of each declared child's, and
+of the run's own steps on the text, `stick_pin strip` and `stick_pin pin`, is
+stopped at a deadline of wall-clock time, an hour unless `--deadline` gives
+another, as no Bazel timeout bounds a tool that `bazel run` runs ("Budget the
+metric solve's work ..."). A room is pinned whole or not at all, as a statement
+of two cuts that names some of a group's vias is refused ("A via's group follows
+from the IR by a fixed rule, ..."), and a join's `cuts` names every via that it
+makes, so a run leaves open, and lists with why, a join that writes its own
+`cuts`, one that the report writes no join for (a part of a set), one whose
+vias' rooms chose different ways, one that makes a via that no room is of, and
+every room of such a join's vias. The switch binds `True` at the top of the file
+where nothing binds it; a run that writes no pin drops that binding, its own,
+where only the earlier pins read it, as a formula that nothing reads is refused,
+and leaves the file as it is where they alone read anything else, the designer's
+formula of the switch, which a later run would bind `True`, its pins then
+holding in every variant, a formula that it reads, or a frame's label; the
+designer may change its formula to keep the pins to some variants, and a second
+set of pins is a run with another switch, to which the first's pins are joins
+with their own `cuts` and gaps that the diagram states, so that it pins only
+what the first left open. A run refuses a switch that is false in the variant
+that it draws, as its pins wouldn't hold in their own drawing, and draws that
+variant alone: another variant where the switch holds takes the same pins, which
+may fail there with a conflict at a pinned line or draw a little worse, which is
+accepted. A diagram's subcells are pinned in their own scopes, each by its own
+lowering's choices, read in its own expansion (`DrawnLayout.expansions`); the
+work that a run reports is the block's own lowering's, as a subcell's drawing
+writes none (`--drawn`). A pinned gap that a later parameter or rule leaves
+wider than the rows need wastes the area until a run again, which the guide
+says. Rooms of one cut's room are left to the designer, as that pin would state
+a single cut, a shortfall that the block accepts only with its exceptions entry
+("The redundant cuts hold every connection to two cuts: ...", signoff.md), an
+opt-out that is made in the open, as two reviews agreed. *Rejected:* a lockfile
+(proposals/done/lowering.md, step 7, which this supersedes: too heavyweight in
+its workflow and its implementation for a niche problem, the owner's decision of
+2026-12-05; a large single solve isn't an intended use, and this tool, subcells
+and hand-stated constraints are its remedies); pins marked by a coded `why` (a
+`why` is a note without meaning, and a join takes no `why`); drawing every
+variant and pinning what they agree on (over-engineered for a niche problem);
+pinning orders and pads' sides (Stick can't name most of their items: of the
+sampler's 257 open orders, 32 were between items that a statement can name, and
+naming the rest needs new references for wire pieces, per-contact vias and rows'
+own shapes, about 366 statements and 128 labels on a 91-line diagram, where the
+rooms and the gaps take most of the work); a check in each build that solves a
+pinned gap again (the accepted limitation above); a run that finds its switch in
+the text (it is told, so that a designer's own switch is never taken for the
+run's); taking out with the pins the formulas and labels that only they read
+(they are the designer's: a formula of the switch dropped so made a later run
+bind it `True`, its pins then holding in every variant); the report's join texts
+spliced into the file by their byte ranges (the places are of a derived source
+where the diagram has a note or subcells, and an edit of the document keeps the
+text canonical and turns a pinned bare column back into its name).
 
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and

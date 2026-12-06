@@ -12689,7 +12689,9 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, conflict.stk (step draw): nothing that reads the layout can be built until it can.\nthe room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices\n"
+    sha256: "09085ea5acb4cc81a81adc5ad4218576f4d9246d6729d4e730b37016520c2424"
+    size: 524
+    last_line: "the room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units, which applies to each level of a solve and to each query separately, so that what the one that stopped there would need to finish is unknown: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices"
   }
   requests: "9f20b1af4784901de006f70dbf0944a68d88fcfbc14c896a9478170a52abb1e0"
   requests: "ec3a75d080e82f90b37e8ab0a6ae8fe938938a8fd58f3d0f1f2c561a04e84d01"
@@ -12699,8 +12701,8 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "ea806e515a40ad1ee26b495905879fd090be000a4d2d557f17b677f3c00e11d2"
-    size: 1126
+    sha256: "f73ce66f5600747342fbe8581c4d76a8fccf22dc1db7c6e6b609c0604e5cf17e"
+    size: 1322
     last_line: "                                       ^^^^^^^^^^^^^^^^^"
   }
   requests: "9f20b1af4784901de006f70dbf0944a68d88fcfbc14c896a9478170a52abb1e0"
@@ -12963,7 +12965,9 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, widened.stk (step draw): nothing that reads the layout can be built until it can.\nthe room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices\n"
+    sha256: "68cbd13acfbb2de9057b0d875a788c437ef1f691bc64b8ca0a74e5264a69e413"
+    size: 523
+    last_line: "the room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units, which applies to each level of a solve and to each query separately, so that what the one that stopped there would need to finish is unknown: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices"
   }
   requests: "a527c35b9940356a5e3fa9b9e3c415af512bd83b0bcfb21e3ef37b2e6516598d"
   requests: "f64e2e7868c750a25c0d32c052d7dfbec2058753a13ef7d3450ab03669c61e86"
@@ -12973,8 +12977,8 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "ec39a67b40bfded5203dfd31cb70aa04f53e79e3b84b9d2e2d31952657981763"
-    size: 1121
+    sha256: "af2f9bcdc69183958299fec01a0aa19442061b7d23916bbafb8473abf0753252"
+    size: 1317
     last_line: "                                       ^^^^^^^^^^^^^^^^^"
   }
   requests: "a527c35b9940356a5e3fa9b9e3c415af512bd83b0bcfb21e3ef37b2e6516598d"

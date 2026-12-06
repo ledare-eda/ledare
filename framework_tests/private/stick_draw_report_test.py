@@ -358,7 +358,7 @@ class SolvedAtTest(unittest.TestCase):
         # At a build's limits and at a tool's: the report holds those that
         # the program's record of the failure names (`Outcome.limits`), each
         # in its place.
-        for limits in (Limits(10.0, 100_000, 110.0), Limits(1000.0, 10**7, 11000.5)):
+        for limits in (Limits(50.0, 100_000, 200.0), Limits(1000.0, 10**7, 11000.5)):
             error = WorkLimit(
                 "decide", "the wire length", Limit("work", limits.work), ()
             )

@@ -249,10 +249,20 @@ message Element {
     Passive resistor = 6;
     Passive capacitor = 7;
     Passive inductor = 8;
-    // Pins a, y, vdd and vss: a chain of copies of a logic gate, the first
-    // taking its input at a and the last driving y, which drives a logic
-    // block's input in its activity, `driver(dut())`.
+    // Its gate's pins, an inverter's a, y, vdd and vss: a chain of copies
+    // of a logic gate, the first taking its input and the last driving y,
+    // which drives a logic block's input in its activity, `driver(dut())`,
+    // and through one input of a gate of several,
+    // `driver(dut(), input = "a")`.
     Driver driver = 10;
+    // Pins a, b, cp and cn: a resistance from a to b that its control,
+    // v(cp, cn), sets, by circuit.proto's Switch's law.
+    Switch switch = 14;
+    // Pins p, n, cp and cn: v(p, n) = gain * v(cp, cn), its gain in V/V.
+    Controlled vcvs = 15;
+    // Pins p, n, cp and cn: a current from p through it to n of
+    // transconductance * v(cp, cn), its transconductance in S.
+    Controlled vccs = 16;
   }
   string doc = 9;
   // Geometry placement on the schematic grid: `at` is `(x, y)`; `flip`
@@ -270,9 +280,13 @@ message Dut {
 }
 
 // The gate whose copies drive: the block under test, `dut()`, or a child
-// of it, `dut("X1")`.
+// of it, `dut("X1")`; and, of a gate of several inputs, the input that its
+// copies chain, `input = "a"`, each copy's output driving the next one's.
+// The driver's pins are the gate's ports, so that its fixture holds the
+// gate's other inputs as it holds the block's.
 message Driver {
   Dut gate = 1;
+  Reference input = 2;
 }
 
 // A source's DC value, and its AC analysis's magnitude where it drives one,
@@ -326,6 +340,24 @@ message PwlPoint {
 // A resistor's resistance in ohm, a capacitor's capacitance in F, an
 // inductor's inductance in H.
 message Passive {
+  Expression value = 1;
+}
+
+// A voltage-controlled switch, `switch(on = ..., off = ..., threshold = ...,
+// width = ...)`: its resistance where it is on and where it is off, in ohm,
+// and the middle of its control's band and the band's width, in V, as
+// circuit.proto's Switch holds them. Each is written; none has a default.
+message Switch {
+  Expression on = 1;
+  Expression off = 2;
+  Expression threshold = 3;
+  Expression width = 4;
+}
+
+// A controlled source's one value, which it takes by position: a vcvs's
+// gain in V/V, `vcvs(q("1 V/V"))`, a vccs's transconductance in S,
+// `vccs(q("1 mS"))`.
+message Controlled {
   Expression value = 1;
 }
 

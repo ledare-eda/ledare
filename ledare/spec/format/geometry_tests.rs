@@ -354,7 +354,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
     );
     let errs = render_errors(
         &pinless_wire,
-        resolve_geometry_fixture(&bench.fixtures[0], &ports, true).unwrap_err(),
+        resolve_geometry_fixture(&bench.fixtures[0], &ports, &|_| None, true).unwrap_err(),
     );
     assert!(
         errs.iter().any(|e| e.contains("on no element pin")),
@@ -476,4 +476,282 @@ bench(measurements = {})
         !formatted.contains("side = None"),
         "formatted output must omit default side = None:\n{formatted}"
     );
+}
+
+/// A two-input gate whose `b` is of `b_direction`, `a`, `y`, `vdd` and
+/// `vss` a gate's.
+fn nand_package(b_direction: port::Direction) -> Package {
+    gate_package("b", b_direction, port::Role::SIGNAL)
+}
+
+/// A gate of inputs `a` and `second`, of `direction` and `role`, and `y`,
+/// `vdd` and `vss` a gate's.
+fn gate_package(second: &str, direction: port::Direction, role: port::Role) -> Package {
+    let mk_port = |name: &str, dir: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: EnumValue::from(dir),
+        role: EnumValue::from(role),
+        ..Default::default()
+    };
+    Package {
+        top: "nand2_a1b2c3d4e5f6".to_string(),
+        modules: vec![Module {
+            name: "nand2_a1b2c3d4e5f6".to_string(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                mk_port("a", port::Direction::INPUT, port::Role::SIGNAL),
+                mk_port(second, direction, role),
+                mk_port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+                mk_port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                mk_port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_picture_draws_a_driver_of_its_gates_inputs_and_refuses_what_the_checker_refuses() {
+    // A NAND's driver chained through a, the copies' b held: its triangle
+    // has the gate's pins. A gate whose b is an output is no gate of two
+    // inputs, which the picture refuses as the checker and the runner do,
+    // rather than draw b as an input.
+    let text = r#"driven = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(q("1 V"), at = (4, 4)),
+        "VIN": vsource(q("0 V"), at = (4, 14)),
+        "XDRIVER": driver(dut(), input = "a", at = (16, 10)),
+        "DUT": dut(at = (28, 10)),
+    },
+    wires = [
+        wire("src", ["VIN.p", "XDRIVER.a"]),
+        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "XDRIVER.b"),
+        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "DUT.b"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
+)
+
+bench(
+    measurements = {},
+)
+"#;
+    let bench = read_bench(text).expect("reads");
+    let resolved = fixture_scene(
+        &bench.fixtures[0],
+        "test.bench",
+        &nand_package(port::Direction::INPUT),
+        None,
+    )
+    .expect("the scene resolves");
+    assert_eq!(pin_net(&resolved.pin_nets, "XDRIVER", "a"), Some("src"));
+    assert_eq!(pin_net(&resolved.pin_nets, "XDRIVER", "b"), Some("vdd"));
+    assert_eq!(pin_net(&resolved.pin_nets, "XDRIVER", "y"), Some("a"));
+    let refused = render_errors(
+        text,
+        fixture_scene(
+            &bench.fixtures[0],
+            "test.bench",
+            &nand_package(port::Direction::OUTPUT),
+            None,
+        )
+        .unwrap_err(),
+    );
+    assert_eq!(
+        refused
+            .iter()
+            .map(|error| error.lines().next().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            "bench:6:9: XDRIVER chains copies of the block under test as a logic gate, a an input, b an input, y an output, vdd a supply and vss a ground, and its b is an output"
+        ]
+    );
+    // A port that states its direction alone is held to it, as the checker
+    // and the runner hold it: b an output of no role is no input.
+    let refused = render_errors(
+        text,
+        fixture_scene(
+            &bench.fixtures[0],
+            "test.bench",
+            &gate_package("b", port::Direction::OUTPUT, port::Role::ROLE_UNSPECIFIED),
+            None,
+        )
+        .unwrap_err(),
+    );
+    assert_eq!(
+        refused
+            .iter()
+            .map(|error| error.lines().next().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            "bench:6:9: XDRIVER chains copies of the block under test as a logic gate, a an input, b an input, y an output, vdd a supply and vss a ground, and its b is a role_unspecified output"
+        ]
+    );
+    // A child's input whose name a symbol can't draw is the driver's
+    // fault, not a panic: a block of ports a, y, vdd and vss whose child X1
+    // has inputs a and b[0].
+    let mut parent = gate_package("b[0]", port::Direction::INPUT, port::Role::SIGNAL);
+    let child = parent.modules[0].clone();
+    let mut top = child.clone();
+    top.name = "and2_a1b2c3d4e5f6".to_string();
+    top.ports.retain(|found| found.name != "b[0]");
+    top.body = Some(module::Body::Netlist(Box::new(
+        circuit_rust_proto::ledare::Netlist {
+            instances: vec![circuit_rust_proto::ledare::Instance {
+                name: "X1".to_string(),
+                module: child.name.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )));
+    parent.top = top.name.clone();
+    parent.modules.push(top);
+    let child_text = text
+        .replace("driver(dut(), input", "driver(dut(\"X1\"), input")
+        .replace("        label(\"vdd\", at = \"XDRIVER.b\"),\n", "")
+        .replace("        label(\"vdd\", at = \"DUT.b\"),\n", "");
+    let child_bench = read_bench(&child_text).expect("reads");
+    let refused = render_errors(
+        &child_text,
+        fixture_scene(&child_bench.fixtures[0], "test.bench", &parent, None).unwrap_err(),
+    );
+    assert_eq!(
+        refused
+            .iter()
+            .map(|error| error.lines().next().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            "bench:6:9: XDRIVER's triangle can't draw its gate's inputs: symbol pin has invalid name: `b[0]` is no port's name: a letter or `_`, then letters, digits and `_`"
+        ]
+    );
+}
+
+/// A fixture of the switch and the controlled sources, each pin labelled:
+/// the switch samples `in` onto `held`, the vcvs buffers `held` onto
+/// `buffered`, the block under test follows it, and the vccs drives
+/// `summed` from its output.
+const CONTROLLED_BENCH: &str = r#"sampled = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (60, 12)),
+        "SW": switch(
+            on = q("1 kohm"),
+            off = q("1e12 ohm"),
+            threshold = condition().vdd / 2,
+            width = q("0.1 V"),
+            at = (10, 12),
+        ),
+        "EBUF": vcvs(q("1 V/V"), at = (26, 12)),
+        "GSUM": vccs(q("1 mS"), at = (42, 12)),
+    },
+    labels = [
+        label("in", at = "SW.a"),
+        label("held", at = "SW.b"),
+        label("clock", at = "SW.cp"),
+        label("vss", at = "SW.cn"),
+        label("buffered", at = "EBUF.p"),
+        label("vss", at = "EBUF.n"),
+        label("held", at = "EBUF.cp"),
+        label("vss", at = "EBUF.cn"),
+        label("summed", at = "GSUM.p"),
+        label("vss", at = "GSUM.n"),
+        label("out", at = "GSUM.cp"),
+        label("vss", at = "GSUM.cn"),
+        label("buffered", at = "DUT.inp"),
+        label("out", at = "DUT.out"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "DUT.vss"),
+    ],
+)
+
+bench(
+    measurements = {},
+)
+"#;
+
+#[test]
+fn a_switch_and_the_controlled_sources_draw_with_their_symbols() {
+    let bench = read_bench(CONTROLLED_BENCH).expect("reads");
+    assert_eq!(print_bench(&bench), CONTROLLED_BENCH);
+    let pkg = buffer_package();
+    let resolved = fixture_scene(&bench.fixtures[0], "test.bench", &pkg, None)
+        .expect("scene resolves cleanly");
+    let parts: Vec<(&str, &str, &str, &str)> = resolved
+        .scene
+        .parts
+        .iter()
+        .filter(|part| part.name != "DUT")
+        .map(|part| {
+            (
+                part.name.as_str(),
+                part.kind.as_str(),
+                part.symbol_id.as_str(),
+                part.size_text.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            (
+                "SW",
+                "switch",
+                "device:switch",
+                "on q(\"1 kohm\"), off q(\"1e12 ohm\"), threshold condition().vdd / 2, width q(\"0.1 V\")"
+            ),
+            ("EBUF", "vcvs", "device:vcvs", "q(\"1 V/V\")"),
+            ("GSUM", "vccs", "device:vccs", "q(\"1 mS\")"),
+        ]
+    );
+    for (part, pin, net) in [
+        ("SW", "a", "in"),
+        ("SW", "b", "held"),
+        ("SW", "cp", "clock"),
+        ("SW", "cn", "vss"),
+        ("EBUF", "p", "buffered"),
+        ("EBUF", "cp", "held"),
+        ("GSUM", "p", "summed"),
+        ("GSUM", "cp", "out"),
+    ] {
+        assert_eq!(
+            pin_net(&resolved.pin_nets, part, pin),
+            Some(net),
+            "{part}.{pin}"
+        );
+    }
+    // Its pins where its symbol puts them: the switch's contact and a
+    // source's output up and down, the control on the left.
+    let pins: Vec<(String, i32, i32)> = resolved
+        .scene
+        .parts
+        .iter()
+        .find(|part| part.name == "SW")
+        .expect("SW")
+        .pins
+        .iter()
+        .map(|pin| (pin.name.clone(), pin.at.x, pin.at.y))
+        .collect();
+    assert_eq!(
+        pins,
+        [
+            ("a".to_string(), 10, 10),
+            ("b".to_string(), 10, 14),
+            ("cp".to_string(), 8, 11),
+            ("cn".to_string(), 8, 13),
+        ]
+    );
+    let report = fixture_places(&bench.fixtures[0], &pkg, None).expect("places");
+    assert!(report.contains("SW"), "{report}");
 }

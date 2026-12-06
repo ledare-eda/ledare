@@ -448,8 +448,10 @@ pub fn held_devices(bench: &Package, dut: &Package, point: &Analysis) -> Result<
 /// its net through a 0 V source, `VMETERED<k>_<terminal>`, from the net to
 /// the terminal, whose current ngspice saves, as it does every source of a
 /// testbench; a net inside `dut` is the testbench's net of its path,
-/// "DUT.X1.mid" (operating_point.py's `metered`). Its ports are the
-/// bench's, by their names, directions and roles. Refused as the Python
+/// "DUT.X1.mid" (operating_point.py's `metered`). The bench's own devices
+/// are copied as they are, of every kind, so that a fixture's switch is
+/// the metered deck's too. Its ports are the bench's, by their names,
+/// directions and roles. Refused as the Python
 /// refuses it, in its order: a part of the bench that `Netlist.place`
 /// refuses, as it copies the bench's devices and then its instances; a net
 /// of `bench` named as one inside `dut`, which the copy would join; and a
@@ -584,7 +586,8 @@ fn passive_kind(unit: &Device) -> Result<Kind, Raised> {
         | Kind::VoltageSource
         | Kind::CurrentSource
         | Kind::Vcvs
-        | Kind::Vccs => Err(refused(format!("{} has no units to compare", kind.name()))),
+        | Kind::Vccs
+        | Kind::Switch => Err(refused(format!("{} has no units to compare", kind.name()))),
     }
 }
 

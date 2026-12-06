@@ -123,7 +123,8 @@ pub fn carrying(device: &Device, nets: &[&str]) -> bool {
         | Kind::VoltageSource
         | Kind::CurrentSource
         | Kind::Vcvs
-        | Kind::Vccs => return false,
+        | Kind::Vccs
+        | Kind::Switch => return false,
     }
     let Some((a, b)) = devices::facts(kind).ends else {
         return false;

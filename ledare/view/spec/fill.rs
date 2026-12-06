@@ -791,8 +791,8 @@ fn module_cards(
 /// MOSFET where the PDK's simulator's configuration, `simulation`,
 /// simulates MOSFETs as subcircuits and of a PDK diode whose cell is one of
 /// `pdk`'s; "M", "D" else; "X" of
-/// a PDK resistor and capacitor; "R", "C", "L", "V", "I", "E", "G" of the
-/// ideal elements. None of a device of no kind, or of a diode of a cell
+/// a PDK resistor and capacitor; "R", "C", "L", "V", "I", "E", "G", "B" of
+/// the ideal elements. None of a device of no kind, or of a diode of a cell
 /// that the PDK has none of, which the netlister refuses.
 pub fn card(
     device: &circuit_rust_proto::ledare::Device,
@@ -822,6 +822,8 @@ pub fn card(
         Kind::CurrentSource(_) => "I",
         Kind::Vcvs(_) => "E",
         Kind::Vccs(_) => "G",
+        // A behavioural source, as the netlister is to write a switch.
+        Kind::Switch(_) => "B",
     };
     Some(format!("{letter}{}", device.name))
 }
@@ -1625,6 +1627,26 @@ impl Filler<'_> {
                         values.extend(self.passive_value(passive, &local));
                         "inductor"
                     }
+                    // Each of its values by its keyword, as the file writes
+                    // them.
+                    Some(element::Kind::Switch(switch)) => {
+                        values.extend(spec_format::switch_values(switch).into_iter().filter_map(
+                            |(value, written)| {
+                                written.as_option().map(|written| {
+                                    self.valued(value.keyword, written, Of::Bench, &local)
+                                })
+                            },
+                        ));
+                        "switch"
+                    }
+                    Some(element::Kind::Vcvs(controlled)) => {
+                        values.extend(self.controlled_value(controlled, &local));
+                        "vcvs"
+                    }
+                    Some(element::Kind::Vccs(controlled)) => {
+                        values.extend(self.controlled_value(controlled, &local));
+                        "vccs"
+                    }
                     Some(element::Kind::Driver(driver)) => {
                         let gate = driver
                             .gate
@@ -1642,6 +1664,13 @@ impl Filler<'_> {
                             written: gate,
                             ..Default::default()
                         });
+                        if let Some(input) = driver.input.as_option() {
+                            values.push(proto::Valued {
+                                name: "input".to_string(),
+                                written: format!("{:?}", input.name),
+                                ..Default::default()
+                            });
+                        }
                         "driver"
                     }
                     None => "",
@@ -1785,6 +1814,21 @@ impl Filler<'_> {
 
     fn passive_value(&self, passive: &format::Passive, local: &[String]) -> Vec<proto::Valued> {
         passive
+            .value
+            .as_option()
+            .map(|value| self.valued("value", value, Of::Bench, local))
+            .into_iter()
+            .collect()
+    }
+
+    /// A controlled source's one value, its gain or its transconductance,
+    /// as a passive's is named.
+    fn controlled_value(
+        &self,
+        controlled: &format::Controlled,
+        local: &[String],
+    ) -> Vec<proto::Valued> {
+        controlled
             .value
             .as_option()
             .map(|value| self.valued("value", value, Of::Bench, local))

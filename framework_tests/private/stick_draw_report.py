@@ -57,7 +57,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import math
 import os
 import re
 import sys
@@ -234,33 +233,13 @@ def limit_met(error: BaseException | None) -> pb.LimitMet | None:
 
 
 def limits(given: str) -> Limits:
-    """The limits that `--limits` gives, `WORK,CONFLICTS,BUDGET`: a work
-    limit and a budget each a positive, finite number, and a conflict limit
-    a whole number from 1 to 2^63 - 1, which the lowering's program takes;
-    an `argparse.ArgumentTypeError` that says what isn't."""
-    parts = given.split(",")
-    if len(parts) != 3:
-        raise argparse.ArgumentTypeError(
-            f"{given!r} is not WORK,CONFLICTS,BUDGET, three numbers"
-        )
-    work, conflicts, budget = parts
-    found: list[float] = []
-    for name, value in (("work", work), ("budget", budget)):
-        try:
-            number = float(value)
-        except ValueError:
-            number = math.nan
-        if not (number > 0 and math.isfinite(number)):
-            raise argparse.ArgumentTypeError(
-                f"its {name}, {value!r}, is not a positive, finite number"
-            )
-        found.append(number)
-    if not (conflicts.isdecimal() and 0 < int(conflicts) < 2**63):
-        raise argparse.ArgumentTypeError(
-            f"its conflicts, {conflicts!r}, are not a whole number from 1 to "
-            f"{2**63 - 1}"
-        )
-    return Limits(found[0], int(conflicts), found[1])
+    """The limits that `--limits` gives, `WORK,CONFLICTS,BUDGET`, as a
+    tool's `--limits` gives them (`diagram_drawer.given_limits`); an
+    `argparse.ArgumentTypeError` that says what isn't."""
+    try:
+        return diagram_drawer.given_limits(given)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 def workers(given: str) -> int:
@@ -567,7 +546,7 @@ def draw(
         if limits is not None:
             limits = replace(limits, workers=workers)
         elif workers != 1:
-            limits = Limits(10.0, 100_000, 110.0, workers=workers)
+            limits = replace(stick_layouts.BUILD_LIMITS, workers=workers)
     text = path.read_text()
     # The block's parameters message, by its full name, as its schema types
     # the diagram's formulas.

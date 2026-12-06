@@ -1729,7 +1729,7 @@ fn transient_rows_hold_in_the_solve_until_settled() {
     };
     assert_eq!(carried.spent, [solve]);
     // One solve plus eleven witness queries spends 12*8.5=102 units;
-    // another query crosses the carried 110 budget to 13*8.5=110.5.
+    // another query crosses the carried budget of 110 (`Charged`'s) to 13*8.5=110.5.
     // Without carry, that last query would still succeed at 12*8.5.
     // The retained absolute-gap rows mean length>=|x| in grid units:
     // equality is legal at either sign, one step less is illegal.
@@ -1826,6 +1826,15 @@ impl Solver for Charged {
         _limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
         panic!("these explicitly feasible rows need no conflict narrowing")
+    }
+
+    /// A budget of 110 units, whatever a build's, which the charges of
+    /// 8.5 units a call cross at the thirteenth call.
+    fn limits(&self) -> metric::Limits {
+        metric::Limits {
+            budget: 110.0,
+            ..metric::Limits::DEFAULT
+        }
     }
 }
 

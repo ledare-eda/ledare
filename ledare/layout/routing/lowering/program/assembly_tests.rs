@@ -1516,13 +1516,13 @@ fn the_single_cut_pass_proves_nothing_and_a_pass_that_draws_proves_what_it_draws
             // ends at its solve, and nothing comes near a pad or a matched
             // gate.
             assert_eq!(*open, failures::OpenChoices::default());
-            // The query's work limit, a build's 10 units, which the query,
+            // The query's work limit, a build's 50 units, which the query,
             // answered in no work, spent among the pass's calls.
             assert_eq!(
                 (limited.what.as_str(), limited.limit),
                 (
                     "the minimum of -$zero + left_high_lift.y",
-                    metric::Limit::Work(10.0)
+                    metric::Limit::Work(50.0)
                 )
             );
             let minima: Vec<_> = limited

@@ -2383,7 +2383,9 @@ default integrator for this block-local case.
 parameters require.** As the clock turns the reset switches off, their channels'
 charge kicked the internal nodes' and the outputs' PMOS junctions into forward
 bias in the activities' transients, up to 0.25 V on gf180mcuD and 0.36 V on
-sky130A against the voltage check's 0.1 V; each now has a dummy switch on its
+sky130A against the voltage check's 0.1 V (gf180mcuD's estimate is 0.3 V since
+2026-12-05, which the undummied 0.25 V would meet; sky130A's 0.1 V is
+SkyWater's, and the dummies stay on both); each now has a dummy switch on its
 node (`DummySwitch`, schematics.md), gated by `clkb`, the clock's complement, a
 port that its requirements allow to be half a hundredth of a period late
 (`clkb_delay_period_fraction`), which `test_late_clkb` checks. The outputs'
@@ -2665,28 +2667,29 @@ states `fn` and `fp` whole on gf180mcuD when it draws the dummies.** The
 precharge switches M3 and M4 kick `fn` and `fp` above the supply as `clk` rises,
 and M11 kicks `tail2` as `clkb` rises, which forward-biased the PMOS junctions
 on those nodes past 0.1 V in the voltage test (up to 0.29 V on GF180MCU and 0.33
-V on SKY130), which the block listed. The parameters choose `DummySwitch`es
-(schematics.md, "A dummy switch is a device of the schematic that `DummySwitch`
-names ..."), `dummy_switches { precharge: 1/2, tail2: 1/2 }` on both PDKs, one
-message with a ratio each so that a sweep varies either: MD3 and MD4 on `fn` and
-`fp`, gated by `clkb`, and MD11 on `tail2`, gated by `clk`. With them the worst
-forward bias is 0.074 and 0.075 V, and the block lists only the nodes'
-overshoots. The rows put each beside its switch: `MD3 ~ M3 | M4 ~ MD4`, each a
-0.5 µm finger stepped onto its switch's 1 µm drain (rows.md, the marks), and
-`MD11 M11 M9 | M10 M11 MD11`, at M11's width. `clkb` reaches MD3 and MD4 from
-M11's risers, which jog to columns that drop between the input pair and its
-tail, crossing the inputs as mirror images, and `clk` reaches MD11 from the axis
-on `m4`; a layout without them stays a choice of its parameters
-(`dummy_switches` unset), for a sweep to compare. Their gates and the clocks'
-longer wiring cost SKY130's energy: after layout a decision took 1.311 pJ,
-against 1.166 pJ without them and the 1.2625 pJ limit, a quarter above what a
-decision took when it was set; the user raised the limit to 1.33 pJ on
-2026-11-04, before the 3 ns budget above. MD3's and MD4's outer terminals, 0.5
-µm wide, hold one contact. The pictures stated `fn` and `fp` whole on both PDKs
-("A block's parameters state the nets whose connections keep single cuts, ..."),
-their vias one cut each where the room for two took the cell from 230.9 to 271.8
-µm² on GF180MCU and from 171.7 to 179.2 µm² on SKY130. The diagram states them
-whole on gf180mcuD where it draws the dummies
+V on SKY130), which the block listed (gf180mcuD's estimate is 0.3 V since
+2026-12-05, which 0.29 V would meet; sky130A's 0.1 V is SkyWater's, and the
+dummies stay on both). The parameters choose `DummySwitch`es (schematics.md, "A
+dummy switch is a device of the schematic that `DummySwitch` names ..."),
+`dummy_switches { precharge: 1/2, tail2: 1/2 }` on both PDKs, one message with a
+ratio each so that a sweep varies either: MD3 and MD4 on `fn` and `fp`, gated by
+`clkb`, and MD11 on `tail2`, gated by `clk`. With them the worst forward bias is
+0.074 and 0.075 V, and the block lists only the nodes' overshoots. The rows put
+each beside its switch: `MD3 ~ M3 | M4 ~ MD4`, each a 0.5 µm finger stepped onto
+its switch's 1 µm drain (rows.md, the marks), and `MD11 M11 M9 | M10 M11 MD11`,
+at M11's width. `clkb` reaches MD3 and MD4 from M11's risers, which jog to
+columns that drop between the input pair and its tail, crossing the inputs as
+mirror images, and `clk` reaches MD11 from the axis on `m4`; a layout without
+them stays a choice of its parameters (`dummy_switches` unset), for a sweep to
+compare. Their gates and the clocks' longer wiring cost SKY130's energy: after
+layout a decision took 1.311 pJ, against 1.166 pJ without them and the 1.2625 pJ
+limit, a quarter above what a decision took when it was set; the user raised the
+limit to 1.33 pJ on 2026-11-04, before the 3 ns budget above. MD3's and MD4's
+outer terminals, 0.5 µm wide, hold one contact. The pictures stated `fn` and
+`fp` whole on both PDKs ("A block's parameters state the nets whose connections
+keep single cuts, ..."), their vias one cut each where the room for two took the
+cell from 230.9 to 271.8 µm² on GF180MCU and from 171.7 to 179.2 µm² on SKY130.
+The diagram states them whole on gf180mcuD where it draws the dummies
 (`single_cuts(["fn", "fp"], when = gf180 and dummies)`); on sky130A the
 routing's vias take two cuts, and the exceptions list the terminals' single
 `mcon` (double_tail_exceptions.txtpb). The README's "Dummy switches" has the

@@ -57,13 +57,14 @@ fn outcome(found: Result<Lowered, Stopped>) -> (String, String) {
     (readable, hex)
 }
 
-/// Limits of 20 units and 5,000 conflicts a solve and 30 a metric, none a
+/// Limits of 20 units a level, 5,000 conflicts a search and 30 a metric, none a
 /// build's, so that a metric held to a build's limits shows.
 const RAISED: Limits = Limits {
     work: 20.0,
     conflicts: 5_000,
     budget: 30.0,
     workers: 1,
+    ..Limits::DEFAULT
 };
 
 /// The limits of each metric that `events` built, as its `model` event
@@ -80,6 +81,7 @@ fn models_held(events: &[trace::Event]) -> Vec<Limits> {
                     conflicts: held.conflicts,
                     budget: f64::from_bits(held.budget),
                     workers: if held.workers > 0 { held.workers } else { 1 },
+                    narrow: f64::from_bits(held.narrow),
                 })
             }
             _ => None,
@@ -3551,7 +3553,7 @@ mod program_wiring {
         // it checks the decided point against its rows, calling no solver
         // (docs/proposals/done/lowering_objective.md, "The drawing request draws
         // the decided point"). A draw pass that solved again would fail, at
-        // its first level, the wire length, at a build's 10 units.
+        // its first level, the wire length, at a build's 50 units.
         let mut m = wire();
         m.pins.truncate(1);
         let g = graph(&mut m);

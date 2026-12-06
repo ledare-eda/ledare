@@ -68,6 +68,8 @@ subcells drawn first, level by level, then the block, at a depth given
 
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -84,7 +86,12 @@ from ledare.layout import cell_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import part_pb2
 from ledare.layout.routing.lowering import lowering_pb2
-from ledare.layout.routing.lowering.failures import OpenChoices, OpenPair, Unseparated
+from ledare.layout.routing.lowering.failures import (
+    OpenChoices,
+    OpenPair,
+    Pass,
+    Unseparated,
+)
 from ledare.layout.routing.lowering.messages import drawn_of_message
 from ledare.layout.routing.lowering.metric import (
     CENTRE,
@@ -244,12 +251,69 @@ def parameters_of(descriptors: Path, message: str, data: bytes) -> Message:
     return found
 
 
+class Stopped(RuntimeError):
+    """A program of a diagram's steps stopped at the deadline that a tool
+    gave it (`bounded`'s `deadline`, in seconds of wall-clock time), with every
+    process that it started, as nothing else bounds a run outside Bazel:
+    what it was, in words, and the deadline (`deadline`)."""
+
+    def __init__(self, deadline: float, what: str) -> None:
+        super().__init__(
+            f"{what} was stopped at its deadline, {deadline:g} s of wall-clock time"
+        )
+        self.deadline = deadline
+
+
+def bounded(
+    argv: list[str], deadline: float | None, what: str
+) -> subprocess.CompletedProcess[str]:
+    """`argv` run to its end, its output captured: as `subprocess.run` runs
+    it where `deadline` is None; else in a session of its own, so that at
+    the deadline, in seconds of wall-clock time, or where this process is
+    interrupted, it is stopped with every process that it started
+    (`_stop`), at the deadline a `Stopped` that names it as `what`."""
+    if deadline is None:
+        return subprocess.run(argv, capture_output=True, text=True, check=False)
+    with subprocess.Popen(
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            out, said = process.communicate(timeout=deadline)
+        except subprocess.TimeoutExpired:
+            _stop(process)
+            raise Stopped(deadline, what) from None
+        except BaseException:
+            _stop(process)
+            raise
+    return subprocess.CompletedProcess(argv, process.returncode, out, said)
+
+
+def _stop(process: subprocess.Popen[str]) -> None:
+    """`process`, which leads a session of its own, killed with every
+    process of its group, and waited for."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.communicate()
+
+
 def _run(
-    program: Path, diagram: Diagram, programs: Programs, variant: Variant, *flags: str
+    program: Path,
+    diagram: Diagram,
+    programs: Programs,
+    variant: Variant,
+    *flags: str,
+    deadline: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """`program`, one of Stick's, on `diagram` in `variant`, with `flags`
-    after its own; a RuntimeError where its inputs don't read (exit 2)."""
-    ran = subprocess.run(
+    after its own, stopped at `deadline` where a tool gives one (`bounded`); a
+    RuntimeError where its inputs don't read (exit 2)."""
+    found = bounded(
         [
             str(program),
             f"--diagram={diagram.path}",
@@ -260,13 +324,12 @@ def _run(
             variant.flag,
             *flags,
         ],
-        capture_output=True,
-        text=True,
-        check=False,
+        deadline,
+        f"`{program.name}` on {diagram.path.name}",
     )
-    if ran.returncode not in (0, 1):
-        raise RuntimeError(f"{program.name} on {diagram.path}: {ran.stderr}")
-    return ran
+    if found.returncode not in (0, 1):
+        raise RuntimeError(f"{program.name} on {diagram.path}: {found.stderr}")
+    return found
 
 
 # The name of the block's own layout's derived source where it isn't the
@@ -303,6 +366,7 @@ def declarations(
     statements: Path,
     subcell_depth: int = 1,
     subcells: Subcells | None = None,
+    deadline: float | None = None,
 ) -> None:
     """Step 1: the rows' declarations of `diagram` in `variant`, a binary
     `ledare.rows.Declarations`, written to `output`, and the statements
@@ -328,7 +392,7 @@ def declarations(
     subcells or a note, `ROOT`, its lines being no lines of the file's, so
     that no step names the file at a line that holds another statement.
     The steps after read it by its file (`derived_source`), and name it
-    so."""
+    so. A tool's `deadline` stops the front end there (`bounded`)."""
     flags = [
         f"--output={output}",
         f"--statements={statements}",
@@ -336,7 +400,9 @@ def declarations(
     ]
     if subcells is not None:
         flags += [f"--subcells={subcells.directory}", f"--source={subcells.source}"]
-    ran = _run(programs.declarations, diagram, programs, variant, *flags)
+    ran = _run(
+        programs.declarations, diagram, programs, variant, *flags, deadline=deadline
+    )
     if ran.returncode:
         raise DiagramError("declarations", diagram.block, ran.stdout)
     if subcells is not None:
@@ -434,6 +500,7 @@ def expand(
     part: Path | None = None,
     subcells: Path | None = None,
     callees: Sequence[Path] = (),
+    deadline: float | None = None,
 ) -> None:
     """Step 3: `stick_expand` on `diagram` in `variant`, on the rows placed,
     `rows`: its `Expanded`, in binary, written to `output`, and as text to
@@ -446,7 +513,8 @@ def expand(
     expanded given a subcell's part, `part`, with the parts of the subcells
     that it calls, `callees`, or the directory of the parts of the subcells
     that the block's own layout calls, `subcells`, as `stick_expand` takes
-    them (`--part`, `--callee`, `--subcells`)."""
+    them (`--part`, `--callee`, `--subcells`). A tool's `deadline` stops it
+    there (`bounded`)."""
     ran = _run(
         programs.expand,
         diagram,
@@ -458,6 +526,7 @@ def expand(
         *([f"--part={part}"] if part is not None else []),
         *([f"--subcells={subcells}"] if subcells is not None else []),
         *(f"--callee={callee}" for callee in callees),
+        deadline=deadline,
     )
     if ran.returncode:
         raise DiagramError("expansion", diagram.block, ran.stdout, diagram.subcell)
@@ -709,17 +778,75 @@ def _counted(n: int, one: str, more: str) -> str:
     return f"{n} {one if n == 1 else more}"
 
 
+# The note's words of a block's `<block>_stick_pin`, which writes what a
+# drawing at raised limits chose into the diagram (stick_format.md,
+# "Pinning the lowering's choices"), as failure_words.rs's `choices_note`
+# says them.
+STICK_PIN = (
+    "`bazel run :<block>_stick_pin -- --pdk=<pdk>` draws the diagram at raised "
+    "limits and writes those statements into it, under a switch, where they draw "
+    "the same cell."
+)
+
+
+def _choices_note(pass_: Pass, open_: OpenChoices, writer: str) -> str | None:
+    """Where the statements that shrink a diagram's solve are found, which
+    only a diagram has: what a drawing chose, `<block>_<pdk>_choices`, with
+    the statement that states a via's cuts or a gap as chosen where it has
+    one: a gap's needs its bands or frames labelled; and the block's
+    `<block>_stick_pin` (`STICK_PIN`), which writes them into the diagram. None where the pass
+    left no room or gap open, for the single-cut pass, whose solve they
+    don't shrink (`failures.shrinks`), or for a script, whose drawings write
+    no such record."""
+    if writer != "diagram" or pass_ == "single_cut":
+        return None
+    states: list[str] = []
+    if open_.rooms:
+        states.append('a via\'s cuts as `cuts = "two_y"` on its join')
+    if open_.row_gaps or open_.frame_gaps:
+        states.append(
+            "a gap as `exact_gap(ground, m1, 515)` where its bands or frames "
+            "are labelled"
+        )
+    if not states:
+        return None
+    return (
+        "What a version of the diagram that drew chose is in `bazel build "
+        ":<block>_<pdk>_choices`, with the statement that states each as "
+        "chosen where it has one: " + " and ".join(states) + ". " + STICK_PIN
+    )
+
+
+def _only_choices(error: ValueError, diagram: Diagram) -> ValueError:
+    """The work limit ``error`` that names nothing placed, with the note of
+    where what a drawing chose is (`_choices_note`), which needs no name,
+    where its pass, not the single-cut pass, left a via's cuts or a gap
+    open; any other failure as it is."""
+    if isinstance(error, WorkLimit) and error.open_ is not None:
+        note = _choices_note(error.pass_, error.open_, diagram.writer)
+        if note is not None:
+            return error.noted(note)
+    return error
+
+
 def _left_open(
-    open_: OpenChoices, expanded: expansion_pb2.Expanded, locate: Callable[[str], str]
+    pass_: Pass,
+    open_: OpenChoices,
+    expanded: expansion_pb2.Expanded,
+    locate: Callable[[str], str],
+    writer: str,
 ) -> list[str]:
     """What a work limit's pass left open, in the diagram's names, each
-    named by `locate`, as a note after its words, which count them: each
-    pair whose order it left open, grouped by the diagram's tracks and
-    columns that hold its items (`_pairs`), the most pairs first; and each
-    choice of vias' cuts by its group's first via, which is all that the
-    record holds of it (`OpenChoices.rooms`), said to stand for the vias
-    that choose their cuts with it."""
-    notes: list[str] = []
+    named by `locate`, as notes after its words, which count them: where to
+    find what a drawing chose (`_choices_note`, where the pass, not the
+    single-cut pass, left a via's cuts or a gap open), then each pair whose order
+    it left open, grouped by the diagram's tracks and columns that hold its
+    items (`_pairs`), the most pairs first; and each choice of vias' cuts by
+    its group's first via, which is all that the record holds of it
+    (`OpenChoices.rooms`), said to stand for the vias that choose their cuts
+    with it."""
+    note = _choices_note(pass_, open_, writer)
+    notes: list[str] = [] if note is None else [note]
     grouped = _pairs(open_, expanded)
     if grouped:
         lines = [
@@ -783,15 +910,19 @@ def located(
     ruled-out pair's rows; of unanchored coordinates and of values that the
     box decides, each variable by its point; and of a work limit or a
     budget met in a pass's solve or its proof, its words kept, which count
-    what the pass left open, and after them each pair whose order it left
-    open, grouped by the diagram's tracks and columns that hold its items,
+    what the pass left open, and after them, of a diagram, where what a
+    drawing chose is (`_choices_note`, which needs no name placed, where
+    the pass, not the single-cut pass, left a via's cuts or a gap open), then each
+    pair whose order it left open, grouped by the diagram's tracks and columns that hold its items,
     the most pairs first, and each choice of vias' cuts by its group's
     first via (`_left_open`). A name is looked up whole, never split by its
     spelling: a graph's name and a rows' object by the provenance
     (`places`), the lowering's own variables by what the expansion records
     of them (`variables`). A name in a statement that a reason quotes keeps
     its words, as does a name that nothing places, as of another failure,
-    and a failure that names nothing placed is given as it is. The room
+    and a failure that names nothing placed is given as it is, but that a
+    work limit that qualifies gains the note of where what a drawing chose
+    is (`_only_choices`). The room
     that a conflict needs is said by the diagram's gap statements that
     `declared`, the rows' declarations, place, where given
     (`_room_words`); and where finding that room, as its message asks for
@@ -809,7 +940,7 @@ def located(
         return error
     found = {**variables(expanded), **places(expanded)}
     if not _named(error, expanded, found) and not isinstance(error, ConstraintError):
-        return error
+        return _only_choices(error, diagram)
     return _located(
         error, diagram, expanded, declared, diagram.path.read_bytes(), found
     )
@@ -838,7 +969,9 @@ def _located(
         found=found,
     )
     if not named:
-        return error.limited(limit) if isinstance(error, ConstraintError) else error
+        if isinstance(error, ConstraintError):
+            return error.limited(limit)
+        return _only_choices(error, diagram)
 
     def locate(name: str) -> str:
         place = found.get(name)
@@ -885,7 +1018,10 @@ def _located(
         return error.located(variable, (*error.notes, where))
     assert isinstance(error, WorkLimit) and error.open_ is not None
     said = error
-    for note in (*_left_open(error.open_, expanded, locate), where):
+    for note in (
+        *_left_open(error.pass_, error.open_, expanded, locate, diagram.writer),
+        where,
+    ):
         said = said.noted(note)
     return said
 

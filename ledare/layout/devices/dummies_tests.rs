@@ -190,7 +190,18 @@ fn shown(package: &Package) -> Vec<String> {
                 Some(device::Kind::PdkResistor(r)) => {
                     format!("pdk_resistor {}x{}", r.width_nm, r.length_nm)
                 }
-                _ => "other".to_owned(),
+                Some(
+                    device::Kind::PdkDiode(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => "other".to_owned(),
             };
             lines.push(format!("  {} {kind}", device.name));
         }

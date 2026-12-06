@@ -367,13 +367,13 @@ the buffer's holds its stages' devices too, flat. It doesn't hold a junction's
 forward bias: on sky130A the buffer lists `mid`, which forward-biases the first
 stage's PMOS drain junction past 0.1 V, with its bound
 (`buffer_exceptions.txtpb`). On gf180mcuD, `mid` kicked to 3.73 V forward-biases
-the first stage's PMOS drain junction by 0.103 V, 1.03 of 0.1 V, Ledare's rough
-estimate of a core PMOS's forward bias (SKY130's range), which it meets within
-the transient's tolerance, 7.4 mV, as the inverter's does; inverter_x3's reaches
-0.056 V. The children test checks that each stage's lifetime is the buffer's, as
-`_SHARED` and the inverter's requirement files state one chip's; and the
-buffer's `rate_test` that the rate of all three is the SAR ADC's comparator
-clock, which they copy.
+the first stage's PMOS drain junction by 0.103 V, 0.342 of 0.3 V, Ledare's rough
+estimate of a junction's forward bias, as the inverter's does (against the
+estimate's earlier 0.1 V it met the figure only within the transient's
+tolerance, 7.4 mV); inverter_x3's reaches 0.056 V. The children test checks that
+each stage's lifetime is the buffer's, as `_SHARED` and the inverter's
+requirement files state one chip's; and the buffer's `rate_test` that the rate
+of all three is the SAR ADC's comparator clock, which they copy.
 
 ## Sign-off
 

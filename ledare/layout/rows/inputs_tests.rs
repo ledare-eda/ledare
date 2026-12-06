@@ -108,7 +108,18 @@ fn module(ports: &[&str], devices: Vec<Device>, intents: Vec<Intent>) -> Module 
             }
             Some(device::Kind::PdkResistor(r)) => vec![r.a.clone(), r.b.clone(), r.body.clone()],
             Some(device::Kind::PdkCapacitor(c)) => vec![c.a.clone(), c.b.clone()],
-            _ => Vec::new(),
+            Some(
+                device::Kind::PdkDiode(_)
+                | device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::VoltageSource(_)
+                | device::Kind::CurrentSource(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
+            )
+            | None => Vec::new(),
         };
         for net in terminals {
             if !nets.contains(&net) {

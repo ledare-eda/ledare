@@ -630,6 +630,7 @@ def class_cells(descriptor: pdk_pb2.Pdk) -> list[str]:
                     | "current_source"
                     | "vcvs"
                     | "vccs"
+                    | "switch"
                 ):
                     pass
                 case _:

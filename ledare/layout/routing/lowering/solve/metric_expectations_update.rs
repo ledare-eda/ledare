@@ -3,8 +3,9 @@
 
 //! Writes metric_expectations.txtpb from the native solver through the
 //! crate `cpsat`: each of metric_corpus.binpb's models minimized from its
-//! hint with a budget of 20, and narrowed with a budget of 20, which the
-//! crate's tests hold its calls to (metric_expectations.proto). Run it where
+//! hint with a budget of 20, and narrowed with a budget of 20, each at the
+//! limits that it was recorded at, a work limit of 10 (`CORPUS_LIMITS`),
+//! which the crate's tests hold its calls to (metric_expectations.proto). Run it where
 //! OR-Tools, cpsat.h or the corpus changes what the calls give:
 //!
 //! ```text
@@ -21,6 +22,15 @@ use std::process::ExitCode;
 use cpsat::{Objective, Outcome, Rows, SolveLimits, minimize, narrow};
 use metric_corpus_rust_proto::ledare::routing::MetricCorpus;
 use sha2::{Digest, Sha256};
+
+/// The limits of every call on the corpus: the work limit of 10 that it was
+/// recorded at, a build's then and a narrowing's now, with a build's
+/// conflicts and workers, so that a raised build's work limit doesn't move
+/// what the calls give (cpsat_tests.rs's copy holds the same).
+const CORPUS_LIMITS: SolveLimits = SolveLimits {
+    work: 10.0,
+    ..SolveLimits::DEFAULT
+};
 
 const PACKAGE: &str = "ledare/layout/routing/lowering";
 
@@ -93,7 +103,7 @@ fn calls(corpus: &MetricCorpus) -> Vec<Call> {
             costs: &model.costs,
         };
         let at = format!("{} {}", model.layout, model.number);
-        let solution = minimize(&rows, &objective, &model.hint, 20.0, SolveLimits::DEFAULT)
+        let solution = minimize(&rows, &objective, &model.hint, 20.0, CORPUS_LIMITS)
             .unwrap_or_else(|fault| panic!("{at}: {fault}"));
         found.push(Call {
             layout: model.layout.clone(),
@@ -107,8 +117,8 @@ fn calls(corpus: &MetricCorpus) -> Vec<Call> {
             rows: Vec::new(),
             solves: 0,
         });
-        let conflict = narrow(&rows, 20.0, SolveLimits::DEFAULT)
-            .unwrap_or_else(|fault| panic!("{at}: {fault}"));
+        let conflict =
+            narrow(&rows, 20.0, CORPUS_LIMITS).unwrap_or_else(|fault| panic!("{at}: {fault}"));
         found.push(Call {
             layout: model.layout.clone(),
             number: model.number,

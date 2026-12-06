@@ -510,7 +510,8 @@ fn device_info(
         | device::Kind::VoltageSource(_)
         | device::Kind::CurrentSource(_)
         | device::Kind::Vcvs(_)
-        | device::Kind::Vccs(_) => Ok(None),
+        | device::Kind::Vccs(_)
+        | device::Kind::Switch(_) => Ok(None),
     }
 }
 

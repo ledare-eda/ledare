@@ -66,8 +66,8 @@ message DrawReport {
 // The lowering's limits (lowering.proto's `Limits`): the deterministic
 // time, in CP-SAT's units, and the conflicts that one solve may take, the
 // deterministic time that a metric's solves may take in all, and the CP-SAT
-// workers for branching solves (unset or 1 means 1). A build's are 10,
-// 100,000, 110 and 1.
+// workers for branching solves (unset or 1 means 1). A build's are 50,
+// 100,000, 200 and 1.
 message Limits {
   double work = 1;
   int64 conflicts = 2;

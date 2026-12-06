@@ -154,7 +154,21 @@ impl Walk<'_> {
                     Some(element::Kind::Resistor(passive))
                     | Some(element::Kind::Capacitor(passive))
                     | Some(element::Kind::Inductor(passive)) => self.field(&mut passive.value),
-                    Some(element::Kind::Dut(_)) | Some(element::Kind::Driver(_)) | None => {}
+                    Some(element::Kind::Driver(driver)) => self.reference(&mut driver.input),
+                    Some(element::Kind::Vcvs(controlled))
+                    | Some(element::Kind::Vccs(controlled)) => self.field(&mut controlled.value),
+                    // Its values in their signature's order (elements.rs).
+                    Some(element::Kind::Switch(switch)) => {
+                        for value in [
+                            &mut switch.on,
+                            &mut switch.off,
+                            &mut switch.threshold,
+                            &mut switch.width,
+                        ] {
+                            self.field(value);
+                        }
+                    }
+                    Some(element::Kind::Dut(_)) | None => {}
                 }
             }
             for wire in &mut fixture.wires {

@@ -429,7 +429,14 @@ fn ends_of(kind: &device::Kind) -> Vec<&String> {
         device::Kind::PdkResistor(r) => vec![&r.a, &r.b, &r.body],
         device::Kind::PdkCapacitor(c) => vec![&c.a, &c.b],
         device::Kind::PdkDiode(d) => vec![&d.a, &d.c],
-        _ => Vec::new(),
+        device::Kind::IdealResistor(_)
+        | device::Kind::IdealCapacitor(_)
+        | device::Kind::IdealInductor(_)
+        | device::Kind::VoltageSource(_)
+        | device::Kind::CurrentSource(_)
+        | device::Kind::Vcvs(_)
+        | device::Kind::Vccs(_)
+        | device::Kind::Switch(_) => Vec::new(),
     }
 }
 

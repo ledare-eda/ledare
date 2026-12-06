@@ -275,6 +275,19 @@ modules {
       name: "G"
       vccs { p: "a" n: "b" cp: "c" cn: "d" siemens: 1e-3 }
     }
+    devices {
+      name: "S"
+      switch {
+        a: "a"
+        b: "b"
+        cp: "c"
+        cn: "d"
+        on: 1e3
+        off: 1e12
+        threshold: 0.5
+        width: 0.1
+      }
+    }
     instances {
       name: "X"
       module: "cell"

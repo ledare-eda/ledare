@@ -212,12 +212,12 @@ class MeasureTargetTest(unittest.TestCase):
     ) -> None:
         """gf180mcuD's estimates of the junctions' forward bias and the poly
         resistors' voltage, loaded from their libraries as the check's
-        program loads them (voltages_report.rs), the inverter's output 0.2 V
+        program loads them (voltages_report.rs), the inverter's output 0.4 V
         above vdd, under the PMOS's n-well, in one DC state, and 0.2 V below
         ground, over the NMOS's substrate, in another (`estimates`): each
         device's forward bias is held to its class's and polarity's figure,
-        the PMOS's 0.1 V falling short where the NMOS's 0.3 V holds the same
-        0.2 V, its reverse bias unchecked still, and each poly resistor
+        0.3 V of both, the PMOS's 0.4 V falling short where the NMOS's 0.2 V
+        holds, its reverse bias unchecked still, and each poly resistor
         class's V_AB to 5 V; the use's highest supply names no estimate; and
         the descriptor that `pdk.load` reads answers both unchecked, though
         the estimates are in the runfiles. The cap on a test's supplies
@@ -230,11 +230,11 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(report.error, "")
         found = {f.item: f for f in report.terminals}
         pmos, nmos = found["MP: forward V_DB"], found["MN: forward V_DB"]
-        self.assertAlmostEqual(pmos.volts, 0.2, delta=1e-6)
+        self.assertAlmostEqual(pmos.volts, 0.4, delta=1e-6)
         self.assertAlmostEqual(nmos.volts, 0.2, delta=1e-6)
         self.assertEqual(
             (pmos.estimate, pmos.limit_v, pmos.over),
-            ("estimated_forward_bias", 0.1, True),
+            ("estimated_forward_bias", 0.3, True),
         )
         self.assertEqual(
             (nmos.estimate, nmos.limit_v, nmos.over),

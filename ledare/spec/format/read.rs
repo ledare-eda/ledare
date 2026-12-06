@@ -27,15 +27,16 @@ use ruff_python_parser::{Mode, Parsed, parse_unchecked_source};
 use ruff_text_size::{Ranged, TextRange};
 
 use crate::diagnostic::{At, Diagnostic, File, Lines, listed, to_u32};
+use crate::elements::SWITCH_VALUES;
 use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState, Driver,
-    Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter, FixtureUse,
-    Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure, MonteCarlo,
-    Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference,
-    References, Source, Spec, Sweep, Table, Test, Tolerance, Wire, WireStep, argument, axis,
-    element, expectation, formula, label, measure, source, wire_step,
+    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, Controlled,
+    DcState, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
+    FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
+    MonteCarlo, Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason,
+    Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
+    argument, axis, element, expectation, formula, label, measure, source, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -1447,13 +1448,41 @@ impl<'t> Reader<'t> {
             );
             const PASSIVE: Signature =
                 entry(1, 1, &[("at", false), ("flip", false), ("turn", false)]);
-            const DRIVER: Signature =
+            const DRIVER: Signature = entry(
+                1,
+                1,
+                &[
+                    ("input", false),
+                    ("at", false),
+                    ("flip", false),
+                    ("turn", false),
+                ],
+            );
+            // Its four values by keyword, each written, which `switch`
+            // holds of the bound call, naming the element and each that is
+            // missing (elements.rs, `SWITCH_VALUES`).
+            const SWITCH: Signature = entry(
+                0,
+                0,
+                &[
+                    ("on", false),
+                    ("off", false),
+                    ("threshold", false),
+                    ("width", false),
+                    ("at", false),
+                    ("flip", false),
+                    ("turn", false),
+                ],
+            );
+            const CONTROLLED: Signature =
                 entry(1, 1, &[("at", false), ("flip", false), ("turn", false)]);
             let signature = match kind {
                 ElementKind::Dut => &DUT,
                 ElementKind::VoltageSource | ElementKind::CurrentSource => &SOURCE,
                 ElementKind::Resistor | ElementKind::Capacitor | ElementKind::Inductor => &PASSIVE,
                 ElementKind::Driver => &DRIVER,
+                ElementKind::Switch => &SWITCH,
+                ElementKind::Vcvs | ElementKind::Vccs => &CONTROLLED,
             };
             let Some(bound) = self.bind(call, signature) else {
                 ok = false;
@@ -1491,24 +1520,33 @@ impl<'t> Reader<'t> {
             };
             let read = match kind {
                 ElementKind::Dut => Some(element::Kind::Dut(Box::default())),
-                ElementKind::VoltageSource | ElementKind::CurrentSource => {
-                    self.source(&bound).map(|source| match kind {
-                        ElementKind::VoltageSource => {
-                            element::Kind::VoltageSource(Box::new(source))
-                        }
-                        _ => element::Kind::CurrentSource(Box::new(source)),
-                    })
-                }
-                ElementKind::Resistor | ElementKind::Capacitor | ElementKind::Inductor => {
-                    self.passive(&bound).map(|passive| match kind {
-                        ElementKind::Resistor => element::Kind::Resistor(Box::new(passive)),
-                        ElementKind::Capacitor => element::Kind::Capacitor(Box::new(passive)),
-                        _ => element::Kind::Inductor(Box::new(passive)),
-                    })
-                }
+                ElementKind::VoltageSource => self
+                    .source(&bound)
+                    .map(|source| element::Kind::VoltageSource(Box::new(source))),
+                ElementKind::CurrentSource => self
+                    .source(&bound)
+                    .map(|source| element::Kind::CurrentSource(Box::new(source))),
+                ElementKind::Resistor => self
+                    .passive(&bound)
+                    .map(|passive| element::Kind::Resistor(Box::new(passive))),
+                ElementKind::Capacitor => self
+                    .passive(&bound)
+                    .map(|passive| element::Kind::Capacitor(Box::new(passive))),
+                ElementKind::Inductor => self
+                    .passive(&bound)
+                    .map(|passive| element::Kind::Inductor(Box::new(passive))),
                 ElementKind::Driver => self
-                    .gate(bound.positional[0], &name)
+                    .gate(&bound, &name)
                     .map(|driver| element::Kind::Driver(Box::new(driver))),
+                ElementKind::Switch => self
+                    .switch(&bound, &name, call.range())
+                    .map(|switch| element::Kind::Switch(Box::new(switch))),
+                ElementKind::Vcvs => self
+                    .controlled(&bound)
+                    .map(|controlled| element::Kind::Vcvs(Box::new(controlled))),
+                ElementKind::Vccs => self
+                    .controlled(&bound)
+                    .map(|controlled| element::Kind::Vccs(Box::new(controlled))),
             };
             match read {
                 Some(kind) => elements.push((
@@ -1530,22 +1568,28 @@ impl<'t> Reader<'t> {
         ok.then_some(elements)
     }
 
-    /// A driver's gate, whose copies drive the element `name`'s output:
-    /// the block under test, `dut()`, or a child of it by its instance's
-    /// name, `dut("X1")`.
-    fn gate(&mut self, expr: &Py, name: &str) -> Option<Driver> {
+    /// A driver, whose copies of its gate drive the element `name`'s
+    /// output: the block under test, `dut()`, or a child of it by its
+    /// instance's name, `dut("X1")`; and the input of the gate that its
+    /// copies chain, `input = "a"`, where it names one.
+    fn gate(&mut self, driver: &Bound, name: &str) -> Option<Driver> {
         const GATE: Signature = signature(0, 1, &[]);
-        let (call, _) = self.call_of(expr, &["dut"], &format!("{name}'s gate"))?;
+        let (call, _) = self.call_of(driver.positional[0], &["dut"], &format!("{name}'s gate"))?;
         let bound = self.bind(call, &GATE)?;
         let child = match bound.positional.first() {
             Some(child) => self.string(child, "a child's name")?.0,
             None => String::new(),
+        };
+        let input = match driver.keyword("input") {
+            Some(input) => Some(self.reference(input, "input, an input of the gate,")?),
+            None => None,
         };
         Some(Driver {
             gate: MessageField::some(Dut {
                 child,
                 ..Default::default()
             }),
+            input: input.into(),
             ..Default::default()
         })
     }
@@ -1668,6 +1712,56 @@ impl<'t> Reader<'t> {
     fn passive(&mut self, bound: &Bound) -> Option<Passive> {
         Some(Passive {
             value: self.expression(bound.positional[0], false)?.into(),
+            ..Default::default()
+        })
+    }
+
+    /// A controlled source's one value, its gain or its transconductance,
+    /// which it takes by position.
+    fn controlled(&mut self, bound: &Bound) -> Option<Controlled> {
+        Some(Controlled {
+            value: self.expression(bound.positional[0], false)?.into(),
+            ..Default::default()
+        })
+    }
+
+    /// A switch's four values, the element `name`'s, each written: one that
+    /// is missing is refused at the call, `range`, naming the element and
+    /// each that it lacks, as none has a default.
+    fn switch(&mut self, bound: &Bound, name: &str, range: TextRange) -> Option<Switch> {
+        let missing: Vec<&str> = SWITCH_VALUES
+            .iter()
+            .map(|value| value.keyword)
+            .filter(|keyword| bound.keyword(keyword).is_none())
+            .collect();
+        let keywords: Vec<String> = SWITCH_VALUES
+            .iter()
+            .map(|value| format!("{} = ...", value.keyword))
+            .collect();
+        if !missing.is_empty() {
+            self.error(
+                range,
+                format!(
+                    "{name} is a switch without its {}: a switch writes {}, none of which has a default",
+                    listed(&missing),
+                    listed(&keywords)
+                ),
+            );
+        }
+        // Each that is written read, so that its errors stand too.
+        let [on, off, threshold, width] = SWITCH_VALUES.map(|value| {
+            bound
+                .keyword(value.keyword)
+                .and_then(|expr| self.expression(expr, false))
+        });
+        if !missing.is_empty() {
+            return None;
+        }
+        Some(Switch {
+            on: on?.into(),
+            off: off?.into(),
+            threshold: threshold?.into(),
+            width: width?.into(),
             ..Default::default()
         })
     }

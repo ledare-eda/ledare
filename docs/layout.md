@@ -181,8 +181,11 @@ each room and gap with what would state it as chosen (stick_format.md,
 of its vias' joins, written out (`gate(m1, "g", cuts = "two_y")`), and the gap's
 `exact_gap` (`exact_gap(ground, m1, 515)`), a frame without a label standing at
 its definition with `<label>` in its stead, to write once it is labelled there.
-Written back, they draw the same cell. Nothing writes them back but the
-designer, and an order or a side has no statement.
+Written back, they draw the same cell. Nothing in a build writes them back. A
+block's `<block>_stick_pin` writes the rooms and the gaps back under a switch,
+which a solve near its work limits needs
+([stick_format.md](stick_format.md#pinning-the-lowerings-choices)); an order or
+a side has no statement.
 
 **Single cuts** are stated in the diagram (`single_cuts([...])`, or
 `cuts = "one"` on a join), not in the parameters, which the actions refuse for a
@@ -235,13 +238,29 @@ itself: a `least_gap`'s, at its statement's place, which binds nothing that the
 room asks, and those that no statement states. A gap statement that the rows'
 placement refuses, as one below 0, is refused at its line.
 
-A work limit, or the budget, met in a pass's solve keeps its words, which count
-what the pass left open, and lists after them each pair whose order it left open
-by the diagram's tracks and columns that hold its two items, the most pairs
-first, each item at its place, and each choice of vias' cuts by its group's
-first via, which stands for the vias that choose with it: state some of them. A
-subcell's own drawing names its def's derived source, `ringed:25:17`, as its
-steps do.
+A work limit, or the budget, met in a pass's solve keeps its words. A work
+limit's say that it applies to each level of a solve and to each query
+separately, so that the units that the solve spent in all are no measure of what
+its stopped level needs, which is unknown, and a conflict limit's that CP-SAT
+applies it to each search of a solve. They advise, in this order and each where
+it applies: stating the vias' cuts and the gaps between rows and between frames
+that the pass left open as a drawing chose them; the heuristic mode of the cuts'
+choices, where an open room isn't in it; subcells for a large layout, always;
+and an order between two items, where an order or a pad's side is open (the
+single-cut pass, which models every via with room for one cut, frees every gap
+and opens no choice among ambiguous orders, is advised subcells alone), then
+count what the pass left open. A stick diagram's notes then say, where the pass,
+not the single-cut pass, left a via's cuts or a gap open, where what a drawing
+chose is (`:<block>_<pdk>_choices`, "What the lowering chose" above), with the
+statement that states each as chosen where it has one (a gap's needs its bands
+or frames labelled), and that the block's `<block>_stick_pin` writes those
+statements into the diagram from a drawing at raised limits
+([stick_format.md](stick_format.md#pinning-the-lowerings-choices)), whether or
+not the failure names an item to place; and they list each pair whose order the
+pass left open by the diagram's tracks and columns that hold its two items, the
+most pairs first, each item at its place, and each choice of vias' cuts by its
+group's first via, which stands for the vias that choose with it. A subcell's
+own drawing names its def's derived source, `ringed:25:17`, as its steps do.
 
 **Track edits.** One diagram covers every variant of its block on every PDK, by
 its formulas and `when`. `<block>_stick_edit` makes a track edit
@@ -252,6 +271,14 @@ then checks the variant:
 ```sh
 bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- move t_a --above=t_b
 bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- --in-place merge t_a t_b --order=upper,lower
+```
+
+`<block>_stick_pin` pins what a free lowering of the block's own variant on a
+PDK chose, the rooms of vias' cuts and the gaps, in the diagram in the source
+tree ([stick_format.md](stick_format.md#pinning-the-lowerings-choices)):
+
+```sh
+bazel run //blocks/mirror_bank:mirror_bank_stick_pin -- --pdk=gf180mcuD
 ```
 
 `@ledare//ledare/tests/stick_block_test:drawn` is a block of Ledare's own drawn

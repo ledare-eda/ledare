@@ -38,7 +38,8 @@ use crate::spice_writer::{self, SpiceCache};
 use crate::stored::stored;
 use crate::stress::{Mosfets, Stressed};
 use crate::tolerances::{
-    DEFAULT_RELTOL_OPTION, DEFAULT_VNTOL_OPTION, GRADIENT_STATIC_OPTIONS, STATIC_RELTOL_OPTION,
+    DEFAULT_RELTOL, DEFAULT_RELTOL_OPTION, DEFAULT_VNTOL_OPTION, GRADIENT_STATIC_OPTIONS,
+    GRADIENT_STATIC_RELTOL, STATIC_RELTOL, STATIC_RELTOL_OPTION,
 };
 
 /// Solver-kernel placeholder for the PDK models directory (`kernel.py`'s `MODELS`).
@@ -317,7 +318,8 @@ fn cornered_passive(device: &Device) -> bool {
             | device::Kind::VoltageSource(_)
             | device::Kind::CurrentSource(_)
             | device::Kind::Vcvs(_)
-            | device::Kind::Vccs(_),
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
         )
         | None => false,
     }
@@ -392,7 +394,8 @@ fn independent_source(device: &Device) -> Option<&SourceValue> {
             | device::Kind::IdealCapacitor(_)
             | device::Kind::IdealInductor(_)
             | device::Kind::Vcvs(_)
-            | device::Kind::Vccs(_),
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
         )
         | None => None,
     }
@@ -485,7 +488,8 @@ pub fn structure(package: &Package) -> Result<Package, String> {
                     | device::Kind::IdealCapacitor(_)
                     | device::Kind::IdealInductor(_)
                     | device::Kind::Vcvs(_)
-                    | device::Kind::Vccs(_),
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
                 )
                 | None => {}
             }
@@ -884,6 +888,21 @@ pub fn inner_nets(
     Ok(vectors)
 }
 
+/// The tightest relative tolerance to which a deck of `analyses` solves an
+/// operating point, of a die gradient's where `gradient`: each analysis's
+/// own ([`Analysis::command_under`], [`converged`]), as the operating point
+/// kept after the last of them is solved to its ([`captured`]).
+pub fn least_reltol(analyses: &[Analysis], gradient: bool) -> f64 {
+    analyses
+        .iter()
+        .map(|analysis| match analysis {
+            Analysis::Op | Analysis::Dc { .. } if gradient => GRADIENT_STATIC_RELTOL,
+            Analysis::Op | Analysis::Dc { .. } => STATIC_RELTOL,
+            Analysis::Ac { .. } | Analysis::Tran { .. } | Analysis::Noise { .. } => DEFAULT_RELTOL,
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
 /// Control lines for a seed's operating-point capture.
 pub fn captured(
     last: &Analysis,
@@ -1015,6 +1034,12 @@ pub fn emit_deck(
     // Every reader below takes an extracted module's cards of its block's
     // extraction.
     cache.extracted(&fixture.extracted);
+    // Each switch's band holds its current within the tightest tolerance of
+    // the deck's operating points.
+    spice_writer::switch_bands(
+        &fixture.testbench,
+        least_reltol(analyses, sim.gradient.is_some()),
+    )?;
 
     let is_shared = shares(analyses);
     let reading = readback_for(pdk, read_back)?;

@@ -360,7 +360,19 @@ impl Facts {
                 Some(device::Kind::PdkCapacitor(c)) => {
                     units.insert(device.name.clone(), i64::from(c.multiplier));
                 }
-                _ => {}
+                Some(
+                    device::Kind::PdkResistor(_)
+                    | device::Kind::PdkDiode(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => {}
             }
             let terminals = |pairs: &[(&str, &String)]| -> BTreeMap<String, String> {
                 pairs
@@ -387,7 +399,17 @@ impl Facts {
                     }
                     (DeviceKind::Diode, terminals(&[("a", &d.a), ("c", &d.c)]))
                 }
-                _ => (DeviceKind::Other, BTreeMap::new()),
+                Some(
+                    device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => (DeviceKind::Other, BTreeMap::new()),
             };
             devices.insert(device.name.clone(), Device { kind, terminals });
         }

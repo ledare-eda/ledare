@@ -4061,6 +4061,55 @@ def _layout_reference_impl(ctx):
         runfiles = ctx.runfiles(files = [out] + own.files).merge_all(own.runfiles),
     )]
 
+def _stick_pin_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    check_layout(info)
+    rlocation = lambda file: _rlocationpath(ctx, file)
+    own = _drawer_reference(info, rlocation)
+    placed = _child_layout_arguments(info.children, rlocation)
+    parameters = [info.parameters_files[pdk] for pdk in info.processes]
+    pdk_files = []
+    for pdk in info.processes:
+        pdk_files.extend([info.pdks[pdk].runfiles_manifest, info.pdks[pdk].descriptor])
+    program = ctx.executable._stick_pin
+    out = _arguments_file(ctx, [
+        "--layout=" + own.reference,
+        "--source=" + ctx.attr.source,
+    ] + _repository_arguments(ctx.label) + [
+        "--parameters-file=%s=%s" % (pdk, rlocation(info.parameters_files[pdk]))
+        for pdk in info.processes
+    ] + [
+        "--pdk-manifest=%s=%s" % (pdk, rlocation(info.pdks[pdk].runfiles_manifest))
+        for pdk in info.processes
+    ] + placed.args + ["--stick-pin=" + rlocation(program)])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(
+            files = [out, program] + parameters + pdk_files + own.files + placed.files,
+        ).merge_all(own.runfiles + placed.runfiles + [ctx.attr._stick_pin[DefaultInfo].default_runfiles]),
+    )]
+
+# The arguments of a block's `name_stick_pin`, a file of them, one a line,
+# which its main reads (ledare/layout/stick/pin/pin.py): the reference to
+# the block's diagram, by which it draws it in its process, and its
+# children's, the parameters and the PDK on each of its processes, the
+# diagram's path in the workspace, and the program that strips and writes
+# the pins (`stick_pin`), with their files in the runfiles.
+_stick_pin_arguments = rule(
+    implementation = _stick_pin_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The diagram's path from the workspace's root, which the run reads
+        # and writes in the workspace that `bazel run` runs in.
+        "source": attr.string(mandatory = True),
+        "_stick_pin": attr.label(
+            default = Label("//ledare/layout/stick/pin:stick_pin"),
+            executable = True,
+            cfg = "target",
+        ),
+    },
+)
+
 # The reference of a block's layout, `--layout=<reference>`, by which a test
 # or a tool draws it in its process (`_drawer_reference`), with its files in
 # the runfiles: what a fixture's tests read of the layout's reference, as a
@@ -4073,7 +4122,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = []):
+def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -4119,6 +4168,10 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         rounds are declared by (`spec_pool`).
       tests: The tests that it plans and reports alone, `test_<name>`, or
         none of a check of every test (`spec_simulations`' `tests`).
+      layout_manual: Whether the variant's layout cannot be drawn by design
+        (`_block_checks`' `layout_manual`), tagging its post-layout spec
+        pool `no-pool-gate` beside `manual` so `pool_gate` skips it; refused
+        before layout.
 
     Returns:
       The label of its reports, `<name>_report`.
@@ -4129,7 +4182,9 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     # before layout (`rules_for_tests.spec_check_report`).
     if layout and not extraction:
         fail("%s: a block's spec check before layout reads none of its layout, so it takes no `layout` (%s) without `extraction` (decisions/specs.md, \"A spec check before layout reads none of the block's layout, ...\")" % (name, layout))
-    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, stages, tests)
+    if layout_manual and not extraction:
+        fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
+    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, stages, tests, layout_manual = layout_manual)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -4154,7 +4209,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     )
     return report
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = []):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = [], layout_manual = False):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -4172,6 +4227,8 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     that need them, which a block's own check before layout leaves to the
     check after layout (`spec_cells`).
     """
+    if layout_manual and not extraction:
+        fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
 
     # The program that writes what only Python builds of the block
     # (ledare/spec/dut), for the runner's planning and reports, which the
@@ -4211,7 +4268,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         layout = layout,
         extraction = extraction,
         lvs = lvs,
-        tags = ["manual"],
+        tags = ["manual", "no-pool-gate"] if layout_manual else ["manual"],
         visibility = _package_default(),
         # Only where they are set, so that every other check's targets
         # state what they did.
@@ -4861,7 +4918,7 @@ def _ledare_block_impl(
             # in, and, of a block of another module, its repository, whose
             # sources aren't there, which the edit refuses.
             args = [
-                "--source=%s/%s" % (layout.package, layout.name),
+                "--source=" + _workspace_path(layout),
             ] + _repository_arguments(layout) + [
                 "--stick-edit=$(rlocationpath %s)" % stick_edit,
                 "--descriptors=$(rlocationpath :%s_parameters_descriptors)" % name,
@@ -4887,6 +4944,30 @@ def _ledare_block_impl(
                 for f in (found.parameters, found.circuit, found.images)
             ],
             deps = [Label("//ledare/layout/stick:edit")],
+            visibility = _package_default(),
+        )
+
+        # The rooms of vias' cuts and the gaps that a free lowering of the
+        # diagram chose, pinned in it under a switch, in the block's own
+        # variant on a PDK (stick_format.md, "Pinning the lowering's
+        # choices"): a run that the designer asks for, never a build's.
+        _stick_pin_arguments(
+            name = name + "_stick_pin_arguments",
+            block = ":" + library,
+            source = _workspace_path(layout),
+            tags = ["manual"],
+            visibility = _private(),
+        )
+        py_binary(
+            python_version = PYTHON_VERSION,
+            name = name + "_stick_pin",
+            main_module = "ledare.layout.stick.pin.pin",
+            args = ["@$(rlocationpath :%s_stick_pin_arguments)" % name],
+            data = [":%s_stick_pin_arguments" % name],
+            deps = [
+                ":" + library,
+                Label("//ledare/layout/stick/pin:pin_main"),
+            ],
             visibility = _package_default(),
         )
 
@@ -5054,11 +5135,18 @@ Creates:
   what each of its drawings' lowerings chose, the block's own and each
   subcell's, in the diagram's names, as text, with the statements that
   would state its rooms and its gaps (ledare/layout/stick/
-  choices.proto); and `name_stick_edit`, a binary
+  choices.proto); `name_stick_edit`, a binary
   that makes a track edit on the diagram in the source tree
   (stick_format.md, "Editing tracks"), checked against the block's own
   parameters on each of its PDKs: `bazel run :name_stick_edit --
-  [--in-place] move TRACK --above=OTHER` (ledare/layout/stick/edit.py).
+  [--in-place] move TRACK --above=OTHER` (ledare/layout/stick/edit.py);
+  and `name_stick_pin`, a binary that pins the rooms of vias' cuts and
+  the gaps that a free lowering of the block's own variant on a PDK
+  chose in the diagram in the source tree, under a switch, where they
+  draw the same cell (stick_format.md, "Pinning the lowering's
+  choices"): `bazel run :name_stick_pin -- --pdk=<pdk>
+  [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET] [--deadline=SECONDS]`
+  (ledare/layout/stick/pin/pin.py).
 * With a procedural layout (`layout = "<block>.stk.star"`):
   `name_parameters_descriptors`, the descriptor set of the protos of
   the block's code, by which the host reads its parameters; and
@@ -5410,7 +5498,8 @@ declarations, the rows placed and the expansion, as text too; the
 block states its single cuts in the diagram, not in its parameters,
 which its layout refuses, and their reasons in its
 `guideline_declines`' `redundant_cuts`, which its sign-off table
-gives; and it makes `name_stick_edit`, a track edit on the diagram
+gives; and it makes `name_stick_edit`, a track edit on the diagram,
+and `name_stick_pin`, which pins what a free lowering chose in it
 (below). Of a script, on each process `name_<pdk>_layout_script`
 holds what the host's action wrote, and the block states its single
 cuts in its parameters, with their reasons. Either makes `name_parameters_descriptors`, the descriptor
@@ -8951,7 +9040,7 @@ def _estimate_reasons(ctx, info, pdks, reader, path = None):
             files.append(found)
     return struct(args = args, files = files)
 
-def _layout_checks(name, block, pdk, test_tags = []):
+def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
 
     The pool's checks are the electromigration check and those that read
@@ -8977,6 +9066,10 @@ def _layout_checks(name, block, pdk, test_tags = []):
       pdk: The process, one of the block's.
       test_tags: What its tests are tagged beside their checks' tags
         (`_block_checks`).
+      layout_manual: Whether the variant's layout cannot be drawn by design
+        (`_block_checks`' `layout_manual`), tagging its layout-reading
+        simulation pools `no-pool-gate` beside `manual` so `pool_gate`
+        skips them.
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
@@ -8984,6 +9077,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
     readings = name + "_electromigration_readings"
+    pool_tags = ["manual", "no-pool-gate"] if layout_manual else ["manual"]
 
     # The block's sign-off reports on the PDK: a run of each tool that the
     # PDK's list names, DRC's two actions, the sign-off program's of the
@@ -9045,7 +9139,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
         block = block,
         layout = layout,
         extraction = extraction,
-        tags = ["manual"],
+        tags = pool_tags,
         visibility = private,
     )
     _symmetry_readings(
@@ -9156,7 +9250,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
         answers = ":%s_pool_answers" % name,
         block = block,
         layout = layout,
-        tags = ["manual"],
+        tags = pool_tags,
         visibility = private,
     )
 
@@ -9197,7 +9291,7 @@ def _layout_checks(name, block, pdk, test_tags = []):
         answers = ":%s_pool_answers" % name,
         block = block,
         layout = layout,
-        tags = ["manual"],
+        tags = pool_tags,
         visibility = private,
     )
 
@@ -9393,6 +9487,22 @@ def _check_golden_source(ctx, file):
         ctx.attr.source,
         found,
     ))
+
+def _workspace_path(label):
+    """The path of a source file's label from its repository's root.
+
+    `<package>/<name>`, or `<name>` alone of a file of the root package,
+    whose package is "": the path that a program that `bazel run` runs
+    joins to the workspace it runs in, which a leading `/` would leave
+    (`<block>_stick_edit`'s and `<block>_stick_pin`'s `--source`).
+
+    Args:
+      label: The file's Label.
+
+    Returns:
+      The path, relative.
+    """
+    return label.package + "/" + label.name if label.package else label.name
 
 def _repository_arguments(label):
     """`--repository=<name>` of a block of a repository other than the main one.
@@ -9890,10 +10000,12 @@ def _block_checks(
       layout_manual: Whether every target that reads its drawn layout is
         `manual`, as its tests are, its layout's build targets and its
         tables' binaries, which then have no launcher, so that no wildcard
-        builds them: of a test's sweep's variant whose layout can't be drawn
-        (`rules_for_tests.sweep`'s `layout_manual`), whose spec check before
-        layout a test holds to build and pass all the same; with `manual`
-        and `drawn`.
+        builds them, and whether the simulation pools that read its drawn
+        layout carry `no-pool-gate` beside `manual` so `pool_gate` skips
+        them while leaving its spec pool before layout listed: of a test's
+        sweep's variant whose layout can't be drawn (`rules_for_tests.sweep`'s
+        `layout_manual`), whose spec check before layout a test holds to
+        build and pass all the same; with `manual` and `drawn`.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -10275,6 +10387,7 @@ def _block_checks(
             block = block,
             pdk = pdk,
             test_tags = test_tags,
+            layout_manual = layout_manual,
         )
 
         # Ledare's own invariant reports (`_OWN_REPORT_CHECKS`) by their
@@ -10304,6 +10417,7 @@ def _block_checks(
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,
+                layout_manual = layout_manual,
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
 

@@ -142,8 +142,8 @@ fn the_command_line_is_read_strictly_with_lexopt() {
 fn the_limits_are_read_strictly_with_last_winning() {
     // Each limit as `--name=value`, among the paths and `--trace`, before
     // `--`; one given twice counts as given last (with every occurrence
-    // validated), and one left out is a build's: 10 units and 100,000
-    // conflicts a solve and 110 units a metric
+    // validated), and one left out is a build's: 50 units a level, 100,000
+    // conflicts a search and 200 units a metric
     // (decisions/routing.md, "Budget the metric solve's work ...").
     // A limit below a build's is a limit too. After `--` a flag is a path.
     let lower = |limits: Limits| Asked::Lower {
@@ -166,6 +166,7 @@ fn the_limits_are_read_strictly_with_last_winning() {
             conflicts: 200_000,
             budget: 220.0,
             workers: 4,
+            ..Limits::DEFAULT
         })
     );
     assert_eq!(
@@ -854,10 +855,10 @@ fn named(result: &lowering::Result) -> (f64, i64, f64, i32) {
 #[test]
 fn a_result_names_the_limits_that_it_was_solved_at() {
     // The wire (`wire_request`), drawn at a build's limits where no flag
-    // gives them, 10 units, 100,000 conflicts, 110 units and 1 worker
+    // gives them, 50 units, 100,000 conflicts, 200 units and 1 worker
     // (written unset, 0) (decisions/routing.md, "Budget the metric solve's
-    // work ..."), which its result names; and at raised ones, 20 units,
-    // 200,000 conflicts, 220 units and 4 workers, which it names, the same
+    // work ..."), which its result names; and at raised ones, 100 units,
+    // 200,000 conflicts, 400 units and 4 workers, which it names, the same
     // points drawn, as its solves take a sliver of either. A failure names
     // them too: the ruleless request's, refused before any solve.
     let here = directory("named");
@@ -877,9 +878,9 @@ fn a_result_names_the_limits_that_it_was_solved_at() {
             .collect::<Vec<_>>()
     };
     let raised = [
-        "--work-limit=20",
+        "--work-limit=100",
         "--conflict-limit=200000",
-        "--budget=220",
+        "--budget=400",
         "--workers=4",
         "-",
         "-",
@@ -887,11 +888,11 @@ fn a_result_names_the_limits_that_it_was_solved_at() {
     let (status, out, err) = ran(&["-", "-"], &here, &wire);
     assert_eq!((status, err.as_str()), (0, ""));
     let built = lowering::Result::decode_from_slice(&out).expect("a result");
-    assert_eq!(named(&built), (10.0, 100_000, 110.0, 0));
+    assert_eq!(named(&built), (50.0, 100_000, 200.0, 0));
     let (status, out, err) = ran(&raised, &here, &wire);
     assert_eq!((status, err.as_str()), (0, ""));
     let tools = lowering::Result::decode_from_slice(&out).expect("a result");
-    assert_eq!(named(&tools), (20.0, 200_000, 220.0, 4));
+    assert_eq!(named(&tools), (100.0, 200_000, 400.0, 4));
     assert_eq!(points(&tools), points(&built));
     let ruleless = lowering::LoweringRequest {
         request: Some(Kind::First(Box::new(ruleless()))),
@@ -902,7 +903,7 @@ fn a_result_names_the_limits_that_it_was_solved_at() {
     assert_eq!(status, 0);
     let failed = lowering::Result::decode_from_slice(&out).expect("a result");
     assert!(matches!(failed.result, Some(Given::Failure(_))));
-    assert_eq!(named(&failed), (20.0, 200_000, 220.0, 4));
+    assert_eq!(named(&failed), (100.0, 200_000, 400.0, 4));
 }
 
 #[test]

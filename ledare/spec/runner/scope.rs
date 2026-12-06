@@ -426,7 +426,12 @@ fn walk(
                 };
                 if full_name == QUANTITY || full_name == LENGTH {
                     if !last {
-                        return Err(format!("{named} is a quantity, which has no fields"));
+                        let what = if full_name == QUANTITY {
+                            "a quantity"
+                        } else {
+                            "a length"
+                        };
+                        return Err(format!("{named} is {what}, which has no fields"));
                     }
                     let value = if full_name == QUANTITY {
                         quantity_of(found, &named)
@@ -883,14 +888,14 @@ pub fn evaluated(expression: &Expression, scope: &Scope, file: &str) -> Result<V
     })?;
     // A literal formula reads as its literal, as the checker typed it.
     scope.formulas.in_place(&mut converted.tree);
-    let mut values: BTreeMap<String, Value> = BTreeMap::new();
+    let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
     for (path, location) in spec_format::names(&converted.tree) {
         let value = scope
             .value(path)
             .map_err(|why| placed(file, location, &why))?;
-        values.insert(path.join("."), value);
+        values.insert(path.to_vec(), value);
     }
-    let units: BTreeMap<String, String> = values
+    let units: BTreeMap<Vec<String>, String> = values
         .iter()
         .map(|(name, value)| (name.clone(), value.unit.clone()))
         .collect();

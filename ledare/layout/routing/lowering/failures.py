@@ -464,7 +464,7 @@ def exact(units: float) -> str:
     """``units`` as the shortest decimal that reads back as it, without an
     exponent, as a failure names a limit at its value (decisions/
     routing.md, "Budget the metric solve's work in CP-SAT's
-    deterministic time and its conflicts, ..."): a build's as 10 and 110, a
+    deterministic time and its conflicts, ..."): a build's as 50 and 200, a
     tool's 1e-9 as 0.000000001."""
     return _positional(repr(units))
 
@@ -588,15 +588,49 @@ def _between(group: OrderKinds) -> str:
     return f"between {_KINDS[group.first][0]} and {_KINDS[group.second][0]}"
 
 
+def _orders(open_: OpenChoices) -> int:
+    """How many pairs' orders a pass left open."""
+    return sum(g.pairs for g in open_.order_kinds)
+
+
+def shrinks(pass_: Pass, open_: OpenChoices) -> str:
+    """What to state to shrink a metric solve that stopped at its limit or
+    its budget, of a pass that left ``open_``, in the order that the words
+    advise them: the cuts of vias and the gaps as a drawing chose them, the
+    heuristic mode of the cuts' choices where a room isn't in it, and
+    subcells for a large layout; an order between two items, where an order
+    or a pad's side is open, last. The single-cut pass models every via with room for one cut,
+    frees every gap, stated or not, and opens no choice among ambiguous
+    orders (``dry``), so that it has no cut, gap or ambiguous order to pin:
+    subcells are all that it is advised."""
+    subcells = "draw a large layout as subcells"
+    if pass_ == "single_cut":
+        return f"to shrink the solve, {subcells}"
+    ways: list[str] = []
+    chosen: list[str] = []
+    if open_.rooms:
+        chosen.append("each via's cuts")
+    if open_.row_gaps:
+        chosen.append("each gap between rows")
+    if open_.frame_gaps:
+        chosen.append("each gap between frames")
+    if chosen:
+        ways.append(f"state {_listed(chosen)} as a drawing that finished chose them")
+    if len(open_.rooms) > open_.heuristic_rooms:
+        ways.append('use `cut_choices("heuristic")`')
+    ways.append(subcells)
+    if _orders(open_) or open_.pad_sides:
+        ways.append("state an order between two items")
+    return f"to shrink the solve, {_listed(ways, 'or')}"
+
+
 def left_open(open_: OpenChoices) -> str:
     """What a pass left its solve to choose (``open_``), as a work limit's
-    words say it: each kind that it left open, in a fixed order, the order
-    choices first, by the groups of their items' kinds, the most pairs first
-    (a stable sort, so that groups of as many keep the record's order), the
-    first three named and the others' pairs counted together, and the vias'
-    cuts with how many are heuristic; then what a designer states to settle
-    them, of the kinds that a statement settles: an order between two items,
-    for an order or a pad's side, a via's cuts, or a gap in nm."""
+    words say it, counted: each kind that it left open, in a fixed order, the
+    order choices first, by the groups of their items' kinds, the most pairs
+    first (a stable sort, so that groups of as many keep the record's
+    order), the first three named and the others' pairs counted together,
+    and the vias' cuts with how many are heuristic."""
     said: list[str] = []
     groups = sorted(open_.order_kinds, key=lambda g: -g.pairs)
     orders = sum(g.pairs for g in groups)
@@ -635,15 +669,7 @@ def left_open(open_: OpenChoices) -> str:
             said.append(_counted(n, one, more))
     if not said:
         return "the pass left nothing open"
-    stated: list[str] = []
-    if orders or open_.pad_sides:
-        stated.append("an order between two items")
-    if open_.rooms:
-        stated.append("a via's cuts")
-    if open_.row_gaps or open_.frame_gaps:
-        stated.append("a gap in nm")
-    head = f"the pass left open {_listed(said)}"
-    return f"{head}: state {_listed(stated, 'or')}" if stated else head
+    return f"the pass left open {_listed(said)}"
 
 
 def work_limit(
@@ -655,11 +681,15 @@ def work_limit(
 ) -> str:
     """What a metric solve that met ``limit`` says (`metric.WorkLimit`): the
     pass whose metric it was (``pass_``); the limit at its value, a solve's
-    with what it solved (``what``), with the advice to state some of the
-    lowering's open choices, as it proves nothing; and what each kind of the
-    metric's calls had spent (``spent``), in their order, rounded. Where its
-    pass's solve or proof met it, what the pass left open (``open_``,
-    `left_open`), and what to state, in that advice's place."""
+    with what it solved (``what``), where it applies (a level of a solve and
+    a query each, or a search of one, for a conflict limit) and that what the
+    one that stopped there needs is unknown, with the advice to state some of
+    the lowering's open choices, as it proves nothing; and what each kind of
+    the metric's calls had spent (``spent``), in their order, rounded, added
+    up over them. Where its pass's solve or proof met it, what to state to
+    shrink the solve (`shrinks`) and what the pass left open (``open_``,
+    `left_open`), in that advice's place, and after what the budget's calls
+    spent."""
     whose = f"{_WHOSE[pass_]} metric solve"
     units = "of CP-SAT's deterministic units"
     # What the calls spent, its units named once: "of them" where the limit
@@ -677,17 +707,31 @@ def work_limit(
         ", ".join(said[:-1]) + " and " + said[-1] if len(said) > 1 else "".join(said)
     )
     if limit.met == "budget":
-        head = f"{whose} exceeded its budget of {exact(limit.value)} {units}"
+        head = f"{whose} exhausted its total budget of {exact(limit.value)} {units}"
         head = f"{head}: {calls}" if calls else head
-        return head if open_ is None else f"{head}; {left_open(open_)}"
+        if open_ is None:
+            return head
+        return f"{head}; {shrinks(pass_, open_)}; {left_open(open_)}"
     if limit.met == "conflicts":
+        # CP-SAT applies a conflict limit to each search of a solve, and a
+        # level may run several, whose conflicts it reports together
+        # (cpsat.cc's `Stopped`): the limit isn't a level's or a query's.
         met = f"its conflict limit, {limit.value} conflicts"
+        applies = "which CP-SAT applies to each search of a solve separately"
     else:
+        # A level of a solve and a query have each the whole limit, while
+        # what the calls spent is added up over them: the one that stopped
+        # ran to the limit, so what it needs to finish isn't known.
         met = f"its work limit, {exact(limit.value)} {units}"
-    head = f"{whose} of {what} reached {met}" + (f" ({calls})" if calls else "")
+        applies = "which applies to each level of a solve and to each query separately"
+    head = (
+        f"{whose} of {what} reached {met}, {applies}, so that what the one "
+        "that stopped there would need to finish is unknown"
+        + (f" (in all, {calls})" if calls else "")
+    )
     advice = (
         "state some of the lowering's open choices"
         if open_ is None
-        else left_open(open_)
+        else f"{shrinks(pass_, open_)}; {left_open(open_)}"
     )
     return f"{head}: it proves nothing of the layouts that the routing states; {advice}"

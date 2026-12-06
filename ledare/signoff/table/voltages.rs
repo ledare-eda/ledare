@@ -35,8 +35,9 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     left_out::Whose, note::Kind as NoteKind, resting, sentence::Of as Says,
 };
 use voltages_reading::{
-    CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, apply_held, at, cause,
-    coverage, figure_of, given_figure, hold, judged, kind, known_issues, node_entry, percent,
+    CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, applied_figure,
+    apply_held, at, cause, coverage, figure_of, hold, judged, kind, known_issues, node_entry,
+    percent,
 };
 use voltages_report_rust_proto::ledare::{VoltageFinding as Finding, VoltagesReport as Report};
 
@@ -397,14 +398,17 @@ pub fn voltages_line(
         }
     }
     // An override is per class/polarity figure. An estimate can still hold
-    // another class on this row, or on another row, at its original figure.
+    // another class on this row, or on another row, at its original figure;
+    // and a figure that the block gives and the holding refused, the
+    // estimate's own, holds nothing (`own_figure` unset), so that the row
+    // says and structures it as the estimate's, beside one that is applied.
     let mut row_figures: Dict<Dict<f64>> = Dict::new();
     for (estimate, figures) in &taken.figures.items {
         let mut held_here = Dict::new();
         for (figure, value) in &figures.items {
             if found
                 .iter()
-                .any(|f| f.estimate == *estimate && figure_of(f) == *figure)
+                .any(|f| f.estimate == *estimate && figure_of(f) == *figure && f.own_figure)
             {
                 held_here.set(figure, *value);
             }
@@ -436,7 +440,7 @@ pub fn voltages_line(
         found
             .iter()
             .filter(|f| {
-                !f.estimate.is_empty() && f.over && given_figure(f, &row).is_some() == given
+                !f.estimate.is_empty() && f.over && applied_figure(f, &row).is_some() == given
             })
             .map(|f| f.estimate.as_str())
             .collect()
@@ -461,7 +465,7 @@ pub fn voltages_line(
             .iter()
             .copied()
             .filter(|f| f.estimate == name)
-            .partition(|f| given_figure(f, &row).is_some());
+            .partition(|f| applied_figure(f, &row).is_some());
         let declined = row.declined.contains(name);
         if !theirs.is_empty() && !declined {
             let (label, coded) = quantities_of(&theirs, !ours.is_empty());
@@ -865,7 +869,8 @@ fn rows_of(kind: &device::Kind) -> &'static [&'static str] {
         | device::Kind::VoltageSource(_)
         | device::Kind::CurrentSource(_)
         | device::Kind::Vcvs(_)
-        | device::Kind::Vccs(_) => &[],
+        | device::Kind::Vccs(_)
+        | device::Kind::Switch(_) => &[],
     }
 }
 

@@ -234,6 +234,22 @@ impl Values for BTreeMap<String, Value> {
     }
 }
 
+/// Units by their paths' parts, which keep each part apart, so that two
+/// paths whose keys join alike, `m["a"].x["b].x.[c"]` and
+/// `m["a].x.[b"].x["c"]`, read their own.
+impl Units for BTreeMap<Vec<String>, String> {
+    fn unit(&self, name: &[String]) -> Option<String> {
+        self.get(name).cloned()
+    }
+}
+
+/// Values by their paths' parts, as `Units` of them.
+impl Values for BTreeMap<Vec<String>, Value> {
+    fn value(&self, name: &[String]) -> Option<Value> {
+        self.get(name).cloned()
+    }
+}
+
 /// Why an expression doesn't check or evaluate, at the node where it fails;
 /// its message names each operand's unit and location, and what to write
 /// instead where there is an obvious fix.

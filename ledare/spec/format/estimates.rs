@@ -150,13 +150,13 @@ pub struct Analysis {
 
 /// What `expr` is: of its names, those of `estimates` (Monte Carlo
 /// statistics' markers) estimates and those of `numbers` numbers, by their
-/// dotted paths; or where an operator first takes what means nothing of an
+/// paths' parts; or where an operator first takes what means nothing of an
 /// estimate, and why. Of a tree that the quantity crate checked, whose depth
 /// it bounds.
 pub fn analysis(
     expr: &Expr<Location>,
-    estimates: &BTreeSet<String>,
-    numbers: &BTreeSet<String>,
+    estimates: &BTreeSet<Vec<String>>,
+    numbers: &BTreeSet<Vec<String>>,
 ) -> Result<Analysis, (Location, String)> {
     let of = |operand: &Expr<Location>| analysis(operand, estimates, numbers);
     let plain = |operand: Operand| {
@@ -179,10 +179,9 @@ pub fn analysis(
         Node::Number(_) => plain(Operand::Number),
         Node::Quantity { .. } => plain(Operand::Quantity),
         Node::Name(path) => {
-            let dotted = path.join(".");
-            if estimates.contains(&dotted) {
+            if estimates.contains(path) {
                 plain(Operand::Estimate)
-            } else if numbers.contains(&dotted) {
+            } else if numbers.contains(path) {
                 plain(Operand::Number)
             } else {
                 plain(Operand::Quantity)

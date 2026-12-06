@@ -26,6 +26,7 @@ import ast
 import builtins
 import hashlib
 import importlib
+import math
 import os
 import signal
 import subprocess
@@ -210,18 +211,16 @@ class DrawingRefused(LayoutError):
         self.room_limit = room_limit
 
 
-class DrawingStopped(RuntimeError):
+class DrawingStopped(stick_diagram.Stopped):
     """The drawing program stopped at the deadline that a tool gave it
     (`run_drawing`'s `deadline`, in seconds of wall-clock time), with every
     process that it started, as nothing else bounds a run outside Bazel:
-    the deadline, in its words (`deadline`)."""
+    the deadline, in its words (`deadline`). The steps before it, Stick's
+    front end and expansion, stop at a tool's deadline as a
+    `stick_diagram.Stopped`, which this is too."""
 
     def __init__(self, deadline: float) -> None:
-        super().__init__(
-            f"the drawing program was stopped at its deadline, {deadline:g} s "
-            "of wall-clock time"
-        )
-        self.deadline = deadline
+        super().__init__(deadline, "the drawing program")
 
 
 def limit_words(limits: Limits | None) -> list[str]:
@@ -241,6 +240,33 @@ def limit_words(limits: Limits | None) -> list[str]:
     if limits.workers != 1:
         found.append(f"--workers={limits.workers}")
     return found
+
+
+def given_limits(given: str) -> Limits:
+    """The lowering's limits that a tool's `--limits` gives,
+    `WORK,CONFLICTS,BUDGET`, as `limit_words` gives them to the drawing
+    program: a work limit and a budget each a positive, finite number, and
+    a conflict limit a whole number from 1 to 2^63 - 1, which the lowering's
+    program takes; a ValueError that says what isn't."""
+    parts = given.split(",")
+    if len(parts) != 3:
+        raise ValueError(f"{given!r} is not WORK,CONFLICTS,BUDGET, three numbers")
+    work, conflicts, budget = parts
+    found: list[float] = []
+    for name, value in (("work", work), ("budget", budget)):
+        try:
+            number = float(value)
+        except ValueError:
+            number = math.nan
+        if not (number > 0 and math.isfinite(number)):
+            raise ValueError(f"its {name}, {value!r}, is not a positive, finite number")
+        found.append(number)
+    if not (conflicts.isdecimal() and 0 < int(conflicts) < 2**63):
+        raise ValueError(
+            f"its conflicts, {conflicts!r}, are not a whole number from 1 to "
+            f"{2**63 - 1}"
+        )
+    return Limits(found[0], int(conflicts), found[1])
 
 
 def _refused(failure: DrawFailure) -> DrawingRefused:
@@ -325,39 +351,14 @@ def run_drawing(
 
 
 def _ran(argv: list[str], deadline: float | None) -> subprocess.CompletedProcess[str]:
-    """`argv` run to its end, its output captured: as `subprocess.run` runs
-    it where `deadline` is None; else in a session of its own, so that at
-    the deadline, or where this process is interrupted, it is stopped with
-    every process that it started (`_stop`), at the deadline a
-    DrawingStopped."""
-    if deadline is None:
-        return subprocess.run(argv, capture_output=True, text=True, check=False)
-    with subprocess.Popen(
-        argv,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    ) as process:
-        try:
-            out, said = process.communicate(timeout=deadline)
-        except subprocess.TimeoutExpired:
-            _stop(process)
-            raise DrawingStopped(deadline) from None
-        except BaseException:
-            _stop(process)
-            raise
-    return subprocess.CompletedProcess(argv, process.returncode, out, said)
-
-
-def _stop(process: subprocess.Popen[str]) -> None:
-    """`process`, which leads a session of its own, killed with every
-    process of its group, and waited for."""
+    """`argv`, the drawing program's line, run to its end, its output
+    captured, as Stick's steps are run (`stick_diagram.bounded`): where a
+    tool gives a `deadline`, in a session of its own, stopped there with
+    every process that it started, a DrawingStopped."""
     try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    process.communicate()
+        return stick_diagram.bounded(argv, deadline, "the drawing program")
+    except stick_diagram.Stopped as stopped:
+        raise DrawingStopped(stopped.deadline) from None
 
 
 def _record(written: Path) -> DrawFailure | None:
@@ -528,9 +529,11 @@ class DrawnLayout:
     device among it, where the drawer placed them (`placed`; None of a
     script's, which its host placed); the block's schematic (`schematic`),
     the layout's rules as the steps placed the rows by them (`tech`,
-    `drawn_tech`), and the `Expanded` that it drew (`expanded`). None of it
-    is a Python `Layout`'s: the drawer places no rows on one, nor draws
-    any."""
+    `drawn_tech`), the `Expanded` that it drew (`expanded`), and of a
+    diagram's subcells, each one's `Expanded`, in the order of their
+    `choices` (`expansions`), so that a choice's names read in its
+    expansion's (ledare/layout/stick/pin/pin.py). None of it is a Python
+    `Layout`'s: the drawer places no rows on one, nor draws any."""
 
     library: cell_pb2.Library
     # The top cell of `library`, with the cells that it places, as Python
@@ -544,6 +547,7 @@ class DrawnLayout:
     lowered_rows: Rows | None
     placed: placement_pb2.Placed | None
     choices: tuple[choices_pb2.DiagramChoices, ...] = ()
+    expansions: tuple[expansion_pb2.Expanded, ...] = ()
 
     @property
     def rows(self) -> LoweredRows | None:
@@ -654,6 +658,7 @@ def read_drawn(
     placed: placement_pb2.Placed | None,
     expanded: Path,
     choices: Sequence[choices_pb2.DiagramChoices] | None = (),
+    expansions: Sequence[expansion_pb2.Expanded] = (),
 ) -> DrawnLayout:
     """The block's own drawing that the program wrote into `directory`, as
     `block_outputs` names its files, read back (`DrawnLayout`), with the
@@ -664,7 +669,8 @@ def read_drawn(
     `place_rows`), the rows' placement's whole result where the drawer
     placed them (`placed`), the `Expanded` at `expanded`, and the subcells'
     `choices`, to which the block's own are added, None where the program
-    wasn't asked for its choices (a script's drawing). Each output that the
+    wasn't asked for its choices (a script's drawing), and the subcells'
+    `expansions`, in the order of their `choices`. Each output that the
     drawer asked for is the program's to write (`drawn_output`): its cells,
     its Drawing, what its lowering drew (`--drawn`), its choices where
     asked, and the rows that it drew on where the steps placed rows, as the
@@ -732,6 +738,7 @@ def read_drawn(
         lowered_rows,
         placed,
         (*(choices or ()), *own),
+        tuple(expansions),
     )
 
 
@@ -746,10 +753,14 @@ def drawn_by_program(
     work: Path,
     subcell_depth: int = 1,
     limits: Limits | None = None,
+    deadline: float | None = None,
 ) -> DrawnLayout:
     """The cells' Library of `block` on `pdk` drawn from `diagram` in
     `variant`, given `children`, in `work`, by the build's steps, each
-    lowering at `limits`, a build's where None (`limit_words`): each
+    lowering at `limits`, a build's where None (`limit_words`), and each
+    run of Stick's front end, its expansion and the drawing program
+    stopped at `deadline`, in seconds of wall-clock time, where a tool
+    gives one (`stick_diagram.bounded`, `run_drawing`): each
     subcell's level by level and then the block's own, each drawing the
     drawing program's
     (`programs.draw`, `run_drawing`) on the command line that the build's
@@ -767,7 +778,14 @@ def drawn_by_program(
     given = stick_diagram.Subcells(work / "subcells", work / "parts", work / "source")
     declared, statements = work / "declarations.binpb", work / "statements.binpb"
     stick_diagram.declarations(
-        programs, diagram, variant, declared, statements, subcell_depth, given
+        programs,
+        diagram,
+        variant,
+        declared,
+        statements,
+        subcell_depth,
+        given,
+        deadline=deadline,
     )
     written = stick_diagram.levels(given.directory, subcell_depth)
     variant_words = drawing_variant(
@@ -778,6 +796,7 @@ def drawn_by_program(
     )
     child_words = children_given(children, work)
     chose: list[choices_pb2.DiagramChoices] = []
+    made: list[expansion_pb2.Expanded] = []
     for level in range(len(written), 0, -1):
         below = work / f"level_{level + 1}_cells"
         for at in written[level - 1]:
@@ -822,6 +841,7 @@ def drawn_by_program(
                 expanded,
                 part=at / "part.binpb",
                 callees=parts,
+                deadline=deadline,
             )
             out = {
                 kind: work / f"level_{level}_{kind}" / at.name
@@ -850,6 +870,7 @@ def drawn_by_program(
                     ),
                     *limit_words(limits),
                 ],
+                deadline,
             )
             chose.append(
                 drawn_output(
@@ -858,6 +879,7 @@ def drawn_by_program(
                     diagram.block,
                 )
             )
+            made.append(expansion_pb2.Expanded.FromString(expanded.read_bytes()))
     level_one = work / "level_1_cells"
     level_one.mkdir(exist_ok=True)
     own = stick_diagram.Diagram(
@@ -877,7 +899,15 @@ def drawn_by_program(
         subcells=stick_diagram.subcells(given.parts, level_one),
     )
     expanded = work / "expanded.binpb"
-    stick_diagram.expand(programs, own, variant, rows, expanded, subcells=given.parts)
+    stick_diagram.expand(
+        programs,
+        own,
+        variant,
+        rows,
+        expanded,
+        subcells=given.parts,
+        deadline=deadline,
+    )
     drawn = work / "drawn"
     drawn.mkdir()
     run_drawing(
@@ -896,9 +926,10 @@ def drawn_by_program(
             *child_words,
             *limit_words(limits),
         ],
+        deadline,
     )
     return read_drawn(
-        drawn, block, drawn_tech(pdk, statements), rows, placed, expanded, chose
+        drawn, block, drawn_tech(pdk, statements), rows, placed, expanded, chose, made
     )
 
 
@@ -972,6 +1003,12 @@ class DiagramLayout:
     # action alone runs: then this refuses to draw it, as it would draw
     # another layout (`edited_refusal`).
     edited: bool = False
+    # A tool's deadline, in seconds of wall-clock time, of each run of
+    # Stick's front end, its expansion and the drawing program, which every
+    # drawing holds to where `drawn` is given none, so that a tool that
+    # draws a parent bounds its children's drawings too
+    # (ledare/layout/stick/pin/pin.py); None, unbounded, as a test's.
+    deadline: float | None = None
     _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -1077,13 +1114,19 @@ class DiagramLayout:
         children: ChildCells | None = None,
         *,
         limits: Limits | None = None,
+        deadline: float | None = None,
     ) -> DrawnLayout:
         """The layout drawn afresh by the build's steps, the drawing
         program's drawings among them, and read back from what it wrote
         (`drawn_by_program`): its subcells first, level by level, then the
         block, with what the lowering drew, for a tool or a test that
         inspects the routes; each lowering at `limits`, a tool's or a
-        test's, a build's where None."""
+        test's, a build's where None, and each run of Stick's front end,
+        its expansion and the drawing program stopped at `deadline`, a
+        tool's, in seconds of wall-clock time, a `stick_diagram.Stopped`
+        (of the drawing program a `DrawingStopped`), where given, else at
+        the layout's own (`deadline`), as no Bazel timeout bounds a tool
+        that a designer runs."""
         self._refuse_edited(pdk)
         # The schematic's block, whose instances' blocks the rows of cells
         # flatten (`Block.instance`), as the draw step's `Block.of_package`.
@@ -1105,6 +1148,7 @@ class DiagramLayout:
                 work,
                 self.subcell_depth,
                 limits,
+                self.deadline if deadline is None else deadline,
             )
 
     def _refuse_edited(self, pdk: Pdk) -> None:

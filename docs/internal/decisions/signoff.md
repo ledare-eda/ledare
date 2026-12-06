@@ -6236,21 +6236,22 @@ across a gate, meets it. *Rejected:* a fixed tolerance chosen by hand (a
 framework constant that no analysis gives, which a change of the analyses'
 tolerance would leave behind); the tolerance at the worst time alone (a lower
 value at a node nearer 0, whose tolerance is less, could exceed its figure
-unseen). A figure of 0 V, sky130A's 5 V devices' forward bias, and Ledare's
-estimate of gf180mcuD's thick-oxide devices', makes a value over it infinitely
-over, which no `at_most` accepts. A figure that the descriptor answers unchecked
-has its worst reported with the reason, and no item that a block can list,
-unless Ledare estimates it, as sky130A's |V_GB|, by each class's V_GS figure,
-and gf180mcuD's forward bias and poly resistors' voltage, by SKY130's ranges,
-which then holds each device, named as Ledare's rough estimate; the use's
-highest supply is held to the PDK's figures alone, as the cap of a test's
-supplies is (pdks_and_tools.md, "A check's figure that the PDK leaves out is
-filled from Ledare's estimate ..."). A shortfall fails the test unless the
-target's exceptions file lists for `voltages` the node that puts it over its
-figure and the cause, or, where no node does, its item, with the worst ratio
-that it accepts ("A finding keeps every node that may put it where it is worst,
-..."; `CHECKS` marks it a check of a layout, as only `_layout_checks` makes it;
-a `schematic_only` sweep runs its check, its program's `measure`, without a
+unseen). A figure of 0 V, sky130A's 5 V devices' forward bias, makes a value
+over it infinitely over, which no `at_most` accepts. A figure that the
+descriptor answers unchecked has its worst reported with the reason, and no item
+that a block can list, unless Ledare estimates it, as sky130A's |V_GB|, by each
+class's V_GS figure, and gf180mcuD's forward bias, 0.3 V from GF's own junction
+model, and poly resistors' voltage, by res_high_po's range (pdks_and_tools.md,
+"gf180mcuD's forward bias is 0.3 V for every class and polarity, ..."), which
+then holds each device, named as Ledare's rough estimate; the use's highest
+supply is held to the PDK's figures alone, as the cap of a test's supplies is
+(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
+Ledare's estimate ..."). A shortfall fails the test unless the target's
+exceptions file lists for `voltages` the node that puts it over its figure and
+the cause, or, where no node does, its item, with the worst ratio that it
+accepts ("A finding keeps every node that may put it where it is worst, ...";
+`CHECKS` marks it a check of a layout, as only `_layout_checks` makes it; a
+`schematic_only` sweep runs its check, its program's `measure`, without a
 layout, and reads no listing: specs.md, "A sweep has two sign-off columns,
 ..."); a parent's devices are measured flat, a child's among them, and the
 parent lists what falls short of them, as its states are its own. A target whose
@@ -6288,15 +6289,15 @@ activity's transient ends with, ...").
 check's simulations, on a PDK that marks such a diffusion: a stated junction
 past its forward-bias figure is the block's, a stated one that no condition puts
 past it is a shortfall unless the exceptions file says what evidence the bench
-lacks, and an unstated one past it fails, which no entry waives (G7 of
-proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks that a diffusion that a
-circuit forward-biases "must be marked" and ringed, which a block states
-(`ForwardBiased`; rows.md, "A stated forward-biased junction's diffusion is
-marked ..."). The measurement (ledare/toolbox/signoff/voltages/voltages.rs)
-records the statements of the block's modules, a placed block's by its
-instance's path, where the descriptor names the marker
-(`VoltagesReport.forward_biased`, `latchup_marked`). The reader holds them after
-the target's own figures and its overrides of estimates
+lacks, and an unstated one past it fails, which no entry can accept, a listed
+one refused (G7 of proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks that a
+diffusion that a circuit forward-biases "must be marked" and ringed, which a
+block states (`ForwardBiased`; rows.md, "A stated forward-biased junction's
+diffusion is marked ..."). The measurement
+(ledare/toolbox/signoff/voltages/voltages.rs) records the statements of the
+block's modules, a placed block's by its instance's path, where the descriptor
+names the marker (`VoltagesReport.forward_biased`, `latchup_marked`). The reader
+holds them after the target's own figures and its overrides of estimates
 (signoff/voltages/voltages_reading.rs, `held_statements`, the last step of
 `hold`), so that one figure decides both whether a junction needs its statement
 and whether a statement is stale:
@@ -6312,37 +6313,80 @@ and whether a statement is stale:
   the summary lists it with what the entry says, and a sweep's entries() name
   it;
 - a junction past its figure that the block doesn't state fails whatever the
-  exceptions file lists, its message saying how to state it: 14.3's "must"
-  leaves the block nothing to accept, and the target can't decline the
-  forward-bias estimate. What the failure suggests to list (`to_list`) is its
-  statement, `ForwardBiased(device, terminal, "<why>")` under a header of its
-  own, a placed block's device in its own module, never a node's entry or an
-  item's, which the test would refuse (`needs_statement`). The figure is
-  Ledare's estimate on gf180mcuD (estimates.md, step 4), or the block's own in
-  its place (an `estimate_override` of its exceptions file), with why: the
-  figure says where a junction conducts, so the block's own figure, from its own
-  evidence of where its junctions conduct, sets which are forward-biased, past
-  which the statement is needed and short of which it is stale; it waives
-  nothing. On sky130A, which has no such marker, the figure is the models' valid
-  range, which a statement doesn't lift, and the check holds no statement. The
-  buck stage states MN's drain, which its activity forward-biases at 2.28 of its
-  figure on gf180mcuD, and lists the forward bias on sky130A; no other block's
-  simulations forward-bias a junction past the figure on gf180mcuD, where the
-  inverter's and inverter_x3's PMOS overshoots on sky130A stay its known
-  violations. `buck_stage_forward_bias_test` (framework_tests) holds the buck
-  stage's report with its statement, without it and with a stale one added.
-  voltages_test reads a placed block's statements; voltages_reading_rust_test
-  holds them through an override, fails a stale one unless listed, and an
-  unstated one whatever is listed, and refuses the estimate's decline.
-  *Rejected:* a hazard of its own in the sign-off action (it reads no
-  simulation, and the voltage check already finds each junction past its
-  figure); holding the statements in the measurement (an override of the
-  estimate, which the reader applies, would move the figure after the statement
-  was judged); a `known_violation` entry that accepts an unstated junction past
-  its figure (the rule asks for the marker and the ring, which only the
-  statement draws); a stale statement as a guideline (a statement that the bench
-  doesn't bear out draws a marker and a ring that the circuit may not need,
-  which its author resolves, removing it or saying what the bench lacks).
+  exceptions file lists: 14.3's "must" leaves the block nothing to accept, and
+  the target can't decline the forward-bias estimate. Its message (in
+  `known_issues`) says so as a rule of the PDK, that no `known_violations` entry
+  can accept it, not as a fact of the file (a reader took "no entry of the
+  exceptions file waives it" for "none does yet" and listed it), and names the
+  ways out: the statement, and, where the figure is the PDK package's estimate
+  (`finding.estimate`, whose firmness the message gives and whose name,
+  `estimated_forward_bias`, it names, so that the reader sees that the figure is
+  Ledare's and not the foundry's), the block's own figure in an
+  `estimate_override` of it, with why; where the block's own figure holds it
+  already (`own_figure`, which `hold` marks beside the figure it gives), the way
+  out is a different figure of its own, and where the PDK's figure holds it, the
+  statement alone. A listed entry that would accept such a junction is refused
+  in words of its own, in addition to the junction's failure, and accepts and
+  marks nothing: a node's (`fn: PMOS forward bias`) that covers one, where it
+  covers no item that needs no statement (a node that also puts an item that
+  needs none there still accepts that one), naming the items that it would have
+  covered, and an item's whatever its `at_most`, which no larger number would
+  help. Each says to remove the entry as well as to take a way out, as the entry
+  is stale once the junction is stated or within the block's own figure, and
+  would fail the next run; an item's entry that stays beside its junction's
+  statement is refused so too, unmarked, by any of the item's findings that
+  carries the statement, a DC state's or a period's (the item's worst may be
+  another's within its tolerance, which the statement doesn't mark), as the
+  statement makes the forward bias the block's and leaves an entry nothing to
+  accept (the entry of a stale statement's item, the evidence that the bench
+  lacks, is read before it and stays accepted). A node that covers nothing keeps
+  "puts no item over its figure". An override that gives the estimate's own
+  figure is refused and holds nothing, so that the finding stays the estimate's
+  for every reader of the held report (`applied_figure`, the figure that `taken`
+  gives where `own_figure` marks it applied, which a decline clears): its
+  failure names the estimate, not "the block's own figure", the sign-off table's
+  row is checked by the estimate, and the class's figure for its transients
+  still holds it and is suggested for it, where each read the override as given
+  and so disagreed with the failure. What the failure suggests to list
+  (`to_list`) is its statement as the schematic's sources write it,
+  `forward_biased(device, terminal, why = "<why>")` (schematics.md, "A block
+  states the junctions that its circuit may forward-bias as intents, ..."),
+  under a header of its own, a placed block's device in its own module, never a
+  node's entry or an item's, which the test would refuse (`needs_statement`),
+  and, where a figure is an estimate, a line pointing at the
+  `estimate_override`. The figure is Ledare's estimate on gf180mcuD
+  (estimates.md, step 4), or the block's own in its place (an
+  `estimate_override` of its exceptions file), with why: the figure says where a
+  junction conducts, so the block's own figure, from its own evidence of where
+  its junctions conduct, sets which are forward-biased, past which the statement
+  is needed and short of which it is stale; it waives nothing. On sky130A, which
+  has no such marker, the figure is the models' valid range, which a statement
+  doesn't lift, and the check holds no statement. The buck stage states MN's
+  drain, which its activity forward-biases at 2.28 of its figure on gf180mcuD,
+  and lists the forward bias on sky130A; no other block's simulations
+  forward-bias a junction past the figure on gf180mcuD, where the inverter's and
+  inverter_x3's PMOS overshoots on sky130A stay its known violations.
+  `buck_stage_forward_bias_test` (framework_tests) holds the buck stage's report
+  with its statement, without it and with a stale one added. voltages_test reads
+  a placed block's statements; voltages_reading_rust_test holds them through an
+  override, fails a stale one unless listed, and an unstated one whatever is
+  listed, refuses a node's entry and an item's for it, by what its figure is,
+  and refuses the estimate's decline. *Rejected:* a hazard of its own in the
+  sign-off action (it reads no simulation, and the voltage check already finds
+  each junction past its figure); holding the statements in the measurement (an
+  override of the estimate, which the reader applies, would move the figure
+  after the statement was judged); a `known_violation` entry that accepts an
+  unstated junction past its figure (the rule asks for the marker and the ring,
+  which only the statement draws); marking an item's entry for it known and
+  leaving it unrefused where its `at_most` covers the ratio (the entry would
+  read as accepted in the summary and the sign-off table, which it is not), or
+  refusing it as "more than the X that known_violations accepts" (which implies
+  a larger number would work); "puts no item over its figure" for a node that
+  covers such a junction (false as written); an `estimate_override` offered
+  where the block's own figure already holds the junction; a stale statement as
+  a guideline (a statement that the bench doesn't bear out draws a marker and a
+  ring that the circuit may not need, which its author resolves, removing it or
+  saying what the bench lacks).
 
 **A block may hold its devices' transients to a figure of its own, a peak and a
 duty cycle by device class, with why, in place of the figures that hold them at
@@ -6501,53 +6545,54 @@ and a later one, may each sit a tolerance from the exact value, on either side,
 so that convergence fails no test, and a change of the block or of its bench
 that moves an item further fails it. Each item's own tolerance, as quantities
 differ: a forward bias is the difference of two nodes near the supply, whose
-tolerance is 0.04 of SKY130's 0.1 V figure, and 0.074 of the same 0.1 V,
-Ledare's estimate, at gf180mcuD's 3.63 V, where a node kicked past a rail from
-one at the other is held within about 0.001 of its figure. The tolerance is
-bounded from the value, reltol × (value + 2 × supply) + 2 vntol at the use's
-highest supply: exact where the node nearer ground stands at the supply, as a
-PMOS's well at vdd does under its drain or source kicked above it, and above it
-where the nodes straddle ground, or the one nearer ground is within a supply of
-it, which holds for every item listed. An item measured at a DC state and over a
-period stands each one's margin above its ratio there (`entry_at_most`), so that
-the transient's margin holds where a DC state is the worst. The voltage test's
-failure prints what to list in that form, a small cover of the items by their
-nodes for each cause (`cover`). `voltages_words::entries` selects those entries
-and the individual items that no node covers, including infinite ratios that no
-listing accepts, for the sweep's shortfall count; the pasteable listing
-(`to_list`) applies the same greedy cover (`cover_findings`) to unaccepted
-findings not already covered by an existing entry so it neither duplicates nor
-re-covers accepted or updatable items. Each cause's reason states the PDK and
-cause, each worst at the use's highest supply (a PMOS's forward bias, the node a
-PMOS's drain or source kicked above its well; an overshoot, the node kicked past
-a rail through the overlap capacitance of the gates that switch it), and the
-stimulus that it depends on: the logic blocks' inputs from gates (specs.md, "A
-logic block's activity drives its input from gates, ..."), the comparators'
-ideal clock edges, until a use states what drives their clocks, which add items
-when a gate drives them, so that the comparators' entries are no bound. A
-stimulus whose nodes something else puts past a rail has reasons of its own for
-its causes: the buck stage's gates, driven apart with dead times, whose `lx` an
-NMOS's body diode clamps below vss as an inductor's current commutates through
-it, which puts the PMOS on it past its figures by the diode's drop. An item that
-no node puts over its figure is listed by its item, a device and a quantity,
-with a why of the author's, in the same exceptions file. *Rejected:* an entry
-per item, as 7b listed them (189 entries for 17 nodes on each PDK, which the
-user found too much data); an entry per event, a node at a time (a node's events
-at the mirror-image activities' times would be entries apart); a shared Starlark
-helper generating entries in `BUILD.bazel`, as `blocks/voltages.bzl`'s
-`excursions` was (removed when exceptions moved to data files, where nothing is
-computed); `at_most` the ratio rounded up alone (it left from 0 to 0.01 above a
-ratio, 33 of 7b's 189 entries less than 0.001, at least 47 less than their own
-tolerances and 93 less than this bound, which solver noise would fail); one
-margin for every quantity, 0.005 (a forward bias's tolerance is eight times
-that); the tolerance from the two terminals' voltages (only where the bound's
-assumption fails would the margin change, which no listed item does); both PDKs'
-reasons for an NMOS's forward bias written before a block lists one, mirroring
-the PMOS's (a reason that no listed item measured: the first block that lists a
-cause on a PDK measures what its reason says, where the node stands and against
-which figure); listing the comparators' excursions only once their clocks are
-driven from a gate (no use states that driver, and the check would stay unjudged
-for them until one does).
+tolerance is 0.04 of SKY130's 0.1 V figure, and 0.025 of Ledare's estimate on
+gf180mcuD, 0.3 V, at its 3.63 V (0.074 of the 0.1 V that the estimate was until
+2026-12-05), where a node kicked past a rail from one at the other is held
+within about 0.001 of its figure. The tolerance is bounded from the value,
+reltol × (value + 2 × supply) + 2 vntol at the use's highest supply: exact where
+the node nearer ground stands at the supply, as a PMOS's well at vdd does under
+its drain or source kicked above it, and above it where the nodes straddle
+ground, or the one nearer ground is within a supply of it, which holds for every
+item listed. An item measured at a DC state and over a period stands each one's
+margin above its ratio there (`entry_at_most`), so that the transient's margin
+holds where a DC state is the worst. The voltage test's failure prints what to
+list in that form, a small cover of the items by their nodes for each cause
+(`cover`). `voltages_words::entries` selects those entries and the individual
+items that no node covers, including infinite ratios that no listing accepts,
+for the sweep's shortfall count; the pasteable listing (`to_list`) applies the
+same greedy cover (`cover_findings`) to unaccepted findings not already covered
+by an existing entry so it neither duplicates nor re-covers accepted or
+updatable items. Each cause's reason states the PDK and cause, each worst at the
+use's highest supply (a PMOS's forward bias, the node a PMOS's drain or source
+kicked above its well; an overshoot, the node kicked past a rail through the
+overlap capacitance of the gates that switch it), and the stimulus that it
+depends on: the logic blocks' inputs from gates (specs.md, "A logic block's
+activity drives its input from gates, ..."), the comparators' ideal clock edges,
+until a use states what drives their clocks, which add items when a gate drives
+them, so that the comparators' entries are no bound. A stimulus whose nodes
+something else puts past a rail has reasons of its own for its causes: the buck
+stage's gates, driven apart with dead times, whose `lx` an NMOS's body diode
+clamps below vss as an inductor's current commutates through it, which puts the
+PMOS on it past its figures by the diode's drop. An item that no node puts over
+its figure is listed by its item, a device and a quantity, with a why of the
+author's, in the same exceptions file. *Rejected:* an entry per item, as 7b
+listed them (189 entries for 17 nodes on each PDK, which the user found too much
+data); an entry per event, a node at a time (a node's events at the mirror-image
+activities' times would be entries apart); a shared Starlark helper generating
+entries in `BUILD.bazel`, as `blocks/voltages.bzl`'s `excursions` was (removed
+when exceptions moved to data files, where nothing is computed); `at_most` the
+ratio rounded up alone (it left from 0 to 0.01 above a ratio, 33 of 7b's 189
+entries less than 0.001, at least 47 less than their own tolerances and 93 less
+than this bound, which solver noise would fail); one margin for every quantity,
+0.005 (a forward bias's tolerance is eight times that); the tolerance from the
+two terminals' voltages (only where the bound's assumption fails would the
+margin change, which no listed item does); both PDKs' reasons for an NMOS's
+forward bias written before a block lists one, mirroring the PMOS's (a reason
+that no listed item measured: the first block that lists a cause on a PDK
+measures what its reason says, where the node stands and against which figure);
+listing the comparators' excursions only once their clocks are driven from a
+gate (no use states that driver, and the check would stay unjudged for them
+until one does).
 
 **A finding keeps every node that may put it where it is worst, and the test
 lets a listed node cover it within their tolerances, by a bound for the cause
@@ -6585,24 +6630,25 @@ different hazards with different margins, a junction forward-biased to 3.3 times
 SKY130's 0.1 V where a node kicked past a rail puts a quantity at 1.15 of its
 1.95 V, so that one bound would hide the smaller under the larger; and a PMOS's
 forward bias and an NMOS's are held to different figures, 0.1 V and 0.3 V on
-SKY130 and in Ledare's estimates of gf180mcuD's, so that one entry for both, at
-a node that is a PMOS's drain and an NMOS's, as a logic gate's output is,
-accepted an NMOS's junction to three times the voltage of a PMOS's, under a
-reason that names a PMOS's (commit 180a69aa2; the polarity named at the user's
-request, commit 9414319d5). The item is accepted by the entry of a node that
-covers it for its cause, whose `at_most` its ratio is within, or, where no node
-puts it there, by its item's entry; it fails where no such entry is listed or it
-is beyond each that is, a node's entry fails where its node puts no item over
-its figure by its cause, and an item's entry fails where a node puts the item
-there. Mirror images are why a node covers within the tolerances: the double
-tail's M7: V_GD, between its two outputs, is as far, to a few picovolts, in the
-mirror-image activities that kick `outp` and `outn`, so either node covers it,
-where the worst alone would name whichever the solver puts the further. The
-test's summary groups the items over their figures by the nodes that cover them,
-`outn or outp` where several do, then by where and when each is worst, and the
-printer offers a deterministic small cover for each cause: the node that covers
-the most of its items not yet covered, the first by name of those that cover as
-many, until each is. *Rejected:*
+SKY130, as in Ledare's estimates of gf180mcuD's until 2026-12-05 (one figure,
+0.3 V, since), so that one entry for both, at a node that is a PMOS's drain and
+an NMOS's, as a logic gate's output is, accepted an NMOS's junction to three
+times the voltage of a PMOS's, under a reason that names a PMOS's (commit
+180a69aa2; the polarity named at the user's request, commit 9414319d5). The item
+is accepted by the entry of a node that covers it for its cause, whose `at_most`
+its ratio is within, or, where no node puts it there, by its item's entry; it
+fails where no such entry is listed or it is beyond each that is, a node's entry
+fails where its node puts no item over its figure by its cause, and an item's
+entry fails where a node puts the item there. Mirror images are why a node
+covers within the tolerances: the double tail's M7: V_GD, between its two
+outputs, is as far, to a few picovolts, in the mirror-image activities that kick
+`outp` and `outn`, so either node covers it, where the worst alone would name
+whichever the solver puts the further. The test's summary groups the items over
+their figures by the nodes that cover them, `outn or outp` where several do,
+then by where and when each is worst, and the printer offers a deterministic
+small cover for each cause: the node that covers the most of its items not yet
+covered, the first by name of those that cover as many, until each is.
+*Rejected:*
 
 - one bound per node, the largest over its items whatever their causes (the
   user's rejection: it hid an overshoot at 1.15 under a forward bias at 3.28 at
@@ -6618,8 +6664,9 @@ many, until each is. *Rejected:*
   `at_most`);
 - the cause named by the device's class too, as Ledare's estimates name their
   figures, `core: pmos` (": " parts a node from its cause, and a class adds
-  nothing that a block could list: a thick-oxide junction's 0 V figure, on both
-  PDKs, makes any forward bias infinitely over, which no `at_most` accepts);
+  nothing that a block could list: a thick-oxide junction's 0 V figure on
+  sky130A, and on gf180mcuD until 2026-12-05, makes any forward bias infinitely
+  over, which no `at_most` accepts);
 - "pmos forward bias", in lower case, as the report's `kind` and the estimates'
   figures spell a polarity (people read the key, in a block's constant, the
   test's failure and the sign-off table, beside its reason, and the docs, the
@@ -7097,7 +7144,10 @@ toolbox/signoff/diode_bias/diode_bias_report.rs), with its test,
   that the descriptor names (pdks_and_tools.md, "A diode class names the MOSFET
   class whose junction its own is, ..."): SkyWater's own on sky130A, its models'
   V_BS ranges, 0.3 V and 0.1 V; Ledare's rough estimate on gf180mcuD,
-  `estimated_forward_bias`, the same figures.
+  `estimated_forward_bias`, 0.3 V of both since 2026-12-05 (the same figures as
+  sky130A's before), so that a diode's anode may stand up to 0.3 V above its
+  cathode there, of either polarity (pdks_and_tools.md, "gf180mcuD's forward
+  bias is 0.3 V for every class and polarity, ...").
 - A rule: a diode over its figure fails the test, and an entry for the check is
   refused, at the BUILD file and by the test. The margin is an estimate, the
   requirement isn't: a block gives its own figure in place of the estimate's,

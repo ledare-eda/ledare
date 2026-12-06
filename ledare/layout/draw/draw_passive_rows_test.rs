@@ -223,7 +223,18 @@ fn package_of(name: &str, ports: Vec<Port>, devices: Vec<Device>, intents: Vec<I
             Some(device::Kind::PdkCapacitor(c)) => {
                 nets.extend([c.a.clone(), c.b.clone()]);
             }
-            _ => {}
+            Some(
+                device::Kind::PdkDiode(_)
+                | device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::VoltageSource(_)
+                | device::Kind::CurrentSource(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
+            )
+            | None => {}
         }
     }
     nets.sort();

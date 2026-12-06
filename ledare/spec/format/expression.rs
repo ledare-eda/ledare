@@ -362,9 +362,10 @@ struct Converter<'a> {
 
 /// Whether `expr` holds what `quantity_from_python` doesn't read: a call of
 /// a word, as `p().bias_current` reads one, or an attribute of another
-/// call, which the format refuses in its words; a key of a path of the
-/// PDK's descriptor, `pdk().resistor_classes["poly_high"]`, of an axis or
-/// of the block's schematic, `schematic().mosfets["M0"]`; and with
+/// call, which the format refuses in its words; a key or a position of a
+/// path of the block's parameters or requirements, `r().plates[0]`, a key
+/// of the PDK's descriptor's, `pdk().resistor_classes["poly_high"]`, of an
+/// axis or of the block's schematic, `schematic().mosfets["M0"]`; and with
 /// `statistics`, what only a spec's expectations read, a call of a
 /// statistic, or a map's key, as `currents["VDD"]`; at most `MOST_DEPTH`
 /// deep.
@@ -374,12 +375,18 @@ fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
     }
     let own = |expr: &Py| holds_own(expr, statistics, depth + 1);
     match expr {
-        // A key of a path of the PDK's descriptor, `pdk()`, which a spec's
-        // formulas read too, an axis of the block's own, `condition()["iin"]`,
-        // or a device of the block's schematic, `schematic().mosfets["M0"]`,
-        // which every expression reads, or of a spec's expectation's.
+        // An element of a list or a map of the block's parameters or
+        // requirements, `r().plates[0]`, a key of a path of the PDK's
+        // descriptor, `pdk()`, which a spec's formulas read too, an axis of
+        // the block's own, `condition()["iin"]`, or a device of the block's
+        // schematic, `schematic().mosfets["M0"]`, which every expression
+        // reads, or of a spec's expectation's.
         Py::Subscript(_) => {
-            statistics || matches!(rooted_at(expr), Some(PDK | CONDITION | SCHEMATIC))
+            statistics
+                || matches!(
+                    rooted_at(expr),
+                    Some(PARAMETERS | REQUIREMENTS | PDK | CONDITION | SCHEMATIC)
+                )
         }
         Py::Call(call) => {
             matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()

@@ -110,7 +110,7 @@ known_violation {
 # What the activities' transients put beyond the voltage figures that hold DC
 # (decisions/signoff.md, "A switching block lists each node that its
 # activities kick past a rail, ..."), by PDK. The dummy switches keep every
-# PMOS junction's forward bias within its 0.1 V, so the overshoots are all
+# PMOS junction's forward bias within its figure, so the overshoots are all
 # that is listed (README.md, "Dummy switches").
 known_violation {
   check: "voltages"

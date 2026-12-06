@@ -280,6 +280,7 @@ def _beyond(
             | "current_source"
             | "vcvs"
             | "vccs"
+            | "switch"
             | None
         ):
             return {"a": volts, "b": 0.0, "body": 0.0}

@@ -27,6 +27,12 @@ message TestParameters {
   Sizes sizes = 5;
   // An exact length, which an expression reads as a quantity of length.
   ledare.Length unit_length = 6;
+  // Figures by name, of which an expression reads one by its key,
+  // `p().levels["low"]`.
+  map<string, ledare.Quantity> levels = 7 [(ledare.dimension) = "V"];
+  // Exact lengths, each of which an expression reads whole as a quantity
+  // of length, `p().lengths[0]`.
+  repeated ledare.Length lengths = 8;
 }
 
 message Sizes {
@@ -94,13 +100,18 @@ message DocParameters {
 // quantities, a map of quantities and one of messages, a list of messages
 // and a list of named ones; with a repeated quantity among its parameters,
 // lists of numbers, which an instance sets, and a list of bools, which it
-// doesn't.
+// doesn't; and repeated roles, whose maps of lengths and of tracks in the
+// result are keyed by what the instance binds them to.
 message SettlingParameters {
   ledare.Source source = 1;
   repeated ledare.Quantity samples = 2 [(ledare.dimension) = "s"];
   repeated uint32 codes = 3;
   repeated double weights = 4;
   repeated bool flags = 5;
+  repeated ledare.Net taps = 6;
+  repeated ledare.Net channels = 7;
+  // Named as the result's list of named groups, which no role keys.
+  repeated ledare.Net groups = 8;
 }
 
 message SettlingResult {
@@ -112,12 +123,18 @@ message SettlingResult {
   ledare.Quantity kick = 6 [(ledare.dimension) = "V"];
   // A condition, which `is_true` holds true, of the step and of each track.
   bool settled = 7;
+  map<string, ledare.Length> taps = 8;
+  map<string, Track> channels = 9;
+  // A map named as a singular role, which keys nothing.
+  map<string, ledare.Length> source = 10;
 }
 
 message Track {
   repeated ledare.Quantity settling = 1 [(ledare.dimension) = "s"];
   ledare.Quantity error = 2 [(ledare.dimension) = "1"];
   bool settled = 3;
+  // Named as a repeated role, which keys only the result's own maps.
+  map<string, ledare.Length> taps = 4;
 }
 
 message Group {

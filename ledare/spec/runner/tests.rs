@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
-use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
+use buffa_descriptor::reflect::{DynamicMessage, MapKey, MapValue, ReflectMessage, Value as Field};
 use circuit_rust_proto::ledare::{
     Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PiecewiseLinear,
-    Port, Pulse, SourceValue, device, module, piecewise_linear, port, source_value,
+    Port, Pulse, SourceValue, Switch, Vccs, Vcvs, device, module, piecewise_linear, port,
+    source_value,
 };
 use pdk_rust_proto::ledare::{
     DescriptorSignoff, DeviceClass, MosfetVoltages, Pdk, TerminalVoltages, VoltageFigure,
@@ -139,16 +140,432 @@ fn a_driver_chains_copies_of_a_gate_as_its_interface_states() {
     let chain = crate::testbench::driver(
         &gate(port::Direction::INPUT, port::Direction::OUTPUT),
         "gate",
+        None,
     )
     .expect("a chain");
     assert!(chain.name.starts_with("logic_driver_"));
     assert_eq!(
-        crate::testbench::driver(&gate(port::Direction::OUTPUT, port::Direction::INPUT), "gate")
-            .err(),
+        crate::testbench::driver(
+            &gate(port::Direction::OUTPUT, port::Direction::INPUT),
+            "gate",
+            None
+        )
+        .err(),
         Some(
             "a driver chains copies of gate as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
                 .to_string()
         )
+    );
+}
+
+#[test]
+fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
+    // A two-input gate's copies chained through a, or through b: the
+    // chain's ports are the gate's, its inputs first, and each copy's other
+    // input is on the chain's port of its name, which the fixture holds as
+    // it holds the block's.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let gate = Package {
+        top: "nand2".to_string(),
+        modules: vec![Module {
+            name: "nand2".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            // In another order than a driver's pins', which is its inputs'
+            // and then y, vdd and vss.
+            ports: vec![
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("a", port::Direction::INPUT, port::Role::SIGNAL),
+                port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port("b", port::Direction::INPUT, port::Role::SIGNAL),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let wired = |chain: &Module| -> Vec<Vec<(String, String)>> {
+        let Some(module::Body::Netlist(copies)) = &chain.body else {
+            panic!("a chain of no netlist");
+        };
+        copies
+            .instances
+            .iter()
+            .map(|copy| {
+                copy.connections
+                    .iter()
+                    .map(|c| (c.port.clone(), c.net.clone()))
+                    .collect()
+            })
+            .collect()
+    };
+    let pairs = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+        list.iter()
+            .map(|(port, net)| (port.to_string(), net.to_string()))
+            .collect()
+    };
+    let through_a = crate::testbench::driver(&gate, "nand2", Some("a")).expect("a chain");
+    let ports: Vec<&str> = through_a.ports.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(ports, ["a", "b", "y", "vdd", "vss"]);
+    assert_eq!(
+        wired(&through_a)[0],
+        pairs(&[
+            ("a", "a"),
+            ("b", "b"),
+            ("vdd", "vdd"),
+            ("vss", "vss"),
+            ("y", "n1")
+        ])
+    );
+    assert_eq!(
+        wired(&through_a)[3],
+        pairs(&[
+            ("a", "n3"),
+            ("b", "b"),
+            ("vdd", "vdd"),
+            ("vss", "vss"),
+            ("y", "y")
+        ])
+    );
+    let through_b = crate::testbench::driver(&gate, "nand2", Some("b")).expect("a chain");
+    assert_eq!(
+        wired(&through_b)[1],
+        pairs(&[
+            ("a", "a"),
+            ("b", "n1"),
+            ("vdd", "vdd"),
+            ("vss", "vss"),
+            ("y", "n2")
+        ])
+    );
+    assert_ne!(through_a.name, through_b.name);
+    // A gate of several inputs names the one; and it is an input of its.
+    for (input, why) in [
+        (
+            None,
+            "a driver chains copies of nand2 through one input, and nand2's inputs are a and b: name the one that the copies chain, as input = \"a\"",
+        ),
+        (
+            Some("c"),
+            "a driver chains copies of nand2 through c, which isn't among nand2's inputs, a and b",
+        ),
+        (
+            Some("y"),
+            "a driver chains copies of nand2 through y, which is a logic gate's output: its copies chain through one of its inputs, a and b",
+        ),
+    ] {
+        assert_eq!(
+            crate::testbench::driver(&gate, "nand2", input).err(),
+            Some(why.to_string())
+        );
+    }
+}
+
+#[test]
+fn a_chains_nets_are_named_apart_from_its_gates_ports_in_any_case() {
+    // A gate's input N1 is the net n1 to ngspice, which lowercases its
+    // deck: the chain's first net between copies is named past it.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let gate = Package {
+        top: "nand2".to_string(),
+        modules: vec![Module {
+            name: "nand2".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port("a", port::Direction::INPUT, port::Role::SIGNAL),
+                port("N1", port::Direction::INPUT, port::Role::SIGNAL),
+                port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let chain = crate::testbench::driver(&gate, "nand2", Some("a")).expect("a chain");
+    let Some(module::Body::Netlist(copies)) = &chain.body else {
+        panic!("a chain of no netlist");
+    };
+    assert_eq!(
+        copies.nets,
+        ["N1", "a", "n1_", "n2", "n3", "vdd", "vss", "y"]
+    );
+    let lowered: std::collections::BTreeSet<String> =
+        copies.nets.iter().map(|net| net.to_lowercase()).collect();
+    assert_eq!(lowered.len(), copies.nets.len());
+}
+
+#[test]
+fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_pins() {
+    // A NAND's driver of the earlier spelling, `driver(dut())`, its copies'
+    // b left open: the runner says to name the input, as the checker does,
+    // rather than only that b is on no net.
+    let nand = Module {
+        name: "nand2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "b", "y", "vdd", "vss"]
+            .map(|name| Port {
+                name: name.to_string(),
+                ..Default::default()
+            })
+            .to_vec(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let dut = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: nand.name.clone(),
+            modules: vec![nand],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let text = r#"driven = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(q("1 V"), at = (4, 4)),
+        "VIN": vsource(q("0 V"), at = (4, 14)),
+        "XDRIVER": driver(dut(), at = (16, 10)),
+        "DUT": dut(at = (28, 10)),
+    },
+    wires = [
+        wire("src", ["VIN.p", "XDRIVER.a"]),
+        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "DUT.b"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
+)
+
+bench(
+    measurements = {
+        "levels": operating_point(driven, voltages = ["y"]),
+    },
+)
+"#;
+    let bench = read_bench(text).expect("the bench reads");
+    let pool = pool();
+    let messages = messages(&pool);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let at = condition("tt", 1.0);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.0,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    assert_eq!(
+        built(&bench.fixtures[0], &scope, &dut, "test.bench").err(),
+        Some(
+            "test.bench: driven's XDRIVER: a driver chains copies of nand2_0123456789ab through one input, and nand2_0123456789ab's inputs are a and b: name the one that the copies chain, as input = \"a\""
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
+    // A block of ports a, y, vdd and vss whose child X1 is a gate of two
+    // inputs, a and b: `driver(dut("X1"), input = "b")` chains the child's
+    // module by the child's ports, the driver's pins a, b, y, vdd and vss,
+    // its a held where the fixture holds it, not the block's four.
+    let port = |name: &str| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(match name {
+            "y" => port::Direction::OUTPUT,
+            "vdd" | "vss" => port::Direction::INOUT,
+            _ => port::Direction::INPUT,
+        }),
+        role: buffa::EnumValue::from(match name {
+            "vdd" => port::Role::SUPPLY,
+            "vss" => port::Role::GROUND,
+            _ => port::Role::SIGNAL,
+        }),
+        ..Default::default()
+    };
+    let gate = Module {
+        name: "nand2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "b", "y", "vdd", "vss"].map(port).to_vec(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let parent = Module {
+        name: "and2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "y", "vdd", "vss"].map(port).to_vec(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: gate.name.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let dut = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: parent.name.clone(),
+            modules: vec![gate, parent],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let text = r#"driven = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(q("1 V"), at = (4, 4)),
+        "VIN": vsource(q("0 V"), at = (4, 14)),
+        "XDRIVER": driver(dut("X1"), input = "b", at = (16, 10)),
+        "DUT": dut(at = (28, 10)),
+    },
+    wires = [
+        wire("src", ["VIN.p", "XDRIVER.b"]),
+        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "XDRIVER.a"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
+)
+
+bench(
+    measurements = {
+        "levels": operating_point(driven, voltages = ["y"]),
+    },
+)
+"#;
+    let bench = read_bench(text).expect("the bench reads");
+    let pool = pool();
+    let messages = messages(&pool);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let at = condition("tt", 1.0);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.0,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    let found = built(&bench.fixtures[0], &scope, &dut, "test.bench").expect("the testbench");
+    let package = found.testbench.as_option().expect("a testbench");
+    let top = package
+        .modules
+        .iter()
+        .find(|found| found.name == package.top)
+        .expect("its top");
+    let placed = netlist(top)
+        .instances
+        .iter()
+        .find(|instance| instance.name == "XDRIVER")
+        .expect("the driver");
+    let pins: Vec<(&str, &str)> = placed
+        .connections
+        .iter()
+        .map(|c| (c.port.as_str(), c.net.as_str()))
+        .collect();
+    assert_eq!(
+        pins,
+        [
+            ("a", "vdd"),
+            ("b", "src"),
+            ("vdd", "vdd"),
+            ("vss", GROUND),
+            ("y", "a")
+        ]
+    );
+    let chain = package
+        .modules
+        .iter()
+        .find(|found| found.name == placed.module)
+        .expect("the chain");
+    let ports: Vec<&str> = chain.ports.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(ports, ["a", "b", "y", "vdd", "vss"]);
+    assert!(
+        netlist(chain)
+            .instances
+            .iter()
+            .all(|copy| copy.module == "nand2_0123456789ab")
+    );
+}
+
+#[test]
+fn an_inverters_chain_is_the_module_that_it_was() {
+    // Its ports a, y, vdd and vss, its copies on a, n1, n2, n3 and y: the
+    // chain of a gate of one input, named or not, is one module, so that an
+    // inverter's testbench is what it was before a driver took an input.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let gate = Package {
+        top: "gate".to_string(),
+        modules: vec![Module {
+            name: "gate".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port("a", port::Direction::INPUT, port::Role::SIGNAL),
+                port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let chain = crate::testbench::driver(&gate, "gate", None).expect("a chain");
+    let ports: Vec<&str> = chain.ports.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(ports, ["a", "y", "vdd", "vss"]);
+    let Some(module::Body::Netlist(copies)) = &chain.body else {
+        panic!("a chain of no netlist");
+    };
+    assert_eq!(copies.nets, ["a", "n1", "n2", "n3", "vdd", "vss", "y"]);
+    let first: Vec<(&str, &str)> = copies.instances[0]
+        .connections
+        .iter()
+        .map(|c| (c.port.as_str(), c.net.as_str()))
+        .collect();
+    assert_eq!(
+        first,
+        [("a", "a"), ("vdd", "vdd"), ("vss", "vss"), ("y", "n1")]
+    );
+    assert_eq!(
+        crate::testbench::driver(&gate, "gate", Some("a")).expect("a chain"),
+        chain
     );
 }
 
@@ -200,7 +617,7 @@ fn a_drivers_gate_is_the_block_or_a_child_that_it_places() {
         gate("X9"),
         Err("the block under test places no child X9: its children are X1".to_string())
     );
-    let chain = crate::testbench::driver(&parent, "gate").expect("a chain");
+    let chain = crate::testbench::driver(&parent, "gate", None).expect("a chain");
     let Some(module::Body::Netlist(copies)) = &chain.body else {
         panic!("a chain of no netlist");
     };
@@ -701,8 +1118,17 @@ fn follower_around(
     at: &Condition,
     dut: &compile::Fixture,
 ) -> Result<compile::Fixture, String> {
-    let pool = pool();
-    let messages = messages(&pool);
+    follower_given(load, at, dut, &messages(&pool()))
+}
+
+/// The follower's testbench at `at` around `dut`, its load CL the element
+/// `load`, of the block's parameters and requirements `messages`.
+fn follower_given(
+    load: &str,
+    at: &Condition,
+    dut: &compile::Fixture,
+    messages: &Messages,
+) -> Result<compile::Fixture, String> {
     let given = r#""CL": capacitor(r().load, at = (28, 14))"#;
     assert!(BENCH.contains(given));
     let placed = format!(
@@ -715,7 +1141,7 @@ fn follower_around(
     let formulas = no_formulas();
     let values = Values::new(&formulas, "test.bench");
     let scope = Scope {
-        messages: &messages,
+        messages,
         condition: at,
         vdd: at.vdd(&pdk()).expect("a supply"),
         local: &none,
@@ -784,6 +1210,145 @@ fn a_testbench_is_built_as_netlist_build_builds_one() {
         panic!("CL is no capacitor");
     };
     assert_eq!(load.farads, 1e-12);
+}
+
+/// The block's requirements with lists and maps of loads: `loads` of 1 pF,
+/// 2 pF and 3 pF, the first and the last stated in pF; `named_loads`, a
+/// heavy one of 5 pF; and `load_groups`, whose two loads, 1 pF and 2 pF,
+/// lie at paths whose parts joined by dots would be one,
+/// `load_groups["a"].loads["b].loads.[c"]` and
+/// `load_groups["a].loads.[b"].loads["c"]`; and `lengths`, of 100 nm and
+/// 0.25 um.
+pub(crate) fn listed_requirements(pool: &Arc<DescriptorPool>) -> DynamicMessage {
+    let loads = [(1.0, "pF"), (2e-12, "F"), (3.0, "pF")]
+        .map(|(value, unit)| quantity(pool, value, unit))
+        .to_vec();
+    let map = |entries: Vec<(&str, Field)>| {
+        Field::Map(MapValue::from_entries(
+            entries
+                .into_iter()
+                .map(|(key, value)| (MapKey::String(key.to_string()), value))
+                .collect(),
+        ))
+    };
+    let group = |key: &str, farads: f64| {
+        Field::Message(message(
+            pool,
+            "ledare.runner_test.LoadGroup",
+            vec![("loads", map(vec![(key, quantity(pool, farads, "F"))]))],
+        ))
+    };
+    message(
+        pool,
+        REQUIREMENTS,
+        vec![
+            ("loads", Field::List(loads)),
+            (
+                "named_loads",
+                map(vec![("heavy", quantity(pool, 5.0, "pF"))]),
+            ),
+            (
+                "load_groups",
+                map(vec![
+                    ("a", group("b].loads.[c", 1e-12)),
+                    ("a].loads.[b", group("c", 2e-12)),
+                ]),
+            ),
+            (
+                "lengths",
+                Field::List(vec![
+                    Field::Message(message(
+                        pool,
+                        "ledare.Length",
+                        vec![("nm", Field::I64(100))],
+                    )),
+                    Field::Message(message(
+                        pool,
+                        "ledare.Length",
+                        vec![("um", Field::F64(0.25))],
+                    )),
+                ]),
+            ),
+        ],
+    )
+}
+
+#[test]
+fn a_testbench_reads_an_element_of_a_list_of_the_blocks() {
+    // The requirements' loads, of which CL reads one by its position, from
+    // the end where it is negative, in the unit that the file states it in,
+    // and its named loads, of which CL reads one by its key.
+    let pool = pool();
+    let parameters = message(&pool, PARAMETERS, vec![]);
+    let requirements = listed_requirements(&pool);
+    let messages = Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &parameters.encode_to_vec(),
+        REQUIREMENTS,
+        &requirements.encode_to_vec(),
+    )
+    .expect("the messages");
+    let at = condition("tt", 1.0);
+    let farads = |load: &str| {
+        let found = follower_given(load, &at, &dut(), &messages).expect(load);
+        let top = &found.testbench.as_option().expect("a package").modules[1];
+        let Some(device::Kind::IdealCapacitor(load)) = &netlist(top).devices[0].kind else {
+            panic!("CL is no capacitor");
+        };
+        load.farads
+    };
+    assert_eq!(farads("capacitor(r().loads[1])"), 2e-12);
+    assert_eq!(farads("capacitor(r().loads[-1])"), 3e-12);
+    assert_eq!(
+        farads("capacitor(r().loads[0] + r().loads[1])"),
+        1e-12 + 2e-12
+    );
+    assert_eq!(farads("capacitor(r().named_loads[\"heavy\"])"), 5e-12);
+    // Two paths whose parts joined by dots would be one each read their
+    // own load.
+    let a = r#"r().load_groups["a"].loads["b].loads.[c"]"#;
+    let b = r#"r().load_groups["a].loads.[b"].loads["c"]"#;
+    assert_eq!(farads(&format!("capacitor({a})")), 1e-12);
+    assert_eq!(farads(&format!("capacitor({b})")), 2e-12);
+    assert_eq!(farads(&format!("capacitor({a} + {b})")), 1e-12 + 2e-12);
+    // An exact length, read whole in its whole nanometres.
+    assert_eq!(farads(r#"capacitor(r().lengths[0] * q("1 F/m"))"#), 1e-7);
+    assert_eq!(farads(r#"capacitor(r().lengths[-1] * q("1 F/m"))"#), 2.5e-7);
+    // A position that the file's list hasn't, which the checker, reading
+    // no file, can't refuse.
+    for (load, element) in [
+        ("capacitor(r().loads[3])", 3),
+        ("capacitor(r().loads[-4])", -4),
+    ] {
+        let why = follower_given(load, &at, &dut(), &messages).expect_err(load);
+        assert!(
+            why.contains(&format!("r().loads has no element [{element}]: it has 3")),
+            "{load}: {why}"
+        );
+    }
+    let why = follower_given(
+        r#"capacitor(r().lengths[0].nm * q("1 F"))"#,
+        &at,
+        &dut(),
+        &messages,
+    )
+    .expect_err("a field of a length");
+    assert!(
+        why.contains("r().lengths[0] is a length, which has no fields"),
+        "{why}"
+    );
+    let why = follower_given(
+        "capacitor(r().named_loads[\"light\"])",
+        &at,
+        &dut(),
+        &messages,
+    )
+    .expect_err("a key that the map lacks");
+    assert!(
+        why.contains("r().named_loads[\"light\"] isn't set"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -2129,4 +2694,208 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
             "{bad_probe}: {errors:?}"
         );
     }
+}
+
+/// A fixture of the switch and the controlled sources around the tests'
+/// block: the switch samples `in` onto `held` while `clock` is high, the
+/// vcvs buffers `held` onto `buffered`, which the block follows, and the
+/// vccs drives `summed` from the block's output. `switch` is its switch's
+/// element, `""` for none, and its labels.
+fn sampled(switch: &str) -> String {
+    let (element, labels) = if switch.is_empty() {
+        (String::new(), "")
+    } else {
+        (
+            format!("        \"SW\": {switch},\n"),
+            r#"        label("in", at = "SW.a"),
+        label("held", at = "SW.b"),
+        label("clock", at = "SW.cp"),
+        label("vss", at = "SW.cn"),
+"#,
+        )
+    };
+    format!(
+        r#"sampled = fixture(
+    ground = "vss",
+    elements = {{
+        "DUT": dut(at = (60, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 30)),
+{element}        "EBUF": vcvs(q("2 V/V"), at = (26, 12)),
+        "GSUM": vccs(q("1 mA") / q("1 V"), at = (42, 12)),
+    }},
+    labels = [
+{labels}        label("buffered", at = "EBUF.p"),
+        label("vss", at = "EBUF.n"),
+        label("held", at = "EBUF.cp"),
+        label("vss", at = "EBUF.cn"),
+        label("summed", at = "GSUM.p"),
+        label("vss", at = "GSUM.n"),
+        label("out", at = "GSUM.cp"),
+        label("vss", at = "GSUM.cn"),
+        label("buffered", at = "DUT.inp"),
+        label("out", at = "DUT.out"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "DUT.vss"),
+        label("vdd", at = "VDD.p"),
+        label("vss", at = "VDD.n"),
+    ],
+)
+
+bench(
+    measurements = {{}},
+)
+"#
+    )
+}
+
+const SWITCH: &str = r#"switch(on = q("1 kohm"), off = q("1e12 ohm"), threshold = condition().vdd / 2, width = q("100 mV"), at = (10, 12))"#;
+
+/// The testbench of `bench`'s one fixture at the typical corner, or why it
+/// can't be built.
+fn built_of(bench: &str) -> Result<compile::Fixture, String> {
+    let pool = pool();
+    let messages = messages(&pool);
+    let bench = read_bench(bench).expect("the bench reads");
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let at = condition("tt", 1.0);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: at.vdd(&pdk()).expect("a supply"),
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    built(&bench.fixtures[0], &scope, &dut(), "test.bench")
+}
+
+/// The devices of `fixture`'s testbench's own module, by their names.
+fn own_devices(fixture: &compile::Fixture) -> BTreeMap<String, device::Kind> {
+    let package = fixture.testbench.as_option().expect("a package");
+    let top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .expect("its top");
+    let Some(module::Body::Netlist(netlist)) = &top.body else {
+        panic!("no netlist");
+    };
+    netlist
+        .devices
+        .iter()
+        .map(|d| (d.name.clone(), d.kind.clone().expect("a kind")))
+        .collect()
+}
+
+#[test]
+fn a_fixtures_switch_and_controlled_sources_are_the_circuits() {
+    let found = built_of(&sampled(SWITCH)).expect("the testbench");
+    let vdd = condition("tt", 1.0).vdd(&pdk()).expect("a supply");
+    let devices = own_devices(&found);
+    assert_eq!(
+        devices.get("SW"),
+        Some(&device::Kind::Switch(Box::new(Switch {
+            a: "in".to_string(),
+            b: "held".to_string(),
+            cp: "clock".to_string(),
+            cn: GROUND.to_string(),
+            on: 1e3,
+            off: 1e12,
+            threshold: vdd / 2.0,
+            width: 0.1,
+            ..Default::default()
+        })))
+    );
+    assert_eq!(
+        devices.get("EBUF"),
+        Some(&device::Kind::Vcvs(Box::new(Vcvs {
+            p: "buffered".to_string(),
+            n: GROUND.to_string(),
+            cp: "held".to_string(),
+            cn: GROUND.to_string(),
+            gain: 2.0,
+            ..Default::default()
+        })))
+    );
+    // In S, from A/V.
+    assert_eq!(
+        devices.get("GSUM"),
+        Some(&device::Kind::Vccs(Box::new(Vccs {
+            p: "summed".to_string(),
+            n: GROUND.to_string(),
+            cp: "out".to_string(),
+            cn: GROUND.to_string(),
+            siemens: 1e-3,
+            ..Default::default()
+        })))
+    );
+}
+
+#[test]
+fn a_switch_outside_its_bounds_is_refused_where_its_testbench_is_built() {
+    for (old, new, problem) in [
+        (
+            r#"off = q("1e12 ohm")"#,
+            r#"off = q("1.5 kohm")"#,
+            "SW: off resistance must be at least twice the on resistance, got 1500.0 and 1000.0",
+        ),
+        (
+            r#"on = q("1 kohm")"#,
+            r#"on = q("1e-9 ohm")"#,
+            "SW: on resistance must be from 1e-6 ohm to 1e15 ohm, got 1e-09",
+        ),
+        (
+            r#"width = q("100 mV")"#,
+            r#"width = q("2 MV")"#,
+            "SW: width must be from 1e-9 V to 1e6 V, got 2000000.0",
+        ),
+    ] {
+        let why = built_of(&sampled(&SWITCH.replace(old, new))).expect_err(new);
+        let (head, tail) = why.split_once("\n  ").expect("a problem");
+        assert_eq!(
+            head,
+            "test.bench: sampled's testbench is an invalid circuit:"
+        );
+        assert!(
+            tail.starts_with("testbench_") && tail.ends_with(&format!("/{problem}")),
+            "{new}: {tail}"
+        );
+    }
+}
+
+#[test]
+fn a_fixtures_switch_and_controlled_sources_reach_the_deck() {
+    let mut context = sim_compile::netlister::CircuitContext::default();
+    // The controlled sources as ngspice's E and G cards, of their figures.
+    let found = built_of(&sampled("")).expect("the testbench");
+    let package = found.testbench.as_option().expect("a package");
+    let text =
+        sim_compile::netlister::circuit(package, None, &mut context).expect("a deck's circuit");
+    let cards: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("EEBUF ") || line.starts_with("GGSUM "))
+        .collect();
+    assert_eq!(cards.len(), 2, "{text}");
+    assert!(cards[0].ends_with(" 2.0"), "{text}");
+    assert!(cards[1].ends_with(" 0.001"), "{text}");
+    // The switch reaches the netlister, which writes it as a behavioural
+    // source that reads its control from a node of its own, which its
+    // control's source holds (ledare/toolbox/ngspice/docs/decisions.md, "A
+    // switch is a behavioural current source of its law, ...").
+    let found = built_of(&sampled(SWITCH)).expect("the testbench");
+    let package = found.testbench.as_option().expect("a package");
+    let text =
+        sim_compile::netlister::circuit(package, None, &mut context).expect("a deck's circuit");
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("ESW#control SW#control 0 ") && line.ends_with(" 1.0")),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("BSW ") && line.contains("v(SW#control)")),
+        "{text}"
+    );
 }

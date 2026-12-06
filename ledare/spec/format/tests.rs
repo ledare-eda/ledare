@@ -193,7 +193,12 @@ fn types() -> Vec<MeasurementType> {
             parameters: "ledare.format_test.SettlingParameters".to_string(),
             result: "ledare.format_test.SettlingResult".to_string(),
             descriptors: descriptors(),
-            roles: vec![role("source", "Source", false)],
+            roles: vec![
+                role("source", "Source", false),
+                role("taps", "Net", true),
+                role("channels", "Net", true),
+                role("groups", "Net", true),
+            ],
             search: false,
             max_stages: 1,
         },
@@ -489,7 +494,7 @@ fn a_call_takes_its_words_arguments() {
     assert_eq!(
         bench_with("\"CL\": capacitor(", "\"CL\": transistor("),
         [
-            "bench:7:15: element CL is dut(...), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...) or driver(...)"
+            "bench:7:15: element CL is dut(...), vsource(...), isource(...), resistor(...), capacitor(...), inductor(...), driver(...), switch(...), vcvs(...) or vccs(...)"
         ]
     );
     assert_eq!(
@@ -772,12 +777,18 @@ fn an_expression_converts_where_it_is_read() {
             "bench:6:55: unit \"Vx\": \"Vx\" is no unit of the registry's, nor one with a prefix: a quantity is q of a string of a number, a space and a unit, as q(\"0.95 V\")"
         ]
     );
-    // A map's key, a word's field's too, is a spec's expectation's.
+    // A measure's map's key is a spec's expectation's, and no other name
+    // of the file's has an element; a word's field is read by its key or
+    // its position where it is a map or a list (below).
+    assert_eq!(
+        bench_with("vsource(level,", "vsource(level[\"x\"],"),
+        [
+            "bench:29:24: a subscript is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
+        ]
+    );
     assert_eq!(
         bench_with("capacitor(r().load,", "capacitor(r().load[\"x\"],"),
-        [
-            "bench:7:25: a subscript is outside an expression of quantities: an expression holds numbers, quantities as q(\"0.95 V\"), names, `+ - * / **`, parentheses and calls of the functions"
-        ]
+        ["bench:7:25: r().load is a quantity, no map or list, of which no element is read"]
     );
     // A statistic is a spec's: a bench's expression has none.
     assert_eq!(
@@ -1179,6 +1190,87 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
             "bench:6:76: a pwl's points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
+}
+
+#[test]
+fn a_bench_and_a_formula_read_an_element_of_a_list_of_the_blocks() {
+    // An element of a list of quantities of the block's parameters or
+    // requirements, by its position, from the end where it is negative, or
+    // of a map of them by its key, as a spec's expectation reads one, in a
+    // bench's values and a spec's formulas alike.
+    let level = "vsource(condition().vdd / 2,";
+    for read in [
+        "p().steps[0]",
+        "p().steps[-1]",
+        "p().steps[2] / 2",
+        "p().levels[\"low\"]",
+        "p().lengths[0] * q(\"1 V/m\")",
+    ] {
+        assert_eq!(
+            bench_with(level, &format!("vsource({read},")),
+            Vec::<String>::new(),
+            "{read}"
+        );
+    }
+    let spec = SPEC
+        .replace("spec(\n", "last = p().steps[-1]\n\nspec(\n")
+        .replace(
+            "condition().vdd / 2, r().max_offset",
+            "condition().vdd / 2 + last, r().max_offset",
+        );
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    // One element, a list's by an integer and a map's by a string: the
+    // collection whole or a range of a list is several, which only an
+    // expectation's value of several reads, and a list has no keys, a map
+    // no positions, nor their elements fields or elements.
+    for (read, error) in [
+        (
+            "p().steps",
+            "bench:6:24: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]",
+        ),
+        (
+            "p().steps[1:]",
+            "bench:6:24: p().steps is a list of quantities, of which an expression reads one, as p().steps[0]",
+        ),
+        (
+            "p().steps[\"a\"]",
+            "bench:6:24: p().steps is a list, which is read by its position, an integer, as p().steps[0], not by a key",
+        ),
+        (
+            "p().steps[0.5]",
+            "bench:6:34: a map is read by its key, a string, as currents[\"VDD\"], and a list by its position, an integer, as error[0], or by a range of them, as cycles[1:]",
+        ),
+        (
+            "p().steps[0][1]",
+            "bench:6:24: p().steps is a list of quantities, each element a quantity, no map or list, of which no element is read",
+        ),
+        (
+            "p().levels",
+            "bench:6:24: p().levels is a map of quantities, of which an expression reads one, as p().levels[\"VDD\"]",
+        ),
+        (
+            "p().levels[0]",
+            "bench:6:24: p().levels is a map, which is read by its key, a string, as p().levels[\"VDD\"], and has no order of its own to read a position or a range of",
+        ),
+        (
+            "p().lengths[0].nm * q(\"1 V\")",
+            "bench:6:24: p().lengths[0] is a length, which an expression reads whole, as a quantity of length",
+        ),
+        (
+            "p().lengths * q(\"1 V/m\")",
+            "bench:6:24: p().lengths is a list of lengths, of which an expression reads one, as p().lengths[0]",
+        ),
+        (
+            "p().sizes[0]",
+            "bench:6:24: p().sizes is a message, whose fields an expression reads by name, not by a key or a position: its fields are width",
+        ),
+    ] {
+        assert_eq!(
+            bench_with(level, &format!("vsource({read},")),
+            [error],
+            "{read}"
+        );
+    }
 }
 
 #[test]
@@ -1851,7 +1943,7 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         [
             "bench:4:9: pin `inp` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
             "bench:4:9: pin `out` of `DUT` is on no net: connect it with a wire, a label, or a port flag",
-            "bench:5:9: XDRIVER chains copies of the block under test by a logic gate's ports, a, y, vdd and vss, and the block's are inp, out, vdd and vss",
+            "bench:5:9: XDRIVER chains copies of the block under test by a logic gate's ports, its inputs, y, vdd and vss, and the block's are inp, out, vdd and vss",
             "bench:11:9: wire for net `a` names `DUT.a`, but `DUT` has no pin `a` (its pins are `inp`, `out`, `vdd`, `vss`)",
             "bench:21:9: label for net `y` names `DUT.y`, but `DUT` has no pin `y` (its pins are `inp`, `out`, `vdd`, `vss`)",
         ]
@@ -1943,6 +2035,176 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
         let found = read_bench(&driven(gate)).expect_err("it doesn't read");
         assert_eq!(rendered(&found, &driven(gate), ""), [why], "{gate}");
     }
+}
+
+#[test]
+fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
+    // A NAND's copies chained through a, the driver's pins the gate's
+    // ports, so that the fixture holds the copies' b as it holds the
+    // block's, on one net.
+    let nand = |b: &str| {
+        Schema::new(
+            descriptors(),
+            "ledare.format_test.TestParameters",
+            "ledare.format_test.TestRequirements",
+            "ledare.Condition",
+            types(),
+            &["a", "b", "y", "vdd", "vss"].map(String::from),
+        )
+        .expect("a NAND's schema")
+        .with_port_kinds(
+            [
+                ("a", "INPUT", "SIGNAL"),
+                ("b", b, "SIGNAL"),
+                ("y", "OUTPUT", "SIGNAL"),
+                ("vdd", "INOUT", "SUPPLY"),
+                ("vss", "INOUT", "GROUND"),
+            ]
+            .map(|(name, direction, role)| {
+                (name.to_string(), direction.to_string(), role.to_string())
+            }),
+        )
+    };
+    // Each b on the supply, `held` its labels; the copies chained through
+    // `cycled` drive the block's input of that name.
+    let held = |driver: &str, held: &str| {
+        driven(driver).replace(
+            "        label(\"y\", at = \"DUT.y\"),",
+            &format!("        label(\"y\", at = \"DUT.y\"),\n{held}"),
+        )
+    };
+    let both =
+        "        label(\"vdd\", at = \"XDRIVER.b\"),\n        label(\"vdd\", at = \"DUT.b\"),";
+    let text = held("driver(dut(), input = \"a\", at = (16, 10))", both);
+    let bench = read_bench(&text).expect("it reads");
+    crate::print_tests::round_trips_bench(&bench);
+    assert_eq!(check_bench(&bench, &nand("INPUT")), Vec::new());
+    let Some(element::Kind::Driver(driver)) = &bench.fixtures[0].elements[1].kind else {
+        panic!("XDRIVER is a driver");
+    };
+    assert_eq!(
+        driver.input.as_option().map(|input| input.name.as_str()),
+        Some("a")
+    );
+    // The copies' b left open is a pin on no net, as the block's would be.
+    let open = held(
+        "driver(dut(), input = \"a\", at = (16, 10))",
+        "        label(\"vdd\", at = \"DUT.b\"),",
+    );
+    assert_eq!(
+        rendered(
+            &check_bench(&read_bench(&open).expect("it reads"), &nand("INPUT")),
+            &open,
+            ""
+        ),
+        [
+            "bench:5:9: pin `b` of `XDRIVER` is on no net: connect it with a wire, a label, or a port flag"
+        ]
+    );
+    // Refused: no input named of a gate of two; one that the gate lacks;
+    // its output; and a port that isn't an input, where the schema carries
+    // its direction.
+    for (driver, schema_b, why) in [
+        (
+            "driver(dut(), at = (16, 10))",
+            "INPUT",
+            "bench:5:9: XDRIVER chains copies of the block under test through one input, and the block's inputs are a and b: name the one that the copies chain, as input = \"a\"",
+        ),
+        (
+            "driver(dut(), input = \"c\", at = (16, 10))",
+            "INPUT",
+            "bench:5:9: XDRIVER chains copies of the block under test through c, which isn't among the block's inputs, a and b",
+        ),
+        (
+            "driver(dut(), input = \"vdd\", at = (16, 10))",
+            "INPUT",
+            "bench:5:9: XDRIVER chains copies of the block under test through vdd, which is a logic gate's supply: its copies chain through one of its inputs, a and b",
+        ),
+        (
+            "driver(dut(), input = \"a\", at = (16, 10))",
+            "OUTPUT",
+            "bench:5:9: XDRIVER chains copies of the block under test as a logic gate, a an input, b an input, y an output, vdd a supply and vss a ground, and its b is an output",
+        ),
+    ] {
+        let text = held(driver, both);
+        let bench = read_bench(&text).expect("it reads");
+        assert_eq!(
+            rendered(&check_bench(&bench, &nand(schema_b)), &text, ""),
+            [why],
+            "{driver}"
+        );
+    }
+    // A child of several inputs, chained through b, its copies' a held:
+    // the checker reads the child's ports from the schema, and the hooks'
+    // stripping of the fixture's geometry keeps the held pin's net.
+    let child_ports = [
+        ("a", "INPUT", "SIGNAL"),
+        ("b", "INPUT", "SIGNAL"),
+        ("y", "OUTPUT", "SIGNAL"),
+        ("vdd", "INOUT", "SUPPLY"),
+        ("vss", "INOUT", "GROUND"),
+    ]
+    .map(|(name, direction, role)| (name.to_string(), direction.to_string(), role.to_string()))
+    .to_vec();
+    let parent = Schema::new(
+        descriptors(),
+        "ledare.format_test.TestParameters",
+        "ledare.format_test.TestRequirements",
+        "ledare.Condition",
+        types(),
+        &["a", "y", "vdd", "vss"].map(String::from),
+    )
+    .expect("a gate's schema")
+    .with_children([("X1".to_string(), child_ports)]);
+    let child = driven("driver(dut(\"X1\"), input = \"b\", at = (16, 10))")
+        .replace(
+            "wire(\"src\", [\"VIN.p\", \"XDRIVER.a\"]),",
+            "wire(\"src\", [\"VIN.p\", \"XDRIVER.b\"]),",
+        )
+        .replace(
+            "        label(\"y\", at = \"DUT.y\"),",
+            "        label(\"y\", at = \"DUT.y\"),\n        label(\"vdd\", at = \"XDRIVER.a\"),",
+        );
+    let read = read_bench(&child).expect("it reads");
+    crate::print_tests::round_trips_bench(&read);
+    assert_eq!(check_bench(&read, &parent), Vec::new());
+    let mut stripped = read.fixtures[0].clone();
+    crate::geometry::strip_fixture_geometry(&mut stripped).expect("it strips");
+    let held: Vec<(&str, &str)> = stripped
+        .labels
+        .iter()
+        .filter_map(|label| match &label.at {
+            Some(crate::model::label::At::Pin(pin)) if pin.part == "XDRIVER" => {
+                Some((pin.pin.as_str(), label.net.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [
+            ("a", "vdd"),
+            ("b", "src"),
+            ("y", "a"),
+            ("vdd", "vdd"),
+            ("vss", "vss")
+        ]
+    );
+    // A gate of one input may name it, and nothing else.
+    let inverter = driven("driver(dut(), input = \"a\", at = (16, 10))");
+    let read = read_bench(&inverter).expect("it reads");
+    crate::print_tests::round_trips_bench(&read);
+    // The input is a string, one of the gate's.
+    let found = read_bench(&driven("driver(dut(), input = [\"a\"], at = (16, 10))"))
+        .expect_err("it doesn't read");
+    assert_eq!(
+        rendered(
+            &found,
+            &driven("driver(dut(), input = [\"a\"], at = (16, 10))"),
+            ""
+        ),
+        ["bench:5:42: input, an input of the gate, is a string, as \"...\""]
+    );
 }
 
 #[test]
@@ -3283,6 +3545,91 @@ fn a_repeated_role_left_out_binds_nothing() {
 }
 
 #[test]
+fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
+    // As of a map of quantities: a map of lengths of the result, named as
+    // a repeated role of the type's parameters, holds what the instance
+    // binds that role to, and each element is a length.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let tap = |key: &str| format!("at_most(step.taps[\"{key}\"], q(\"1 um\"), label = \"tap\")");
+    let instance = "settling(buffer, source = \"VIN\", samples";
+    let bound = BENCH.replace(
+        instance,
+        "settling(buffer, source = \"VIN\", taps = [\"out\"], channels = [\"out\"], groups = [\"out\"], samples",
+    );
+    assert_ne!(bound, BENCH);
+    let reads = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(
+                kick,
+                &format!("at_most({value}, q(\"1 um\"), label = \"tap\")"),
+            ),
+        )
+    };
+    // Only the result's own map is keyed by a role: a map of messages of
+    // it by its key, and no map further in, though named as a role.
+    assert_eq!(
+        reads("step.channels[\"out\"].taps[\"min\"]"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        reads("step.channels[\"inp\"].taps[\"min\"]"),
+        ["spec:48:31: step.channels has no \"inp\": its instance reads channels of out"]
+    );
+    assert_eq!(
+        reads("step.outputs[\"a\"].taps[\"min\"]"),
+        Vec::<String>::new()
+    );
+    // A singular role keys nothing, nor a repeated one a list of named
+    // messages, which the same brackets read by an element's name.
+    assert_eq!(reads("step.source[\"rise\"]"), Vec::<String>::new());
+    let level = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(
+                kick,
+                &format!("at_most({value}, r().max_offset, label = \"level\")"),
+            ),
+        )
+    };
+    assert_eq!(
+        level("step.groups[\"baseline\"].level"),
+        Vec::<String>::new()
+    );
+    // A functional check's condition is held to the bindings as a value's
+    // figure is, where it reads a key, and not where it reads across.
+    let holds = |value: &str| {
+        diagnostics(
+            &bound,
+            &SPEC.replace(kick, &format!("is_true({value}, label = \"settled\")")),
+        )
+    };
+    assert_eq!(
+        holds("step.channels[\"out\"].settled"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        holds("step.channels[\"inp\"].settled"),
+        ["spec:48:31: settled: step.channels has no \"inp\": its instance reads channels of out"]
+    );
+    assert_eq!(holds("every(step.channels.settled)"), Vec::<String>::new());
+    assert_eq!(
+        diagnostics(&bound, &SPEC.replace(kick, &tap("out"))),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        diagnostics(&bound, &SPEC.replace(kick, &tap("inp"))),
+        ["spec:48:31: step.taps has no \"inp\": its instance reads taps of out"]
+    );
+    assert_eq!(
+        spec_with(kick, &tap("out")),
+        [
+            "spec:48:31: step.taps has no \"out\": its instance reads no taps; bind them in the bench, taps = [\"out\"]"
+        ]
+    );
+}
+
+#[test]
 fn a_file_of_crlf_lines_reads_and_checks_as_its_lf_one() {
     assert_eq!(diagnostics(&crlf(BENCH), &crlf(SPEC)), Vec::<String>::new());
     let text = crlf(&replaced(
@@ -4599,4 +4946,272 @@ fn a_test_that_reads_the_drawn_cells_size_measures_nothing() {
     );
     // Alone in its test, as the spec's area, it measures nothing.
     assert_eq!(diagnostics(BENCH, SPEC), Vec::<String>::new());
+}
+
+// ---------------------------------------------------------------------------
+// A switch and the controlled sources.
+// ---------------------------------------------------------------------------
+
+/// The buffer's CL, then a switch from its output to a held net, which its
+/// supply's half controls, a vcvs that buffers the held net and a vccs that
+/// the buffer drives: on lines 8, 9 and 10 of the bench, each pin on a net.
+const SWITCH: &str = r#"switch(on = q("1 kohm"), off = q("1e12 ohm"), threshold = condition().vdd / 2, width = q("0.1 V"), at = (40, 14))"#;
+
+fn switched_with(old: &str, new: &str) -> String {
+    let bench = replaced(
+        BENCH,
+        "        \"CL\": capacitor(r().load, at = (28, 14)),\n",
+        &format!(
+            "        \"CL\": capacitor(r().load, at = (28, 14)),\n        \"SW\": {},\n        \"EBUF\": vcvs(q(\"1 V/V\"), at = (50, 14)),\n        \"GSUM\": vccs(q(\"1 mS\"), at = (60, 14)),\n",
+            replaced(SWITCH, old, new)
+        ),
+    );
+    replaced(
+        &bench,
+        "        label(\"vss\", at = \"CL.b\"),\n",
+        concat!(
+            "        label(\"vss\", at = \"CL.b\"),\n",
+            "        label(\"out\", at = \"SW.a\"),\n",
+            "        label(\"held\", at = \"SW.b\"),\n",
+            "        label(\"vdd\", at = \"SW.cp\"),\n",
+            "        label(\"vss\", at = \"SW.cn\"),\n",
+            "        label(\"buffered\", at = \"EBUF.p\"),\n",
+            "        label(\"vss\", at = \"EBUF.n\"),\n",
+            "        label(\"held\", at = \"EBUF.cp\"),\n",
+            "        label(\"vss\", at = \"EBUF.cn\"),\n",
+            "        label(\"summed\", at = \"GSUM.p\"),\n",
+            "        label(\"vss\", at = \"GSUM.n\"),\n",
+            "        label(\"buffered\", at = \"GSUM.cp\"),\n",
+            "        label(\"vss\", at = \"GSUM.cn\"),\n",
+        ),
+    )
+}
+
+fn switched() -> String {
+    switched_with("", "")
+}
+
+#[test]
+fn a_switch_and_the_controlled_sources_read_check_and_print() {
+    let text = switched();
+    assert_eq!(diagnostics(&text, SPEC), Vec::<String>::new());
+    let bench = read_bench(&text).expect("the bench reads");
+    let elements = &bench.fixtures[0].elements;
+    let names: Vec<&str> = elements.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["DUT", "VDD", "VIN", "CL", "SW", "EBUF", "GSUM"]);
+    let Some(element::Kind::Switch(switch)) = &elements[4].kind else {
+        panic!("SW is a switch");
+    };
+    let written: Vec<(&str, &str)> = crate::switch_values(switch)
+        .into_iter()
+        .map(|(value, written)| (value.keyword, written.text.as_str()))
+        .collect();
+    assert_eq!(
+        written,
+        [
+            ("on", "q(\"1 kohm\")"),
+            ("off", "q(\"1e12 ohm\")"),
+            ("threshold", "condition().vdd / 2"),
+            ("width", "q(\"0.1 V\")"),
+        ]
+    );
+    let Some(element::Kind::Vcvs(buffer)) = &elements[5].kind else {
+        panic!("EBUF is a vcvs");
+    };
+    assert_eq!(buffer.value.text, "q(\"1 V/V\")");
+    let Some(element::Kind::Vccs(summer)) = &elements[6].kind else {
+        panic!("GSUM is a vccs");
+    };
+    assert_eq!(summer.value.text, "q(\"1 mS\")");
+    // Its values by keyword, in their signature's order, then its place;
+    // a controlled source's one value by position, as a passive's.
+    let printed = crate::print_bench(&bench);
+    assert!(
+        printed.contains(concat!(
+            "        \"SW\": switch(\n",
+            "            on = q(\"1 kohm\"),\n",
+            "            off = q(\"1e12 ohm\"),\n",
+            "            threshold = condition().vdd / 2,\n",
+            "            width = q(\"0.1 V\"),\n",
+            "            at = (40, 14),\n",
+            "        ),\n",
+            "        \"EBUF\": vcvs(q(\"1 V/V\"), at = (50, 14)),\n",
+            "        \"GSUM\": vccs(q(\"1 mS\"), at = (60, 14)),\n",
+        )),
+        "{printed}"
+    );
+    assert_eq!(
+        crate::format(&printed, File::Bench).expect("it formats"),
+        printed
+    );
+}
+
+#[test]
+fn a_switch_writes_each_of_its_four_values() {
+    let keywords = "on = ..., off = ..., threshold = ... and width = ...";
+    for (old, missing) in [
+        ("on = q(\"1 kohm\"), ", "on"),
+        ("off = q(\"1e12 ohm\"), ", "off"),
+        ("threshold = condition().vdd / 2, ", "threshold"),
+        ("width = q(\"0.1 V\"), ", "width"),
+    ] {
+        assert_eq!(
+            diagnostics(&switched_with(old, ""), SPEC),
+            [format!(
+                "bench:8:15: SW is a switch without its {missing}: a switch writes {keywords}, none of which has a default"
+            )]
+        );
+    }
+    assert_eq!(
+        diagnostics(
+            &switched_with(
+                "off = q(\"1e12 ohm\"), threshold = condition().vdd / 2, ",
+                ""
+            ),
+            SPEC
+        ),
+        [format!(
+            "bench:8:15: SW is a switch without its off and threshold: a switch writes {keywords}, none of which has a default"
+        )]
+    );
+    // Its values by keyword alone, and the controlled sources' by position.
+    assert_eq!(
+        diagnostics(
+            &switched_with("switch(on = ", "switch(q(\"1 ohm\"), on = "),
+            SPEC
+        ),
+        ["bench:8:22: switch takes no argument by position"]
+    );
+    assert_eq!(
+        diagnostics(
+            &replaced(
+                &switched(),
+                "vcvs(q(\"1 V/V\"),",
+                "vcvs(gain = q(\"1 V/V\"),"
+            ),
+            SPEC
+        ),
+        [
+            "bench:9:17: vcvs takes one argument by position, not 0",
+            "bench:9:22: vcvs has no keyword gain: vcvs's keywords are at, flip and turn"
+        ]
+    );
+    // A model edited as a proto is held to the same, at its element.
+    let mut bench = read_bench(&switched()).expect("the bench reads");
+    let Some(element::Kind::Switch(switch)) = &mut bench.fixtures[0].elements[4].kind else {
+        panic!("SW is a switch");
+    };
+    switch.width = Default::default();
+    let found: Vec<String> = check(&bench, &read_spec(SPEC).expect("the spec reads"), &schema())
+        .iter()
+        .map(|d| d.message.clone())
+        .collect();
+    assert_eq!(
+        found,
+        [format!(
+            "SW is a switch without its width: a switch writes {keywords}, none of which has a default"
+        )]
+    );
+}
+
+#[test]
+fn a_switchs_and_a_controlled_sources_values_are_of_their_dimensions() {
+    assert_eq!(
+        diagnostics(
+            &switched_with("on = q(\"1 kohm\")", "on = q(\"1 kV\")"),
+            SPEC
+        ),
+        ["bench:8:27: SW's on resistance, of a switch, is of dimension ohm, and this is in kV"]
+    );
+    assert_eq!(
+        diagnostics(
+            &switched_with("off = q(\"1e12 ohm\")", "off = r().load"),
+            SPEC
+        ),
+        ["bench:8:46: SW's off resistance, of a switch, is of dimension ohm, and this is in F"]
+    );
+    assert_eq!(
+        diagnostics(
+            &switched_with(
+                "threshold = condition().vdd / 2",
+                "threshold = p().bias_current"
+            ),
+            SPEC
+        ),
+        ["bench:8:73: SW's threshold, of a switch, is of dimension V, and this is in A"]
+    );
+    assert_eq!(
+        diagnostics(
+            &switched_with("width = q(\"0.1 V\")", "width = q(\"0.1 s\")"),
+            SPEC
+        ),
+        ["bench:8:102: SW's width, of a switch, is of dimension V, and this is in s"]
+    );
+    assert_eq!(
+        diagnostics(
+            &replaced(&switched(), "vcvs(q(\"1 V/V\")", "vcvs(q(\"1 S\")"),
+            SPEC
+        ),
+        [
+            "bench:9:22: EBUF's gain, of a voltage-controlled voltage source, is of dimension V/V, and this is in S"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            &replaced(&switched(), "vccs(q(\"1 mS\")", "vccs(q(\"1 V/V\")"),
+            SPEC
+        ),
+        [
+            "bench:10:22: GSUM's transconductance, of a voltage-controlled current source, is of dimension S, and this is in V/V"
+        ]
+    );
+    // A gain in dB is one of V/V, and a transconductance in A/V one of S.
+    assert_eq!(
+        diagnostics(
+            &replaced(
+                &replaced(&switched(), "vcvs(q(\"1 V/V\")", "vcvs(q(\"20 dB\")"),
+                "vccs(q(\"1 mS\")",
+                "vccs(q(\"1 mA\") / q(\"1 V\")"
+            ),
+            SPEC
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_switchs_values_read_what_an_elements_values_read() {
+    // The biased fixture's own parameter, the block's parameters and
+    // requirements, and the condition, in a switch beside its RL.
+    let text = replaced(
+        &replaced(
+            BENCH,
+            "        \"RL\": resistor(q(\"10 kohm\"), at = (28, 14)),\n",
+            "        \"RL\": resistor(q(\"10 kohm\"), at = (28, 14)),\n        \"SW\": switch(on = q(\"1 V\") / p().bias_current, off = q(\"1e12 ohm\"), threshold = level, width = r().max_offset * condition().supply_scale, at = (40, 14)),\n",
+        ),
+        "        label(\"vss\", at = \"RL.b\"),\n",
+        "        label(\"vss\", at = \"RL.b\"),\n        label(\"out\", at = \"SW.a\"),\n        label(\"held\", at = \"SW.b\"),\n        label(\"inp\", at = \"SW.cp\"),\n        label(\"vss\", at = \"SW.cn\"),\n",
+    );
+    assert_eq!(diagnostics(&text, SPEC), Vec::<String>::new());
+}
+
+#[test]
+fn a_switch_and_the_controlled_sources_pins_are_named() {
+    assert_eq!(
+        diagnostics(
+            &replaced(
+                &switched(),
+                "label(\"vdd\", at = \"SW.cp\")",
+                "label(\"vdd\", at = \"SW.g\")"
+            ),
+            SPEC
+        ),
+        [
+            "bench:8:9: pin `cp` of `SW` is on no net: connect it with a wire, a label, or a port flag",
+            "bench:25:9: label for net `vdd` names `SW.g`, but `SW` has no pin `g` (its pins are `a`, `b`, `cp`, `cn`)"
+        ]
+    );
+    assert_eq!(crate::ElementKind::Switch.pins(), ["a", "b", "cp", "cn"]);
+    assert_eq!(crate::ElementKind::Vcvs.pins(), ["p", "n", "cp", "cn"]);
+    assert_eq!(crate::ElementKind::Vccs.pins(), ["p", "n", "cp", "cn"]);
 }

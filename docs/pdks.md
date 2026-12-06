@@ -557,8 +557,8 @@ ledare_matching_config(
   which fill a size that the PDK leaves unchecked; `ledare_pdk` refuses a
   configuration filled from other estimates than its own of `matching`.
 - **`poly_resistance`**: poly's resistance per square
-  (`ledare.LayerResistance`), by which the matching test's same wiring meshes a
-  net's poly; without it the rule isn't measured.
+  (`ledare.LayerResistance`), by which the matching test's `equal_wiring` meshes
+  a net's poly; without it the rule isn't measured.
 
 Omissions a PDK records on the matching invariant go on `ledare_pdk` through
 `matching_left_out` (rule-level) and `matching_left_out_guidelines`

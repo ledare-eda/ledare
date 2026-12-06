@@ -20,7 +20,10 @@
 //! level, and are kept by their path too, `X1/MN`, the instance's name, a
 //! slash and the child's device, as the nets inside an instance are,
 //! `xdut.x1/y` (where the netlist names them, before layout), so that a
-//! child's drawing shows the instance's own values.
+//! child's drawing shows the instance's own values. A switch of the
+//! testbench's own is listed as the behavioural source that it is written
+//! as, `b<name>`, whose current is among the fixture's sources'
+//! ([`switch_current`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -263,8 +266,12 @@ pub fn snapshot(
     // The testbench's nets and the nets inside the DUT, not those deeper:
     // before layout the block's own by their names, which may hold dots;
     // after it, which knows no names of the extraction's, those of no dot.
+    // Never a name with a `#`, which no net or device of a circuit holds:
+    // ngspice's own nodes inside a device, and a switch's control's node and
+    // source (spice_writer.rs, `switch_control`), which a deck that saves no
+    // vector of its own, as one whose every net is its ground, saves of all.
     let inner = format!("{dut}.");
-    for (name, value) in &point {
+    for (name, value) in point.iter().filter(|(name, _)| !name.contains('#')) {
         if let Some(net) = name.strip_prefix("v(").and_then(|n| n.strip_suffix(')')) {
             let kept = match net.strip_prefix(&inner) {
                 Some(rest) if !join.nets.is_empty() => join.nets.contains(rest),
@@ -284,6 +291,18 @@ pub fn snapshot(
         } else if let Some(source) = name.strip_prefix("i(").and_then(|n| n.strip_suffix(')')) {
             found.sources.push(source.to_string());
             found.amps.push(*value);
+        }
+    }
+    // A switch of the testbench's own is the behavioural source that the
+    // netlister writes it as, the one card at the testbench's top that the
+    // listing lists as one, `ASRC`, of no instance's path: `b<name>`, whose
+    // `i` is its current from `a` through it to `b`, as a voltage source's
+    // `i(v<name>)` is from `p` through it to `n`. So it is a current of the
+    // fixture's, by its name in the listing.
+    for device in &devices {
+        if let Some(current) = switch_current(device) {
+            found.sources.push(device.name.clone());
+            found.amps.push(current);
         }
     }
     let mut pieces: BTreeMap<String, Vec<&Device>> = BTreeMap::new();
@@ -334,6 +353,19 @@ pub fn snapshot(
         }
     }
     Some(found)
+}
+
+/// The current of a listed device that is a switch of the testbench's own,
+/// circuit.proto's `Switch` `<name>`: the behavioural source `b<name>` at
+/// the testbench's top, of kind `ASRC`, which the netlister writes of a
+/// switch alone (ledare/toolbox/ngspice/compile/spice_writer.rs), its `i`
+/// its current from `a` through it to `b`; none of any other device, nor
+/// of the switch's control's source, the `VCVS` `e<name>#control`, which is
+/// no element of the fixture's.
+pub fn switch_current(device: &Device) -> Option<f64> {
+    (device.kind == "ASRC" && device.name.starts_with('b') && !device.name.contains('.'))
+        .then(|| device.get("i"))
+        .flatten()
 }
 
 /// A MOSFET's `vgs` and `vds` as it conducts, of the listing's `vgs` and
