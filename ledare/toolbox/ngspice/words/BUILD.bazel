@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# The words of a request's deck that the deck compiler writes and the solver
+# kernel reads alike (words.rs): the kernel links it, so that an edit of it
+# reruns every simulation (//ledare/toolbox/ngspice:kernel_closure_test), and
+# it links the circuit's names, the framework's names of a node's voltage
+# and Ledare's literals alone.
+rust_library(
+    name = "words",
+    srcs = [
+        "files.rs",
+        "lines.rs",
+        "names.rs",
+        "words.rs",
+        "words_tests.rs",
+    ],
+    crate_name = "deck_words",
+    crate_root = "words.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare/circuit:names_rust",
+        "//ledare/sim/compile:vectors",
+    ],
+)
+
+rust_test(
+    name = "words_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":words",
+    edition = RUST_EDITION,
+)
+
+license_check(name = "license_query")

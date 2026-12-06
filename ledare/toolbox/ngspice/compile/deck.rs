@@ -35,30 +35,27 @@ use crate::mismatch::{Dealer, SIGN};
 use crate::netlister::{self, CircuitContext};
 use crate::readback::{self, join_posix};
 use crate::spice_writer::{self, SpiceCache};
-use crate::stored::stored;
+use crate::stored::{startup_line, stored};
 use crate::stress::{Mosfets, Stressed};
 use crate::tolerances::{
     DEFAULT_RELTOL, DEFAULT_RELTOL_OPTION, DEFAULT_VNTOL_OPTION, GRADIENT_STATIC_OPTIONS,
     GRADIENT_STATIC_RELTOL, STATIC_RELTOL, STATIC_RELTOL_OPTION,
 };
 
-/// Solver-kernel placeholder for the PDK models directory (`kernel.py`'s `MODELS`).
-pub const MODELS_PLACEHOLDER: &str = "@LEDARE_MODELS@";
+/// Solver-kernel placeholder for the PDK models directory (`kernel.py`'s
+/// `MODELS`), the kernel's own (`deck_words`).
+pub const MODELS_PLACEHOLDER: &str = deck_words::MODELS;
 
-/// Solver-kernel placeholder for the session output directory (`kernel.py`'s `OUTPUT`).
-pub const OUTPUT_PLACEHOLDER: &str = "@LEDARE_OUTPUT@";
+/// Solver-kernel placeholder for the session output directory (`kernel.py`'s
+/// `OUTPUT`), the kernel's own (`deck_words`).
+pub const OUTPUT_PLACEHOLDER: &str = deck_words::OUTPUT;
 
 /// Noise vectors saved whenever a deck runs a `Noise` analysis.
-pub const NOISE_VECTORS: [&str; 4] = [
-    "onoise_spectrum",
-    "inoise_spectrum",
-    "onoise_total",
-    "inoise_total",
-];
+pub const NOISE_VECTORS: [&str; 4] = deck_words::NOISE_VECTORS;
 
-/// Device quantities listed by every operating-point capture.
-pub const LISTED: &str = "m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , \
-    d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i";
+/// Device quantities listed by every operating-point capture
+/// (`deck_words`).
+pub const LISTED: &str = deck_words::LISTED;
 
 /// Maximum number of vector names per `save` line of the
 /// capture, and of an analysis's list longer than [`SAVE_ARGUMENTS`].
@@ -72,23 +69,24 @@ pub const SAVE_ARGUMENTS: usize = 1000;
 /// Maximum Unicode character length of a saved vector name.
 pub const SAVED_LONGEST: usize = 500;
 
-/// Log file for the capture's operating point.
-pub const CAPTURE_LOG: &str = "ledare_capture.log";
+/// Log file for the capture's operating point (`deck_words`).
+pub const CAPTURE_LOG: &str = deck_words::CAPTURE_LOG;
 
 /// Plot prefix of a noise analysis's integrated totals plot.
 pub const NOISE_TOTALS: &str = "integrated noise";
 
-/// Terminal lines of every deck.
-pub const DECK_END: &str = ".endc\n.end\n";
+/// Terminal lines of every deck: the end of its control section and of the
+/// deck (`deck_words`).
+pub const DECK_END: &str = deck_words::DECK_END;
 
 /// The option that selects SPARSE, before an analysis that doesn't solve on
 /// the deck's solver, KLU: a `Noise` analysis, a transient that names SPARSE
 /// (`Tran.solver`) and the operating point kept after either.
-pub const SPARSE_OPTION: &str = "option sparse";
+pub const SPARSE_OPTION: &str = deck_words::SPARSE_OPTION;
 
 /// The option that restores the deck's solver, KLU, after such an analysis,
 /// as ngspice keeps its solver across analyses and a session's requests.
-pub const KLU_OPTION: &str = "option klu";
+pub const KLU_OPTION: &str = deck_words::KLU_OPTION;
 
 /// The option by which a deck saves every BSIM4 device's currents, the
 /// line before its control section where a simulation asks for them
@@ -98,11 +96,13 @@ pub const DEVICE_CURRENTS_OPTION: &str = ".options savecurrents_bsim4";
 /// Control-section command that disables ngspice's transient operating-point
 /// fallback while keeping the direct Newton solve, gmin stepping, and source
 /// stepping (`com_optran` with step size 0).
-pub const OPTRAN_OFF: &str = "optran 1 1 1 0 0 0";
+pub const OPTRAN_OFF: &str = deck_words::OPTRAN_OFF;
 
 /// The file that holds `section` of `library` in Ledare's model copies
 /// (`ledare/pdk/section_files.py`'s `section_file`).
 pub fn section_file(library: &str, section: &str) -> String {
+    // Python's lower case, as the model copy names the file
+    // (ledare/toolbox/ngspice/models/sections.py), not a name of ngspice's.
     format!("{library}.{}.section", section.to_lowercase())
 }
 
@@ -121,7 +121,7 @@ pub fn cell_devices_map(message: &CellDevices) -> HashMap<String, Vec<String>> {
     message
         .cells
         .iter()
-        .map(|c| (c.cell.to_lowercase(), c.devices.clone()))
+        .map(|c| (c.cell.to_ascii_lowercase(), c.devices.clone()))
         .collect()
 }
 
@@ -149,26 +149,23 @@ impl Analysis {
     /// read from a later time ngspice stores (`stored`).
     pub fn command_under(&self, spiceinit: &[String]) -> String {
         match self {
-            Self::Op => format!("{STATIC_RELTOL_OPTION}\nop"),
+            Self::Op => format!("{STATIC_RELTOL_OPTION}\n{}", deck_words::OP),
             Self::Dc {
                 source,
                 start,
                 stop,
                 step,
             } => format!(
-                "{STATIC_RELTOL_OPTION}\ndc V{source} {} {} {}",
-                ledare_literals::float(*start),
-                ledare_literals::float(*stop),
-                ledare_literals::float(*step),
+                "{STATIC_RELTOL_OPTION}\n{}",
+                deck_words::dc(source, *start, *stop, *step)
             ),
             Self::Ac {
                 start_hz,
                 stop_hz,
                 points_per_decade,
             } => format!(
-                "{DEFAULT_RELTOL_OPTION}\nac dec {points_per_decade} {} {}",
-                ledare_literals::float(*start_hz),
-                ledare_literals::float(*stop_hz),
+                "{DEFAULT_RELTOL_OPTION}\n{}",
+                deck_words::ac(*points_per_decade, *start_hz, *stop_hz)
             ),
             Self::Tran {
                 step_s,
@@ -178,25 +175,16 @@ impl Analysis {
                 method,
                 solver,
             } => {
-                let mut cmd = format!(
-                    "tran {} {}",
-                    ledare_literals::float(*step_s),
-                    ledare_literals::float(*stop_s)
-                );
                 // tstart, from which ngspice stores the points, then tmax; a
                 // transient stored whole writes the line that it wrote before
                 // `read_from_s`, to the byte.
                 let kept = stored(*step_s, *stop_s, *max_step_s, *read_from_s, spiceinit);
-                if let Some(max_step) = kept.max_step_s {
-                    let from = kept
-                        .from_s
-                        .map_or_else(|| "0".to_string(), ledare_literals::float);
-                    let _ = write!(&mut cmd, " {from} {}", ledare_literals::float(max_step));
-                }
-                let options = format!(
-                    "{DEFAULT_RELTOL_OPTION}\noption method={}",
-                    method.ngspice_option(),
+                let cmd = deck_words::tran(
+                    *step_s,
+                    *stop_s,
+                    kept.max_step_s.map(|max_step| (kept.from_s, max_step)),
                 );
+                let options = format!("{DEFAULT_RELTOL_OPTION}\n{}", method.option());
                 match solver {
                     MatrixSolver::Klu => format!("{options}\n{cmd}"),
                     MatrixSolver::Sparse => {
@@ -210,13 +198,15 @@ impl Analysis {
                 start_hz,
                 stop_hz,
                 points_per_decade,
-            } => format!(
-                "{DEFAULT_RELTOL_OPTION}\nunset sqrnoise\n{SPARSE_OPTION}\n\
-                 noise v({output}) V{source} dec {points_per_decade} {} {} 1\n\
-                 {KLU_OPTION}\nsetplot previous",
-                ledare_literals::float(*start_hz),
-                ledare_literals::float(*stop_hz),
-            ),
+            } => [
+                DEFAULT_RELTOL_OPTION,
+                deck_words::UNSET_SQUARED_NOISE,
+                SPARSE_OPTION,
+                &deck_words::noise(output, source, *points_per_decade, *start_hz, *stop_hz),
+                KLU_OPTION,
+                deck_words::PREVIOUS_PLOT,
+            ]
+            .join("\n"),
         }
     }
 
@@ -452,10 +442,7 @@ pub fn source_commands(
             ));
         }
         let sname = spice_writer::spice_name(device, None)?;
-        commands.push(format!(
-            "alter {sname} dc = {}",
-            ledare_literals::float(*value)
-        ));
+        commands.push(deck_words::alter(&sname, *value));
     }
     Ok(commands)
 }
@@ -572,7 +559,7 @@ pub fn check_noise_resistors(
 ) -> Result<(), String> {
     let mut by_cell: HashMap<String, &ResistorClass> = HashMap::new();
     for rc in &pdk.resistor_classes {
-        by_cell.insert(rc.cell.to_lowercase(), rc);
+        by_cell.insert(rc.cell.to_ascii_lowercase(), rc);
     }
     let modules: HashMap<&str, &Module> = package
         .modules
@@ -596,7 +583,7 @@ pub fn check_noise_resistors(
                         continue;
                     }
                     if let Some(cell) = card.cell()
-                        && let Some(&rc) = by_cell.get(&cell.to_lowercase())
+                        && let Some(&rc) = by_cell.get(&cell.to_ascii_lowercase())
                         && !rc.noise.thermal.unwrap_or(false)
                     {
                         let card_name = card.name().unwrap_or("");
@@ -620,7 +607,7 @@ pub fn check_noise_resistors(
                     let Some(device::Kind::PdkResistor(resistor)) = &device.kind else {
                         continue;
                     };
-                    match by_cell.get(&resistor.cell.to_lowercase()) {
+                    match by_cell.get(&resistor.cell.to_ascii_lowercase()) {
                         None => {
                             let label = if resistor.device_class.is_empty() {
                                 resistor.cell.as_str()
@@ -694,13 +681,13 @@ pub fn saved(
     if let Some(module::Body::Netlist(netlist)) = &top.body {
         for net in &netlist.nets {
             if !grounds.contains(net.as_str()) {
-                vectors.push(format!("v({net})"));
+                vectors.push(deck_words::voltage(net));
             }
         }
         for device in &netlist.devices {
             if matches!(device.kind, Some(device::Kind::VoltageSource(_))) {
                 let sname = spice_writer::spice_name(device, None)?;
-                vectors.push(format!("i({sname})"));
+                vectors.push(deck_words::current(&sname));
             }
         }
     }
@@ -722,9 +709,7 @@ pub fn saves(names: &[String]) -> Vec<String> {
         .map(String::as_str)
         .filter(|name| name.chars().count() <= SAVED_LONGEST)
         .collect();
-    kept.chunks(SAVED_PER_LINE)
-        .map(|chunk| format!("save {}", chunk.join(" ")))
-        .collect()
+    kept.chunks(SAVED_PER_LINE).map(deck_words::save).collect()
 }
 
 /// `save` lines of an analysis's `names`: one line while ngspice takes them on
@@ -734,33 +719,62 @@ pub fn saves(names: &[String]) -> Vec<String> {
 pub fn analysis_saves(names: &[String]) -> Vec<String> {
     if names.len() <= SAVE_ARGUMENTS {
         // An empty list too, as the line that it always was.
-        return vec![format!("save {}", names.join(" "))];
+        return vec![deck_words::save(names)];
     }
-    names
-        .chunks(SAVED_PER_LINE)
-        .map(|chunk| format!("save {}", chunk.join(" ")))
+    names.chunks(SAVED_PER_LINE).map(deck_words::save).collect()
+}
+
+/// Per-device noise total vectors for `devices` (`deck_words::noise_totals`).
+pub fn noise_totals(devices: &[String]) -> Vec<String> {
+    devices
+        .iter()
+        .flat_map(|device| deck_words::noise_totals(device))
         .collect()
 }
 
-/// Per-device noise total vectors for `devices`.
-pub fn noise_totals(devices: &[String]) -> Vec<String> {
-    let mut vectors = Vec::new();
-    for device in devices {
-        if device.starts_with('m') {
-            vectors.push(format!("onoise_total.{device}"));
-            vectors.push(format!("onoise_total.{device}.id"));
-            vectors.push(format!("onoise_total.{device}.1overf"));
-        } else if device.starts_with('r') || device.starts_with('d') {
-            vectors.push(format!("onoise_total_{device}"));
-        }
+/// That each of `vectors` is one that a deck saves as the kernel runs it
+/// (`deck_words::is_vector`): a node's voltage of a net's name or a path to
+/// one, a source's current, one of a noise analysis's own or a device's
+/// noise total, each of the circuit's names; or why the deck is none, naming
+/// the vector.
+fn check_vectors<'a>(vectors: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
+    match vectors
+        .into_iter()
+        .find(|vector| !deck_words::is_vector(vector))
+    {
+        Some(vector) => Err(format!(
+            "a deck would save {}, which isn't a vector that a deck saves: a node's voltage of a \
+             net's name, a source's current or a device's noise total, of the circuit's names",
+            quoted(vector)
+        )),
+        None => Ok(()),
     }
-    vectors
 }
 
+/// The card by which a deck includes `pdk`'s model file `path`, under
+/// `root`; or why a deck includes no such file, naming it: one that isn't
+/// under the model root on one line (`deck_words::is_model_path`), which the
+/// kernel wouldn't run.
+fn model_include(pdk: &Process, root: &str, path: &str) -> Result<String, String> {
+    if !deck_words::is_model_path(path) {
+        return Err(format!(
+            "{}'s model file {} isn't a path under its root that a deck includes: relative, of \
+             no `..`, and of no `\"` nor a control character",
+            pdk.name,
+            quoted(path)
+        ));
+    }
+    Ok(deck_words::include(&join_posix(root, path)))
+}
+
+/// The nets of `module` that aren't its ports, and those of the modules of
+/// its instances, inside the instances `path`, each the node of its name
+/// that a module of cards holds (`deck_words::node` of the instances' cards
+/// as the netlister writes them, `deck_words::instance_card`: `XX1.mid`).
 fn nets_within(
     modules: &HashMap<&str, &Module>,
     module: &Module,
-    prefix: &str,
+    path: &[String],
 ) -> Result<Vec<String>, String> {
     let Some(module::Body::Netlist(netlist)) = &module.body else {
         return Ok(Vec::new());
@@ -770,14 +784,15 @@ fn nets_within(
         .nets
         .iter()
         .filter(|net| !ports.contains(net.as_str()))
-        .map(|net| format!("{prefix}{net}"))
+        .map(|net| deck_words::node(path, net))
         .collect();
     for instance in &netlist.instances {
         let Some(&child) = modules.get(instance.module.as_str()) else {
             return Err(format!("KeyError: {}", quoted(&instance.module)));
         };
-        let next_prefix = format!("{prefix}X{}.", instance.name);
-        found.extend(nets_within(modules, child, &next_prefix)?);
+        let mut inside = path.to_vec();
+        inside.push(deck_words::instance_card(&instance.name));
+        found.extend(nets_within(modules, child, &inside)?);
     }
     Ok(found)
 }
@@ -830,13 +845,12 @@ pub fn inner_nets(
                             quoted(&schem_pkg.top),
                         ));
                     };
-                    for net in nets_within(&own, schem_top, "")? {
+                    for net in nets_within(&own, schem_top, &[])? {
                         if nodes.contains(&net) {
-                            if path.is_empty() {
-                                vectors.push(format!("v({net})"));
-                            } else {
-                                vectors.push(format!("v({}.{net})", path.join(".")));
-                            }
+                            vectors.push(deck_words::voltage(&deck_words::node(
+                                path.as_slice(),
+                                &net,
+                            )));
                         }
                     }
                 }
@@ -846,10 +860,10 @@ pub fn inner_nets(
                 if !path.is_empty() {
                     let ports: HashSet<&str> =
                         module.ports.iter().map(|p| p.name.as_str()).collect();
-                    let prefix = path.join(".");
                     for net in &netlist.nets {
                         if !ports.contains(net.as_str()) {
-                            vectors.push(format!("v({prefix}.{net})"));
+                            vectors
+                                .push(deck_words::voltage(&deck_words::node(path.as_slice(), net)));
                         }
                     }
                 }
@@ -860,7 +874,7 @@ pub fn inner_nets(
                             quoted(&instance.module),
                         ));
                     };
-                    path.push(format!("x{}", instance.name));
+                    path.push(deck_words::instance(&instance.name));
                     walk(child, path, modules, schematics, pdk, cache, vectors)?;
                     path.pop();
                 }
@@ -911,9 +925,9 @@ pub fn least_reltol(analyses: &[Analysis], gradient: bool) -> f64 {
 pub fn plotted(write: String, plain: bool) -> Vec<String> {
     if plain {
         vec![
-            "set plainwrite".to_string(),
+            deck_words::PLAIN_WRITE.to_string(),
             write,
-            "unset plainwrite".to_string(),
+            deck_words::UNSET_PLAIN_WRITE.to_string(),
         ]
     } else {
         vec![write]
@@ -952,30 +966,40 @@ pub fn captured(
         options.insert(0, SPARSE_OPTION);
         restore.push(KLU_OPTION);
     }
+    use deck_words::{
+        CAPTURED, CAPTURED_OP, DELETE_ALL, DESTROY_ALL, ECHO_NO_POINT, ELSE, END, KEEP_STATUS,
+        NO_POINT, NO_POINT_SCALE, RESTORE_STATUS, SHOW_EXACT, SHOW_LISTED, UNSET_CAPTURE,
+        UNSET_SHOW_EXACT, WRITE_NO_POINT, WRITE_POINT,
+    };
     let mut lines = Vec::new();
-    lines.push("destroy all".to_string());
+    lines.push(DESTROY_ALL.to_string());
     lines.extend(saves(inner));
-    lines.push("set ledare_status = $sim_status".to_string());
-    lines.push(format!("set ledare_point = {point}"));
-    lines.push(format!("set ledare_listed = {listed}"));
+    lines.push(KEEP_STATUS.to_string());
+    lines.push(deck_words::set_point(point));
+    lines.push(deck_words::set_listed(listed));
     lines.extend(options.into_iter().map(str::to_string));
-    lines.push(format!("op >& {CAPTURE_LOG}"));
+    lines.push(CAPTURED_OP.to_string());
     lines.extend(restore.into_iter().map(str::to_string));
-    lines.push("if $sim_status = 0".to_string());
-    lines.extend(plotted("write $ledare_point all".to_string(), plain));
-    lines.push("set show_exact".to_string());
-    lines.push(format!("show {LISTED} > $ledare_listed"));
-    lines.push("unset show_exact".to_string());
-    lines.push("else".to_string());
-    lines.push("let no_operating_point = 1".to_string());
-    lines.push("setscale no_operating_point".to_string());
-    lines.push("write $ledare_point no_operating_point".to_string());
-    lines.push("echo no operating point > $ledare_listed".to_string());
-    lines.push("end".to_string());
-    lines.push("set sim_status = $ledare_status".to_string());
-    lines.push("unset ledare_status ledare_point ledare_listed".to_string());
+    lines.push(CAPTURED.to_string());
+    lines.extend(plotted(WRITE_POINT.to_string(), plain));
+    lines.extend(
+        [
+            SHOW_EXACT,
+            SHOW_LISTED,
+            UNSET_SHOW_EXACT,
+            ELSE,
+            NO_POINT,
+            NO_POINT_SCALE,
+            WRITE_NO_POINT,
+            ECHO_NO_POINT,
+            END,
+            RESTORE_STATUS,
+            UNSET_CAPTURE,
+        ]
+        .map(str::to_string),
+    );
     if !inner.is_empty() {
-        lines.push("delete all".to_string());
+        lines.push(DELETE_ALL.to_string());
         lines.extend(save_lines.iter().cloned());
     }
     lines
@@ -1074,7 +1098,7 @@ pub fn emit_deck(
     if let Some(pdk) = pdk {
         let simulation = &pdk.simulation;
         for include in &simulation.includes {
-            lines.push(format!(".include \"{}\"", join_posix(root, include)));
+            lines.push(model_include(pdk, root, include)?);
         }
         let (mut corner, mut passives) = corner_sections(pdk, &sim.corner, &sim.passive_corner)?;
         if !pdk_passives(&fixture.testbench) {
@@ -1094,7 +1118,7 @@ pub fn emit_deck(
             .chain(passives.libs.iter())
         {
             let own = section_file(&section.file, &section.section);
-            lines.push(format!(".include \"{}\"", join_posix(root, &own)));
+            lines.push(model_include(pdk, root, &own)?);
         }
     }
 
@@ -1200,8 +1224,8 @@ pub fn emit_deck(
     if device_currents {
         lines.push(DEVICE_CURRENTS_OPTION.to_string());
     }
-    lines.push(".control".to_string());
-    lines.push("set filetype=binary".to_string());
+    lines.push(deck_words::CONTROL.to_string());
+    lines.push(deck_words::FILE_TYPE.to_string());
     lines.push(OPTRAN_OFF.to_string());
 
     for analysis in analyses {
@@ -1217,11 +1241,15 @@ pub fn emit_deck(
     if has_noise {
         saved_vectors.extend(NOISE_VECTORS.iter().map(|s| (*s).to_string()));
     }
-    let mut save_lines = analysis_saves(&saved_vectors);
-    if has_noise {
-        save_lines.extend(saves(&noise_totals(&devices)));
-    }
+    let totals = if has_noise {
+        noise_totals(&devices)
+    } else {
+        Vec::new()
+    };
     let inner = inner_nets(fixture, pdk, cache)?;
+    check_vectors(saved_vectors.iter().chain(&totals).chain(&inner))?;
+    let mut save_lines = analysis_saves(&saved_vectors);
+    save_lines.extend(saves(&totals));
 
     let seeds = sim.seeds()?;
     let mut parts: Vec<String> = Vec::new();
@@ -1234,6 +1262,10 @@ pub fn emit_deck(
         parts.push(chunk);
     };
 
+    let startup_lines = match pdk {
+        Some(p) => startup(p)?,
+        None => Vec::new(),
+    };
     let mut read_outputs: Vec<Output> = Vec::new();
     let mut captured_outputs: Vec<Output> = Vec::new();
     let base_source_cmds = if is_shared {
@@ -1244,18 +1276,14 @@ pub fn emit_deck(
 
     for &seed in &seeds {
         if seed != 0 {
-            lines.push(format!("setseed {seed}"));
+            lines.push(deck_words::setseed(seed));
             if let Some(ref d) = dealer {
-                lines.push(format!("alterparam {SIGN}=1"));
+                lines.push(deck_words::alterparam_sign(false));
                 for draw in &d.draws {
-                    lines.push(format!(
-                        "alterparam {}={}",
-                        draw.parameter,
-                        ledare_literals::float(draw.value(seed)),
-                    ));
+                    lines.push(deck_words::alterparam(&draw.parameter, draw.value(seed)));
                 }
             }
-            lines.push("mc_source".to_string());
+            lines.push(deck_words::MC_SOURCE.to_string());
         }
         lines.extend(save_lines.iter().cloned());
         if is_shared {
@@ -1265,25 +1293,21 @@ pub fn emit_deck(
             }
         }
         for (index, analysis) in analyses.iter().enumerate() {
-            lines.push("destroy all".to_string());
-            let mut command =
-                analysis.command_under(pdk.map_or(&[][..], |p| p.simulation.spiceinit.as_slice()));
+            lines.push(deck_words::DESTROY_ALL.to_string());
+            let mut command = analysis.command_under(&startup_lines);
             if sim.gradient.is_some() && matches!(analysis, Analysis::Op | Analysis::Dc { .. }) {
                 command = converged(&command)?;
             }
             lines.push(command);
             lines.extend(plotted(
-                format!(
-                    "write {} all",
-                    join_posix(directory, &format!("{seed}_{index}.raw")),
-                ),
+                deck_words::write_plot(&join_posix(directory, &deck_words::plot(seed, index))),
                 plain,
             ));
             if matches!(analysis, Analysis::Noise { .. }) {
-                let totals = format!("{seed}_{index}_noise.raw");
-                lines.push("setplot next".to_string());
+                let totals = deck_words::noise_plot(seed, index);
+                lines.push(deck_words::NEXT_PLOT.to_string());
                 lines.extend(plotted(
-                    format!("write {} all", join_posix(directory, &totals)),
+                    deck_words::write_plot(&join_posix(directory, &totals)),
                     plain,
                 ));
                 captured_outputs.push(Output {
@@ -1294,8 +1318,8 @@ pub fn emit_deck(
                 });
             }
         }
-        let point = format!("{seed}_op.raw");
-        let listed = format!("{seed}_devices.show");
+        let point = deck_words::point(seed);
+        let listed = deck_words::listing(seed);
         let last = analyses.last().expect("analyses checked non-empty");
         lines.extend(captured(
             last,
@@ -1325,11 +1349,11 @@ pub fn emit_deck(
             let seed_str = seed.to_string();
             for tag in readback::tags(seed, dealer.is_some()) {
                 if tag != seed_str {
-                    lines.push(format!("alterparam {SIGN}=-1"));
-                    lines.push("mc_source".to_string());
+                    lines.push(deck_words::alterparam_sign(true));
+                    lines.push(deck_words::MC_SOURCE.to_string());
                 }
                 let written = rb.written(&tag, directory);
-                lines.push("destroy all".to_string());
+                lines.push(deck_words::DESTROY_ALL.to_string());
                 lines.extend(written.commands);
                 read_outputs.extend(written.outputs);
             }
@@ -1377,6 +1401,28 @@ pub struct Lowered {
     pub read_back: String,
     pub mosfets: usize,
     pub fingers: usize,
+}
+
+/// `pdk`'s startup lines as a request of its holds them, each written as
+/// the PDK gives it, to the byte, where it is one that Ledare supports
+/// (`stored::startup_line`); or why it has none of them: one that sets
+/// `soacheck`, which a deck that includes its library sections' files
+/// doesn't honour, or one but the startup lines that Ledare supports.
+pub fn startup(pdk: &Process) -> Result<Vec<String>, String> {
+    let lines = &pdk.simulation.spiceinit;
+    if lines.iter().any(|line| contains_soacheck_ignorecase(line)) {
+        return Err(format!(
+            "{}'s spiceinit sets soacheck, which a deck that includes its library sections' \
+             files doesn't honour",
+            pdk.name,
+        ));
+    }
+    lines
+        .iter()
+        .map(|line| {
+            startup_line(line).map_err(|error| format!("{}'s spiceinit: {error}", pdk.name))
+        })
+        .collect()
 }
 
 /// Matches Python's `re.search(r"soacheck", line, re.IGNORECASE)` across all
@@ -1450,21 +1496,8 @@ pub fn lowered(
         cache,
     )?;
 
-    let spiceinit: Vec<String> = match pdk {
-        Some(p) => {
-            if p.simulation
-                .spiceinit
-                .iter()
-                .any(|line| contains_soacheck_ignorecase(line))
-            {
-                return Err(format!(
-                    "{}'s spiceinit sets soacheck, which a deck that includes its library \
-                     sections' files doesn't honour",
-                    p.name,
-                ));
-            }
-            p.simulation.spiceinit.clone()
-        }
+    let spiceinit = match pdk {
+        Some(p) => startup(p)?,
         None => Vec::new(),
     };
 
@@ -1474,7 +1507,7 @@ pub fn lowered(
     for &seed in &seeds {
         for (index, analysis) in analyses.iter().enumerate() {
             outputs.push(Output {
-                name: format!("{seed}_{index}.raw"),
+                name: deck_words::plot(seed, index),
                 plot_prefix: analysis.plot_prefix().to_string(),
                 text: false,
                 ..Default::default()

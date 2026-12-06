@@ -290,9 +290,13 @@ def _without_capture(
 ) -> session_pb2.SessionRequest:
     """`request` as the deck was before the capture: without each seed's
     capture (from its `destroy all` to its `unset` of its variables, and the
-    restore of the save list after it), the noise analyses' points per
-    summary, the saves of each device's noise and the writes of the totals,
-    and the outputs of all of them."""
+    restore of the save list after it), the saves of each device's noise and
+    the writes of the totals, and the outputs of all of them. It keeps the
+    noise analyses' points per summary, which the deck had not before the
+    capture, as the solver kernel runs no other form of a noise analysis than
+    the deck compiler's; the summary adds the totals' plot and leaves the
+    spectra as they were, to the byte, as this test held of the deck without
+    it before the kernel refused that form."""
     lines = request.deck.split("\n")
     kept: list[str] = []
     skip = 0
@@ -305,8 +309,6 @@ def _without_capture(
         if line == "setplot next":
             skip = 1
             continue
-        if line.startswith("noise "):
-            line = line.removesuffix(" 1")
         kept.append(line)
     while _UNSET in kept:
         end = kept.index(_UNSET)

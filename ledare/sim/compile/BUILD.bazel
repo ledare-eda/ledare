@@ -72,7 +72,24 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
+        # The vector of a probed node, as the compiler saves it and the
+        # kernel runs it.
+        ":vectors",
     ],
+)
+
+# The names of the vectors of a node's voltage that a deck saves and the
+# framework reads (vectors.rs): the deck's words
+# (//ledare/toolbox/ngspice/words) give them as their own, so that the solver
+# kernel links it, and an edit of it reruns every simulation; it links the
+# circuit's names alone. deck_words's tests hold each formatter to its
+# recognizer (//ledare/toolbox/ngspice/words:words_test).
+rust_library(
+    name = "vectors",
+    srcs = ["vectors.rs"],
+    crate_name = "sim_vectors",
+    edition = RUST_EDITION,
+    deps = ["//ledare/circuit:names_rust"],
 )
 
 license_check(name = "license_query")

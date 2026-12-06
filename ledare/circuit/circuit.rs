@@ -55,7 +55,8 @@ pub mod floating;
 pub mod images;
 pub mod intents;
 pub mod modules;
-pub mod names;
+/// The names that validation takes, a crate of their own (`circuit_names`).
+pub use circuit_names as names;
 pub mod symmetry;
 pub mod validate;
 

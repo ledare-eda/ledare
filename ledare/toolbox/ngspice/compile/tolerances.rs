@@ -6,19 +6,20 @@
 
 use ledare_literals::quoted;
 
-/// Relative tolerance option for static analyses (`Op` and `Dc`).
-pub const STATIC_RELTOL_OPTION: &str = "option reltol=1e-6";
+/// Relative tolerance option for static analyses (`Op` and `Dc`), of the
+/// deck's words (`deck_words`), as each option line here.
+pub const STATIC_RELTOL_OPTION: &str = deck_words::STATIC_RELTOL_OPTION;
 
 /// Default relative tolerance option (`Ac`, `Tran`, `Noise`).
-pub const DEFAULT_RELTOL_OPTION: &str = "option reltol=1e-3";
+pub const DEFAULT_RELTOL_OPTION: &str = deck_words::DEFAULT_RELTOL_OPTION;
 
 /// Tightened relative and voltage tolerances for `Op` and `Dc` under a die
 /// gradient.
-pub const GRADIENT_STATIC_OPTIONS: &str = "option reltol=1e-9\noption vntol=1e-12";
+pub const GRADIENT_STATIC_OPTIONS: &str = deck_words::GRADIENT_STATIC_OPTIONS;
 
 /// Restores ngspice's default voltage tolerance (`vntol`) after a gradient
 /// static analysis.
-pub const DEFAULT_VNTOL_OPTION: &str = "option vntol=1e-6";
+pub const DEFAULT_VNTOL_OPTION: &str = deck_words::DEFAULT_VNTOL_OPTION;
 
 /// Numeric relative tolerance of `Op` and `Dc` (`STATIC_RELTOL`).
 pub const STATIC_RELTOL: f64 = 1e-6;

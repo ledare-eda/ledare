@@ -45,10 +45,11 @@ from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import stress
+from ledare.sim import kernel, session_pb2, stress
 from ledare.sim.gradient import Polarity
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements.framework.measured import analysed
+from ledare.spec.measurements.framework.sessions import Execute
 from ledare.spec.measurements.measurement_type import Op
 from ledare.toolbox.ngspice.models import model_cards, stress_models
 
@@ -70,6 +71,47 @@ _COEFFICIENT = re.compile(r"(?i)\b(kvth0|ku0)(\s*=\s*)\S+")
 _CELL = "stressed"
 _DELVTO = "0"
 _MULU0 = "1"
+
+
+# The directory of a temporary model root that holds a test's own model
+# file (`_with_model`).
+_OWN = "ledare_test"
+
+
+def _with_model(execute: Execute, library: Path) -> Execute:
+    """`execute` with a model root of its own: the given root's files, by
+    symbolic links, and `library` in `_OWN`, which a deck includes as the
+    compiler includes a PDK's model file, relative to the model root
+    (`f"{_OWN}/{library.name}"` among the PDK's `Simulation.includes`): the
+    deck compiler refuses an include of a file outside the model root, and
+    the solver kernel runs no deck of one
+    (ledare/toolbox/ngspice/solver/commands.rs)."""
+
+    def executed(
+        request: session_pb2.SessionRequest,
+        model_root: Path,
+        ngspice: str,
+        environment: Mapping[str, str],
+        *,
+        timeout: int | None,
+        directory: Path,
+    ) -> session_pb2.SessionResult:
+        with tempfile.TemporaryDirectory(prefix="stress-root-") as own:
+            root = Path(own)
+            for entry in Path(model_root).iterdir():
+                (root / entry.name).symlink_to(entry)
+            (root / _OWN).mkdir()
+            (root / _OWN / library.name).symlink_to(library)
+            return execute(
+                request,
+                root,
+                ngspice,
+                environment,
+                timeout=timeout,
+                directory=directory,
+            )
+
+    return executed
 
 
 def _definition(condition: Condition, cell: str) -> list[str]:
@@ -227,7 +269,7 @@ def _currents(
         descriptor.CopyFrom(pdk.descriptor)
         configuration = simulation_pb2.Simulation()
         configuration.CopyFrom(simulation)
-        configuration.includes.append(str(library))
+        configuration.includes.append(f"{_OWN}/{library.name}")
         for named in cells.values():
             added = descriptor.device_classes.add(name=named)
             added.nmos.cell = added.pmos.cell = named
@@ -237,7 +279,12 @@ def _currents(
                 dataclasses.replace(pdk, descriptor=descriptor), configuration
             ),
         )
-        (result,) = analysed(bench.build("stress", [ground("gnd")]), [Op()], including)
+        (result,) = analysed(
+            bench.build("stress", [ground("gnd")]),
+            [Op()],
+            including,
+            execute=_with_model(kernel.execute, library),
+        )
     return {name: abs(result.scalar_i(f"V{name}")) for name in cases}
 
 

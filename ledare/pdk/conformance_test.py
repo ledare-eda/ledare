@@ -686,6 +686,33 @@ def _outputs(
     return found
 
 
+# The directory of a temporary model root that holds the files by which a
+# deck loads a section from its library, each `.lib <library> <section>`
+# (`_libraries_root`).
+_LIBRARIES = "ledare_libraries"
+
+
+def _libraries_root(
+    root: Path, libraries: Sequence[tuple[str, str]], directory: Path
+) -> Path:
+    """A model root in `directory` of `root`'s files, by symbolic links, and
+    a file of each of `libraries`, `<library> <section>`, in `_LIBRARIES`,
+    `<index>.spice`, which loads the section from `root`'s library by
+    `.lib`. A deck includes each such file as the compiler includes a model
+    file, relative to the model root: the solver kernel runs no deck of a
+    `.lib` card nor of an include of a file outside the model root
+    (ledare/toolbox/ngspice/solver/commands.rs), and doesn't read what a deck
+    includes, which ngspice reads as the deck's own lines."""
+    for entry in root.iterdir():
+        (directory / entry.name).symlink_to(entry)
+    (directory / _LIBRARIES).mkdir()
+    for index, (library, section) in enumerate(libraries):
+        (directory / _LIBRARIES / f"{index}.spice").write_text(
+            f'.lib "{root / library}" {section}\n'
+        )
+    return directory
+
+
 class ConformanceTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_testing.load(PDK)
@@ -1294,8 +1321,9 @@ class ConformanceTest(unittest.TestCase):
         )
         simulation = simulation_lib.simulation_of(pdk)
         ngspice, environment = kernel.ngspice()
-        # Each request, and whether it loads its sections from the libraries.
-        cases: list[tuple[session_pb2.SessionRequest, bool]] = []
+        # Each request, and the sections that it loads from the libraries,
+        # `<library> <section>`, of none where it includes Ledare's copies.
+        cases: list[tuple[session_pb2.SessionRequest, list[tuple[str, str]]]] = []
         for condition, compiled_ in zip(conditions, planned):
             request = compiled_.request
             corner, passives = _corner_sections(
@@ -1303,18 +1331,21 @@ class ConformanceTest(unittest.TestCase):
             )
             library = session_pb2.SessionRequest()
             library.CopyFrom(request)
+            loaded: list[tuple[str, str]] = []
             for section in [*simulation.always, *corner.libs, *passives.libs]:
                 own = section_files.section_file(section.file, section.section)
                 line = f'.include "{kernel.MODELS}/{own}"\n'
                 self.assertEqual(request.deck.count(line), 1, line)
                 library.deck = library.deck.replace(
-                    line, f'.lib "{kernel.MODELS}/{section.file}" {section.section}\n'
+                    line,
+                    f'.include "{kernel.MODELS}/{_LIBRARIES}/{len(loaded)}.spice"\n',
                 )
+                loaded.append((section.file, section.section))
             self.assertNotIn(".section", library.deck)
-            cases += [(request, False), (library, True)]
+            cases += [(request, []), (library, loaded)]
 
         def simulated(
-            case: tuple[int, session_pb2.SessionRequest, bool],
+            case: tuple[int, session_pb2.SessionRequest, list[tuple[str, str]]],
         ) -> dict[str, bytes]:
             k, request, libraries = case
             if planned[k].session.mismatch_models:
@@ -1323,7 +1354,11 @@ class ConformanceTest(unittest.TestCase):
                 root = pdk_lib.root(pdk)
             else:
                 root = pdk_lib.models_root(pdk)
-            return _outputs(request, root, ngspice, environment)
+            if not libraries:
+                return _outputs(request, root, ngspice, environment)
+            with tempfile.TemporaryDirectory(prefix="conformance-root-") as directory:
+                own = _libraries_root(root, libraries, Path(directory))
+                return _outputs(request, own, ngspice, environment)
 
         results = map_conditions(
             simulated, [(k // 2, *case) for k, case in enumerate(cases)]

@@ -9,12 +9,8 @@ use ledare_literals::quoted;
 use session_buffa_proto::ledare::sim::Output;
 
 /// BSIM4 instance parameters read back from ngspice (the runner's
-/// readback.rs's `PARAMETERS`, which reads them).
-pub const PARAMETERS: [&str; 7] = ["w", "l", "sa", "sb", "nf", "delvto", "mulu0"];
-
-/// Suffix of the tag of a sample's read-back with every dealt value negated
-/// (the runner's readback.rs's `NEGATED`).
-pub const NEGATED: &str = "n";
+/// readback.rs's `PARAMETERS`, which reads them), of the deck's words.
+pub const PARAMETERS: [&str; 7] = deck_words::READ_BACK_PARAMETERS;
 
 /// A read-back's lines of a deck and the outputs that they write, each named
 /// once in them, so that merging names each member's own.
@@ -43,12 +39,12 @@ impl Source {
     pub fn written(self, tag: &str, directory: &str) -> Written {
         match self {
             Self::Shown => {
-                let output = format!("stress_{tag}.show");
+                let output = deck_words::stress(tag);
                 let target = join_posix(directory, &output);
                 Written {
                     commands: vec![
-                        "set show_exact".to_string(),
-                        format!("show m : {} > {target}", PARAMETERS.join(" ")),
+                        deck_words::SHOW_EXACT.to_string(),
+                        deck_words::read_back(&target),
                     ],
                     outputs: vec![Output {
                         name: output,
@@ -112,8 +108,8 @@ pub fn named(name: &str) -> Result<Source, String> {
 /// (ledare/spec/runner/readback.rs's `tags`, which reads them).
 pub fn tags(seed: u32, negated: bool) -> Vec<String> {
     if negated && seed > 0 {
-        vec![seed.to_string(), format!("{seed}{NEGATED}")]
+        vec![deck_words::tag(seed, false), deck_words::tag(seed, true)]
     } else {
-        vec![seed.to_string()]
+        vec![deck_words::tag(seed, false)]
     }
 }

@@ -704,38 +704,81 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         .deck
     };
     assert!(deck_of(&gf, &mut cache).contains("\ntran 1e-09 1e-06 4.979999999999999e-07 1e-09\n"));
+    // The startup lines that Ledare supports, `set ngbehavior=<word>`, which
+    // stores the transient as before, with whitespace around its `=`, and
+    // `set sqrnoise`, each written as the PDK gives it, to the byte, as main
+    // wrote it, and run by the kernel: a line of whitespace around `=`, or
+    // `set sqrnoise`, stores the transient whole, as main stored it. Any
+    // other startup line, which could change what ngspice stores, and which
+    // the kernel doesn't run, is refused, naming it, `set ßoacheck` among
+    // them, which isn't `soacheck`.
+    let mut spaced = gf.clone();
+    spaced.simulation.spiceinit = vec!["set ngbehavior = hsa".to_string()];
+    let compiled = |pdk: &Process, cache: &mut SpiceCache| {
+        lowered(
+            &rc_fixture(),
+            &default_sim(),
+            &read,
+            &[],
+            false,
+            Some(pdk),
+            Some(readback::Source::Shown),
+            None,
+            cache,
+        )
+    };
+    let verbatim = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(verbatim.spiceinit, ["set ngbehavior = hsa"]);
+    assert!(verbatim.deck.contains("\ntran 1e-09 1e-06\n"));
+    assert_eq!(refused_by_kernel(&verbatim), None);
+    // Horizontal whitespace at its edges too, which main wrote and ngspice
+    // reads past: written as it is, and its transient stored as main stored
+    // it, whole, as a line but `set ngbehavior=<word>` as it stands.
+    spaced.simulation.spiceinit = vec!["  set ngbehavior = hsa\t".to_string()];
+    let edged = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(edged.spiceinit, ["  set ngbehavior = hsa\t"]);
+    assert!(edged.deck.contains("\ntran 1e-09 1e-06\n"));
+    assert_eq!(refused_by_kernel(&edged), None);
+    spaced.simulation.spiceinit = vec![" set ngbehavior=hsa".to_string()];
+    let leading = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(leading.spiceinit, [" set ngbehavior=hsa"]);
+    assert!(leading.deck.contains("\ntran 1e-09 1e-06\n"));
+    assert_eq!(refused_by_kernel(&leading), None);
+    spaced.simulation.spiceinit = vec!["set ngbehavior=hsa".to_string()];
+    spaced
+        .simulation
+        .spiceinit
+        .push("set\tsqrnoise".to_string());
+    let squared = compiled(&spaced, &mut cache).expect("the deck").request;
+    assert_eq!(squared.spiceinit, ["set ngbehavior=hsa", "set\tsqrnoise"]);
+    assert!(squared.deck.contains("\ntran 1e-09 1e-06\n"));
+    assert_eq!(refused_by_kernel(&squared), None);
     for line in [
         "set interp",
         "set NOSTEPSIZELIMIT",
         "set nostep\\sizelimit",
         "set autostop",
+        "set num_threads=1",
+        "set ngbehavior=HSA",
+        "set ngbehavior=hsa extra",
+        "setngbehavior=hsa",
+        "unset ngbehavior",
+        "set sqrnoise=1",
+        "unset sqrnoise",
+        "set \u{00df}oacheck",
     ] {
-        let mut stores_whole = gf.clone();
-        stores_whole.simulation.spiceinit.push(line.to_string());
-        assert!(
-            deck_of(&stores_whole, &mut cache).contains("\ntran 1e-09 1e-06\n"),
+        let mut refused = gf.clone();
+        refused.simulation.spiceinit.push(line.to_string());
+        assert_eq!(
+            compiled(&refused, &mut cache).unwrap_err(),
+            format!(
+                "gf180mcuD's spiceinit: {} isn't a startup line that Ledare supports, \
+                 set ngbehavior=<word> or set sqrnoise",
+                ledare_literals::quoted(line)
+            ),
             "{line}"
         );
     }
-    let mut non_matching_pdk = gf.clone();
-    non_matching_pdk
-        .simulation
-        .spiceinit
-        .push("set \u{00df}oacheck".to_string());
-    assert!(
-        lowered(
-            &rc_fixture(),
-            &default_sim(),
-            &[Analysis::Op],
-            &[],
-            false,
-            Some(&non_matching_pdk),
-            Some(readback::Source::Shown),
-            None,
-            &mut cache,
-        )
-        .is_ok()
-    );
 }
 
 #[test]
@@ -1834,6 +1877,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
     assert_eq!(grad_low.mosfets, 2);
     assert_eq!(grad_low.fingers, 0);
     assert_eq!(grad_low.read_back, "show");
+    assert_eq!(refused_by_kernel(&grad_low.request), None);
 
     // Dealt MC compilation through `compile_simulation` with `sample = 2` in chunk `[1, 2]`:
     // checks `Compiled.seed == 2`, `stress_<s|sn>.show` outputs, `alterparam ledare_sign=-1`,
@@ -1914,6 +1958,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
     );
     assert_eq!(compiled.digest, request_digest(&compiled.request));
     assert!(compiled.request.deck.contains(MODELS_PLACEHOLDER));
+    assert_eq!(refused_by_kernel(&compiled.request), None);
 
     // Noise compilation with real GF180MCU cell_devices succeeds.
     let gf_cd = load_cd("GF180MCUD_CELL_DEVICES");
@@ -1951,6 +1996,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
     )
     .unwrap();
     assert!(noise_compiled.request.deck.contains("onoise_total.m.xm1."));
+    assert_eq!(refused_by_kernel(&noise_compiled.request), None);
 
     // Non-testbench and empty-analyses refusals (exact full strings).
     let mfg_fix = extract_fixture(&compile::Fixture {
@@ -2502,6 +2548,160 @@ fn every_compiled_deck_disables_optran_before_first_analysis() {
     }
 }
 
+/// What the kernel refuses of `request` before ngspice runs: a command that
+/// the deck compiler doesn't write (ledare/toolbox/ngspice/solver/commands.rs).
+fn refused_by_kernel(request: &SessionRequest) -> Option<String> {
+    solver_kernel::commands::refused(&request.deck, &request.spiceinit)
+}
+
+/// The kernel runs each deck that the compiler writes, and refuses a request
+/// of any command that it doesn't, so that each form of the compiler's
+/// commands is one that the kernel allows: each analysis alone and all of
+/// them in one deck, of no PDK and of one with its startup line, a Monte
+/// Carlo seed's, and a switch's, which writes its plots plainly. The
+/// gradient's, the read-back's and a drive's are held in
+/// `gradient_tolerances_and_readback_stress_on_both_pdks`.
+#[test]
+fn every_compiled_deck_is_one_that_the_kernel_runs() {
+    let mut cache = SpiceCache::new();
+    let fix = rc_fixture();
+    let gf = load_pdk("GF180MCUD_PDK");
+    let gf_devices = load_cd("GF180MCUD_CELL_DEVICES");
+    let tran = |method, solver, max_step_s, read_from_s| Analysis::Tran {
+        step_s: 1e-6,
+        stop_s: 1e-5,
+        max_step_s,
+        read_from_s,
+        method,
+        solver,
+    };
+    let analyses = vec![
+        Analysis::Op,
+        Analysis::Dc {
+            source: "VIN".to_string(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        },
+        Analysis::Ac {
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 10,
+        },
+        tran(
+            IntegrationMethod::Trapezoidal,
+            MatrixSolver::Klu,
+            None,
+            None,
+        ),
+        tran(
+            IntegrationMethod::Gear,
+            MatrixSolver::Sparse,
+            Some(1e-7),
+            Some(2e-6),
+        ),
+        Analysis::Noise {
+            output: "out".to_string(),
+            source: "VIN".to_string(),
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 10,
+        },
+    ];
+    let seeded = Condition {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 1,
+        mismatch: true,
+        process: false,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: vec![1, 2],
+    }
+    .simulator_config(&gf)
+    .unwrap();
+    let mut cases: Vec<(String, SimulatorConfig, Vec<Analysis>, Option<&Process>)> = analyses
+        .iter()
+        .map(|analysis| {
+            (
+                format!("{analysis:?}"),
+                default_sim(),
+                vec![analysis.clone()],
+                None,
+            )
+        })
+        .collect();
+    cases.push(("all".to_string(), default_sim(), analyses.clone(), None));
+    cases.push((
+        "all on gf180mcuD".to_string(),
+        default_sim(),
+        analyses,
+        Some(&gf),
+    ));
+    cases.push(("monte carlo".to_string(), seeded, vec![Analysis::Op], None));
+    for (name, sim, analyses, pdk) in &cases {
+        // A PDK whose subcircuits take the stress's scale reads it back, and
+        // its noise analysis lists its cells' devices.
+        let read_back = pdk.map(|_| readback::Source::Shown);
+        let devices = pdk.map(|_| &gf_devices);
+        let low = lowered(
+            &fix,
+            sim,
+            analyses,
+            &[],
+            false,
+            *pdk,
+            read_back,
+            devices,
+            &mut cache,
+        )
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(refused_by_kernel(&low.request), None, "{name}");
+    }
+    // A deck that holds a switch, which writes each plot between `set
+    // plainwrite` and `unset plainwrite`: each analysis's, a noise
+    // analysis's totals and the capture's operating point.
+    let switch = lowered(
+        &switched(),
+        &default_sim(),
+        &[
+            Analysis::Op,
+            Analysis::Noise {
+                output: "out".to_string(),
+                source: "VIN".to_string(),
+                start_hz: 1.0,
+                stop_hz: 10.0,
+                points_per_decade: 1,
+            },
+        ],
+        &[],
+        false,
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    assert_eq!(switch.request.deck.matches("\nset plainwrite\n").count(), 4);
+    assert_eq!(
+        switch.request.deck.matches("\nunset plainwrite\n").count(),
+        4
+    );
+    assert_eq!(refused_by_kernel(&switch.request), None);
+    // The save of no vector, of a fixture whose every net is its ground, and
+    // saves of many, over more than one line.
+    let many: Vec<String> = (0..2 * SAVED_PER_LINE)
+        .map(|n| format!("v(n{n})"))
+        .collect();
+    for line in [analysis_saves(&[]), analysis_saves(&many), saves(&many)].concat() {
+        assert!(deck_words::is_control_line(&line), "{line:?}");
+    }
+}
+
 #[test]
 fn a_decks_least_reltol_is_its_tightest_analysiss_and_a_gradients_of_op_and_dc() {
     use crate::deck::least_reltol;
@@ -2555,6 +2755,32 @@ fn a_decks_least_reltol_is_its_tightest_analysiss_and_a_gradients_of_op_and_dc()
     }
 }
 
+/// The RC fixture with a switch from its output to ground, which its input
+/// controls.
+fn switched() -> ExtractedFixture {
+    let mut fixture = rc_fixture();
+    let module = &mut fixture.testbench.modules[0];
+    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+        unreachable!()
+    };
+    netlist.devices.push(Device {
+        name: "S1".to_string(),
+        kind: Some(device::Kind::Switch(Box::new(Switch {
+            a: "out".to_string(),
+            b: "gnd".to_string(),
+            cp: "in".to_string(),
+            cn: "gnd".to_string(),
+            on: 1e3,
+            off: 1e12,
+            threshold: 0.5,
+            width: 0.1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    fixture
+}
+
 /// A deck that holds a switch writes each plot with ngspice's `plainwrite`
 /// set, and unsets it after, so that a plot of one vector is written without
 /// a copy named `all`: an analysis's, a noise analysis's totals and the
@@ -2562,29 +2788,6 @@ fn a_decks_least_reltol_is_its_tightest_analysiss_and_a_gradients_of_op_and_dc()
 /// `plotted`).
 #[test]
 fn a_switchs_deck_writes_its_plots_plainly() {
-    let switched = || {
-        let mut fixture = rc_fixture();
-        let module = &mut fixture.testbench.modules[0];
-        let Some(module::Body::Netlist(netlist)) = &mut module.body else {
-            unreachable!()
-        };
-        netlist.devices.push(Device {
-            name: "S1".to_string(),
-            kind: Some(device::Kind::Switch(Box::new(Switch {
-                a: "out".to_string(),
-                b: "gnd".to_string(),
-                cp: "in".to_string(),
-                cn: "gnd".to_string(),
-                on: 1e3,
-                off: 1e12,
-                threshold: 0.5,
-                width: 0.1,
-                ..Default::default()
-            }))),
-            ..Default::default()
-        });
-        fixture
-    };
     let noise = Analysis::Noise {
         output: "out".into(),
         source: "VIN".into(),
@@ -2637,5 +2840,569 @@ fn a_switchs_deck_writes_its_plots_plainly() {
             "write $ledare_point all",
             "write $ledare_point no_operating_point",
         ]
+    );
+}
+
+/// The names of a testbench of the circuit's names ([`named_fixture`]).
+#[derive(Clone, Debug)]
+struct Named {
+    /// The nets that the source drives and the resistor's other end.
+    driven: String,
+    output: String,
+    /// The source, the resistor and the capacitor.
+    source: String,
+    resistor: String,
+    capacitor: String,
+    /// The instance of a module of two resistors in series, the net between
+    /// them, and the resistors.
+    instance: String,
+    inner: String,
+    inner_resistors: [String; 2],
+}
+
+/// A testbench of `named`'s names: its source driving its net `driven`
+/// from ground, its resistor from there to its net `output`, its capacitor
+/// from that to ground, and an instance of a module whose two resistors in
+/// series hold its own net `inner` between its ports, which connect to
+/// `driven` and `output`.
+fn named_fixture(named: &Named) -> ExtractedFixture {
+    let connection = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    let [first, second] = &named.inner_resistors;
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "testbench".to_string(),
+            modules: vec![
+                Module {
+                    name: "testbench".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec![
+                            "gnd".to_string(),
+                            named.driven.clone(),
+                            named.output.clone(),
+                        ],
+                        devices: vec![
+                            capacitor(&named.capacitor, &named.output, "gnd", 1e-6),
+                            resistor(&named.resistor, &named.driven, &named.output, 1e3),
+                            vsource(&named.source, &named.driven, "gnd", 1.0, 1.0, 0.0),
+                        ],
+                        instances: vec![Instance {
+                            name: named.instance.clone(),
+                            module: "stage".to_string(),
+                            connections: vec![
+                                connection("a", &named.driven),
+                                connection("y", &named.output),
+                            ],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "stage".to_string(),
+                    kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                    ports: vec![
+                        port_io("a", port::Direction::INPUT),
+                        port_io("y", port::Direction::OUTPUT),
+                    ],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["a".to_string(), "y".to_string(), named.inner.clone()],
+                        devices: vec![
+                            resistor(first, "a", &named.inner, 1e3),
+                            resistor(second, &named.inner, "y", 1e3),
+                        ],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    extract_fixture(&fixture).unwrap()
+}
+
+/// The deck of `named`'s testbench ([`named_fixture`]) of an operating
+/// point, a sweep of its source and a noise analysis of its output, with a
+/// probe of its instance's own net, as the compiler writes it.
+fn named_deck(named: &Named, cache: &mut SpiceCache) -> SessionRequest {
+    let analyses = [
+        Analysis::Op,
+        Analysis::Dc {
+            source: named.source.clone(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        },
+        Analysis::Noise {
+            output: named.output.clone(),
+            source: named.source.clone(),
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 10,
+        },
+    ];
+    let probe = format!("{}.{}", named.instance, named.inner);
+    lowered(
+        &named_fixture(named),
+        &default_sim(),
+        &analyses,
+        &[probe],
+        false,
+        None,
+        None,
+        None,
+        cache,
+    )
+    .unwrap_or_else(|error| panic!("{named:?}: {error}"))
+    .request
+}
+
+/// The RC testbench's names, but where `named` gives its own.
+fn rc_named() -> Named {
+    Named {
+        driven: "in".to_string(),
+        output: "out".to_string(),
+        source: "VIN".to_string(),
+        resistor: "R1".to_string(),
+        capacitor: "C1".to_string(),
+        instance: "DUT".to_string(),
+        inner: "mid".to_string(),
+        inner_resistors: ["R1".to_string(), "R2".to_string()],
+    }
+}
+
+/// A bus's net, `signal[3]`, which the circuit's names take
+/// (ledare/circuit/names.rs, `is_net_name`), is saved, `v(signal[3])`, and a
+/// noise analysis's output, `noise v(signal[3]) ...`, in a deck that the
+/// kernel runs; so is an instance's own net of a bus's, by the capture and a
+/// probe, `v(xdut.mid[0])`.
+#[test]
+fn a_bus_net_is_saved_and_a_noise_analysiss_output_in_a_deck_that_the_kernel_runs() {
+    let mut cache = SpiceCache::new();
+    let named = Named {
+        output: "signal[3]".to_string(),
+        inner: "mid[0]".to_string(),
+        ..rc_named()
+    };
+    let request = named_deck(&named, &mut cache);
+    let lines: Vec<&str> = request.deck.lines().collect();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("save v(in) v(signal[3]) i(VVIN) v(xDUT.mid[0])")),
+        "{}",
+        request.deck
+    );
+    assert!(lines.contains(&"noise v(signal[3]) VVIN dec 10 1.0 1000000.0 1"));
+    assert!(lines.contains(&"save v(xDUT.mid[0])"), "{}", request.deck);
+    assert_eq!(refused_by_kernel(&request), None);
+}
+
+/// A PDK's model file whose path holds a space is included by its quoted
+/// path, `.include "@LEDARE_MODELS@/.../model notes.inc"`, in a deck that
+/// the kernel runs; one outside the model root, by `..` or as an absolute
+/// path, or not on one line, the compiler refuses, naming it, as the kernel
+/// would refuse the deck (`deck_words::is_model_path`).
+#[test]
+fn a_model_file_with_a_space_in_its_path_is_included_and_one_outside_the_root_refused() {
+    let mut cache = SpiceCache::new();
+    let gf = load_pdk("GF180MCUD_PDK");
+    let compiled = |pdk: &Process, cache: &mut SpiceCache| {
+        lowered(
+            &rc_fixture(),
+            &default_sim(),
+            &[Analysis::Op],
+            &[],
+            false,
+            Some(pdk),
+            Some(readback::Source::Shown),
+            None,
+            cache,
+        )
+    };
+    let mut spaced = gf.clone();
+    let path = "gf180mcuD/libs.tech/ngspice/model notes.inc";
+    spaced.simulation.includes.push(path.to_string());
+    let request = compiled(&spaced, &mut cache).unwrap().request;
+    assert!(
+        request
+            .deck
+            .lines()
+            .any(|line| line == format!(".include \"{MODELS_PLACEHOLDER}/{path}\"")),
+        "{}",
+        request.deck
+    );
+    assert_eq!(refused_by_kernel(&request), None);
+    for path in [
+        "../escape.inc",
+        "gf180mcuD/../../escape.inc",
+        "/etc/escape.inc",
+        "gf180mcuD/a\"b.inc",
+        "gf180mcuD/a\nb.inc",
+    ] {
+        let mut outside = gf.clone();
+        outside.simulation.includes.push(path.to_string());
+        assert_eq!(
+            compiled(&outside, &mut cache).unwrap_err(),
+            format!(
+                "gf180mcuD's model file {} isn't a path under its root that a deck includes: \
+                 relative, of no `..`, and of no `\"` nor a control character",
+                ledare_literals::quoted(path)
+            ),
+            "{path:?}"
+        );
+    }
+}
+
+/// Draws of names of the circuit's forms (ledare/circuit/names.rs) by a
+/// fixed generator (xorshift64*), so that each run draws the same.
+struct Draws(u64);
+
+impl Draws {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    fn pick(&mut self, from: &[u8]) -> char {
+        from[(self.next() % from.len() as u64) as usize] as char
+    }
+
+    /// A name of a first character of `[A-Za-z_]` and up to 8 of `rest`.
+    fn name(&mut self, rest: &[u8]) -> String {
+        const FIRST: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_";
+        let length = (self.next() % 9) as usize;
+        let first = self.pick(FIRST);
+        std::iter::once(first)
+            .chain((0..length).map(|_| self.pick(rest)))
+            .collect()
+    }
+
+    /// `count` names of `rest`, none of `taken`'s nor of another's in any
+    /// case, as ngspice reads names regardless of case, nor ngspice's ground
+    /// or its temperature's.
+    fn names<const N: usize>(&mut self, rest: &[u8], taken: &[&str]) -> [String; N] {
+        let mut found: Vec<String> = Vec::new();
+        while found.len() < N {
+            let name = self.name(rest);
+            let lower = name.to_ascii_lowercase();
+            let clash = |other: &str| other.eq_ignore_ascii_case(&lower);
+            if !["gnd", "temper"].contains(&lower.as_str())
+                && !taken.iter().any(|other| clash(other))
+                && !found.iter().any(|other| clash(other))
+            {
+                found.push(name);
+            }
+        }
+        found.try_into().unwrap()
+    }
+}
+
+/// Every deck of names that the circuit takes, drawn at random, is one that
+/// the kernel runs: nets of letters, digits, `_`, dots and brackets
+/// (`is_net_name`), saved, swept through, probed inside an instance and a
+/// noise analysis's output; and devices' and instances' names
+/// (`is_name`), saved as sources' currents, swept, and named by their
+/// noise totals. The kernel's words are the compiler's (`deck_words`), of
+/// the circuit's names, so no such deck is refused.
+#[test]
+fn every_deck_of_names_that_the_circuit_takes_is_one_that_the_kernel_runs() {
+    const NAME: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+    const NET: &[u8] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_..[[]]..[[]]";
+    let mut cache = SpiceCache::new();
+    let mut draws = Draws(0x5EED_1EDA_2E00_0001);
+    let mut nets = String::new();
+    for _ in 0..64 {
+        let [driven, output] = draws.names::<2>(NET, &[]);
+        let [inner] = draws.names::<1>(NET, &["a", "y"]);
+        let [source, resistor, capacitor] = draws.names::<3>(NAME, &[]);
+        let [instance] = draws.names::<1>(NAME, &[]);
+        let inner_resistors = draws.names::<2>(NAME, &[]);
+        let named = Named {
+            driven,
+            output,
+            source,
+            resistor,
+            capacitor,
+            instance,
+            inner,
+            inner_resistors,
+        };
+        for net in [&named.driven, &named.output, &named.inner] {
+            assert!(circuit::names::is_net_name(net), "{net:?}");
+            nets.push_str(net);
+        }
+        for name in [&named.source, &named.resistor, &named.instance] {
+            assert!(circuit::names::is_name(name), "{name:?}");
+        }
+        let request = named_deck(&named, &mut cache);
+        assert_eq!(refused_by_kernel(&request), None, "{named:?}");
+    }
+    // The draws hold each kind of a net's characters.
+    for kind in [
+        char::is_ascii_uppercase,
+        char::is_ascii_lowercase,
+        char::is_ascii_digit,
+        |c: &char| *c == '_',
+        |c: &char| *c == '.',
+        |c: &char| *c == '[',
+        |c: &char| *c == ']',
+    ] {
+        assert!(nets.chars().any(|c| kind(&c)), "{nets}");
+    }
+}
+
+/// A testbench whose source, switch and own net are two instances deep,
+/// `DUT.CORE`: its source `VIN` drives the net `signal` of `CORE` through
+/// a resistor to its net `mid` and a switch to ground, `CORE`'s `signal`
+/// is `DUT`'s and the testbench's; and a source of the testbench's own,
+/// `VREF`, drives its net `ref` through a resistor to ground.
+fn nested_fixture() -> ExtractedFixture {
+    let connection = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    let instance = |name: &str, module: &str| Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: vec![connection("signal", "signal"), connection("vss", "vss")],
+        ..Default::default()
+    };
+    let ports = || {
+        vec![
+            port_io("signal", port::Direction::OUTPUT),
+            port_io("vss", port::Direction::INOUT),
+        ]
+    };
+    let switch = Device {
+        name: "S1".to_string(),
+        kind: Some(device::Kind::Switch(Box::new(Switch {
+            a: "mid".to_string(),
+            b: "vss".to_string(),
+            cp: "signal".to_string(),
+            cn: "vss".to_string(),
+            on: 1e3,
+            off: 1e12,
+            threshold: 0.5,
+            width: 0.1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "testbench".to_string(),
+            modules: vec![
+                Module {
+                    name: "testbench".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["gnd".to_string(), "signal".to_string(), "ref".to_string()],
+                        devices: vec![
+                            resistor("RL", "signal", "gnd", 1e3),
+                            vsource("VREF", "ref", "gnd", 1.0, 1.0, 0.0),
+                            resistor("RREF", "ref", "gnd", 1e3),
+                        ],
+                        instances: vec![Instance {
+                            connections: vec![
+                                connection("signal", "signal"),
+                                connection("vss", "gnd"),
+                            ],
+                            ..instance("DUT", "outer")
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "outer".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: ports(),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["signal".to_string(), "vss".to_string()],
+                        instances: vec![instance("CORE", "core")],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "core".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: ports(),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["signal".to_string(), "vss".to_string(), "mid".to_string()],
+                        devices: vec![
+                            vsource("VIN", "signal", "vss", 1.0, 0.0, 0.0),
+                            resistor("RM", "signal", "mid", 1e3),
+                            switch,
+                        ],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    extract_fixture(&fixture).unwrap()
+}
+
+/// Each name that a deck gives a source, a device or a node inside
+/// instances is one that the kernel runs: a sweep of a source two instances
+/// deep by its flat name without its letter, `dc V.xdut.xcore.vvin ...`, in
+/// any case in which the fixture gives it, as ngspice folds a name's; a
+/// probe of a net there, `v(xDUT.xCORE.mid)`, which the capture saves too;
+/// and the noise totals of the devices there, of a switch's control's card
+/// among them, `onoise_total_r.xdut.xcore.rs1#control`. A source inside
+/// instances is named nowhere else: the compiler refuses one as a noise
+/// analysis's source or a drive's, naming it, as it saves the currents of
+/// the testbench's own sources alone.
+#[test]
+fn a_nested_source_device_and_node_are_named_as_the_kernel_runs_them() {
+    let mut cache = SpiceCache::new();
+    let fixture = nested_fixture();
+    let nested = ".xdut.xcore.vvin";
+    let analyses = [
+        Analysis::Op,
+        Analysis::Dc {
+            source: nested.to_string(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        },
+        Analysis::Noise {
+            output: "ref".to_string(),
+            source: "VREF".to_string(),
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 10,
+        },
+    ];
+    let request = lowered(
+        &fixture,
+        &default_sim(),
+        &analyses,
+        &["DUT.CORE.mid".to_string()],
+        false,
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap()
+    .request;
+    let lines: Vec<&str> = request.deck.lines().collect();
+    assert!(
+        lines.contains(&"dc V.xdut.xcore.vvin 0.0 1.0 0.5"),
+        "{}",
+        request.deck
+    );
+    let saved = |vector: &str| {
+        lines
+            .iter()
+            .any(|line| line.starts_with("save ") && line.split(' ').any(|word| word == vector))
+    };
+    for vector in [
+        "v(xDUT.xCORE.mid)",
+        "i(VVREF)",
+        "onoise_total_r.xdut.xcore.rrm",
+        "onoise_total_r.xdut.xcore.rs1#control",
+    ] {
+        assert!(saved(vector), "{vector}: {}", request.deck);
+    }
+    assert!(!saved("i(VVIN)"), "{}", request.deck);
+    assert!(
+        lines.contains(&"save v(xDUT.xCORE.mid)"),
+        "{}",
+        request.deck
+    );
+    assert_eq!(refused_by_kernel(&request), None);
+
+    // The same source in upper and mixed case, which ngspice finds as it
+    // folds a name's case, written as the fixture gives it, as main writes
+    // it, and run.
+    for name in [".XDUT.XCORE.VVIN", ".xDut.xCore.vVin"] {
+        let sweep = Analysis::Dc {
+            source: name.to_string(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        };
+        let request = lowered(
+            &fixture,
+            &default_sim(),
+            &[Analysis::Op, sweep],
+            &[],
+            false,
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap()
+        .request;
+        let line = format!("dc V{name} 0.0 1.0 0.5");
+        assert!(
+            request.deck.lines().any(|found| found == line),
+            "{}",
+            request.deck
+        );
+        assert_eq!(refused_by_kernel(&request), None, "{name}");
+    }
+
+    // A source inside instances as a noise analysis's source, or a drive's.
+    let noise = Analysis::Noise {
+        output: "ref".to_string(),
+        source: nested.to_string(),
+        start_hz: 1.0,
+        stop_hz: 1e6,
+        points_per_decade: 10,
+    };
+    assert_eq!(
+        lowered(
+            &fixture,
+            &default_sim(),
+            &[noise],
+            &[],
+            false,
+            None,
+            None,
+            None,
+            &mut cache
+        )
+        .unwrap_err(),
+        format!(
+            "noise source {} is not a top-level device of testbench; use the exact schematic \
+             source name",
+            ledare_literals::quoted(nested)
+        )
+    );
+    let top = fixture
+        .testbench
+        .modules
+        .iter()
+        .find(|module| module.name == "testbench")
+        .unwrap();
+    assert_eq!(
+        crate::deck::source_commands(top, &[(nested.to_string(), 1.0)]).unwrap_err(),
+        format!(
+            "source {} is not a top-level device of testbench; use the exact schematic source \
+             name",
+            ledare_literals::quoted(nested)
+        )
     );
 }

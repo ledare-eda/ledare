@@ -22,7 +22,7 @@ use simulation_rust_proto::ledare::Simulation as SimulationFile;
 
 use crate::adapt::{
     Analysis, Condition, Drive, IntegrationMethod, MatrixSolver, NOISE_MAX_HZ, NOISE_MIN_HZ,
-    Simulation, condition_of, driven, extract_fixture, simulation_of,
+    Simulation, analysis_of, condition_of, driven, extract_fixture, simulation_of,
 };
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::mismatch::{Estimated, Unit};
@@ -1631,4 +1631,65 @@ fn driven_top_schematic_drop_uncovers_child_schematic() {
     .unwrap();
     assert_eq!(updated.schematics.len(), 1);
     assert_eq!(updated.schematics.get("child"), Some(&child_schem));
+}
+
+/// A DC sweep's source is one that the deck names as it sweeps it
+/// (`deck_words::swept`, `is_swept`): a device of the top module's, `VIN`,
+/// or the flat name of a source inside instances without its letter, as
+/// ngspice names it there, `.xdut.vvin`, in any case; the compiler refuses
+/// any other,
+/// naming it, so that it writes no sweep that the kernel doesn't run.
+#[test]
+fn a_dc_sweeps_source_is_a_top_devices_or_one_inside_instances_by_its_flat_name() {
+    let dc = |source: &str| compile::Analysis {
+        kind: Some(compile::analysis::Kind::Dc(Box::new(compile::Dc {
+            source: source.to_string(),
+            start: MessageField::some(qty(0.0, "V")),
+            stop: MessageField::some(qty(1.0, "V")),
+            step: MessageField::some(qty(0.5, "V")),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    // In any case, as ngspice folds a name's case.
+    for source in [
+        "VIN",
+        "_in",
+        ".xdut.vvin",
+        ".xdut.xcore.vvin",
+        ".XDUT.VVIN",
+        ".xDut.xCore.vVin",
+    ] {
+        assert!(
+            matches!(analysis_of(&dc(source)), Ok(Analysis::Dc { .. })),
+            "{source:?}"
+        );
+    }
+    for source in [
+        "",
+        "VIN extra",
+        "VIN;",
+        "VIN\n",
+        "1VIN",
+        ".xdut",
+        ".xdut.rr1",
+        ".dut.vvin",
+        ".DUT.VVIN",
+        ".XDUT.RR1",
+        // A trailing space, which no name of the circuit's holds, and the
+        // Kelvin sign, which Unicode folds to `k` and ngspice doesn't.
+        "ViN ",
+        ".xDu\u{212A}.VvIn",
+    ] {
+        assert_eq!(
+            analysis_of(&dc(source)).unwrap_err(),
+            format!(
+                "invalid DC sweep source name {}: a sweep's source is a voltage source of the \
+                 top module by its device's name, of the circuit's names (VIN), or one inside \
+                 instances by ngspice's flat name of it without its letter (.xdut.vvin)",
+                ledare_literals::quoted(source)
+            ),
+            "{source:?}"
+        );
+    }
 }
