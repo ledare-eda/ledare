@@ -439,38 +439,52 @@ follower = fixture(
 
   - **At DC and in a transient** it is that law of its control at that instant.
     It has no state, so no hysteresis, and no charge, so it injects none and its
-    control has no feedthrough. At an operating point it is in the state that
-    its control's value there gives, so a transient that opens it starts from
-    that state: where its control's source holds it on at the start, from the
-    tracking state.
+    control has no capacitive feedthrough. At an operating point it is in the
+    state that its control's value there gives, so a transient that opens it
+    starts from that state: where its control's source holds it on at the start,
+    from the tracking state.
   - **In an AC analysis** it is its linearisation at the operating point: from
     `a` to `b` the conductance that its control's value there gives, and a
-    transconductance from its control, `v(a, b)` times the conductance's slope,
-    which is 0 outside the band and where no voltage is across the switch. So a
-    switch held on is a resistor of `on`, and one held off a resistor of `off`.
-  - **In a noise analysis** it is noiseless: a fixture that wants its on
-    resistance's noise puts a `resistor` in series and gives the switch a small
-    `on`.
+    transconductance from its control, `v(a, b)` times the conductance's slope.
+    The two are apart: the transconductance is 0 outside the band and where no
+    voltage is across the switch, and the conductance is the law's wherever the
+    control stands. So a switch held on is a resistor of `on`, one held off a
+    resistor of `off`, and one at its band's middle with no voltage across it a
+    resistor of the geometric mean of the two, 31.6 Mohm of 1 kohm and 1e12 ohm.
+  - **In a noise analysis** it contributes no noise of its own, but its
+    conductance still shapes how the other elements' noise reaches the output: a
+    fixture that wants its on resistance's noise puts a `resistor` in series and
+    gives the switch a small `on`.
   - **In a Monte Carlo run** it has no mismatch, as an ideal element has none.
 
   So it is the neighbour without its charge and its noise: a block's bench that
   uses one measures the block's own share, and the real neighbour's is measured
   in the parent that places both.
 
-  In ngspice its current is the law's within 1e-8 of it and what the law moves
-  by where `v(cp, cn)` moves by four last places of the greatest of `|v(cp)|`,
-  `|v(cn)|` and `|threshold|`, and `v(a, b)` by four of the greater of `|v(a)|`
-  and `|v(b)|`, and it has `v(a, b)`'s sign and lies between `off`'s and `on`'s:
-  a band of nanovolts beside pins at volts, or pins that stand at many times the
-  voltage across the switch, is held to no more than those last places. Its band
-  must be wide enough that four last places of its control move its current by
-  less than its operating point's tolerance: at least about 1.3e-15 × ln(`off` /
-  `on`) × |`threshold`| / `reltol`, where `reltol` is 1e-6 of an operating point
-  or a DC sweep and 1e-9 of one under a gradient, and of an AC, transient or
-  noise analysis 1e-3, which every band within the bounds meets. A switch of 1
-  kohm and 1e12 ohm at 1.65 V needs 46 nV, and 46 µV under a gradient; a
-  narrower band is refused where its deck is compiled, naming the switch and the
-  band that it needs.
+  In ngspice its current at an operating point, and its control's
+  transconductance in an AC analysis, are the law's within the sum of two
+  allowances. The first is the card's arithmetic: 1e-8 of the law's current, and
+  of the transconductance 1e-8 of |`v(a, b)`| × `G` × ln(`off` / `on`) /
+  `width`, where `G` is the law's conductance at that control, so that it is
+  defined where the law's slope is 0. The second is the law's greatest
+  excursion, of the current or of the transconductance, where `v(cp, cn)` moves
+  by up to four last places of the greatest of `|v(cp)|`, `|v(cn)|` and
+  `|threshold|`, and `v(a, b)` by up to four of the greater of `|v(a)|` and
+  `|v(b)|`, either way, an extremum inside those intervals included. Its current
+  has `v(a, b)`'s sign and lies between `off`'s and `on`'s. A band of nanovolts
+  beside pins at volts, or pins that stand at many times the voltage across the
+  switch, is held to no more than those last places.
+
+  Its band must be wide enough that four last places of its control move its
+  current by less than the tolerance of its deck's operating points: at least
+  about 1.3e-15 × ln(`off` / `on`) × |`threshold`| / `reltol`, where `reltol` is
+  the tightest of the deck's analyses', 1e-6 of an operating point or a DC sweep
+  and 1e-9 of one under a gradient, and of an AC, transient or noise analysis
+  1e-3, which every band within the bounds meets. So a simulation that adds an
+  operating point to a transient can refuse a band that the transient alone
+  took. A switch of 1 kohm and 1e12 ohm at 1.65 V needs 46 nV, and 46 µV under a
+  gradient; a narrower band is refused where its deck is compiled, naming the
+  switch and the band that it needs.
 
 - `vcvs(gain)` and `vccs(transconductance)` are the linear controlled sources,
   pins `p` and `n`, their output, and `cp` and `cn`, their control: a `vcvs`
@@ -525,13 +539,18 @@ A neighbour that switches or decides is drawn of the three:
   controlled by `v(vin, vdac)` and by `v(vdac, vin)`, whose decision two holds
   pass on for the block to read, each a switch into a capacitor buffered by a
   `vcvs` of gain 1, the first closed while the comparator's clock is high and
-  the second while it is low. The elements check none of what makes its decision
-  the ideal one, so the bench states each and its measurement holds it:
+  the second while it is low. The pair's two switches have
+  `threshold = q("0 V")` and one `width`, so that with their controls of
+  opposite sign a difference at least half that band from zero puts one on and
+  the other off. A pair at another threshold, as a sampler's half supply copied,
+  leaves both off near equality, where the aperture's condition below still
+  holds. The elements check none of what makes its decision the ideal one, so
+  the bench states each and its measurement holds it:
   - **the aperture:** until the clock has left the first hold's band, which
     turns that hold off, the difference that the nodes have, not the input's
-    nominal one, keeps its sign and stays at least half the band from zero.
-    Inside half the band both switches of the pair are between `on` and `off`,
-    and the held level can be in part the previous decision;
+    nominal one, keeps its sign and stays at least half the pair's band from
+    zero. Inside half the band both switches of the pair are between `on` and
+    `off`, and the held level can be in part the previous decision;
   - **the settling:** the aperture starts a settling time before the clock
     enters that band, some time constants of `on` and the node's and the hold's
     capacitances;

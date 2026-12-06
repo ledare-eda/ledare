@@ -265,24 +265,24 @@ fixture's switch and controlled sources are elements, ..."): its resistance from
 where it is at most `threshold - width / 2`, and between them its logarithm goes
 from `ln(off)` to `ln(on)` as `3 s^2 - 2 s^3`, with
 `s = 1/2 + (v(cp, cn) - threshold) / width`. It has no state, no charge and no
-noise. The law is stated on the message, and each simulator's compiler writes it
-in its own words. Both validators (ledare/circuit/validate.py and validate.rs,
-held equal by the parity cases) refuse it outside a testbench, and refuse, each
-naming the device: a value that isn't finite; a resistance outside 1e-6 Ω to
-1e15 Ω; an `off` less than twice `on`; a threshold more than 1e6 V from 0; and a
-`width` outside 1e-9 V to 1e6 V or below 1e-9 of the threshold's magnitude. The
-bounds are conservative, not measured edges of failure: four cases outside them
-were measured to go wrong in ngspice without a word (an `exp` that stops at
-1e99, a band that its threshold absorbs, a band too wide to have a slope, and a
-slope that the difference of two close logarithms loses), and cases at the
-bounds' corners and drawn within them were measured to hold. Nor are they a
-promise that every value within them is realised to an accuracy: that accuracy
-is each simulator's compiler's to state and hold by a test, and a compiler that
-can't hold a switch to it refuses the switch at deck compilation, naming it. The
-measurements, of the cubic beside a clamped line, a quintic, two `tanh` and
-ngspice's own `S` switch, and of the card at the bounds' corners, are in
-[fixture_switches.md](../../proposals/fixture_switches.md) ("The transition's
-law" and "The card at its values' bounds").
+noise of its own. The law is stated on the message, and each simulator's
+compiler writes it in its own words. Both validators (ledare/circuit/validate.py
+and validate.rs, held equal by the parity cases) refuse it outside a testbench,
+and refuse, each naming the device: a value that isn't finite; a resistance
+outside 1e-6 Ω to 1e15 Ω; an `off` less than twice `on`; a threshold more than
+1e6 V from 0; and a `width` outside 1e-9 V to 1e6 V or below 1e-9 of the
+threshold's magnitude. The bounds are conservative, not measured edges of
+failure: four cases outside them were measured to go wrong in ngspice without a
+word (an `exp` that stops at 1e99, a band that its threshold absorbs, a band too
+wide to have a slope, and a slope that the difference of two close logarithms
+loses), and cases at the bounds' corners and drawn within them were measured to
+hold. Nor are they a promise that every value within them is realised to an
+accuracy: that accuracy is each simulator's compiler's to state and hold by a
+test, and a compiler that can't hold a switch to it refuses the switch at deck
+compilation, naming it. The measurements, of the cubic beside a clamped line, a
+quintic, two `tanh` and ngspice's own `S` switch, and of the card at the bounds'
+corners, are in [fixture_switches.md](../../proposals/fixture_switches.md) ("The
+transition's law" and "The card at its values' bounds").
 
 The ngspice deck compilation writes a switch as a behavioural current source of
 the law, which reads its control from a node that a controlled source holds at
