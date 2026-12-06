@@ -45,7 +45,11 @@
 #   module holds, so that `//...` builds, made the module's
 #   ledare/tests/estimates_test/BUILD.bazel for its own build.
 set -u
-workspace=$(git rev-parse --show-toplevel) || exit 1
+# The checkout's path whole: a command substitution drops every trailing
+# newline, so the path's own too, were it not for the `x` after git's.
+workspace=$(git rev-parse --show-toplevel && printf x) || exit 1
+workspace=${workspace%x}
+workspace=${workspace%?}
 here=$workspace/framework_tests/downstream_sweep
 # Without a temporary directory of its own, every path below would be one of
 # the root's.
@@ -64,6 +68,9 @@ bazel_in_module() {
 }
 
 cleanup() {
+  # The link to the checkout first, so that nothing below reaches it, nor
+  # stays behind when a second interrupt cuts the cleanup short.
+  rm -f "$copy/ledare"
   if [ -d "$module" ]; then
     bazel_in_module clean --expunge > /dev/null 2>&1
     bazel_in_module shutdown > /dev/null 2>&1
@@ -88,11 +95,14 @@ mkdir "$module"
   tar --null -T - -cf -) | (cd "$module" && tar -xf -)
 git -C "$module" init -q
 
-# In place of the quick start's pin of a commit: Ledare at this checkout.
-awk -v path="$workspace" '
+# In place of the quick start's pin of a commit: Ledare at this checkout, by
+# a link to it beside the module, whose fixed path needs no quoting in
+# Starlark, whatever characters the checkout's own path has.
+ln -s "$workspace" "$copy/ledare" || exit 1
+awk '
   /^git_override\(/ {
     skip = 1
-    printf "local_path_override(\n    module_name = \"ledare\",\n    path = \"%s\",\n)\n", path
+    printf "local_path_override(\n    module_name = \"ledare\",\n    path = \"../ledare\",\n)\n"
     next
   }
   skip && /^\)/ { skip = 0; next }
