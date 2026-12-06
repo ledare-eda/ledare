@@ -473,7 +473,11 @@ follower = fixture(
   `|v(b)|`, either way, an extremum inside those intervals included. Its current
   has `v(a, b)`'s sign and lies between `off`'s and `on`'s. A band of nanovolts
   beside pins at volts, or pins that stand at many times the voltage across the
-  switch, is held to no more than those last places.
+  switch, is held to no more than those last places. The bound is measured where
+  sources hold every pin of the switch. A control that the circuit makes, as a
+  comparator's pair reading the block's output, is solved only to Newton's
+  tolerances, which can leave it further out than four last places, and near a
+  narrow band's edge its transconductance moves with it.
 
   Its band must be wide enough that four last places of its control move its
   current by less than the tolerance of its deck's operating points: at least
@@ -542,10 +546,10 @@ A neighbour that switches or decides is drawn of the three:
   the second while it is low. The pair's two switches have
   `threshold = q("0 V")` and one `width`, so that with their controls of
   opposite sign a difference at least half that band from zero puts one on and
-  the other off. A pair at another threshold, as a sampler's half supply copied,
-  leaves both off near equality, where the aperture's condition below still
-  holds. The elements check none of what makes its decision the ideal one, so
-  the bench states each and its measurement holds it:
+  the other off. A pair at a sampler's threshold of 1.65 V copied leaves both
+  off near equality, and a pair at -1.65 V both on, where the aperture's
+  condition below still holds. The elements check none of what makes its
+  decision the ideal one, so the bench states each and its measurement holds it:
   - **the aperture:** until the clock has left the first hold's band, which
     turns that hold off, the difference that the nodes have, not the input's
     nominal one, keeps its sign and stays at least half the pair's band from
