@@ -866,6 +866,27 @@ class EqualityTest(unittest.TestCase):
             self.assertNotEqual(Result(other), named)
 
 
+class SnapshotTest(unittest.TestCase):
+    def test_a_named_result_reads_and_compares_its_message_as_it_was_made(
+        self,
+    ) -> None:
+        """A result that names its plot takes a copy of its message as it is
+        made: a change to the caller's message after, naming another plot,
+        changes neither what it reads nor what it compares."""
+        results = _Results(self)
+        analyses = _bits_session(results, "snap")
+        message = protocol_pb2.AnalysisResult()
+        message.CopyFrom(analyses[4])
+        first = Result(message, plots=results.plots)
+        message.plot.file = analyses[5].plot.file
+        second = Result(message, plots=results.plots)
+        one = Result(_held([1.0, 1.0]))
+        self.assertNotEqual(first, second)
+        self.assertEqual(first, one)
+        self.assertNotEqual(second, one)
+        self.assertEqual(first.v("in").tolist(), [1.0, 1.0])
+
+
 class RefusalTest(unittest.TestCase):
     def _referenced(self, results: _Results) -> protocol_pb2.AnalysisResult:
         _, referenced = _inline_and_referenced(
@@ -1064,6 +1085,28 @@ class RefusalTest(unittest.TestCase):
         failure = results.plots.failure()
         self.assertIsNotNone(failure)
         self.assertIn("Not a directory", str(failure))
+
+    def test_memory_refuses_parts_that_are_not_its_points_bytes(self) -> None:
+        """A reader of memory is refused as it is made where a vector's parts
+        aren't the bytes of its plot's points: a real part of other
+        length, or an imaginary part neither of its length nor of none."""
+        two = struct.pack("<2d", 1.0, 2.0)
+        one = struct.pack("<d", 1.0)
+        for real, imaginary in ((one, b""), (two + one, b""), (two, one)):
+            with self.assertRaisesRegex(
+                ValueError,
+                "^vector 1 of '0_0.arrow' of 's' holds .* bytes of real parts",
+            ):
+                _plots.MemoryPlots(
+                    [(False, "s", "0_0.arrow", 2, [(1, real, imaginary)])]
+                )
+        for imaginary in (b"", two):
+            memory = _plots.MemoryPlots(
+                [(False, "s", "0_0.arrow", 2, [(1, two, imaginary)])]
+            )
+            self.assertEqual(
+                memory.plot(False, "s", "0_0.arrow", 2).vector(1), (two, imaginary)
+            )
 
     def test_memory_reads_no_file(self) -> None:
         """Of memory, a session whose directory is a file now, or is gone,

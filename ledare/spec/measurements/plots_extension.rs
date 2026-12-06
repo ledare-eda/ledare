@@ -184,6 +184,36 @@ mod _plots {
         }
     }
 
+    /// Refused where `parts`, the vector at `index` of the plot that
+    /// `reference` names, aren't the bytes of its points: its real part's a
+    /// float64 of each point, and its imaginary part's the same, or none of
+    /// a real plot.
+    fn sized(py: Python<'_>, reference: &Reference, index: usize, parts: &Parts) -> PyResult<()> {
+        let wanted = reference.points.checked_mul(8).ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "{} of {} has {} points, past what memory holds",
+                ledare_literals::quoted(&reference.file),
+                ledare_literals::quoted(&reference.session),
+                reference.points
+            ))
+        })?;
+        let (real, imaginary) = (
+            parts.0.bind(py).as_bytes().len() as u64,
+            parts.1.bind(py).as_bytes().len() as u64,
+        );
+        if real != wanted || (imaginary != 0 && imaginary != wanted) {
+            return Err(PyValueError::new_err(format!(
+                "vector {index} of {} of {} holds {real} bytes of real parts and {imaginary} \
+                 of imaginary ones, where its {} points take {wanted} of each, or none of \
+                 imaginary ones of a real plot",
+                ledare_literals::quoted(&reference.file),
+                ledare_literals::quoted(&reference.session),
+                reference.points
+            )));
+        }
+        Ok(())
+    }
+
     /// Whether `one` and `other` are a vector's parts of the same bytes.
     fn same(py: Python<'_>, one: &Parts, other: &Parts) -> bool {
         one.0.bind(py).as_bytes() == other.0.bind(py).as_bytes()
@@ -195,7 +225,8 @@ mod _plots {
     /// results name, by the names that they give it, its points and the
     /// vectors that they name, each its real and imaginary parts' bytes, as
     /// `Plot.vector` gives them, which it gives as they are, copying none.
-    /// Made of `held`, each such plot, or of readers `joined`; what it
+    /// Made of `held`, each such plot, each vector's parts refused where
+    /// they aren't the bytes of its points, or of readers `joined`; what it
     /// holds is never replaced, so that `in_place` says, as of directories
     /// read in place, that two results that name one plot of it hold the
     /// same values, and no read of it fails of the machine (`failure`). It
@@ -221,10 +252,10 @@ mod _plots {
                     points,
                 };
                 for (index, real, imaginary) in vectors {
+                    let parts = (real, imaginary);
+                    sized(py, &reference, index, &parts)?;
                     memory
-                        .hold(&reference, index, (real, imaginary), |one, other| {
-                            same(py, one, other)
-                        })
+                        .hold(&reference, index, parts, |one, other| same(py, one, other))
                         .map_err(PyValueError::new_err)?;
                 }
             }

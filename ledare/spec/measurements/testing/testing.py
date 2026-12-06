@@ -11,20 +11,28 @@ end-to-end execution (`Executed`, `executed`, `measured`, `shown`) without
 exposing Ledare's internal simulator, PDK, or deck-compiler packages directly.
 
 The results that it simulates name their plots, as a spec check's do, among
-directories that the facade keeps for as long as the test's process lives
-(`_kept`), and `call`, and so `executed`, `measured` and `shown`, gives a
-type's program those directories, in which it maps the plots in place. That
-is sound because nothing modifies or truncates a file of them while the
-process lives: they are the process's own, each session is written whole
-beside them and moved into place in one rename, and a session of a request
-whose results are there already, as two simulations of one request give,
-is the one there, never written again (`decode.Kept`); they are removed
-when the process exits, after every program that it ran.
+directories that the framework keeps for as long as the test's process lives
+(`decode.kept_results`, the process's one, made once), and `call`, and so
+`executed`, `measured` and `shown`, gives a type's program those
+directories, in which it maps the plots in place. That is sound because
+nothing modifies or truncates a file of them while the process lives: they
+are the process's own, and each simulation's session is written once, by the
+kernel, in a directory of its own that no other simulation shares, and never
+again; nothing is reused, so every simulation runs, as it did before results
+named their plots.
+
+Their limits (`decode.Kept`): they live until the process exits, and every
+session simulated stays on disk until then; they are removed as the process
+exits, so that a hard exit leaves them behind and a child forked of the
+process that outlives it loses them; and the results that `simulate`,
+`simulate_plans` and `executed` give are readable in that process alone,
+through `results_of` or by a program that `call` runs, so that they can't be
+saved, or given to `harness.run` directly, as results that held their values
+could.
 """
 
 from __future__ import annotations
 
-import functools
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,13 +51,13 @@ from ledare.spec.measurements.framework.compile_rust import (
     compile_responses as _compile_responses,
 )
 from ledare.spec.measurements.framework.decode import (
-    Kept as _Kept,
-)
-from ledare.spec.measurements.framework.decode import (
     bound_probes as _bound_probes,
 )
 from ledare.spec.measurements.framework.decode import (
     fixture_view as _decode_fixture_view,
+)
+from ledare.spec.measurements.framework.decode import (
+    kept_results as _kept_results,
 )
 from ledare.spec.measurements.framework.decode import (
     named as _named,
@@ -106,14 +114,6 @@ __all__ = [
 
 _DEFAULT_PDK = "gf180mcuD"
 _FIXTURE_NAME = "fixture"
-
-
-@functools.cache
-def _kept() -> _Kept:
-    """The directories of the sessions that the facade simulates, which it
-    keeps for as long as the test's process lives, and gives each program
-    that it runs (the module's account of why that is sound)."""
-    return _Kept(prefix="ledare-testing-")
 
 
 @dataclass(frozen=True)
@@ -173,7 +173,7 @@ def call(
         views={name: _decode_fixture_view(proto, loaded, probes)},
         requests=[sent],
     )
-    kept = _kept()
+    kept = _kept_results()
     responses = _run(
         _program(program_path),
         requests,
@@ -215,7 +215,7 @@ def simulate(
     loaded = _pdk_testing.load(pdk)
     ngspice, environment = _kernel.ngspice()
     proto = _fixture_proto(testbench)
-    kept = _kept()
+    kept = _kept_results()
     found = []
     for simulation in simulations:
 
@@ -248,7 +248,7 @@ def results_of(
     results (`ledare.spec.measurements.protocol.results_of`), of a search's
     stage with its state `state`: their plots read of the facade's
     directories, each of a private copy of its file."""
-    return _results_of(simulations, state, _kept().reader())
+    return _results_of(simulations, state, _kept_results().reader())
 
 
 def simulate_plans(

@@ -172,8 +172,12 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   where their values, ground, nets, sources, probes and noise spectra are,
   whichever form each is in, the values compared bit for bit as protobuf
   compares two messages that hold them: NaNs of the same bits are equal, and
-  `0.0` and `-0.0` are not. Comparing a `Result` that names its plot with one
-  that doesn't name the same plot reads its values.
+  `0.0` and `-0.0` are not. Two that name one plot through one reader whose
+  plots keep their values, the program's reader of files kept in place or one
+  reader of memory, are equal without reading it; otherwise, as of files read by
+  copies, comparing a `Result` that names its plot reads its values. A `Result`
+  that names its plot keeps a copy of its message as it was given, so changing
+  that message after makes no difference to it.
 
 ## Ledare's library
 
@@ -536,7 +540,8 @@ a reader of memory that holds the vectors that the results name, read of the
 session's files before they were removed, and gives them as they are. Both
 refuse a plot or a vector that they can't give in the same words, and of either,
 two results that name one plot with the same reader are equal without reading
-it.
+it; a reader that reads files by copies, as the test facade's `results_of` does,
+compares their values instead.
 
 A call that fails is answered with its error, and the others as they would be
 alone; the deck compiler passes type errors through unchanged and isolates any
@@ -594,15 +599,30 @@ testbenches, `fixture`/`fixture_view` for pure `plan`/`extract` unit tests,
 `results_of` to read what `simulate` gives in the test itself, and
 `Executed`/`executed`/`measured`/`shown` for end-to-end ngspice runs (bundling
 ngspice and PDK runfiles). The results that it simulates name their plots in
-directories that it keeps for as long as the test's process lives, and `call`
-gives the program those directories: each session is written whole and moved
-into place, and one of a request that it simulated before is the one there,
-never written again, so nothing that a program maps changes while it reads it;
-the directories go when the process exits. Read them in the test with
-`testing.results_of`, not `protocol.results_of`, which has no reader of those
-directories. Because it is a `testonly` subpackage, no production measurement or
-block target can depend on it, and `@ledare//ledare/spec/measurements` stays
-strictly decoupled from Ledare's simulator, PDK, and schematic packages.
+directories that Ledare keeps for as long as the test's process lives, one set
+of them for the process however many threads first use it, and `call` gives the
+program those directories: each simulation runs, every time, and its session
+goes in a directory of its own that the kernel writes once and nothing writes
+again, so nothing that a program maps changes while it reads it. Read them in
+the test with `testing.results_of`, not `protocol.results_of`, which has no
+reader of those directories.
+
+Those directories have limits:
+
+- They last until the process exits, and every session simulated stays on disk
+  until then.
+- The process that made them removes them as it exits; a hard exit (a killed
+  process, `os._exit`) leaves them behind, and a child forked of the process
+  that outlives it loses them.
+- The results that `simulate`, `simulate_plans` and `executed` give are readable
+  in that process alone, through `testing.results_of` or by a program that
+  `testing.call` runs: they can't be saved to a file and read later, or given to
+  `harness.run` without those directories, as results that held their values
+  could.
+
+Because `testing` is a `testonly` subpackage, no production measurement or block
+target can depend on it, and `@ledare//ledare/spec/measurements` stays strictly
+decoupled from Ledare's simulator, PDK, and schematic packages.
 
 For low-level request/response testing without simulation, run the program
 directly through `harness.py`

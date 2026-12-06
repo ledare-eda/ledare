@@ -125,10 +125,10 @@ def kept(
     into: Kept,
 ) -> list[protocol_pb2.SimulationResult]:
     """The decoded results of `planned`'s simulations, as `simulated` makes
-    them, each naming its plots among `into`'s directories, which keep the
-    sessions' files for a type's program to read: a session of a request
-    whose results `into` holds already is the one there, simulated and held
-    to its read-back as it was placed (`Kept.session`)."""
+    them, each simulated and held to its read-back as it is there, each
+    naming its plots among `into`'s directories, in a directory of its own
+    that no other simulation shares, which keeps the session's files for a
+    type's program to read (`Kept.session`)."""
     ngspice, environment = kernel.ngspice()
     stressed = _stressed(planned)
     results = []

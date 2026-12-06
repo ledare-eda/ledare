@@ -2078,66 +2078,93 @@ a read met, which fails a program; `results_of` and `program.respond` take one.
 The API's extension has two: `_plots.Plots`, of a program's results' directories
 ("A measurement type is a program of its own, ..."), and `_plots.MemoryPlots`,
 which holds, of each plot that its results name, the vectors that they name,
-each its parts' bytes as `Plots` gives them, gives them as they are, copying
-none, and refuses what it doesn't hold in `Plots`' words, a vector that the
-results didn't name as one that the plot doesn't read (the crate's `Memory`,
-plots.rs); what it holds is never replaced, a vector given twice of other bytes
-refused, so that two results that name one plot of one reader of memory are
-equal without a read, and no read of it fails of the machine. Both are
-`_plots`', which a type's code may not name, but a type has no use for a reader
-of memory, which reads no file. The in-process callers,
-`data_run.answered_alone` and measured.py's `simulated` and `analysed`, and so
-the blocks' bench tests and characterization scripts, simulate each session into
-a directory of their own named by its request's digest, which the framework's
-decode extension decodes as `spec_runner extract` does, and of which it reads,
-through the programs' own reader's crate (`measurement_plots`), the vectors that
-the results name, before the directory is removed as before (`_decode.held`,
-decode.py's `held`, sessions.py's `simulated`); a stage's reader serves its
-advance, and each call's last stage's, joined, sharing their bytes
-(`MemoryPlots.joined`), the extractions, so that it holds what the values in the
-requests did, a stage's until its advance and each call's last until the
-extractions, and no more, and what a type reads in process is what its program
-would read of the files. The measurement API's test facade (`testing.simulate`,
-`simulate_plans`, `call`, `executed`, `measured` and `shown`), measured.py's
-`measured` and `shown`, and the library's tests, whose results cross into a
-program's request, simulate into directories that the framework keeps for as
-long as the process lives (decode.py's `Kept`, of its `tempfile.mkdtemp`,
-removed at exit), each session's directory by its request's digest, as a solver
-action's are, beside its `session.binpb`, written whole in a directory of its
-own and moved into place in one rename, a session of a request that is there
-already the one there, never written again, which every call gives its program
-(`harness.run`'s `results` and `mismatch_results`): nothing that a program maps
-is modified or truncated while the process lives, the promise of `serve` that a
-caller that isn't an action keeps with directories that it made; the facade's
-`results_of` reads them in the test's process, of private copies. So no request
-that Ledare makes holds a value, and a test that builds a result by hand is the
-value fields' last user, until a helper builds its results as plots, a reader of
-memory for a test that reads them in its process and files of a `Kept` for one
-that sends them to a program, and the fields and `Result`'s reading of them go.
-The reading is the extension's, in Rust, and the Python that the change added is
-the reader's interface, the glue that gives a reader where values went, and the
-facade's directories. At the change, on one machine: the OTA's and the
-StrongARM's sky130A pools and verification views, reports, extraction, advance
-and show requests and responses and view outputs, 3,031 files, were the same
-bytes; the in-process responses of the StrongARM's systematic offset's search,
-the OTA's AC frequency response's two calls and the mirror bank's and the double
-tail's transients were the same bytes; and the in-process path's peak resident
-memory beyond its set-up, the median of three runs, went from 19.9 MiB to 8.4
-MiB of the StrongARM's search, 21.3 MiB to 7.3 MiB of the double tail's offset,
-4.8 MiB to 2.8 MiB of the mirror bank's output step and stayed 2.5 MiB of the
-OTA's AC calls. *Rejected:* the value fields kept for the in-process callers
-(the message would stay a store for waveforms that no build uses, two forms that
-every reader handles and every test holds alike, and the runner a second
-decoder, `Form::Values`, for them alone); the callers' temporary directories
-kept until the extractions, for a reader of files (every session of a batch, a
-search's every stage's, on disk at once, where the vectors that the results name
-are what is read); a reader of memory for the test facade (its results cross a
-process boundary inside a request, which a program reads of files alone); the
-reader of memory in Python (the same lines in the language that the repository
-moves away from, and the file reader's refusals' words a second time); one
-reader of memory for all of a call's stages (a search's earlier stages' vectors
-held until its extraction); the facade's sessions written again where they are
-(a program reading one could map a file that is being rewritten).
+each its parts' bytes as `Plots` gives them, refused as it is made where they
+aren't the bytes of the plot's points, gives them as they are, copying none, and
+refuses what it doesn't hold in `Plots`' words, a vector that the results didn't
+name as one that the plot doesn't read (the crate's `Memory`, plots.rs); what it
+holds is never replaced, a vector given twice of other bytes refused, so that
+two results that name one plot of one reader of memory are equal without a read,
+as two of directories read in place are and two of directories read by copies
+aren't, and no read of it fails of the machine. A result that names its plot
+reads a copy of its message taken as it is made, which holds no value, so that a
+change to the caller's message after changes neither what it reads, of the plot
+that it took, nor what it compares; one that holds its values reads its message
+as it is, as it did. Both are `_plots`', which a type's code may not name, but a
+type has no use for a reader of memory, which reads no file. The in-process
+callers, `data_run.answered_alone` and measured.py's `simulated` and `analysed`,
+and so the blocks' bench tests and characterization scripts, simulate each
+session into a directory of their own named by its request's digest, which the
+framework's decode extension decodes as `spec_runner extract` does, and of which
+it reads the vectors that the results name, of the very plot that the decoder
+opened and found their positions in, once, as a program reads a plot
+(`waveforms_read`), before the directory is removed as before (`_decode.held`,
+`results::simulation_result_reading`, decode.py's `held`, sessions.py's
+`simulated`); a stage's reader serves its advance, and each call's last stage's,
+joined, sharing their bytes (`MemoryPlots.joined`), the extractions, so that it
+holds what the values in the requests did, a stage's until its advance and each
+call's last until the extractions, and no more, and what a type reads in process
+is what its program would read of the files. The measurement API's test facade
+(`testing.simulate`, `simulate_plans`, `call`, `executed`, `measured` and
+`shown`), measured.py's `measured` and `shown`, and the library's tests, whose
+results cross into a program's request, simulate into directories that the
+framework keeps for as long as the process lives, the process's one, made once
+under a lock at its first use (decode.py's `Kept` and `kept_results`), each
+simulation's session in a directory of its own, named by its request's digest
+and apart from every other (`tempfile.mkdtemp` in its models' directory), beside
+its `session.binpb`, which the kernel writes once and nothing writes again, and
+which every call gives its program (`harness.run`'s `results` and
+`mismatch_results`): nothing that a program maps is modified or truncated while
+the process lives, the promise of `serve` that a caller that isn't an action
+keeps with directories that it made; and nothing is reused, so that every
+simulation runs, and is held to its read-back where its caller holds it, as
+before. The facade's `results_of` reads them in the test's process, of private
+copies. Its limits: it lives until the process exits, every session simulated
+staying on disk until then; the process that made it alone removes it as it
+exits, so that a hard exit leaves it behind, and a child forked of that process
+that outlives it loses it; and the results that `simulate`, `simulate_plans` and
+`executed` give are readable in that process alone, through the facade's
+`results_of` or by a program that its `call` runs, so that they can't be saved,
+or given to `harness.run` without its directories, as results that held their
+values could. So no request that Ledare makes holds a value, and a test that
+builds a result by hand is the value fields' last user, until a helper builds
+its results as plots, a reader of memory for a test that reads them in its
+process and files of a `Kept` for one that sends them to a program, and the
+fields and `Result`'s reading of them go. The reading is the extension's, in
+Rust, and the Python that the change added is the reader's interface, the glue
+that gives a reader where values went, and the facade's directories. At the
+change, on one machine: the OTA's and the StrongARM's sky130A pools and
+verification views, reports, extraction, advance and show requests and responses
+and view outputs, 3,031 files, were the same bytes; the in-process responses of
+the StrongARM's systematic offset's search, the OTA's AC frequency response's
+two calls and the mirror bank's and the double tail's transients were the same
+bytes; and the in-process path's peak resident memory beyond its set-up, the
+median of three runs, went from 19.9 MiB to 8.4 MiB of the StrongARM's search,
+21.3 MiB to 7.3 MiB of the double tail's offset, 4.8 MiB to 2.8 MiB of the
+mirror bank's output step and stayed 2.5 MiB of the OTA's AC calls. *Rejected:*
+the value fields kept for the in-process callers (the message would stay a store
+for waveforms that no build uses, two forms that every reader handles and every
+test holds alike, and the runner a second decoder, `Form::Values`, for them
+alone); the callers' temporary directories kept until the extractions, for a
+reader of files (every session of a batch, a search's every stage's, on disk at
+once, where the vectors that the results name are what is read); a reader of
+memory for the test facade (its results cross a process boundary inside a
+request, which a program reads of files alone); the reader of memory in Python
+(the same lines in the language that the repository moves away from, and the
+file reader's refusals' words a second time); one reader of memory for all of a
+call's stages (a search's earlier stages' vectors held until its extraction); a
+kept session reused by its request's digest (the digest that a plan records
+holds neither the models' root nor the deck as it is simulated: one deck
+simulated with two models' roots, of a source of 1 V and of 2 V, read 1 V of
+both, and a deck changed to text that ngspice refuses under its plan's digest
+read the old result, where each fails or reads its own simulated afresh; and the
+read-back was held only of the first), and so a session written in a directory
+of its own and moved into place, of which a second write of the request was
+dropped; the kept directories made once of each first use (`functools.cache`,
+which two first uses at once each run, so that one simulated into directories
+that the other's reader wasn't given); the vectors read of the plot opened again
+after the decoder had found their positions (of directories read by copies, a
+plot replaced between of the same points and reordered vectors gave another
+vector silently).
 
 **The measurement API is the package `ledare/spec/measurements`, self-contained
 and public: its Python uses nothing of Ledare's but generated messages, the

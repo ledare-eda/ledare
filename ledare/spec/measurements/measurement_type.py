@@ -515,7 +515,10 @@ class Result:
     plot opens it on its own), and read a vector at a time; of memory, each
     vector is given as its reader holds it. Its length is the points that
     the result states, which its plot is held to as it is read, so that
-    `repr` and the ground's zeros trust them and read nothing.
+    `repr` and the ground's zeros trust them and read nothing. It reads a
+    copy of the message taken as it is made, so that a change to the
+    caller's message after changes neither what it reads nor what it
+    compares.
 
     Two results are equal where the messages that hold their values would
     be, whichever form each is in and whichever reader gives its values, as
@@ -524,9 +527,11 @@ class Result:
     order of their nets, sources and probes, and their values, bit for bit,
     as protobuf compares doubles, so that NaNs of the same bits are equal
     and zeros of other signs are not. Two that name one plot of equal
-    readers whose plots keep their values (`PlotReader.in_place`), with
-    alike messages, are equal without reading it; otherwise the values that
-    a result names are read of its plot, so that its errors are raised.
+    readers whose plots keep their values (`PlotReader.in_place`: of
+    directories read in place, or of one reader of memory, never of
+    directories read by copies), with alike messages, are equal without
+    reading it; otherwise the values that a result names are read of its
+    plot, so that its errors are raised.
     """
 
     def __init__(
@@ -538,6 +543,15 @@ class Result:
         if not message.ground:
             raise ValueError("an analysis result names no ground")
         referenced = message.HasField("plot")
+        if referenced:
+            # The message as it is now, which holds no value and so is small:
+            # its plot is taken now, so that a change to the caller's
+            # message after can't make what it compares disagree with what
+            # it reads. A result that holds its values reads its message as
+            # it is when read, as it did before results named their plots.
+            taken = protocol_pb2.AnalysisResult()
+            taken.CopyFrom(message)
+            message = taken
         check = _check_vector if referenced else _check_series_length
         check(message.sweep, "sweep")
         voltages: dict[str, protocol_pb2.Series] = {}

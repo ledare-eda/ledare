@@ -729,14 +729,29 @@ fn not_one_plot(command: &str, plot_prefix: &str) -> String {
 /// value. A type's program finds the plot as [`Results`] found the session,
 /// in the first of its models' results' directories that holds the
 /// session, so that its caller gives it the directories that the runner
-/// read, in their order; a caller in its process reads the vectors that the
-/// result names before it removes the session's files, and holds them in
-/// memory (the framework's decode extension). What it refuses it refuses
-/// before any type runs.
+/// read, in their order. What it refuses it refuses before any type runs.
 pub fn simulation_result(
     session: &PreparedSession,
     files: &SessionFiles,
     lookup: &Lookup,
+) -> Result<protocol::SimulationResult, Unread> {
+    simulation_result_reading(session, files, lookup, |_, _| Ok(()))
+}
+
+/// The decoded results of the simulation that `session` plans, as
+/// [`simulation_result`] decodes them, giving `read` each analysis's result
+/// and the plot that it was decoded of, opened once, before the next
+/// analysis's plot is opened: so that a caller that holds the vectors that a
+/// result names, as one in a type's own process holds them in memory before
+/// it removes the session's files (the framework's decode extension), reads
+/// them of the very plot that their positions were found in, never of its
+/// file opened again, which another file of the same points could have
+/// replaced between. What `read` refuses refuses the result.
+pub fn simulation_result_reading(
+    session: &PreparedSession,
+    files: &SessionFiles,
+    lookup: &Lookup,
+    mut read: impl FnMut(&protocol::AnalysisResult, &Waveforms) -> Result<(), Unread>,
 ) -> Result<protocol::SimulationResult, Unread> {
     let mut found = protocol::SimulationResult::default();
     for analysis in analysis_outputs(session, files)? {
@@ -773,8 +788,10 @@ pub fn simulation_result(
             &plot,
             lookup,
             place,
-        );
-        found.analyses.push(decoded.map_err(Unread::Data)?);
+        )
+        .map_err(Unread::Data)?;
+        read(&decoded, &plot)?;
+        found.analyses.push(decoded);
     }
     Ok(found)
 }

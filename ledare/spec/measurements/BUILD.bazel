@@ -149,6 +149,7 @@ pyo3_module(
     visibility = ["//visibility:private"],
     deps = [
         ":plots_rust",
+        "//ledare:literals_rust",
         "//ledare/sim/waveforms:reader",
     ],
 )

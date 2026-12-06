@@ -28,22 +28,28 @@ deleted it:
   bit;
 - multi-stage search `advance` and `extract` receiving bit-identical values to
   `_Want` on the same solver sessions, read of memory;
-- the directories that the framework keeps for a type's program (`Kept`): a
-  session written once, moved into place whole, kept against a write that
-  races it, named where a program finds it, and removed by the process that
-  made them alone.
+- the directories that the framework keeps for a type's program (`Kept`):
+  each simulation's session in a directory of its own, simulated every time,
+  of one request with two models' roots and of a deck changed under its
+  plan's digest among them, named where a program finds it, the process's
+  one made once of first uses at once, and removed by the process that made
+  them alone.
 """
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import shutil
 import struct
 import tempfile
+import threading
+import time
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -58,7 +64,8 @@ from ledare.sim import kernel, raw_testing, session_pb2, session_testing
 from ledare.sim.compile import compile_pb2
 from ledare.spec import data_run
 from ledare.spec.conditions import Condition, nominal
-from ledare.spec.measurements import _plots, protocol_pb2
+from ledare.spec.measurements import _plots, program, protocol_pb2
+from ledare.spec.measurements.framework import decode
 from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import (
     Kept,
@@ -780,6 +787,128 @@ class DecoderParityTest(unittest.TestCase):
         extracted = unpack(answered["search"].result, AmplifierOffsetResult)
         self.assertAlmostEqual(extracted.offset.value, 10.0 / 13.0, places=6)
 
+    def test_several_calls_of_several_sessions_and_models_read_their_own(
+        self,
+    ) -> None:
+        """Three calls answered in process at once (`data_run.
+        answered_alone`), each of a divider of its own, one at the nominal
+        condition and two of Monte Carlo samples, whose sessions simulate
+        with the models that deal mismatch, each planning two simulations
+        that drive the source at 1 V and 2 V: each call's extraction, of the
+        readers of memory joined for the batch, reads its own sessions'
+        values, each its own divider's of each drive."""
+        seen: list[tuple[float, ...]] = []
+
+        class _Twice:
+            parameters = AmplifierOffsetParameters
+            result = AmplifierOffsetResult
+
+            def plan(
+                self, parameters: AmplifierOffsetParameters, fixture: Fixture
+            ) -> tuple[Simulation, ...]:
+                return tuple(
+                    Simulation(analyses=(Op(),), drives=(drive("VIN", volts),))
+                    for volts in (1.0, 2.0)
+                )
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> AmplifierOffsetResult:
+                read = tuple(
+                    op.scalar_v(parameters.held.name) for (op,) in results.sessions
+                )
+                seen.append(read)
+                return AmplifierOffsetResult(offset=Quantity(value=read[0], unit="V"))
+
+        def divider(name: str, lower_ohms: float) -> Block:
+            """VIN into 1 kOhm over `lower_ohms` to ground, `out` between."""
+            netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            netlist.add("VIN", parts.vsource(0.0), p="in", n="gnd")
+            netlist.add("RU", parts.resistor(1e3), a="in", b="out")
+            netlist.add("RL", parts.resistor(lower_ohms), a="out", b="gnd")
+            return netlist.build(name, [ground("gnd")])
+
+        (nominal_condition,) = nominal.resolve(_PDK)
+        calls = {
+            "nominal": (divider("half", 1e3), nominal_condition, 0.5),
+            "sample_1": (
+                divider("quarter", 1e3 / 3.0),
+                Condition(_PDK, sample=1, mismatch=True),
+                0.25,
+            ),
+            "sample_2": (
+                divider("three_quarters", 3e3),
+                Condition(_PDK, sample=2, mismatch=True),
+                0.75,
+            ),
+        }
+        parameters = pack(
+            AmplifierOffsetParameters(inp=Net(name="in"), held=Net(name="out"))
+        )
+        fixtures = {name: fixture_proto(bench) for name, (bench, _, _) in calls.items()}
+        planned_calls = data_run.PlannedCalls(
+            requests=protocol_pb2.Requests(
+                views={
+                    name: fixture_view(fixture, _PDK)
+                    for name, fixture in fixtures.items()
+                },
+                requests=[
+                    protocol_pb2.Request(
+                        id=name,
+                        parameters=parameters,
+                        fixture=name,
+                        plan=protocol_pb2.Plan(),
+                    )
+                    for name in calls
+                ],
+            ),
+            compile_inputs=protocol_pb2.CompileInputs(
+                pdk=_PDK.descriptor,
+                fixtures=fixtures,
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id=name, fixture=name, condition=condition_proto(condition)
+                    )
+                    for name, (_, condition, _) in calls.items()
+                ],
+            ),
+            simulation=simulation_lib.simulation_of(_PDK),
+        )
+        # The sessions that the calls plan: two each, of the models that their
+        # conditions say.
+        compiled = compile_responses(
+            planned_calls.compile_inputs,
+            program.respond(_Twice(), planned_calls.requests),
+            pdk=_PDK,
+        )
+        self.assertEqual(
+            {
+                response.id: [
+                    simulation.session.mismatch_models
+                    for simulation in response.planned.simulations
+                ]
+                for response in compiled.responses
+            },
+            {
+                "nominal": [False, False],
+                "sample_1": [True, True],
+                "sample_2": [True, True],
+            },
+        )
+        answered = data_run.answered_alone(_Twice, planned_calls, _PDK)
+        self.assertEqual(
+            [answered[name].WhichOneof("outcome") for name in calls],
+            ["result"] * 3,
+            answered,
+        )
+        self.assertEqual(len(seen), 3)
+        for (name, (_, _, share)), read in zip(calls.items(), seen, strict=True):
+            for got, volts in zip(read, (1.0, 2.0), strict=True):
+                self.assertAlmostEqual(got, share * volts, places=9, msg=name)
+
     def test_long_main_line_net_saved_and_missing_refused(self) -> None:
         """The deck compiler writes the saved vectors straight onto its main `save`
         line with no 500-character filter (`_saves` only filters extra noise
@@ -1188,6 +1317,28 @@ def _op_raw(value: float) -> bytes:
     return header + struct.pack("<d", value)
 
 
+# A deck of one source, which its models' root gives it, into a resistor:
+# the request is the same, whatever root it is simulated with.
+_ROOTED_DECK = f"""* kept test
+.include "{kernel.MODELS}/source.spice"
+R1 in 0 1k
+.control
+set filetype=binary
+op
+write {kernel.OUTPUT}/0_0.raw all
+.endc
+.end
+"""
+
+
+def _rooted(deck: str = _ROOTED_DECK) -> session_pb2.SessionRequest:
+    """A request of `deck`, whose operating point is its output `0_0.raw`."""
+    return session_pb2.SessionRequest(
+        deck=deck,
+        outputs=[session_pb2.Output(name="0_0.raw", plot_prefix="operating point")],
+    )
+
+
 class KeptTest(unittest.TestCase):
     """The directories that the framework keeps for a type's program, which
     maps their plots in place, so that nothing modifies a session of them
@@ -1198,84 +1349,118 @@ class KeptTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, kept.results.parent, ignore_errors=True)
         return kept
 
-    def test_a_session_is_written_once_and_moved_into_place_whole(self) -> None:
-        """A session is written beside the directories and moved into
-        place, by its request's digest among its models' directory; one of
-        a request that is there already is the one there, never written
-        again; and a write that fails leaves nothing in place."""
+    def test_each_simulation_has_a_directory_of_its_own(self) -> None:
+        """Two simulations of one request, of either models, get two
+        directories, each named by the request's digest and apart, and each
+        its own result; a write that fails leaves no directory."""
         kept = self._kept()
-        written: list[Path] = []
-
-        def write(directory: Path) -> None:
-            self.assertNotEqual(directory.parent, kept.results)
-            written.append(directory)
-            session_testing.write_session(directory, "k1", {"0_0.raw": _op_raw(1.0)})
-
-        session = PreparedSession(digest="k1", seed=0)
-        place = kept.session(session, write).path
-        self.assertEqual(place, kept.results / "k1")
-        self.assertTrue((place / kernel.SESSION).is_file())
-        before = {
-            found.name: (found.stat().st_ino, found.read_bytes())
-            for found in place.iterdir()
-        }
-
-        def again(directory: Path) -> None:
-            raise AssertionError("a session that is there is written again")
-
-        self.assertEqual(kept.session(session, again).path, place)
-        self.assertEqual(
-            {
-                found.name: (found.stat().st_ino, found.read_bytes())
-                for found in place.iterdir()
-            },
-            before,
+        session = PreparedSession(
+            digest="k1", seed=0, commands=["op"], plot_prefixes=["operating point"]
         )
-        self.assertEqual(len(written), 1)
+        found = []
+        for value in (1.0, 2.0):
+            place = kept.session(
+                session,
+                lambda directory, value=value: session_testing.write_session(
+                    directory, "k1", {"0_0.raw": _op_raw(value)}
+                ),
+            )
+            self.assertEqual(place.path.parent, kept.results)
+            self.assertTrue(place.path.name.startswith("k1-"), place.path.name)
+            found.append(named(session, place, _single()))
+        first, second = (result.analyses[0].plot.session for result in found)
+        self.assertNotEqual(first, second)
+        read = [
+            results_of([result], WorkflowState(), kept.reader()).sessions[0][0]
+            for result in found
+        ]
+        self.assertEqual([op.scalar_v("in") for op in read], [1.0, 2.0])
         dealt = PreparedSession(digest="k1", seed=0, mismatch_models=True)
-        self.assertEqual(kept.session(dealt, write).path, kept.mismatch / "k1")
+        place = kept.session(
+            dealt,
+            lambda directory: session_testing.write_session(
+                directory, "k1", {"0_0.raw": _op_raw(3.0)}
+            ),
+        )
+        self.assertEqual(place.path.parent, kept.mismatch)
 
         def fails(directory: Path) -> None:
-            session_testing.write_session(directory, "k2", {"0_0.raw": _op_raw(2.0)})
+            session_testing.write_session(directory, "k2", {"0_0.raw": _op_raw(4.0)})
             raise RuntimeError("the simulation failed")
 
         with self.assertRaisesRegex(RuntimeError, "the simulation failed"):
             kept.session(PreparedSession(digest="k2", seed=0), fails)
-        self.assertFalse((kept.results / "k2").exists())
-        # Nothing is left of the writes beside the directories.
         self.assertEqual(
-            sorted(found.name for found in kept.results.parent.iterdir()),
-            ["mismatch_results", "results"],
+            sorted(entry.name[:3] for entry in kept.results.iterdir()),
+            ["k1-", "k1-"],
         )
 
-    def test_a_session_placed_first_by_another_write_is_kept(self) -> None:
-        """Of two writes of one request, the one moved into place first is
-        kept, and the other's is dropped, never replacing it."""
-        kept = self._kept()
-        session = PreparedSession(digest="k3", seed=0)
-
-        def raced(directory: Path) -> None:
-            # Another write of the request moves its session into place
-            # while this one writes.
-            other = kept.results.parent / "other"
-            session_testing.write_session(other, "k3", {"0_0.raw": _op_raw(3.0)})
-            other.rename(kept.results / "k3")
-            session_testing.write_session(directory, "k3", {"0_0.raw": _op_raw(4.0)})
-
-        place = kept.session(session, raced).path
-        found = held(
-            PreparedSession(
-                digest="k3", seed=0, commands=["op"], plot_prefixes=["operating point"]
+    def _simulated(
+        self, kept: Kept, request: session_pb2.SessionRequest, root: Path
+    ) -> protocol_pb2.SimulationResult:
+        """`request` simulated by the kernel with the models in `root` into
+        a session of `kept`'s, under the session that the first request,
+        `_rooted()`, plans, and named there."""
+        session = PreparedSession(
+            digest=kernel.digest(_rooted()),
+            seed=0,
+            commands=["op"],
+            plot_prefixes=["operating point"],
+        )
+        ngspice, environment = kernel.ngspice()
+        place = kept.session(
+            session,
+            lambda directory: kernel.execute(
+                request, root, ngspice, environment, timeout=60, directory=directory
             ),
-            place,
-            _single(),
         )
-        (op,) = results_of([found.result], WorkflowState(), found.plots).sessions[0]
-        self.assertEqual(op.scalar_v("in"), 3.0)
+        return named(session, place, _single())
+
+    def test_one_request_of_two_models_roots_reads_each_roots(self) -> None:
+        """One request simulated with two models' roots, whose source is
+        1 V and 2 V, reads 1 V and 2 V, of whichever first: a second
+        simulation of a request is simulated, never another's reused."""
+        kept = self._kept()
+        roots = []
+        for volts in (1.0, 2.0, 1.0):
+            root = Path(tempfile.mkdtemp(prefix="decode-test-models-"))
+            self.addCleanup(shutil.rmtree, root)
+            (root / "source.spice").write_text(f"VIN in 0 DC {volts}\n")
+            roots.append(root)
+        read = [
+            results_of(
+                [self._simulated(kept, _rooted(), root)],
+                WorkflowState(),
+                kept.reader(),
+            )
+            .sessions[0][0]
+            .scalar_v("in")
+            for root in roots
+        ]
+        self.assertEqual(read, [1.0, 2.0, 1.0])
+
+    def test_a_deck_changed_under_its_plans_digest_is_simulated(self) -> None:
+        """A plan's deck changed to text that ngspice refuses, under the
+        session that the plan names, is simulated, and fails, though a
+        session of that name was simulated before; and leaves nothing."""
+        kept = self._kept()
+        root = Path(tempfile.mkdtemp(prefix="decode-test-models-"))
+        self.addCleanup(shutil.rmtree, root)
+        (root / "source.spice").write_text("VIN in 0 DC 1.0\n")
+        result = self._simulated(kept, _rooted(), root)
+        self.assertEqual(
+            results_of([result], WorkflowState(), kept.reader())
+            .sessions[0][0]
+            .scalar_v("in"),
+            1.0,
+        )
+        with self.assertRaises(kernel.SimulationError):
+            self._simulated(kept, _rooted("not a deck\n"), root)
+        self.assertEqual(len(list(kept.results.iterdir())), 1)
 
     def test_a_session_is_named_where_a_program_finds_it(self) -> None:
-        """A result of a kept session names it by its digest, which its
-        reader finds among the directories."""
+        """A result of a kept session names it by its directory's name,
+        which its reader finds among the directories."""
         kept = self._kept()
         session = PreparedSession(
             digest="k4", seed=0, commands=["op"], plot_prefixes=["operating point"]
@@ -1289,10 +1474,60 @@ class KeptTest(unittest.TestCase):
         result = named(session, place, _single())
         (analysis,) = result.analyses
         self.assertEqual(
-            (analysis.plot.session, analysis.plot.file), ("k4", "0_0.arrow")
+            (analysis.plot.session, analysis.plot.file), (place.path.name, "0_0.arrow")
         )
         (op,) = results_of([result], WorkflowState(), kept.reader()).sessions[0]
         self.assertEqual(op.scalar_v("in"), 5.0)
+
+    def test_one_kept_is_made_of_first_uses_at_once(self) -> None:
+        """Of first uses at once, of threads that a barrier lets go
+        together, one `Kept` is made, which every use is given; without the
+        lock, as the race that it closes shows, each would make its own."""
+        made: list[Kept] = []
+
+        class Slow(Kept):
+            def __init__(self) -> None:
+                # Long enough that every thread reaches the first use's check
+                # while the first is still making its own.
+                time.sleep(0.5)
+                super().__init__(prefix="decode-test-kept-")
+                made.append(self)
+
+        def first_uses(threads: int) -> list[Kept]:
+            barrier = threading.Barrier(threads)
+            found: list[Kept] = []
+
+            def use() -> None:
+                barrier.wait()
+                found.append(decode.kept_results())
+
+            running = [threading.Thread(target=use) for _ in range(threads)]
+            for thread in running:
+                thread.start()
+            for thread in running:
+                thread.join()
+            return found
+
+        with (
+            mock.patch.object(decode, "Kept", Slow),
+            mock.patch.object(decode, "_kept", []),
+        ):
+            found = first_uses(4)
+        for kept in made:
+            self.addCleanup(shutil.rmtree, kept.results.parent, ignore_errors=True)
+        self.assertEqual(len(made), 1)
+        self.assertEqual({id(kept) for kept in found}, {id(made[0])})
+        # The race that the lock closes.
+        made.clear()
+        with (
+            mock.patch.object(decode, "Kept", Slow),
+            mock.patch.object(decode, "_kept", []),
+            mock.patch.object(decode, "_kept_made", contextlib.nullcontext()),
+        ):
+            first_uses(4)
+        for kept in made:
+            self.addCleanup(shutil.rmtree, kept.results.parent, ignore_errors=True)
+        self.assertGreater(len(made), 1)
 
     def test_only_the_process_that_made_them_removes_them(self) -> None:
         """At exit, the directories are removed by the process that made

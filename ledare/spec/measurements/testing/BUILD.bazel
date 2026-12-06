@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Narrow public test-only facade for unit-testing custom measurement types
@@ -42,6 +44,27 @@ py_library(
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
         "//third_party/python:protobuf",
+    ],
+)
+
+# Each of the facade's simulations its own session, simulated every time, of
+# one plan twice and of a deck changed under its session's digest, and read
+# in the test's process. Three operating points; about 2 s.
+py_test(
+    name = "testing_test",
+    size = "small",
+    srcs = ["testing_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":testing",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/sim:kernel_lib",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
     ],
 )
 

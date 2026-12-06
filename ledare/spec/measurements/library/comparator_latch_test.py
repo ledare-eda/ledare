@@ -48,7 +48,7 @@ from ledare.spec.measurements import analysis, harness, protocol_pb2
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Side
 from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import Kept, fixture_view, named
+from ledare.spec.measurements.framework.decode import fixture_view, kept_results, named
 from ledare.spec.measurements.framework.measured import library_program, measured, shown
 from ledare.spec.measurements.framework.protocol import (
     condition_proto,
@@ -375,7 +375,9 @@ class LatchTest(unittest.TestCase):
                 # Compare every plotted (x, y) against readings taken directly
                 # from the simulated transient.
                 (tran,) = results_of(
-                    sim_results, preparation_pb2.WorkflowState(), _KEPT.reader()
+                    sim_results,
+                    preparation_pb2.WorkflowState(),
+                    kept_results().reader(),
                 ).sessions[0]
                 inputs = np.real(tran.v("inp")) - np.real(tran.v("inn"))
                 outputs = np.real(tran.v("outp")) - np.real(tran.v("outn"))
@@ -577,17 +579,13 @@ class LatchTest(unittest.TestCase):
                     )
 
 
-# The directories of the sessions that the tests simulate, which the
-# process keeps until it exits, and which `run` gives each program
-# (decode.Kept).
-_KEPT = Kept(prefix="comparator-latch-test-")
-
-
 def run(path: Path, requests: protocol_pb2.Requests) -> protocol_pb2.Responses:
     """The responses of the type's program `path` to `requests`, whose
-    results name their plots among `_KEPT`'s directories."""
+    results name their plots among the directories that the process keeps
+    (`decode.kept_results`)."""
+    kept = kept_results()
     return harness.run(
-        path, requests, results=[_KEPT.results], mismatch_results=[_KEPT.mismatch]
+        path, requests, results=[kept.results], mismatch_results=[kept.mismatch]
     )
 
 
@@ -595,8 +593,8 @@ def _decoded(
     simulation: protocol_pb2.PlannedSimulation, fixture: compile_pb2.Fixture
 ) -> protocol_pb2.SimulationResult:
     """`simulation` simulated by the kernel on `_PDK`'s models, its
-    session's files kept among `_KEPT`'s directories, which its results
-    name their plots in."""
+    session's files kept among the directories that the process keeps
+    (`decode.kept_results`), which its results name their plots in."""
     ngspice, environment = kernel.ngspice()
 
     def write(directory: Path) -> None:
@@ -609,7 +607,7 @@ def _decoded(
             directory=directory,
         )
 
-    place = _KEPT.session(simulation.session, write)
+    place = kept_results().session(simulation.session, write)
     return named(simulation.session, place, fixture, simulation.probes)
 
 

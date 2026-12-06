@@ -21,11 +21,11 @@ What it reads in this process names its plots and reads their vectors of
 memory, held of the sessions' files before they were removed
 (`sessions.simulated`); what a type's program reads names its plots among
 directories that the framework keeps for as long as the process lives
-(`decode.Kept`, `sessions.kept`), which each call gives the program."""
+(`decode.kept_results`, `sessions.kept`), which each call gives the
+program."""
 
 from __future__ import annotations
 
-import functools
 from collections.abc import Sequence
 
 from google.protobuf.message import Message
@@ -41,7 +41,11 @@ from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure
 from ledare.spec.measurements.framework import sessions
 from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import Kept, bound_probes, fixture_view
+from ledare.spec.measurements.framework.decode import (
+    bound_probes,
+    fixture_view,
+    kept_results,
+)
 from ledare.spec.measurements.framework.protocol import condition_proto, fixture_proto
 from ledare.spec.measurements.framework.sessions import Execute
 from ledare.spec.measurements.harness import program, run
@@ -54,13 +58,6 @@ from ledare.spec.measurements.protocol import (
 from ledare.spec.preparation_pb2 import WorkflowState
 
 _FIXTURE = "fixture"
-
-
-@functools.cache
-def _kept() -> Kept:
-    """The directories that this process's programs read the results of its
-    instances' sessions of, which it keeps until it exits (`Kept`)."""
-    return Kept(prefix="ledare-measured-")
 
 
 def library_program(kind: str) -> str:
@@ -81,7 +78,7 @@ def _call(
     program's runfiles path, to `request`, of `testbench` as the
     fixture, with `plan` and `advance` responses compiled through the deck
     compiler; its results, which name their plots among this process's kept
-    directories (`_kept`), read of them."""
+    directories (`decode.kept_results`), read of them."""
     path = kind if "/" in kind else library_program(kind)
     fixture = fixture_proto(testbench)
     view = fixture_view(fixture, pdk, probes)
@@ -89,7 +86,7 @@ def _call(
         views={_FIXTURE: view},
         requests=[request],
     )
-    kept = _kept()
+    kept = kept_results()
     responses = run(
         program(path),
         requests,
@@ -257,7 +254,7 @@ def _executed(
             fixture.testbench.top,
             execute=kernel.execute,
             timeout=60,
-            into=_kept(),
+            into=kept_results(),
         )
 
     plan = planned(kind, parameters, testbench, pdk, condition)

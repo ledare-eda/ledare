@@ -10,7 +10,7 @@ measurement types' own programs.
 A session's decoded results name each analysis's plot and each series its
 vector there, holding no value, as a spec check's extractions do: of
 files that a type's program reads, which the caller keeps (`named`, of a
-`Kept` directory's sessions); or, for a caller in the type's own process
+`Kept`'s sessions, `kept_results`); or, for a caller in the type's own process
 that removes the session's files once they are decoded, with the vectors
 that they name read of those files before then and held in memory, behind
 the same interface as a program's reader of files (`held`,
@@ -33,6 +33,7 @@ import atexit
 import os
 import shutil
 import tempfile
+import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -49,10 +50,6 @@ from ledare.spec.measurements import _plots, protocol_pb2
 from ledare.spec.measurements.framework import _decode
 from ledare.spec.measurements.measurement_type import Role, roles
 from ledare.spec.measurements.protocol import ProtocolError
-
-# The file of a session's protobuf in its directory, the kernel's, whose
-# presence marks a session's directory to a type's program (plots.rs).
-_SESSION = "session.binpb"
 
 
 @dataclass(frozen=True)
@@ -100,9 +97,9 @@ class _Owned:
 
 
 def _session_name(session: preparation_pb2.PreparedSession) -> str:
-    """The name of `session`'s directory among its results' directories:
-    its request's digest, as a solver action names it; raises ValueError
-    where it isn't one directory entry's."""
+    """The name of `session`'s directory among its results' directories, or
+    its start: its request's digest, as a solver action names it; raises
+    ValueError where it isn't one directory entry's."""
     name = session.digest
     if not name or name in (".", "..") or "/" in name or "\0" in name:
         raise ValueError(f"{name!r} isn't a session's digest")
@@ -137,23 +134,29 @@ class Kept:
     measurement API's test facade's do, gives it them (`results`, of the
     sessions with the PDK's models, and `mismatch`, of those with the
     models that deal mismatch, `harness.run`'s `results` and
-    `mismatch_results`): each session's directory by its request's digest,
-    as a solver action's results are, beside its `session.binpb`.
+    `mismatch_results`): each simulation's session in a directory of its
+    own, named apart from every other's (`session`), beside its
+    `session.binpb`, as a solver action's results are.
 
     That the program maps them in place is sound because nothing modifies
     or truncates a file of them while the process lives: the directories
-    are this process's own (`tempfile.mkdtemp`, mode 0700), a session is
-    written whole in a directory of its own beside them and moved into
-    place in one rename, and a session of a request whose results are
-    there already is the one there, never written again (`session`), as two
-    simulations of one request name one session; they are removed as the
-    process that made them exits, after every program that it ran has, and by
-    no other, as a worker that it forked."""
+    are this process's own (`tempfile.mkdtemp`, mode 0700), and each
+    session is written once, by the kernel, into a directory that no other
+    simulation shares, and never again; nothing is reused, so every
+    simulation runs, and is held to its read-back where its caller holds
+    it, as it did before results named their plots.
+
+    Its limits: it lives until its process exits, and every session that
+    it was given stays on disk until then; it is removed as that process
+    exits, by it alone (`_removed_by`), so that a hard exit leaves it
+    behind, and a child forked of the process that outlives it loses it;
+    and what its results name is readable in that process alone, through
+    `reader`, or by a program that is given its directories, so that such
+    a result can't be saved, or given to a program without them."""
 
     def __init__(self, prefix: str = "ledare-kept-") -> None:
         root = Path(tempfile.mkdtemp(prefix=prefix))
         atexit.register(_removed_by, os.getpid(), root)
-        self._root = root
         self.results = root / "results"
         self.mismatch = root / "mismatch_results"
         self.results.mkdir()
@@ -164,37 +167,45 @@ class Kept:
         session: preparation_pb2.PreparedSession,
         write: Callable[[Path], object],
     ) -> _Owned:
-        """The directory of `session`'s request's results among the
-        directories of its models: where it isn't there, written by
-        `write`, which the kernel's `execute` is given, into a new
-        directory of its own, and moved into place whole; where it is,
-        written no more, as one request's session is the same. What `write`
-        raises leaves nothing in place."""
-        place = (self.mismatch if session.mismatch_models else self.results) / (
-            _session_name(session)
+        """A new, empty directory of `session`'s own among the directories
+        of its models, named by its request's digest and apart from every
+        other (`tempfile.mkdtemp`), which `write`, the kernel's `execute`,
+        writes the session in, and which nothing writes again; removed
+        where `write` raises. Two simulations of one request get two
+        directories, each its own result."""
+        models = self.mismatch if session.mismatch_models else self.results
+        directory = Path(
+            tempfile.mkdtemp(prefix=f"{_session_name(session)}-", dir=models)
         )
-        if not (place / _SESSION).is_file():
-            staging = Path(tempfile.mkdtemp(prefix="writing-", dir=self._root))
-            try:
-                written = staging / place.name
-                written.mkdir()
-                write(written)
-                try:
-                    written.rename(place)
-                except OSError:
-                    # Another write of the same request moved its session
-                    # into place first; that one is kept, never replaced.
-                    if not (place / _SESSION).is_file():
-                        raise
-            finally:
-                shutil.rmtree(staging, ignore_errors=True)
-        return _Owned(place)
+        try:
+            write(directory)
+        except BaseException:
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
+        return _Owned(directory)
 
     def reader(self) -> _plots.Plots:
         """The plots of its directories for a reader in this process, each
         read of a private copy of its file, as `_plots.Plots` reads but
         where `serve` says that its caller keeps the files."""
         return _plots.Plots([self.results], [self.mismatch])
+
+
+# The process's one `Kept` (`kept_results`), made at its first use.
+_kept: list[Kept] = []
+_kept_made = threading.Lock()
+
+
+def kept_results() -> Kept:
+    """The process's one `Kept`, which the measurement API's test facade,
+    measured.py and Ledare's tests of the library's types simulate into for
+    their programs: made at its first use, under a lock, so that two first
+    uses at once share one, rather than one of them simulating into
+    directories that the other's reader isn't given."""
+    with _kept_made:
+        if not _kept:
+            _kept.append(Kept())
+        return _kept[0]
 
 
 def _removed_by(maker: int, root: Path) -> None:
@@ -260,8 +271,8 @@ def held(
     probes: Sequence[str] = (),
 ) -> Held:
     """The decoded results of the simulation that `session` plans, as
-    `named` decodes them, and the vectors that they name, read of the
-    session's files as a type's program reads them (`measurement_plots`) and
+    `named` decodes them, and the vectors that they name, read of the very
+    plot that the decoder opened and found their positions in, once, and
     held in memory, as many as the results name and no more, so that the
     caller may remove the files once this returns: for a caller in the
     type's own process. The files are read in place or of private copies

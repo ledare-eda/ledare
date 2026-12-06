@@ -16,9 +16,10 @@ package(
 
 # ledare.spec.measurements.framework._decode: links the runner's
 # `spec_decode` crate for standalone Python callers (data_run.py, measured.py,
-# and tests), keeping the decoder out of every measurement type's own program,
-# and the programs' plots' reader (`measurement_plots`), through which it reads
-# the vectors that a decoded result names for an in-process caller to hold.
+# and tests), keeping the decoder out of every measurement type's own program;
+# for an in-process caller to hold, it reads the vectors that a decoded result
+# names of the plot that the decoder opened (`waveforms_read`), as bytes in the
+# programs' reader's way (`measurement_plots`'s `copy_values`).
 pyo3_module(
     name = "decode_extension",
     srcs = ["decode_extension.rs"],
