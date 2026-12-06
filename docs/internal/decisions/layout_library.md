@@ -1623,75 +1623,106 @@ leave, for differences that the probe found in 2 of 700 000 sets at the PDKs'
 grids).
 
 **Every piece of a finished cell's merged routing metal holds its layer's least
-area, which `finish` checks once its connectivity holds.** The decks measure a
-layer's metal merged, whatever drew it (gf180mcuD's M1.3, sky130A's met1.6 and
-li.6, and their like on the metals above), and a piece under the least passed
-`finish`, the lowering and LVS, to fail at sign-off alone: a row's source or
-drain contact that no wire, rail or strap takes keeps the pad of its contacts,
-which the rows draw without the least area, as the routing runs on from it
-(devices/mos.rs's `strap_stack`): one contact's, under the least on fingers
-narrower than hold two (one mcon's on sky130A), 0.83 um on gf180mcuD and 0.63 um
-on sky130A, as drawing the series pair of untaken_series.stk every 10 nm found,
-0.0936 um^2 of m1 against 0.1444 and 0.0754 against 0.083; a NAND's inner node,
-a comparator's tail banks and a split slow PMOS downstream each took a track of
-their own to pass. The check (the crate `areas`, finishing_checks.rs's `areas`)
-reads each routing conductor (`Tech::conductors`: sky130A's li and m1 to m5,
-gf180mcuD's m1 to m5) whose descriptor gives a least, over the cell's own shapes
-and its placed cells' at any depth, flattened, as the decks see them: of a cell
-drawn elsewhere (`ExternalGds`) the walk holds its pins in place of its metal,
-so a piece that holds such a pin is the cell's, which the check doesn't measure.
-It merges a layer's shapes as the decks merge it: those that share area or a
-stretch of edge (`geometry::regions`, a sweep) and those that meet at a corner
-alone, a point that is a corner of both (by a hash of the corners), each piece's
-area the union's (`union_area`, a sweep), n log n of a layer's shapes (200,000
-shapes on two layers took 1.0 s in a test's unoptimized build), and refuses a
-piece under the least, the least itself passing. It runs after connectivity,
-only where no check before it found a problem, so that the shapes that share
-area or edge are one net's; but connectivity joins no two shapes at a corner
-alone, nor does the corner check compare two nets, so two nets' shapes that meet
-so pass both, and the decks merge them into one piece, a short at that point,
-which their other rules find (two pinned 0.25 by 0.3 um rectangles of
+area, which `finish` checks once its connectivity holds, as an early check of
+what the decks judge.** The decks measure a layer's metal merged, whatever drew
+it (gf180mcuD's M1.3, sky130A's met1.6 and li.6, and their like on the metals
+above), and a piece under the least passed `finish`, the lowering and LVS, to
+fail at sign-off alone: a row's source or drain contact that no wire, rail or
+strap takes keeps the pad of its contacts, which the rows draw without the least
+area, as the routing runs on from it (devices/mos.rs's `strap_stack`): one
+contact's, under the least on fingers narrower than hold two (one mcon's on
+sky130A), 0.83 um on gf180mcuD and 0.63 um on sky130A, as drawing the series
+pair of untaken_series.stk every 10 nm found, 0.0936 um^2 of m1 against 0.1444
+and 0.0754 against 0.083; a NAND's inner node, a comparator's tail banks and a
+split slow PMOS downstream each took a track of their own to pass.
+
+The check (the crate `areas`, finishing_checks.rs's `areas`) is not the judge:
+the decks are, and it refuses no layout that they pass; where it can't see the
+metal that they measure, it passes and leaves them to judge. It reads each
+routing conductor (`Tech::conductors`: sky130A's li and m1 to m5, gf180mcuD's m1
+to m5) whose descriptor gives a least, over the cell's own shapes and its placed
+cells' at any depth, flattened, as the decks see them. It merges a layer as the
+decks do: shapes that share area or a stretch of edge (`geometry::regions`, a
+sweep) and shapes that meet at a corner alone, a point that is a corner of both,
+each joined to the first shape with that corner (a hash of the corners); each
+piece's area is its union's (`union_area`, a sweep), n log n of a layer's shapes
+(200,000 shapes on two layers took 1.0 s in a test's unoptimized build; 16,000
+coincident rectangles 0.05 s, where comparing each pair at a corner took 4.5 s),
+and it refuses a piece under the least, the least itself passing. It runs after
+connectivity, only where no check before it found a problem, so that the shapes
+that share area or edge are one net's; but connectivity joins no two shapes at a
+corner alone, nor does the corner check compare two nets, so two nets' shapes
+that meet so pass both, and the decks merge them into one piece, a short at that
+point, which their other rules find (two pinned 0.25 by 0.3 um rectangles of
 gf180mcuD's m1 on two nets, 0.15 um^2 merged, no M1.3 there, which the deck
-finds by M1.1 and M1.2a): such a piece is not measured, and the check names the
-corner where its two nets meet, which `finish` refuses in its place
-(areas_tests.rs, `shapes_that_meet_at_a_corner_alone_are_one_piece`). A piece
-that holds a row's source or drain contact is said at the row's line, after the
-code that declares it, as the rows' errors are, with the contact's name, its
-net, its box, its area and the least, and the wire that takes it; another by its
-layer, net, box, shapes and areas. The rows draw such a pad at the least area
-where the routing's graph takes none of its net's contacts (rows.md, "A row
-draws the pad of a source's or drain's contact that nothing takes ..."), so the
-check is the backstop of what they don't draw, a direct drawing's and a Python
-layout's. A subcell's own drawing is measured on the nets within its cut alone:
-one that crosses the cut is a port that the cell placing it joins, with metal of
-its own on any layer, and that cell measures it merged, the subcell flattened
-into it. Its first run, over Ledare's layouts, blocks and framework tests, found
-no block under it, and three fixtures that DRC never ran on:
-draw_subcells_test's stub block's m4 pin, 0.28 by 0.28 um, now 0.28 by 0.52; a
-subcell's m1 pad there on a net that crosses its cut; and script_fixtures.py's
-`framed`, whose open drains and sources, 0.56 um wide on gf180mcuD, kept pads of
-one contact, then 1 um wide, which the rows' pads that nothing takes returned to
-0.56 um. It also found the sign-off fixtures that the test-only `finish_placed`
-finishes, whose rows stand unrouted, their drains left as pins on pads of one
-contact (matched_cuts_fixtures.py's pairs, the conformance suite's matched
-pair); as the rows' matrix passes `m1`'s least area on a contact, which only
-routing meets (rows.md, "A matrix of rows is checked with each PDK's signoff
-DRC, ..."), the check passes a piece of the rows' own shapes alone that holds a
-row's source's or drain's contact where the drawing's rows stand unrouted
-(`Drawing.unrouted`, which only `finish_placed` sets), and measures any other,
-one that a fixture's own metal joins among them. *Rejected:* diffusion, taps,
-poly and the implants too (the rows and the devices draw them whole, by no
-routing, and the rows' matrix holds them to each PDK's decks: rows.md, "A matrix
-of rows is checked with each PDK's signoff DRC, ..."); a piece's area as the sum
-of its shapes' (overlaps would count twice); shapes joined at their edges alone,
-as connectivity joins them (a corner piece of two nets was refused as two small
-pieces that the decks measure as one, and its short went unsaid); a subcell's
-pieces that hold one of its pins exempt, as an open's are (the cell that places
-it may join a port's metal anywhere, its pin on another layer); the check before
-connectivity (an open's pieces, or a short's, would be measured as they stand,
-beside the words that say what is wrong with them); a check of the rows' pads
-alone (a lowering's run meets the area by its own measure, but a direct drawing,
-a block's pin and a subcell's metal by none).
+finds by M1.1 and M1.2a): such a piece is not measured, and the check names each
+pair of nets that meet so, as connectivity names each pair of a short, which
+`finish` refuses in its place (areas_tests.rs,
+`shapes_that_meet_at_a_corner_alone_are_one_piece` and
+`a_chain_of_corners_names_each_pair_of_nets_that_meets`). It lives here rather
+than in connectivity, which joins shapes by their edges alone, as the extraction
+and LVS read them, for every check after it: the corner is a fact of the decks'
+merging, which only this check and the corner check read.
+
+What it can't see it doesn't measure, and the decks judge: a piece that holds a
+pin of a placed cell drawn elsewhere (`ExternalGds`), as the walk holds such a
+cell's pins in place of its metal (finishing_cells.rs), so that a piece of the
+parent's metal and such a pin is passed whatever the cell's metal there, though
+the decks may find it under the least (a turned child's 0.3 by 0.3 um pin and
+the parent's metal beside it, 0.135 um^2 merged, pass `finish` where the deck
+reports M1.3: draw_layout_finish_test.rs,
+`a_piece_that_holds_a_pin_of_a_cell_drawn_elsewhere_is_left_to_the_decks`); and
+sky130A's li inside `areaid.ce`, which the decks exempt from li.6, a marker that
+no Ledare layout draws and that the descriptor names no layer of (rules_steps:
+"The die-ring, areaid.ce, areaid.zr and UHVI contexts are outside Ledare's
+drawing"), so that every li that Ledare draws is held to li.6.
+
+A piece that holds a row's source or drain contact on its own layer, of its net,
+is said at the row's line, after the code that declares it, as the rows' errors
+are, with the contact's name, its net, its box, its area and the least, and how
+to take it, by a diagram's wire or a script's routing (a contact's window found
+through a spatial index, on the piece's layer alone, so that sky130A's li under
+an m1 window is no contact's: `a_piece_finds_a_window_on_its_own_layer_alone`);
+another by its layer, net, box, shapes and areas. The rows draw such a pad at
+the least area where the routing's graph takes none of its net's contacts
+(rows.md, "A row draws the pad of a source's or drain's contact that nothing
+takes ..."), so the check is the backstop of what they don't draw, a direct
+drawing's and a Python layout's. A subcell's own drawing is measured on the nets
+within its cut alone: one that crosses the cut is a port that the cell placing
+it may join, with metal of its own on any layer, and that cell measures it
+merged, the subcell flattened into it.
+
+Its first run, over Ledare's layouts, blocks and framework tests, found no block
+under it, and these fixtures that DRC never ran on: draw_subcells_test's stub
+block's m4 pin, 0.28 by 0.28 um, now 0.28 by 0.52; a subcell's m1 pad there on a
+net that crosses its cut; script_fixtures.py's `framed`, whose open drains and
+sources, 0.56 um wide on gf180mcuD, kept pads of one contact, then 1 um wide,
+which the rows' pads that nothing takes returned to 0.56 um; and the sign-off
+fixtures that the test-only `finish_placed` finishes, whose rows stand unrouted,
+their drains left as pins on pads of one contact (matched_cuts_fixtures.py's
+pairs, the conformance suite's matched pair): as the rows' matrix passes `m1`'s
+least area on a contact, which only routing meets (rows.md, "A matrix of rows is
+checked with each PDK's signoff DRC, ..."), the check passes a piece of the
+rows' own shapes alone that holds a row's source's or drain's contact where the
+drawing's rows stand unrouted (`Drawing.unrouted`, which only `finish_placed`
+sets), and measures any other, one that a fixture's own metal joins among them.
+*Rejected:* diffusion, taps, poly and the implants too (the rows and the devices
+draw them whole, by no routing, and the rows' matrix holds them to each PDK's
+decks: rows.md, "A matrix of rows is checked with each PDK's signoff DRC, ...");
+a piece's area as the sum of its shapes' (overlaps would count twice); shapes
+joined at their edges alone, as connectivity joins them (a corner piece of two
+nets was refused as two small pieces that the decks measure as one, and its
+short went unsaid); every pair of shapes at a corner joined (quadratic in a pile
+of coincident rectangles, for no group that the first alone doesn't make); the
+check moved into connectivity (every check after it reads connectivity's joins
+by edge); a piece that holds a cell's pin drawn elsewhere measured as its pins
+stand (it would refuse layouts that the decks pass, the cell's metal there
+unseen); a subcell's pieces that hold one of its pins exempt, as an open's are
+(the cell that places it may join a port's metal anywhere, its pin on another
+layer); the check before connectivity (an open's pieces, or a short's, would be
+measured as they stand, beside the words that say what is wrong with them); a
+check of the rows' pads alone (a lowering's run meets the area by its own
+measure, but a direct drawing, a block's pin and a subcell's metal by none).
 
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first metal
 everywhere, `li` SKY130's local interconnect, `contact` the cut from diffusion

@@ -7,25 +7,35 @@
 //! a finished cell's merged routing metal holds its layer's least area,
 //! ...").
 //!
-//! It measures as the PDKs' decks do (gf180mcuD's M1.3 and sky130A's li.6
-//! and met1.6, and their metals' rules alike): a layer's shapes merged, whatever their nets
-//! and whoever drew them, the cell's own, its subcells' and its placed
-//! blocks' alike, and the area of each piece against the layer's least
-//! (`Layer.min_area_nm2`), a piece at the least passing. A layer whose
-//! descriptor gives no least area has no rule. Shapes join as the decks
-//! merge a layer: where they share area or a stretch of edge
-//! (`Rect::touches`, `geometry::regions`, a sweep), and where they meet at a
-//! corner alone, the one point that two rectangles share where they meet so,
-//! a corner of each (found by the rectangles' corners, a hash of them), so
-//! that each piece is the decks' piece. Connectivity joins no two shapes at a
+//! It is an early check, not the judge: the decks are, and it refuses no
+//! layout that they pass. It measures as they do (gf180mcuD's M1.3 and
+//! sky130A's li.6 and met1.6, and their metals' rules alike): a layer's
+//! shapes merged, whatever their nets and whoever drew them, the cell's
+//! own, its subcells' and its placed blocks' alike, and the area of each
+//! piece against the layer's least (`Layer.min_area_nm2`), a piece at the
+//! least passing. A layer whose descriptor gives no least area has no rule.
+//! Shapes join as the decks merge a layer: where they share area or a
+//! stretch of edge (`Rect::touches`, `geometry::regions`, a sweep), and
+//! where they meet at a corner alone, the one point that two rectangles
+//! share where they meet so, a corner of each, found by a hash of the
+//! corners, each rectangle joined to the first that has its corner, so that
+//! each piece is the decks' piece. Connectivity joins no two shapes at a
 //! corner alone, so a piece may hold two nets' shapes that meet so, which
-//! connectivity passed and the decks merge, a short at that point, which the
-//! decks find by their other rules (gf180mcuD's M1.2a): such a piece is not
-//! measured, and the check names the corner where its nets meet
-//! (`Found.corners`) in its place. One net's metal that meets itself at a
-//! corner alone, which the corner check refuses before this one runs, is
-//! measured merged, as the decks measure it. Each piece's area is found by
-//! another sweep, so that the work is n log n of the n shapes of a layer.
+//! connectivity passed and the decks merge, a short at that point, which
+//! the decks find by their other rules (gf180mcuD's M1.1 and M1.2a): such a
+//! piece is not measured, and the check names each pair of nets that meet
+//! so (`Found.corners`) in its place, as connectivity names each pair of a
+//! short. One net's metal that meets itself at a corner alone, which the
+//! corner check refuses before this one runs, is measured merged, as the
+//! decks measure it. Each piece's area is found by another sweep, so that
+//! the work is n log n of the n shapes of a layer.
+//!
+//! What it can't see it leaves to the decks: a placed cell drawn elsewhere
+//! (`ExternalGds`), whose metal the walk holds its pins in place of, so that
+//! its caller passes a piece that holds such a pin (`Windows`); and
+//! sky130A's li in `areaid.ce`, which the decks hold to no least area, a
+//! marker that no Ledare layout draws, which the descriptor names no layer
+//! of, so that every li that Ledare draws is held to li.6.
 //!
 //! It reads the routing's conductors (`Tech::conductors`, li and m1 to m5
 //! on sky130A, m1 to m5 on gf180mcuD), whose pieces the routing joins, so
@@ -78,12 +88,19 @@ pub fn small<'a>(shapes: &[Shape<'a>], tech: &Tech) -> Result<Found<'a>, tech::E
                 group_of[i] = g;
             }
         }
-        // Each group's first join at a corner of two nets' shapes.
-        let mut shorted: Vec<Option<Corner<'a>>> = vec![None; groups.len()];
+        // Each group's joins at a corner of two nets' shapes, the first of
+        // each pair of nets, as connectivity names each pair of a short.
+        let mut shorted: Vec<Vec<Corner<'a>>> = vec![Vec::new(); groups.len()];
+        let mut paired: std::collections::HashSet<(usize, &str, &str)> =
+            std::collections::HashSet::new();
         for &(a, b, at) in &joins {
+            let (na, nb) = (shapes[on[a]].net, shapes[on[b]].net);
+            if na == nb {
+                continue;
+            }
             let g = group_of[a];
-            if shorted[g].is_none() && shapes[on[a]].net != shapes[on[b]].net {
-                shorted[g] = Some(Corner {
+            if paired.insert((g, na.min(nb), na.max(nb))) {
+                shorted[g].push(Corner {
                     layer: shapes[on[a]].layer,
                     first: on[a.min(b)],
                     second: on[a.max(b)],
@@ -93,8 +110,8 @@ pub fn small<'a>(shapes: &[Shape<'a>], tech: &Tech) -> Result<Found<'a>, tech::E
         }
         for (g, group) in groups.into_iter().enumerate() {
             let first = shapes[on[group[0]]];
-            if let Some(corner) = shorted[g].take() {
-                found.corners.push(corner);
+            if !shorted[g].is_empty() {
+                found.corners.append(&mut shorted[g]);
                 continue;
             }
             let members: Vec<Rect> = group.iter().map(|&i| rects[i]).collect();
@@ -158,8 +175,9 @@ pub fn corner_words(corner: &Corner<'_>, shapes: &[Shape<'_>]) -> String {
 /// share area or a stretch of edge (`geometry::regions`), or that meet at a
 /// corner alone, the point that is a corner of both; each group in the
 /// order of its indices, the groups in the order of their first; with each
-/// pair that meets at a corner alone, the later rectangle's index and an
-/// earlier's that has that corner, and the point.
+/// rectangle that meets the first with one of its corners there alone, its
+/// index, that first's and the point: one record a rectangle and corner at
+/// most, n of them for n rectangles at most four times.
 #[allow(clippy::type_complexity)]
 pub fn merged(rects: &[Rect]) -> (Vec<Vec<usize>>, Vec<(usize, usize, (i64, i64))>) {
     let mut parent: Vec<usize> = (0..rects.len()).collect();
@@ -181,24 +199,30 @@ pub fn merged(rects: &[Rect]) -> (Vec<Vec<usize>>, Vec<(usize, usize, (i64, i64)
             union(&mut parent, pair[0], pair[1]);
         }
     }
-    let mut at: std::collections::HashMap<(i64, i64), Vec<usize>> =
-        std::collections::HashMap::new();
+    // The first rectangle with each corner: each later one with that corner
+    // meets it there, at that point alone where they share no edge, which
+    // joins them; one that shares an edge with it is one piece with it
+    // already, and so with whatever met it at the corner before, so that
+    // the first alone is enough for the groups, and each rectangle reads a
+    // corner once.
+    let mut at: std::collections::HashMap<(i64, i64), usize> = std::collections::HashMap::new();
     let mut joins = Vec::new();
     for (i, r) in rects.iter().enumerate() {
         if r.x0 >= r.x1 || r.y0 >= r.y1 {
             continue;
         }
         for point in [(r.x0, r.y0), (r.x0, r.y1), (r.x1, r.y0), (r.x1, r.y1)] {
-            let before = at.entry(point).or_default();
-            // Another rectangle with this corner meets this one there: at
-            // that point alone where they share no edge.
-            for &j in before.iter() {
-                if !r.touches(&rects[j]) {
-                    union(&mut parent, i, j);
-                    joins.push((i, j, point));
+            match at.get(&point) {
+                Some(&j) => {
+                    if !r.touches(&rects[j]) {
+                        union(&mut parent, i, j);
+                        joins.push((i, j, point));
+                    }
+                }
+                None => {
+                    at.insert(point, i);
                 }
             }
-            before.push(i);
         }
     }
     let mut group_of = vec![usize::MAX; rects.len()];
@@ -212,6 +236,53 @@ pub fn merged(rects: &[Rect]) -> (Vec<Vec<usize>>, Vec<(usize, usize, (i64, i64)
         groups[group_of[root]].push(i);
     }
     (groups, joins)
+}
+
+/// Windows of a layer and a net, a row's contacts' or a placed cell's pins,
+/// found through a spatial index, so that each small piece reads those near
+/// its own shapes alone.
+pub struct Windows<'a> {
+    items: Vec<(&'a str, &'a str, Rect)>,
+    index: cut_connections::Index,
+}
+
+impl<'a> Windows<'a> {
+    /// The windows `items`, each its layer, its net and its rectangle.
+    pub fn new(items: Vec<(&'a str, &'a str, Rect)>) -> Windows<'a> {
+        let rects: Vec<Rect> = items.iter().map(|(_, _, r)| *r).collect();
+        Windows {
+            index: cut_connections::Index::new(&rects),
+            items,
+        }
+    }
+
+    /// The first window, by its place among the items, that a shape of
+    /// `piece` overlaps on the piece's layer, of the piece's net where
+    /// `same_net`; None where none does.
+    pub fn holding(
+        &self,
+        piece: &Small<'_>,
+        shapes: &[Shape<'_>],
+        same_net: bool,
+    ) -> Option<usize> {
+        piece
+            .shapes
+            .iter()
+            .flat_map(|&k| {
+                self.index
+                    .near(&shapes[k].rect)
+                    .into_iter()
+                    .map(move |j| (k, j))
+            })
+            .filter(|&(k, j)| {
+                let (layer, net, rect) = self.items[j];
+                layer == piece.layer
+                    && (!same_net || net == piece.net)
+                    && rect.overlaps(&shapes[k].rect)
+            })
+            .map(|(_, j)| j)
+            .min()
+    }
 }
 
 /// An area in nm^2 in um^2, exactly: its whole um^2 and, where there are

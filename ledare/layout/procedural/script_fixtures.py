@@ -125,3 +125,30 @@ def exported(p: Stated, pdk: Pdk) -> str:
     ports([inout("d"), inp("g"), ground("s")])
     nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
     """
+
+
+@schematic_script(parameters=Stated)
+def cut_untaken(p: Stated, pdk: Pdk) -> str:
+    """M1 from s to d, gated by g, and M2 from s to e, gated by h, of the narrowest
+    fingers that hold a contact, which drawing/cut_untaken.stk.star and
+    cut_landed.stk.star cut into a subcell whose d and e cross its cut."""
+    least = pdk.device_class("core").min_length_nm
+    width = _narrowest(pdk)
+    return f"""
+    ports([inout("d"), inout("e"), inp("g"), inp("h"), ground("s")])
+    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
+    nmos("M2", "core", d = "e", g = "h", s = "s", b = "s", w = {width}, l = {least})
+    """
+
+
+@schematic_script(parameters=Stated)
+def cut_shared(p: Stated, pdk: Pdk) -> str:
+    """`cut_untaken` with M2's drain on d too, two regions of d across the
+    break (drawing/cut_shared.stk.star)."""
+    least = pdk.device_class("core").min_length_nm
+    width = _narrowest(pdk)
+    return f"""
+    ports([inout("d"), inp("g"), inp("h"), ground("s")])
+    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
+    nmos("M2", "core", d = "d", g = "h", s = "s", b = "s", w = {width}, l = {least})
+    """

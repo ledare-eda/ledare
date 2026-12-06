@@ -137,6 +137,27 @@ class UntakenCheckTest(unittest.TestCase):
                     )
                 _passes_drc_and_lvs(self, case, drawn)
 
+    def test_rows_of_steps_breaks_and_butted_taps_pass_drc_and_lvs(self) -> None:
+        # x across a `~` step of two narrow widths, two open drains facing
+        # each other across a `/` break, and the series pair butted: every
+        # untaken net's m1 holds the least area, and each passes DRC and LVS.
+        for case in fixture_goldens.UNTAKEN_KINDS:
+            with self.subTest(case=case.name):
+                drawn = case.drawn(PDK)
+                least = Tech(case.pdk(PDK)).area("m1")
+                nets = {
+                    "step": ["x"],
+                    "break": ["x", "MNB.d", "MNC.d"],
+                    "butted": ["x"],
+                }
+                for net in nets[case.name]:
+                    metal = _metal(drawn, net)
+                    self.assertTrue(metal, net)
+                    self.assertGreaterEqual(
+                        sum(r.area for r in metal), least, (net, metal)
+                    )
+                _passes_drc_and_lvs(self, case, drawn)
+
     def test_a_pad_whose_region_holds_no_area_is_refused_at_its_row(self) -> None:
         # m1's least area raised to 0.2 um^2, more than x's region of
         # diffusion holds at these fingers on either PDK (0.52 by 0.36 um on
@@ -176,12 +197,15 @@ class UntakenCheckTest(unittest.TestCase):
             case.layout().drawn(case.on(PDK), pdks.Pdk(descriptor))
         self.assertIn(
             'untaken_series.stk:16: row("MNA MNB", sd="down", name="nmos"): its contact '
-            "on x, which no wire, rail or strap takes, has m1 of",
+            "on x, which no wire, rail or strap takes, has m1 ",
             str(refused.exception),
         )
+        # Either no rectangle kept the drawn space within the half row, or
+        # the pad as drawn stands nearer its neighbours than it, which the
+        # whole row's check finds: refused either way, with the way out.
+        self.assertIn("give it room, with wider fingers", str(refused.exception))
         self.assertIn(
-            "and its region of diffusion holds none that keeps its space from the row's "
-            "other m1",
+            'or take it by a wire of its own, `track(wire("x", contacts(nmos, "x")))`',
             str(refused.exception),
         )
 

@@ -1495,21 +1495,25 @@ pub fn mos_row(
 /// pad is extended into a strap or a rail where the routing takes it
 /// (`strap_stack`), which leaves alone one that it doesn't. The regions that
 /// are only dummies', whose terminals the row drops (`dropped`), keep their
-/// pads, which a strap joins to the shared region's. Each pad grows within
-/// its region of diffusion, so that it covers no gate and the row's extent
-/// stays, to the first rectangle that holds the area and keeps its space,
-/// as [`untaken_pad`] searches them: every rectangle on the grid that holds
-/// the pad within the region, of the least width for the area at its
-/// height, from the pad's own height up, each at every place, its middle
-/// nearest the pad's first. A rectangle keeps its space where it stands the
-/// drawn space from each of the half row's other shapes of its layer on
-/// another net and touches, or stands the layer's space from, those of its
-/// own. A pad that none does stays as drawn, which the rows refuse at the
-/// row, as they refuse a pad that stands nearer the whole row's other metal
-/// than the layer's space, across its axis among it (rows/native.rs,
-/// `untaken_room`). The growth reads the pad, its region and the half row's
-/// shapes, so a mirrored row's halves grow alike and a turned row as its
-/// own.
+/// pads, which a strap joins to the shared region's. Each pad grows to the
+/// first rectangle that [`untaken_pad`] finds within the box of the pad and
+/// its region of diffusion, the rectangle of diffusion that holds the pad's
+/// middle (of a `~` step's region, the side that the pad stands on), that
+/// holds the area and keeps its space: Ledare's drawn space from each of the
+/// half row's other shapes of its layer on another net, the pads that grew
+/// before it as they grew, as every shape that the rows draw keeps it; and
+/// the layer's space from those of its own net, which it doesn't touch, so
+/// that it leaves no notch and no neck with them. A block's `least_spaces`
+/// changes neither: it is a statement of nets that the lowering and G13's
+/// pass read, and the rows draw their own metal at the drawn space whatever
+/// it states (layout_library.md, "The layout draws two nets' metal at
+/// Ledare's relaxed space, ..."). A pad that it finds none for, or whose
+/// piece some of its own net's metal already joins under the area, stays as
+/// drawn, which the rows refuse at the row, as they refuse a pad that stands
+/// nearer the whole row's other metal, across its axis among it, than those
+/// spaces (rows/native.rs, `untaken_room`). The growth reads the pad, its
+/// region and the half row's shapes, so a mirrored row's halves grow alike
+/// and a turned row as its own.
 fn untaken_pads(
     tech: &Tech,
     least: LeastRows,
@@ -1533,12 +1537,15 @@ fn untaken_pads(
     let drawn = tech.drawn_space(layer, None, least)?;
     let space = tech.space(layer, None)?;
     // The layer's shapes, by their places among `shapes`, and an index of
-    // them, so that a rectangle is held to those near it alone.
+    // them as drawn, so that a rectangle is held to those near it alone; a
+    // pad that grows stands among `grown`, which each rectangle after it is
+    // held to as it grew, as the index holds it as it was.
     let on: Vec<usize> = (0..shapes.len())
         .filter(|&k| shapes[k].layer == *layer)
         .collect();
     let rects: Vec<Rect> = on.iter().map(|&k| shapes[k].rect).collect();
     let index = cut_connections::Index::new(&rects);
+    let mut grown_at: Vec<usize> = Vec::new();
     let reach = drawn.max(space);
     for (k, t) in terminals.iter().enumerate() {
         if t.side != "sd" || dropped.contains(&k) || !untaken.contains(&t.net) {
@@ -1551,14 +1558,14 @@ fn untaken_pads(
         else {
             continue;
         };
-        // The pad's piece of the layer among the row's own metal of its net.
-        let joined: Vec<Rect> = index
+        // The pad's piece of the layer among the row's own metal of its net:
+        // grown where the pad stands alone under the area.
+        let joined: Vec<usize> = index
             .near(&grown(&pad, 1, 1)?)
             .into_iter()
-            .filter(|&j| shapes[on[j]].net == t.net && pad.touches(&rects[j]))
-            .map(|j| rects[j])
+            .filter(|&j| j != at && shapes[on[j]].net == t.net && pad.touches(&shapes[on[j]].rect))
             .collect();
-        if geometry::union_area(&joined).is_none_or(|held| held >= i128::from(area)) {
+        if !joined.is_empty() {
             continue;
         }
         let (cx, cy) = (
@@ -1579,43 +1586,55 @@ fn untaken_pads(
         else {
             continue;
         };
+        let current = |j: usize| shapes[on[j]].rect;
         let clear = |candidate: &Rect| -> Result<bool> {
-            let near = index.near(&grown(candidate, reach, reach)?);
+            let mut near = index.near(&grown(candidate, reach, reach)?);
+            near.extend(grown_at.iter().copied());
             Ok(near.into_iter().all(|j| {
                 if j == at {
                     return true;
                 }
-                let other = &shapes[on[j]];
-                let (gx, gy) = candidate.gaps(&other.rect);
-                let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
-                let apart = |by: i64| squared >= u128::from(by.unsigned_abs()).pow(2);
-                if other.net == t.net {
-                    candidate.touches(&other.rect) || apart(space)
+                let by = if shapes[on[j]].net == t.net {
+                    space
                 } else {
-                    !candidate.touches(&other.rect) && apart(drawn)
-                }
+                    drawn
+                };
+                keeps(candidate, &current(j), by)
             }))
         };
         if let Some(found) = untaken_pad(&pad, &region, area, grid, clear)? {
             shapes[on[at]].rect = found;
+            grown_at.push(at);
         }
     }
     Ok(())
 }
 
-/// The first rectangle on a grid of `grid` nm that holds `pad` within
-/// `region` and at least `area` nm^2, of which `clear` holds, as
-/// [`untaken_pads`] grows a pad; None where none does. The rectangles are
-/// searched by height, from the pad's own up to the region's, a grid step at
-/// a time; at each, of the least width that holds the area that grows the
-/// pad alike on both sides, then of the least width at all where that is
-/// narrower; and of each, at each place within the region that holds the
-/// pad, along y and then along x, its middle nearest the pad's first, the
-/// lower first of two as near. Every rectangle that holds the pad and the
-/// area holds one of these, of its own width or less and the height that it
-/// needs, within it, so that none is missed whose space a smaller one
-/// within it keeps; and where the pad's centred growth keeps its space, it is
-/// the one found, which a mirror of the row finds mirrored.
+/// Whether `candidate`, a pad that grows, keeps `by` from `other`, another
+/// shape of its layer: touching it nowhere, as a pad that touched its own
+/// net's metal could leave a notch or a neck with it, and standing at least
+/// `by` from it, corner to corner as the decks measure a space.
+pub(crate) fn keeps(candidate: &Rect, other: &Rect, by: i64) -> bool {
+    let (gx, gy) = candidate.gaps(other);
+    let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
+    !candidate.touches(other) && squared >= u128::from(by.unsigned_abs()).pow(2)
+}
+
+/// The first rectangle on a grid of `grid` nm that holds `pad` within the
+/// box of `pad` and `region` and at least `area` nm^2, of which `clear`
+/// holds, as [`untaken_pads`] grows a pad; None where it tries none that
+/// `clear` holds. It tries rectangles by height, from the pad's own up to
+/// the box's, a grid step at a time; at each, of the least width that holds
+/// the area that grows the pad alike on both sides, then of the least width
+/// at all where that is narrower; and of each, at each place within the box
+/// that holds the pad, along y and then along x, its middle nearest the
+/// pad's first, the lower first of two as near. Where the pad's centred
+/// growth keeps its space it is the one found, which a mirror of the row
+/// finds mirrored. Where `clear` holds of every rectangle within one that it
+/// holds of, as it does where a rectangle need only stand apart from other
+/// shapes, every rectangle of the box that holds the pad and the area and
+/// that `clear` holds of holds one that it tries, so that it finds one
+/// wherever the box holds one.
 pub(crate) fn untaken_pad(
     pad: &Rect,
     region: &Rect,

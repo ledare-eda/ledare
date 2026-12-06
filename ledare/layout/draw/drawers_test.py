@@ -637,6 +637,53 @@ class UntakenScriptTest(unittest.TestCase):
                 drawn = layout.drawn(Stated(), pdk)
                 self.assertGreaterEqual(self._d_metal(drawn), Tech(pdk).area("m1"))
 
+    def test_a_subcells_contact_on_a_net_that_crosses_its_cut_grows_in_the_subcell(
+        self,
+    ) -> None:
+        # e crosses the subcell's cut, exported at its contact alone: the
+        # subcell's own drawing grows its pad, which the block passes through
+        # as its pin, so that the block holds e's pad at its area.
+        layout = _script_on_both("cut_untaken", scripts.cut_untaken)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                metal = [
+                    s.rect
+                    for s in drawn.cell.shapes
+                    if s.layer == "m1" and s.net == "e"
+                ]
+                # The grown pad, among the finishing's pieces within it.
+                self.assertGreaterEqual(
+                    max(r.area for r in metal), Tech(pdk).area("m1"), metal
+                )
+
+    def test_a_cell_lands_no_via_on_a_subcells_pad_of_one_contact(self) -> None:
+        # The block lands on m4 on e's pin, the subcell's contact's window,
+        # 0.34 um tall on gf180mcuD and 0.29 um on sky130A, shorter than a
+        # via's pad: the lowering refuses it, grown pad or not, so that no
+        # placing cell sizes such a pad, and the subcell sizes it itself.
+        layout = _script_on_both("cut_landed", scripts.cut_untaken)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                    layout.drawn(Stated(), pdk_testing.load(name))
+                self.assertIn("core.half.e", str(raised.exception))
+                self.assertIn("is taller than the window", str(raised.exception))
+
+    def test_a_subcell_whose_net_one_contact_takes_leaves_its_other_pads(self) -> None:
+        # The subcell takes one of d's contacts and exports the other at its
+        # contact alone: d is taken in the row, so the other pad keeps its one
+        # contact's metal, and the block, which would join it on m4, lands no
+        # via on its window: refused, grown pad or not.
+        layout = _script_on_both("cut_shared", scripts.cut_shared)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                    layout.drawn(Stated(), pdk_testing.load(name))
+                self.assertIn("core.half.d", str(raised.exception))
+                self.assertIn("is taller than the window", str(raised.exception))
+
     def test_a_scripts_refusal_says_how_a_script_takes_the_contact(self) -> None:
         # m1's least area raised past what d's region holds on gf180mcuD.
         descriptor = pdk_pb2.Pdk()

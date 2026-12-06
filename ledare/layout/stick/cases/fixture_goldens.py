@@ -565,6 +565,34 @@ UNTAKEN_PAIRS = (
 )
 
 
+# The untaken contacts' rows of other kinds (untaken.py): x across a step of
+# two widths, two open drains across a break, and the series pair with taps
+# butted against its ends; drawn by the check test alone, as `UNTAKEN`.
+UNTAKEN_KINDS = (
+    Fixture(
+        "step",
+        "untaken_step.stk",
+        untaken.untaken_step,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "break",
+        "untaken_break.stk",
+        untaken.untaken_break,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "butted",
+        "untaken_butted.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned_butted,
+    ),
+)
+
+
 def case(family: str, name: str) -> Fixture:
     """The case ``name`` of ``family``."""
     (found,) = (f for f in fixtures(family) if f.name == name)

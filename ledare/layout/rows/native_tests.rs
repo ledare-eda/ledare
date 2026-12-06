@@ -3617,39 +3617,36 @@ mod mirrored_cases {
 }
 
 /// The assembled row's check of its untaken nets' metal: a pad of 0.43 by
-/// 0.34 um of x that holds gf180mcuD's least area, alone, passes; its half's
-/// image across the axis, y's, 0.2 um from it, under m1's 0.23 um, is
-/// refused, in a diagram's words or a script's; and a pad under the least
-/// area is refused as its region's want of room.
+/// 0.34 um of x that holds gf180mcuD's least area, alone, passes; another
+/// net's metal across the axis 0.2 um from it, under m1's least space, or
+/// 0.245 um, past the least but under the 0.255 um at which the rows draw
+/// two nets' metal, is refused, in a diagram's words or a script's; its own
+/// net's metal 0.2 um from it, under the space, is refused, and touching it
+/// passes; and a pad under the least area is refused as its region's want
+/// of room.
 #[test]
 fn an_untaken_nets_metal_is_held_to_the_whole_rows_space_and_area() {
     let gf = tech("gf180mcuD");
+    let least = LeastRows::default();
     let pad = |net: &str, x0: i64| Shape::new("m1", Rect::new(x0, 760, x0 + 430, 1100), net);
-    let alone = crate::fixtures::row(
-        "nmos",
-        Rect::new(-500, 750, 500, 1110),
-        vec![pad("x", -215)],
-    );
+    let row =
+        |shapes: Vec<Shape>| crate::fixtures::row("nmos", Rect::new(-500, 750, 2000, 1110), shapes);
     let nets = vec!["x".to_string()];
-    assert_eq!(untaken_room(&gf, &alone, &nets, "nmos", false), Ok(None));
-    let crowded = crate::fixtures::row(
-        "nmos",
-        Rect::new(-500, 750, 1000, 1110),
-        vec![pad("x", -215), pad("y", 415)],
-    );
-    let said = untaken_room(&gf, &crowded, &nets, "nmos", false)
-        .unwrap()
-        .expect("refused");
+    let room = |shapes: Vec<Shape>, script: bool| {
+        untaken_room(&gf, least, &row(shapes), &nets, "nmos", script).unwrap()
+    };
+    assert_eq!(room(vec![pad("x", -215)], false), None);
     assert_eq!(
-        said,
+        room(vec![pad("x", -215), pad("y", 415)], false).expect("refused"),
         "its contact on x, which no wire, rail or strap takes, has m1 that stands 0.2 um \
-         from y's, under m1's space, 0.23 um, where its pad grew to m1's least area: give it \
-         room, with wider fingers or apart from y, or take it by a wire of its own, \
-         `track(wire(\"x\", contacts(nmos, \"x\")))`"
+         from y's, under the space at which the rows draw it, 0.255 um, where its pad grew \
+         to m1's least area: give it room, with wider fingers or apart from that metal, or \
+         take it by a wire of its own, `track(wire(\"x\", contacts(nmos, \"x\")))`"
     );
-    let scripted = untaken_room(&gf, &crowded, &nets, "nmos", true)
-        .unwrap()
-        .expect("refused");
+    let drawn = room(vec![pad("x", -215), pad("y", 460)], false).expect("refused");
+    assert!(drawn.contains("stands 0.245 um from y's"), "{drawn}");
+    assert_eq!(room(vec![pad("x", -215), pad("y", 470)], false), None);
+    let scripted = room(vec![pad("x", -215), pad("y", 415)], true).expect("refused");
     assert!(
         scripted.ends_with(
             "or take it by routing of its own, a segment or an access from \
@@ -3657,13 +3654,16 @@ fn an_untaken_nets_metal_is_held_to_the_whole_rows_space_and_area() {
         ),
         "{scripted}"
     );
-    let small = crate::fixtures::row(
-        "nmos",
-        Rect::new(-500, 750, 500, 1110),
-        vec![Shape::new("m1", Rect::new(-130, 760, 130, 1100), "x")],
+    let own = room(vec![pad("x", -215), pad("x", 415)], false).expect("refused");
+    assert!(
+        own.contains("stands 0.2 um from more of x's, under m1's space, 0.23 um"),
+        "{own}"
     );
-    let said = untaken_room(&gf, &small, &nets, "nmos", false)
-        .unwrap()
-        .expect("refused");
-    assert!(said.contains("has m1 of 0.0884 um^2 over it"), "{said}");
+    assert_eq!(room(vec![pad("x", -215), pad("x", 215)], false), None);
+    let small = room(
+        vec![Shape::new("m1", Rect::new(-130, 760, 130, 1100), "x")],
+        false,
+    )
+    .expect("refused");
+    assert!(small.contains("has m1 of 0.0884 um^2 over it"), "{small}");
 }

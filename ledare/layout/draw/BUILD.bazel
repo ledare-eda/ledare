@@ -243,6 +243,7 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/model:tech_rust",

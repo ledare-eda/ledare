@@ -76,3 +76,45 @@ def untaken_one_side(p: CaseParameters, pdk: Pdk) -> str:
     nmos("MNB", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
     intents([symmetric("MNA", "MNB")])
     """
+
+
+@schematic_script(parameters=CaseParameters)
+def untaken_step(p: CaseParameters, pdk: Pdk) -> str:
+    """`untaken_series`, MNB's fingers a grid step short of twice as wide
+    as MNA's, the two sharing x across a step (`~`, untaken_step.stk)."""
+    least = pdk.device_class("core").min_length_nm
+    wide = 2 * p.width - pdk.descriptor.grid_nm
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), ground("vss")])
+    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {least})
+    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {wide}, l = {least})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def untaken_break(p: CaseParameters, pdk: Pdk) -> str:
+    """`untaken_series`, its y an open drain, and MNC beside it across a
+    break (`/`), from vss, its drain open too: two untaken pads face each
+    other across the break (untaken_break.stk)."""
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("a"), inout("b"), inout("c"), ground("vss")])
+    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {least})
+    nmos("MNB", "core", d = no_connect(), g = "b", s = "x", b = "vss", w = {p.width}, l = {least})
+    nmos("MNC", "core", d = no_connect(), g = "c", s = "vss", b = "vss", w = {p.width}, l = {least})
+    """
+
+
+def tuned_butted(p: CaseParameters, tech: Tech) -> CaseParameters:
+    """`p` with the narrowest width of a butted run that holds a contact,
+    each within it by the PDK's figure for a butted tap's contacts, or
+    `narrowest`'s where that is wider, where it states none."""
+    found = CaseParameters()
+    found.CopyFrom(p)
+    if not found.width:
+        butted = tech.pdk.descriptor.layout.mos.butted.contact_space_nm
+        held = tech.cut("contact").size_nm + 2 * max(
+            butted, tech.enclosure("diff", "contact").ends
+        )
+        found.width = max(tech.snap_up(held), narrowest(tech))
+    return found

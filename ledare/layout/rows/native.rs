@@ -1064,24 +1064,31 @@ fn placed_rings(
 /// them, in words that say how to give it room or take it, a diagram's
 /// words, or a script's where `script`; None where it lacks nothing. Of each
 /// net, in turn: a shape of its contacts' top strap, `m1`, that stands
-/// nearer another net's `m1` of the whole row than the layer's space, as a
-/// half row's growth can't see across its axis, which the placement and the
-/// lowering then take as drawn; and a piece of the net's `m1`, merged, under
-/// the layer's least area, as its region of diffusion held no more that kept
-/// its space within the half row (`mos::RowOptions::untaken`).
+/// nearer another net's `m1` of the whole row than Ledare's drawn space,
+/// which the rows draw all of their metal at (`least`'s, as a block's
+/// `least_spaces` states it of the rows' poly and diffusion, never of their
+/// metal), or nearer another of its own net's, which it doesn't touch, than
+/// the layer's space, as a half row's growth can't see across its axis,
+/// which the placement and the lowering then take as drawn; and a piece of
+/// the net's `m1`, merged, under the layer's least area, as its region held
+/// no pad that kept those spaces within the half row
+/// (`mos::RowOptions::untaken`). The row's other metal is found through an
+/// index, each untaken shape against those near it alone.
 fn untaken_room(
     tech: &Tech,
+    least: LeastRows,
     built: &mos::Row,
     nets: &[String],
     name: &str,
     script: bool,
 ) -> Placing<Option<String>> {
     let layer = "m1";
-    let least = tech.area(layer).map_err(Error::from)?;
-    if least <= 0 {
+    let area_least = tech.area(layer).map_err(Error::from)?;
+    if area_least <= 0 || nets.is_empty() {
         return Ok(None);
     }
     let space = tech.space(layer, None).map_err(Error::from)?;
+    let drawn = tech.drawn_space(layer, None, least).map_err(Error::from)?;
     let take = |net: &str| {
         if script {
             format!(
@@ -1096,34 +1103,53 @@ fn untaken_room(
         }
     };
     let metal: Vec<&Shape> = built.shapes.iter().filter(|s| s.layer == layer).collect();
+    let rects: Vec<Rect> = metal.iter().map(|s| s.rect).collect();
+    let index = cut_connections::Index::new(&rects);
+    let reach = drawn.max(space);
+    let um = |nm: i64| format_g(true_divide(nm, 1000));
     for net in nets {
-        let own: Vec<&Shape> = metal.iter().copied().filter(|s| s.net == *net).collect();
-        for shape in &own {
-            for other in metal.iter().filter(|s| s.net != *net) {
+        let own: Vec<usize> = (0..metal.len()).filter(|&k| metal[k].net == *net).collect();
+        for &k in &own {
+            let shape = metal[k];
+            let near = index.near(&shape.rect.grown(reach, reach).map_err(Failure::from)?);
+            for j in near {
+                let other = metal[j];
+                let same = other.net == *net;
+                if j == k || (same && shape.rect.touches(&other.rect)) {
+                    continue;
+                }
+                let by = if same { space } else { drawn };
                 let (gx, gy) = shape.rect.gaps(&other.rect);
                 let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
-                if shape.rect.touches(&other.rect)
-                    || squared < u128::from(space.unsigned_abs()).pow(2)
+                if !shape.rect.touches(&other.rect)
+                    && squared >= u128::from(by.unsigned_abs()).pow(2)
                 {
-                    return Ok(Some(format!(
-                        "its contact on {net}, which no wire, rail or strap takes, has {layer} \
-                         that stands {} um from {}'s, under {layer}'s space, {} um, where its \
-                         pad grew to {layer}'s least area: give it room, with wider fingers or \
-                         apart from {}, {}",
-                        format_g(true_divide((squared as f64).sqrt().round() as i64, 1000)),
-                        other.net,
-                        format_g(true_divide(space, 1000)),
-                        other.net,
-                        take(net),
-                    )));
+                    continue;
                 }
+                let (figure, whose) = if same {
+                    (format!("{layer}'s space"), format!("more of {net}'s"))
+                } else {
+                    (
+                        "the space at which the rows draw it".to_string(),
+                        format!("{}'s", other.net),
+                    )
+                };
+                return Ok(Some(format!(
+                    "its contact on {net}, which no wire, rail or strap takes, has {layer} \
+                     that stands {} um from {whose}, under {figure}, {} um, where its pad grew \
+                     to {layer}'s least area: give it room, with wider fingers or apart from \
+                     that metal, {}",
+                    format_g(true_divide((squared as f64).sqrt().round() as i64, 1000)),
+                    um(by),
+                    take(net),
+                )));
             }
         }
-        let rects: Vec<Rect> = own.iter().map(|s| s.rect).collect();
-        for group in geometry::regions(&rects) {
-            let piece: Vec<Rect> = group.iter().map(|&k| rects[k]).collect();
+        let piece_rects: Vec<Rect> = own.iter().map(|&k| rects[k]).collect();
+        for group in geometry::regions(&piece_rects) {
+            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
             let area = geometry::union_area(&piece).unwrap_or(i128::MAX);
-            if area >= i128::from(least) {
+            if area >= i128::from(area_least) {
                 continue;
             }
             return Ok(Some(format!(
@@ -1132,7 +1158,7 @@ fn untaken_room(
                  none that keeps its space from the row's other {layer}: give it room, with \
                  wider fingers, {}",
                 um2(area),
-                um2(i128::from(least)),
+                um2(i128::from(area_least)),
                 take(net),
             )));
         }
@@ -3044,9 +3070,14 @@ fn place_frame(
         let upright =
             building::upright(tech, given.least, &planned, given.single, &widths, &untaken)?;
         for ((built, nets), declaration) in upright.iter().zip(&untaken).zip(cells.iter().rev()) {
-            if let Some(words) =
-                untaken_room(tech, built, nets, &cell_name(declaration), given.script)?
-            {
+            if let Some(words) = untaken_room(
+                tech,
+                given.least,
+                built,
+                nets,
+                &cell_name(declaration),
+                given.script,
+            )? {
                 let source = match declaration {
                     CellRow::Taps(t) => t.source.clone(),
                     CellRow::Transistors(t) => t.source.clone(),

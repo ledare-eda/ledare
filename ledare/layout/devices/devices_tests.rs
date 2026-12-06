@@ -2094,3 +2094,110 @@ fn a_dummys_pads_stay_and_a_joined_pad_grows_only_under_the_least() {
         }
     }
 }
+
+/// Three narrow NMOS in series, x1 and x2 their inner regions, both
+/// untaken, on gf180mcuD with m1 drawn 70 % past its least space, 0.39 um:
+/// x1's pad grows first, and x2's keeps the drawn space from x1's as it
+/// grew, not as it was drawn; every two nets' m1 of the row keeps it.
+#[test]
+fn two_untaken_pads_of_one_half_keep_the_drawn_space_from_each_other() {
+    let mut pdk = descriptor("gf180mcuD");
+    pdk.layout.get_or_insert_default().relaxed_space_percent = Some(70);
+    let t = Tech::new(pdk).expect("the descriptor has layout rules");
+    let drawn = t.drawn_space("m1", None, least_rows()).unwrap();
+    let width =
+        t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+    let length = t.pdk().device_classes[0].nmos.min_length_nm;
+    let group = |device: &str, s: &str, d: &str| Group {
+        device: device.to_string(),
+        d: d.to_string(),
+        g: format!("g{device}"),
+        s: s.to_string(),
+        b: "vss".to_string(),
+        polarity: mos::NMOS,
+        width,
+        length,
+        fingers: 1,
+        ..Group::default()
+    };
+    let groups = [
+        group("MA", "vss", "x1"),
+        group("MB", "x1", "x2"),
+        group("MC", "x2", "y"),
+    ];
+    let options = RowOptions {
+        widths: vec![width],
+        untaken: vec!["x1".to_string(), "x2".to_string()],
+        ..RowOptions::default()
+    };
+    let row = mos::mos_row(&t, least_rows(), &groups, &options).unwrap();
+    let least = t.area("m1").unwrap();
+    let metal: Vec<&Shape> = row.shapes.iter().filter(|s| s.layer == "m1").collect();
+    for net in ["x1", "x2"] {
+        let pads: Vec<Rect> = metal
+            .iter()
+            .filter(|s| s.net == net)
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(pads.len(), 1, "{net}");
+        assert!(pads[0].area() >= least, "{net}: {:?}", pads[0]);
+    }
+    for (i, a) in metal.iter().enumerate() {
+        for b in &metal[i + 1..] {
+            if a.net == b.net {
+                continue;
+            }
+            let (gx, gy) = a.rect.gaps(&b.rect);
+            let squared = u128::from(gx).pow(2) + u128::from(gy).pow(2);
+            assert!(
+                squared >= u128::from(drawn.unsigned_abs()).pow(2)
+                    || !["x1", "x2"].contains(&a.net.as_str())
+                        && !["x1", "x2"].contains(&b.net.as_str()),
+                "{} {:?} and {} {:?} stand {gx}, {gy} nm apart, under {drawn}",
+                a.net,
+                a.rect,
+                b.net,
+                b.rect
+            );
+        }
+    }
+}
+
+/// A pad keeps its own net's metal at the space and touches it nowhere,
+/// so that it can leave no notch or neck there; and the search, whose test
+/// then holds of every rectangle within one that it holds of, finds a
+/// taller, narrower pad where the widest stands too near, and none where
+/// only reaching the metal would join it (the review's flush join).
+#[test]
+fn a_pad_keeps_its_own_nets_metal_at_the_space_and_never_joins_it() {
+    let space = 230;
+    let pad = Rect::new(-130, 760, 130, 1100);
+    let region = Rect::new(-260, 750, 260, 1110);
+    // Its own net's metal to the right, at 440 nm: the centred 430 nm pad
+    // stands 225 nm from it; the same pad 5 nm to the left, 230.
+    let at = |x0: i64| Rect::new(x0, 760, x0 + 230, 1100);
+    assert!(!mos::keeps(
+        &Rect::new(-215, 760, 215, 1100),
+        &at(440),
+        space
+    ));
+    assert!(mos::keeps(
+        &Rect::new(-220, 760, 210, 1100),
+        &at(440),
+        space
+    ));
+    let clear = |r: &Rect| Ok(mos::keeps(r, &at(440), space));
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 144_400, 5, clear),
+        Ok(Some(Rect::new(-220, 760, 210, 1100)))
+    );
+    // At 220 nm, 5 nm past the centred pad: a pad that reached it would
+    // join it, which none does, and none that stands apart holds the area.
+    assert!(!mos::keeps(
+        &Rect::new(-220, 760, 220, 1100),
+        &at(220),
+        space
+    ));
+    let flush = |r: &Rect| Ok(mos::keeps(r, &at(220), space));
+    assert_eq!(mos::untaken_pad(&pad, &region, 144_400, 5, flush), Ok(None));
+}

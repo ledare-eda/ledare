@@ -240,5 +240,61 @@ fn the_decks_merge_shapes_at_their_edges_and_their_corners() {
         Rect::new(10, 10, 20, 20),
     ]);
     assert_eq!(groups, vec![vec![0, 1, 2, 3]]);
-    assert_eq!(joins, vec![(2, 1, (10, 10)), (3, 0, (10, 10))]);
+    // The first with the corner (10, 10), 0, joins 3 there; 1 and 2 share
+    // edges with 0.
+    assert_eq!(joins, vec![(3, 0, (10, 10))]);
+    // Thousands of one rectangle and of its diagonal neighbour, piled: one
+    // group, each rectangle read once at its corner, a join each of the
+    // neighbour's, never a pair of every two.
+    let (a, b) = (Rect::new(0, 0, 250, 300), Rect::new(250, 300, 500, 600));
+    let piled: Vec<Rect> = (0..4000).map(|k| if k % 2 == 1 { b } else { a }).collect();
+    let (groups, joins) = merged(&piled);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(joins.len(), 2000);
+}
+
+/// Three nets' shapes in a chain of corners, a to b to c: each pair that
+/// meets so, a and b, b and c, named, as connectivity names each pair of a
+/// short, and a and c, which meet nowhere, not.
+#[test]
+fn a_chain_of_corners_names_each_pair_of_nets_that_meets() {
+    let tech = gf180();
+    let shapes = [
+        s("m1", 0, 0, 250, 300, "a"),
+        s("m1", 250, 300, 500, 600, "b"),
+        s("m1", 500, 600, 750, 900, "c"),
+    ];
+    let found = small(&shapes, &tech).unwrap();
+    let pairs: Vec<(&str, &str, (i64, i64))> = found
+        .corners
+        .iter()
+        .map(|c| (shapes[c.first].net, shapes[c.second].net, c.at))
+        .collect();
+    assert_eq!(pairs, vec![("a", "b", (250, 300)), ("b", "c", (500, 600))]);
+    assert_eq!(found.small, vec![]);
+}
+
+/// A small piece finds a window, a row's contact's or a placed cell's pin,
+/// on its own layer alone: sky130A's li under a contact's m1 window finds
+/// none, where the m1 over it finds it; of its net alone where asked, and
+/// of any net where not, as a placed cell's pin is found.
+#[test]
+fn a_piece_finds_a_window_on_its_own_layer_alone() {
+    let tech = sky130();
+    let shapes = [
+        s("li", 0, 0, 170, 300, "x"),
+        s("m1", 0, 1000, 230, 1290, "x"),
+    ];
+    let found = small(&shapes, &tech).unwrap().small;
+    let (li, m1) = (&found[0], &found[1]);
+    assert_eq!((li.layer, m1.layer), ("li", "m1"));
+    let windows = Windows::new(vec![
+        ("m1", "x", Rect::new(0, 0, 230, 300)),
+        ("m1", "x", Rect::new(0, 1000, 230, 1290)),
+    ]);
+    assert_eq!(windows.holding(li, &shapes, true), None);
+    assert_eq!(windows.holding(m1, &shapes, true), Some(1));
+    let other = Windows::new(vec![("m1", "y", Rect::new(0, 1000, 230, 1290))]);
+    assert_eq!(other.holding(m1, &shapes, true), None);
+    assert_eq!(other.holding(m1, &shapes, false), Some(0));
 }

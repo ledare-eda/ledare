@@ -1536,10 +1536,11 @@ nothing takes it, a pad of one contact is under that area on narrow fingers
 (below 0.83 um on gf180mcuD and 0.63 um on sky130A), so the row draws that pad
 larger within its own region of diffusion, between the gates and never over one,
 until it holds the area: wider first, and taller and narrower where that keeps
-its space from the row's other metal. A contact that a join takes is drawn as
-before. Where no such pad keeps the space from the row's other metal, or the pad
-stands nearer the other half's metal of a mirrored row than the layer's space,
-the layout is refused at the row's line:
+the space at which the rows draw their metal from the row's other metal, and the
+layer's space from its own net's, which it never touches. A contact that a join
+takes is drawn as before. Where no such pad keeps the space from the row's other
+metal, or the pad stands nearer the other half's metal of a mirrored row than
+the layer's space, the layout is refused at the row's line:
 `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, ...`.
 Widen the fingers, or take the contact with a wire of its own,
 `t_x := track(wire("x", contacts(nmos, "x")))`.

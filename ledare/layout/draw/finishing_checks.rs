@@ -1387,24 +1387,37 @@ impl Finishing<'_, '_> {
             .as_ref()
             .and_then(|v| v.placed.rows.as_option())
             .unwrap_or(&none);
-        // The rows' source and drain contacts by net, each its row's index,
-        // its own and its window, and the rows' own shapes, which the
-        // drawing's rows drew, read once for every small piece.
-        let mut contacts: HashMap<&str, Vec<(usize, usize, Rect)>> = HashMap::new();
+        // The rows' source and drain contacts' windows, each with its row's
+        // index and its own, the rows' declarations by name, and the rows'
+        // own shapes, which the drawing's rows drew, indexed once for every
+        // small piece.
+        let mut at_contact: Vec<(usize, usize)> = Vec::new();
+        let mut windows: Vec<(&str, &str, Rect)> = Vec::new();
         for (r, row) in placed.rows.iter().enumerate() {
             for (c, found) in row.contacts.iter().enumerate() {
                 if found.kind.as_known() != Some(contact::Kind::SD) {
                     continue;
                 }
                 if let Some(shape) = found.shape.as_option() {
-                    contacts.entry(shape.net.as_str()).or_default().push((
-                        r,
-                        c,
+                    at_contact.push((r, c));
+                    windows.push((
+                        shape.layer.as_str(),
+                        shape.net.as_str(),
                         cell_tree::rect(shape.rect.as_option()),
                     ));
                 }
             }
         }
+        let contacts = areas::Windows::new(windows);
+        let declared: HashMap<&str, &DeclaredRow> = view
+            .as_ref()
+            .map(|v| {
+                v.rows
+                    .iter()
+                    .filter_map(|r| Some((r.name.as_str(), r.declaration.as_ref()?)))
+                    .collect()
+            })
+            .unwrap_or_default();
         let owned: HashSet<(&str, Rect, &str)> = view
             .as_ref()
             .map(|v| {
@@ -1417,32 +1430,23 @@ impl Finishing<'_, '_> {
         // The pins of the placed cells drawn elsewhere, which the walk holds
         // in place of their metal (`ExternalGds`), so that a piece that holds
         // one is the cell's, whose metal there the walk can't measure.
-        let elsewhere: Vec<(&str, Rect)> = flat
-            .pins
-            .iter()
-            .filter(|p| p.external)
-            .map(|p| (p.layer.as_str(), p.rect))
-            .collect();
+        let elsewhere = areas::Windows::new(
+            flat.pins
+                .iter()
+                .filter(|p| p.external)
+                .map(|p| (p.layer.as_str(), p.net.as_str(), p.rect))
+                .collect(),
+        );
         for piece in &found.small {
             if crossing.iter().any(|net| net == piece.net) {
                 continue;
             }
-            let external = piece.shapes.iter().any(|&k| {
-                elsewhere.iter().any(|(layer, rect)| {
-                    *layer == shapes[k].layer && rect.overlaps(&shapes[k].rect)
-                })
-            });
-            if external {
+            if elsewhere.holding(piece, &shapes, false).is_some() {
                 continue;
             }
-            let at = contacts.get(piece.net).and_then(|held| {
-                held.iter().find(|(_, _, window)| {
-                    piece
-                        .shapes
-                        .iter()
-                        .any(|&k| shapes[k].layer == piece.layer && shapes[k].rect.overlaps(window))
-                })
-            });
+            let at = contacts
+                .holding(piece, &shapes, true)
+                .map(|j| at_contact[j]);
             // A pad of the rows' own, where the rows stand unrouted, as
             // `finish_placed`'s fixtures stand them, which only routing
             // sizes.
@@ -1453,16 +1457,9 @@ impl Finishing<'_, '_> {
             if at.is_some() && rows_own && self.drawing.unrouted {
                 continue;
             }
-            let contact = at.and_then(|&(r, c, _)| {
+            let contact = at.and_then(|(r, c)| {
                 let row = &placed.rows[r];
-                let declared = view
-                    .as_ref()?
-                    .rows
-                    .iter()
-                    .find(|v| v.name == row.name)?
-                    .declaration
-                    .as_ref()?;
-                let native = rows::messages::native_of(declared);
+                let native = rows::messages::native_of(declared.get(row.name.as_str())?);
                 let rows::native::Native::Cell(cell) = &native else {
                     return None;
                 };

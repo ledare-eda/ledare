@@ -34,7 +34,7 @@ use placement_rust_proto::ledare::rows::Untaken;
 use placement_rust_proto::ledare::rows::{Count, Declarations, PlaceRequest, Placed};
 use rows_placing::{Failed, Form, Placement, place_untaken, read, unplaced};
 use statements::{Stated, Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsStr;
 
 #[path = "row_cells.rs"]
@@ -226,8 +226,8 @@ fn placed_as(
 /// (`PlaceRequest.untaken`, decisions/rows.md, "A row draws the pad of a
 /// contact that nothing takes at its least area, ..."); else as it stands,
 /// so that a layout whose contacts are taken, or whose pads hold their
-/// area, is placed once, as before. A contact is taken where a pin of the
-/// graph names it (`Pin.source`), of a wire, a rail or a strap alike.
+/// area, is placed once, as before. A contact is taken where the graph
+/// draws metal at a pin that names it (`small_untaken`).
 pub fn untaken(
     block: &str,
     inputs: &mut Inputs,
@@ -257,9 +257,14 @@ pub fn untaken(
 /// pin of the graph names it (`Pin.source`) and the graph draws metal at
 /// that pin: a segment that ends at it, a via that stands at it or an access
 /// that leaves it; an export that names it alone draws none, its pin the
-/// contact's own window (docs/lowering.md). The metal is measured only of
-/// the contacts that nothing takes, through an index of the rows' metal by
-/// net, so that a layout whose every contact is taken reads none of it.
+/// contact's own window (docs/lowering.md). A subcell's own drawing grows
+/// the pads of the nets that cross its cut alike, as the cell that places
+/// it lands no via on a pad of one contact, whose window is shorter than a
+/// via's pad (decisions/rows.md, "A row draws the pad of a source's or
+/// drain's contact that nothing takes ..."). The metal is measured only of the
+/// contacts that nothing takes, each window through a spatial index of the
+/// rows' metal, so that a layout whose every contact is taken reads none of
+/// it and the rest read the metal near their windows alone.
 pub fn small_untaken(
     tech: &tech::Tech,
     placed: &Placed,
@@ -350,10 +355,7 @@ pub fn small_untaken(
         let members: Vec<geometry::Rect> = group.iter().map(|&k| rects[k]).collect();
         areas.push(geometry::union_area(&members).unwrap_or(i128::MAX));
     }
-    let mut by_net: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (k, (_, net)) in metal.iter().enumerate() {
-        by_net.entry(net).or_default().push(k);
-    }
+    let index = cut_connections::Index::new(&rects);
     let mut found = Vec::new();
     for (row, open) in candidates {
         let nets: Vec<String> = open
@@ -361,10 +363,10 @@ pub fn small_untaken(
             .filter(|(net, windows)| {
                 windows.iter().any(|shape| {
                     let at = rect(shape.rect.as_option());
-                    by_net.get(net).is_some_and(|ks| {
-                        ks.iter().any(|&k| {
-                            rects[k].overlaps(&at) && areas[piece_of[k]] < i128::from(least)
-                        })
+                    index.near(&at).into_iter().any(|k| {
+                        metal[k].1 == *net
+                            && rects[k].overlaps(&at)
+                            && areas[piece_of[k]] < i128::from(least)
                     })
                 })
             })

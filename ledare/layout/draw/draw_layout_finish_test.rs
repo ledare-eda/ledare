@@ -2816,3 +2816,122 @@ fn g13_leaves_a_sky130a_cell_as_drawn() {
     );
     assert!(top_geometry(&lib).shapes.iter().all(|s| !s.relaxed_strip));
 }
+
+/// A parent's m1 on `a` beside its child X1's pin of 0.3 by 0.3 um, X1
+/// turned a quarter, the two one piece of 0.135 um^2 under gf180mcuD's
+/// least area: the child's own geometry, or a cell drawn elsewhere
+/// (`ExternalGds`) whose pin stands for its metal where `external`.
+fn beside_a_childs_pin(external: bool) -> (Drawing, Inputs) {
+    let tech = tech_of("GF180MCUD");
+    let pin_rect = Rect::new(0, 0, 300, 300);
+    let leaf = Module {
+        name: "leaf".into(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: vec![port_msg("p", port::Direction::INOUT, port::Role::SIGNAL)],
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let geometry = Geometry {
+        shapes: vec![shape_msg("m1", pin_rect, "p", ShapeSource::BLOCK)],
+        pins: vec![pin_msg("p", "m1", pin_rect)],
+        ..Default::default()
+    };
+    let drawn = Library {
+        top: "leaf".into(),
+        pdk: "gf180mcuD".into(),
+        cells: vec![Cell {
+            name: "leaf".into(),
+            body: Some(cell::Body::Geometry(Box::new(geometry.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child = if external {
+        let gds = cell_gds::write(&drawn, &tech, cell_gds::FRACTURED).expect("the leaf's GDS");
+        Library {
+            top: "leaf".into(),
+            pdk: "gf180mcuD".into(),
+            cells: vec![Cell {
+                name: "leaf".into(),
+                body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+                    gds,
+                    cell: "leaf".into(),
+                    pins: geometry.pins.clone(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    } else {
+        drawn
+    };
+    let bytes = child.encode_to_vec();
+    let top = Module {
+        name: "beside".into(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: vec![port_msg("a", port::Direction::INOUT, port::Role::SIGNAL)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".into()],
+            instances: vec![Instance {
+                name: "X1".into(),
+                module: "leaf".into(),
+                connections: vec![Connection {
+                    port: "p".into(),
+                    net: "a".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("beside.stk")),
+        part: None,
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech,
+        package: Package {
+            top: "beside".into(),
+            modules: vec![top, leaf],
+            ..Default::default()
+        },
+        children: Children::new([Child::new(child, bytes, "leaf".to_string())]),
+        subcells: Vec::new(),
+        declarations: Declarations::default(),
+        statements: Statements::default(),
+    };
+    let mut drawing = Drawing::default();
+    drawing.cell.placements.push(Placement {
+        name: "X1".into(),
+        cell: "leaf".into(),
+        x: 300,
+        y: 0,
+        rotation: 90,
+        ..Default::default()
+    });
+    let own = Rect::new(150, 0, 450, 300);
+    add_block(&mut drawing, "m1", own, "a");
+    add_pin(&mut drawing, "a", "m1", own);
+    (drawing, inputs)
+}
+
+/// `finish`'s check of the area measures a child's metal that it can see,
+/// and passes a piece that holds a pin of a cell drawn elsewhere, whose
+/// metal it can't, which the decks judge (a GDS of the cell's own whose
+/// metal there joins the parent's at 0.135 um^2 fails gf180mcuD's M1.3).
+#[test]
+fn a_piece_that_holds_a_pin_of_a_cell_drawn_elsewhere_is_left_to_the_decks() {
+    let (mut drawing, mut inputs) = beside_a_childs_pin(false);
+    let refused = expect_refused(&mut drawing, &mut inputs, "beside");
+    assert!(
+        refused.contains(
+            "a piece of net a's m1 within (0, 0)-(0.45, 0.3) um, 2 shapes, covers 0.135 um^2"
+        ),
+        "{refused}"
+    );
+    let (mut drawing, mut inputs) = beside_a_childs_pin(true);
+    finish_cell(&mut drawing, &mut inputs, "beside elsewhere");
+}
