@@ -1352,14 +1352,14 @@ class KernelTest(unittest.TestCase):
             (
                 "dc sweep singular point",
                 "* nodc dc singular\n"
-                "V1 a 0 1\n"
+                "VV1 a 0 1\n"
                 "R1 a 0 1k\n"
                 "I1 0 n 1m\n"
                 "C1 n 0 1u\n"
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
-                "dc V1 0 1 0.5\n"
+                "dc VV1 0 1 0.5\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
                 ".end\n",
@@ -1374,14 +1374,14 @@ class KernelTest(unittest.TestCase):
             (
                 "dc sweep non-converging point",
                 "* nodc dc non-converging\n"
-                "V1 a 0 1\n"
+                "VV1 a 0 1\n"
                 "R1 a 0 1k\n"
                 "B1 bad_node 0 V = (v(a) > 0.4) ? ((v(bad_node) > 0) ? -1 : 1) : 0\n"
                 "R2 bad_node 0 1k\n"
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
-                "dc V1 0 1 0.5\n"
+                "dc VV1 0 1 0.5\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
                 ".end\n",

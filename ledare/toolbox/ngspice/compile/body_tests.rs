@@ -11,7 +11,7 @@ use circuit_rust_proto::ledare::{Cards, Module, Port, module};
 use extraction_cards::Found;
 use magic_netlist::Vocabulary;
 
-use crate::body::body;
+use crate::body::{body, is_node};
 
 /// The cells of the netlist below: a MOSFET's subcircuit and a diode's
 /// model.
@@ -313,4 +313,30 @@ fn a_modules_name_and_ports_that_ngspice_would_read_otherwise_are_refused() {
             "{found}"
         );
     }
+}
+
+/// Every node of a module of cards, and the path to it inside instances,
+/// `X<instance>.<node>` and `x<instance>.<node>`, as a deck probes and saves
+/// it, is a node that a deck saves as the kernel runs it
+/// (`deck_words::is_node`): each string of up to four characters of
+/// letters, digits, `_`, `.`, and characters of neither, that the cards
+/// take.
+#[test]
+fn every_node_of_the_cards_is_one_that_a_deck_saves() {
+    const CHARACTERS: [char; 10] = ['a', 'Z', '0', '_', '.', '[', ']', '#', '-', ' '];
+    let mut nodes = vec![String::new()];
+    let mut taken = 0;
+    for _ in 0..4 {
+        nodes = nodes
+            .iter()
+            .flat_map(|node| CHARACTERS.iter().map(move |c| format!("{node}{c}")))
+            .collect();
+        for node in nodes.iter().filter(|node| is_node(node)) {
+            taken += 1;
+            for path in [node.clone(), format!("XX1.{node}"), format!("xdut.{node}")] {
+                assert!(deck_words::is_node(&path), "{path:?}");
+            }
+        }
+    }
+    assert!(taken > 0);
 }

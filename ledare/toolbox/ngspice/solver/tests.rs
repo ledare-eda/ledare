@@ -1682,6 +1682,18 @@ fn a_deck_of_the_compilers_commands_alone_is_run() {
         assert_eq!(refused_of(deck, &[STARTUP, "set sqrnoise"]), None);
         assert_eq!(refused_of(deck, &[]), None);
     }
+    // A bus's net, saved and a noise analysis's output, and a model's file
+    // of a space in its path, as the compiler writes them of the circuit's
+    // names and a PDK's paths (`deck_words`).
+    let bus = COMPILED_DECK
+        .replace(
+            "save v(inp) v(out) i(VVIN)\n",
+            "save v(inp) v(out[3]) v(xdut.d[0]) i(VVIN)\n",
+        )
+        .replace("noise v(out) VVIN", "noise v(out[3]) VVIN")
+        .replace("ngspice/design.ngspice\"", "ngspice/model notes.inc\"");
+    assert_ne!(bus, COMPILED_DECK);
+    assert_eq!(refused_of(&bus, &[STARTUP]), None);
     // A deck without a control section, and an empty one.
     assert_eq!(refused_of("* a bench\nR1 a 0 1k\n.end\n", &[]), None);
     assert_eq!(
@@ -1845,7 +1857,8 @@ fn a_command_that_the_compiler_doesnt_write_is_refused() {
         ".include \"/etc/passwd\"",
         ".include \"@LEDARE_MODELS@/../escape.lib\"",
         ".include \"@LEDARE_MODELS@/a//b.lib\"",
-        ".include \"@LEDARE_MODELS@/a lib\"",
+        ".include \"@LEDARE_MODELS@/a\"b.lib\"",
+        ".include \"@LEDARE_MODELS@/a/./b.lib\"",
         ".include @LEDARE_MODELS@/a.lib",
         ".include  \"@LEDARE_MODELS@/a.lib\"",
         ".INCLUDE \"@LEDARE_MODELS@/a.lib\"",

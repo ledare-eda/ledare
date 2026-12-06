@@ -23,6 +23,7 @@ rust_library(
     deps = [
         "//ledare/sim:session_rust_proto",
         "//ledare/sim/waveforms:writer",
+        "//ledare/toolbox/ngspice/words",
         "@crates//:sha2",
         "@rrprd//:prost",
     ],

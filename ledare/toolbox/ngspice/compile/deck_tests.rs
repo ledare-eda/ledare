@@ -2824,3 +2824,323 @@ fn a_switchs_deck_writes_its_plots_plainly() {
         ]
     );
 }
+
+/// The names of a testbench of the circuit's names ([`named_fixture`]).
+#[derive(Clone, Debug)]
+struct Named {
+    /// The nets that the source drives and the resistor's other end.
+    driven: String,
+    output: String,
+    /// The source, the resistor and the capacitor.
+    source: String,
+    resistor: String,
+    capacitor: String,
+    /// The instance of a module of two resistors in series, the net between
+    /// them, and the resistors.
+    instance: String,
+    inner: String,
+    inner_resistors: [String; 2],
+}
+
+/// A testbench of `named`'s names: its source driving its net `driven`
+/// from ground, its resistor from there to its net `output`, its capacitor
+/// from that to ground, and an instance of a module whose two resistors in
+/// series hold its own net `inner` between its ports, which connect to
+/// `driven` and `output`.
+fn named_fixture(named: &Named) -> ExtractedFixture {
+    let connection = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    let [first, second] = &named.inner_resistors;
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "testbench".to_string(),
+            modules: vec![
+                Module {
+                    name: "testbench".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec![
+                            "gnd".to_string(),
+                            named.driven.clone(),
+                            named.output.clone(),
+                        ],
+                        devices: vec![
+                            capacitor(&named.capacitor, &named.output, "gnd", 1e-6),
+                            resistor(&named.resistor, &named.driven, &named.output, 1e3),
+                            vsource(&named.source, &named.driven, "gnd", 1.0, 1.0, 0.0),
+                        ],
+                        instances: vec![Instance {
+                            name: named.instance.clone(),
+                            module: "stage".to_string(),
+                            connections: vec![
+                                connection("a", &named.driven),
+                                connection("y", &named.output),
+                            ],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "stage".to_string(),
+                    kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                    ports: vec![
+                        port_io("a", port::Direction::INPUT),
+                        port_io("y", port::Direction::OUTPUT),
+                    ],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["a".to_string(), "y".to_string(), named.inner.clone()],
+                        devices: vec![
+                            resistor(first, "a", &named.inner, 1e3),
+                            resistor(second, &named.inner, "y", 1e3),
+                        ],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    extract_fixture(&fixture).unwrap()
+}
+
+/// The deck of `named`'s testbench ([`named_fixture`]) of an operating
+/// point, a sweep of its source and a noise analysis of its output, with a
+/// probe of its instance's own net, as the compiler writes it.
+fn named_deck(named: &Named, cache: &mut SpiceCache) -> SessionRequest {
+    let analyses = [
+        Analysis::Op,
+        Analysis::Dc {
+            source: named.source.clone(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        },
+        Analysis::Noise {
+            output: named.output.clone(),
+            source: named.source.clone(),
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 10,
+        },
+    ];
+    let probe = format!("{}.{}", named.instance, named.inner);
+    lowered(
+        &named_fixture(named),
+        &default_sim(),
+        &analyses,
+        &[probe],
+        false,
+        None,
+        None,
+        None,
+        cache,
+    )
+    .unwrap_or_else(|error| panic!("{named:?}: {error}"))
+    .request
+}
+
+/// The RC testbench's names, but where `named` gives its own.
+fn rc_named() -> Named {
+    Named {
+        driven: "in".to_string(),
+        output: "out".to_string(),
+        source: "VIN".to_string(),
+        resistor: "R1".to_string(),
+        capacitor: "C1".to_string(),
+        instance: "DUT".to_string(),
+        inner: "mid".to_string(),
+        inner_resistors: ["R1".to_string(), "R2".to_string()],
+    }
+}
+
+/// A bus's net, `signal[3]`, which the circuit's names take
+/// (ledare/circuit/names.rs, `is_net_name`), is saved, `v(signal[3])`, and a
+/// noise analysis's output, `noise v(signal[3]) ...`, in a deck that the
+/// kernel runs; so is an instance's own net of a bus's, by the capture and a
+/// probe, `v(xdut.mid[0])`.
+#[test]
+fn a_bus_net_is_saved_and_a_noise_analysiss_output_in_a_deck_that_the_kernel_runs() {
+    let mut cache = SpiceCache::new();
+    let named = Named {
+        output: "signal[3]".to_string(),
+        inner: "mid[0]".to_string(),
+        ..rc_named()
+    };
+    let request = named_deck(&named, &mut cache);
+    let lines: Vec<&str> = request.deck.lines().collect();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("save v(in) v(signal[3]) i(VVIN) v(xDUT.mid[0])")),
+        "{}",
+        request.deck
+    );
+    assert!(lines.contains(&"noise v(signal[3]) VVIN dec 10 1.0 1000000.0 1"));
+    assert!(lines.contains(&"save v(xDUT.mid[0])"), "{}", request.deck);
+    assert_eq!(refused_by_kernel(&request), None);
+}
+
+/// A PDK's model file whose path holds a space is included by its quoted
+/// path, `.include "@LEDARE_MODELS@/.../model notes.inc"`, in a deck that
+/// the kernel runs; one outside the model root, by `..` or as an absolute
+/// path, or not on one line, the compiler refuses, naming it, as the kernel
+/// would refuse the deck (`deck_words::is_model_path`).
+#[test]
+fn a_model_file_with_a_space_in_its_path_is_included_and_one_outside_the_root_refused() {
+    let mut cache = SpiceCache::new();
+    let gf = load_pdk("GF180MCUD_PDK");
+    let compiled = |pdk: &Process, cache: &mut SpiceCache| {
+        lowered(
+            &rc_fixture(),
+            &default_sim(),
+            &[Analysis::Op],
+            &[],
+            false,
+            Some(pdk),
+            Some(readback::Source::Shown),
+            None,
+            cache,
+        )
+    };
+    let mut spaced = gf.clone();
+    let path = "gf180mcuD/libs.tech/ngspice/model notes.inc";
+    spaced.simulation.includes.push(path.to_string());
+    let request = compiled(&spaced, &mut cache).unwrap().request;
+    assert!(
+        request
+            .deck
+            .lines()
+            .any(|line| line == format!(".include \"{MODELS_PLACEHOLDER}/{path}\"")),
+        "{}",
+        request.deck
+    );
+    assert_eq!(refused_by_kernel(&request), None);
+    for path in [
+        "../escape.inc",
+        "gf180mcuD/../../escape.inc",
+        "/etc/escape.inc",
+        "gf180mcuD/a\"b.inc",
+        "gf180mcuD/a\nb.inc",
+    ] {
+        let mut outside = gf.clone();
+        outside.simulation.includes.push(path.to_string());
+        assert_eq!(
+            compiled(&outside, &mut cache).unwrap_err(),
+            format!(
+                "gf180mcuD's model file {} isn't a path under its root that a deck includes: \
+                 relative, of no `..`, and of no `\"` nor a control character",
+                ledare_literals::quoted(path)
+            ),
+            "{path:?}"
+        );
+    }
+}
+
+/// Draws of names of the circuit's forms (ledare/circuit/names.rs) by a
+/// fixed generator (xorshift64*), so that each run draws the same.
+struct Draws(u64);
+
+impl Draws {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    fn pick(&mut self, from: &[u8]) -> char {
+        from[(self.next() % from.len() as u64) as usize] as char
+    }
+
+    /// A name of a first character of `[A-Za-z_]` and up to 8 of `rest`.
+    fn name(&mut self, rest: &[u8]) -> String {
+        const FIRST: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_";
+        let length = (self.next() % 9) as usize;
+        let first = self.pick(FIRST);
+        std::iter::once(first)
+            .chain((0..length).map(|_| self.pick(rest)))
+            .collect()
+    }
+
+    /// `count` names of `rest`, none of `taken`'s nor of another's in any
+    /// case, as ngspice reads names regardless of case, nor ngspice's ground
+    /// or its temperature's.
+    fn names<const N: usize>(&mut self, rest: &[u8], taken: &[&str]) -> [String; N] {
+        let mut found: Vec<String> = Vec::new();
+        while found.len() < N {
+            let name = self.name(rest);
+            let lower = name.to_ascii_lowercase();
+            let clash = |other: &str| other.eq_ignore_ascii_case(&lower);
+            if !["gnd", "temper"].contains(&lower.as_str())
+                && !taken.iter().any(|other| clash(other))
+                && !found.iter().any(|other| clash(other))
+            {
+                found.push(name);
+            }
+        }
+        found.try_into().unwrap()
+    }
+}
+
+/// Every deck of names that the circuit takes, drawn at random, is one that
+/// the kernel runs: nets of letters, digits, `_`, dots and brackets
+/// (`is_net_name`), saved, swept through, probed inside an instance and a
+/// noise analysis's output; and devices' and instances' names
+/// (`is_name`), saved as sources' currents, swept, and named by their
+/// noise totals. The kernel's words are the compiler's (`deck_words`), of
+/// the circuit's names, so no such deck is refused.
+#[test]
+fn every_deck_of_names_that_the_circuit_takes_is_one_that_the_kernel_runs() {
+    const NAME: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
+    const NET: &[u8] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_..[[]]..[[]]";
+    let mut cache = SpiceCache::new();
+    let mut draws = Draws(0x5EED_1EDA_2E00_0001);
+    let mut nets = String::new();
+    for _ in 0..64 {
+        let [driven, output] = draws.names::<2>(NET, &[]);
+        let [inner] = draws.names::<1>(NET, &["a", "y"]);
+        let [source, resistor, capacitor] = draws.names::<3>(NAME, &[]);
+        let [instance] = draws.names::<1>(NAME, &[]);
+        let inner_resistors = draws.names::<2>(NAME, &[]);
+        let named = Named {
+            driven,
+            output,
+            source,
+            resistor,
+            capacitor,
+            instance,
+            inner,
+            inner_resistors,
+        };
+        for net in [&named.driven, &named.output, &named.inner] {
+            assert!(circuit::names::is_net_name(net), "{net:?}");
+            nets.push_str(net);
+        }
+        for name in [&named.source, &named.resistor, &named.instance] {
+            assert!(circuit::names::is_name(name), "{name:?}");
+        }
+        let request = named_deck(&named, &mut cache);
+        assert_eq!(refused_by_kernel(&request), None, "{named:?}");
+    }
+    // The draws hold each kind of a net's characters.
+    for kind in [
+        char::is_ascii_uppercase,
+        char::is_ascii_lowercase,
+        char::is_ascii_digit,
+        |c: &char| *c == '_',
+        |c: &char| *c == '.',
+        |c: &char| *c == '[',
+        |c: &char| *c == ']',
+    ] {
+        assert!(nets.chars().any(|c| kind(&c)), "{nets}");
+    }
+}

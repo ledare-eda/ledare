@@ -43,7 +43,7 @@ impl Source {
     pub fn written(self, tag: &str, directory: &str) -> Written {
         match self {
             Self::Shown => {
-                let output = format!("stress_{tag}.show");
+                let output = deck_words::stress(tag);
                 let target = join_posix(directory, &output);
                 Written {
                     commands: vec![

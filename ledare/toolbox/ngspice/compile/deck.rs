@@ -42,19 +42,16 @@ use crate::tolerances::{
     GRADIENT_STATIC_RELTOL, STATIC_RELTOL, STATIC_RELTOL_OPTION,
 };
 
-/// Solver-kernel placeholder for the PDK models directory (`kernel.py`'s `MODELS`).
-pub const MODELS_PLACEHOLDER: &str = "@LEDARE_MODELS@";
+/// Solver-kernel placeholder for the PDK models directory (`kernel.py`'s
+/// `MODELS`), the kernel's own (`deck_words`).
+pub const MODELS_PLACEHOLDER: &str = deck_words::MODELS;
 
-/// Solver-kernel placeholder for the session output directory (`kernel.py`'s `OUTPUT`).
-pub const OUTPUT_PLACEHOLDER: &str = "@LEDARE_OUTPUT@";
+/// Solver-kernel placeholder for the session output directory (`kernel.py`'s
+/// `OUTPUT`), the kernel's own (`deck_words`).
+pub const OUTPUT_PLACEHOLDER: &str = deck_words::OUTPUT;
 
 /// Noise vectors saved whenever a deck runs a `Noise` analysis.
-pub const NOISE_VECTORS: [&str; 4] = [
-    "onoise_spectrum",
-    "inoise_spectrum",
-    "onoise_total",
-    "inoise_total",
-];
+pub const NOISE_VECTORS: [&str; 4] = deck_words::NOISE_VECTORS;
 
 /// Device quantities listed by every operating-point capture.
 pub const LISTED: &str = "m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , \
@@ -742,19 +739,47 @@ pub fn analysis_saves(names: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Per-device noise total vectors for `devices`.
+/// Per-device noise total vectors for `devices` (`deck_words::noise_totals`).
 pub fn noise_totals(devices: &[String]) -> Vec<String> {
-    let mut vectors = Vec::new();
-    for device in devices {
-        if device.starts_with('m') {
-            vectors.push(format!("onoise_total.{device}"));
-            vectors.push(format!("onoise_total.{device}.id"));
-            vectors.push(format!("onoise_total.{device}.1overf"));
-        } else if device.starts_with('r') || device.starts_with('d') {
-            vectors.push(format!("onoise_total_{device}"));
-        }
+    devices
+        .iter()
+        .flat_map(|device| deck_words::noise_totals(device))
+        .collect()
+}
+
+/// That each of `vectors` is one that a deck saves as the kernel runs it
+/// (`deck_words::is_vector`): a node's voltage of a net's name or a path to
+/// one, a source's current, one of a noise analysis's own or a device's
+/// noise total, each of the circuit's names; or why the deck is none, naming
+/// the vector.
+fn check_vectors<'a>(vectors: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
+    match vectors
+        .into_iter()
+        .find(|vector| !deck_words::is_vector(vector))
+    {
+        Some(vector) => Err(format!(
+            "a deck would save {}, which isn't a vector that a deck saves: a node's voltage of a \
+             net's name, a source's current or a device's noise total, of the circuit's names",
+            quoted(vector)
+        )),
+        None => Ok(()),
     }
-    vectors
+}
+
+/// The card by which a deck includes `pdk`'s model file `path`, under
+/// `root`; or why a deck includes no such file, naming it: one that isn't
+/// under the model root on one line (`deck_words::is_model_path`), which the
+/// kernel wouldn't run.
+fn model_include(pdk: &Process, root: &str, path: &str) -> Result<String, String> {
+    if !deck_words::is_model_path(path) {
+        return Err(format!(
+            "{}'s model file {} isn't a path under its root that a deck includes: relative, of \
+             no `..`, and of no `\"` nor a control character",
+            pdk.name,
+            quoted(path)
+        ));
+    }
+    Ok(deck_words::include(&join_posix(root, path)))
 }
 
 fn nets_within(
@@ -1074,7 +1099,7 @@ pub fn emit_deck(
     if let Some(pdk) = pdk {
         let simulation = &pdk.simulation;
         for include in &simulation.includes {
-            lines.push(format!(".include \"{}\"", join_posix(root, include)));
+            lines.push(model_include(pdk, root, include)?);
         }
         let (mut corner, mut passives) = corner_sections(pdk, &sim.corner, &sim.passive_corner)?;
         if !pdk_passives(&fixture.testbench) {
@@ -1094,7 +1119,7 @@ pub fn emit_deck(
             .chain(passives.libs.iter())
         {
             let own = section_file(&section.file, &section.section);
-            lines.push(format!(".include \"{}\"", join_posix(root, &own)));
+            lines.push(model_include(pdk, root, &own)?);
         }
     }
 
@@ -1217,11 +1242,15 @@ pub fn emit_deck(
     if has_noise {
         saved_vectors.extend(NOISE_VECTORS.iter().map(|s| (*s).to_string()));
     }
-    let mut save_lines = analysis_saves(&saved_vectors);
-    if has_noise {
-        save_lines.extend(saves(&noise_totals(&devices)));
-    }
+    let totals = if has_noise {
+        noise_totals(&devices)
+    } else {
+        Vec::new()
+    };
     let inner = inner_nets(fixture, pdk, cache)?;
+    check_vectors(saved_vectors.iter().chain(&totals).chain(&inner))?;
+    let mut save_lines = analysis_saves(&saved_vectors);
+    save_lines.extend(saves(&totals));
 
     let seeds = sim.seeds()?;
     let mut parts: Vec<String> = Vec::new();
@@ -1278,12 +1307,12 @@ pub fn emit_deck(
             lines.extend(plotted(
                 format!(
                     "write {} all",
-                    join_posix(directory, &format!("{seed}_{index}.raw")),
+                    join_posix(directory, &deck_words::plot(seed, index)),
                 ),
                 plain,
             ));
             if matches!(analysis, Analysis::Noise { .. }) {
-                let totals = format!("{seed}_{index}_noise.raw");
+                let totals = deck_words::noise_plot(seed, index);
                 lines.push("setplot next".to_string());
                 lines.extend(plotted(
                     format!("write {} all", join_posix(directory, &totals)),
@@ -1297,8 +1326,8 @@ pub fn emit_deck(
                 });
             }
         }
-        let point = format!("{seed}_op.raw");
-        let listed = format!("{seed}_devices.show");
+        let point = deck_words::point(seed);
+        let listed = deck_words::listing(seed);
         let last = analyses.last().expect("analyses checked non-empty");
         lines.extend(captured(
             last,
@@ -1485,7 +1514,7 @@ pub fn lowered(
     for &seed in &seeds {
         for (index, analysis) in analyses.iter().enumerate() {
             outputs.push(Output {
-                name: format!("{seed}_{index}.raw"),
+                name: deck_words::plot(seed, index),
                 plot_prefix: analysis.plot_prefix().to_string(),
                 text: false,
                 ..Default::default()

@@ -27,6 +27,7 @@ rust_library(
     deps = [
         "//ledare/sim:session_rust_proto",
         "//ledare/spec/merge:preparation_rust_proto",
+        "//ledare/toolbox/ngspice/words",
         "@crates//:sha2",
         "@rrprd//:prost",
     ],

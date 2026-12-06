@@ -393,6 +393,32 @@ buffa_rust_library(
     proto = ":net_images_proto",
 )
 
+# The names that validation takes (names.rs), the crate `circuit_names`, which
+# `circuit` gives as its `names`: a crate of its own, of no other, so that the
+# solver kernel, which links it to read the nets that a deck saves as the deck
+# compiler writes them (//ledare/toolbox/ngspice/words), links nothing else
+# of the circuit's, whose edits would rerun every simulation.
+rust_library(
+    name = "names_rust",
+    srcs = [
+        "names.rs",
+        "names_tests.rs",
+    ],
+    crate_name = "circuit_names",
+    crate_root = "names.rs",
+    edition = RUST_EDITION,
+)
+
+rust_test(
+    name = "names_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":names_rust",
+    edition = RUST_EDITION,
+)
+
 # The circuit's library in Rust, the crate `circuit`: what the finish of a
 # schematic script calls of the Python above, function by function, which
 # the circuit parity test (ledare/circuit/parity) holds to it
@@ -418,8 +444,6 @@ rust_library(
         "intents_tests.rs",
         "modules.rs",
         "modules_tests.rs",
-        "names.rs",
-        "names_tests.rs",
         "symmetry.rs",
         "symmetry_tests.rs",
         "validate.rs",
@@ -429,6 +453,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":circuit_rust_proto",
+        ":names_rust",
         ":net_images_rust_proto",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",

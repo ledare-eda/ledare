@@ -71,6 +71,7 @@ rust_library(
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:probed",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/toolbox/ngspice/words",
         "@crates//:buffa",
         "@crates//:sha2",
         "@sim_crates//:blake2",

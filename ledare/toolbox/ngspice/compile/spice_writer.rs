@@ -631,17 +631,21 @@ pub struct SwitchControl {
 }
 
 /// The node of switch `device`'s control and the cards of its resistor and
-/// source: `<device>#control`, `R<device>#control` and `G<device>#control`.
+/// source: `<device>#control`, `R<device>#control` and `G<device>#control`,
+/// of the separator of a card that Ledare writes inside a device
+/// (`deck_words::internal`), which a deck's noise totals name as the kernel
+/// runs them.
 /// No net of a circuit holds a `#` (`names::is_net_name`), nor a device's
 /// name, so none is ever a net's or a card's of the module; ngspice names
 /// its own nodes inside a device so (`q1#base`), and a reader of a deck's
 /// vectors that meets a `#` knows it for none of the fixture's
 /// (ledare/view/spec/op.rs, `snapshot`).
 pub fn switch_control(device: &str) -> SwitchControl {
+    let node = deck_words::internal(device, "control");
     SwitchControl {
-        node: format!("{device}#control"),
-        resistor: format!("R{device}#control"),
-        source: format!("G{device}#control"),
+        resistor: format!("R{node}"),
+        source: format!("G{node}"),
+        node,
     }
 }
 

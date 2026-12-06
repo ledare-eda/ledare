@@ -310,7 +310,7 @@ pub fn combined_request(members: &[Member]) -> Result<(SessionRequest, Vec<Strin
     let written_to = format!("{OUTPUT}/");
     let mut outputs: Vec<Output> = Vec::new();
     for (position, (request, _, _)) in members.iter().enumerate() {
-        let member = format!("m{position}_");
+        let member = deck_words::member(position);
         outputs.extend(
             request
                 .outputs
@@ -347,7 +347,7 @@ pub fn combined_request(members: &[Member]) -> Result<(SessionRequest, Vec<Strin
             break;
         }
         for (position, found) in cut.iter().enumerate() {
-            let member = format!("{written_to}m{position}_");
+            let member = format!("{written_to}{}", deck_words::member(position));
             deck.push_str(&found.own[index].replace(&written_to, &member));
         }
     }

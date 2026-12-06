@@ -178,8 +178,11 @@ fn is_cell_name(name: &str) -> bool {
             .all(|&b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-/// `node`, `[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*`, whole.
-fn is_node(node: &str) -> bool {
+/// `node`, `[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*`, whole: of a net's
+/// name's form (ledare/circuit/names.rs, `is_net_name`), as is the path to
+/// it inside instances, which a deck saves and probes as the kernel runs it
+/// (`deck_words::is_node`).
+pub(crate) fn is_node(node: &str) -> bool {
     let alnum = |part: &[u8]| part.iter().all(|&b| b.is_ascii_alphanumeric() || b == b'_');
     let mut parts = node.split('.');
     let first = parts.next().unwrap_or_default().as_bytes();

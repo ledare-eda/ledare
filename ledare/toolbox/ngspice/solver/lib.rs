@@ -57,11 +57,11 @@ mod tests;
 
 /// The placeholder for the models' directory in a deck (`kernel.MODELS` in
 /// ledare/sim/kernel.py).
-pub const MODELS: &str = "@LEDARE_MODELS@";
+pub const MODELS: &str = deck_words::MODELS;
 
 /// The placeholder for the directory that a deck writes its outputs to
 /// (`kernel.OUTPUT`).
-pub const OUTPUT: &str = "@LEDARE_OUTPUT@";
+pub const OUTPUT: &str = deck_words::OUTPUT;
 
 /// What the kernel puts in `OUTPUT`'s place: the session's directory, in
 /// which ngspice runs, as a relative path, as ngspice lower-cases the path
