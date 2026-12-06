@@ -42,6 +42,7 @@ import contextlib
 import math
 import os
 import shutil
+import signal
 import struct
 import tempfile
 import threading
@@ -1528,6 +1529,43 @@ class KeptTest(unittest.TestCase):
         for kept in made:
             self.addCleanup(shutil.rmtree, kept.results.parent, ignore_errors=True)
         self.assertGreater(len(made), 1)
+
+    def test_a_child_forked_as_the_kept_is_made_makes_its_own(self) -> None:
+        """A child forked while another thread holds the first use's lock,
+        making the `Kept`, doesn't wait on the lock that it inherited held,
+        which no thread of its own would release: it makes a `Kept` of its
+        own. Without the lock made anew in the child, it would wait until
+        its alarm ends it."""
+        holding = threading.Event()
+        release = threading.Event()
+
+        def hold() -> None:
+            with decode._kept_made:
+                holding.set()
+                release.wait(30)
+
+        holder = threading.Thread(target=hold)
+        with mock.patch.object(decode, "_kept", []):
+            holder.start()
+            try:
+                self.assertTrue(holding.wait(30))
+                child = os.fork()
+                if child == 0:
+                    # The child: it exits here, whatever happens, and the
+                    # alarm ends it where it waits on the lock.
+                    code = 1
+                    try:
+                        signal.alarm(10)
+                        kept = decode.kept_results()
+                        shutil.rmtree(kept.results.parent, ignore_errors=True)
+                        code = 0
+                    finally:
+                        os._exit(code)
+                _, status = os.waitpid(child, 0)
+            finally:
+                release.set()
+                holder.join()
+        self.assertEqual(os.waitstatus_to_exitcode(status), 0)
 
     def test_only_the_process_that_made_them_removes_them(self) -> None:
         """At exit, the directories are removed by the process that made

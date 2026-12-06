@@ -209,9 +209,9 @@ def simulate(
     models or on the copy of them that deals mismatch where a session's plan
     says so, and decodes each into a `SimulationResult` that names its plots
     among the facade's directories, which `call` gives a type's program and
-    `results_of` reads in the test's process. A simulation of a request that
-    the facade simulated before in this process is the session simulated
-    then."""
+    `results_of` reads in the test's process. Every simulation runs, and
+    its session is its own: a request that the facade simulated before in
+    this process is simulated again, into another directory."""
     loaded = _pdk_testing.load(pdk)
     ngspice, environment = _kernel.ngspice()
     proto = _fixture_proto(testbench)

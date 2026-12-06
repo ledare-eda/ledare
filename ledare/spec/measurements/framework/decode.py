@@ -149,7 +149,9 @@ class Kept:
     Its limits: it lives until its process exits, and every session that
     it was given stays on disk until then; it is removed as that process
     exits, by it alone (`_removed_by`), so that a hard exit leaves it
-    behind, and a child forked of the process that outlives it loses it;
+    behind, and a child forked of the process that outlives it loses it (a
+    child forked before the process had made it makes one of its own,
+    `_forked`);
     and what its results name is readable in that process alone, through
     `reader`, or by a program that is given its directories, so that such
     a result can't be saved, or given to a program without them."""
@@ -206,6 +208,20 @@ def kept_results() -> Kept:
         if not _kept:
             _kept.append(Kept())
         return _kept[0]
+
+
+def _forked() -> None:
+    """In a child forked of this process, a lock of its own for the first
+    use: the one that it inherited may be held, by a thread that was making
+    the `Kept` as the process forked and that the child doesn't have, which
+    would never release it. The child keeps the `Kept` that its parent had
+    made, which the parent alone removes; forked before there was one, it
+    makes its own at its first use, which it removes itself."""
+    global _kept_made  # noqa: PLW0603
+    _kept_made = threading.Lock()
+
+
+os.register_at_fork(after_in_child=_forked)
 
 
 def _removed_by(maker: int, root: Path) -> None:

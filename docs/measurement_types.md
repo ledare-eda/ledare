@@ -539,9 +539,10 @@ calls in its own process (`program.respond`), as `data_run.answered_alone` does,
 a reader of memory that holds the vectors that the results name, read of the
 session's files before they were removed, and gives them as they are. Both
 refuse a plot or a vector that they can't give in the same words, and of either,
-two results that name one plot with the same reader are equal without reading
-it; a reader that reads files by copies, as the test facade's `results_of` does,
-compares their values instead.
+two results that name one plot with the same reader, each series the same vector
+of it, are equal without reading it; two that name other vectors, or a reader
+that reads files by copies, as the test facade's `results_of` does, compare
+their values instead.
 
 A call that fails is answered with its error, and the others as they would be
 alone; the deck compiler passes type errors through unchanged and isolates any
