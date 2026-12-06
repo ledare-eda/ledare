@@ -123,6 +123,7 @@ rust_test(
 # pins a finding's Us.
 signoff_verdict_test(
     name = "u_shaped_diffusion_verdicts_test",
+    size = "small",
     srcs = ["u_shaped_diffusion_verdicts_test.rs"],
     data = [
         "fixtures/hand_one_gf180mcuD.report.binpb",

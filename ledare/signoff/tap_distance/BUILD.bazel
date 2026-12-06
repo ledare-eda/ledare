@@ -123,6 +123,7 @@ rust_test(
 # inverter on sky130A held to 0.5 um, where both its devices fall short.
 signoff_verdict_test(
     name = "tap_distance_verdicts_test",
+    size = "small",
     srcs = ["tap_distance_verdicts_test.rs"],
     data = ["fixtures/at_500_sky130A.report.binpb"],
     pdks = ["sky130A"],

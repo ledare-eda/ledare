@@ -183,6 +183,7 @@ py_test(
 # pass, and statements that waive nothing, which fail.
 signoff_verdict_test(
     name = "matched_cuts_verdicts_test",
+    size = "small",
     srcs = ["matched_cuts_verdicts_test.rs"],
     data = [
         "fixtures/declined_all_sky130A.report.binpb",

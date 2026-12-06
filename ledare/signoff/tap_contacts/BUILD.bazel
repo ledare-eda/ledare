@@ -136,6 +136,7 @@ rust_test(
 # short.
 signoff_verdict_test(
     name = "tap_contacts_verdicts_test",
+    size = "small",
     srcs = ["tap_contacts_verdicts_test.rs"],
     data = ["fixtures/lu7_gf180mcuD.report.binpb"],
     pdks = ["gf180mcuD"],

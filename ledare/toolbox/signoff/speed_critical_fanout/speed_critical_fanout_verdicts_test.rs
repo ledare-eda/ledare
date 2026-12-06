@@ -37,6 +37,7 @@ fn judged(
 fn a_net_at_the_figure_passes_the_sign_off_test() {
     let verdict = judged("at_figure", "gates_10", "gf180mcuD", |_| Vec::new());
     assert_eq!(verdict.status, 0, "{}", verdict.words());
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{}", verdict.words());
 }
 
 #[test]

@@ -1964,6 +1964,23 @@ fn signoff_failure_names_each_item_s_part_by_the_list() {
     );
 }
 
+/// The class that each errored case of the JUnit XML at `path` names, its
+/// `<error>` element's `type`, by the case's name, in order.
+fn xml_error_types(path: &Path) -> Vec<(String, String)> {
+    let xml = std::fs::read_to_string(path).unwrap();
+    let doc = roxmltree::Document::parse(&xml).expect("valid JUnit XML");
+    doc.descendants()
+        .filter(|node| node.has_tag_name("testcase"))
+        .filter_map(|case| {
+            let error = case.children().find(|n| n.has_tag_name("error"))?;
+            Some((
+                case.attribute("name").unwrap().to_owned(),
+                error.attribute("type").unwrap_or_default().to_owned(),
+            ))
+        })
+        .collect()
+}
+
 /// What a sign-off entry's target takes of Ledare's estimates is applied
 /// after the report is written to the outputs as the action wrote it: a
 /// declined estimate drops its hazard's findings, so a finding over its
@@ -2061,14 +2078,20 @@ fn signoff_takes_estimates_after_writing_the_report() {
         let (status, stdout, _) = ws.run_judge(&argv, None, Some(&xml));
         let written = std::fs::read_to_string(ws.dir.join("outputs/signoff_report.txtpb"))
             .unwrap_or_else(|e| panic!("the report written: {e}\n{stdout}"));
-        (status, stdout, parse_xml_cases(&xml), written)
+        (
+            status,
+            stdout,
+            parse_xml_cases(&xml),
+            xml_error_types(&xml),
+            written,
+        )
     };
 
     // Not declined, the finding fails.
-    let (status, stdout, _, _) = run(&ws, None);
+    let (status, stdout, _, _, _) = run(&ws, None);
     assert_eq!(status, 1, "{stdout}");
 
-    let (status, stdout, _, written) = run(&ws, Some(&declined));
+    let (status, stdout, _, _, written) = run(&ws, Some(&declined));
     assert_eq!(status, 0, "{stdout}");
     assert!(
         stdout
@@ -2079,16 +2102,21 @@ fn signoff_takes_estimates_after_writing_the_report() {
     assert!(stdout.contains("; declined: the block's"), "{stdout}");
     assert!(written.contains("item: \"M1\""), "{written}");
 
-    let (status, stdout, _, _) = run(&ws, Some(&own));
+    let (status, stdout, _, _, _) = run(&ws, Some(&own));
     assert_eq!(status, 0, "{stdout}");
     assert!(stdout.contains("; its own figure, 8 um: ours"), "{stdout}");
 
-    let (status, stdout, cases, written) = run(&ws, Some(&nought));
+    let (status, stdout, cases, types, written) = run(&ws, Some(&nought));
     assert_eq!(status, 1, "{stdout}");
     assert!(
         matches!(&cases[..], [(name, "error", Some(message))]
             if name == "tap_distance" && message.contains("float division by zero")),
         "{cases:?}\n{stdout}"
+    );
+    assert_eq!(
+        types,
+        [("tap_distance".to_owned(), "ZeroDivisionError".to_owned())],
+        "{stdout}"
     );
     assert!(written.contains("limit: 6"), "{written}");
     assert!(

@@ -121,6 +121,7 @@ fn a_cut_that_two_statements_waive_counts_for_both() {
         "{}",
         verdict.said
     );
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{}", verdict.said);
     let found = report("quad_both_gf180mcuD");
     let devices: Vec<&[String]> = found
         .stated_matched_cuts
@@ -135,4 +136,5 @@ fn a_cut_that_two_statements_waive_counts_for_both() {
         "{}",
         verdict.said
     );
+    assert_eq!(verdict.outcome(HAZARD), "passed", "{}", verdict.said);
 }

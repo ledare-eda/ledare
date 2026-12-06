@@ -148,6 +148,7 @@ py_test(
 # the estimate, and of one at the figure, 10 devices.
 signoff_verdict_test(
     name = "speed_critical_fanout_verdicts_test",
+    size = "small",
     srcs = ["speed_critical_fanout_verdicts_test.rs"],
     data = [
         "fixtures/gates_10_gf180mcuD.circuit_report.binpb",

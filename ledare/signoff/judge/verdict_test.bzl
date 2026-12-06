@@ -12,11 +12,12 @@ load("//ledare:language_versions.bzl", "RUST_EDITION")
 
 visibility(INTERNAL)
 
-def signoff_verdict_test(name, srcs, pdks, data = [], deps = []):
+def signoff_verdict_test(name, size, srcs, pdks, data = [], deps = []):
     """A Rust test of the sign-off judge's verdicts on a check's fixtures.
 
     Args:
       name: the test's name.
+      size: its size, which its BUILD target states.
       srcs: its Rust sources.
       pdks: the PDKs whose lists and sign-off tools' configurations it reads,
         named in its environment as `PDK_LIST_<pdk>` and
@@ -35,7 +36,7 @@ def signoff_verdict_test(name, srcs, pdks, data = [], deps = []):
         pdk_files += [listed, config]
     rust_test(
         name = name,
-        size = "small",
+        size = size,
         srcs = srcs,
         # One thread, as every test uses one CPU unless it declares more
         # (decisions/netlists_and_simulation.md); the judge's runs set the

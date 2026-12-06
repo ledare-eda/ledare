@@ -589,15 +589,18 @@ entries that it names and skipping the list's others by its filter
 `signoff_verdict_test`). The recorded conformance reports keep their verdicts
 per entry (signoff/judge/recorded_parity_test.rs, `RECORDED_SIGNOFF_FAILURES`),
 the failing hazards that the mode gave each before it went, whose every problem
-the judge printed too. `judge_report` requires the list's entry, so an item's
-part of the exceptions file is the list's alone ("A sign-off check's failure
-names the part of the exceptions file that the PDK's list gives its item").
-*Why:* the mode was the one judge that guessed an item's part of the exceptions
-file from the configuration's `guideline`, which says how a source is worded,
-and that judged hazards that a PDK's list may not name, so its tests held a
-verdict that no block's test gives; a test of the judge holds the block's own.
-Its Python tests ran it as a process, where Rust tests read the same fixtures
-through `signoff_fixtures`. *Rejected:* keeping the mode for tests (two
+the judge printed too; the test refuses a report of which a hazard that can
+fail, a block's statements' among them, or an expected failure, has no sign-off
+tool entry of its declared list that the judge runs, so that none is skipped
+unseen, as an unimplemented entry is. `judge_report` requires the list's entry,
+so an item's part of the exceptions file is the list's alone ("A sign-off
+check's failure names the part of the exceptions file that the PDK's list gives
+its item"). *Why:* the mode was the one judge that guessed an item's part of the
+exceptions file from the configuration's `guideline`, which says how a source is
+worded, and that judged hazards that a PDK's list may not name, so its tests
+held a verdict that no block's test gives; a test of the judge holds the block's
+own. Its Python tests ran it as a process, where Rust tests read the same
+fixtures through `signoff_fixtures`. *Rejected:* keeping the mode for tests (two
 judgements of one report, one of which no block runs); the mode reading a PDK
 list (a second judge of the same entries); the Python tests running the judge as
 a process (Python kept in the check's tests to drive a Rust judge); the recorded
@@ -9937,17 +9940,17 @@ finding too, which a block declines by its output's count; the check names its
 devices, which the count doesn't. u_shaped_diffusion_fixtures_test.rs's dummy
 switch between two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both
 PDKs, turned up and down, a step between two widths, a ring and an L draw none,
-a ring with a notch in its outline one, and a second U under a declined item
-fails the decline. sky130A answers it unchecked: no rule or guideline of
-SkyWater's names it. *Rejected:* the shallow Us alone (a deep U would be
-declined by the deck's count alone, without the devices on it); a depth or a
-mouth of Ledare's below which a U passes (SH.6's X and Y say where a U is worst,
-and bound none); reading the Us from the rows' marks (a U of `Layout.add` would
-go unheld, and the sign-off action reads the cell and the circuit alone);
-refusing the marks that draw a U (a dummy switch between two switches on its
-node needs them, rows.md); skipping a piece with a hole (the Us of a ring's
-outline would go unheld); an item's finding without its count (a decline of one
-U would accept any more under its item).
+a ring with a notch in its outline one; and a second U under a declined item
+fails the decline (u_shaped_diffusion_verdicts_test.rs). sky130A answers it
+unchecked: no rule or guideline of SkyWater's names it. *Rejected:* the shallow
+Us alone (a deep U would be declined by the deck's count alone, without the
+devices on it); a depth or a mouth of Ledare's below which a U passes (SH.6's X
+and Y say where a U is worst, and bound none); reading the Us from the rows'
+marks (a U of `Layout.add` would go unheld, and the sign-off action reads the
+cell and the circuit alone); refusing the marks that draw a U (a dummy switch
+between two switches on its node needs them, rows.md); skipping a piece with a
+hole (the Us of a ring's outline would go unheld); an item's finding without its
+count (a decline of one U would accept any more under its item).
 
 ## The MOS capacitors' gate area
 

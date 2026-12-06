@@ -153,6 +153,7 @@ rust_test(
 # plain one, by gf180mcuD's list.
 signoff_verdict_test(
     name = "well_bias_verdicts_test",
+    size = "small",
     srcs = ["well_bias_verdicts_test.rs"],
     data = [
         "fixtures/inverter_gf180mcuD.circuit_report.binpb",

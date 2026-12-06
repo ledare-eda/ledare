@@ -170,6 +170,7 @@ py_test(
 # the estimate.
 signoff_verdict_test(
     name = "mos_capacitors_verdicts_test",
+    size = "small",
     srcs = ["mos_capacitors_verdicts_test.rs"],
     data = ["fixtures/two_caps_gf180mcuD.circuit_report.binpb"],
     pdks = ["gf180mcuD"],

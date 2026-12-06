@@ -30,7 +30,9 @@ use list_rust_proto::ledare::{
 };
 use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
 use report_golden_rust_proto::ledare::ReportGoldens;
-use report_rust_proto::ledare::{G13LineFinding, SignoffError, SignoffReport};
+use report_rust_proto::ledare::{
+    G13LineFinding, SignoffError, SignoffReport, StatedMatchedCuts, StatedSingleCuts,
+};
 use runfiles::{Runfiles, rlocation};
 
 const GF180_MANIFEST: &str = "_main/pdks/gf180mcuD/gf180mcuD_manifest.binpb";
@@ -479,16 +481,57 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The keys of `pdk_list`'s sign-off tool entries, which the judge runs of a
+/// sign-off report; an unimplemented entry is skipped, whatever the report
+/// holds of it.
+fn judged_signoff_keys(pdk_list: &PdkList) -> BTreeSet<&str> {
+    pdk_list
+        .checks
+        .iter()
+        .filter(|c| {
+            matches!(&c.kind, Some(CheckKind::Tool(tool))
+                if tool.shape.as_known() == Some(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF))
+        })
+        .map(|c| c.key.as_str())
+        .collect()
+}
+
+/// The hazards of `report` that can carry a verdict: each that ran, fell
+/// short, erred or held an estimate, the redundant cuts where the block
+/// states single cuts, and the matched cuts where it states matched
+/// devices' cuts, as each can fail its check.
+fn verdict_hazards(report: &SignoffReport) -> BTreeSet<&str> {
+    let mut held: BTreeSet<&str> = report
+        .checked
+        .iter()
+        .map(String::as_str)
+        .chain(report.findings.iter().map(|f| f.hazard.as_str()))
+        .chain(report.errors.iter().map(|e| e.hazard.as_str()))
+        .chain(report.estimated.iter().map(|e| e.hazard.as_str()))
+        .collect();
+    if !report.stated.is_empty() {
+        held.insert("redundant_cuts");
+    }
+    if !report.stated_matched_cuts.is_empty() {
+        held.insert("matched_cuts");
+    }
+    held
+}
+
 /// Runs one recorded `SignoffReport` through `signoff_judge` on `pdk_list`,
-/// asserting that every hazard that the report holds is one of the list's,
-/// so that none of its verdicts goes unjudged, the run's status, one case of
-/// each of the list's entries, and each entry's outcome: `skipped` of an
-/// unimplemented one, `failure` of one of `expected_failing`, else `passed`.
+/// asserting first that every hazard that can carry a verdict of the report
+/// (`verdict_hazards`), and every one of `expected_failing`, is one of the
+/// list's sign-off tool entries, which the judge runs, so that none of its
+/// verdicts goes unjudged, or is skipped as an unimplemented entry is; then
+/// the run's status, one case of each of the list's entries, and each
+/// entry's outcome: `skipped` of an unimplemented one, `failure` of one of
+/// `expected_failing`, else `passed`.
 ///
 /// Called by `recorded_signoff_reports_keep_their_verdicts_per_entry` for
 /// every recorded report, and directly exercised by
 /// `recorded_verdicts_catch_an_extra_failing_hazard` so the check itself is
-/// held to reject an extra failing hazard.
+/// held to reject an extra failing hazard and a hazard that the judge
+/// doesn't run.
 #[allow(clippy::too_many_arguments)]
 fn verify_recorded_signoff_verdicts(
     h: &mut Harness,
@@ -501,19 +544,14 @@ fn verify_recorded_signoff_verdicts(
     pdk_manifest: &str,
     signoff_config: &str,
 ) -> Result<(), String> {
-    let listed: BTreeSet<&str> = pdk_list.checks.iter().map(|c| c.key.as_str()).collect();
-    let held: BTreeSet<&str> = report
-        .checked
-        .iter()
-        .map(String::as_str)
-        .chain(report.findings.iter().map(|f| f.hazard.as_str()))
-        .chain(report.errors.iter().map(|e| e.hazard.as_str()))
-        .chain(report.estimated.iter().map(|e| e.hazard.as_str()))
-        .collect();
-    let unjudged: Vec<&&str> = held.difference(&listed).collect();
+    let judged = judged_signoff_keys(pdk_list);
+    let mut held = verdict_hazards(report);
+    held.extend(expected_failing.iter().copied());
+    let unjudged: Vec<&&str> = held.difference(&judged).collect();
     if !unjudged.is_empty() {
         return Err(format!(
-            "{name} holds hazards that the declared list doesn't judge: {unjudged:?}"
+            "{name} holds hazards that no sign-off tool entry of the declared list judges: \
+             {unjudged:?}"
         ));
     }
     let rep_rloc = h.write_proto(&format!("_main/rep_{tag}.binpb"), report);
@@ -522,12 +560,10 @@ fn verify_recorded_signoff_verdicts(
         "--block=//test:block".into(),
         format!("--pdk-manifest={pdk_manifest}"),
     ];
-    for c in &pdk_list.checks {
-        if matches!(c.kind, Some(CheckKind::Tool(_))) {
-            argv.push(format!("--entry={}", c.key));
-            argv.push(format!("--report={rep_rloc}"));
-            argv.push(format!("--config={signoff_config}"));
-        }
+    for key in &judged {
+        argv.push(format!("--entry={key}"));
+        argv.push(format!("--report={rep_rloc}"));
+        argv.push(format!("--config={signoff_config}"));
     }
     let (status, outcomes) = h.run_judge(&argv);
     let expected_status = if expected_failing.is_empty() { 0 } else { 1 };
@@ -1350,10 +1386,12 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
 #[test]
 fn recorded_verdicts_catch_an_extra_failing_hazard() {
     let goldens = load_goldens("CONFORMANCE_REPORTS");
+    // A failing gf180mcuD report, whose declared list holds an unimplemented
+    // entry (`routing_over_resistors`) beside its sign-off tool entries.
     let (base_name, base_expected) = RECORDED_SIGNOFF_FAILURES
         .iter()
-        .find(|(_, failing)| !failing.is_empty())
-        .expect("at least one failing recorded signoff report");
+        .find(|(name, failing)| !failing.is_empty() && name.ends_with("_gf180mcuD"))
+        .expect("at least one failing recorded gf180mcuD signoff report");
     let base_report = goldens
         .reports
         .iter()
@@ -1391,7 +1429,7 @@ fn recorded_verdicts_catch_an_extra_failing_hazard() {
 
     // Inject an unexpected extra failing hazard onto the already-failing report:
     // exit status stays 1, yet the per-entry check rejects it.
-    let mut augmented = base_report;
+    let mut augmented = base_report.clone();
     augmented.errors.push(SignoffError {
         hazard: extra_hazard.into(),
         reason: "unexpected injected failure".into(),
@@ -1430,23 +1468,114 @@ fn recorded_verdicts_catch_an_extra_failing_hazard() {
     )
     .expect("augmented report must pass the check when the extra hazard is expected");
 
-    // A hazard that the declared list doesn't judge is refused before the
-    // judge runs, so that no recorded verdict goes unjudged.
-    let mut unlisted = augmented;
+    // A hazard that no sign-off tool entry of the declared list judges is
+    // refused before the judge runs, so that no recorded verdict goes
+    // unjudged: one that the list doesn't name; an error under the listed
+    // but unimplemented `routing_over_resistors`, which the judge skips, so
+    // that the run's status and every judged entry's outcome stay as they
+    // were; and an expected failure of that entry.
+    let unimplemented = "routing_over_resistors";
+    assert!(
+        pdk_list
+            .checks
+            .iter()
+            .any(|c| c.key == unimplemented && matches!(c.kind, Some(CheckKind::Unimplemented(_)))),
+        "the declared gf180mcuD list holds {unimplemented} unimplemented"
+    );
+    let refused = |h: &mut Harness,
+                   tag: &str,
+                   report: &SignoffReport,
+                   expected: &BTreeSet<&str>,
+                   list: &PdkList,
+                   list_rloc: &str,
+                   hazard: &str| {
+        let err = verify_recorded_signoff_verdicts(
+            h,
+            base_name,
+            tag,
+            report,
+            expected,
+            list,
+            list_rloc,
+            pdk_manifest,
+            signoff_config,
+        )
+        .expect_err("a hazard that no sign-off tool entry judges must be refused");
+        assert!(
+            err.contains("no sign-off tool entry") && err.contains(hazard),
+            "expected {hazard} refused ({tag}), got: {err}"
+        );
+    };
+    let mut unlisted = augmented.clone();
     unlisted.checked.push("butted_taps".into());
-    let err = verify_recorded_signoff_verdicts(
+    refused(
         &mut h,
-        base_name,
         "unlisted",
         &unlisted,
         &expected_with_extra,
         &pdk_list,
         &list_rloc,
-        pdk_manifest,
-        signoff_config,
-    )
-    .expect_err("a hazard outside the declared list must be refused");
-    assert!(err.contains("butted_taps"), "{err}");
+        "butted_taps",
+    );
+    let mut skipped = augmented;
+    skipped.errors.push(SignoffError {
+        hazard: unimplemented.into(),
+        reason: "an error under an unimplemented entry".into(),
+        ..Default::default()
+    });
+    refused(
+        &mut h,
+        "unimplemented_error",
+        &skipped,
+        &expected_with_extra,
+        &pdk_list,
+        &list_rloc,
+        unimplemented,
+    );
+    let mut expected_skipped = expected_with_extra.clone();
+    expected_skipped.insert(unimplemented);
+    refused(
+        &mut h,
+        "unimplemented_expected",
+        &base_report,
+        &expected_skipped,
+        &pdk_list,
+        &list_rloc,
+        unimplemented,
+    );
+
+    // The block's statements fail the redundant cuts and the matched cuts,
+    // so each needs its sign-off tool entry, even of a report that holds
+    // nothing else of them.
+    for (field, hazard) in [
+        ("stated", "redundant_cuts"),
+        ("stated_matched_cuts", "matched_cuts"),
+    ] {
+        let mut statements = SignoffReport {
+            cell: "toy".into(),
+            pdk: base_report.pdk.clone(),
+            ..Default::default()
+        };
+        if field == "stated" {
+            statements.stated.push(StatedSingleCuts::default());
+        } else {
+            statements
+                .stated_matched_cuts
+                .push(StatedMatchedCuts::default());
+        }
+        let mut without = pdk_list.clone();
+        without.checks.retain(|c| c.key != hazard);
+        let without_rloc = h.write_proto(&format!("_main/without_{hazard}.binpb"), &without);
+        refused(
+            &mut h,
+            field,
+            &statements,
+            &BTreeSet::new(),
+            &without,
+            &without_rloc,
+            hazard,
+        );
+    }
 }
 
 #[test]
