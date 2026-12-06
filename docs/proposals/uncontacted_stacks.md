@@ -296,9 +296,13 @@ frame, left to right:
   `head_spacing` asks of centred heads today, with each overhang as the placed
   head has it. A region with a contact keeps the length that the rows give it
   today, computed with centred heads, so a head moves into it only as far as
-  that length still holds; a region without a contact is at least its figure.
-  The last head of a mirrored row's half keeps those spaces from its own image
-  across the axis.
+  that length still holds; a region without a contact is at least its figure. At
+  a mirrored row's axis, where the halves' last heads are two, those spaces hold
+  between the left half's last head and the right half's, as each is placed and
+  the right one reflected, not between a head and its own image; a head joined
+  across a shared axis is drawn whole and centred, as today, and doesn't move;
+  and where diffusion ends on both sides of the axis, the halves keep the rows'
+  `axis_clearance` as today.
 - **What it chooses.** The placement that makes the regions without a contact
   shortest in sum; of placements as short, the one whose heads stand nearest
   their centres in sum; of those, the one whose heads, read left to right, stand
@@ -445,12 +449,14 @@ exactly 1 mΩ on sky130A's, and under 1 mΩ on every wider drawing that it
 extracted, where the grammar refused the netlist ("line 37 has a resistance
 below 0.001 ohm ..."). That is a bug of main's, apart from this proposal: an
 investigation reproduced it on main with the region contacted, from about 0.78
-um of finger width on sky130A and 1.04 um on gf180mcuD. Magic's last pass keeps
-a net's last resistor whatever `minres` is, and `ext2spice` adds 0.5 mΩ to every
-resistor, which is why narrower regions pass. Its fix, of its own, has the
-extraction merge two nodes of one net's network that a card under 1 mΩ joins,
-and corrects the decisions that said no card falls under it. This proposal's
-regions rely on that fix; step 4 needs it merged.
+um of finger width on sky130A and 1.04 um on gf180mcuD. Magic's `ResScrunchNet`,
+which merges resistors under `minres`, stops when a net has one resistor left,
+whatever `minres` is, and Magic's reader of the extracted resistance records
+adds 0.5 mΩ to each, which `ext2spice` writes: that is why narrower regions
+pass. Its fix, of its own, has the extraction merge two nodes of one net's
+network that a card under 1 mΩ joins, and corrects the decisions that said no
+card falls under it. This proposal's regions rely on that fix; step 4 needs it
+merged.
 
 After layout, the extraction reads the drawing. The region's squares are, with
 no cut, half its length over the width for each terminal, where a contacted
@@ -470,8 +476,10 @@ draw, contacted or not. The estimate's sharing between devices is
 ### Matched devices and mirrored rows
 
 A mirrored row's right half has the left's marks at the mirrored places, `.`
-among them, and its heads are the left's mirrored; rule 6 keeps the two halves
-alike where their nets differ in what qualifies.
+among them; its heads are placed with the left's as one problem
+([Gate heads](#gate-heads)), each region without a contact the same length as
+its image; and rule 6 keeps the two halves alike where their nets differ in what
+qualifies.
 
 A matched group's members may stand in uncontacted stacks, contacted alike
 ([The user's decisions](#the-users-decisions), 3), their heads centred
@@ -563,8 +571,8 @@ no longer applied, which step 4 lists with each block's change.
    and at a parent's wire across a subcell's cut; the expansion's refusal of two
    rows' gate straps that its rule doesn't take offers `.`; the matching test's
    handling of a group contacted unalike is shown, or added. The rule, the mark,
-   the heads and the refusals are recorded as decisions in rows.md and, for the
-   naming and the extraction, signoff.md. This is the step that changes layouts:
+   the heads and the refusals are recorded as decisions in rows.md and, for
+   naming the extracted node, signoff.md. This is the step that changes layouts:
    every block whose rows hold a region that qualifies is redrawn or marked, its
    golden with it, and each is listed with its change.
 
