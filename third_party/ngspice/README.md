@@ -400,10 +400,12 @@ an int, but C leaves `(int)` of a value outside int's range undefined. Clang on
 arm64 folds the test to "integral" and saturates the conversion, so
 `.options rshunt=1e12` shunted every node by 2147483647 Ω there, and
 `set foo=1e12` read back 2147483647; on x86-64 the conversion gives INT_MIN and
-the value stayed a real. The patch tests the range first, and gives a real
-outside the range that `set history` or `cp_getvar` converts to an int INT_MIN,
-as x86-64 did (`src/frontend/variable.c`), so x86-64's results are unchanged and
-arm64's equal them. [`numparse_int_range_test`](numparse_int_range_test.py)
+the value stayed a real. The patch tests the range first, which gives every
+input the answer that x86-64 gave it, so x86-64's results are unchanged and
+arm64 tells an integer as x86-64 does. It leaves a real that is read where an
+int is wanted as it was: such a real outside int's range still converts to
+INT_MIN on x86-64 and to the nearest end of the range on arm64 (see the
+decision's limits). [`numparse_int_range_test`](numparse_int_range_test.py)
 fails without it on arm64. It changes the simulator binary, so every simulation
 reruns. Not reported upstream, and upstream's development branch was not checked
 for a fix.
@@ -526,6 +528,5 @@ its file's own).
    `//third_party/ngspice:klu_refine_pdk_cards_test`, and
    `//ledare/pdk:klu_refine_lowering_test`.
 9. Check whether `ft_numparse` (`src/frontend/parser/numparse.c`) still converts
-   to `int` before checking the range, and `variable.c` still converts reals to
-   `int` unchecked; drop what the release fixes from `numparse_int_range.patch`,
-   and run `//third_party/ngspice:numparse_int_range_test`.
+   to `int` before checking the range; drop `numparse_int_range.patch` if the
+   release fixes it, and run `//third_party/ngspice:numparse_int_range_test`.

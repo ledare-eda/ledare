@@ -82,9 +82,9 @@ py_test(
 )
 
 # A regression test of numparse_int_range.patch, which fails without it on
-# arm64: `set` keeps a real written as a whole number outside int's range,
+# arm64: `set` keeps a real written as a whole number outside int's range, and
 # `rshunt` takes one from `.options` and from `option`, at and around int's
-# bounds, and a real read as an int outside its range is INT_MIN.
+# bounds.
 py_test(
     name = "numparse_int_range_test",
     size = "small",

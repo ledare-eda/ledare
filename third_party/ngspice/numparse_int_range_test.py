@@ -4,13 +4,12 @@
 """A regression test of numparse_int_range.patch: a real written as a whole
 number outside int's range stays a real, so that `set` keeps it and a real
 option, `rshunt`, takes it, whether written in the netlist's `.options` or in
-`option` in `.control`; and a real outside int's range that a reader asks for
-as an int (`csnumprec`) is INT_MIN, which leaves the reader's default.
+`option` in `.control`.
 
 Without the patch on arm64, where the conversion saturates, 1e12, 1T and 2^31
-read as 2147483647 and -2^31 - 1 as -2147483648, `rshunt=1e12` shunts every
-node by 2147483647 ohms, and `csnumprec=3e9` prints a real in 2147483647
-digits. On x86-64 the unpatched build gave the patched results already."""
+read as 2147483647 and -2^31 - 1 as -2147483648, and `rshunt=1e12` shunts
+every node by 2147483647 ohms. On x86-64 the unpatched build gave the patched
+results already."""
 
 from __future__ import annotations
 
@@ -68,16 +67,6 @@ class NumparseIntRangeTest(unittest.TestCase):
         for name, (text, expected) in _SET.items():
             with self.subTest(value=text):
                 self.assertEqual(echoed.get(name), expected, stdout)
-
-    def test_a_real_read_as_an_int_outside_its_range_is_int_min(self) -> None:
-        # csnumprec, read through cp_getvar as an int, gives the digits in
-        # which a real variable prints when it is positive. 3e9 is outside
-        # int's range, so it reads as INT_MIN and the default format stays.
-        stdout = _run(
-            "* csnumprec\nV1 a 0 1\nR1 a 0 1\n.control\nset x=0.1\n"
-            "set csnumprec=3e9\necho x=$x\nquit\n.endc\n.end\n"
-        )
-        self.assertIn("x=0.1\n", stdout)
 
     def test_rshunt_takes_reals_outside_int_range(self) -> None:
         # 1 V across 1e12 ohms into a node held only by rshunt: v(b) is
