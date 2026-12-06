@@ -156,11 +156,14 @@ correspondence, because it pairs no placed node, and for a script's frame, it is
 the middle of the frame's envelope. A frame whose `mirror_y` statements stand
 about two heights is refused, naming both.
 
-The band is the part of the drawn box's height symmetric about that height,
-`[a - v, a + v]` with `v` the nearer of the box's top and bottom. Beyond it the
-strip is mirrored left to right alone where it is so mirrored, and otherwise
-gets the generator's own fill, as a strip beyond its left-right band is mirrored
-top to bottom alone.
+### A strip's bands
+
+A strip's left-right band is the part of its width symmetric about its frame's
+axis, `[x - h, x + h]` with `h` the nearer of the strip's left and right edges.
+Its top-bottom band is the part of the drawn box's height symmetric about the
+axis height, `[a - v, a + v]` with `v` the nearer of the box's top and bottom.
+Inside both bands the strip is mirrored both ways; inside one alone, that one
+way; beyond both, it gets the last run's fill, as a part that no strip mirrors.
 
 ### What the fill does
 
@@ -276,11 +279,11 @@ effect.
 
 ## Stick's `capacitor_units`
 
-A left-right pair of capacitors can't be drawn from a diagram today. A diagram
-that needs one must become a script, which is the kind of rough edge this
-proposal files down. routing.md set the trigger for the word: "a diagram's word
-waits for the first block with a fixed array of units drawn from a diagram".
-`fd_ota`'s left-to-right layout is that block.
+A diagram can't draw two of the schematic's capacitors as a left-right pair in
+one frame today. A diagram that needs one must become a script, which is the
+kind of rough edge this proposal files down. routing.md set the trigger for the
+word: "a diagram's word waits for the first block with a fixed array of units
+drawn from a diagram". `fd_ota`'s left-to-right layout is that block.
 
 ### The word
 
@@ -299,11 +302,16 @@ the rows' words in theirs:
   plates' tracks stand, which the diagram writes.
 - `turned` is the passive rows' `turned`.
 - `contacts(units, net)` names every terminal of the net in the row, left to
-  right: the pads over the top plates, `a`, or the legs' feet, `b`. A join that
-  would take both a pad and a foot is refused at its place, as the two are
-  routed differently. `left(units)`, `right(units)`, `inner` and `outer` name
-  halves and parts of a row of units as of a row of transistors.
+  right: the pads over the top plates, `a`, or the legs' feet, `b`. A net may be
+  pads' or feet's in a row, not both: each variant refuses a row where one net
+  has both, as the two are routed differently and may stand at one x. A later
+  step can add a selector of the terminal if a block needs it.
+- `left(units)`, `right(units)`, `inner` and `outer` name halves and parts of a
+  row of units as of a row of transistors, and parts stay a wire's joins alone.
 - `exclude_fill` takes rows of units, as it takes rows of a capacitor.
+- A layout with subcells refuses the word for now: the cuts' builder counts
+  every passive device whole and reads no unit row's axis (parts.rs), so a
+  subcell's share of a capacitor's units needs those paths first.
 
 ### Joining it
 
@@ -312,39 +320,59 @@ row's terminals are.
 
 The feet are joined by a wire of a track in the channel on the `legs` side of
 the row, which is the one place where a wire of a passive row's own frame takes
-its terminals. For each foot, the expansion draws a stub on the plates' metal
-from the foot to a via onto the wire's layer, beyond the row's bound, and writes
-an order that holds the via's track next to the bound, as a script writes
-`above(bound(row), track)`. The script host's check of a foot's stub
-(procedural/feet.rs) then holds a diagram's as it holds a script's. Each variant
-refuses, at its place, a wire that takes feet from a track on the other side,
-and a strap that takes feet: a strap stands at its terminals' height, within the
-bound, where the plates' space keeps metal off.
+its terminals. The wire stands on the metal above the plates, or on another
+whose via stack takes the plates' metal. For each foot, the expansion draws a
+stub on the plates' metal from the foot to a via onto the wire's layer, beyond
+the row's bound.
+
+The channel's order can't hold that via off the plate. Stick orders a track by
+its first piece, with its pads left out (`own`), but the host's check needs the
+bound next to the via itself, or to a segment that ends at it, pads included, on
+every layer or on the plates' metal. So the expansion writes an order of two
+items for each foot, the bound and the foot's via, the via below the bound where
+the legs leave down, beside the channel's ordinary order, as units.stk.star
+writes `above(bound(row), track)` per piece. This holds a via on a track farther
+out in the channel too. The host's check (procedural/feet.rs) reads a script's
+`Recorder`, so step 3 moves its rule to the graph, where it holds a diagram's
+expansion and a script alike.
+
+Each variant refuses, at its place, a wire that takes feet from a track on the
+other side, and a strap that takes feet: a strap stands at its terminals'
+height, within the bound, where the plates' space keeps metal off.
 
 The symmetry statements read the units' pads and feet as a row's contacts, and
-the stubs and vias follow them. A `mirror_y`, or a `half_turn` about the frame's
-axis, pairs two rows of units whose legs face opposite ways as row images, as it
-pairs two rows of a capacitor.
+the stubs and vias follow them. A unit terminal with no image is listed with the
+statement's unpaired points, as a cell's pin is. A `mirror_y`, or a `half_turn`
+about the frame's axis, pairs two rows of units whose legs face opposite ways as
+row images (`DeclaredFrame.images`, whose producer takes only rows of a
+capacitor today), as it pairs two rows of a capacitor. A `half_turn` with a
+written `about` pairs points alone, as it does for rows of a capacitor. The
+rows' pairs check already credits a unit row's `|`, so the expansion keeps the
+row's axis (`CapacitorUnits.right`). Stick's centroid guard counts each occupied
+place of a row of units, as the script host's guard does, not the capacitor's
+whole multiplier per row.
 
-`fd_ota`'s compensation frame, abridged:
+`fd_ota`'s compensation frame, abridged. Its columns stand beyond the
+capacitors' ends, as `pair_units.stk.star`'s do, so that their lower metal
+crosses no plate:
 
 ```python
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 compensation := frame(
     columns = [
-        left_end(cc, ground),
         xa_col := column("xa", to = "top"),
         outa_col := column("outa", to = "top"),
+        left_end(cc, ground),
+        right_end(cc, ground),
         outb_col := column("outb", to = "top"),
         xb_col := column("xb", to = "top"),
-        right_end(cc, ground),
     ],
     rows = [
         cc := capacitor_units("CCa | CCb", legs = "down"),
         feet := track(
-            wire("outa", outa_col, contacts(cc, "outa")),
-            wire("outb", contacts(cc, "outb"), outb_col),
+            wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
+            wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
         ),
         ground := rail("vss"),
     ],
@@ -352,9 +380,18 @@ compensation := frame(
         strap("xa", xa_col, contacts(cc, "xa"), layer = above_plate),
         strap("xb", contacts(cc, "xb"), xb_col, layer = above_plate),
     ],
-    symmetry = [mirror_x(nets = schematic())],
+    symmetry = [
+        mirror_x(
+            nets = schematic(),
+            columns = {xa_col: xb_col, outa_col: outb_col},
+        ),
+    ],
 ),
 ```
+
+The enclosing layout states, on gf180mcuD,
+`exclude_fill(cc, why = "the pair's units' exclusions, merged across the row (DE.4)")`
+in its `statements`.
 
 ### Against the script and today's diagrams
 
@@ -396,25 +433,34 @@ it, but the diagram's rows and tracks are fixed in its text.
    The fill action's time on the largest specimen is reported.
 2. **The drawing writes each frame's strip.** Stick's expansion per frame, the
    script's `frame(..., top_to_bottom = True)`, the drawing program's list, the
-   refusal of a statement that pairs nothing, and docs and decisions. A fixture
-   package, `ledare/tests/frame_fill_test`, through DRC, LVS, extraction and the
-   symmetry test on both PDKs, of: two frames each with a left-right pair (R1);
-   two `mirror_y` frames aligned at rails on their axes beside an unmirrored
-   frame (R2, R3); two `mirror_y` frames of different heights aligned at their
-   tops, each mirrored about its own axis; and a frame of capacitors beside
+   expansion's exemption of a whole-frame `mirror_y` whose correspondence comes
+   out empty, now in any frame, and docs and decisions. A fixture package,
+   `ledare/tests/frame_fill_test`, through DRC, LVS, extraction and the symmetry
+   test on both PDKs, of: two frames each with a left-right pair (R1); two
+   `mirror_y` frames aligned at rails on their axes beside an unmirrored frame
+   (R2, R3); two `mirror_y` frames of different heights aligned at their tops,
+   each mirrored about its own axis; and a frame of capacitors beside
    transistors, as capacitor_pairs_test's `beside` draws them. Each fixture is
    first run on step 1's fill, and the pull request gives its couplings before
    and after. A script fixture states `frame(..., top_to_bottom = True)`, as no
    block's layout does. The Miller OTA and `beside` run again, and the pull
    request gives how much of the Miller OTA's whole fill moved.
 3. **Stick's `capacitor_units`.** The word, its terminals, halves and
-   `exclude_fill`, the feet's stubs, vias and orders, and the symmetry
-   statements' points, in the front end, the expansion, the formatter and
-   `stick_edit`; docs and decisions. `procedural_comparisons_test` holds a
-   diagram to capacitor_units_test's `pair_units.stk.star` (`pair_single`), its
-   rows, orders and graph, as it holds `cells_dac` to its diagram, and the
-   fixture passes DRC, LVS and its symmetry test on both PDKs. It needs nothing
-   of steps 1 and 2 and can land beside them.
+   `exclude_fill`, its refusals (a net that is both pads' and feet's, a layout
+   with subcells), the feet's stubs, vias and per-foot orders, the feet's rule
+   moved from feet.rs's `Recorder` to the graph, the symmetry statements' points
+   and unpaired list, row images of rows of units, the row's axis kept, and the
+   centroid guard's count of units, in the front end, the expansion, the
+   formatter and `stick_edit`; docs and decisions. `procedural_comparisons_test`
+   compares diagrams to capacitor_units_test's scripts of the same rows:
+   `pair_units.stk.star`'s `pair_single`, and `units.stk.star`, whose channel
+   holds several tracks with feet. It compares their rows, their connectivity,
+   their correspondences, and the clearances that the per-foot orders hold, with
+   the generated names normalized, rather than the graphs' lists as they stand.
+   Further fixtures cover rows of units with opposite legs paired by a
+   `mirror_y`, and members in unequal shares across a derived gap, which the
+   centroid guard pins. Each passes DRC, LVS and its symmetry test on both PDKs.
+   It needs nothing of steps 1 and 2 and can land beside them.
 4. **The block.** `fd_ota` with both layouts, passing with no known violation
    that the fill causes.
 
@@ -424,11 +470,13 @@ moves its Ledare pin. That is unverified until it does.
 ## Acceptance
 
 - Every layout of one frame fills byte-identically, on both PDKs.
-- In step 2's fixtures, each mirrored strip holds fill, which is its own image
-  about its frame's axes; an unmirrored frame's fill is the last run's, with its
-  neighbours' fill beside it; and the symmetry test passes on both PDKs with no
-  known violation that the fill causes. The pull request gives each fixture's
-  couplings on step 1's fill beside them.
+- In step 2's fixtures, each mirrored strip holds fill, and each of its mirrored
+  parts is its own image under that part's transform; an unmirrored frame's fill
+  is the last run's, with its neighbours' fill beside it; and the symmetry test
+  passes on both PDKs with no known violation that the fill causes. The pull
+  request gives each fixture's couplings on step 1's fill beside them.
+- Step 3's comparisons hold each diagram to its script, and the feet's rule
+  holds both.
 - DRC passes on every fixture and block whose fill changed, on both PDKs.
 - `fd_ota` passes DRC, LVS, its specs and its symmetry test on both PDKs, in
   both layouts, with no known violation that the fill causes.
@@ -451,6 +499,12 @@ moves its Ledare pin. That is unverified until it does.
   but stated on the frame. "A row of capacitor units is a script's word,
   `capacitor_units`, which no diagram writes yet; ...": its trigger is met, and
   a diagram writes it too, its feet joined by a track on the legs' side.
+- routing.md, "A passive row's terminals are landed on from their own metal up,
+  anywhere within it; ...": a row of units' feet are left by a stub to a via
+  beyond the bound, taken by a wire of a track in the channel on the legs' side,
+  the one wire of the row's own frame that takes a passive row's terminals. The
+  wires' and channels' sections, and the orders' ("What the order binds"), gain
+  the per-foot order of the bound and the via.
 - capacitor_pairs.md's "Left for later" item, `capacitor_units` as a word of
   Stick's, is done.
 - signoff.md, "A layout whose top cell's fill is mirrored across its drawn box's
@@ -460,8 +514,9 @@ moves its Ledare pin. That is unverified until it does.
   frames side by side, which keeps `exclude_fill` for GF180MCU's merged
   exclusions but no longer for the fill's symmetry, and its rows of capacitor
   units; stick_format.md's symmetry statements, its subcells' axis, its passive
-  rows, halves and `exclude_fill`; procedural_layouts.md's `top_to_bottom`; and
-  the coverage tables.
+  rows, halves, wires and channels, what the order binds, and `exclude_fill`;
+  procedural_layouts.md's `top_to_bottom` and rows of capacitor units; and the
+  coverage tables.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
@@ -492,8 +547,9 @@ over, as one frame is today.
   no longer needs the axes to coincide, but mirrored wiring between frames does.
 - **The feet's rules in two places.** The expansion writes what a script writes
   by hand, so the rules for a foot's stub, via and order must agree between the
-  two. The host's check of a foot (procedural/feet.rs) runs on both, and step
-  3's comparison holds a diagram to a script of the same rows.
+  two. Step 3 moves the host's check of a foot (procedural/feet.rs) to the
+  graph, where it holds both, and its comparisons hold a diagram to a script of
+  the same rows.
 
 ## Open questions
 
@@ -551,3 +607,7 @@ over, as one frame is today.
   mirrored so.
 - A layout of one frame mirrored about its frame's axis height rather than the
   box's middle row, if the two ever differ.
+- A selector of a unit's terminal, for a row where one net is both pads' and
+  feet's.
+- Rows of capacitor units in a diagram with subcells, once the cuts' builder
+  counts a subcell's share of a capacitor's units and reads a unit row's axis.
