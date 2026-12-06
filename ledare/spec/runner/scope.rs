@@ -140,6 +140,21 @@ impl Messages {
         read(&self.pool, message, root, path)
     }
 
+    /// Whether `path` of `root`, `p()` or `r()`, ends at a list of
+    /// quantities or of exact lengths, which a list parameter takes whole
+    /// (`list`), whatever its elements hold.
+    pub fn is_list(&self, root: &str, path: &[String]) -> bool {
+        let message = match root {
+            PARAMETERS => &self.parameters,
+            _ => &self.requirements,
+        };
+        matches!(
+            walk(&self.pool, message, root, path),
+            Ok(Walked::Crossed(crossing, _))
+                if crossing.figures && !crossing.slice && crossing.at + 1 == path.len()
+        )
+    }
+
     /// The elements of the list that `path` reads of `root`, `p()` or
     /// `r()`, read whole, each by its own path (`list`).
     pub fn list(&self, root: &str, path: &[String]) -> Result<Vec<(Vec<String>, Value)>, String> {

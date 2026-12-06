@@ -736,26 +736,17 @@ pub fn read_path(
 /// it, `plates = r().plates`: a list of quantities in its field's
 /// dimension, or of exact lengths in `m`'s, walked to as `read_path` walks a
 /// path, through its maps' and its named lists' elements by their keys and
-/// its lists' by their positions; or why it reads none, a figure, a map, or
-/// a range of a list among them.
+/// its lists' by their positions, with whether it is a list; where it ends
+/// at one figure, the figure's unit, and not; or why it reads neither, a map
+/// or a range of a list among them.
 pub fn read_list(
     pool: &DescriptorPool,
     message: &str,
     of: &str,
     path: &[String],
-) -> Result<String, String> {
+) -> Result<(String, bool), String> {
     let reading = walk_fields(pool, message, of, path, Across::Whole, false)?;
-    if reading.crossed.is_none() {
-        let named = crate::expression::shown(
-            &std::iter::once(of.to_string())
-                .chain(path.iter().cloned())
-                .collect::<Vec<_>>(),
-        );
-        return Err(format!(
-            "{named} is one figure, no list: a list parameter takes it as a list of one expression, [{named}]"
-        ));
-    }
-    Ok(reading.unit)
+    Ok((reading.unit, reading.crossed.is_some()))
 }
 
 /// The collection that `path`, a path to a bool of `message`, which `of`

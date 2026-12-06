@@ -329,6 +329,28 @@ pub(crate) fn made_of_bench(
                 ]),
             ),
             (
+                "unbounded_loads",
+                Field::List(vec![
+                    quantity(&pool, 1.0, "pF"),
+                    quantity(&pool, f64::INFINITY, "F"),
+                ]),
+            ),
+            (
+                "unvalued_loads",
+                Field::List(vec![quantity(&pool, 1.0, "pF"), {
+                    let mut unvalued = DynamicMessage::new_by_name(pool.clone(), "ledare.Quantity")
+                        .expect("Quantity");
+                    let unit = pool
+                        .message(unvalued.message_index())
+                        .field_by_name("unit")
+                        .expect("unit");
+                    unvalued
+                        .try_set(unit, Field::String("F".to_string()))
+                        .expect("its unit");
+                    Field::Message(unvalued)
+                }]),
+            ),
+            (
                 "load_groups",
                 Field::Map(MapValue::from_entries(vec![(
                     MapKey::String("\x07".to_string()),

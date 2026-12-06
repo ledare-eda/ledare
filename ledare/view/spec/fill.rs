@@ -25,7 +25,7 @@ use schematic_geometry::scene_proto::Scene;
 use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
-use spec_fixtures::scope::{Scope, evaluated};
+use spec_fixtures::scope::{Scope, evaluated, evaluated_list};
 use spec_fixtures::{BlockUnderTest, compile};
 use spec_format::model::{
     self as format, Axis, ConditionOverride, Expression, FixtureUse, Formula, argument, axis,
@@ -1477,9 +1477,10 @@ impl Filler<'_> {
 
     /// The value of `name`, a type's repeated quantity parameter, where
     /// `expression` is a list of the block's read whole, `plates =
-    /// r().plates`: every element's value, and each element a name that it
-    /// reads by its own path, `r().plates[0]`, as the runner reads them; none
-    /// where it is no such list, which `valued` shows as it is.
+    /// r().plates`: every element's value, held as the planner holds them
+    /// (`evaluated_list`), else why it has none, and each element a name
+    /// that it reads by its own path, `r().plates[0]`; none where it is no
+    /// such list, which `valued` shows as it is.
     fn whole_list(&self, name: &str, expression: &Expression) -> Option<proto::Valued> {
         let converted = spec_format::tree(expression, false).ok()?;
         let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
@@ -1488,27 +1489,49 @@ impl Filler<'_> {
         let [root, rest @ ..] = path.as_slice() else {
             return None;
         };
-        if rest.is_empty() || (root != PARAMETERS && root != REQUIREMENTS) {
+        if rest.is_empty()
+            || (root != PARAMETERS && root != REQUIREMENTS)
+            || !self.loaded.messages.is_list(root, rest)
+        {
             return None;
         }
-        let found = self.loaded.messages.list(root, rest).ok()?;
-        let mut texts = Vec::with_capacity(found.len());
-        let mut names = Vec::with_capacity(found.len());
-        for (element, value) in &found {
-            let element: Vec<String> = std::iter::once(root.clone())
-                .chain(element.iter().cloned())
-                .collect();
-            texts.push(figure(value).text);
-            names.push(self.name(&element, None, Of::Bench, &[], &mut Vec::new()));
-        }
+        let names = match self.loaded.messages.list(root, rest) {
+            Ok(found) => found
+                .iter()
+                .map(|(element, _)| {
+                    let element: Vec<String> = std::iter::once(root.clone())
+                        .chain(element.iter().cloned())
+                        .collect();
+                    self.name(&element, None, Of::Bench, &[], &mut Vec::new())
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        };
+        let condition = Condition::default();
+        let value = match condition.vdd(self.pdk).and_then(|vdd| {
+            let values = Values::new(&self.loaded.bench_formulas, self.file(Of::Bench));
+            let none = BTreeMap::new();
+            let scope = self.scope_at(Of::Bench, &condition, vdd, &values, &none);
+            evaluated_list(expression, &scope, self.file(Of::Bench))
+        }) {
+            Ok(found) => proto::evaluated::Value::Fixed(Box::new(proto::Figure {
+                text: format!(
+                    "[{}]",
+                    found
+                        .iter()
+                        .map(|value| figure(value).text)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                ..Default::default()
+            })),
+            Err(why) => proto::evaluated::Value::Unavailable(why),
+        };
         Some(proto::Valued {
             name: name.to_string(),
             written: written(expression),
             evaluated: MessageField::some(proto::Evaluated {
-                value: Some(proto::evaluated::Value::Fixed(Box::new(proto::Figure {
-                    text: format!("[{}]", texts.join(", ")),
-                    ..Default::default()
-                }))),
+                value: Some(value),
                 names,
                 ..Default::default()
             }),

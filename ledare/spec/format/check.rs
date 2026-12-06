@@ -1485,19 +1485,36 @@ impl Checker<'_> {
             );
             return;
         };
+        let named = expression::shown(&path);
+        let fits = |unit: &str| {
+            dimension == quantity::ANY || quantity::of_dimension(unit, dimension).is_ok()
+        };
         match read_list(&self.schema.pool, &message, &path[0], &path[1..]) {
             Err(why) => self.error(file, place, why),
-            Ok(unit)
-                if dimension != quantity::ANY
-                    && quantity::of_dimension(&unit, dimension).is_err() =>
-            {
+            // One figure: as a list of one, where that would be of the
+            // list's dimension.
+            Ok((unit, false)) if fits(&unit) => self.error(
+                file,
+                place,
+                format!(
+                    "{named} is one figure, no list: a list parameter takes it as a list of one expression, [{named}]"
+                ),
+            ),
+            Ok((unit, false)) => {
+                let example = if dimension == quantity::ANY { "V" } else { dimension };
                 self.error(
                     file,
                     place,
                     format!(
-                        "{name} is a list of dimension {dimension}, and {} is of {unit}",
-                        expression::shown(&path)
+                        "{named} is one figure, in {unit}, no list: {name} is a list of quantities of dimension {dimension}, a list of the block's whole, as r().plates, or a list of expressions, as [q(\"1 {example}\")]"
                     ),
+                );
+            }
+            Ok((unit, true)) if !fits(&unit) => {
+                self.error(
+                    file,
+                    place,
+                    format!("{name} is a list of dimension {dimension}, and {named} is of {unit}"),
                 );
             }
             Ok(_) => {}

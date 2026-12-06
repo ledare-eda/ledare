@@ -237,6 +237,26 @@ fn a_list_of_the_blocks_read_whole_shows_each_element() {
         .as_option()
         .map(|v| v.text.clone());
     assert_eq!(value.as_deref(), Some("3 pF"));
+    // An element that no plan takes is no value of the list's, but the
+    // planner's reason, by its position, the list's names still read.
+    for (given, why) in [
+        (
+            "r().unbounded_loads",
+            "r().unbounded_loads[1]: the value is inf F, which isn't finite",
+        ),
+        (
+            "r().unvalued_loads",
+            "r().unvalued_loads[1] is a quantity without its value or its unit",
+        ),
+    ] {
+        let loads = unread_loads(given);
+        let Some(crate::proto::evaluated::Value::Unavailable(found)) =
+            &loads.evaluated.as_option().expect("evaluated").value
+        else {
+            panic!("{given}: {loads:?}");
+        };
+        assert!(found.ends_with(why), "{given}: {found}");
+    }
 }
 
 #[test]

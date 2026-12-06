@@ -2845,9 +2845,11 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
             "samples = r().sample_times, widths = r().sample_times",
             "bench:66:91: widths is a list of dimension m, and r().sample_times is of s",
         ),
+        // A figure of another dimension isn't suggested as a list of one,
+        // which would be refused too.
         (
             "samples = r().max_offset",
-            "bench:66:64: r().max_offset is one figure, no list: a list parameter takes it as a list of one expression, [r().max_offset]",
+            "bench:66:64: r().max_offset is one figure, in V, no list: samples is a list of quantities of dimension s, a list of the block's whole, as r().plates, or a list of expressions, as [q(\"1 s\")]",
         ),
         (
             "samples = r().sample_times[0]",

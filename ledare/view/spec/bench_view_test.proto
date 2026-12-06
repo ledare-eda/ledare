@@ -26,6 +26,10 @@ message TestRequirements {
   // Lists by name, `r().load_groups["\x07"].loads`, whose keys may be any
   // string.
   map<string, LoadGroup> load_groups = 5;
+  // Lists whose second element no plan takes: not finite, and without its
+  // value.
+  repeated ledare.Quantity unbounded_loads = 6 [(ledare.dimension) = "F"];
+  repeated ledare.Quantity unvalued_loads = 7 [(ledare.dimension) = "F"];
 }
 
 message LoadGroup {
