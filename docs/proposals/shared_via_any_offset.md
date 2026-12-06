@@ -219,9 +219,10 @@ Two things still fail for a pair that the rule takes. Another net's escape that
 must cross the track between the two straps meets the piece, as it would meet a
 `strap` there; the failure names the piece and says what to write: order the
 tracks so that the other net's track is on its own row's side, or give each row
-a track. And where either terminal is marked, the one via is a matched device's
-on both of its metals, wider on the wire's metal than a plain one, which a
-neighbouring wire has to clear.
+a track. And where either terminal is marked, the one via takes the descriptor's
+matched enclosure on each metal of its first cut that the descriptor gives one
+for; where that widens its pad on the wire's metal, as on gf180mcuD and not on
+sky130A, a neighbouring wire has to clear it.
 
 ### Why the diagram doesn't write the piece
 
@@ -374,7 +375,10 @@ fixtures hold nearer pairs.
 - One row's devices matched and the other's not, and so the 610 nm of the table.
 - DRC of any reaching via; a gate's resistance and capacitance with a piece.
 - Contacts, in any of the above.
-- Whether the expansion can read which nets are stated resistance-critical.
+- Reading which nets are stated resistance-critical in the expansion. The front
+  end's `Facts` are made from the module, whose declared nets
+  `circuit::intents::resistance_critical` reads, and carry no such field today:
+  step 4 adds it.
 
 ## The lowering
 
@@ -464,12 +468,13 @@ prototype the second first.
    neither; both PDKs. Each asserts one stack of vias, over the join that the
    rule keeps it at, the wire's run from its first stop to its last, continuous
    metal from the stack to both native terminals, the proof's clearance of
-   everything else, and, where either terminal is marked, the matched enclosure
-   of the stack's first cut as drawn on both of its metals. Cases with a `cuts`
-   stated assert the cuts as drawn, how many and along which axis. One case has
-   another net's escape that the piece blocks, which the lowering refuses, one
-   has a neighbouring wire beside a kept via that the reaching join's mark
-   widens, and one is a whole fixture reflected, which draws as its image.
+   everything else, and, where either terminal is marked, the descriptor's
+   matched enclosure of the stack's first cut as drawn, on each of its metals
+   that the descriptor gives one for. Cases with a `cuts` stated assert the cuts
+   as drawn, how many and along which axis. One case has another net's escape
+   that the piece blocks, which the lowering refuses, one has a neighbouring
+   wire beside a kept via that the reaching join's mark widens, and one is a
+   whole fixture reflected, which draws as its image.
 
    Short, long, reflected and marked placements then pass finish, DRC, LVS and
    the matched cuts' check on both PDKs, in a fixture block in
@@ -510,11 +515,13 @@ prototype the second first.
    lower joins exchanged, where both reach if each has its wire's first or last
    stop and none does otherwise; the grid points at each side of what two vias
    need, one stack under it and two from it on where two draw today; a pair with
-   the reaching join alone marked, its matched enclosure drawn on both metals;
-   and the failure of a crossing escape in its words. The fixture of step 2 is
-   written as a diagram. stick_format.md's "Wires and joins" says the rule as
-   [What](#what) does, and the routing decision "Two rows' contacts, or two
-   rows' gate straps, that face each other on one wire share one via, ..." under
+   the reaching join alone marked, the descriptor's matched enclosure drawn on
+   each metal that it gives one for; and the failure of a crossing escape in its
+   words. The fixture of step 2 is written as a diagram. stick_format.md's
+   "Wires and joins" says the rule as [What](#what) does, of gate straps and
+   with what two vias need as the bound; step 4 adds the contacts to it and step
+   5 the hand-off, and the routing decision "Two rows' contacts, or two rows'
+   gate straps, that face each other on one wire share one via, ..." under
    "Stick diagrams" of decisions/routing.md is rewritten to it, with what was
    measured; an aligned via stays the upper one's.
 
