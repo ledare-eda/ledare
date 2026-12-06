@@ -10,7 +10,7 @@
 //! and read back of a finger's stress, each session once.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use buffa::{EnumValue, Message, MessageField};
@@ -26,23 +26,21 @@ use pdk_rust_proto::ledare::voltage_figures::Kind;
 use pdk_rust_proto::ledare::{
     CapacitorClass, Pdk, ResistorClass, VoltageFigure, voltage_figure, voltages,
 };
-use preparation_rust_proto::ledare::spec::{
-    Preparation, PreparedInvocation, PreparedSession, StressedModule, StressedSession,
-};
+use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
 use quantity_rust_proto::ledare::Quantity;
-use session_testing::write_session;
+use result_rust_proto::ledare::sim::{Count, Record, Values};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use simulator_facts_rust_proto::ledare::simulator_facts::Added;
 use spec_format::model::Test;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
+use stages_testing::{Pool, Session, op, problems, simulation, simulations};
 
 use crate::conditions::Condition;
 use crate::evaluation::Evaluation;
 use crate::figures::Extracted;
 use crate::protocol;
-use crate::readback_tests::{COEFFICIENTS, finger, written};
 use crate::report::{Check, Shard, report};
-use crate::results::Results;
+use crate::stages::Stages;
 use crate::tests::{block, message, messages, pdk, pool, q, quantity, spec};
 use crate::{BlockUnderTest, Coupling};
 
@@ -230,17 +228,22 @@ fn reported() -> BlockUnderTest {
     }
 }
 
-/// The report of `tests` from `responses`, `block` and `plan`, its
-/// sessions' results in `directories`, the mismatch models' in
-/// `mismatch`.
+/// A pool of no stage, of a plan that simulated nothing.
+fn no_stages() -> Stages {
+    // SAFETY: no directory, which nothing writes.
+    unsafe { Stages::new(Vec::new(), Vec::new(), Vec::new()) }.expect("no stages")
+}
+
+/// The report of `tests` from `responses`, `block` and `plan`, what its
+/// plan simulated found through `stages`.
 fn written_report(
     tests: &str,
     responses: &protocol::Responses,
     block: &BlockUnderTest,
     plan: &Preparation,
-    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    stages: Stages,
 ) -> Result<SpecReport, String> {
-    shard_report(tests, responses, block, plan, directories, Shard::WHOLE)
+    shard_report(tests, responses, block, plan, stages, Shard::WHOLE)
 }
 
 /// As `written_report`, of the check's shard `shard`.
@@ -249,10 +252,10 @@ fn shard_report(
     responses: &protocol::Responses,
     block: &BlockUnderTest,
     plan: &Preparation,
-    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    stages: Stages,
     shard: Shard,
 ) -> Result<SpecReport, String> {
-    report_of(&spec(tests), responses, block, plan, directories, shard)
+    report_of(&spec(tests), responses, block, plan, stages, shard)
 }
 
 /// As `shard_report`, of the spec `spec`.
@@ -261,10 +264,10 @@ fn report_of(
     responses: &protocol::Responses,
     block: &BlockUnderTest,
     plan: &Preparation,
-    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    stages: Stages,
     shard: Shard,
 ) -> Result<SpecReport, String> {
-    deferring_report(spec, responses, block, plan, directories, shard, false)
+    deferring_report(spec, responses, block, plan, stages, shard, false)
 }
 
 /// As `report_of`, of a check that `defers_layout` or not.
@@ -273,16 +276,13 @@ fn deferring_report(
     responses: &protocol::Responses,
     block: &BlockUnderTest,
     plan: &Preparation,
-    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    stages: Stages,
     shard: Shard,
     defers_layout: bool,
 ) -> Result<SpecReport, String> {
     let pool = pool();
     let messages = messages(&pool);
     let extracted = Extracted::new(pool, responses).expect("extractions");
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(directories.0, directories.1, &plan.combined) };
-    let cells = BTreeMap::from([("nfet".to_string(), COEFFICIENTS)]);
     report(
         &Check {
             spec,
@@ -295,8 +295,7 @@ fn deferring_report(
             shard,
             defers_layout,
         },
-        &mut results,
-        &cells,
+        &stages,
     )
 }
 
@@ -306,7 +305,7 @@ fn simple_report(tests: &str, responses: &protocol::Responses) -> SpecReport {
         responses,
         &reported(),
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
     )
     .expect("a report")
 }
@@ -964,7 +963,7 @@ fn sum_adds_the_layouts_coupling_into_a_net_as_pythons_sum_does() {
             &protocol::Responses::default(),
             block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
         )
         .expect("a report")
     };
@@ -1095,7 +1094,7 @@ fn a_dict_by_key_weighs_each_aggressor_by_its_own_value() {
             &protocol::Responses::default(),
             &block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
             Shard::WHOLE,
         )
         .expect("a report")
@@ -1454,7 +1453,7 @@ fn a_spec_s_formulas_report_as_their_expressions_in_place() {
             &responses,
             &block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
             Shard::WHOLE,
         )
         .expect("a report")
@@ -1516,7 +1515,7 @@ fn a_test_that_states_no_expectation_records_so() {
         &protocol::Responses::default(),
         &unlaid,
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
     )
     .expect("a report");
     assert!(
@@ -1562,7 +1561,7 @@ fn the_supply_cap_names_its_kind_its_sources_and_the_tests_that_state_more() {
         &extracted(&pool, &gains()),
         &block,
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
     )
     .expect("a report");
     let cap = found.supply_cap.as_option().expect("a cap");
@@ -1579,12 +1578,53 @@ fn the_supply_cap_names_its_kind_its_sources_and_the_tests_that_state_more() {
     assert_eq!(capped, [("test_response", [1.1, 1.2].as_slice())]);
 }
 
-fn session(estimates: &[&str], added: &[&str]) -> PreparedSession {
-    PreparedSession {
+/// A session of a simulation whose lowering found `estimates` and `added`
+/// (`Located`).
+fn session(estimates: &[&str], added: &[&str]) -> Session {
+    Session {
         estimates: estimates.iter().map(|s| s.to_string()).collect(),
         added: added.iter().map(|s| s.to_string()).collect(),
         ..Default::default()
     }
+}
+
+/// A directory of the test's own.
+fn scratch(name: &str) -> PathBuf {
+    let base: PathBuf =
+        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let path = base.join(format!("report_tests-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    path
+}
+
+/// A plan of `invocations`, each its id and its simulations' sessions,
+/// every one simulated in one stage, an operating point each, and that
+/// stage's pool, in the test's directory `name`.
+fn simulated_plan(name: &str, invocations: Vec<(&str, Vec<Session>)>) -> (Preparation, Stages) {
+    let mut plan = Preparation::default();
+    let mut planned = Vec::new();
+    let mut sessions = Vec::new();
+    for (id, own) in invocations {
+        let first = u32::try_from(planned.len()).expect("a test's simulations");
+        let count = u32::try_from(own.len()).expect("a test's simulations");
+        for found in own {
+            planned.push((id, Default::default(), simulation(&[op()], &[])));
+            sessions.push(found);
+        }
+        plan.invocations.push(PreparedInvocation {
+            id: id.to_string(),
+            complete: true,
+            history: vec![Simulated {
+                stage: 0,
+                simulations: (first..first + count).collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    let mut pool = Pool::new(&scratch(name));
+    pool.stage(simulations(&planned), sessions);
+    (plan, pool.stages())
 }
 
 fn chosen(estimate: &str, cell: &str, declined: bool, own: f64) -> ChosenMismatch {
@@ -1640,21 +1680,13 @@ fn classed_facts() -> SimulatorFacts {
 #[test]
 fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
     let pool = pool();
-    let plan = Preparation {
-        invocations: vec![
-            PreparedInvocation {
-                id: "mismatch/0/gains/0".to_string(),
-                sessions: vec![session(&["est_a"], &["cap_c"])],
-                ..Default::default()
-            },
-            PreparedInvocation {
-                id: "response/0/gain/0".to_string(),
-                sessions: vec![session(&["est_a"], &[])],
-                ..Default::default()
-            },
+    let (plan, stages) = simulated_plan(
+        "chosen",
+        vec![
+            ("mismatch/0/gains/0", vec![session(&["est_a"], &["cap_c"])]),
+            ("response/0/gain/0", vec![session(&["est_a"], &[])]),
         ],
-        ..Default::default()
-    };
+    );
     let block = BlockUnderTest {
         pdk: MessageField::some(classed()),
         facts: MessageField::some(classed_facts()),
@@ -1666,14 +1698,8 @@ fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
         ],
         ..reported()
     };
-    let found = written_report(
-        TESTS,
-        &extracted(&pool, &gains()),
-        &block,
-        &plan,
-        (Vec::new(), Vec::new()),
-    )
-    .expect("a report");
+    let found = written_report(TESTS, &extracted(&pool, &gains()), &block, &plan, stages)
+        .expect("a report");
     let records: Vec<(&str, &str, &str, Vec<&str>)> = found
         .chosen
         .iter()
@@ -1708,105 +1734,118 @@ fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
         mismatches: vec![chosen("est_a", "res_z", false, 0.0)],
         ..block
     };
+    let (plan, stages) = simulated_plan(
+        "unclassed",
+        vec![
+            ("mismatch/0/gains/0", vec![session(&["est_a"], &["cap_c"])]),
+            ("response/0/gain/0", vec![session(&["est_a"], &[])]),
+        ],
+    );
     let why = written_report(
         TESTS,
         &extracted(&pool, &gains()),
         &unclassed,
         &plan,
-        (Vec::new(), Vec::new()),
+        stages,
     )
     .expect_err("no class");
     assert_eq!(why, "test has no resistor or capacitor class of res_z");
 }
 
-/// A session of an extracted MOSFET instance, `fingers` of them, of
-/// `digest`, read back unless `read_back` is empty, at `scale`.
-fn stressed(digest: &str, mismatch_models: bool, fingers: u32, scale: f64) -> StressedSession {
-    StressedSession {
-        digest: digest.to_string(),
-        mismatch_models,
-        modules: vec![StressedModule {
-            module: "amp_extracted".to_string(),
-            instances: fingers,
-            scaled: fingers,
-            scales: vec![scale],
+/// What a member's netlist states of `fingers` extracted MOSFET instances,
+/// each scaled at `scale`, as its compile program writes it
+/// (`Member.netlisted`).
+fn netlisted(fingers: u64, scale: f64) -> Record {
+    Record {
+        counts: vec![
+            Count {
+                name: "instances".to_string(),
+                count: fingers,
+                ..Default::default()
+            },
+            Count {
+                name: "scaled".to_string(),
+                count: fingers,
+                ..Default::default()
+            },
+        ],
+        values: vec![Values {
+            name: "scale".to_string(),
+            values: vec![q(scale, "1")],
             ..Default::default()
         }],
-        read_back: "show".to_string(),
-        mosfets: fingers,
-        fingers,
         ..Default::default()
     }
 }
 
-/// The result of a session that read back `fingers` fingers at `scale`,
-/// of each of `seeds`, written to `directory`.
-fn read_back_result(
-    directory: &Path,
-    digest: &str,
-    seeds: &[(u32, bool)],
-    fingers: usize,
-    scale: f64,
-) {
-    let instances: Vec<_> = (0..fingers)
-        .map(|n| finger(&format!("m.x{n}"), scale))
-        .collect();
-    let mut outputs: Vec<(String, Vec<u8>)> = Vec::new();
-    for &(seed, negated) in seeds {
-        // A plot's file, which names the seed; its contents unread.
-        outputs.push((format!("{seed}_0.raw"), Vec::new()));
-        for tag in crate::readback::tags(seed, negated) {
-            outputs.push((
-                format!("stress_{tag}.show"),
-                written(&instances).into_bytes(),
-            ));
-        }
+/// What a seed's read-back found: `fingers` instances, each a finger, at
+/// `scale`, and `found`'s problems.
+fn read_back(fingers: u64, scale: f64, found: &[&str]) -> Record {
+    Record {
+        counts: vec![
+            Count {
+                name: "fingers".to_string(),
+                count: fingers,
+                ..Default::default()
+            },
+            Count {
+                name: "instances".to_string(),
+                count: fingers,
+                ..Default::default()
+            },
+        ],
+        values: vec![Values {
+            name: "scale".to_string(),
+            values: vec![q(scale, "1")],
+            ..Default::default()
+        }],
+        ..problems(found)
     }
-    let given: Vec<(&str, &[u8])> = outputs
-        .iter()
-        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
-        .collect();
-    write_session(&directory.join(digest), digest, &given);
 }
 
 #[test]
 fn what_sessions_simulated_and_read_back_counts_each_session_once() {
     let pool = pool();
-    let root = std::env::temp_dir().join(format!("report_tests_{}", std::process::id()));
-    let (plain, dealt) = (root.join("results"), root.join("mismatch_results"));
-    // A session at the estimate's scale, which two invocations share, and
-    // a sample's, which reads back at another than its netlist's: 12
-    // problems, two a finger.
-    read_back_result(&plain, "d1", &[(0, false)], 2, 1.0);
-    read_back_result(&dealt, "d2", &[(3, true)], 6, 0.5);
-    let invocation = |id: &str, sessions: Vec<StressedSession>| PreparedInvocation {
-        id: id.to_string(),
-        stressed: sessions,
+    // A member at the estimate's scale, which two invocations share, and
+    // a sample's, whose read-back found 12 problems at another scale.
+    let shared = || Session {
+        key: Some("d1".to_string()),
+        netlisted: Some(netlisted(2, 1.0)),
+        whole: Some(Record::default()),
+        seeded: Some(read_back(2, 1.0, &[])),
         ..Default::default()
     };
-    let plan = Preparation {
-        invocations: vec![
-            invocation("response/0/gain/0", vec![stressed("d1", false, 2, 1.0)]),
-            invocation("response/1/gain/0", vec![stressed("d1", false, 2, 1.0)]),
-            invocation("mismatch/0/gains/0", vec![stressed("d2", true, 6, 1.0)]),
+    let twelve: Vec<String> = (0..12)
+        .map(|n| format!("seed 3: m.x{n} (nfet.3): delvto"))
+        .collect();
+    let twelve: Vec<&str> = twelve.iter().map(String::as_str).collect();
+    let (plan, stages) = simulated_plan(
+        "read_back",
+        vec![
+            ("response/0/gain/0", vec![shared()]),
+            ("response/1/gain/0", vec![shared()]),
+            (
+                "mismatch/0/gains/0",
+                vec![Session {
+                    key: Some("d2".to_string()),
+                    set: Some("mismatch".to_string()),
+                    seed: 3,
+                    netlisted: Some(netlisted(6, 1.0)),
+                    whole: Some(Record::default()),
+                    seeded: Some(read_back(6, 0.5, &twelve)),
+                    ..Default::default()
+                }],
+            ),
         ],
-        ..Default::default()
-    };
+    );
     let mut block = reported();
     block.report.get_or_insert_default().stressed = vec![ChosenStress {
         estimate: "stress".to_string(),
         fingers: 8,
         ..Default::default()
     }];
-    let found = written_report(
-        TESTS,
-        &extracted(&pool, &gains()),
-        &block,
-        &plan,
-        (vec![plain], vec![dealt]),
-    )
-    .expect("a report");
-    std::fs::remove_dir_all(&root).expect("cleaned");
+    let found = written_report(TESTS, &extracted(&pool, &gains()), &block, &plan, stages)
+        .expect("a report");
     let [recorded] = found.stressed.as_slice() else {
         panic!("one estimate");
     };
@@ -1824,10 +1863,9 @@ fn what_sessions_simulated_and_read_back_counts_each_session_once() {
     );
     assert_eq!(recorded.read_back_scales, [0.5, 1.0]);
     assert_eq!(recorded.read_back_problems.len(), 11);
-    assert!(
-        recorded.read_back_problems[0].starts_with("session d2: seed 3: m.x0 (nfet.3): delvto "),
-        "{}",
-        recorded.read_back_problems[0]
+    assert_eq!(
+        recorded.read_back_problems[0],
+        "session d2: seed 3: m.x0 (nfet.3): delvto"
     );
     assert_eq!(recorded.read_back_problems[10], "and 2 more");
 }
@@ -1930,12 +1968,34 @@ fn the_chosen_mismatches_are_these_records_of_the_same_plan() {
         vec![resistor_record(&[], false, 2.5)],
     ];
     for (case, ((block, plan), expected)) in chosen_cases().iter().zip(expected).enumerate() {
+        // Each invocation's sessions, each a simulation whose lowering found
+        // its estimates and its added cells.
+        #[allow(deprecated)]
+        let invocations: Vec<(&str, Vec<Session>)> = plan
+            .invocations
+            .iter()
+            .map(|invocation| {
+                let sessions = invocation
+                    .sessions
+                    .iter()
+                    .map(|found| Session {
+                        estimates: found.estimates.clone(),
+                        added: found.added.clone(),
+                        ..Default::default()
+                    })
+                    .collect();
+                (invocation.id.as_str(), sessions)
+            })
+            .collect();
+        let (simulated_plan, stages) = simulated_plan(&format!("records_{case}"), invocations);
+        let simulated =
+            crate::report::simulated(&simulated_plan, &stages).expect("the plan's simulations");
         let mut found = SpecReport::default();
         crate::report::record_chosen(
             &mut found,
             block.pdk.as_option().expect("a PDK"),
             &block.facts,
-            plan,
+            &simulated,
             &block.mismatches,
         )
         .expect("records");
@@ -2175,7 +2235,7 @@ fn a_sharded_check_deals_each_case_to_one_shard() {
             &responses,
             &block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
             shard,
         )
         .expect("a report")
@@ -2252,7 +2312,7 @@ fn a_sharded_check_deals_each_case_to_one_shard() {
         &responses,
         &block,
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
         Shard { index: 2, count: 2 },
     );
     assert_eq!(past.expect_err("refused"), "no shard 2 of 2");
@@ -2544,7 +2604,7 @@ fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard(
             &protocol::Responses::default(),
             &block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
             shard,
             defers,
         )
@@ -2614,7 +2674,7 @@ fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard(
         &protocol::Responses::default(),
         &uncelled,
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
         Shard::WHOLE,
         false,
     )

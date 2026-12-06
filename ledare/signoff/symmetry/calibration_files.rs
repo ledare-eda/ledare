@@ -12,24 +12,21 @@
 //! its use's requirements, together; Ledare's estimates of a mismatch on
 //! the process, each the part that programs read, and the block's
 //! extraction's file of what it takes of them (`TakenEstimates`), the names
-//! of those that it declines and its own figures; the coefficients of the PDK's
-//! estimates of each finger's stress, each its estimate's part; and of the
-//! pool's stages so far, each index and file of simulations and each set's
-//! results.
+//! of those that it declines and its own figures; and of the pool's stages
+//! so far, each index and file of simulations and each set's results.
 
 use std::path::PathBuf;
 
 use circuit_rust_proto::ledare::Package;
-use estimate_part_rust_proto::ledare::EstimatePart;
 use exceptions_rust_proto::ledare::TakenEstimates;
 use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::Pdk;
-use preparation_rust_proto::ledare::spec::CombinedSession;
 use signoff_command::{Arguments, Option_};
 use signoff_pool_program as program;
-use signoff_prepared::{Cells, Fault, Process, cells, decoded};
+use signoff_prepared::{Fault, Process, decoded};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
-use spec_decode::results::Results;
+use spec_decode::results::Unread;
+use spec_decode::stages::Stages;
 use symmetry_measure::symmetry_plan::Given;
 
 /// The options that both programs take, of the block and its pool's
@@ -48,7 +45,6 @@ pub fn block_options() -> Vec<Option_> {
         path("--requirements-file", false).together("spec"),
         Option_::appended("--estimate").path(),
         Option_::appended("--taken-estimates").path(),
-        Option_::appended("--stress-coefficients").path(),
         Option_::appended("--simulation-compiled").path(),
         Option_::appended("--simulation-simulations").path(),
         Option_::appended("--simulation-results").nonempty(),
@@ -70,7 +66,6 @@ pub struct Files {
     pub requirements: Option<PathBuf>,
     pub estimates: Vec<PathBuf>,
     pub taken: Vec<PathBuf>,
-    pub stress: Vec<PathBuf>,
     /// Of the pool's stages so far, each index and file of simulations, in
     /// order, and each set's results directories, `<set>=<directory>`, the
     /// sets in the simulator's order, each set's in the stages'.
@@ -95,7 +90,6 @@ pub fn files(given: &Arguments) -> Files {
         requirements: path("--requirements-file"),
         estimates: paths("--estimate"),
         taken: paths("--taken-estimates"),
-        stress: paths("--stress-coefficients"),
         compiled: paths("--simulation-compiled"),
         simulations: paths("--simulation-simulations"),
         results: given
@@ -201,33 +195,16 @@ pub fn given(
     })
 }
 
-/// The coefficients of the PDK's estimates of each finger's stress, of the
-/// parts that `files` names, on `pdk`, by the cells that they shift
-/// (`signoff_prepared::cells`, the crate `estimates`' lookup); none where it
-/// names none, which a session that reads back the stress then fails, as
-/// the sign-off pools' planners load them (layout_pool.rs's `Given::read`).
-pub fn coefficients(files: &Files, pdk: &Pdk) -> Result<Cells, Fault> {
-    if files.stress.is_empty() {
-        return Ok(Cells(None));
-    }
-    let mut parts = Vec::with_capacity(files.stress.len());
-    for path in &files.stress {
-        parts.push(decoded::<EstimatePart>(&read(path)?)?);
-    }
-    Ok(Cells(Some(cells(pdk, &parts)?)))
-}
-
-/// The pool's results of `files`, whose plan names its sessions of several
-/// `combined`, as the readers of sessions by request read them, the first
-/// set's directories and the other sets', until they read each stage's
-/// index; refused where a directory isn't `<set>=<directory>`.
+/// The pool's stages so far of `files`, each index and file of simulations
+/// and each set's results; refused where a directory isn't
+/// `<set>=<directory>`, or the stages don't read.
 ///
 /// # Safety
 ///
-/// As `Results::new`'s: no file under `files`' results' directories may be
+/// As `Stages::new`'s: no file under `files`' results' directories may be
 /// modified or truncated while what this returns, or anything read of it,
 /// lives.
-pub unsafe fn results(files: &Files, combined: &[CombinedSession]) -> Result<Results, Fault> {
+pub unsafe fn stages(files: &Files) -> Result<Stages, Fault> {
     let mut named: Vec<(String, PathBuf)> = Vec::new();
     for value in &files.results {
         let (set, directory) = value.split_once('=').ok_or_else(|| {
@@ -237,15 +214,9 @@ pub unsafe fn results(files: &Files, combined: &[CombinedSession]) -> Result<Res
         })?;
         named.push((set.to_string(), PathBuf::from(directory)));
     }
-    let first = named.first().map(|(set, _)| set.clone());
-    let (ordinary, others): (Vec<_>, Vec<_>) =
-        named.into_iter().partition(|(set, _)| Some(set) == first.as_ref());
     // SAFETY: this function's own contract.
-    Ok(unsafe {
-        Results::new(
-            ordinary.into_iter().map(|(_, directory)| directory).collect(),
-            others.into_iter().map(|(_, directory)| directory).collect(),
-            combined,
-        )
+    unsafe { Stages::read(&files.compiled, &files.simulations, named) }.map_err(|why| match why {
+        Unread::Io(words) => Fault::Io(words),
+        Unread::Data(words) => signoff_prepared::value_error(words),
     })
 }

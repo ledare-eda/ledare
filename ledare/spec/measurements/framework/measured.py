@@ -90,8 +90,7 @@ def _call(
     responses = run(
         program(path),
         requests,
-        results=[kept.results],
-        mismatch_results=[kept.mismatch],
+        results=kept.results(),
     )
     if request.WhichOneof("call") in ("plan", "advance"):
         assert condition is not None

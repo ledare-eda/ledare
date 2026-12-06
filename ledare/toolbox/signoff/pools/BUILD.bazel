@@ -167,7 +167,10 @@ _LAYOUT_POOLS_TEST_DATA = {
 
 _LAYOUT_POOLS_TEST_DEPS = [
     "//ledare:parameters_rust_proto",
+    "//ledare/sim:index_rust_proto",
     "//ledare/sim:session_testing_rust",
+    "//ledare/sim:vector_rust_proto",
+    "//ledare/spec/runner:stages_testing",
     "@crates//:sha2",
     "@rules_rust//rust/runfiles",
 ]

@@ -80,8 +80,10 @@ rust_library(
         "//ledare/signoff:readings_rust",
         "//ledare/signoff:readings_rust_proto",
         "//ledare/signoff/voltages:devices_rust",
+        "//ledare/sim:index_rust_proto",
         "//ledare/sim:raw_plot",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/names:label",
         "//ledare/sim/waveforms:reader",
         "//ledare/spec/format",
         "//ledare/spec/runner:data_spec_rust_proto",
@@ -121,6 +123,8 @@ rust_test(
     },
     deps = [
         "//ledare/sim:session_testing_rust",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/spec/runner:stages_testing",
         "@rules_rust//rust/runfiles",
     ],
 )
@@ -155,8 +159,6 @@ rust_library(
     deps = [
         ":measure_rust",
         "//ledare:build_decode_rust",
-        "//ledare/pdk:estimate_part_rust_proto",
-        "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:simulator_facts_rust_proto",
         "//ledare/signoff:readings_rust",
@@ -199,8 +201,12 @@ rust_test(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:index_rust_proto",
         "//ledare/sim:raw_plot",
+        "//ledare/sim:result_rust_proto",
         "//ledare/sim:session_testing_rust",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/spec/runner:stages_testing",
         "//ledare/toolbox/ngspice/compile",
         "//ledare/toolbox/ngspice/compile:batch_compile",
         "@crates//:sha2",
@@ -263,10 +269,13 @@ rust_library(
 )
 
 _SYMMETRY_MEASURE_TEST_DATA = {
+    "GF180MCUD_CELL_DEVICES": "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
     "GF180MCUD_DESCRIPTOR": "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     "GF180MCUD_ESTIMATED_RESISTOR_MISMATCH": "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb",
     "GF180MCUD_FACTS": "//pdks/gf180mcuD:ngspice_facts",
     "GF180MCUD_SIMULATION": "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+    "GF180MCUD_STRESS_COEFFICIENTS": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+    "SKY130A_CELL_DEVICES": "//pdks/sky130A:sky130A_cell_devices_binpb",
     "SKY130A_DESCRIPTOR": "//pdks/sky130A:sky130A_descriptor_binpb",
     "SKY130A_FACTS": "//pdks/sky130A:ngspice_facts",
     "SKY130A_SIMULATION": "//pdks/sky130A:sky130A_simulation_binpb",
@@ -278,9 +287,18 @@ _SYMMETRY_MEASURE_TEST_DEPS = [
     "//ledare/toolbox/ngspice/compile",
     "//ledare/circuit:extraction_testing_rust",
     "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+    "//ledare/sim:index_rust_proto",
     "//ledare/sim:raw_plot",
     "//ledare/sim:session_testing_rust",
+    "//ledare/sim:vector_rust_proto",
     "//ledare/sim/compile:session_buffa_proto",
+    "//ledare/spec/runner:stages_testing",
+    # The symmetry physics test's compile program and solve program's
+    # request, which it compiles and simulates a stage with.
+    "//ledare/pdk:estimate_part_rust_proto",
+    "//ledare/pdk:estimates_rust",
+    "//ledare/toolbox/ngspice:request_rust_proto",
+    "//ledare/toolbox/ngspice/compile:batch_compile",
     "@rules_rust//rust/runfiles",
 ]
 
@@ -310,7 +328,6 @@ rust_test(
 
 _SYMMETRY_PHYSICS_TEST_DATA = _SYMMETRY_MEASURE_TEST_DATA | {
     "GF180MCUD_MISMATCH_MODELS": "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
-    "GF180MCUD_STRESS_COEFFICIENTS": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
     "KERNEL": "//ledare/toolbox/ngspice/solver:kernel",
     "SKY130A_MISMATCH_MODELS": "//pdks/sky130A:sky130A_mismatch_models",
 }

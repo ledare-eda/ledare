@@ -1,0 +1,396 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The reader of a pool's stages (stages.rs): a simulation placed by its
+//! stage's index, its session found in its set's results of its member's
+//! stage, its plots decoded by its bindings' labels, refused where a plot is
+//! missing, empty, of another role or lacks a vector, its read-backs'
+//! problems in order, and stages that don't agree refused; each written as
+//! the PDK's programs would write it (stages_testing.rs).
+
+use buffa::{EnumValue, MessageField};
+use circuit_rust_proto::ledare::{
+    Connection, Instance, Module, Netlist, Package, Port, SourceValue, VoltageSource, device,
+    module, port,
+};
+use spec_decode::compile;
+use spec_decode::lookup::Lookup;
+use spec_decode::results::Unread;
+use spec_decode::stages::{Stages, decoded, read_back};
+use stages_testing::{Plot, Pool, Session, op, problems, simulation, simulations, tran};
+
+/// A directory of the test's own.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let base: std::path::PathBuf =
+        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let path = base.join(format!("stages_tests-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    path
+}
+
+/// A testbench of a voltage source `VIN` from `in` to its ground `gnd`, an
+/// instance `DUT` of `cell` between `in` and `out`, and `cell`, a netlist of
+/// a net `mid`.
+fn fixture() -> compile::Fixture {
+    let port_of = |name: &str, role: port::Role| Port {
+        name: name.to_string(),
+        direction: EnumValue::from(port::Direction::INOUT),
+        role: EnumValue::from(role),
+        ..Default::default()
+    };
+    let cell = Module {
+        name: "cell".to_string(),
+        ports: vec![
+            port_of("a", port::Role::SIGNAL),
+            port_of("y", port::Role::SIGNAL),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".to_string(), "mid".to_string(), "y".to_string()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let bench = Module {
+        name: "bench".to_string(),
+        kind: EnumValue::from(module::Kind::TESTBENCH),
+        ports: vec![port_of("gnd", port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["gnd".to_string(), "in".to_string(), "out".to_string()],
+            devices: vec![circuit_rust_proto::ledare::Device {
+                name: "VIN".to_string(),
+                kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+                    p: "in".to_string(),
+                    n: "gnd".to_string(),
+                    value: MessageField::some(SourceValue {
+                        dc: 1.0,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            instances: vec![Instance {
+                name: "DUT".to_string(),
+                module: "cell".to_string(),
+                connections: ["a", "y"]
+                    .iter()
+                    .zip(["in", "out"])
+                    .map(|(port, net)| Connection {
+                        port: port.to_string(),
+                        net: net.to_string(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench".to_string(),
+            modules: vec![cell, bench],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// An operating point and a transient of the fixture, probing `DUT.mid`,
+/// each a pool's one simulation of a stage of its own: the first's session
+/// of `first`, the second's of `second`.
+fn pool(name: &str, first: Session, second: Session) -> (Pool, compile::Fixture) {
+    let fixture = fixture();
+    let mut pool = Pool::new(&scratch(name));
+    pool.stage(
+        simulations(&[("t/0", fixture.clone(), simulation(&[op()], &["DUT.mid"]))]),
+        vec![first],
+    );
+    pool.stage(
+        simulations(&[("t/0", fixture.clone(), simulation(&[tran()], &[]))]),
+        vec![second],
+    );
+    (pool, fixture)
+}
+
+/// The operating point of the fixture, each value its label's.
+fn point() -> Plot {
+    Plot::real(
+        "op",
+        &[
+            ("v(in)", &[1.0]),
+            ("v(out)", &[0.5]),
+            ("i(VIN)", &[-1e-3]),
+            ("v(DUT.mid)", &[0.75]),
+        ],
+    )
+}
+
+/// A transient of the fixture of two points, `v(out)` twice, the later
+/// read.
+fn transient() -> Plot {
+    Plot::real(
+        "tran",
+        &[
+            ("time", &[0.0, 1e-9]),
+            ("v(out)", &[9.0, 9.0]),
+            ("v(in)", &[1.0, 1.1]),
+            ("i(VIN)", &[0.0, -1e-3]),
+            ("v(out)", &[0.25, 0.5]),
+        ],
+    )
+}
+
+/// A simulation's analyses name their plots, by its member's set, its
+/// session, each file as its index names it and the plot's points, and each
+/// series its vector's position there, found by its bindings' labels, which
+/// the plot's values give as a type's program reads them.
+#[test]
+fn a_simulation_decodes_by_its_bindings_labels() {
+    let (decoding, fixture) = pool(
+        "decodes",
+        Session::of(vec![point()]),
+        Session::of(vec![transient()]),
+    );
+    let stages = decoding.stages();
+    let point_of = stages.simulated(0, 0).expect("placed");
+    assert_eq!(point_of.member.session, "s0_0");
+    let session = stages.session(point_of.member, false).expect("its session");
+    assert_eq!(session.found_in(), Some(0));
+    let lookup = Lookup::for_fixture(&fixture, &["DUT.mid".to_string()]).expect("a lookup");
+    let found = decoded(&point_of, &session, &lookup).expect("decoded");
+    let [analysis] = found.analyses.as_slice() else {
+        panic!("one analysis");
+    };
+    let place = analysis.plot.as_option().expect("its plot");
+    assert_eq!(
+        (
+            place.set.as_str(),
+            place.session.as_str(),
+            place.file.as_str(),
+            place.points
+        ),
+        ("ordinary", "s0_0", "0_0_op.arrow", 1)
+    );
+    let named: Vec<(&str, Option<u32>, f64)> = analysis
+        .voltages
+        .iter()
+        .map(|v| {
+            (
+                v.name.as_str(),
+                v.values.vector,
+                decoding.real(analysis, &v.values)[0],
+            )
+        })
+        .collect();
+    assert_eq!(named, [("in", Some(0), 1.0), ("out", Some(1), 0.5)]);
+    assert_eq!(analysis.currents[0].name, "VIN");
+    assert_eq!(analysis.currents[0].values.vector, Some(2));
+    assert_eq!(
+        decoding.real(analysis, &analysis.currents[0].values),
+        [-1e-3]
+    );
+    assert_eq!(analysis.probes[0].inside, ["DUT"]);
+    assert_eq!(analysis.probes[0].net, "mid");
+    assert_eq!(analysis.probes[0].values.vector, Some(3));
+    assert_eq!(decoding.real(analysis, &analysis.probes[0].values), [0.75]);
+    assert_eq!(analysis.ground, "gnd");
+    // The sweep is the first vector's; a vector of a label twice is the
+    // later.
+    let transient_of = stages.simulated(1, 0).expect("placed");
+    let session = stages
+        .session(transient_of.member, false)
+        .expect("its session");
+    // Stage 1's ordinary results: after the set's stage 0.
+    assert_eq!(session.found_in(), Some(1));
+    let lookup = Lookup::for_fixture(&fixture, &[]).expect("a lookup");
+    let found = decoded(&transient_of, &session, &lookup).expect("decoded");
+    let analysis = &found.analyses[0];
+    assert_eq!(analysis.sweep.vector, Some(0));
+    assert_eq!(decoding.real(analysis, &analysis.sweep), [0.0, 1e-9]);
+    assert_eq!(analysis.voltages[1].values.vector, Some(4));
+    assert_eq!(
+        decoding.real(analysis, &analysis.voltages[1].values),
+        [0.25, 0.5]
+    );
+}
+
+#[test]
+fn a_plot_missing_empty_of_another_role_or_short_of_a_vector_is_refused() {
+    let lookup = Lookup::for_fixture(&fixture(), &["DUT.mid".to_string()]).expect("a lookup");
+    let refused = |name: &str, session: Session| -> String {
+        let (refusing, _) = pool(name, session, Session::of(vec![transient()]));
+        let stages = refusing.stages();
+        let simulated = stages.simulated(0, 0).expect("placed");
+        let session = stages
+            .session(simulated.member, false)
+            .expect("its session");
+        match decoded(&simulated, &session, &lookup) {
+            Err(Unread::Data(why)) => why,
+            found => panic!("{found:?}"),
+        }
+    };
+    let missing = refused(
+        "missing",
+        Session {
+            plots: vec![None],
+            ..Default::default()
+        },
+    );
+    assert_eq!(missing, "s0_0 has no output 0_0_op.arrow");
+    let empty = refused(
+        "empty",
+        Session {
+            plots: vec![Some(Err(Vec::new()))],
+            ..Default::default()
+        },
+    );
+    assert_eq!(empty, "the result of analysis 0 (op) isn't one plot");
+    let mut other = point();
+    other.role = "dc".to_string();
+    assert_eq!(
+        refused("other", Session::of(vec![other])),
+        "the result of analysis 0 (op) is a plot of 'dc'"
+    );
+    let mut short = point();
+    short.vectors.remove(1);
+    assert_eq!(
+        refused("short", Session::of(vec![short])),
+        "the result of analysis 0 (op) has no vector 'v(out)' (it has: v(in), i(VIN), v(DUT.mid))"
+    );
+    let garbled = refused(
+        "garbled",
+        Session {
+            plots: vec![Some(Err(b"not an arrow file".to_vec()))],
+            ..Default::default()
+        },
+    );
+    assert!(
+        garbled.starts_with("0_0_op.arrow of s0_0 doesn't read as a plot: "),
+        "{garbled}"
+    );
+}
+
+#[test]
+fn a_session_missing_or_of_another_request_is_refused() {
+    let (mut sessions, _) = pool(
+        "sessions",
+        Session::of(vec![point()]),
+        Session::of(vec![transient()]),
+    );
+    let refused = |pool: &Pool| {
+        let stages = pool.stages();
+        let simulated = stages.simulated(1, 0).expect("placed");
+        stages.session(simulated.member, false).err()
+    };
+    // An index that names a session that its results don't hold.
+    sessions.compiled_mut()[1].members[0].session = "absent".to_string();
+    assert_eq!(
+        refused(&sessions),
+        Some(Unread::Data(
+            "missing simulation result k1_0 of the set ordinary".to_string()
+        ))
+    );
+    // A session's directory whose result is another request's.
+    let results = sessions.directory("ordinary", 1);
+    std::fs::rename(results.join("s1_0"), results.join("moved")).expect("moved");
+    sessions.compiled_mut()[1].members[0].session = "moved".to_string();
+    assert_eq!(
+        refused(&sessions),
+        Some(Unread::Data(
+            "result identity mismatch for k1_0".to_string()
+        ))
+    );
+    // A session of a set that the pool has no results of.
+    sessions.compiled_mut()[1].members[0].set = "other".to_string();
+    assert_eq!(
+        refused(&sessions),
+        Some(Unread::Data("no results of the set other".to_string()))
+    );
+}
+
+#[test]
+fn read_backs_give_the_whole_netlists_problems_then_the_seeds() {
+    let (first, _) = pool(
+        "read_back",
+        Session {
+            whole: Some(problems(&["whole"])),
+            seeded: Some(problems(&["seed 0: a", "seed 0: b"])),
+            ..Session::of(vec![point()])
+        },
+        Session::of(vec![transient()]),
+    );
+    let stages = first.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    assert_eq!(
+        read_back(&simulated, &session).expect("read"),
+        ["whole", "seed 0: a", "seed 0: b"]
+    );
+    // A member that reads nothing back has no problem.
+    let simulated = stages.simulated(1, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    assert_eq!(read_back(&simulated, &session), Ok(Vec::new()));
+    // A record that its solve program couldn't read refuses the session in
+    // its words.
+    let (unread, _) = pool(
+        "unread",
+        Session {
+            whole: Some(Default::default()),
+            seeded: Some(result_rust_proto::ledare::sim::Record {
+                unread: "stress_0.show: no instance".to_string(),
+                ..Default::default()
+            }),
+            ..Session::of(vec![point()])
+        },
+        Session::of(vec![transient()]),
+    );
+    let stages = unread.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    assert_eq!(
+        read_back(&simulated, &session),
+        Err(Unread::Data("stress_0.show: no instance".to_string()))
+    );
+}
+
+#[test]
+fn stages_that_dont_agree_are_refused() {
+    let (agreed, _) = pool(
+        "agree",
+        Session::of(vec![point()]),
+        Session::of(vec![transient()]),
+    );
+    let compiled = agreed.compiled().to_vec();
+    let stages = agreed.stages();
+    let files = stages.simulations().to_vec();
+    // SAFETY: the test's own directories, which nothing else writes while
+    // it reads them.
+    let fewer = unsafe { Stages::new(compiled[..1].to_vec(), files.clone(), agreed.results()) };
+    assert_eq!(
+        fewer.err().as_deref(),
+        Some("1 stages' indexes, and 2 stages' simulations")
+    );
+    let swapped = vec![compiled[1].clone(), compiled[0].clone()];
+    // SAFETY: as above.
+    let swapped = unsafe { Stages::new(swapped, files, agreed.results()) };
+    assert_eq!(
+        swapped.err().as_deref(),
+        Some("the index given as stage 0's is of stage 1")
+    );
+    assert_eq!(
+        stages.simulated(2, 0).err(),
+        Some(Unread::Data("no index of stage 2".to_string()))
+    );
+    assert_eq!(
+        stages.simulated(0, 1).err(),
+        Some(Unread::Data("stage 0: no simulation 1".to_string()))
+    );
+}

@@ -131,10 +131,9 @@ class Kept:
     as its process lives, of the sessions that it simulates for a type's
     program, which maps their plots in place (program.py's `serve`), so
     that a caller whose results cross into a program's request, as the
-    measurement API's test facade's do, gives it them (`results`, of the
-    sessions with the PDK's models, and `mismatch`, of those with the
-    models that deal mismatch, `harness.run`'s `results` and
-    `mismatch_results`): each simulation's session in a directory of its
+    measurement API's test facade's do, gives it them (`results`, a
+    directory of each set of models, `harness.run`'s `results`): each
+    simulation's session in a directory of its
     own, named apart from every other's (`session`), beside its
     `session.binpb`, as a solver action's results are.
 
@@ -159,23 +158,28 @@ class Kept:
     def __init__(self, prefix: str = "ledare-kept-") -> None:
         root = Path(tempfile.mkdtemp(prefix=prefix))
         atexit.register(_removed_by, os.getpid(), root)
-        self.results = root / "results"
-        self.mismatch = root / "mismatch_results"
-        self.results.mkdir()
-        self.mismatch.mkdir()
+        self.root = root
+        self.directories = {name: root / name for name in _PLANNED_SETS}
+        for directory in self.directories.values():
+            directory.mkdir()
+
+    def results(self) -> list[tuple[str, Path]]:
+        """Its directories, each of a set of models, as a program's
+        `--results` names them (`harness.run`'s `results`)."""
+        return list(self.directories.items())
 
     def session(
         self,
         session: preparation_pb2.PreparedSession,
         write: Callable[[Path], object],
     ) -> _Owned:
-        """A new, empty directory of `session`'s own among the directories
-        of its models, named by its request's digest and apart from every
+        """A new, empty directory of `session`'s own in the directory of
+        its set of models, named by its request's digest and apart from every
         other (`tempfile.mkdtemp`), which `write`, the kernel's `execute`,
         writes the session in, and which nothing writes again; removed
         where `write` raises. Two simulations of one request get two
         directories, each its own result."""
-        models = self.mismatch if session.mismatch_models else self.results
+        models = self.directories[_PLANNED_SETS[session.mismatch_models]]
         directory = Path(
             tempfile.mkdtemp(prefix=f"{_session_name(session)}-", dir=models)
         )
@@ -190,8 +194,14 @@ class Kept:
         """The plots of its directories for a reader in this process, each
         read of a private copy of its file, as `_plots.Plots` reads but
         where `serve` says that its caller keeps the files."""
-        return _plots.Plots([self.results], [self.mismatch])
+        return _plots.Plots(self.results())
 
+
+# The sets of models of the sessions of the prepared plan, as the ngspice
+# simulator names them, by whether a session simulated with the models that
+# deal mismatch, as the runner's decoder names the set of a plot of one
+# (results.rs, `planned_set`).
+_PLANNED_SETS = ("ordinary", "mismatch")
 
 # The process's one `Kept` (`kept_results`), made at its first use.
 _kept: list[Kept] = []
@@ -244,8 +254,8 @@ def named(
     decoder using `fixture` and `probes`, each analysis naming its plot
     there, by the name of `result`, its session's, and each series its
     vector, holding no value: for a caller that keeps the files where a
-    type's program finds them, as `Kept`'s, its directory the program's
-    `--results` or `--mismatch-results`. Raises `ProtocolError` where the
+    type's program finds them, as `Kept`'s, its set's directory the
+    program's `--results`. Raises `ProtocolError` where the
     result is another request's, lacks an output or expected vector, or
     doesn't decode.
 

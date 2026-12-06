@@ -196,7 +196,7 @@ class PoolRequestsTest(unittest.TestCase):
                         dropped_mc_samples.add((owner, type_name))
                         for call in show_reqs.requests:
                             if any(
-                                analysis.plot.mismatch_models
+                                analysis.plot.set == "mismatch"
                                 for sim in call.show.results
                                 for analysis in sim.analyses
                             ):
@@ -234,7 +234,7 @@ class PoolRequestsTest(unittest.TestCase):
                         for analysis in simulation.analyses:
                             if _MEMBER_FILE.fullmatch(analysis.plot.file):
                                 members.add(pool)
-                            if analysis.plot.mismatch_models:
+                            if analysis.plot.set == "mismatch":
                                 mismatch.add(pool)
                             if analysis.HasField("output_noise"):
                                 noise.add(pool)
@@ -269,7 +269,7 @@ class PoolRequestsTest(unittest.TestCase):
                         for analysis in simulation.analyses:
                             if _MEMBER_FILE.fullmatch(analysis.plot.file):
                                 members.add(view)
-                            if analysis.plot.mismatch_models:
+                            if analysis.plot.set == "mismatch":
                                 mismatch.add(view)
                             if analysis.HasField("output_noise"):
                                 noise.add(view)

@@ -4,8 +4,8 @@
 //! The plots that a measurement type's program reads, which its analyses'
 //! results name (protocol.proto, `AnalysisResult.plot`), each series its
 //! vector there: each found in the first of the results'
-//! directories of its session's models that holds the session, as the
-//! runner finds a session (ledare/spec/runner/results.rs, `Results`), opened
+//! directories of its session's set of models that holds the session, of
+//! those given in their order (protocol.proto's `Plot`), opened
 //! when a value of it is first read, once for each analysis's result that
 //! names it, and read a vector at a time with `waveforms_read`, whose values
 //! are slices of the file's map, so that a type is given the values of the
@@ -76,8 +76,8 @@ fn not_a_name(name: &str, what: &str) -> Unread {
 /// What an analysis's result names of its plot (protocol.proto's `Plot`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reference {
-    /// Whether its session simulated with the models that deal mismatch.
-    pub mismatch_models: bool,
+    /// The set of models that its session simulated with.
+    pub set: String,
     /// Its session's directory's name.
     pub session: String,
     /// Its Arrow file's name in the session's directory.
@@ -101,17 +101,12 @@ impl Reference {
         Ok(())
     }
 
-    /// The data's error of a session that nothing given holds of its
-    /// models.
+    /// The data's error of a session that nothing given holds of its set.
     fn missing(&self) -> Unread {
         Unread::Data(format!(
-            "missing simulation result {}{}",
+            "missing simulation result {} of the set {}",
             ledare_literals::quoted(&self.session),
-            if self.mismatch_models {
-                " with the models that deal mismatch"
-            } else {
-                ""
-            }
+            ledare_literals::quoted(&self.set)
         ))
     }
 
@@ -143,15 +138,15 @@ impl Reference {
     }
 }
 
-/// The results' directories that a program reads plots of: those of the
-/// sessions with the PDK's models, and those of the sessions with the
-/// models that deal mismatch, each holding sessions' directories by their
-/// digests; whether it maps each plot in place or of a private copy; and
-/// the first failure of the machine's that a read of them met.
+/// The results' directories that a program reads plots of, each of a set
+/// of models, each holding sessions' directories by their names; whether it
+/// maps each plot in place or of a private copy; and the first failure of
+/// the machine's that a read of them met.
 #[derive(Debug)]
 pub struct Directories {
-    results: Vec<PathBuf>,
-    mismatch: Vec<PathBuf>,
+    /// Each set's directories, in the order given, the sets in the order in
+    /// which they were first given.
+    sets: Vec<(String, Vec<PathBuf>)>,
     in_place: bool,
     failure: OnceLock<String>,
 }
@@ -160,42 +155,53 @@ pub struct Directories {
 /// they map and whatever their reads met.
 impl PartialEq for Directories {
     fn eq(&self, other: &Self) -> bool {
-        self.results == other.results && self.mismatch == other.mismatch
+        self.sets == other.sets
     }
+}
+
+/// `results`, each a set's directory, as each set's directories in the
+/// order given, the sets in the order in which they were first given.
+fn by_set(results: Vec<(String, PathBuf)>) -> Vec<(String, Vec<PathBuf>)> {
+    let mut sets: Vec<(String, Vec<PathBuf>)> = Vec::new();
+    for (set, directory) in results {
+        match sets.iter_mut().find(|(found, _)| *found == set) {
+            Some((_, directories)) => directories.push(directory),
+            None => sets.push((set, vec![directory])),
+        }
+    }
+    sets
 }
 
 impl Eq for Directories {}
 
 impl Directories {
-    /// The plots in `results` and `mismatch`, each mapped in place.
+    /// The plots in `results`, each a set's directory, each mapped in place.
     ///
     /// # Safety
     ///
-    /// No file reached through `results` or `mismatch`, whatever links lead
+    /// No file reached through `results`, whatever links lead
     /// to it, may be modified or truncated while what this returns, or
     /// anything read of it (a [`Plot`], its [`Values`]), lives, as its plots
     /// are read through maps of their files (`Waveforms::open_file`): a
     /// name in a directory may be a link to a file elsewhere, as every
     /// input of a Bazel action is in its sandbox.
-    pub unsafe fn new(results: Vec<PathBuf>, mismatch: Vec<PathBuf>) -> Directories {
+    pub unsafe fn new(results: Vec<(String, PathBuf)>) -> Directories {
         Directories {
-            results,
-            mismatch,
+            sets: by_set(results),
             in_place: true,
             failure: OnceLock::new(),
         }
     }
 
-    /// The plots in `results` and `mismatch`, each read of a private copy
+    /// The plots in `results`, each a set's directory, each read of a private copy
     /// of its file, made as the plot is opened, which no other process can
     /// name (`waveforms_read::private_copy`), so that a directory that
     /// anyone may write changes nothing that it maps. It needs no promise,
     /// but trusts the processes of its own user, as the private copy does;
     /// and it fails, as the machine's, where it can't make a copy.
-    pub fn copying(results: Vec<PathBuf>, mismatch: Vec<PathBuf>) -> Directories {
+    pub fn copying(results: Vec<(String, PathBuf)>) -> Directories {
         Directories {
-            results,
-            mismatch,
+            sets: by_set(results),
             in_place: false,
             failure: OnceLock::new(),
         }
@@ -229,21 +235,22 @@ impl Directories {
     }
 
     /// The path of `reference`'s file in its session's directory, in the
-    /// first directory of the session's models that holds the session, its
-    /// protobuf ([`SESSION`]), which it doesn't read, as `Results` finds a
-    /// session: a directory that holds no session of the name, or that
-    /// isn't there, is passed over, so that a plot without its session, as
-    /// a stale result leaves, is never read. Of the data, a session that no
-    /// directory holds, or whose directory holds no file of the name; of the
+    /// first directory of the session's set that holds the session, its
+    /// protobuf ([`SESSION`]), which it doesn't read: a directory that
+    /// holds no session of the name, or that isn't there, is passed over, so
+    /// that a plot without its session, as a stale result leaves, is never
+    /// read. Of the data, a session that no directory of its set holds, or
+    /// whose directory holds no file of the name; of the
     /// machine, anything else that the filesystem says of either, as a file
     /// where the session's directory is, or an entry of the file's name that
     /// isn't a regular file, which it doesn't open.
     fn find(&self, reference: &Reference) -> Result<PathBuf, Unread> {
-        let directories = if reference.mismatch_models {
-            &self.mismatch
-        } else {
-            &self.results
-        };
+        let directories: &[PathBuf] = self
+            .sets
+            .iter()
+            .find(|(set, _)| *set == reference.set)
+            .map(|(_, directories)| directories.as_slice())
+            .unwrap_or_default();
         let machine =
             |path: &Path, error: std::io::Error| Unread::Io(format!("{}: {error}", path.display()));
         for directory in directories {
@@ -371,7 +378,7 @@ impl Plot {
 /// Plots held in memory rather than read of files, for a caller in the
 /// process of the type that reads them, which reads a session's files
 /// before it removes them (the framework's in-process callers): of each plot
-/// that its results name, by its session's models, its session's and its
+/// that its results name, by its session's set, its session's and its
 /// file's names, its points and the vectors that they name, each a `V`, its
 /// values as the caller keeps them. What it holds is never replaced, so that
 /// two results that name one plot of it hold the same values, and no read of
@@ -380,7 +387,7 @@ impl Plot {
 /// without the plot, and a plot of other points; and a vector of a plot that
 /// it holds but not that vector as one that the plot doesn't read.
 pub struct Memory<V> {
-    plots: BTreeMap<(bool, String, String), Held<V>>,
+    plots: BTreeMap<(String, String, String), Held<V>>,
 }
 
 /// A plot as [`Memory`] holds it: its points, and its vectors by position.
@@ -411,7 +418,7 @@ impl<V> Memory<V> {
         same: impl Fn(&V, &V) -> bool,
     ) -> Result<(), String> {
         let key = (
-            reference.mismatch_models,
+            reference.set.clone(),
             reference.session.clone(),
             reference.file.clone(),
         );
@@ -450,22 +457,20 @@ impl<V> Memory<V> {
     /// Every vector that it holds, each the reference of its plot and its
     /// position there, in order.
     pub fn vectors(&self) -> impl Iterator<Item = (Reference, usize, &V)> {
-        self.plots
-            .iter()
-            .flat_map(|((mismatch_models, session, file), held)| {
-                held.vectors.iter().map(move |(index, vector)| {
-                    (
-                        Reference {
-                            mismatch_models: *mismatch_models,
-                            session: session.clone(),
-                            file: file.clone(),
-                            points: held.points,
-                        },
-                        *index,
-                        vector,
-                    )
-                })
+        self.plots.iter().flat_map(|((set, session, file), held)| {
+            held.vectors.iter().map(move |(index, vector)| {
+                (
+                    Reference {
+                        set: set.clone(),
+                        session: session.clone(),
+                        file: file.clone(),
+                        points: held.points,
+                    },
+                    *index,
+                    vector,
+                )
             })
+        })
     }
 
     /// The vector at `index` of the plot that `reference` names: refused
@@ -474,14 +479,15 @@ impl<V> Memory<V> {
     pub fn vector(&self, reference: &Reference, index: usize) -> Result<&V, Unread> {
         reference.checked()?;
         let key = (
-            reference.mismatch_models,
+            reference.set.clone(),
             reference.session.clone(),
             reference.file.clone(),
         );
         let Some(held) = self.plots.get(&key) else {
-            let session_held = self.plots.keys().any(|(models, session, _)| {
-                *models == reference.mismatch_models && *session == reference.session
-            });
+            let session_held = self
+                .plots
+                .keys()
+                .any(|(set, session, _)| *set == reference.set && *session == reference.session);
             return Err(if session_held {
                 reference.no_plot()
             } else {

@@ -8,6 +8,7 @@
 
 pub mod lookup;
 pub mod results;
+pub mod stages;
 
 #[cfg(test)]
 mod decode_tests;

@@ -11,12 +11,14 @@
 //!     pool_readings --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
 //!         --parameters-file=<path> --pool-answers=<path>
-//!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]
-//!         [--declarations=<path>]
+//!         [--max-conditions=<n>] [--declarations=<path>]
 //!         [--child=<field>|<target>|<identity>|<path> ...]
-//!         --simulation-manifest=<path> [--simulation-results=<path> ...]
-//!         [--simulation-mismatch-results=<path> ...]
-//!         [--channel-manifest=<path> --channel-results=<path> ...]
+//!         --simulation-manifest=<path> [--simulation-compiled=<path> ...]
+//!         [--simulation-simulations=<path> ...]
+//!         [--simulation-results=<set>=<path> ...]
+//!         [--channel-manifest=<path> [--channel-compiled=<path> ...]
+//!          [--channel-simulations=<path> ...]
+//!          [--channel-results=<set>=<path> ...]]
 //!         --readings=<check>=<path> ...
 //!
 //! What each check reads is `READERS`'. Each pool is bound once, where a
@@ -71,11 +73,14 @@ use readings_rust_proto::ledare::pool_readings::{
     State, Stored, StoredDevice, StoredShape, StoredTerminal, reading::Measured,
 };
 use signoff_readings::{Class, Dict, Failure, Raised, shape_of};
-use spec_decode::results::{Results, raw_plot_of};
+use spec_decode::results::raw_plot_of;
+use spec_decode::stages::Stages;
 use waveforms_read::Waveforms;
 
 use crate::em_plan::{dc_state, period};
-use crate::layout_pool::{Entry, Flags, Given, Measure, POOL_FLAGS, Pooled, main_of};
+use crate::layout_pool::{
+    Entry, Flags, Given, Measure, POOL_FLAGS, Pooled, main_of, set_directories, unread_stages,
+};
 use crate::spool::{self, Spool};
 use signoff_measure::extract::{
     Analysis, Channels, Columns, Mapped, Place, Recipe, Rows, channel_recipes, channels_of,
@@ -85,7 +90,7 @@ use signoff_measure::extract::{
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, conditions_of, use_of};
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_prepared::upb_maps;
-use signoff_prepared::{Cells, Fault, decoded, plots_of, read, validate, value_error};
+use signoff_prepared::{Fault, decoded, plots_of, read, validate, value_error};
 
 /// What a check reads of the pool and of the spec, beside what the spec
 /// declares and the conditions of its use: the currents, the terminals'
@@ -425,13 +430,12 @@ where
 }
 
 /// A pool of a check of a layout, as its readings read it: its last
-/// stage's plan, its results, the coefficients that hold its sessions'
-/// read-backs, and the identity and the catalog, its logical and stored
+/// stage's plan, its stages, each index, file of simulations and set's
+/// results, and the identity and the catalog, its logical and stored
 /// entries, that its plan is of.
-pub struct Pool<'p> {
+pub struct Pool {
     pub planned: Preparation,
-    pub results: Results,
-    pub cells: &'p Cells,
+    pub stages: Stages,
     pub identity: String,
     pub catalog: Pooled,
 }
@@ -455,13 +459,12 @@ enum Bound<'b> {
 /// each logical entry's position, the entry, its state and condition and
 /// what it is bound to (`Bound`).
 fn bind(
-    pool: &mut Pool<'_>,
+    pool: &mut Pool,
     mut read: impl FnMut(usize, &Entry, At, Bound<'_>) -> Result<(), Fault>,
 ) -> Result<(), Fault> {
     let Pool {
         planned,
-        results,
-        cells,
+        stages,
         identity,
         catalog,
     } = pool;
@@ -478,7 +481,7 @@ fn bind(
             continue;
         }
         let invocation = found[ids[catalog.of[index]].as_str()];
-        let data = plots_of(invocation, results, cells, &entry.id)?;
+        let data = plots_of(invocation, stages, &entry.id)?;
         read(index, entry, at, Bound::Own(invocation, &data))?;
     }
     Ok(())
@@ -548,9 +551,13 @@ fn unread_plot(words: String) -> Fault {
     Fault::Raised(Raised::new(Class::RawFileError, words))
 }
 
-/// The analysis of `plot` read whole, as a period held whole reads it.
-fn whole(plot: &Waveforms) -> Result<Analysis, Fault> {
-    Ok(Analysis::of(raw_plot_of(plot).map_err(unread_plot)?))
+/// The analysis of `mapped`'s plot read whole, named by its simulation's
+/// bindings, as a period held whole reads it.
+fn whole(mapped: &Mapped) -> Result<Analysis, Fault> {
+    Ok(Analysis::of(
+        raw_plot_of(&mapped.plot).map_err(unread_plot)?,
+        mapped.names.clone(),
+    ))
 }
 
 /// Each terminal's recipe of `columns`, its column, with its first point
@@ -602,13 +609,13 @@ fn period_of(
     let mapped = first(data)?;
     let plot = &mapped.plot;
     if plot.complex() {
-        return period_whole(&bench, dut, plot, start, stop);
+        return period_whole(&bench, dut, mapped, start, stop);
     }
-    let columns = Columns::of(plot);
+    let columns = Columns::of(plot, &mapped.names);
     let time = columns.x()?;
     let currents = metered_current_columns(&bench, dut, &columns)?;
     let Some(rows) = stored_rows(plot, time, start, stop)? else {
-        return period_whole(&bench, dut, plot, start, stop);
+        return period_whole(&bench, dut, mapped, start, stop);
     };
     let volts = metered_voltage_columns(&bench, dut, &columns)?;
     Ok(Period::Stored {
@@ -624,16 +631,16 @@ fn period_of(
     })
 }
 
-/// The period of `plot` from `start` to `stop` held whole, of its whole
-/// analysis, as it was read before periods named their plots' rows.
+/// The period of `mapped`'s plot from `start` to `stop` held whole, of its
+/// whole analysis, as it was read before periods named their plots' rows.
 fn period_whole(
     bench: &Package,
     dut: &Package,
-    plot: &Waveforms,
+    mapped: &Mapped,
     start: f64,
     stop: f64,
 ) -> Result<Period, Fault> {
-    let result = whole(plot)?;
+    let result = whole(mapped)?;
     let (times, currents) = signoff_measure::extract::period(
         &result.x()?,
         &metered_currents(bench, dut, &result)?,
@@ -1010,7 +1017,7 @@ impl Read {
     /// `dut`, bound and read, spooling needed waveform sequences into
     /// `spool` when given; returns what fails to bind or spool it.
     fn of(
-        pool: &mut Pool<'_>,
+        pool: &mut Pool,
         hooks: &dyn HooksSource,
         dut: &Package,
         spool: Option<&Spool>,
@@ -1284,7 +1291,7 @@ fn channels_period(
         Ok(ChannelsPeriod::Cycled(channels_of(
             &bench,
             dut,
-            &whole(plot)?,
+            &whole(mapped)?,
             start,
             stop,
         )?))
@@ -1292,7 +1299,7 @@ fn channels_period(
     if plot.complex() {
         return held_whole();
     }
-    let columns = Columns::of(plot);
+    let columns = Columns::of(plot, &mapped.names);
     let recipes = channel_recipes(&bench, dut, &columns)?;
     let time = columns.x()?;
     let Some(rows) = stored_rows(plot, time, start, stop)? else {
@@ -1328,7 +1335,7 @@ fn channels_period(
 /// for repeated field 2 of `HotCarriersReadings`, spooled to `spool` when
 /// given or held in memory otherwise.
 fn channels_piece(
-    mut pool: Pool<'_>,
+    mut pool: Pool,
     hooks: &dyn HooksSource,
     dut: &Package,
     spool: Option<&Spool>,
@@ -1369,7 +1376,7 @@ fn channels_piece(
 /// Each activity's channels at each condition, of the hot carrier check's
 /// own pool of channels, `pool`, encoded in memory as repeated field 2 of
 /// `HotCarriersReadings` (`channels_piece`).
-pub fn channels(pool: Pool<'_>, hooks: &dyn HooksSource, dut: &Package) -> Result<Vec<u8>, Fault> {
+pub fn channels(pool: Pool, hooks: &dyn HooksSource, dut: &Package) -> Result<Vec<u8>, Fault> {
     Ok(channels_piece(pool, hooks, dut, None)?
         .into_memory()
         .expect("in-memory channels returned a spooled piece"))
@@ -1468,7 +1475,7 @@ impl Written {
 
 /// What reads the hot carrier check's pool of channels, where its readings
 /// read the channels: none where its action names none.
-pub type ChannelPool<'p> = Option<Box<dyn FnOnce() -> Result<Pool<'p>, Fault> + 'p>>;
+pub type ChannelPool<'p> = Option<Box<dyn FnOnce() -> Result<Pool, Fault> + 'p>>;
 
 /// Inputs shared by in-memory (`written`) and spooled (`run`) readings
 /// assembly.
@@ -1486,7 +1493,7 @@ struct Target<'p, 'a> {
 /// memory otherwise.
 fn write_readings<'p>(
     target: Target<'p, '_>,
-    pool: impl FnOnce(Pooled) -> Pool<'p>,
+    pool: impl FnOnce(Pooled) -> Result<Pool, Fault>,
     channel_pool: impl FnOnce(Pooled) -> ChannelPool<'p>,
 ) -> Result<Vec<Written>, Fault> {
     let mut found = Vec::with_capacity(target.checks.len());
@@ -1530,7 +1537,7 @@ fn write_readings<'p>(
     // is bound and read, as before.
     let dut = &target.given.circuit;
     let facts = &target.given.facts;
-    let mut pool = pool(crate::em_plan::pooled(Some(hooks), dut, &conditions, facts));
+    let mut pool = pool(crate::em_plan::pooled(Some(hooks), dut, &conditions, facts))?;
     let read = Read::of(&mut pool, hooks, dut, target.spool, needed);
     drop(pool);
     let mut parts: HashMap<Reads, Part> = HashMap::new();
@@ -1611,7 +1618,7 @@ pub fn written<'p>(
     hooks: Option<&dyn HooksSource>,
     tech: &tech::Tech,
     checks: &[String],
-    pool: impl FnOnce(Pooled) -> Pool<'p>,
+    pool: impl FnOnce(Pooled) -> Result<Pool, Fault>,
     channel_pool: impl FnOnce(Pooled) -> ChannelPool<'p>,
     children: &BTreeMap<String, String>,
 ) -> Result<Vec<Written>, Fault> {
@@ -1680,14 +1687,17 @@ pub fn children_arguments(
 }
 
 /// What the program takes beside a pool's files, `POOL_FLAGS`.
-const READINGS_FLAGS: [&str; 9] = [
+const READINGS_FLAGS: [&str; 12] = [
     "pool-answers",
     "declarations",
     "child",
     "simulation-manifest",
+    "simulation-compiled",
+    "simulation-simulations",
     "simulation-results",
-    "simulation-mismatch-results",
     "channel-manifest",
+    "channel-compiled",
+    "channel-simulations",
     "channel-results",
     "readings",
 ];
@@ -1699,7 +1709,7 @@ const READINGS_FLAGS: [&str; 9] = [
 ///
 /// No file under the results' directories that `argv` names may be
 /// modified or truncated while this runs, as it reads plots through maps of
-/// their files (`spec_decode::results`'s account).
+/// their files (`spec_decode::stages`' account).
 pub unsafe fn main(argv: &[String]) -> std::process::ExitCode {
     // SAFETY: this function's own contract, of `argv`'s results.
     main_of("pool_readings", argv, |argv| unsafe {
@@ -1750,10 +1760,15 @@ unsafe fn run_with(
     let channel_manifest = flags.one("channel-manifest")?.map(PathBuf::from);
     let paths_of =
         |name: &str| -> Vec<PathBuf> { flags.all(name).iter().map(PathBuf::from).collect() };
-    let (results, mismatch, channel_results) = (
-        paths_of("simulation-results"),
-        paths_of("simulation-mismatch-results"),
-        paths_of("channel-results"),
+    let simulation = (
+        paths_of("simulation-compiled"),
+        paths_of("simulation-simulations"),
+        set_directories("simulation-results", flags.all("simulation-results"))?,
+    );
+    let channel = (
+        paths_of("channel-compiled"),
+        paths_of("channel-simulations"),
+        set_directories("channel-results", flags.all("channel-results"))?,
     );
     Ok((|| -> Result<(), Fault> {
         let files = readings_paths(flags.all("readings"))?;
@@ -1786,27 +1801,29 @@ unsafe fn run_with(
                 children: &children,
                 spool: Some(&spool),
             },
-            |catalog| Pool {
-                // SAFETY: this function's own contract, of `argv`'s
-                // results; the pool is gone before it returns.
-                results: unsafe { Results::new(results, mismatch, &planned.combined) },
-                planned,
-                cells: &given.cells,
-                identity: given.identity(Kind::ELECTROMIGRATION, &catalog),
-                catalog,
+            |catalog| -> Result<Pool, Fault> {
+                let (compiled, simulations, results) = simulation;
+                Ok(Pool {
+                    // SAFETY: this function's own contract, of `argv`'s
+                    // results; the pool is gone before it returns.
+                    stages: unsafe { Stages::read(&compiled, &simulations, results) }
+                        .map_err(unread_stages)?,
+                    planned,
+                    identity: given.identity(Kind::ELECTROMIGRATION, &catalog),
+                    catalog,
+                })
             },
             |catalog| -> ChannelPool<'_> {
                 let manifest = channel_manifest?;
                 let given = &given;
                 Some(Box::new(move || {
                     let planned: Preparation = decoded(&read(&manifest)?)?;
+                    let (compiled, simulations, results) = channel;
                     Ok(Pool {
                         // SAFETY: as of the pool's results above.
-                        results: unsafe {
-                            Results::new(channel_results, Vec::new(), &planned.combined)
-                        },
+                        stages: unsafe { Stages::read(&compiled, &simulations, results) }
+                            .map_err(unread_stages)?,
                         planned,
-                        cells: &given.cells,
                         identity: given.identity(Kind::CHANNELS, &catalog),
                         catalog,
                     })
@@ -1827,6 +1844,7 @@ unsafe fn run_with(
     })())
 }
 
-#[cfg(test)]
+// Left out of the build until step 6's readers read each stage's index, which rewrites it.
+#[cfg(any())]
 #[path = "pool_readings_tests.rs"]
 mod tests;

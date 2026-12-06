@@ -500,11 +500,48 @@ pub fn lower(values: &[f64], unit: &str) -> f64 {
         .lower
 }
 
-/// The analysis of an operating point's plot of `vectors`.
+/// The analysis of an operating point's plot of `vectors`, each its label
+/// and its values, each `v(<net>)` the voltage of the testbench's own net
+/// and each `i(<source>)` the current of its own voltage source that its
+/// binding names.
 pub fn operating_point(vectors: &[(&str, &[f64])]) -> Analysis {
-    let mut plots: Vec<Plot> =
-        raw_plot::read(&raw("Operating Point", vectors)).expect("a raw plot");
-    Analysis::of(plots.remove(0))
+    let points = vectors.first().map_or(0, |(_, values)| values.len());
+    let mut values = Vec::new();
+    for point in 0..points {
+        for (_, given) in vectors {
+            values.push(given[point]);
+        }
+    }
+    let variables = vectors
+        .iter()
+        .map(|(label, _)| raw_plot::Variable {
+            name: label.to_string(),
+            kind: "voltage".to_string(),
+        })
+        .collect();
+    let mut bindings = index_rust_proto::ledare::sim::Bindings::default();
+    let bound = |name: &str| index_rust_proto::ledare::sim::Bound {
+        name: vec![name.to_string()],
+        path: vec![name.to_string()],
+        ..Default::default()
+    };
+    for (label, _) in vectors {
+        if let Some(net) = label
+            .strip_prefix("v(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            bindings.nets.push(bound(net));
+        } else if let Some(source) = label
+            .strip_prefix("i(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            bindings.sources.push(bound(source));
+        }
+    }
+    Analysis::of(
+        Plot::new("op".to_string(), false, variables, points, values),
+        signoff_measure::extract::Names::bound(&bindings, &[]).expect("the names"),
+    )
 }
 
 /// `fault`'s class, by its name, and its words.

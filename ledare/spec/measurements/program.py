@@ -13,7 +13,7 @@ a file of requests (protocol.proto's `Requests`) and writes their responses
 (`Responses`), one a request, in their order:
 
     open_loop_response --requests=<path> --responses=<path>
-        [--results=<dir> ...] [--mismatch-results=<dir> ...]
+        [--results=<set>=<dir> ...]
 
 One run serves every instance of its type in an action. An advance's,
 extraction's or show's analysis result names its plot, the solver's Arrow
@@ -324,6 +324,15 @@ def describe(
     return found
 
 
+def _set_directory(value: str) -> tuple[str, Path]:
+    """A `--results` value, `<set>=<directory>`, as the set and its
+    directory."""
+    name, separator, directory = value.partition("=")
+    if not separator or not name or not directory:
+        raise argparse.ArgumentTypeError(f"{value!r} isn't <set>=<directory>")
+    return name, Path(directory)
+
+
 def serve(
     measurement_type: MeasurementType[Any, Any], argv: Sequence[str] | None = None
 ) -> None:
@@ -333,13 +342,11 @@ def serve(
     names.
 
     The plot that an analysis result names is read of the results'
-    directories that `--results`, of the sessions with the PDK's models,
-    and `--mismatch-results`, of those with the models that deal mismatch,
-    name, each as often as there are, as the runner's commands take them:
-    in the first of its models' directories that holds its session (its
-    `session.binpb`), as the runner finds a session, passing over one that
-    doesn't, or isn't there, and refusing a session whose directory there
-    lacks the plot. Its plot is read through a map of its file in place,
+    directories that `--results=<set>=<directory>` names, each of a set of
+    the simulator's models, as often as there are, as the runner's commands
+    take them: in the first of its set's directories that holds its session
+    (its `session.binpb`), passing over one that doesn't, or isn't there,
+    and refusing a session whose directory there lacks the plot. Its plot is read through a map of its file in place,
     which is sound only while nothing modifies or truncates the file, so the
     program's caller promises that no file reached through those
     directories, whatever links lead to it, is modified or truncated until
@@ -354,15 +361,13 @@ def serve(
     parser.add_argument("--requests", type=Path)
     parser.add_argument("--responses", type=Path)
     parser.add_argument("--describe", type=Path)
-    parser.add_argument("--results", type=Path, action="append", default=[])
-    parser.add_argument("--mismatch-results", type=Path, action="append", default=[])
+    parser.add_argument("--results", type=_set_directory, action="append", default=[])
     arguments = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if arguments.describe is not None:
         if (
             arguments.requests is not None
             or arguments.responses is not None
             or arguments.results
-            or arguments.mismatch_results
         ):
             parser.error("--describe takes no requests")
         found = describe(measurement_type)
@@ -375,6 +380,6 @@ def serve(
     # alone gives it: no file reached through the directories of the command
     # line is modified or truncated until the program has exited, which its
     # caller keeps (above).
-    plots = _plots.Plots(arguments.results, arguments.mismatch_results, in_place=True)
+    plots = _plots.Plots(arguments.results, in_place=True)
     responses = respond(measurement_type, requests, plots)
     arguments.responses.write_bytes(responses.SerializeToString(deterministic=True))

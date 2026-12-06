@@ -10,7 +10,6 @@
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
-//!         [--stress-coefficients=<path> ...]
 //!         --simulation-plan-out=<path> --simulation-simulations-out=<path>
 //!         [--simulation-previous=<path>] [--simulation-compiled=<path> ...]
 //!         [--simulation-simulations=<path> ...]
@@ -159,17 +158,9 @@ fn plan(given: &Given) -> Result<(), Fault> {
         None => None,
     };
     // SAFETY: the results' directories that the command line names are the
-    // action's inputs, the solver target's outputs, which no build modifies
+    // action's inputs, the solve actions' outputs, which no build modifies
     // or truncates while the action runs.
-    let mut results = unsafe {
-        calibration_files::results(
-            files,
-            previous
-                .as_ref()
-                .map_or(&[][..], |found| &found.combined[..]),
-        )?
-    };
-    let cells = calibration_files::coefficients(files, &pdk)?;
+    let stages = unsafe { calibration_files::stages(files)? };
     // A passive unit's samples deal the block's choices of the simulator's
     // estimates, and a MOSFET unit's none (`Calibration::samples_of`).
     let stage = plan_stage(
@@ -177,8 +168,7 @@ fn plan(given: &Given) -> Result<(), Fault> {
         &calibration.identity,
         &calibration.taken()?,
         previous.as_ref(),
-        &mut results,
-        &cells,
+        &stages,
         given.stages,
         given.stage,
     )?;

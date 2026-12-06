@@ -383,17 +383,15 @@ def signoff_pdk_files(pdk_info):
       pdk_info: The process's `PdkInfo` provider.
 
     Returns:
-      A list of (flag, File) pairs: its descriptor (`--descriptor`), what
+      A list of (flag, File) pairs: its descriptor (`--descriptor`) and what
       Ledare's planning reads of its simulator (`--facts`,
-      `PdkInfo.simulator.facts`), where the PDK names a simulator, then each
-      of its stress coefficients (`--stress-coefficients`), sorted by
-      estimate name.
+      `PdkInfo.simulator.facts`), where the PDK names a simulator. The
+      coefficients of its estimates of each finger's stress go to its compile
+      program alone (`_compiled_stage`), whose sessions' records hold what
+      their read-backs found.
     """
     facts = [("--facts", pdk_info.simulator.facts)] if pdk_info.simulator else []
-    return [("--descriptor", pdk_info.descriptor)] + facts + [
-        ("--stress-coefficients", pdk_info.stress_coefficients[name])
-        for name in sorted(pdk_info.stress_coefficients)
-    ]
+    return [("--descriptor", pdk_info.descriptor)] + facts
 
 def pool_reading_files(found, kind = "simulation"):
     """What a reader of a sign-off pool is given of it, and the Files.
@@ -1534,12 +1532,11 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             args = [
                 "advance",
                 "--previous=" + previous.path,
-                "--block=" + block.path,
             ] + first_args + read.args + [
                 "--requests=%s=%s" % (found_name, file.path)
                 for found_name, file in calls.items()
             ],
-            inputs = [previous, block] + first_files + read.files + round.stale,
+            inputs = [previous] + first_files + read.files + round.stale,
             outputs = calls.values(),
             mnemonic = "LedareRunnerAdvance",
             progress_message = "Advancing round %d of %%{label}" % stage,
@@ -1626,13 +1623,12 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         args = [
             "extract",
             "--plan=" + last.path,
-            "--block=" + block.path,
             "--refused=" + refused.path,
         ] + first_args + read.args + [
             "--requests=%s=%s" % (found_name, file.path)
             for found_name, file in extraction.items()
         ],
-        inputs = [last, block] + first_files + read.files,
+        inputs = [last] + first_files + read.files,
         outputs = extraction.values() + [refused],
         mnemonic = "LedareRunnerExtract",
         progress_message = "Extracting %{label}",
