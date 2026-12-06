@@ -4564,20 +4564,24 @@ before joints drew 15. The region drew all 60, each with one via node of two
 cuts over the keeping join, metal 1 from it to both straps, and on gf180mcuD
 where either strap was marked the matched enclosure of 120 nm on m1 and m2 (the
 kept via is the marked device's first via through the joint); DRC was clean on
-the six that it checked. Built, it drew all 2,252 placements of a sweep in steps
-of 10 nm on both PDKs, from 5 nm to a space past what two vias need (to 960 nm
-with both straps marked on gf180mcuD, 540 nm on sky130A), every marking and
-every placement of the four, each so, its region the rectangle that the drawn
-escape's and pad's edges give and its metal 1 with no gap or notch under the
-layer's space among the joint's members (2026-12-06, the ignored `sweep` of
-draw/lowering_cases' joints_tests.rs). The tests hold it on sampled placements
-of every marking, from 5 nm to a grid point past what two vias need, and on
-stated cuts, a crossing escape, a widened via beside a neighbouring wire and a
-reflected fixture (joints_tests.rs): each drawn case's region is the rectangle
-that the drawn escape's and pad's edges give, and its net's metal 1 leaves no
-gap or notch under the layer's space among the joint's members, which a case
-drawn without its region fails, and which DRC holds of a sample, as it fails one
-without its region; and a fixture block signs it off (framework_tests/private,
+the six that it checked. Built, it drew all 4,440 placements of a sweep of every
+5 nm grid point on both PDKs, from 5 nm to a space past what two vias need (to
+960 nm with both straps marked on gf180mcuD, 540 nm on sky130A), every marking
+and every placement of the four, the column beside both joins, each so, its
+region the rectangle that the drawn escape's and pad's edges give, its metal 1
+with no gap or notch under the layer's space among the joint's members and its
+metal 2 unbroken from the kept via to the column (2026-12-06, the ignored
+`sweep` of draw/lowering_cases' joints_tests.rs, which fails on any case that
+fails). The tests hold it on sampled placements of every marking, from 5 nm to a
+grid point past what two vias need, and on stated cuts, a crossing escape, a
+widened via beside a neighbouring wire and a reflected fixture
+(joints_tests.rs), the wire's column held beside both joins: each drawn case's
+region is the rectangle that the drawn escape's and pad's edges give, its net's
+metal 1 leaves no gap or notch under the layer's space among the joint's
+members, which a case drawn without its region fails and DRC holds of a sample,
+as it fails one without its region, and its metal 2 runs unbroken from the kept
+via to the column, which a case drawn without its run fails where the two vias'
+pads stand apart; and a fixture block signs it off (framework_tests/private,
 `gates_reached`). The user decided on 2026-12-06 for this construction, and for
 the region as prototyped: sized as above, and owned by the turn, so that the
 orders and their completion read it. Owned by the piece, a segment, 8 of 60 were

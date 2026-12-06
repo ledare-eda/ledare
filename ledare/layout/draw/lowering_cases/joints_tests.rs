@@ -5,12 +5,16 @@
 //! sampled placements across the band where two vias don't fit, on both
 //! PDKs, the via kept over either join, the reaching strap on either side
 //! and each marking, each drawn with one via over the keeping join, metal 1
-//! from it to both straps and, where either strap is marked, the matched
-//! enclosure of its cuts; stated cuts; another net's escape that the joint
-//! blocks, refused; a neighbouring wire beside a kept via that the reaching
-//! join's mark widens; a reflected fixture, which draws as its image; an
-//! unmarked turn, which draws no region; and the joints that the reading
-//! refuses, in its words.
+//! from it to both straps, the wire's run on metal 2 from it to the column,
+//! the joint's region where the drawn escape and pad put it, no gap or notch
+//! of metal 1 among the joint's members and, where either strap is marked,
+//! the matched enclosure of its cuts; the same checks failed by a drawing
+//! without its region and by one without its run, and DRC passed by a
+//! sample and failed without the region; stated cuts; another net's escape
+//! that the joint blocks, refused; a neighbouring wire beside a kept via
+//! that the reaching join's mark widens; a reflected fixture, which draws as
+//! its image; an unmarked turn, which draws no region; the joints that the
+//! reading refuses, in its words; and an ignored sweep of every offset.
 
 use std::collections::BTreeSet;
 
@@ -29,9 +33,9 @@ fn figure(pdk: &str, marked: Marked) -> i64 {
     }
 }
 
-/// Every way of placing the two joins: the upper strap right or left of the
-/// lower, the column before both or after, so that the via is kept over the
-/// upper join and over the lower, the reaching strap on either side.
+/// Every way of placing the two joins: the via kept over the upper join or
+/// over the lower, the column before both or after them, so that the
+/// reaching strap stands on either side (`Case`).
 fn placements() -> [(bool, Column); 4] {
     [
         (true, Column::Before),
@@ -58,7 +62,8 @@ fn drawn(case: &Case) -> (LoweredFixture, Joint, Drawn) {
 
 /// What every drawn case holds: one via of "g" from metal 1, the kept one,
 /// over the keeping strap, of one cut or two; metal 1 from its cuts to both
-/// straps; where either strap is marked, its cuts enclosed on each metal by
+/// straps; the wire's run on metal 2 unbroken from the kept via to the
+/// column (`joints::wire_spans`); where either strap is marked, its cuts enclosed on each metal by
 /// the descriptor's matched enclosure, where it gives one; and the joint
 /// sound as drawn (`joints::faults`): its region the rectangle that the
 /// drawn escape's and pad's edges give, and no gap or notch of the net's
@@ -91,6 +96,9 @@ fn assert_drawn(
         "{label}: metal 1 from the cuts to the keeping strap and to the reaching one"
     );
     let tech = &lowered.inputs.tech;
+    if let Err(why) = joints::wire_spans(lowered, joint) {
+        panic!("{label}: the wire's run on m2 from the kept via to the column: {why}");
+    }
     let faults = joints::faults(lowered, joint, m1_space(lowered));
     assert!(
         faults.is_empty(),
@@ -136,8 +144,8 @@ fn sampled(pdk: &str, marked: Marked) -> Vec<i64> {
 fn draws_across_the_band(pdk: &'static str, markings: &[Marked]) {
     for &marked in markings {
         for offset in sampled(pdk, marked) {
-            for (upper_right, column) in placements() {
-                drawn(&Case::new(pdk, offset, upper_right, column, marked));
+            for (upper_keeps, column) in placements() {
+                drawn(&Case::new(pdk, offset, upper_keeps, column, marked));
             }
         }
     }
@@ -262,6 +270,75 @@ fn the_checks_find_a_joint_drawn_without_its_region() {
     }
 }
 
+/// `lowered` without its wire's run on metal 2, as a lowering that drew a
+/// shorter one or none would leave it: the shapes on m2 that the graph's
+/// segments of m2 own taken from what it drew and from the cell, the vias'
+/// pads left.
+fn stripped_wire(lowered: &mut LoweredFixture) {
+    let wires: BTreeSet<String> = lowered
+        .graph
+        .segments
+        .iter()
+        .filter(|s| s.layer == "m2")
+        .map(|s| s.name.clone())
+        .collect();
+    let runs: Vec<cell_rust_proto::ledare::Shape> = lowered
+        .drawn
+        .shapes
+        .iter()
+        .filter(|o| wires.contains(&o.owner))
+        .filter_map(|o| o.shape.as_option().cloned())
+        .filter(|s| s.layer == "m2")
+        .collect();
+    assert!(!runs.is_empty(), "the wire draws its run on m2");
+    lowered.drawn.shapes.retain(|o| {
+        !(wires.contains(&o.owner) && o.shape.as_option().is_some_and(|s| s.layer == "m2"))
+    });
+    for run in &runs {
+        let at = lowered
+            .drawing
+            .cell
+            .shapes
+            .iter()
+            .position(|s| {
+                s.layer == run.layer
+                    && s.net == run.net
+                    && joints::rect_of(s) == joints::rect_of(run)
+            })
+            .expect("the run among the cell's shapes");
+        lowered.drawing.cell.shapes.remove(at);
+    }
+}
+
+#[test]
+fn the_checks_find_a_wire_drawn_without_its_run() {
+    // As review asked: a drawn case's wire passes with its run on m2 and
+    // fails without it, where the column stands beside both joins so far
+    // from the kept via that their pads on m2 don't meet: the stated cuts
+    // one above the other on each PDK, and gf180mcuD's straps 250 nm apart
+    // with the via kept left and right.
+    let mut cases: Vec<Case> = stated_cuts()
+        .into_iter()
+        .filter(|c| c.cuts == Some("two_y"))
+        .collect();
+    cases.extend([
+        Case::new("gf180mcuD", 250, true, Column::Before, Marked::Neither),
+        Case::new("gf180mcuD", 250, false, Column::Before, Marked::Neither),
+    ]);
+    for case in cases {
+        let (mut lowered, joint, _) = drawn(&case);
+        stripped_wire(&mut lowered);
+        let spans = joints::wire_spans(&lowered, &joint);
+        assert!(
+            spans
+                .as_ref()
+                .is_err_and(|why| why.starts_with("no piece of g's m2")),
+            "{}: the wire spans without its run: {spans:?}",
+            case.label()
+        );
+    }
+}
+
 /// The mandatory DRC violations of the cell that `lowered` drew, before
 /// `finish`, as the repository's decks find them.
 fn violations(lowered: &LoweredFixture, name: &str) -> i64 {
@@ -332,9 +409,9 @@ fn another_nets_escape_across_the_joint_is_refused_naming_it() {
     for (pdk, offset) in [("gf180mcuD", 1100), ("sky130A", 1100)] {
         let case = Case {
             beside: Beside::Crossing,
-            ..Case::new(pdk, offset, false, Column::After, Marked::Neither)
+            ..Case::new(pdk, offset, true, Column::Before, Marked::Neither)
         };
-        assert!(!case.keeping_right(), "the keeping strap on the left");
+        assert!(case.keeping_right(), "the keeping strap on the right");
         let ready = joints::ready(&case);
         let turn = ready.joint.turn.clone();
         let piece = ready.joint.piece.clone();
@@ -371,13 +448,13 @@ fn a_neighbouring_wire_clears_a_kept_via_that_the_reaching_mark_widens() {
     // On gf180mcuD, whose matched enclosure of via1 by m2 widens the kept
     // via's pad there, the reaching join alone marked: "h"'s wire on m2 on a
     // track of its own between "g"'s and the keeping row.
-    for (upper_right, column, marked) in [
+    for (upper_keeps, column, marked) in [
         (true, Column::Before, Marked::Lower),
         (false, Column::Before, Marked::Upper),
     ] {
         let case = Case {
             beside: Beside::Neighbour,
-            ..Case::new("gf180mcuD", 300, upper_right, column, marked)
+            ..Case::new("gf180mcuD", 300, upper_keeps, column, marked)
         };
         assert!(
             !case.marked.marks(case.upper_keeps()),
@@ -432,15 +509,13 @@ fn routing(lowered: &LoweredFixture, reflect: bool) -> Vec<(String, String, R)> 
 
 #[test]
 fn a_reflected_fixture_draws_as_its_image() {
-    // The rows' devices in the other order and the column on the other side:
-    // the same rows reflected about the cell's axis, x = 0, and the joint
-    // with them.
+    // The column on the other side, the rows' devices written the other way
+    // round with it: the same rows reflected about the cell's axis, x = 0,
+    // and the joint with them.
     for (pdk, marked) in [("gf180mcuD", Marked::Both), ("sky130A", Marked::Neither)] {
         let case = Case::new(pdk, 250, true, Column::Before, marked);
-        let image = Case {
-            reflected: true,
-            ..Case::new(pdk, 250, true, Column::After, marked)
-        };
+        let image = Case::new(pdk, 250, true, Column::After, marked);
+        assert!(image.reversed() && !case.reversed());
         assert_eq!(case.upper_keeps(), image.upper_keeps());
         assert_ne!(case.keeping_right(), image.keeping_right());
         let (as_written, _, _) = drawn(&case);
@@ -592,11 +667,13 @@ fn a_joint_of_another_shape_is_refused_in_the_readings_words() {
     }
 }
 
-/// The ignored sweep: every offset from 10 nm to what two vias need and a
-/// space past it, in steps of `JOINT_SWEEP_STEP` nm (10 where unset), of
-/// each PDK, marking and placement that `JOINT_SWEEP` names (all where
-/// unset, as `<pdk>:<marking>` pairs joined by commas), each line a case and
-/// what it drew or the lowering's first words. Run by hand:
+/// The ignored sweep: every offset on the grid from 5 nm, where the two
+/// joins' ranges part, to what two vias need and a space past it, in steps
+/// of `JOINT_SWEEP_STEP` nm (5 where unset), of each PDK, marking and
+/// placement that `JOINT_SWEEP` names (all where unset, as
+/// `<pdk>:<marking>` pairs joined by commas), each line a case and what it
+/// drew or the lowering's first words; failed, after its summary, where any
+/// case is refused or fails `assert_drawn`. Run by hand:
 /// `bazel test //ledare/layout/draw/lowering_cases:joints_test
 /// --test_arg=--ignored --test_arg=sweep --test_output=all
 /// --test_timeout=7200`.
@@ -606,7 +683,7 @@ fn sweep() {
     let step: i64 = std::env::var("JOINT_SWEEP_STEP")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(10);
+        .unwrap_or(5);
     let chosen = std::env::var("JOINT_SWEEP").unwrap_or_default();
     let markings = [
         ("Neither", Marked::Neither),
@@ -627,8 +704,8 @@ fn sweep() {
             let mut offsets: BTreeSet<i64> = (1..=end / step).map(|k| k * step).collect();
             offsets.insert(5);
             for offset in offsets {
-                for (upper_right, column) in placements() {
-                    let case = Case::new(pdk, offset, upper_right, column, marked);
+                for (upper_keeps, column) in placements() {
+                    let case = Case::new(pdk, offset, upper_keeps, column, marked);
                     let outcome = std::panic::catch_unwind(|| {
                         let ready = joints::ready(&case);
                         let joints::Lowered {
@@ -667,4 +744,10 @@ fn sweep() {
     for r in &refused {
         println!("SWEEP not drawn: {r}");
     }
+    assert!(
+        refused.is_empty(),
+        "{} of {} cases refused or failed",
+        refused.len(),
+        drawn_count + refused.len()
+    );
 }

@@ -173,10 +173,13 @@ pub struct Checked {
 /// pin `pin` to the turn, `turn`, up where `up`, down else; `piece` runs
 /// from the turn to the via `via`, right where `right`, left else; and
 /// `keeping` runs from the native pin `kept` to the via the other way. The
-/// lowering draws the two escapes' ends, the piece and the via's pad on
-/// `layer` as one conductor, which one region that the turn owns covers
-/// (decisions/routing.md, "A joint of two rows' joins on one via is drawn
-/// as one region, ...").
+/// lowering takes the two escapes, the piece and the via's pad on `layer`
+/// as one conductor with one shape more, a region that the turn owns,
+/// whose four edges the solve places with theirs: along the track, the
+/// reaching escape's outer edge and the pad's far edge; across it, the
+/// pad's edge on the escape's side and the escape's end
+/// (graph_footprints.rs, `joint_regions`; decisions/routing.md, "A joint
+/// of two rows' joins on one via is drawn as one region, ...").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Joint {
     pub turn: String,
@@ -823,7 +826,7 @@ fn ends_checked(graph: &Graph) -> Result<Ends, Error> {
 /// piece and another escape, which runs to it from another native pin the
 /// other way. So the two escapes run straight away from the track, one up
 /// and one down, and meet the piece and the via's pad only at the track,
-/// which the region that the lowering draws at the turn covers
+/// where the lowering draws the region of the turn's between them
 /// (graph_footprints.rs, `joint_regions`).
 fn joints_checked(
     request: &Request,

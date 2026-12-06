@@ -26,7 +26,8 @@ use crate::host::Layout;
 use crate::routing::{fault, free, new_name, required, terminal_of, things_in, two};
 use crate::stating::state_cuts;
 use crate::things::{
-    Access, Axis, Collector, Image, Kind, On, Reach, Segment, Thing, Transform, Via, contents,
+    Access, Axis, Collector, Image, Kind, On, Reach, Routing, Segment, Thing, Transform, Via,
+    contents,
 };
 use crate::words::layout_call;
 
@@ -146,6 +147,65 @@ fn copy_of(
     })
 }
 
+/// Why `members`, the things that an image copies, hold a joint but in
+/// part (`joints_whole`), naming the first marked turn among them and what of
+/// its joint they lack: the segments of `routing` that end at the turn, the
+/// via that one of them reaches and the access that lands on that via, with
+/// its escape. None where each marked turn among them comes with its joint
+/// whole.
+fn joints_whole(routing: &Routing, members: &[Arc<Thing>]) -> Option<String> {
+    let held = |t: &Thing| members.iter().any(|m| m.index == t.index);
+    for turn in members {
+        if !matches!(turn.kind, Kind::Junction { joint: true, .. }) {
+            continue;
+        }
+        let ending: Vec<&Arc<Thing>> = routing
+            .things
+            .iter()
+            .filter(|t| {
+                matches!(&t.kind, Kind::Segment(s)
+                    if s.start.index == turn.index || s.end.index == turn.index)
+            })
+            .collect();
+        let mut wanted: Vec<&Arc<Thing>> = ending.clone();
+        for segment in &ending {
+            let Kind::Segment(s) = &segment.kind else {
+                continue;
+            };
+            let other = if s.start.index == turn.index {
+                &s.end
+            } else {
+                &s.start
+            };
+            if !matches!(other.kind, Kind::Via(_)) {
+                continue;
+            }
+            wanted.push(other);
+            for t in &routing.things {
+                if let Kind::Access(a) = &t.kind
+                    && a.landing.index == other.index
+                {
+                    wanted.push(t);
+                    wanted.push(&a.escape);
+                }
+            }
+        }
+        let missing: Vec<String> = wanted
+            .iter()
+            .filter(|t| !held(t))
+            .map(|t| format!("the {} `{}`", t.word(), t.name))
+            .collect();
+        if !missing.is_empty() {
+            return Some(format!(
+                "the turn `{}` of a reach without {}",
+                turn.name,
+                missing.join(", ")
+            ));
+        }
+    }
+    None
+}
+
 /// The image's word.
 #[starlark_module]
 pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
@@ -250,26 +310,18 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
             // Each of the things' terminals attached once, to distinct
             // images.
             let members = contents(&source);
-            // A reach with the access whose via it reaches, as the lowering
-            // takes the two as one joint: a copy of the one alone would be a
-            // turn and a piece to a via that no escape keeps.
-            for reach in &members {
-                let Kind::Reach(r) = &reach.kind else {
-                    continue;
-                };
-                let keeping = recorder.routing.things.iter().find(
-                    |t| matches!(&t.kind, Kind::Access(a) if a.landing.index == r.landing.index),
-                );
-                if let Some(access) = keeping
-                    && !members.iter().any(|m| m.index == access.index)
-                {
-                    return Err(call.fail(format!(
-                        "`things` holds the reach `{}` without the access `{}`, whose via `{}` it \
-                         reaches: an image copies a reach with that access, as the lowering takes \
-                         the two as one joint",
-                        reach.name, access.name, r.landing.name
-                    )));
-                }
+            // Each joint whole: a marked turn among the copies, however a
+            // handle of the call holds it, with its two segments, the escape
+            // and the piece, the via that the piece reaches and the access
+            // that lands there, as the lowering takes them as one joint; a
+            // part of one alone would copy a turn and a piece to a via that
+            // no escape keeps (lowering.md, "The graph's things").
+            if let Some(why) = joints_whole(&recorder.routing, &members) {
+                return Err(call.fail(format!(
+                    "`things` holds {why}: an image copies a reach's joint whole, the turn, its \
+                     escape, its piece, the via that the piece reaches and the access that lands \
+                     on it, as the lowering takes them as one joint"
+                )));
             }
             let terminals: Vec<&Arc<Thing>> = members
                 .iter()

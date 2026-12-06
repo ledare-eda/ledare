@@ -9,14 +9,16 @@
 //! of a wire on m2 with a column beside the keeping join, that join's via
 //! and access as today, and the reaching join added by hand, its pin, its
 //! escape to the turn, the turn, marked, and the piece to the kept via, with
-//! no access. Each is placed on `gates_block_marked` (`Marks::Critical` of the marked
-//! devices), the two rows' spacers
-//! placing the straps `offset` apart across, lowered through production
-//! `draw_lowering::lowered` and applied, and what it draws read back: the
-//! via stacks of "g", the metal 1 that joins the cuts to both native
-//! terminals, and each cut's enclosure on each metal.
+//! no access, and the column held beside both joins (`beside`). Each is
+//! placed on `gates_block_marked` (`Marks::Critical` of the marked devices),
+//! the two rows' spacers placing the straps `offset` apart across, lowered
+//! through production `draw_lowering::lowered` and applied, and what it
+//! draws read back: the via stacks of "g", the metal 1 that joins the cuts
+//! to both native terminals, each cut's enclosure on each metal, the joint's
+//! region and its metal 1's gaps (`faults`), and the wire's run on metal 2
+//! from the kept via to the column (`wire_spans`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use buffa::EnumValue;
@@ -85,23 +87,24 @@ pub enum Beside {
 }
 
 /// A placement of the two joins: its PDK; how far apart across the two
-/// straps stand, in nm; whether the upper row's spacer is the longer, so
-/// that the upper strap stands right of the lower; where the column
-/// stands; which straps are marked; the cuts that the keeping join states,
-/// if any; what stands beside; and whether its rows' devices stand in the
-/// other order, each row's gate's device before its spacer, which reflects
-/// the rows about the cell's axis and the upper strap to the lower one's
-/// left.
+/// straps stand, in nm; whether the upper join keeps the via, its row's
+/// spacer the longer, so that its strap stands farther from the column than
+/// the lower one's; where the column stands, beside both joins; which
+/// straps are marked; the cuts that the keeping join states, if any; and
+/// what stands beside. Where the column stands after the joins, each row's
+/// devices are written the other way round, its gate's device before its
+/// spacer, so that the spacers leave the column room beside both joins
+/// within the rows' ends: the case is the image of the one whose column
+/// stands before them, reflected about the cell's axis.
 #[derive(Clone, Copy, Debug)]
 pub struct Case {
     pub pdk: &'static str,
     pub offset: i64,
-    pub upper_right: bool,
+    pub upper_keeps: bool,
     pub column: Column,
     pub marked: Marked,
     pub cuts: Option<&'static str>,
     pub beside: Beside,
-    pub reflected: bool,
 }
 
 impl Case {
@@ -109,39 +112,44 @@ impl Case {
     pub fn new(
         pdk: &'static str,
         offset: i64,
-        upper_right: bool,
+        upper_keeps: bool,
         column: Column,
         marked: Marked,
     ) -> Case {
         Case {
             pdk,
             offset,
-            upper_right,
+            upper_keeps,
             column,
             marked,
             cuts: None,
             beside: Beside::Nothing,
-            reflected: false,
         }
     }
 
-    /// Whether the keeping strap stands right of the reaching one: the upper
-    /// one stands right where it does, and stands left in a reflected case,
-    /// whose rows' devices are in the other order.
+    /// Whether the keeping strap stands right of the reaching one: the
+    /// right-hand join keeps where the column stands before both, the
+    /// left-hand one where it stands after.
     pub fn keeping_right(&self) -> bool {
-        self.upper_keeps() == (self.upper_right != self.reflected)
+        self.column == Column::Before
     }
 
-    /// Whether the upper join keeps the via: the right-hand one where the
-    /// column stands before both, the left-hand one where it stands after.
+    /// Whether the upper join keeps the via.
     pub fn upper_keeps(&self) -> bool {
-        (self.column == Column::Before) == (self.upper_right != self.reflected)
+        self.upper_keeps
+    }
+
+    /// Whether each row's devices are written the other way round, its
+    /// gate's device before its spacer: where the column stands after the
+    /// joins.
+    pub fn reversed(&self) -> bool {
+        self.column == Column::After
     }
 
     /// Its name, which its files and messages take.
     pub fn label(&self) -> String {
         format!(
-            "{} {} nm, the {} join keeping, the reaching strap {}, marked {:?}{}{}{}",
+            "{} {} nm, the {} join keeping, the reaching strap {}, marked {:?}{}{}",
             self.pdk,
             self.offset,
             if self.upper_keeps() { "upper" } else { "lower" },
@@ -156,18 +164,17 @@ impl Case {
                 Beside::Nothing => "",
                 Beside::Crossing => ", h's escape crossing",
                 Beside::Neighbour => ", h's wire beside",
-            },
-            if self.reflected { ", reflected" } else { "" }
+            }
         )
     }
 
     /// A name of its files, of letters, digits and underscores.
     fn tag(&self) -> String {
         format!(
-            "joint_{}_{}_{}_{}_{:?}_{}_{:?}_{}",
+            "joint_{}_{}_{}_{}_{:?}_{}_{:?}",
             self.pdk,
             self.offset,
-            if self.upper_right { "ur" } else { "ul" },
+            if self.upper_keeps { "uk" } else { "lk" },
             if self.column == Column::Before {
                 "before"
             } else {
@@ -175,12 +182,7 @@ impl Case {
             },
             self.marked,
             self.cuts.unwrap_or("none"),
-            self.beside,
-            if self.reflected {
-                "reflected"
-            } else {
-                "as_written"
-            }
+            self.beside
         )
     }
 }
@@ -251,7 +253,7 @@ fn diagram(case: &Case) -> String {
             }
         }
     }
-    if case.reflected {
+    if case.reversed() {
         for row in [&mut upper, &mut lower] {
             *row = row.split(' ').rev().collect::<Vec<_>>().join(" ");
         }
@@ -427,6 +429,39 @@ pub fn with_joint(
     }
 }
 
+/// `graph` with the wire's column held beside both joins, on the side
+/// that `column` says, as the column of a wire that lists both joins stands
+/// (the proposal's "Which join keeps the via"): an order of the column's via,
+/// where the wire on m2 from the kept via ends, and the joint's turn, whose
+/// shapes, its region among them, span the two joins across, of every
+/// layer, so that the column's shapes stand beyond the turn's and the wire's
+/// run on m2 from the kept via to the column passes over the reaching join.
+/// The expansion of the keeping join alone holds the column beside it alone.
+pub fn beside(graph: &mut graph::Graph, joint: &Joint, column: Column) {
+    let station = graph
+        .segments
+        .iter()
+        .find(|s| s.layer == "m2" && (s.start == joint.via || s.end == joint.via))
+        .map(|s| {
+            if s.start == joint.via {
+                s.end.clone()
+            } else {
+                s.start.clone()
+            }
+        })
+        .expect("the wire on m2 from the kept via to its column");
+    let items = match column {
+        Column::Before => vec![station, joint.turn.clone()],
+        Column::After => vec![joint.turn.clone(), station],
+    };
+    graph.orders.push(graph::SpatialOrder {
+        direction: EnumValue::from(graph::spatial_order::Direction::LEFT_TO_RIGHT),
+        items,
+        name: "the column beside both joins".to_string(),
+        ..Default::default()
+    });
+}
+
 /// A case placed, expanded and its joint added, ready to lower: the placed
 /// fixture, the expansion's message with the joint, the joint's names and
 /// the two straps, the keeping one first, each its name and metal.
@@ -444,7 +479,9 @@ pub fn ready(case: &Case) -> Ready {
     let path = tmp(&format!("{tag}.stk"));
     std::fs::write(&path, diagram(case)).expect("the case's diagram");
     let desc = descriptor(case.pdk);
-    let (a, b) = if case.upper_right {
+    // The keeping row's spacer the longer, so that its strap stands
+    // farther from the column.
+    let (a, b) = if case.upper_keeps {
         (500 + 2 * case.offset, 500)
     } else {
         (500, 500 + 2 * case.offset)
@@ -480,6 +517,7 @@ pub fn ready(case: &Case) -> Ready {
         case.upper_keeps(),
         right,
     );
+    beside(graph, &joint, case.column);
     Ready {
         placed,
         expanded,
@@ -871,4 +909,88 @@ pub fn faults(lowered: &LoweredFixture, joint: &Joint, space: i64) -> Vec<String
     found.sort();
     found.dedup();
     found
+}
+
+/// The cut between the wire's metal and the column's, metal 2 and metal 3,
+/// on both PDKs.
+pub const COLUMN_CUT: &str = "via2";
+
+/// Each of `rects`' piece of touching rectangles, by a representative's
+/// place.
+fn pieces(rects: &[R]) -> Vec<usize> {
+    let mut parent: Vec<usize> = (0..rects.len()).collect();
+    fn find(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    for i in 0..rects.len() {
+        for j in i + 1..rects.len() {
+            if touch(rects[i], rects[j]) {
+                let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                parent[a] = b;
+            }
+        }
+    }
+    (0..rects.len()).map(|i| find(&mut parent, i)).collect()
+}
+
+/// Whether the drawn metal 2 of "g", the cell's every shape of it, runs
+/// unbroken from the kept via to the wire's column (`wire_spans`): one
+/// piece of touching rectangles meets every cut of the kept via from metal
+/// 1 and every cut from metal 2 up of the column's via, the wire's run from
+/// its one stop to its other; or, where it doesn't, why.
+pub fn wire_spans(lowered: &LoweredFixture, joint: &Joint) -> Result<(), String> {
+    let cuts_of = |layer: &str, owner: Option<&str>| -> Vec<R> {
+        lowered
+            .drawn
+            .shapes
+            .iter()
+            .filter(|o| owner.is_none_or(|w| o.owner == w))
+            .filter_map(|o| o.shape.as_option())
+            .filter(|s| s.layer == layer && s.net == "g")
+            .map(rect_of)
+            .collect()
+    };
+    let kept = cuts_of(FIRST_CUT, Some(&joint.via));
+    let column = cuts_of(COLUMN_CUT, None);
+    if kept.is_empty() || column.is_empty() {
+        return Err(format!(
+            "the kept via draws {} cut(s) of {FIRST_CUT} and the column {} of {COLUMN_CUT}",
+            kept.len(),
+            column.len()
+        ));
+    }
+    let m2: Vec<R> = lowered
+        .drawing
+        .cell
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "m2" && s.net == "g")
+        .map(rect_of)
+        .collect();
+    let roots = pieces(&m2);
+    let under = |cut: &R| -> BTreeSet<usize> {
+        (0..m2.len())
+            .filter(|&i| touch(m2[i], *cut))
+            .map(|i| roots[i])
+            .collect()
+    };
+    let mut shared: Option<BTreeSet<usize>> = None;
+    for cut in kept.iter().chain(&column) {
+        let here = under(cut);
+        shared = Some(match shared {
+            None => here,
+            Some(was) => was.intersection(&here).copied().collect(),
+        });
+    }
+    if shared.is_some_and(|s| !s.is_empty()) {
+        Ok(())
+    } else {
+        Err(format!(
+            "no piece of g's m2 meets both the kept via's cuts {kept:?} and the column's {column:?}"
+        ))
+    }
 }

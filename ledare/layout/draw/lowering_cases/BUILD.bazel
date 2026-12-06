@@ -1055,12 +1055,16 @@ _DRC_ENV = {
 # Two rows' gate straps of one net joined on one via by a joint, each graph
 # as step 3 of the shared-via proposal's expansion will emit it, placed
 # across the band where two vias don't fit, lowered and what it draws
-# held (joints.rs): each drawn case's region and its metal 1 checked for gaps
-# and notches, and the drawn cell of six run through DRC, three of them again
-# without their region; and its ignored `sweep`, run by hand
-# (joints_tests.rs). 87.2 s alone at a load average of 6 (2026-12-06), 124.7 s
-# beside the sweep, and 190.8 s in a run of 549 tests at 8 jobs before the
-# DRC runs: large, whose 900 s holds the longest four times. See
+# held (joints.rs): each drawn case's wire run on m2, region and metal 1
+# checked for gaps and notches, the checks failed by drawings without their
+# region or their run, and the drawn cell of six run through DRC, two of
+# them again without their region; and its ignored `sweep`, run by hand
+# (joints_tests.rs). 486 s alone at a load average of 11 to 18
+# (2026-12-06), the band's tests 88 s and 120 s, a lowering 0.6 to 0.9 s
+# there against 0.3 s at a load of 6, where it took 87 s; 421.2 s in a run
+# of 553 tests at 8 jobs at a load of 19 to 27, and 190.8 s in one of 549
+# before the checks of the region and the run: large, whose 900 s holds
+# the low-load figures four times. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 rust_test(

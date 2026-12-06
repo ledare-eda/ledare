@@ -340,19 +340,37 @@ fn a_reach_is_refused_where_an_escape_leaves_its_contact_against_its_native_esca
 }
 
 #[test]
-fn an_image_of_a_reach_without_its_keeping_access_is_refused() {
-    assert_eq!(
-        reached(
-            CROSSED,
-            &format!(
-                "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
-                 [lp] = contacts(\"loads\", \"outp\")\n\
-                 image(\"side\", [r], kind = \"mirror_x\", attach = {{po: outp}}, \
-                 about = (lo, lp))"
-            )
+fn an_image_of_part_of_a_joint_is_refused_however_its_parts_are_named() {
+    let whole = ": an image copies a reach's joint whole, the turn, its escape, its piece, the via \
+                 that the piece reaches and the access that lands on it, as the lowering takes \
+                 them as one joint";
+    for (things, attach, lacking) in [
+        // The reach without the access whose via it reaches.
+        (
+            "[r]",
+            "{po: outp}",
+            "the access `kept`, the segment `kept.escape`",
         ),
-        "`things` holds the reach `r` without the access `kept`, whose via `kept.via` it \
-         reaches: an image copies a reach with that access, as the lowering takes the two as \
-         one joint"
-    );
+        // A part of it by a component's handle: the piece holds the turn and
+        // the via, and neither escape nor the access.
+        (
+            "[r.piece]",
+            "{}",
+            "the segment `r.escape`, the access `kept`, the segment `kept.escape`",
+        ),
+    ] {
+        assert_eq!(
+            reached(
+                CROSSED,
+                &format!(
+                    "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+                     [lp] = contacts(\"loads\", \"outp\")\n\
+                     image(\"side\", {things}, kind = \"mirror_x\", attach = {attach}, \
+                     about = (lo, lp))"
+                )
+            ),
+            format!("`things` holds the turn `r.turn` of a reach without {lacking}{whole}"),
+            "{things}"
+        );
+    }
 }
