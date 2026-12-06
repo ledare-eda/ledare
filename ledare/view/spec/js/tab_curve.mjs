@@ -880,20 +880,30 @@ export function curveTab(row, pick) {
   return box;
 }
 
-// The vectors that a measurement's roles name, as ngspice names them: a
-// net's voltage, a voltage source's current, a probe's voltage.
+// A plot's label as a measurement's role spells what it names, in lower
+// case: Ledare's label (sim_label's `label`), each component with its `\`,
+// `.`, `(`, `)`, `[` and `]` escaped by a `\` and joined by `.`, with its
+// escapes taken away, so that a probe of a net whose own name holds a `.`,
+// `DUT.mid.tap` of the net `mid.tap`, is found as `v(DUT.mid\.tap)`, which
+// a split of the probe's spelling at its dots would miss. No two vectors
+// of a plot spell alike: the compile program resolves a probe's spelling
+// to one net, and an analysis saves no other net inside an instance.
+function spelledOf(label) {
+  return label.replace(/\\(.)/g, "$1").toLowerCase();
+}
+
+// The vectors that a measurement's roles name, as their labels in its plots
+// spell them (`spelledOf`): a net's voltage, `v(out)`; a voltage source's
+// current, `i(VIN)`; a probe's voltage, as the role spells it, its
+// instance and its net, `v(DUT.mid)`.
 function roleVectors(instance) {
   const found = [];
   for (const [, binds, names] of (data.measurements[instance] || {}).roles ||
     []) {
-    for (const name of names) {
-      const lower = name.toLowerCase();
-      if (binds === "source")
-        found.push("i(v" + lower + ")", "i(" + lower + ")");
-      else found.push("v(" + lower + ")");
-    }
+    for (const name of names)
+      found.push((binds === "source" ? "i(" : "v(") + name + ")");
   }
-  return found;
+  return found.map((label) => label.toLowerCase());
 }
 
 // One panel of a curve, on its analysis's sweep: the chosen condition's,
@@ -1026,15 +1036,17 @@ function curvesTab(row, pick) {
     );
     return box;
   }
-  // The vectors to choose among: the roles' first, then the plots' others.
+  // The vectors to choose among: the roles' first, then the plots' others;
+  // of a noise analysis its output's density, whichever its plot holds
+  // first.
   const vectors = [];
   const own = [];
   for (const { measure, analysis } of shown) {
     const named = roleVectors(row.measures[measure][0]);
-    if (analysis.k === "noise") named.unshift("onoise_spectrum");
+    if (analysis.k === "noise") named.unshift("output_noise_spectrum");
     for (const series of analysis.s) {
       const vector = series[0];
-      if (named.indexOf(vector) >= 0 && own.indexOf(vector) < 0)
+      if (named.indexOf(spelledOf(vector)) >= 0 && own.indexOf(vector) < 0)
         own.push(vector);
     }
   }

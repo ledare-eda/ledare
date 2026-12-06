@@ -48,11 +48,16 @@ const NO_OPERATING_POINT: &str = "no operating point";
 /// Which schematic device each card that a simulation's capture lists is,
 /// and the page's key of each vector of its capture, of its bindings: each
 /// card by its path, the schematic device's names, the DUT's instance
-/// first (`Bindings.parts`); and of each net and voltage source that its
-/// capture shows, by its label, its key on the page.
+/// first (`Bindings.parts`), the instance's component in the paths that of
+/// a card that names the fixture's element; and of each net and voltage
+/// source that its capture shows, by its label, its key on the page.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Join {
-    dut: String,
+    /// The DUT's instance's component in its cards' paths, as the bindings
+    /// give them: `DUT`, or `XDUT` where another card of the testbench
+    /// claims `DUT` (sim_names' `card_components`), which no comparison
+    /// with the schematic's name finds.
+    inside: Option<String>,
     parts: HashMap<Vec<String>, Vec<String>>,
     nets: HashMap<String, String>,
     sources: HashMap<String, String>,
@@ -65,11 +70,14 @@ impl Join {
         let label = |quantity: &str, path: &[String]| {
             sim_label::label(quantity, path).map_err(|error| error.to_string())
         };
-        let mut found = Join {
-            dut: dut.to_string(),
-            ..Join::default()
-        };
+        let mut found = Join::default();
         for bound in &bindings.parts {
+            // The DUT's instance's component, of a card that the fixture
+            // names inside its element `dut`, whatever other instance of
+            // the testbench's, a driver's, sorts before it.
+            if found.inside.is_none() && bound.name.first().is_some_and(|first| first == dut) {
+                found.inside = bound.path.first().cloned();
+            }
             found.parts.insert(bound.path.clone(), bound.name.clone());
         }
         for bound in bindings.nets.iter().chain(&bindings.part_nets) {
@@ -91,9 +99,10 @@ impl Join {
     /// The schematic device of the top schematic that the listed card
     /// `card` is, and whether it is the block's own device, not one inside
     /// a child block's instance; none of a card outside the DUT's instance,
-    /// `Err` of a card that no binding names.
+    /// as the bindings' paths place it, `Err` of a card that no binding
+    /// names.
     fn part_of(&self, card: &[String]) -> Option<Result<(&str, bool), ()>> {
-        if card.first() != Some(&self.dut) {
+        if card.first() != self.inside.as_ref() {
             return None;
         }
         match self.parts.get(card).map(Vec::as_slice) {
@@ -136,6 +145,24 @@ fn net_key(name: &[String], dut: &str) -> Option<String> {
             net.to_ascii_lowercase()
         )),
         _ => None,
+    }
+}
+
+/// The place of the net of the page's key `key` among the page's nets: the
+/// key itself, but of a net inside a child's instance in the DUT's,
+/// `x<dut>.<instance>/<net>`, where the instances come in its vector's name
+/// as ngspice wrote it before step 6, `x<dut>.x<instance>.<net>`; so that
+/// the page lists its nets in the order in which it did then, of a sorted
+/// map of its vectors' names.
+fn net_order(key: &str) -> String {
+    match key.split_once('.') {
+        Some((dut, rest)) if rest.contains('/') => {
+            let mut parts: Vec<String> = rest.split('/').map(str::to_string).collect();
+            let net = parts.pop().unwrap_or_default();
+            let inside: Vec<String> = parts.iter().map(|part| format!("x{part}")).collect();
+            format!("{dut}.{}.{net}", inside.join("."))
+        }
+        _ => key.to_string(),
     }
 }
 
@@ -277,19 +304,31 @@ pub fn snapshot(simulated: &Simulated, session: &Session, dut: &str) -> Option<p
         }
     };
     // The testbench's nets and the nets inside the DUT that the capture
-    // shows, and the testbench's voltage sources, in the plot's order, each
-    // by the label that its binding gives it: never a node that no binding
-    // names, as ngspice's own inside a device or a switch's control's
-    // (spice_writer.rs, `switch_control`), which a deck that saves no vector
-    // of its own, as one whose every net is its ground, saves of all.
+    // shows, and the testbench's voltage sources, each by the label that its
+    // binding gives it: never a node that no binding names, as ngspice's own
+    // inside a device or a switch's control's (spice_writer.rs,
+    // `switch_control`), which a deck that saves no vector of its own, as
+    // one whose every net is its ground, saves of all. Each in the order of
+    // its key (`net_order`), as the page listed them before step 6, so that
+    // a view keeps its bytes whatever order the plot holds them in.
+    let mut nets: Vec<(String, &String, f64)> = Vec::new();
+    let mut sources: Vec<(&String, f64)> = Vec::new();
     for (label, value) in &point {
         if let Some(key) = join.nets.get(label) {
-            found.nets.push(key.clone());
-            found.volts.push(*value);
+            nets.push((net_order(key), key, *value));
         } else if let Some(key) = join.sources.get(label) {
-            found.sources.push(key.clone());
-            found.amps.push(*value);
+            sources.push((key, *value));
         }
+    }
+    nets.sort_by(|a, b| a.0.cmp(&b.0));
+    sources.sort_by(|a, b| a.0.cmp(b.0));
+    for (_, key, value) in nets {
+        found.nets.push(key.clone());
+        found.volts.push(value);
+    }
+    for (key, value) in sources {
+        found.sources.push(key.clone());
+        found.amps.push(value);
     }
     // A switch of the testbench's own is the behavioural source that it is
     // written as, a card at the testbench's top of kind `ASRC`, whose `i` is

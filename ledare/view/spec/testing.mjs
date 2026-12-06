@@ -560,7 +560,8 @@ export const q16 = (values) => {
 export const FREQUENCY = [1, 10, 100, 1000, 10000, 100000];
 
 // Of a check, scaled by `k`: response's AC at each of its four conditions,
-// the gain's v(out) and i(vvin) and an unnamed v(x); sweep's noise at its
+// the gain's v(out) and i(VIN) and an unnamed v(x), by the labels that a
+// solve program writes; sweep's noise at its
 // first condition alone, as where the budget kept only some.
 export function curves(k) {
   const calls = {};
@@ -583,8 +584,8 @@ export function curves(k) {
               "phase",
               ...q16(FREQUENCY.map((f, j) => -15 * j - i)),
             ],
-            ["i(vvin)", "dBA", "db", "f", f32(db.map((v) => v - 100))],
-            ["i(vvin)", "°", "phase", "c", 0],
+            ["i(VIN)", "dBA", "db", "f", f32(db.map((v) => v - 100))],
+            ["i(VIN)", "°", "phase", "c", 0],
             ["v(x)", "dBV", "db", "c", -20],
             ["v(x)", "°", "phase", "c", 0],
           ],
@@ -602,27 +603,29 @@ export function curves(k) {
         xu: "Hz",
         x: 0,
         s: [
+          // The input's density first, which the tab passes over for the
+          // output's.
+          ["input_noise_spectrum", "V/√Hz", "", "f", f32(FREQUENCY.map(() => 1e-8))],
           [
-            "onoise_spectrum",
+            "input_noise_spectrum",
+            "V",
+            "sum",
+            "f",
+            f32(FREQUENCY.map((f, j) => 2e-8 * j)),
+          ],
+          [
+            "output_noise_spectrum",
             "V/√Hz",
             "",
             "f",
             f32(FREQUENCY.map((f) => 1e-8 / Math.sqrt(f))),
           ],
           [
-            "onoise_spectrum",
+            "output_noise_spectrum",
             "V",
             "sum",
             "f",
             f32(FREQUENCY.map((f, j) => 1e-8 * j)),
-          ],
-          ["inoise_spectrum", "V/√Hz", "", "f", f32(FREQUENCY.map(() => 1e-8))],
-          [
-            "inoise_spectrum",
-            "V",
-            "sum",
-            "f",
-            f32(FREQUENCY.map((f, j) => 2e-8 * j)),
           ],
         ],
       },
