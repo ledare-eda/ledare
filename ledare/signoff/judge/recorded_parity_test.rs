@@ -237,17 +237,15 @@ impl Harness {
         )
     }
 
-    fn run_judge_filtered(
-        &mut self,
-        argv: &[String],
-        filter: Option<&str>,
-    ) -> (i32, BTreeMap<String, (&'static str, Option<String>)>) {
+    /// The judge on `argv`, filtered by `filter`: its status, each case's
+    /// outcome, and what it printed.
+    fn run_judge_said(&mut self, argv: &[String], filter: Option<&str>) -> (i32, Outcomes, String) {
         let m = self.flush_manifest();
         let out = self.next_out_dir();
         let xml = self.dir.join(format!("test_{}.xml", self.counter));
         let xml_s = xml.display().to_string();
         let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
-        let status = with_env(
+        let ended = with_env(
             &[
                 ("RUNFILES_MANIFEST_FILE", Some(&m)),
                 ("RUNFILES_DIR", None),
@@ -255,9 +253,18 @@ impl Harness {
                 ("TESTBRIDGE_TEST_ONLY", filter),
                 ("XML_OUTPUT_FILE", Some(&xml_s)),
             ],
-            || signoff_judge::run(&os).status,
+            || signoff_judge::run(&os),
         );
-        (status, parse_outcomes(&xml))
+        (
+            ended.status,
+            parse_outcomes(&xml),
+            String::from_utf8_lossy(&ended.stdout).into_owned(),
+        )
+    }
+
+    fn run_judge_filtered(&mut self, argv: &[String], filter: Option<&str>) -> (i32, Outcomes) {
+        let (status, outcomes, _) = self.run_judge_said(argv, filter);
+        (status, outcomes)
     }
 
     fn run_judge(
@@ -338,6 +345,50 @@ fn declared_signoff_list(pdk: &str) -> PdkList {
     }
 }
 
+/// Each case of a run's JUnit XML, by its name: its outcome, and its
+/// message where it has one.
+type Outcomes = BTreeMap<String, (&'static str, Option<String>)>;
+
+/// The problems that fail each entry that a run of the judge failed, in
+/// their order, each line under its heading, "The <key> check fails:".
+fn entry_problems(said: &str) -> BTreeMap<String, Vec<String>> {
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut current: Option<String> = None;
+    for line in said.lines() {
+        if let Some(key) = line
+            .strip_prefix("The ")
+            .and_then(|rest| rest.strip_suffix(" check fails:"))
+        {
+            found.entry(key.to_owned()).or_default();
+            current = Some(key.to_owned());
+        } else if let Some(problem) = current.as_ref().and(line.strip_prefix("  ")) {
+            let key = current.as_ref().expect("a heading");
+            found
+                .get_mut(key)
+                .expect("its problems")
+                .push(problem.to_owned());
+        } else {
+            current = None;
+        }
+    }
+    found
+}
+
+/// The single cuts that the block states, each item with its count, as the
+/// redundant cuts' failure names them ("<item> has <count> stated single
+/// cuts"), of `problems`, that entry's.
+fn stated_cuts(problems: &[String]) -> BTreeSet<(String, i64)> {
+    problems
+        .iter()
+        .filter_map(|problem| {
+            let named = problem.strip_prefix("redundant_cuts: ")?;
+            let (head, _) = named.split_once(" stated single cuts")?;
+            let (item, count) = head.rsplit_once(" has ")?;
+            Some((item.to_owned(), count.parse().ok()?))
+        })
+        .collect()
+}
+
 fn parse_outcomes(xml_path: &Path) -> BTreeMap<String, (&'static str, Option<String>)> {
     let xml = std::fs::read_to_string(xml_path).expect("read test.xml");
     let doc = roxmltree::Document::parse(&xml).expect("valid JUnit XML");
@@ -366,118 +417,183 @@ fn parse_outcomes(xml_path: &Path) -> BTreeMap<String, (&'static str, Option<Str
     map
 }
 
+/// The entries that a recorded report fails, each with how many problems
+/// its failure names.
+type Failing = &'static [(&'static str, usize)];
+
 /// Independently recorded expected failing hazards for every one of the 32
 /// recorded `SignoffReport` goldens in `conformance_reports_golden.txtpb`:
 /// exactly the hazards that the answers program's whole-report `signoff`
 /// mode failed of each, judged by the PDK's sign-off tool's configuration
 /// alone, which held them to this table until it was deleted (c46abda93);
-/// the judge printed every one of that mode's problems of them too.
-const RECORDED_SIGNOFF_FAILURES: &[(&str, &[&str])] = &[
+/// the judge printed every one of that mode's problems of them too. Each
+/// hazard has the number of problems that the judge's failure of its entry
+/// names, on the declared list, so that a failing entry's findings can
+/// neither shrink nor grow unseen.
+const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
     (
         "contact_coverage_gf180mcuD",
-        &["contact_coverage", "redundant_cuts", "well_bias"],
+        &[
+            ("contact_coverage", 1),
+            ("redundant_cuts", 1),
+            ("well_bias", 1),
+        ],
     ),
     (
         "contact_coverage_sky130A",
-        &["contact_coverage", "redundant_cuts", "well_bias"],
+        &[
+            ("contact_coverage", 2),
+            ("redundant_cuts", 1),
+            ("well_bias", 1),
+        ],
     ),
     (
         "device_sizes_gf180mcuD",
-        &["device_sizes", "redundant_cuts", "well_bias"],
+        &[("device_sizes", 1), ("redundant_cuts", 1), ("well_bias", 1)],
     ),
     (
         "device_sizes_sky130A",
-        &["device_sizes", "redundant_cuts", "well_bias"],
+        &[("device_sizes", 1), ("redundant_cuts", 1), ("well_bias", 1)],
     ),
     (
         "matched_cuts_gf180mcuD",
-        &["matched_cuts", "redundant_cuts", "well_bias"],
+        &[("matched_cuts", 2), ("redundant_cuts", 3), ("well_bias", 2)],
     ),
     (
         "matched_cuts_sky130A",
-        &["matched_cuts", "redundant_cuts", "well_bias"],
+        &[("matched_cuts", 2), ("redundant_cuts", 3), ("well_bias", 2)],
     ),
     (
         "mos_capacitor_area_gf180mcuD",
-        &["mos_capacitor_area", "tap_contacts", "well_bias"],
+        &[
+            ("mos_capacitor_area", 1),
+            ("tap_contacts", 1),
+            ("well_bias", 1),
+        ],
     ),
     (
         "mos_capacitor_area_sky130A",
         &[
-            "mos_capacitor_area",
-            "tap_contacts",
-            "tap_distance",
-            "well_bias",
+            ("mos_capacitor_area", 1),
+            ("tap_contacts", 1),
+            ("tap_distance", 1),
+            ("well_bias", 1),
         ],
     ),
-    ("redundant_cuts_gf180mcuD", &["redundant_cuts", "well_bias"]),
-    ("redundant_cuts_sky130A", &["redundant_cuts", "well_bias"]),
+    (
+        "redundant_cuts_gf180mcuD",
+        &[("redundant_cuts", 2), ("well_bias", 1)],
+    ),
+    (
+        "redundant_cuts_sky130A",
+        &[("redundant_cuts", 2), ("well_bias", 1)],
+    ),
     ("routing_over_resistors_gf180mcuD", &[]),
     (
         "routing_over_resistors_sky130A",
-        &["routing_over_resistors"],
+        &[("routing_over_resistors", 1)],
     ),
     (
         "speed_critical_fanout_gf180mcuD",
-        &["redundant_cuts", "speed_critical_fanout", "well_bias"],
+        &[
+            ("redundant_cuts", 11),
+            ("speed_critical_fanout", 1),
+            ("well_bias", 11),
+        ],
     ),
     (
         "speed_critical_fanout_sky130A",
-        &["redundant_cuts", "speed_critical_fanout", "well_bias"],
+        &[
+            ("redundant_cuts", 11),
+            ("speed_critical_fanout", 1),
+            ("well_bias", 11),
+        ],
     ),
-    ("tap_contacts_gf180mcuD", &["tap_contacts", "well_bias"]),
+    (
+        "tap_contacts_gf180mcuD",
+        &[("tap_contacts", 1), ("well_bias", 1)],
+    ),
     (
         "tap_contacts_sky130A",
-        &["tap_contacts", "tap_distance", "well_bias"],
+        &[("tap_contacts", 1), ("tap_distance", 1), ("well_bias", 1)],
     ),
     (
         "tap_distance_gf180mcuD",
-        &["redundant_cuts", "tap_distance", "well_bias"],
+        &[("redundant_cuts", 1), ("tap_distance", 1), ("well_bias", 1)],
     ),
     (
         "tap_distance_sky130A",
-        &["redundant_cuts", "tap_distance", "well_bias"],
+        &[("redundant_cuts", 1), ("tap_distance", 1), ("well_bias", 1)],
     ),
-    ("well_bias_gf180mcuD", &["redundant_cuts", "well_bias"]),
-    ("well_bias_sky130A", &["redundant_cuts", "well_bias"]),
-    ("antenna_gf180mcuD", &["redundant_cuts", "well_bias"]),
-    ("antenna_sky130A", &["redundant_cuts", "well_bias"]),
+    (
+        "well_bias_gf180mcuD",
+        &[("redundant_cuts", 5), ("well_bias", 4)],
+    ),
+    (
+        "well_bias_sky130A",
+        &[("redundant_cuts", 5), ("well_bias", 4)],
+    ),
+    (
+        "antenna_gf180mcuD",
+        &[("redundant_cuts", 3), ("well_bias", 2)],
+    ),
+    (
+        "antenna_sky130A",
+        &[("redundant_cuts", 3), ("well_bias", 2)],
+    ),
     (
         "matched_cuts_unmatched_gf180mcuD",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 3), ("well_bias", 2)],
     ),
     (
         "matched_cuts_unmatched_sky130A",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 3), ("well_bias", 2)],
     ),
     (
         "redundant_cuts_stated_gf180mcuD",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 2), ("well_bias", 1)],
     ),
     (
         "redundant_cuts_stated_sky130A",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 2), ("well_bias", 1)],
     ),
     (
         "redundant_cuts_two_gf180mcuD",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 1), ("well_bias", 1)],
     ),
     (
         "redundant_cuts_two_sky130A",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 1), ("well_bias", 1)],
     ),
     (
         "repaired_in_cell_gf180mcuD",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 3), ("well_bias", 3)],
     ),
-    ("repaired_in_cell_sky130A", &["redundant_cuts", "well_bias"]),
+    (
+        "repaired_in_cell_sky130A",
+        &[("redundant_cuts", 3), ("well_bias", 3)],
+    ),
     (
         "repaired_in_child_gf180mcuD",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 3), ("well_bias", 3)],
     ),
     (
         "repaired_in_child_sky130A",
-        &["redundant_cuts", "well_bias"],
+        &[("redundant_cuts", 3), ("well_bias", 3)],
+    ),
+];
+
+/// The single cuts that the block states in each recorded report that
+/// states any, each item with its count, exactly as the redundant cuts'
+/// failure names them; none of every other recorded report.
+const RECORDED_STATED_CUTS: &[(&str, &[(&str, i64)])] = &[
+    (
+        "redundant_cuts_stated_gf180mcuD",
+        &[("b: contact", 2), ("b: via1", 1)],
+    ),
+    (
+        "redundant_cuts_stated_sky130A",
+        &[("b: mcon", 2), ("b: via1", 1)],
     ),
 ];
 
@@ -528,7 +644,8 @@ fn verdict_hazards(report: &SignoffReport) -> BTreeSet<&str> {
 /// check's and not the judge's of a check that never ran ("did not report
 /// it"); then the run's status, one case of each of the list's entries, and
 /// each entry's outcome: `skipped` of an unimplemented one, `failure` of one
-/// of `expected_failing`, else `passed`.
+/// of `expected_failing`, else `passed`. It gives the problems of each entry
+/// that failed (`entry_problems`).
 ///
 /// Called by `recorded_signoff_reports_keep_their_verdicts_per_entry` for
 /// every recorded report, and directly exercised by
@@ -546,7 +663,7 @@ fn verify_recorded_signoff_verdicts(
     list_rloc: &str,
     pdk_manifest: &str,
     signoff_config: &str,
-) -> Result<(), String> {
+) -> Result<BTreeMap<String, Vec<String>>, String> {
     let judged = judged_signoff_keys(pdk_list);
     let mut held = verdict_hazards(report);
     held.extend(expected_failing.iter().copied());
@@ -581,7 +698,7 @@ fn verify_recorded_signoff_verdicts(
         argv.push(format!("--report={rep_rloc}"));
         argv.push(format!("--config={signoff_config}"));
     }
-    let (status, outcomes) = h.run_judge(&argv);
+    let (status, outcomes, said) = h.run_judge_said(&argv, None);
     let expected_status = if expected_failing.is_empty() { 0 } else { 1 };
     if status != expected_status {
         return Err(format!(
@@ -611,7 +728,7 @@ fn verify_recorded_signoff_verdicts(
             ));
         }
     }
-    Ok(())
+    Ok(entry_problems(&said))
 }
 
 // =========================================================================
@@ -623,33 +740,53 @@ fn verify_recorded_signoff_verdicts(
 /// to its own expectation of `RECORDED_SIGNOFF_FAILURES`, which it takes once:
 /// a report of a name that the table doesn't name, or that another report
 /// took already, is refused, and so is a name of the table that no report
-/// takes, so that two copies of one recorded case can't stand for another.
+/// takes, a report whose payload another's repeats byte for byte under its
+/// own name, and one of another PDK than its name's, so that no recorded
+/// case can stand for another. Each failing entry's failure names as many
+/// problems as the table gives it, and the redundant cuts' names exactly the
+/// single cuts that `RECORDED_STATED_CUTS` gives the report, each item with
+/// its count, so that no failing entry's findings shrink, grow or change
+/// count unseen.
 fn verify_recorded_signoff_set(h: &mut Harness, goldens: &ReportGoldens) -> Result<(), String> {
-    let mut expected_by_name: BTreeMap<&str, BTreeSet<&str>> = RECORDED_SIGNOFF_FAILURES
-        .iter()
-        .map(|&(name, failing)| (name, failing.iter().copied().collect()))
-        .collect();
+    let mut expected_by_name: BTreeMap<&str, Failing> =
+        RECORDED_SIGNOFF_FAILURES.iter().copied().collect();
     if expected_by_name.len() != RECORDED_SIGNOFF_FAILURES.len() {
         return Err("RECORDED_SIGNOFF_FAILURES names a report twice".to_owned());
+    }
+    if let Some((stray, _)) = RECORDED_STATED_CUTS
+        .iter()
+        .find(|(name, _)| !expected_by_name.contains_key(name))
+    {
+        return Err(format!(
+            "RECORDED_STATED_CUTS names {stray}, which no expectation names"
+        ));
     }
     let gf_list = declared_signoff_list("gf180mcuD");
     let sky_list = declared_signoff_list("sky130A");
     let gf_list_rloc = h.write_proto("_main/gf_list.binpb", &gf_list);
     let sky_list_rloc = h.write_proto("_main/sky_list.binpb", &sky_list);
+    let mut payloads: BTreeMap<Vec<u8>, &str> = BTreeMap::new();
     for (idx, golden) in goldens.reports.iter().enumerate() {
+        let name = golden.name.as_str();
         let report = golden
             .report
             .as_option()
-            .ok_or_else(|| format!("{} holds no SignoffReport", golden.name))?;
-        let expected_failing = expected_by_name
-            .remove(golden.name.as_str())
-            .ok_or_else(|| {
-                format!(
-                    "{} has no expectation left: RECORDED_SIGNOFF_FAILURES doesn't name it, or \
-                 another recorded report took it",
-                    golden.name
-                )
-            })?;
+            .ok_or_else(|| format!("{name} holds no SignoffReport"))?;
+        let expected = expected_by_name.remove(name).ok_or_else(|| {
+            format!(
+                "{name} has no expectation left: RECORDED_SIGNOFF_FAILURES doesn't name it, or \
+                 another recorded report took it"
+            )
+        })?;
+        if let Some(other) = payloads.insert(report.encode_to_vec(), name) {
+            return Err(format!(
+                "{name}'s report is {other}'s, byte for byte: one recorded case stands for \
+                 another"
+            ));
+        }
+        if !name.ends_with(&format!("_{}", report.pdk)) {
+            return Err(format!("{name}'s report is of {}", report.pdk));
+        }
         let (pdk_list, list_rloc, pdk_manifest, signoff_config) = if report.pdk == "gf180mcuD" {
             (
                 &gf_list,
@@ -665,17 +802,40 @@ fn verify_recorded_signoff_set(h: &mut Harness, goldens: &ReportGoldens) -> Resu
                 SKY130_SIGNOFF_CONFIG,
             )
         };
-        verify_recorded_signoff_verdicts(
+        let failing: BTreeSet<&str> = expected.iter().map(|&(hazard, _)| hazard).collect();
+        let problems = verify_recorded_signoff_verdicts(
             h,
-            &golden.name,
+            name,
             &idx.to_string(),
             report,
-            &expected_failing,
+            &failing,
             pdk_list,
             list_rloc,
             pdk_manifest,
             signoff_config,
         )?;
+        let stated = stated_cuts(problems.get("redundant_cuts").map_or(&[], Vec::as_slice));
+        let expected_stated: BTreeSet<(String, i64)> = RECORDED_STATED_CUTS
+            .iter()
+            .find(|(stated_name, _)| *stated_name == name)
+            .map_or(&[][..], |(_, cuts)| cuts)
+            .iter()
+            .map(|&(item, count)| (item.to_owned(), count))
+            .collect();
+        if stated != expected_stated {
+            return Err(format!(
+                "redundant_cuts on {name}: its failure names the stated single cuts \
+                 {stated:?}, expected {expected_stated:?}"
+            ));
+        }
+        for &(hazard, count) in expected {
+            let named = problems.get(hazard).map_or(0, Vec::len);
+            if named != count {
+                return Err(format!(
+                    "{hazard} on {name}: its failure names {named} problems, expected {count}"
+                ));
+            }
+        }
     }
     if !expected_by_name.is_empty() {
         return Err(format!(
@@ -1419,8 +1579,11 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
     }
 }
 
-/// Each recorded case is tested once: a second copy of one recorded report
-/// in another's place is refused, as is a recorded report left out.
+/// Each recorded case is tested once and whole: a second copy of one
+/// recorded report in another's place is refused, as is a recorded report
+/// left out, another case's payload under a case's own name, a stated single
+/// cut taken out or its count changed, and a failing entry's finding taken
+/// out, though each failing entry still fails.
 #[test]
 fn recorded_reports_are_each_tested_once() {
     let goldens = load_goldens("CONFORMANCE_REPORTS");
@@ -1451,6 +1614,75 @@ fn recorded_reports_are_each_tested_once() {
         err.contains("no recorded report took") && err.contains("tap_distance_sky130A"),
         "{err}"
     );
+
+    // Another case's payload under the case's own name: both reports name
+    // the same cell, so only their payloads tell them apart.
+    let mut relabelled = goldens.clone();
+    relabelled.reports[at("redundant_cuts_stated_gf180mcuD")].report = goldens.reports
+        [at("redundant_cuts_gf180mcuD")]
+    .report
+    .clone();
+    let err = verify_recorded_signoff_set(&mut h, &relabelled)
+        .expect_err("another case's payload under a case's name must be refused");
+    assert!(
+        err.contains("redundant_cuts_stated_gf180mcuD's report is redundant_cuts_gf180mcuD's"),
+        "{err}"
+    );
+
+    // A changed recorded case, whose failing entries still fail: a stated
+    // single cut taken out, while another still fails the redundant cuts; a
+    // stated count changed; and a finding of a failing entry taken out.
+    let changed = |edit: &dyn Fn(&mut SignoffReport), case: &str| {
+        let mut changed = goldens.clone();
+        edit(changed.reports[at(case)].report.get_or_insert_default());
+        changed
+    };
+    let stated = "redundant_cuts_stated_gf180mcuD";
+    for (tag, edited) in [
+        (
+            "a statement taken out",
+            changed(&|r| r.stated.retain(|s| s.item != "b: contact"), stated),
+        ),
+        (
+            "a stated count changed",
+            changed(
+                &|r| {
+                    for s in r.stated.iter_mut().filter(|s| s.item == "b: contact") {
+                        s.cuts = 19;
+                    }
+                },
+                stated,
+            ),
+        ),
+    ] {
+        let err = verify_recorded_signoff_set(&mut h, &edited)
+            .expect_err("a changed stated single cut must be refused");
+        assert!(
+            err.starts_with(&format!(
+                "redundant_cuts on {stated}: its failure names the stated single cuts"
+            )),
+            "{tag}: {err}"
+        );
+    }
+    let fewer = changed(
+        &|r| {
+            let at = r
+                .findings
+                .iter()
+                .position(|f| f.hazard == "well_bias")
+                .expect("a well bias finding");
+            r.findings.remove(at);
+        },
+        "well_bias_gf180mcuD",
+    );
+    let err = verify_recorded_signoff_set(&mut h, &fewer)
+        .expect_err("a failing entry's finding taken out must be refused");
+    assert!(
+        err.starts_with(
+            "well_bias on well_bias_gf180mcuD: its failure names 3 problems, expected 4"
+        ),
+        "{err}"
+    );
 }
 
 #[test]
@@ -1474,7 +1706,7 @@ fn recorded_verdicts_catch_an_extra_failing_hazard() {
     } else {
         (SKY130_MANIFEST, SKY130_SIGNOFF_CONFIG)
     };
-    let expected_set: BTreeSet<&str> = base_expected.iter().copied().collect();
+    let expected_set: BTreeSet<&str> = base_expected.iter().map(|&(hazard, _)| hazard).collect();
     let extra_hazard = ["well_bias", "tap_distance", "tap_contacts"]
         .into_iter()
         .find(|h| !expected_set.contains(h))
@@ -1618,13 +1850,13 @@ fn recorded_verdicts_catch_an_extra_failing_hazard() {
     // estimates and its `checked` taken out of the report, so that the
     // judge fails its entry as one that "did not report it", which the
     // expectation alone would match; the check refuses the report instead.
-    let gone = *base_expected.first().expect("an expected failure");
+    let (gone, _) = *base_expected.first().expect("an expected failure");
     let mut unreported = base_report.clone();
     unreported.checked.retain(|c| c != gone);
     unreported.findings.retain(|f| f.hazard != gone);
     unreported.errors.retain(|e| e.hazard != gone);
     unreported.estimated.retain(|e| e.hazard != gone);
-    let expected_base: BTreeSet<&str> = base_expected.iter().copied().collect();
+    let expected_base: BTreeSet<&str> = base_expected.iter().map(|&(hazard, _)| hazard).collect();
     let err = verify_recorded_signoff_verdicts(
         &mut h,
         base_name,
