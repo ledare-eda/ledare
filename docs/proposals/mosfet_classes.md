@@ -62,11 +62,12 @@ data:
 The format is made for the classes that follow, which both PDKs tell by a set of
 markers, some shared: GF180MCU's 5 V devices are Dualgate with V5_XTOR, and
 SKY130's low-threshold devices are `lvtn` and its 5 V ones `hvi`
-([below](#which-markers-the-pdks-classes-take)). For the rows, those become
-descriptor work and tests rather than new mechanisms. The native devices of both
-PDKs fit the format but ask more of the drawing, which is stated and not
-designed here. All of these are [left for later](#left-for-later), as are deep
-n-well, bipolar transistors and a supply of a class other than `core`.
+([below](#which-markers-the-pdks-classes-take)). Those fit the format, and what
+their drawing asks beyond it (how `hvi` meets an n-well's edge, how a marked row
+shares a well with unmarked ones) is confirmed in their own steps. The native
+devices of both PDKs fit the format but ask more of the drawing, which is stated
+and not designed here. All of these are [left for later](#left-for-later), as
+are deep n-well, bipolar transistors and a supply of a class other than `core`.
 
 ## Why
 
@@ -342,11 +343,11 @@ matter to the design:
 
 - **A marker that may not stand over a whole run.** NAT takes no n-well under it
   (NAT.10) and no two diffusions on different potentials under one shape
-  (NAT.6); the deck also refuses, under it, poly that joins two gates, unrelated
-  poly nearer than 0.3 µm, poly that crosses no diffusion or lies under a
-  resistor's marker, and n-diffusion that no gate crosses (NAT.9, NAT.11,
-  NAT.12). A run of native devices may need a NAT shape around each, where
-  Dualgate over the same run is one band.
+  (NAT.6). Of what lies under it, the deck refuses n-diffusion that interacts
+  with no drawn poly (NAT.11), and poly that interacts with no COMP or that
+  overlaps a resistor's marker (NAT.12); and it keeps drawn poly outside NAT 0.3
+  µm from it (NAT.9). A run of native devices may need a NAT shape around each,
+  where Dualgate over the same run is one band.
 - **A rule from one marker to another of its run.** NAT.8 asks Dualgate over NAT
   for the 6 V native device. (Between markers of two runs, SKY130's lvtn.9 keeps
   `lvtn` 0.38 µm from `hvtp`.)
@@ -563,10 +564,12 @@ shape are those of the markers over it.
 
 A marker's space to what stands outside it has one reader,
 `Tech::marker_space(marker, layer)`, which frame placement, the seam table and
-`finish` share ([below](#between-frames-and-between-cells)). The marker's
-enclosures of what stands inside it are read apart from it, by the band's
-assembly and `finish`'s check. No code path then holds a band's own contents to
-an outside space.
+`finish` share ([below](#between-frames-and-between-cells)). It reads a layer by
+its GDS layer, as the seam table does today and `facing` does not: the space
+that the marker gives `poly` is the space to `resistor` too, gf180mcuD's other
+name for Poly2's 30/0. The marker's enclosures of what stands inside it are read
+apart from it, by the band's assembly and `finish`'s check. No code path then
+holds a band's own contents to an outside space.
 
 **What is checked of the two lists**, where `Tech` is built from a descriptor,
 which every layout's placement and lowering do, so that any descriptor is held
@@ -587,11 +590,11 @@ to it and not only the repository's in its own test:
   fill, no statement of a layout's;
 - a marker's layer's least space is above 0;
 - a marker gives a space above 0 to each layer that a band's contributors are
-  on, outside it: diffusion, taps, poly and n-wells, and so every layer that
-  shares a GDS layer with one of them. Without it nothing would keep a
-  neighbour's gate out of a band: placement and the seam table pass over a pair
-  of layers with no space, and a gate that stood under the band would read, to
-  the decks and to `finish`, as the marker's;
+  on, outside it: diffusion, taps, poly and n-wells, by their GDS layers, so
+  that an entry for one name serves the others that share its layer. Without it
+  nothing would keep a neighbour's gate out of a band: placement and the seam
+  table pass over a pair of layers with no space, and a gate that stood under
+  the band would read, to the decks and to `finish`, as the marker's;
 - where two markers of one entry change the same figure, the entry's view takes
   the larger, as everywhere that two views meet.
 
@@ -878,6 +881,18 @@ takes the marker's space to that layer outside it, by the same
 `Tech::marker_space`, and between two markers the rule of two layer names. A
 child cell with a band then stands at a parent's seam like any cell. No
 `seam_spaces` entry is added for it.
+
+**Cells that abut** are the one place where the table does not decide. Two
+shapes that each stand within its own cell's edge are held by the cells'
+margins, half a layer's ordinary space each, and are exempt from the table
+unless one of them asks more than that (`stacking::seam_holds`, `asking_more`,
+which asks a layer of itself). A margin knows nothing of a marker, and the sum
+of two layers' margins can fall short of a marker's space to another layer or to
+another marker. So a shape that a marker concerns always asks more: a marker's
+own shape, and, where a marker is among the layers present, a shape on a layer
+that the marker gives a space outside it or changes a figure of. Every such pair
+keeps the table's space, abutting or not. Two cells that would abut under one
+band between them need their bands merged, which is left for later.
 
 The seam table's test against the ledger extends to the 6 V figures where
 `dualgate` is present; today it sets them aside.
@@ -1237,7 +1252,12 @@ The placement by class (step 3), on the fixture descriptor:
   - `finish` refuses a gate under B alone, which is no class's, and takes the
     view under A for a shape under A alone;
   - the seam table, given A among the layers present, returns A's figures and
-    none of B's; given both, the larger of the two.
+    none of B's; given both, the larger of the two;
+  - two cells that state that they abut, one with a band of A and one with a
+    band of B, each band within its cell's margin, are placed edge to edge only
+    at the two markers' space, and likewise a band of A beside the other cell's
+    unmarked poly at A's space to poly, where the margins alone would have let
+    each pair nearer.
 - **The lists' checks**, made where `Tech` is built and so of a descriptor
   varied in memory too, refuse: two entries for one class; two entries of the
   same set of markers, two with none among them; an entry that names a class
