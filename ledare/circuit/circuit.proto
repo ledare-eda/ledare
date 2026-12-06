@@ -55,7 +55,8 @@ message Module {
   // Was `external_spice`, a module's SPICE text, until step 6 of
   // proposals/pdk_packages.md: a circuit holds no SPICE text, and the
   // simulator writes its own of the cards (decisions/netlists_and_simulation.md,
-  // "Ledare writes the external SPICE that ngspice reads, ...").
+  // "Ledare writes the SPICE that ngspice reads of an extracted block from the
+  // block's typed cards, ...").
   reserved 5;
   reserved "external_spice";
 }

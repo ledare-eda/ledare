@@ -9,8 +9,8 @@ A block of a layout's extraction is made of the extraction's typed result
 `<schematic module>_extracted` and of the schematic's ports, so that a bench
 can use it in place of the schematic. The deck compiler writes the cards
 (ledare/toolbox/ngspice/compile/body.rs): no circuit holds SPICE text
-(decisions/netlists_and_simulation.md, "Ledare writes the external SPICE
-that ngspice reads, ...").
+(decisions/netlists_and_simulation.md, "Ledare writes the SPICE that ngspice
+reads of an extracted block from the block's typed cards, ...").
 
 Results of a layout that doesn't match its schematic don't describe the
 block, so a block is only made of an extraction together with a passing LVS
