@@ -4211,16 +4211,18 @@ another's and from each other, and a type's program and the deck compiler start
 once per type and round, skipping empty rounds through `answer`, as its decision
 says ("A measurement type is a program of its own, ..."); a type's extractions
 and a search's advances, whose requests name their plots in the pool's results,
-are answered in an action of the type's own too, but keyed on every stage's
-results' directories, so that a change to any session of the pool reruns each
-type's answer, which gives the same bytes where its own sessions didn't change
-("A spec check's extractions and a search's advances name each analysis's plot
-...", below); and a call is planned at the condition at which the Python check
-planned its entry, so that each request of a port was the Python's, but the
-loop's (proposals/done/measurements.md, step 5). Each expression is typed again
-in the units of its names' values, the files' (`scope.rs`), a formula's value
-its expression's at the call's condition (`spec_format::Values`), and evaluated
-by the quantity crate, so that a value was the double that the Python bench
+are answered in an action of the type's own too, but keyed on results'
+directories of the pool, an extraction's on every stage's and an advance's on
+those of the stages before its round, so that a change to any session of those
+reruns each type's answer, which gives the same bytes where its own sessions
+didn't change ("A spec check's extractions, a search's advances and a spec
+view's show calls name each analysis's plot ...", below); and a call is planned
+at the condition at which the Python check planned its entry, so that each
+request of a port was the Python's, but the loop's
+(proposals/done/measurements.md, step 5). Each expression is typed again in the
+units of its names' values, the files' (`scope.rs`), a formula's value its
+expression's at the call's condition (`spec_format::Values`), and evaluated by
+the quantity crate, so that a value was the double that the Python bench
 computed; an unset number of a block's message reads its declared default, which
 buffa's reflection doesn't give. An instance's own condition sets its corner,
 its temperature and its supply as stated, which no cap lowers, as a Python
