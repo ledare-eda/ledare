@@ -1732,38 +1732,40 @@ row draws each half of its own nets by the same search and mirrors the right
 one, so where the nets that nothing takes in one half are the images of those in
 the other, the pads are mirror images wherever each half's stands, off its
 centre too; where a join takes a net in one half and nothing takes its image,
-only the image's pad grows, and the two differ (below; untaken_one_side.stk
-draws 0.26 by 0.34 um beside 0.43 by 0.34 um on gf180mcuD, 0.26 by 0.29 um
-beside 0.26 by 0.32 um on sky130A). Each pad is held to the pads that grew
-before it as they grew, found through the index of the row's metal as first
-drawn by a query that reaches as much further as any pad has grown; so where one
-pad grows far, each after it reads more of the row, and the growth is quadratic
-in the untaken pads of one row at worst. A test's unoptimized build drew a row
-of 2,047 untaken pads in 50 ms on gf180mcuD and 53 ms on sky130A, against 32 and
-36 ms without the growth, where scanning every grown pad for each candidate took
-226 ms on gf180mcuD (the review's probe; its 511 pads took 22 ms); those pads
-grow little, so each query reads its neighbours alone. A row holds a handful, so
-no index of the grown pads is kept. The rows then hold the whole assembled row,
-both halves of a mirrored one, to the same spaces: each untaken net's m1 against
-every other net's at the drawn space and its own net's that it doesn't touch at
-the layer's space (rows/native.rs, `untaken_room`, through a spatial index), as
-a half's search can't see across its axis; and its pieces to the least area. A
-pad grows covering no gate, so no matched group's coverage and no `same_metal`
-statement changes, and within the row's extent. Beyond the row, nothing fixed
-stands nearer than before: the gaps between native rows are found of their
-shapes, each layer's space raised by the wide metal's among them by each shape's
-short side (rows/stacking.rs, `rules_gap` and `wide_space`), so other rows keep
-the rules from it; and the lowering's proof reads it as a shape drawn before the
-routing, against every route, at the wide metal's space too (routing.md, "An
-order keeps a shape's wide-metal space ..."). No m1 of a row of transistors is
-wide: its widest, a butted tap's on both PDKs, is 830 nm across on gf180mcuD and
-620 nm on sky130A, under their wide widths of 10.005 um and 3 um, and a grown
-pad stays within its region, narrower still, so no wide metal's space stands
-beside a grown pad. A pad that no rectangle grows, or whose metal stands nearer
-the row's other metal than those spaces, is refused at the row's line, with its
-net and the ways out, wider fingers or routing of its own, in a diagram's words
-or a script's (`PlaceRequest.script`); `finish`'s check stays the backstop of
-what no row draws, a direct drawing's and a Python layout's.
+only the image's pad may grow, so the two differ where it is under the least
+(untaken_one_side.stk's narrow fingers draw 0.26 by 0.34 um beside 0.43 by 0.34
+um on gf180mcuD, 0.26 by 0.29 um beside 0.26 by 0.32 um on sky130A) and stay
+mirror images where it holds the area as drawn (the same diagram at 1 um
+fingers). Each pad is held to the pads that grew before it as they grew, found
+through the index of the row's metal as first drawn by a query that reaches as
+much further as any pad has grown; so where one pad grows far, each after it
+reads more of the row, and the growth is quadratic in the untaken pads of one
+row at worst. A test's unoptimized build drew a row of 2,047 untaken pads in 50
+ms on gf180mcuD and 53 ms on sky130A, against 32 and 36 ms without the growth,
+where scanning every grown pad for each candidate took 226 ms on gf180mcuD (the
+review's probe; its 511 pads took 22 ms); those pads grow little, so each query
+reads its neighbours alone. A row holds a handful, so no index of the grown pads
+is kept. The rows then hold the whole assembled row, both halves of a mirrored
+one, to the same spaces: each untaken net's m1 against every other net's at the
+drawn space and its own net's that it doesn't touch at the layer's space
+(rows/native.rs, `untaken_room`, through a spatial index), as a half's search
+can't see across its axis; and its pieces to the least area. A pad grows
+covering no gate, so no matched group's coverage and no `same_metal` statement
+changes, and within the row's extent. Beyond the row, nothing fixed stands
+nearer than before: the gaps between native rows are found of their shapes, each
+layer's space raised by the wide metal's among them by each shape's short side
+(rows/stacking.rs, `rules_gap` and `wide_space`), so other rows keep the rules
+from it; and the lowering's proof reads it as a shape drawn before the routing,
+against every route, at the wide metal's space too (routing.md, "An order keeps
+a shape's wide-metal space ..."). No m1 of a row of transistors is wide: its
+widest, a butted tap's on both PDKs, is 830 nm across on gf180mcuD and 620 nm on
+sky130A, under their wide widths of 10.005 um and 3 um, and a grown pad stays
+within its region, narrower still, so no wide metal's space stands beside a
+grown pad. A pad that no rectangle grows, or whose metal stands nearer the row's
+other metal than those spaces, is refused at the row's line, with its net and
+the ways out, wider fingers or routing of its own, in a diagram's words or a
+script's (`PlaceRequest.script`); `finish`'s check stays the backstop of what no
+row draws, a direct drawing's and a Python layout's.
 
 On gf180mcuD's 0.36 um fingers the pad of 0.26 by 0.34 um grows across to 0.43
 by 0.34 um, and on sky130A's 0.42 um along to 0.26 by 0.32 um. A pad grown
@@ -1779,29 +1781,34 @@ lowering then spreads the rows; the rows don't anticipate the routing, so no
 search for a pad that leaves the lanes is made. A wire of the net's own, the way
 the refusal offers, costs a track of its own instead. Each half of a mirrored
 row is drawn of its own nets, so a pair whose nets are both untaken grows alike;
-a net whose image a join takes grows on its own side alone, as its routing
-differs anyway. A net of a row whose contacts some join takes keeps its pads: an
-untaken one in another region of diffusion is an open, which `finish` refuses.
-Taps', resistors' and cells' contacts are no sources or drains, so none of them
-grows. A subcell's own drawing reads its own graph and grows the pads of its
-untaken contacts on the nets that cross its cut too, as the subcell is drawn
-before any cell places it. Its own `finish` measures the nets within its cut
-alone: a piece under the least on a net that crosses the cut it leaves to the
-cell that places it, which may join it with metal of its own and measures it
-merged (layout_library.md, "Every piece of a finished cell's merged routing
-metal holds its layer's least area, ..."). The cell that places it can't land a
-via on a pad of one contact: its window, 0.34 um tall on gf180mcuD and 0.29 um
-on sky130A, is shorter than a via's pad, which the lowering refuses. It can run
-m1 from it, a segment from the pin along the layer to a via or an edge, which
-joins the pad as one piece; that piece, grown pad or not, is the placing cell's
-to hold, and its `finish` measures the merged piece as the decks do. A subcell's
-net that one of its contacts' routing takes keeps its other pads, of one
-contact's metal, under the least (0.0884 um^2 on gf180mcuD and 0.0754 um^2 on
-sky130A in the review's case), which the subcell's `finish` passes as its net
-crosses the cut; a placing cell that runs m1 from such a pad passes where the
-merged piece holds the least (the review's case joined it on m1 to a via up to
-m3 and on to the other drain's column, which passed `finish` and DRC on both
-PDKs), and one that lands a via on it is refused.
+a net whose image a join takes grows on its own side alone, where its pad is
+under the least, as its routing differs anyway. A net of a row whose contacts
+some join takes keeps its pads: an untaken one in another region of diffusion
+that nothing joins is an open, which `finish` refuses, in the cell or, of a
+subcell's net that crosses its cut, in the cell that holds the net whole. Taps',
+resistors' and cells' contacts are no sources or drains, so none of them grows.
+A subcell's own drawing reads its own graph and grows the pads of its untaken
+contacts on the nets that cross its cut too, as the subcell is drawn before any
+cell places it. Its own `finish` refuses a piece under the least on the nets
+within its cut alone; it measures every piece and says a corner between two nets
+on any, but a piece under the least on a net that crosses the cut it leaves to
+the cell that places it, which may join it with metal of its own and measures it
+merged, and which leaves it in turn where the net crosses its own cut, up to the
+cell that holds the net whole (layout_library.md, "Every piece of a finished
+cell's merged routing metal holds its layer's least area, ..."). The cell that
+places it can't land a via on a pad of one contact: its window, 0.34 um tall on
+gf180mcuD and 0.29 um on sky130A, is shorter than a via's pad, which the
+lowering refuses. It can run m1 from it, a segment from the pin along the layer
+to a via or an edge, which joins the pad as one piece; that piece, grown pad or
+not, is the placing cell's to hold, and its `finish` measures the merged piece
+as the decks do. A subcell's net that one of its contacts' routing takes keeps
+its other pads as drawn, under the least where its fingers hold one contact
+(0.0884 um^2 on gf180mcuD and 0.0754 um^2 on sky130A in the review's case; at 1
+um fingers the same case's pads hold the least), which the subcell's `finish`
+passes as its net crosses the cut; a placing cell that runs m1 from such a pad
+passes where the merged piece holds the least (the review's case joined it on m1
+to a via up to m3 and on to the other drain's column, which passed `finish` and
+DRC on both PDKs), and one that lands a via on it is refused.
 
 The tests: untaken_check_test\_<pdk> draws the series pair of
 untaken_series.stk, its sources and drains down and up, with its gap pinned

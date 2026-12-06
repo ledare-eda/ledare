@@ -2777,14 +2777,16 @@ a `LayoutError` with its traceback.
   metal, or nearer its own net's than the layer's space
   (`... has m1 that stands 0.2 um from y's, under the space at which the rows draw it, 0.255 um, ...`).
   A procedural layout's words say to take it by routing of its own, a segment or
-  an access from `contacts("m1", "x")`. The rows draw such a pad at the least
+  an access from `contacts("nmos", "x")`. The rows draw such a pad at the least
   area wherever that box holds one that keeps those spaces (see
   [stick_format.md](stick_format.md#wires-and-joins)). A subcell grows its own
   such pads, on the nets that cross its cut too, but none of a net one of whose
-  contacts in the row its own routing takes: such a pad stays of one contact's
-  metal, and a piece under the least area on a net that crosses the cut is not
-  the subcell's `finish` to refuse but that of the cell that places it. That
-  cell can run `m1` on from such a pin, which its `finish` measures with the pad
+  contacts in the row its own routing takes: such a pad stays as drawn, under
+  the least area where its fingers hold one contact. A piece under the least
+  area on a net that crosses a subcell's cut is not that subcell's `finish` to
+  refuse: it is left to the cell that places it, and through each further cut
+  that the net crosses, to the cell that holds the net whole. A cell can run
+  `m1` on from such a pin of a subcell, which its `finish` measures with the pad
   as one piece, but can't land a via on a pad of one contact, whose window is
   shorter than a via's pad.
 - Raised by `finish`, it lists every problem: ports without pins, devices with

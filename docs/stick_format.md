@@ -1544,9 +1544,10 @@ touches. A pad grown wider can narrow the lane beside it where a neighbour's via
 would stand, and the routing then spreads the rows. A contact that a join takes
 is drawn as before, and so is every other contact of its net in its row: where a
 join takes one of a row's contacts of a net, the row grows none of that net's
-pads, and one of them that nothing joins is an open. Where no such pad keeps
-those spaces, within its half of the row or across a mirrored row's axis, the
-layout is refused at the row's line:
+pads, and one of them that nothing joins is an open, in the cell or, of a
+subcell's net that crosses its cut, in the cell that holds the net whole. Where
+no such pad keeps those spaces, within its half of the row or across a mirrored
+row's axis, the layout is refused at the row's line:
 `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, ...`.
 Widen the fingers, or take the contact with a wire of its own,
 `t_x := track(wire("x", contacts(nmos, "x")))`.

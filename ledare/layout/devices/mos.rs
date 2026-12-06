@@ -1513,9 +1513,9 @@ pub fn mos_row(
 /// nearer the whole row's other metal, across its axis among it, than those
 /// spaces (rows/native.rs, `untaken_room`). The growth reads the pad, its
 /// region, the half row's shapes and the half's untaken nets, so a mirrored
-/// row's halves grow alike where the same nets of both are untaken, and
-/// differ where a join takes a net in one half alone; a turned row grows as
-/// its own.
+/// row's halves grow alike where the same nets of both are untaken, and may
+/// differ where a join takes a net in one half alone, whose image's pad
+/// grows if it is under the area; a turned row grows as its own.
 fn untaken_pads(
     tech: &Tech,
     least: LeastRows,
@@ -1656,12 +1656,15 @@ pub(crate) fn keeps(candidate: &Rect, other: &Rect, by: i64) -> bool {
 /// pad's first, the lower first of two as near: the centre is preferred
 /// within each size that it tries, not across them, so that the pad grown
 /// along may be found where a centred pad grown across would keep its space
-/// too. A mirrored row draws its halves alike and mirrors the right one, so
-/// its pads are mirror images whichever place each half finds. Where `clear`
+/// too. The search reads nothing but its arguments, and a mirrored row's
+/// right half is drawn as a half of its own, which the caller mirrors
+/// ([`mos_row`]); so two halves that give the search the same pad, region
+/// and `clear` find the same rectangle, and their pads are mirror images
+/// whichever place it is. Where `clear`
 /// holds of every rectangle within one that it holds of, as it does where a
-/// rectangle need only stand apart from other shapes, every rectangle of the box that holds the pad and the area and
-/// that `clear` holds of holds one that it tries, so that it finds one
-/// wherever the box holds one.
+/// rectangle need only stand apart from other shapes, every rectangle of the
+/// box that holds the pad and the area and that `clear` holds of holds one
+/// that it tries, so that it finds one wherever the box holds one.
 pub(crate) fn untaken_pad(
     pad: &Rect,
     region: &Rect,
