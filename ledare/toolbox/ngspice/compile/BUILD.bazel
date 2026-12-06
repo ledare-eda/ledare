@@ -1,11 +1,13 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 # The ngspice simulator's compile program (proposals/pdk_packages.md, "The
@@ -358,6 +360,173 @@ py_test(
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# Internal cross-stage state of the ngspice batch compile program (`--state` /
+# `--next-state`, proposals/pdk_packages.md, "The index"). Opaque to Ledare.
+proto_library(
+    name = "state_proto",
+    srcs = ["state.proto"],
+)
+
+buffa_rust_library(
+    name = "state_rust_proto",
+    ordered_maps = True,
+    proto = ":state_proto",
+)
+
+# Batch compile library for the ngspice simulator (proposals/pdk_packages.md,
+# "The compile program's batch interface"): lowers `StageSimulations` via
+# `sim_compile`, groups fresh members per set via `preparation_merge`, builds
+# per-role vector tables, listed devices, read-back expectations, `.arrow`
+# markers, and per-simulation `Bindings`. Not yet called by any pool rule;
+# step 6.6 switches them.
+rust_library(
+    name = "batch_compile",
+    srcs = [
+        "batch.rs",
+        "bindings.rs",
+        "deck_tables.rs",
+    ],
+    crate_name = "batch_compile",
+    crate_root = "batch.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":compile",
+        ":state_rust_proto",
+        "//ledare:build_decode_rust",
+        "//ledare:literals_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:kept_rust_proto",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:session_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/names",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "//ledare/toolbox/ngspice/merge",
+        "@crates//:buffa",
+        "@crates//:sha2",
+    ],
+)
+
+# Standalone batch compile binary for the ngspice simulator (step 6.5;
+# proposals/pdk_packages.md, "The compile program's batch interface").
+rust_binary(
+    name = "ngspice_compile",
+    srcs = ["batch_main.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":batch_compile",
+        ":compile",
+        ":state_rust_proto",
+        "//ledare:build_decode_rust",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "@crates//:lexopt",
+    ],
+)
+
+# CLI argument validation unit test for `ngspice_compile`. 0.1 s.
+rust_test(
+    name = "ngspice_compile_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":ngspice_compile",
+    edition = RUST_EDITION,
+)
+
+# Dual-binary equivalence (`compile_rust` + `preparation_merge` vs
+# `ngspice_compile`) across both PDKs, multi-stage reuse, and every pool kind,
+# independent cross-check against `//ledare/spec/gate:resolve`, step-6 gate
+# edge cases, CLI exit codes (0/1/2/4), path determinism, and real pinned
+# `//third_party/ngspice` end-to-end conversion through `ngspice_convert`. 0.5 s.
+rust_test(
+    name = "batch_compile_test",
+    size = "small",
+    srcs = ["batch_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":compile_rust",
+        ":ngspice_compile",
+        "//ledare/toolbox/ngspice/merge:preparation_merge",
+        "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+        "//pdks/gf180mcuD:ngspice_facts",
+        "//pdks/sky130A:ngspice_facts",
+        "//pdks/sky130A:sky130A_cell_devices_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_simulation_binpb",
+        "//third_party/ngspice",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "COMPILE_RUST_BIN": "$(rlocationpath :compile_rust)",
+        "GF180MCUD_CELL_DEVICES": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_cell_devices_binpb)",
+        "GF180MCUD_FACTS": "$(rlocationpath //pdks/gf180mcuD:ngspice_facts)",
+        "GF180MCUD_PDK": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_RES_MISMATCH": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb)",
+        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
+        "GF180MCUD_STRESS_COEFFS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb)",
+        "MERGE_BIN": "$(rlocationpath //ledare/toolbox/ngspice/merge:preparation_merge)",
+        "NGSPICE_BIN": "$(rlocationpath //third_party/ngspice)",
+        "NGSPICE_COMPILE_BIN": "$(rlocationpath :ngspice_compile)",
+        "SKY130A_CELL_DEVICES": "$(rlocationpath //pdks/sky130A:sky130A_cell_devices_binpb)",
+        "SKY130A_FACTS": "$(rlocationpath //pdks/sky130A:ngspice_facts)",
+        "SKY130A_PDK": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_SIMULATION": "$(rlocationpath //pdks/sky130A:sky130A_simulation_binpb)",
+    },
+    deps = [
+        ":batch_compile",
+        ":compile",
+        ":state_rust_proto",
+        "//ledare:build_decode_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:kept_rust_proto",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:session_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/names",
+        "//ledare/spec/gate:resolve",
+        "//ledare/spec/merge:preparation_rust_proto",
+        "//ledare/spec/runner:protocol_rust_proto",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "//ledare/toolbox/ngspice/convert",
+        "//ledare/toolbox/ngspice/merge",
+        "@crates//:buffa",
+        "@rrprd//:prost",
+        "@rules_rust//rust/runfiles",
     ],
 )
 

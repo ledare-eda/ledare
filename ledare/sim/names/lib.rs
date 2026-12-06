@@ -18,17 +18,16 @@
 //!   circuit path without reading any PDK vocabulary.
 
 pub mod cards;
-pub mod identity;
-pub mod label;
+pub use sim_label::identity;
+pub use sim_label::label;
 pub mod probe;
 
 pub use cards::{
     Card, CardBody, CardElement, CardNames, CardParameter, CellDevicePath, card_components,
     cell_device_paths, is_ledare_name, stripped_card_name,
 };
-pub use identity::{
-    Identity, Kind, NameError, Part, Role, is_quantity, kind_of_quantity, quantities,
-    saved_quantity,
-};
-pub use label::{escape_component, field_name, format_path, label};
 pub use probe::{InstanceStep, ProbedNode, probed, probed_with};
+pub use sim_label::{
+    Identity, Kind, NameError, Part, Role, escape_component, field_name, format_path, is_quantity,
+    kind_of_quantity, quantities, saved_quantity,
+};

@@ -1856,3 +1856,96 @@ stages in process (two implementations of one byte format to keep in step, whose
 drift would make the in-process sweep's sessions and results, as they were,
 differ from the pool's); merging in the planner's last batch, when stages
 planned in several (merging read every batch, which planned in parallel).
+
+**Top-level `onoise*` and `inoise*` nets take ngspice-47's bare spelling before
+`deck.rs`'s `noise` analysis and its wrapped `v(...)` spelling afterward; any
+role spanning both, or any other `noise` command form, is refused.** Pinned
+`//third_party/ngspice` (ngspice-47) changes how it names a top-level net whose
+folded name starts with `onoise` or `inoise` (for example `onoise_total`) once a
+`noise` analysis runs its integrated-noise phase: in plots executed before that
+phase, ngspice writes the vector bare (`onoise_total`, type `notype`); in plots
+executed after it (such as the post-analysis `capture` operating point, or a
+later `op`, even after `destroy all`), ngspice writes the same top-level net
+wrapped as `v(onoise_total)` (type `voltage`). Merely opening `noise1` is not
+sufficient: a single-point `noise v(onoise_total) Vin lin 1 1k 1k 1` opens
+`noise1` yet leaves a later `op`'s `onoise_total` bare. Subcircuit nodes
+(`xdut.onoise_total`) are always written wrapped. Both the batch compile
+program's table builder (`ledare/toolbox/ngspice/compile/deck_tables.rs`) and
+the pool gate's independent resolver (`ledare/spec/gate/resolve.rs`) therefore
+scope the bare-before / wrapped-after rule strictly to the `noise` form that
+`deck.rs` emits (`noise v(<out>) V<src> dec <ppd> <start> <stop> 1` with
+positive finite span `0 < start < stop`, `ppd >= 1`, and prior `save` lines
+including all four of `onoise_spectrum`, `inoise_spectrum`, `onoise_total`, and
+`inoise_total`): bare is accepted only before that `noise` command, wrapped
+`v(...)` only afterward, a role spanning both is refused (because a single
+bijective role `Table` cannot map two ngspice vector names to one Ledare vector
+identity), and any deck whose `.control` runs a `noise` command outside
+`deck.rs`'s form refuses top-level `onoise*`/`inoise*` nets rather than
+guessing. *Rejected:* modeling arbitrary SPICE `noise` forms from `save` filters
+alone (falsified by `noise v(onoise_total) Vin lin 1 1k 1k 1`, which opens
+`noise1` without flipping `onoise_total` to `v(onoise_total)`); always mapping
+`v(onoise_total)` (fails on real ngspice-47 plots written before `noise`, which
+emit bare `onoise_total`); accepting both bare and wrapped spellings
+unconditionally in `resolve.rs` (would let a wrong spelling slip past Step 6's
+independent gate); relaxing `Table` bijectivity so two ngspice names map to one
+Ledare identity (breaks the strict bijection contract held by
+`ngspice_convert::CompiledTable::from_proto` and
+[netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md));
+emitting a separate `Table` per analysis output rather than per plot role
+(bloats multi-analysis sessions for a rare net-name clash); forbidding
+`onoise*`/`inoise*` net names in Ledare circuits (leaks an ngspice naming quirk
+into simulator-independent schematics).
+
+**Each listed device's `device_class` follows the card's element letter for
+primitives and the PDK descriptor's class for every piece of a subcircuit
+cell.** For `ledare.toolbox.ngspice.ListedDevice` and `ledare.sim.Device`
+(`ledare/sim/result.proto`), primitive cards map `M` to `mosfet`, `R` to
+`resistor`, `C` to `capacitor`, `D` to `diode`, `V` and `I` to `source`, and any
+other element letter (`E`, `G`, `B`, `L`, ...) to `other`. Every flattened
+device piece inside an `X` instance of a PDK cell takes the class that the PDK
+descriptor gives that cell (`device_classes` -> `mosfet`, `resistor_classes` ->
+`resistor`, `capacitor_classes` (`cell` and `extracted_cell`) -> `capacitor`,
+`diode_classes` -> `diode`), or `other` if the descriptor names none: for
+example, a behavioral `b` piece inside a PDK poly resistor cell is classed
+`resistor`, matching its parent card. Both `deck_tables.rs` and the pool gate's
+resolver (`ledare/spec/gate/resolve.rs`) pin this mapping; `savecurrents_bsim4`
+still requires both `device_class == "mosfet"` and element letter `m` to name
+`channel_current`, so any non-`m` piece inside a MOSFET cell stays `saved_id`.
+*Rejected:* classing each piece inside a PDK cell by its internal SPICE element
+letter alone (a PDK resistor cell's behavioral `b` element would become `other`
+instead of `resistor` in operating-point views); adding finer classes such as
+`inductor`, `vcvs`, `vccs`, or `behavioral` (adds vocabulary beyond
+`result.proto`'s six words that no view or sign-off check distinguishes);
+folding `V` and `I` into `other` (views group independent sources separately
+from controlled and behavioral elements).
+
+**The batch compile program refuses bare `save` lines (no saved vectors) and
+single-vector operating-point plots rather than modeling ngspice's default save
+or `v(all)`.** When `deck.rs::analysis_saves(&[])` emits a bare `save ` line (a
+ground-only testbench with no non-ground nets, voltage sources, or probes) or a
+deck runs analyses without a `save` filter, pinned `//third_party/ngspice`
+(ngspice-47) falls back to its default save, which cannot be modeled cleanly
+from the deck text alone: (1) ngspice writes internal node voltages inside
+external `.include`'d PDK subcircuit cells (such as `v(xrp.mid)` for a grounded
+PDK resistor), which Ledare cannot name without reading model text; (2) under
+`.options savecurrents_bsim4` ngspice drops default node/branch saves while
+keeping only device currents; (3) in a merged session where one ground-only
+member saves inner capture nets and another does not, the uncaptured member
+still emits ngspice's default save; and (4) whenever an operating-point (`op` or
+`capture`) plot saves only a single vector (whether from a single explicit
+`save` or a bare analysis `save` followed by a single inner capture net),
+ngspice-47's `write ... all` appends an unmapped `v(all)` vector. Across every
+active simulation pool in `//...` at `aaaa2a7d9` (1,469 pool targets, 391 active
+pools with requests, 1,464 stage plans, 13,055 compiled request decks), 0
+requests contain a bare `save ` line or omit `save`, and every analysis and
+capture saves at least 2 vectors (`min_analysis_saves = 2`,
+`min_capture_saves = 2`). `deck_tables.rs` therefore refuses bare `save` lines,
+unfiltered analyses, and single-vector `op`/`capture` tables cleanly (exit 1 in
+`ngspice_compile`, naming the offending simulation), keeping `deck.rs`'s bytes
+unchanged. *Rejected:* modeling ngspice's default save from deck-defined scopes
+alone (misses internal nodes of external `.include`'d PDK cells, disagrees with
+`savecurrents_bsim4`, breaks on mixed merged captures, and still fails on
+`v(all)`); adding droppable-vector wildcards and per-member capture tables to
+`SessionRequest` (adds converter complexity and weakens unmapped-vector checking
+for a degenerate ground-only fixture shape no real pool emits); rewriting bare
+`save ` lines in `deck.rs` (breaks byte-identity with today's compiled decks).

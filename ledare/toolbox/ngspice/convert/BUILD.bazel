@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# Solve-side conversions for the ngspice simulator (proposals/pdk_packages.md,
+# "The request's table, and the renaming", "The session's result", and "The
+# read-back's record"):
+#   - plot renaming by role tables (ngspice vector names -> Ledare labels,
+#     kinds and units, using `//ledare/sim/names:label` without pulling
+#     `circuit.proto` into the solver kernel's closure),
+#   - captured operating-point `show` device listings -> `ledare.sim.Devices`,
+#   - stress read-back `show` files -> `ledare.sim.Record`s.
+# Not yet linked by `//ledare/toolbox/ngspice/solver:kernel`; step 6.6 wires
+# it in at the switch.
+rust_library(
+    name = "convert",
+    srcs = [
+        "devices.rs",
+        "lib.rs",
+        "plots.rs",
+        "readback.rs",
+    ],
+    crate_name = "ngspice_convert",
+    crate_root = "lib.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/sim/names:label",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Plot table renaming, device listing conversion, and stress read-back checks
+# (every edge case of `op_point` and `readback` plus request-table validation).
+# 0.1 s.
+rust_test(
+    name = "convert_test",
+    size = "small",
+    srcs = ["tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [
+        ":convert",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:vector_rust_proto",
+        "//ledare/sim/names:label",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+license_check(name = "license_query")
