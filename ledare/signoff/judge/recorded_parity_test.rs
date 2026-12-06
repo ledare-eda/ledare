@@ -597,6 +597,12 @@ const RECORDED_STATED_CUTS: &[(&str, &[(&str, i64)])] = &[
     ),
 ];
 
+/// The errors of measuring that each recorded report that carries any
+/// carries, each its hazard and its reason; none of every other recorded
+/// report, so that an error can't stand for a finding unseen. None of
+/// today's 32 carries one.
+const RECORDED_ERRORS: &[(&str, &[(&str, &str)])] = &[];
+
 /// The keys of `pdk_list`'s sign-off tool entries, which the judge runs of a
 /// sign-off report; an unimplemented entry is skipped, whatever the report
 /// holds of it.
@@ -639,10 +645,11 @@ fn verdict_hazards(report: &SignoffReport) -> BTreeSet<&str> {
 /// (`verdict_hazards`), and every one of `expected_failing`, is one of the
 /// list's sign-off tool entries, which the judge runs, so that none of its
 /// verdicts goes unjudged, or is skipped as an unimplemented entry is; that
-/// the report says that each of those entries ran, its hazard checked or an
-/// error of measuring it, so that an expected failure is a verdict of the
-/// check's and not the judge's of a check that never ran ("did not report
-/// it"); then the run's status, one case of each of the list's entries, and
+/// the report says that each of those entries ran, its hazard checked, so
+/// that an expected failure is a verdict of the check's and not the judge's
+/// of a check that never ran ("did not report it"), nor an error of
+/// measuring it in a finding's place, which the judge takes as a run too;
+/// then the run's status, one case of each of the list's entries, and
 /// each entry's outcome: `skipped` of an unimplemented one, `failure` of one
 /// of `expected_failing`, else `passed`. It gives the problems of each entry
 /// that failed (`entry_problems`).
@@ -676,15 +683,11 @@ fn verify_recorded_signoff_verdicts(
     }
     let unreported: Vec<&&str> = judged
         .iter()
-        .filter(|key| {
-            !report.checked.iter().any(|c| c == **key)
-                && !report.errors.iter().any(|e| e.hazard == **key)
-        })
+        .filter(|key| !report.checked.iter().any(|c| c == **key))
         .collect();
     if !unreported.is_empty() {
         return Err(format!(
-            "{name} doesn't say that these judged checks ran, neither checked nor an error of \
-             measuring them: {unreported:?}"
+            "{name} doesn't say that these judged checks ran, by `checked`: {unreported:?}"
         ));
     }
     let rep_rloc = h.write_proto(&format!("_main/rep_{tag}.binpb"), report);
@@ -740,25 +743,29 @@ fn verify_recorded_signoff_verdicts(
 /// to its own expectation of `RECORDED_SIGNOFF_FAILURES`, which it takes once:
 /// a report of a name that the table doesn't name, or that another report
 /// took already, is refused, and so is a name of the table that no report
-/// takes, a report whose payload another's repeats byte for byte under its
-/// own name, and one of another PDK than its name's, so that no recorded
-/// case can stand for another. Each failing entry's failure names as many
-/// problems as the table gives it, and the redundant cuts' names exactly the
-/// single cuts that `RECORDED_STATED_CUTS` gives the report, each item with
-/// its count, so that no failing entry's findings shrink, grow or change
-/// count unseen.
+/// takes, a report whose payload repeats another's byte for byte, one of
+/// another PDK than its name's suffix, and one whose errors of measuring
+/// aren't exactly those that `RECORDED_ERRORS` gives it. Each failing
+/// entry's failure names as many problems as the table gives it, and the
+/// redundant cuts' names exactly the single cuts that `RECORDED_STATED_CUTS`
+/// gives the report, each item with its count. Two cases whose expectations
+/// are all alike may still swap payloads under their names, and a passing
+/// entry's findings may still change within their figures: neither changes
+/// a verdict, and holding them would pin the reports' words and places.
 fn verify_recorded_signoff_set(h: &mut Harness, goldens: &ReportGoldens) -> Result<(), String> {
     let mut expected_by_name: BTreeMap<&str, Failing> =
         RECORDED_SIGNOFF_FAILURES.iter().copied().collect();
     if expected_by_name.len() != RECORDED_SIGNOFF_FAILURES.len() {
         return Err("RECORDED_SIGNOFF_FAILURES names a report twice".to_owned());
     }
-    if let Some((stray, _)) = RECORDED_STATED_CUTS
+    if let Some(stray) = RECORDED_STATED_CUTS
         .iter()
-        .find(|(name, _)| !expected_by_name.contains_key(name))
+        .map(|(name, _)| name)
+        .chain(RECORDED_ERRORS.iter().map(|(name, _)| name))
+        .find(|name| !expected_by_name.contains_key(*name))
     {
         return Err(format!(
-            "RECORDED_STATED_CUTS names {stray}, which no expectation names"
+            "RECORDED_STATED_CUTS or RECORDED_ERRORS names {stray}, which no expectation names"
         ));
     }
     let gf_list = declared_signoff_list("gf180mcuD");
@@ -814,6 +821,23 @@ fn verify_recorded_signoff_set(h: &mut Harness, goldens: &ReportGoldens) -> Resu
             pdk_manifest,
             signoff_config,
         )?;
+        let errors: BTreeSet<(&str, &str)> = report
+            .errors
+            .iter()
+            .map(|e| (e.hazard.as_str(), e.reason.as_str()))
+            .collect();
+        let expected_errors: BTreeSet<(&str, &str)> = RECORDED_ERRORS
+            .iter()
+            .find(|(errors_name, _)| *errors_name == name)
+            .map_or(&[][..], |(_, errors)| errors)
+            .iter()
+            .copied()
+            .collect();
+        if errors != expected_errors || errors.len() != report.errors.len() {
+            return Err(format!(
+                "{name} carries the errors of measuring {errors:?}, expected {expected_errors:?}"
+            ));
+        }
         let stated = stated_cuts(problems.get("redundant_cuts").map_or(&[], Vec::as_slice));
         let expected_stated: BTreeSet<(String, i64)> = RECORDED_STATED_CUTS
             .iter()
@@ -1582,7 +1606,8 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
 /// Each recorded case is tested once and whole: a second copy of one
 /// recorded report in another's place is refused, as is a recorded report
 /// left out, another case's payload under a case's own name, a stated single
-/// cut taken out or its count changed, and a failing entry's finding taken
+/// cut taken out or its count changed, an error of measuring in a finding's
+/// place, with or without its `checked`, and a failing entry's finding taken
 /// out, though each failing entry still fails.
 #[test]
 fn recorded_reports_are_each_tested_once() {
@@ -1664,6 +1689,41 @@ fn recorded_reports_are_each_tested_once() {
             "{tag}: {err}"
         );
     }
+    // An error of measuring in a finding's place, whose entry still fails
+    // with as many problems: with its `checked` taken out too, which the
+    // judge would take the error for, and with it kept.
+    let sizes = "device_sizes_gf180mcuD";
+    let in_place = |r: &mut SignoffReport| {
+        r.findings.retain(|f| f.hazard != "device_sizes");
+        r.errors.push(SignoffError {
+            hazard: "device_sizes".into(),
+            reason: "an error in a finding's place".into(),
+            ..Default::default()
+        });
+    };
+    let unchecked = changed(
+        &|r| {
+            in_place(r);
+            r.checked.retain(|c| c != "device_sizes");
+        },
+        sizes,
+    );
+    let err = verify_recorded_signoff_set(&mut h, &unchecked)
+        .expect_err("an error in a finding's and `checked`'s place must be refused");
+    assert!(
+        err.starts_with(&format!(
+            "{sizes} doesn't say that these judged checks ran, by `checked`: [\"device_sizes\"]"
+        )),
+        "{err}"
+    );
+    let checked = changed(&in_place, sizes);
+    let err = verify_recorded_signoff_set(&mut h, &checked)
+        .expect_err("an error that no expectation pins must be refused");
+    assert!(
+        err.starts_with(&format!("{sizes} carries the errors of measuring")),
+        "{err}"
+    );
+
     let fewer = changed(
         &|r| {
             let at = r
