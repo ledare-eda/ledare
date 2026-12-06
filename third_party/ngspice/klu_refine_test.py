@@ -703,13 +703,20 @@ quit
 .end
 """,
             ),
+            # The switch starts off, as it ends: Vctrl's branch carries -1 A,
+            # below `it`. Started `ON`, it is 1024 S at the first iteration,
+            # and ngspice loads a CSW before the resistors, so each hold
+            # resistor's 2^-43 S is half an ulp of 1024 S and rounds away. The
+            # matrix of n and m is then singular in binary64, and with no gmin
+            # or source stepping the operating point fails in both modes, which
+            # ngspice exits 0 from and writes no raw file for.
             (
                 "csw",
                 "CSwitch",
                 """* Current-controlled switch with two parallel hold resistors (csw.cir)
 Vctrl c 0 1
 Rctrl c 0 1
-W1 n m Vctrl cswmod ON
+W1 n m Vctrl cswmod
 .model cswmod csw (ron=0.0009765625 roff=1e12 it=-0.5)
 R1 n 0 8796093022208
 R2 n 0 8796093022208
@@ -775,7 +782,9 @@ quit
                 )
                 self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
                 self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
-                self.assertEqual(raw_off.get("out.raw"), raw_app.get("out.raw"))
+                # Each deck's operating point is solved and written: two
+                # files that are missing would compare equal.
+                self.assertEqual(raw_off["out.raw"], raw_app["out.raw"])
                 recs = _parse_klu_refine_lines(ran_app.stderr)
                 self.assertEqual(len(recs), 1, ran_app.stderr)
                 self.assertEqual(recs[0].get("scope"), "off")
