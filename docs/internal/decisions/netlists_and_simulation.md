@@ -411,8 +411,8 @@ a library that takes such directories and ends in a map, up to each program's
 while it runs (or a test's own directories). `SessionFiles::copying` is safe: it
 reads the protobuf whole into memory, as `read` does, through a loader of both
 that maps nothing and so needs no promise, and each plot of a private copy of
-its file, made as the plot is reached by the reader's `private_copy`, as
-`waveforms_dump` makes one: a file of mode 0600 in a directory of mode 0700, the
+its file, made as the plot is reached by the reader's `private_copy`, which
+`waveforms_dump` uses too: a file of mode 0600 in a directory of mode 0700, the
 file unlinked and the directory removed before the plot is copied into it, and
 refused, with words that say so, where either removal fails, so that no other
 process can name what it maps. That rests on an assumption, which it states: the
@@ -544,35 +544,34 @@ until it has returned and everything read of it is gone, whether it returns the
 file or an error, which a Bazel output meets while the build that reads it runs,
 and which no API can enforce on another process; a file that another process may
 rewrite is read from a private copy, which the reader makes (`private_copy`,
-which the runner's `SessionFiles::copying` and a type's program's `_plots` use;
-`waveforms_dump` makes its own alike): a file created with mode 0600 in a
-directory that it creates with mode 0700, both unlinked before anything is
-copied into it, so that no process of another user can reach it and, once
-unlinked, none can name it; a process of the same user is outside what a file's
-permissions can exclude. Its errors say whose they are (`Fault`): the machine's,
-a file that won't open, its metadata or a map that the system refuses, and the
-data's, all else. The reader is a crate apart from the writer, as `raw_plot` is
-from the kernel: the kernel is to link the writer, and then an edit of the
-reader reruns no simulation, and the kernel links no map and no decoder. The
-writer links `arrow-ipc`, `arrow-array`, `arrow-buffer`, `arrow-schema` and what
-they need, 25 crates, the reader `memmap2` besides, from a crate repository of
-their own, `@arrow_crates`, pinned exactly ("Rust crates come from crates.io
-through crate_universe, ..." in [PDKs and tools](pdks_and_tools.md)).
-`waveforms_test` holds both to the tests' own reader of raw files,
-raw_testing.py, bit for bit on ngspice's own plots, of every analysis, a noise
-analysis's spectra and totals among them, signed zeros, infinities and NaNs
-among their values, real and complex, and a vector saved twice. The figures
-behind the choices are the prototype's of the Arrow waveforms proposal
-(proposals/done/arrow_waveforms.md, "The prototype", on a plot of 810 vectors
-and 276,600 points): arrow-rs's mapped reading copies nothing and its validation
-reads no value; batches of 8 MiB hold the writer to about 20 MiB, where 64 MiB
-took about 130, and their metadata, 48 bytes a column, to 0.48% of the file,
-where 1 MiB took 3.8%; a column is 215 slices; and pyarrow, Arrow's C++ library,
-read the files bit for bit. The kernel writes a session's plots so, a batch of
-points at a time (ledare/toolbox/ngspice/docs/decisions.md, "A solver action
-runs the kernel alone, ..."), and every reader of a result reads them through
-the reader ("ngspice's raw plots are read by the solver's kernel, ..."), a
-measurement type's program among them, through the API's crate
+which the runner's `SessionFiles::copying`, a type's program's `_plots` and
+`waveforms_dump` use): a file created with mode 0600 in a directory that it
+creates with mode 0700, both unlinked before anything is copied into it, so that
+no process of another user can reach it and, once unlinked, none can name it; a
+process of the same user is outside what a file's permissions can exclude. Its
+errors say whose they are (`Fault`): the machine's, a file that won't open, its
+metadata or a map that the system refuses, and the data's, all else. The reader
+is a crate apart from the writer, as `raw_plot` is from the kernel: the kernel
+is to link the writer, and then an edit of the reader reruns no simulation, and
+the kernel links no map and no decoder. The writer links `arrow-ipc`,
+`arrow-array`, `arrow-buffer`, `arrow-schema` and what they need, 25 crates, the
+reader `memmap2` besides, from a crate repository of their own, `@arrow_crates`,
+pinned exactly ("Rust crates come from crates.io through crate_universe, ..." in
+[PDKs and tools](pdks_and_tools.md)). `waveforms_test` holds both to the tests'
+own reader of raw files, raw_testing.py, bit for bit on ngspice's own plots, of
+every analysis, a noise analysis's spectra and totals among them, signed zeros,
+infinities and NaNs among their values, real and complex, and a vector saved
+twice. The figures behind the choices are the prototype's of the Arrow waveforms
+proposal (proposals/done/arrow_waveforms.md, "The prototype", on a plot of 810
+vectors and 276,600 points): arrow-rs's mapped reading copies nothing and its
+validation reads no value; batches of 8 MiB hold the writer to about 20 MiB,
+where 64 MiB took about 130, and their metadata, 48 bytes a column, to 0.48% of
+the file, where 1 MiB took 3.8%; a column is 215 slices; and pyarrow, Arrow's
+C++ library, read the files bit for bit. The kernel writes a session's plots so,
+a batch of points at a time (ledare/toolbox/ngspice/docs/decisions.md, "A solver
+action runs the kernel alone, ..."), and every reader of a result reads them
+through the reader ("ngspice's raw plots are read by the solver's kernel, ..."),
+a measurement type's program among them, through the API's crate
 `measurement_plots`, which names no Arrow type either. *Rejected:* a file of
 Ledare's own, an index and raw columns (about a hundred lines, nothing in the
 kernel's closure, but no other tool reads it, where an agent or a person may

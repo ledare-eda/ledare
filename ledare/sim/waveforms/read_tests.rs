@@ -1279,3 +1279,30 @@ fn a_private_copy_that_cant_be_unlinked_is_given_to_no_map() {
     copy.read_to_end(&mut held).expect("read");
     assert_eq!(held, b"a plot");
 }
+
+#[test]
+fn a_private_copys_directory_and_file_admit_no_other_user() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = scratch(&format!("modes_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).expect("made");
+    let source = directory.join("0_0.arrow");
+    std::fs::write(&source, b"a plot").expect("written");
+    // The hook sees the copy's path while its file and its directory are
+    // still there: it reads both modes, then unlinks as the readers do.
+    let modes = std::cell::RefCell::new(None);
+    waveforms_read::private_copy(std::fs::File::open(&source).expect("opened"), |path| {
+        let mode = |path: &std::path::Path| {
+            std::fs::metadata(path).expect("there").permissions().mode() & 0o777
+        };
+        *modes.borrow_mut() = Some((mode(path.parent().expect("its directory")), mode(path)));
+        std::fs::remove_file(path)
+    })
+    .expect("a private copy");
+    let (directory_mode, file_mode) = modes.into_inner().expect("the hook ran");
+    // A umask can only narrow them: nothing for the group or others.
+    assert_eq!(directory_mode & 0o077, 0, "{directory_mode:o}");
+    assert_eq!(directory_mode & 0o700, 0o700, "{directory_mode:o}");
+    assert_eq!(file_mode & 0o077, 0, "{file_mode:o}");
+    assert_eq!(file_mode & 0o600, 0o600, "{file_mode:o}");
+}
