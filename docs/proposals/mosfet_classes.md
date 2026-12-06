@@ -47,10 +47,10 @@ data:
   name is in the rows' code.
 - **The rules under a set of markers are a view of the layout rules.** The code
   that draws a row is handed the rules as its class's markers give them, so most
-  of the roughly 150 rule lookups in the layout code stay as they are. The code
-  that relates two classes (frames side by side, cells at a seam) takes the
-  larger figure of the two views, and `finish`'s passes take the view of the
-  markers over a shape, as the decks do.
+  of the roughly 150 rule lookups in the layout code stay as they are. Frames
+  side by side take the larger figure of their two classes' views; cells at a
+  seam and `finish`'s passes go by the markers present or over a shape, as the
+  decks do.
 - **A band of each marker over a run of rows**, assembled with the frame's
   wells, implants and rings, held around its contents by the lowering's solve,
   and checked on the finished shapes.
@@ -314,8 +314,9 @@ the class's figures: the gap between two diffusions that share no region
 
 Neither PDK tells a class by one layer of its own. From gf180mcuD's truth table
 of drawn layers as the ledger cites it (`08_Topological_Truth_Table15.csv`), and
-from the sky130A package's own deck, which bins gates by the layers over them
-(`third_party/drc/sky130A/sections/fet_bins.drc`):
+from the sky130A package's own deck, which bins the ordinary gates by the layers
+over them (`third_party/drc/sky130A/sections/fet_bins.drc`), with the native
+ones from the PDK's KLayout LVS deck (`sky130.lvs`, its NMOS derivations):
 
 | PDK | Devices | Markers over the gate |
 | -- | -- | -- |
@@ -328,7 +329,7 @@ from the sky130A package's own deck, which bins gates by the layers over them
 |  | low-threshold | `lvtn` |
 |  | high-threshold PMOS | `hvtp` |
 |  | 5 V (`thick_oxide`) | `hvi` |
-|  | native NMOS, 3 V and 5 V | `hvi`, `lvtn`; `areaid.le` tells the two apart |
+|  | native NMOS, 3.3 V and 5 V | `hvi`, `lvtn`; `areaid.le` over the 3.3 V one |
 
 So a marker is shared between classes (Dualgate by three, `hvi` and `lvtn` by
 two each), and a class may take two. The rules follow the markers, not the
@@ -340,9 +341,11 @@ The native devices ask more than a set of markers says, in three ways that
 matter to the design:
 
 - **A marker that may not stand over a whole run.** NAT takes no n-well under it
-  (NAT.10), no field poly and no n-diffusion that is not a gate's (NAT.9,
-  NAT.11, NAT.12), and no two diffusions on different potentials under one shape
-  (NAT.6). A run of native devices may need a NAT shape around each, where
+  (NAT.10) and no two diffusions on different potentials under one shape
+  (NAT.6); the deck also refuses, under it, poly that joins two gates, unrelated
+  poly nearer than 0.3 µm, poly that crosses no diffusion or lies under a
+  resistor's marker, and n-diffusion that no gate crosses (NAT.9, NAT.11,
+  NAT.12). A run of native devices may need a NAT shape around each, where
   Dualgate over the same run is one band.
 - **A rule from one marker to another of its run.** NAT.8 asks Dualgate over NAT
   for the 6 V native device. (Between markers of two runs, SKY130's lvtn.9 keeps
@@ -583,6 +586,12 @@ to it and not only the repository's in its own test:
 - nothing else of the descriptor draws a marker's layer: no passive's marker, no
   fill, no statement of a layout's;
 - a marker's layer's least space is above 0;
+- a marker gives a space above 0 to each layer that a band's contributors are
+  on, outside it: diffusion, taps, poly and n-wells, and so every layer that
+  shares a GDS layer with one of them. Without it nothing would keep a
+  neighbour's gate out of a band: placement and the seam table pass over a pair
+  of layers with no space, and a gate that stood under the band would read, to
+  the decks and to `finish`, as the marker's;
 - where two markers of one entry change the same figure, the entry's view takes
   the larger, as everywhere that two views meet.
 
@@ -769,12 +778,14 @@ marker's other spaces, and neither needs to know a band's class.
 Where one band reaches past another of its run, the area between their edges is
 under one marker of the two. Nothing stands there that a marker's figures
 concern: the run's diffusion, taps, poly and wells are inside every band of the
-run, and a neighbour's are outside each band by the spaces that its marker gives
-of them. What may stand there is what no marker speaks of, an implant or a layer
-that a marker gives no space outside it. So the view under "the markers over a
-shape" is not asked about a shape that would read differently there, and a class
-that shares a marker with another, as gf180mcuD's 5 V class would share Dualgate
-with its 6 V one, needs no rule of its own for it.
+run, and a neighbour's are outside each band by that marker's spaces to them,
+which every marker must give ([above](#markers-and-the-classes-that-take-them)).
+What may stand there is what no marker speaks of, an implant or a metal. So the
+view under "the markers over a shape" is not asked about a shape that would read
+differently there, no neighbour's gate comes under one marker of a class of two
+and reads as another class's, and a class that shares a marker with another, as
+gf180mcuD's 5 V class would share Dualgate with its 6 V one, needs no rule of
+its own for it.
 
 **What `finish` can and cannot tell.** `finish` sees flat shapes, which carry a
 layer, a rectangle and a net, and no class or run. It holds, of the markers:
@@ -1105,11 +1116,12 @@ layout drawing as it did.
    cap's reading and its check. The fixture descriptor has a class of one
    marker, a class of two, one of which the first shares, and a class of a
    marker of its own. What the step draws is the classes whose every marker
-   stands over the whole run and whose figures are the larger of their markers',
-   which is both PDKs' classes but the native ones
-   ([Left for later](#left-for-later)). With this step the predicate becomes
-   every class with an entry, for the rows and the ledger together. No shipped
-   descriptor names a marker yet, so no block draws one.
+   stands over the whole run and whose figures are the larger of their markers'.
+   gf180mcuD's 6 V and 5 V classes are of that kind, and SKY130's low-threshold,
+   high-threshold and 5 V ones appear to be, which their own steps confirm; the
+   native devices are not ([Left for later](#left-for-later)). With this step
+   the predicate becomes every class with an entry, for the rows and the ledger
+   together. No shipped descriptor names a marker yet, so no block draws one.
 
 4. **gf180mcuD's thick oxide.** The `dualgate` layer, its marker and the
    `thick_oxide` entry, with the ledger's answers and what the descriptor's
@@ -1199,7 +1211,8 @@ The placement by class (step 3), on the fixture descriptor:
   gate whose end cap would grow to within the marker's space of a neighbouring
   band is left short of it. None is then found at fault by `finish`'s check.
 - **The marker's check.** Each refused by `finish`: a band shifted so that it
-  crosses a well's edge; and two classes' bands that overlap over no diffusion,
+  crosses a well's edge; and two bands of marker layers that no entry names
+  together (C with A or B, of the fixture below) that overlap over no diffusion,
   poly or well.
 - **Classes that share markers.** On the fixture descriptor, with a class of
   marker A, a class of A and B, and a class of C:
@@ -1217,6 +1230,10 @@ The placement by class (step 3), on the fixture descriptor:
     seam table and, as C is named with neither A nor B, by `finish`: at the
     figure each passes, and one grid step short `finish` refuses and the two
     placements move them out;
+  - a frame of the second whose two bands cross, beside a frame of the class
+    with no marker, keeps that frame's gates, diffusion and wells out of each
+    band by its marker's spaces, the part of A's band that B's does not cover
+    among them, as placed and after a solve;
   - `finish` refuses a gate under B alone, which is no class's, and takes the
     view under A for a shape under A alone;
   - the seam table, given A among the layers present, returns A's figures and
@@ -1226,8 +1243,9 @@ The placement by class (step 3), on the fixture descriptor:
   same set of markers, two with none among them; an entry that names a class
   that the descriptor lacks, or a marker that the list lacks; a marker whose
   layer has no GDS mapping or shares its pair with another layer's drawing, pins
-  or labels, that a passive's layout draws, or that has no least space. They
-  accept gf180mcuD's 55/0.
+  or labels, that a passive's layout draws, that has no least space, or that
+  gives no space outside it to diffusion, taps, poly or n-wells. They accept
+  gf180mcuD's 55/0.
 
 Drawing on gf180mcuD (step 4), every fixture drawn by the rows with no gap
 stated:
@@ -1430,12 +1448,15 @@ implicit and given a class one marker of its own:
 ## Left for later
 
 - **sky130A's `thick_oxide`.** An `hvi` layer and marker with the high-voltage
-  figures (diffusion, the well's enclosures, the wells' 2.0 µm), and two things
-  that this proposal does not settle: the room that the computed `hvntm` needs,
-  checked against the mask as derived and not by one figure; and the fill's 430
-  nm guard band inside a well with thick-oxide diffusion, which the fill's
-  format gives one figure per boundary today. The high-voltage wells' check then
-  passes a well under `hvi`, as its decision foresaw.
+  figures (diffusion, the well's enclosures, the wells' 2.0 µm), and three
+  things that this proposal does not settle: the room that the computed `hvntm`
+  needs, checked against the mask as derived and not by one figure; the 0.7 µm
+  that the package's deck asks between an `hvi` edge and an n-well's where the
+  two do not coincide (hvi.5), where a band here takes its wells in with no
+  enclosure of its own; and the fill's 430 nm guard band inside a well with
+  thick-oxide diffusion, which the fill's format gives one figure per boundary
+  today. The high-voltage wells' check then passes a well under `hvi`, as its
+  decision foresaw.
 - **Low-threshold and high-threshold classes on sky130A** (`lvtn`, `hvtp`): new
   device classes in the descriptor, a marker each, and
   [decision 2](#the-users-decisions).
@@ -1462,6 +1483,7 @@ implicit and given a class one marker of its own:
   - a figure that holds under one combination of markers and not another
     (SKY130's lvtn.4b), where step 3 takes the larger of the markers' figures;
   - a layer that tells two devices apart without changing a rule of the rows'
-    (`areaid.le`, between SKY130's 3 V and 5 V native devices).
+    (`areaid.le`, which the PDK's LVS takes for SKY130's 3.3 V native device and
+    whose absence for its 5 V one).
 - **Passive rows and rows of cells in a frame with a marker**, and **merging two
   bands** nearer than the marker's space.
