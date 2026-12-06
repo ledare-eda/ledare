@@ -281,8 +281,13 @@ def _coerce_series(values: object, *, label: str) -> tuple[int, bytes, bytes | N
 
 
 def _voltage_key(net: str, inside: Sequence[str] = ()) -> str:
-    """Lowercased ngspice voltage interior matching `measurement_type._voltage_key`."""
-    return ".".join([*(f"x{instance}" for instance in inside), net]).lower()
+    """The key by which two voltages of a synthetic plot collide: Ledare's
+    label of the voltage (`_writer.label`), which a reader finds it by, with
+    ASCII letters folded, as no two nets differ in their case alone. A
+    top-level net `xDUT.mid` and a probe `("DUT", "mid")`, which ngspice
+    would flatten alike, are labelled apart (`v(xDUT\\.mid)` and
+    `v(DUT.mid)`)."""
+    return _writer.label("voltage", [*inside, net]).lower()
 
 
 def analysis_result(

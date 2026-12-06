@@ -14,7 +14,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::time::SystemTime;
 
 use buffa::{EnumValue, MessageField};
-use request_rust_proto::ledare::toolbox::ngspice::{ListedDevice, Named, Table};
+use request_rust_proto::ledare::toolbox::ngspice::{ListedDevice, Named, ReadBack, Table};
 use result_rust_proto::ledare::sim::{Device, DeviceValue, Devices};
 use vector_rust_proto::ledare::sim::Vector as Labelled;
 
@@ -2135,7 +2135,7 @@ fn a_listing_is_returned_as_its_devices_where_it_is_utf8() {
             &files
         )
         .unwrap_err(),
-        Error::Failed("devices.show is a text output, which has no plot prefix".to_string())
+        Error::Usage("devices.show is a text output, which has no plot prefix".to_string())
     );
     // A session whose ngspice printed an error fails, though it exited 0
     // and wrote its outputs; its warnings are none.
@@ -2204,12 +2204,12 @@ fn a_request_that_its_compile_program_got_wrong_fails_before_ngspice_runs() {
     let directory = scratch("kernel-refused");
     let files = files_in(&directory, &["point.arrow"]);
     let failed = |given: &SessionRequest| match executed(given, &directory, &solver, &files) {
-        Err(Error::Failed(why)) => why,
+        Err(Error::Usage(why)) => why,
         found => panic!("{found:?}"),
     };
     assert_eq!(
         execute(b"\xff", &directory, &solver, &files).unwrap_err(),
-        Error::Failed(
+        Error::Usage(
             "the request doesn't read: ".to_string()
                 + &SessionRequest::decode_from_slice(b"\xff")
                     .unwrap_err()
@@ -2270,6 +2270,51 @@ fn a_request_that_its_compile_program_got_wrong_fails_before_ngspice_runs() {
         failed(&given),
         "the request holds read-backs to what it reads nothing back of"
     );
+    // Read-backs declared wrongly are refused before ngspice runs, as the
+    // missing ngspice shows, never after it: what they are held to empty,
+    // and a seed's negated read-back without its own.
+    let read_back = |name: &str, negated: bool| Output {
+        name: name.to_string(),
+        kind: EnumValue::from(output::Kind::READ_BACK),
+        seed: 1,
+        negated,
+        result: "read_back_1".to_string(),
+        ..Default::default()
+    };
+    let mut given = request("* deck\n");
+    given.outputs.push(read_back("stress_1.show", false));
+    given.read_back = MessageField::some(Default::default());
+    assert_eq!(failed(&given), "read_back.whole must be non-empty");
+    let mut given = request("* deck\n");
+    given.outputs.push(read_back("stress_1n.show", true));
+    given.read_back = MessageField::some(ReadBack {
+        whole: "read_back".to_string(),
+        ..Default::default()
+    });
+    assert_eq!(
+        failed(&given),
+        "read-back record \"read_back_1\" (seed 1) has a negated read-back without its \
+         non-negated read-back"
+    );
+    // A result's name that two outputs publish: two listings', and a
+    // listing's and a read-back's record.
+    let mut given = with_listing("* deck\n", "a.show", "");
+    given.outputs.push(listing_output("b.show", "0_devices"));
+    assert_eq!(
+        failed(&given),
+        "b.show: its result \"0_devices\" is another output's too"
+    );
+    let mut given = with_listing("* deck\n", "a.show", "");
+    given.outputs[1].result = "read_back_1".to_string();
+    given.outputs.push(read_back("stress_1.show", false));
+    given.read_back = MessageField::some(ReadBack {
+        whole: "read_back".to_string(),
+        ..Default::default()
+    });
+    assert_eq!(
+        failed(&given),
+        "a.show: its result \"read_back_1\" is another output's too"
+    );
     fs::remove_dir_all(&directory).unwrap();
 }
 
@@ -2320,7 +2365,7 @@ fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
     given.outputs[0].name = "point.plot".to_string();
     assert_eq!(
         usage(&given, &files_in(&directory, &[])),
-        Error::Failed("point.plot is a plot, whose output's name ends with .raw".to_string())
+        Error::Usage("point.plot is a plot, whose output's name ends with .raw".to_string())
     );
     // The right files pass the check, and the missing ngspice fails.
     given.outputs[0].name = "point.raw".to_string();

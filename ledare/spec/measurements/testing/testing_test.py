@@ -136,6 +136,37 @@ class SimulateTest(unittest.TestCase):
 
 
 class AnalysisResultTest(unittest.TestCase):
+    def test_voltages_collide_by_their_labels(self) -> None:
+        """A top-level net `xDUT.mid` and a probe `("DUT", "mid")`, which
+        ngspice would flatten alike, are labelled apart and kept apart; two
+        nets that differ in the case of their letters alone collide, as no
+        circuit holds both."""
+        apart = testing.analysis_result(
+            ground="gnd",
+            sweep=[0.0],
+            voltages={"xDUT.mid": [1.0]},
+            probes={("DUT", "mid"): [2.0]},
+            kind="op",
+        )
+        dirs = testing.results_directories()
+        plot = session_testing.plot(
+            dirs.results[0] / apart.plot.session / apart.plot.file
+        )
+        self.assertEqual(plot.variables, ["sweep", "v(xDUT\\.mid)", "v(DUT.mid)"])
+        for voltages, probes in (
+            ({"out": [1.0], "OUT": [2.0]}, None),
+            (None, {("DUT", "mid"): [1.0], ("dut", "MID"): [2.0]}),
+        ):
+            with self.subTest(voltages=voltages, probes=probes):
+                with self.assertRaisesRegex(ValueError, "collides with"):
+                    testing.analysis_result(
+                        ground="gnd",
+                        sweep=[0.0],
+                        voltages=voltages,
+                        probes=probes,
+                        kind="op",
+                    )
+
     def test_real_analyses_and_plot_layout(self) -> None:
         """Real operating point, DC, transient, and empty analyses write valid
         plot-backed sessions, each series naming its vector."""

@@ -2543,3 +2543,41 @@ one vector too (a fixture that saves one net is a fixture that ngspice simulates
 and writes exactly); reading `plainwrite` from the fixture's switches rather
 than the deck's lines (the tables are a function of the deck's text, of which
 the lines are the record).
+
+**A session's plot is its request's table exactly, in both directions.** The
+solve program renames each plot's vectors by its role's table
+(`CompiledTable::rename_plot`), and fails the session where the plot has a
+vector that the table doesn't name, or where the table names a vector that the
+plot doesn't hold, a vector that ngspice writes twice kept twice: so that a
+reader never finds a vector that it asks for missing only when it reads it,
+where the compile program named more than ngspice saved. A capture's plot is its
+table without the mark of no operating point (`no_operating_point`), or that
+mark alone, which the deck writes where the operating point fails. A session of
+several members shares each role's table, as its members' decks share every line
+but their sources' values and their analyses, the analyses' saves among the
+shared; but a member's capture saves its own nets inside instances
+(`deck::captured`) and deletes them after, so where the members' captures save
+different nets, each member's capture plot names a capture table of its own, its
+saves beside the shared ones (batch.rs, `member_capture_tables`), and where they
+save the same, the session keeps its one capture table, so that no session of
+today's changes. A noise analysis's totals' table names no total of a resistor
+written `noisy=0`, a switch's control's, which the deck saves as it saves every
+resistor's but of which ngspice writes none (deck_tables.rs,
+`DeckCard.noiseless`). The compile program reads `noisy=0` of the deck's own
+cards alone: a PDK cell's pieces are of the cell's text, which it doesn't read
+(`cell_devices` names a piece, not how the cell writes it), so it holds each
+noisy, and a cell that writes a piece `noisy=0` gets a table that names a total
+ngspice doesn't write. Neither PDK's ngspice models write one today (gf180mcuD's
+and sky130A's `libs.tech/ngspice`); where one does, the solve program fails the
+session, rather than a reader later, in words that name the plot's role and the
+missing total, whose name holds its device's (`CompiledTable::rename_plot`:
+`plot "..." (noise_totals): the request's table's vector "v(onoise_total.r.xdut.xr1.r0)" is not in the plot`).
+Words that also named the cause would change the solve program, which reruns
+every simulation, so they wait for its next change. A PDK whose cell writes one
+would need the cell's noiseless pieces in its cards' facts. *Rejected:* a table
+that may name more than its plot holds (the session would pass, and a reader of
+a vector that ngspice didn't write would fail later, in another program's
+words); one capture table of every member's saves (a member's plot lacks another
+member's nets, and the session fails); a session of members whose captures
+differ refused or split (the merge's key would change, and a member's session
+with it).

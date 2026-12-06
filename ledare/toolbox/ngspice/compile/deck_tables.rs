@@ -39,6 +39,10 @@ pub struct DeckCard {
     pub nodes: Vec<String>,
     /// Target subcircuit/cell name for `'x'`, model name for `'m'`/`'d'`.
     pub target: Option<String>,
+    /// Whether the card is a resistor written `noisy=0`, as the netlister
+    /// writes a switch's control's (spice_writer.rs, `switch_control`), of
+    /// which ngspice's noise analysis writes no noise total.
+    pub noiseless: bool,
 }
 
 /// One scope of a lowered deck: either the top-level testbench or a `.subckt`.
@@ -157,6 +161,8 @@ pub struct FlattenedDevice {
     /// Ledare device class word (`mosfet`, `resistor`, `capacitor`, `diode`,
     /// `source`, or `other`).
     pub device_class: &'static str,
+    /// Whether its card is a resistor written `noisy=0` ([`DeckCard`]).
+    pub noiseless: bool,
 }
 
 /// Parsed representation of one lowered ngspice deck, used to construct
@@ -378,6 +384,29 @@ impl DeckModel {
     /// lower-case ngspice vector name and verified strictly bijective between
     /// ngspice names and Ledare vector identities.
     pub fn table_for(&self, role: Role) -> Result<Table, String> {
+        self.table_with(role, &self.capture_saves)
+    }
+
+    /// The tokens of the capture's own `save` lines, of every capture of
+    /// the deck's (`parse_control`), the nets inside instances that a
+    /// capture saves beside the analyses' vectors.
+    #[must_use]
+    pub fn capture_saves(&self) -> &[String] {
+        self.capture_saves.as_slice()
+    }
+
+    /// The capture's [`Table`] of a capture whose own `save` lines save
+    /// `capture_saves`, beside the deck's analyses' vectors: of one member
+    /// of a session of several, whose deck shares the session's every line
+    /// but its own, the analyses' saves among the shared, so that its
+    /// capture's plot holds its own nets inside instances, not every
+    /// member's (batch.rs, a session's capture tables).
+    pub fn capture_table_of(&self, capture_saves: &[String]) -> Result<Table, String> {
+        self.table_with(Role::Capture, capture_saves)
+    }
+
+    /// [`DeckModel::table_for`], the capture's of `capture_saves`.
+    fn table_with(&self, role: Role, capture_saves: &[String]) -> Result<Table, String> {
         let mut builder = TableBuilder::new(role);
 
         let (saw_before_noise, saw_after_noise) = self
@@ -470,7 +499,7 @@ impl DeckModel {
                 )?;
                 self.add_saved_tokens(
                     &mut builder,
-                    &self.capture_saves,
+                    capture_saves,
                     role,
                     saw_before_noise,
                     saw_after_noise,
@@ -641,6 +670,12 @@ impl DeckModel {
                     format!("noise total token {token:?} names unknown device {dev_name:?}")
                 })?;
                 let dev = &self.flattened[idx];
+                // ngspice writes no noise total of a resistor written
+                // `noisy=0`, whatever the deck saves, so that the plot of
+                // the totals is the table's exactly.
+                if dev.noiseless {
+                    continue;
+                }
                 builder.insert(
                     &format!("v(onoise_total_{dev_name})"),
                     quantities::NOISE_TOTAL,
@@ -912,11 +947,16 @@ fn parse_card(line: &str) -> Result<DeckCard, String> {
         }
     };
 
+    let noiseless = letter == 'r'
+        && words[1..]
+            .iter()
+            .any(|word| word.eq_ignore_ascii_case("noisy=0"));
     Ok(DeckCard {
         name: name.to_string(),
         letter,
         nodes,
         target,
+        noiseless,
     })
 }
 
@@ -1040,6 +1080,7 @@ fn flatten_scope(
                         piece: item.piece.unwrap_or_default(),
                         path: item.path,
                         device_class: dev_class,
+                        noiseless: false,
                     });
                 }
             }
@@ -1061,6 +1102,7 @@ fn flatten_scope(
                 piece: String::new(),
                 path: card_path,
                 device_class: primitive_device_class(card.letter),
+                noiseless: card.noiseless,
             });
         }
     }

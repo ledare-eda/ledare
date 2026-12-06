@@ -30,7 +30,8 @@ pub use devices::{DeviceTable, NO_LISTING, ParsedDevice, convert_listing, parse_
 pub use plots::{CompiledTable, RenamedPlot, RenamedVector, rename_output_plot};
 pub use readback::{
     Checked, Coefficients, Instance, NEGATED, PARAMETERS, SOURCE, TOLERANCE, cell, check,
-    coefficients_from_proto, convert_read_backs, seed_record, shift, shown, tags, whole_record,
+    check_read_backs, coefficients_from_proto, convert_read_backs, read_back_names, seed_record,
+    shift, shown, tags, whole_record,
 };
 
 /// Why a request table, plot, device listing, or read-back structure could not

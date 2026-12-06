@@ -656,26 +656,33 @@ pub fn seed_record(
     })
 }
 
-/// Converts every `READ_BACK` output of a `SessionRequest` into the session
-/// result's `Vec<Record>`: first the whole-netlist record, then each seed's
-/// record in the outputs' first-seen order.
-///
-/// When `spec` is `None`, `outputs` must contain no `READ_BACK` output and an
-/// empty `Vec` is returned.
-///
-/// # Errors
-///
-/// Returns [`ConvertError`] if `spec` is absent while `READ_BACK` outputs are
-/// present, `spec` is present while `outputs` contains no `READ_BACK` output,
-/// `spec` is malformed, two `READ_BACK` outputs disagree on their seed or
-/// duplicate a `(result, negated)` slot, a negated read-back has `seed == 0`
-/// or lacks its non-negated companion, or any declared `READ_BACK` output's
-/// text is missing from `texts`.
-pub fn convert_read_backs(
-    spec: Option<&ProtoReadBack>,
+/// A seed's read-backs that a request declares: the record's name, its
+/// seed, and the names of its own read-back's output and its negated one's.
+struct SeedGroup {
+    result: String,
+    seed: u32,
+    own: String,
+    negated: Option<String>,
+}
+
+/// The read-backs that a request declares, checked as a whole before the
+/// session runs: what they are held to, its cells' coefficients, the whole
+/// netlist's record, and each seed's read-backs in the outputs' first-seen
+/// order.
+struct Declared<'a> {
+    spec: &'a ProtoReadBack,
+    cells: BTreeMap<String, Coefficients>,
+    whole: Record,
+    groups: Vec<SeedGroup>,
+}
+
+/// The read-backs that `outputs` declare, held to `spec`, or none where it
+/// declares none; or why the declaration is wrong, which needs no text of
+/// the session's.
+fn declared<'a>(
+    spec: Option<&'a ProtoReadBack>,
     outputs: &[Output],
-    texts: &BTreeMap<String, &str>,
-) -> Result<Vec<Record>, ConvertError> {
+) -> Result<Option<Declared<'a>>, ConvertError> {
     let read_back_outputs: Vec<&Output> = outputs
         .iter()
         .filter(|out| out.kind.as_known() == Some(output::Kind::READ_BACK))
@@ -687,7 +694,7 @@ pub fn convert_read_backs(
                 first.name
             )));
         }
-        return Ok(Vec::new());
+        return Ok(None);
     };
     if read_back_outputs.is_empty() {
         return Err(ConvertError(
@@ -696,9 +703,8 @@ pub fn convert_read_backs(
     }
     let cells = coefficients_from_proto(spec)?;
     let whole = whole_record(spec)?;
-    let whole_has_problems = !whole.problems.is_empty();
 
-    struct SeedGroup {
+    struct Slots {
         result: String,
         seed: u32,
         own: Option<String>,
@@ -706,7 +712,7 @@ pub fn convert_read_backs(
     }
 
     let mut order: Vec<String> = Vec::new();
-    let mut groups: BTreeMap<String, SeedGroup> = BTreeMap::new();
+    let mut slots: BTreeMap<String, Slots> = BTreeMap::new();
     let mut seen_names: BTreeSet<&str> = BTreeSet::new();
     for out in read_back_outputs {
         if out.name.is_empty() {
@@ -738,9 +744,9 @@ pub fn convert_read_backs(
                 out.name
             )));
         }
-        let group = groups.entry(out.result.clone()).or_insert_with(|| {
+        let group = slots.entry(out.result.clone()).or_insert_with(|| {
             order.push(out.result.clone());
-            SeedGroup {
+            Slots {
                 result: out.result.clone(),
                 seed: out.seed,
                 own: None,
@@ -766,19 +772,90 @@ pub fn convert_read_backs(
         }
         *slot = Some(out.name.clone());
     }
-
-    let mut records = Vec::with_capacity(1 + order.len());
-    records.push(whole);
+    let mut groups = Vec::with_capacity(order.len());
     for result_name in order {
-        let group = &groups[&result_name];
-        let own_name = group.own.as_deref().ok_or_else(|| {
-            ConvertError(format!(
+        let Some(group) = slots.remove(&result_name) else {
+            continue;
+        };
+        let Some(own) = group.own else {
+            return Err(ConvertError(format!(
                 "read-back record {:?} (seed {}) has a negated read-back without its non-negated read-back",
                 group.result, group.seed
-            ))
-        })?;
-        let own_text = texts.get(own_name).copied().ok_or_else(|| {
-            ConvertError(format!("missing text for read-back output {own_name:?}"))
+            )));
+        };
+        groups.push(SeedGroup {
+            result: group.result,
+            seed: group.seed,
+            own,
+            negated: group.negated,
+        });
+    }
+    Ok(Some(Declared {
+        spec,
+        cells,
+        whole,
+        groups,
+    }))
+}
+
+/// Checks the `READ_BACK` outputs of a `SessionRequest` and what they are
+/// held to, `spec`, as [`convert_read_backs`] would, before the session
+/// runs: so that a request that declares them wrongly is refused as its
+/// caller's mistake, never after ngspice ran.
+///
+/// # Errors
+///
+/// As [`convert_read_backs`], but for a missing text.
+pub fn check_read_backs(
+    spec: Option<&ProtoReadBack>,
+    outputs: &[Output],
+) -> Result<(), ConvertError> {
+    declared(spec, outputs).map(|_| ())
+}
+
+/// The names of the records that `outputs`' read-backs publish, held to
+/// `spec`: the whole netlist's and each seed's, or none where the request
+/// reads nothing back.
+#[must_use]
+pub fn read_back_names(spec: Option<&ProtoReadBack>, outputs: &[Output]) -> Vec<String> {
+    let mut names: Vec<String> = spec.map(|spec| spec.whole.clone()).into_iter().collect();
+    for out in outputs {
+        if out.kind.as_known() == Some(output::Kind::READ_BACK) && !names.contains(&out.result) {
+            names.push(out.result.clone());
+        }
+    }
+    names
+}
+
+/// Converts every `READ_BACK` output of a `SessionRequest` into the session
+/// result's `Vec<Record>`: first the whole-netlist record, then each seed's
+/// record in the outputs' first-seen order.
+///
+/// When `spec` is `None`, `outputs` must contain no `READ_BACK` output and an
+/// empty `Vec` is returned.
+///
+/// # Errors
+///
+/// Returns [`ConvertError`] if `spec` is absent while `READ_BACK` outputs are
+/// present, `spec` is present while `outputs` contains no `READ_BACK` output,
+/// `spec` is malformed, two `READ_BACK` outputs disagree on their seed or
+/// duplicate a `(result, negated)` slot, a negated read-back has `seed == 0`
+/// or lacks its non-negated companion, or any declared `READ_BACK` output's
+/// text is missing from `texts`.
+pub fn convert_read_backs(
+    spec: Option<&ProtoReadBack>,
+    outputs: &[Output],
+    texts: &BTreeMap<String, &str>,
+) -> Result<Vec<Record>, ConvertError> {
+    let Some(declared) = declared(spec, outputs)? else {
+        return Ok(Vec::new());
+    };
+    let whole_has_problems = !declared.whole.problems.is_empty();
+    let mut records = Vec::with_capacity(1 + declared.groups.len());
+    records.push(declared.whole.clone());
+    for group in &declared.groups {
+        let own_text = texts.get(&group.own).copied().ok_or_else(|| {
+            ConvertError(format!("missing text for read-back output {:?}", group.own))
         })?;
         let negated_text = match group.negated.as_deref() {
             Some(neg_name) => {
@@ -794,8 +871,8 @@ pub fn convert_read_backs(
             group.seed,
             own_text,
             negated_text,
-            spec,
-            &cells,
+            declared.spec,
+            &declared.cells,
             whole_has_problems,
         )?);
     }

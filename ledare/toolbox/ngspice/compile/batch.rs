@@ -435,6 +435,10 @@ pub fn compile_stage(
         mosfets: usize,
         fingers: usize,
         stressed: Vec<sim_compile::stress::Stressed>,
+        /// The tokens of its capture's own `save` lines, the nets inside
+        /// instances that it saves beside its analyses' vectors
+        /// (`DeckModel::capture_saves`).
+        capture_saves: Vec<String>,
         bindings: Bindings,
     }
 
@@ -510,6 +514,7 @@ pub fn compile_stage(
             }
             let deck_model = &deck_cache[&key];
 
+            let capture_saves = deck_model.capture_saves().to_vec();
             let sim_bindings = build_bindings(
                 &driven_fixture,
                 &simulation,
@@ -543,6 +548,7 @@ pub fn compile_stage(
                 mosfets: lowered.mosfets,
                 fingers: lowered.fingers,
                 stressed,
+                capture_saves,
                 bindings: sim_bindings,
             })
         })();
@@ -575,6 +581,7 @@ pub fn compile_stage(
         fingers: u32,
         netlisted: Option<NetlistedSummary>,
         scales: Vec<f64>,
+        capture_saves: Vec<String>,
     }
 
     let mut stage_member_order: Vec<(String, String)> = Vec::new();
@@ -656,6 +663,7 @@ pub fn compile_stage(
                 fingers,
                 netlisted,
                 scales,
+                capture_saves: item.capture_saves.clone(),
             },
         );
     }
@@ -750,10 +758,23 @@ pub fn compile_stage(
                 } else {
                     DeckModel::parse(&session_prost.deck, &config.pdk, &config.cell_devices)?
                 };
-                let (outputs, roles) = classify_outputs(&session_prost.outputs)?;
+                let (mut outputs, roles) = classify_outputs(&session_prost.outputs)?;
                 let mut tables: Vec<Table> = Vec::with_capacity(roles.len());
-                for role in roles {
+                for &role in &roles {
                     tables.push(session_model.table_for(role)?);
+                }
+                if group.len() > 1
+                    && let Some(at) = roles.iter().position(|&role| role == Role::Capture)
+                {
+                    let saves: Vec<&[String]> = group
+                        .iter()
+                        .map(|m_key| {
+                            fresh_info[&(set.to_string(), m_key.clone())]
+                                .capture_saves
+                                .as_slice()
+                        })
+                        .collect();
+                    member_capture_tables(&session_model, &saves, at, &mut tables, &mut outputs)?;
                 }
                 let listed_devices = session_model.listed_devices()?;
                 Ok(BuiltSession {
@@ -967,6 +988,68 @@ pub fn write_stage_output(
     }
     write_bytes(next_state_path, &output.next_state.encode_to_vec())?;
 
+    Ok(())
+}
+
+/// A session of several members' capture tables, of `session`, its deck's
+/// model, where the members' captures save `saves`, each its own nets inside
+/// instances, by its rank: where each member's capture's table is the
+/// session's of every member's saves, at `tables[at]`, they keep it, so that
+/// a session whose members save alike has one capture table, as it did; else
+/// each member's capture is renamed by its own (`DeckModel::capture_table_of`),
+/// the first member's at `at` and each other one that differs after the
+/// roles' tables, the same table once, and each capture plot of `outputs`,
+/// its member's by its `m<rank>_` prefix, names its member's. A member's
+/// capture deletes its own saves after it (`deck::captured`), so its plot
+/// holds its own nets inside instances and none of another member's, which a
+/// table of every member's would name and its plot lack.
+fn member_capture_tables(
+    session: &DeckModel,
+    saves: &[&[String]],
+    at: usize,
+    tables: &mut Vec<Table>,
+    outputs: &mut [NgspiceOutput],
+) -> Result<(), String> {
+    let mut own: Vec<Table> = Vec::with_capacity(saves.len());
+    for member in saves {
+        own.push(session.capture_table_of(member)?);
+    }
+    if own.iter().all(|table| *table == tables[at]) {
+        return Ok(());
+    }
+    let mut placed: Vec<u32> = Vec::with_capacity(own.len());
+    for (rank, table) in own.into_iter().enumerate() {
+        if rank == 0 {
+            tables[at] = table;
+            placed.push(at as u32);
+            continue;
+        }
+        // A capture's table, which names its mark of no operating point,
+        // is no other role's.
+        let index = match tables.iter().position(|found| *found == table) {
+            Some(index) => index,
+            None => {
+                tables.push(table);
+                tables.len() - 1
+            }
+        };
+        placed.push(index as u32);
+    }
+    let capture = Role::Capture.as_str();
+    for output in outputs.iter_mut().filter(|output| output.role == capture) {
+        let (prefix, _) = split_member_prefix(&output.name);
+        let rank = prefix
+            .strip_prefix('m')
+            .and_then(|rest| rest.strip_suffix('_'))
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .ok_or_else(|| format!("capture plot {:?} names no member", output.name))?;
+        output.table = *placed.get(rank).ok_or_else(|| {
+            format!(
+                "capture plot {:?} names no member of the session's",
+                output.name
+            )
+        })?;
+    }
     Ok(())
 }
 

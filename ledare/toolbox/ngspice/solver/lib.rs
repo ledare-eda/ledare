@@ -118,11 +118,13 @@ pub enum Error {
     /// it wrote (`OSError`, as the Python kernel raised, which no cache keeps:
     /// neither session_cache, which Ledare's tests share, nor Bazel's).
     Io(String),
-    /// The files that its caller gave it to write aren't the request's: a
-    /// plot file of no plot output, or a plot output without its file, or a
-    /// plot's file outside the session's directory. The template that
-    /// declares a session's files and the kernel disagree, which no session
-    /// is the cause of.
+    /// Its caller's mistake, refused before ngspice runs, which no session
+    /// is the cause of: the request isn't one that the kernel simulates, as
+    /// its compile program got it wrong ([`refused`]); or the files that its
+    /// caller gave it to write aren't the request's: a plot file of no plot
+    /// output, or a plot output without its file, or a plot's file outside
+    /// the session's directory, where the template that declares a
+    /// session's files and the kernel disagree.
     Usage(String),
 }
 
@@ -1832,15 +1834,20 @@ fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
 }
 
 /// Why `request` isn't a request that the kernel simulates, a fault of its
-/// compile program's, which fails the session before ngspice runs: no
+/// compile program's, which the kernel refuses as its caller's mistake
+/// before ngspice runs (exit 2), the whole request checked first: no
 /// output; a deck or a `.spiceinit` of a command that Ledare's deck
 /// compiler doesn't write (`commands::refused`); an output's name that
 /// isn't a unique basename, or of no kind; a plot's that doesn't end with
 /// `.raw`, whose file isn't a unique basename
 /// ending with `.arrow`, or whose role's table doesn't read; a listing or a
 /// read-back with a plot prefix or without its result's name; the devices
-/// of a request with a listing that don't read; and read-backs without what
-/// they are held to, or that without read-backs.
+/// of a request with a listing that don't read; read-backs without what
+/// they are held to, or that without read-backs, or declared otherwise
+/// wrongly (`ngspice_convert::check_read_backs`: an empty name, a seed's
+/// read-backs of two seeds or without its own, a negated seed 0, what they
+/// are held to malformed); and a result's name that two outputs publish, a
+/// listing's devices and another listing's or a read-back's record.
 fn refused(request: &SessionRequest) -> Option<String> {
     if request.outputs.is_empty() {
         return Some("a simulation must request at least one output".to_string());
@@ -1929,6 +1936,25 @@ fn refused(request: &SessionRequest) -> Option<String> {
             "the request holds read-backs to what it reads nothing back of".to_string()
         });
     }
+    if let Err(error) =
+        ngspice_convert::check_read_backs(request.read_back.as_option(), &request.outputs)
+    {
+        return Some(error.0);
+    }
+    // Each result that the session publishes by its name once: a listing's
+    // devices, and a read-back's record, the whole netlist's or a seed's.
+    let mut published = ngspice_convert::read_back_names(request.read_back.as_option(), &request.outputs);
+    for output in &request.outputs {
+        if output.kind.as_known() == Some(output::Kind::LISTING) {
+            if published.contains(&output.result) {
+                return Some(format!(
+                    "{}: its result {:?} is another output's too",
+                    output.name, output.result
+                ));
+            }
+            published.push(output.result.clone());
+        }
+    }
     None
 }
 
@@ -1948,9 +1974,9 @@ pub fn execute(
     files: &Files,
 ) -> Result<(), Error> {
     let request = SessionRequest::decode_from_slice(bytes)
-        .map_err(|error| Error::Failed(format!("the request doesn't read: {error}")))?;
+        .map_err(|error| Error::Usage(format!("the request doesn't read: {error}")))?;
     if let Some(why) = refused(&request) {
-        return failed(why);
+        return Err(Error::Usage(why));
     }
     let plots: Vec<&str> = request.outputs.iter().filter_map(plot_file).collect();
     let targets = files.of(&plots)?;

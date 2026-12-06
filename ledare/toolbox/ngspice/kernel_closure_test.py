@@ -51,15 +51,27 @@ _EXTERNAL = {
 }
 
 
-# What the kernel never links: the reader of plots' Arrow files and its map,
-# whose edit would rerun every simulation (decisions/netlists_and_simulation.md,
-# "ngspice's raw plots are read by the solver's kernel, ..."); and the deck
-# compiler and the circuit's schema, the compile program's.
+# What the kernel never links, by a part of a label: the reader of plots'
+# Arrow files and its map, whose edit would rerun every simulation
+# (decisions/netlists_and_simulation.md, "ngspice's raw plots are read by the
+# solver's kernel, ..."); and the deck compiler, the compile program's.
 _UNLINKED = (
     "//ledare/sim/waveforms:reader",
     "memmap2",
     "//ledare/toolbox/ngspice/compile",
-    "//ledare/circuit",
+)
+
+# And by its whole label: the circuit's schema, its code generated in either
+# language, and the crate that reads a circuit, the compile program's. Not
+# the rest of the package: the kernel writes Ledare's names of a circuit's
+# parts by the names crate (`//ledare/circuit:names_rust`, through
+# `deck_words`), which links none of the schema.
+_UNLINKED_TARGETS = (
+    "//ledare/circuit:circuit.proto",
+    "//ledare/circuit:circuit_proto",
+    "//ledare/circuit:circuit_py_pb2",
+    "//ledare/circuit:circuit_rust_proto",
+    "//ledare/circuit:circuit_rust",
 )
 
 
@@ -98,6 +110,7 @@ class KernelClosureTest(unittest.TestCase):
         self.assertIn("//ledare/sim/waveforms:writer", deps)
         for unlinked in _UNLINKED:
             self.assertEqual([d for d in deps if unlinked in d], [], unlinked)
+        self.assertEqual([d for d in deps if d in _UNLINKED_TARGETS], [])
 
 
 if __name__ == "__main__":
