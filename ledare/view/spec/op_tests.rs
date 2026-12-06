@@ -386,6 +386,40 @@ fn a_resistors_current_is_its_one_cards_and_unknown_of_several() {
 }
 
 #[test]
+fn a_switchs_current_is_the_fixtures_by_its_behavioural_sources_name() {
+    // The listing as the pinned ngspice writes it of a fixture's switch S1
+    // and of a PDK resistor's behavioural source inside the DUT, which is
+    // no switch.
+    let listing = " ASRC: Arbitrary Source \n     device bs1 b.xdut.xr1.brend\n          i  3.1622776600271391e-08 1e-6\n          v                     1 0.1\n\n Vsource: Independent voltage source\n     device va\n          i -3.1622776600272212e-08\n\n";
+    let files = outputs(&[
+        (
+            "0_op.raw",
+            raw(
+                "Operating Point",
+                &[("v(a)", 1.0), ("i(va)", -3.162277660027221e-08)],
+            ),
+        ),
+        ("0_devices.show", listing.as_bytes().to_vec()),
+    ]);
+    let snap = snapshot(&files, 0, "xdut", &sky130(&["R1"])).unwrap();
+    assert_eq!(snap.error, "");
+    assert_eq!(snap.sources, ["va", "bs1"]);
+    assert_eq!(snap.amps, [-3.162277660027221e-08, 3.162277660027139e-08]);
+    // The resistor's piece is its device's, not the fixture's.
+    assert_eq!(snap.devices.len(), 1);
+    assert_eq!(snap.devices[0].part, "R1");
+    let listed = |name: &str, kind: &str| Device {
+        name: name.into(),
+        kind: kind.into(),
+        model: None,
+        values: vec![("i".into(), Some(2.0)), ("v".into(), Some(1.0))],
+    };
+    assert_eq!(switch_current(&listed("bs1", "ASRC")), Some(2.0));
+    assert_eq!(switch_current(&listed("b.xdut.xr1.brend", "ASRC")), None);
+    assert_eq!(switch_current(&listed("e1", "VCVS")), None);
+}
+
+#[test]
 fn a_failed_solve_and_a_session_of_no_capture_are_told_apart() {
     let failed = outputs(&[
         (

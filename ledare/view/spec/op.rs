@@ -20,7 +20,10 @@
 //! level, and are kept by their path too, `X1/MN`, the instance's name, a
 //! slash and the child's device, as the nets inside an instance are,
 //! `xdut.x1/y` (where the netlist names them, before layout), so that a
-//! child's drawing shows the instance's own values.
+//! child's drawing shows the instance's own values. A switch of the
+//! testbench's own is listed as the behavioural source that it is written
+//! as, `b<name>`, whose current is among the fixture's sources'
+//! ([`switch_current`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -286,6 +289,18 @@ pub fn snapshot(
             found.amps.push(*value);
         }
     }
+    // A switch of the testbench's own is the behavioural source that the
+    // netlister writes it as, the one card at the testbench's top that the
+    // listing lists as one, `ASRC`, of no instance's path: `b<name>`, whose
+    // `i` is its current from `a` through it to `b`, as a voltage source's
+    // `i(v<name>)` is from `p` through it to `n`. So it is a current of the
+    // fixture's, by its name in the listing.
+    for device in &devices {
+        if let Some(current) = switch_current(device) {
+            found.sources.push(device.name.clone());
+            found.amps.push(current);
+        }
+    }
     let mut pieces: BTreeMap<String, Vec<&Device>> = BTreeMap::new();
     let mut nested: BTreeSet<&str> = BTreeSet::new();
     for device in &devices {
@@ -334,6 +349,17 @@ pub fn snapshot(
         }
     }
     Some(found)
+}
+
+/// The current of a listed device that is a switch of the testbench's own,
+/// circuit.proto's `Switch` `<name>`: the behavioural source `b<name>` at
+/// the testbench's top, of kind `ASRC`, which the netlister writes of a
+/// switch alone (ledare/toolbox/ngspice/compile/spice_writer.rs), its `i`
+/// its current from `a` through it to `b`; none of any other device.
+pub fn switch_current(device: &Device) -> Option<f64> {
+    (device.kind == "ASRC" && device.name.starts_with('b') && !device.name.contains('.'))
+        .then(|| device.get("i"))
+        .flatten()
 }
 
 /// A MOSFET's `vgs` and `vds` as it conducts, of the listing's `vgs` and

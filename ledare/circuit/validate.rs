@@ -192,9 +192,12 @@ fn check_switch(place: &str, switch: &Switch, problems: &mut Vec<String>) {
 }
 
 /// The problems of `switch`'s values, at `place`, as [`check_switch`] finds
-/// them: of a testbench that a bench's fixture builds, which the runner
-/// holds to validate.py's rules where it builds it (ledare/spec/runner,
-/// `testbench::problems`).
+/// them, in [`problems`]' words: of a testbench that a bench's fixture
+/// builds, which the runner holds to validate.py's rules where it builds it
+/// (ledare/spec/runner, `testbench::problems`), and of a switch that a
+/// simulator's deck compilation writes, which refuses one outside its
+/// bounds without validating the rest of its circuit
+/// (ledare/toolbox/ngspice/compile/spice_writer.rs).
 pub fn switch_problems(place: &str, switch: &Switch) -> Vec<String> {
     let mut problems = Vec::new();
     check_switch(place, switch, &mut problems);

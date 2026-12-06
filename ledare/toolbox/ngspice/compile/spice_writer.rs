@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use circuit::devices::{self, Kind};
 use circuit_rust_proto::ledare::{
-    self as circuit_pb, Device, Module, Mosfet, Netlist, Package, PdkDiode, SourceValue, device,
-    module, port, source_value,
+    self as circuit_pb, Device, Module, Mosfet, Netlist, Package, PdkDiode, SourceValue, Switch,
+    device, module, port, source_value,
 };
 use external_spice::{Spice, Vocabulary};
 use ledare_literals::quoted;
@@ -610,15 +610,125 @@ pub fn device_line(
                 ledare_literals::float(g.siemens)
             ))
         }
-        // ngspice's own switch is outside the DC refinement's device types,
-        // so a switch is to be a behavioural source of circuit.proto's law
-        // (proposals/fixture_switches.md, "The simulator"), which no deck
-        // carries yet.
-        Kind::Switch => Err(format!(
-            "device {} is a switch, which ngspice decks don't carry yet",
-            quoted(&device.name)
-        )),
+        Kind::Switch => {
+            let device::Kind::Switch(s) = value else {
+                unreachable!()
+            };
+            let [a, b, cp, cn] = net_parts[..] else {
+                unreachable!("a switch has four terminals")
+            };
+            switch_line(&device.name, &name, [a, b, cp, cn], s)
+        }
     }
+}
+
+/// The significant digits that ngspice keeps of each number of a `B` card:
+/// it writes each again as `%18.10e` before it parses the card (inpcom.c,
+/// `inp_modify_exp`).
+const B_CARD_DIGITS: usize = 11;
+
+/// `value` rounded to the digits that ngspice keeps of a `B` card's number,
+/// so that the card states what ngspice holds, and a machine's last bit of
+/// libm, whose `ln` a logarithm is, doesn't change a deck.
+pub(crate) fn kept(value: f64) -> f64 {
+    format!("{value:.*e}", B_CARD_DIGITS - 1)
+        .parse()
+        .expect("Rust reads back the number that it writes")
+}
+
+/// The significant digits of the threshold's first number; the second is
+/// the rest of the literal's.
+const THRESHOLD_DIGITS: usize = 10;
+
+/// `threshold` in two numbers whose sum is its literal, as ngspice keeps
+/// each to [`B_CARD_DIGITS`]: the literal's first [`THRESHOLD_DIGITS`]
+/// significant digits, and the rest of them, 0 where it has no more.
+pub(crate) fn split_threshold(threshold: f64) -> (f64, f64) {
+    let written = ledare_literals::float(threshold);
+    let (negative, unsigned) = match written.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, written.as_str()),
+    };
+    let (mantissa, exponent) = unsigned.split_once('e').unwrap_or((unsigned, "0"));
+    let exponent: i32 = exponent.parse().expect("a literal's exponent is whole");
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all: String = format!("{whole}{fraction}");
+    let leading = all.len() - all.trim_start_matches('0').len();
+    let digits = all.trim_start_matches('0').trim_end_matches('0');
+    if digits.is_empty() {
+        return (0.0, 0.0);
+    }
+    // The first significant digit's power of ten.
+    let first = i32::try_from(whole.len()).expect("a literal is short") - 1 + exponent
+        - i32::try_from(leading).expect("a literal is short");
+    let sign = if negative { "-" } else { "" };
+    let number = |digits: &str, power: i32| -> f64 {
+        let (head, tail) = digits.split_at(1);
+        format!("{sign}{head}.{tail}e{power}")
+            .parse()
+            .expect("Rust reads a number of its digits")
+    };
+    let (high, low) = digits.split_at(digits.len().min(THRESHOLD_DIGITS));
+    let low = low.trim_start_matches('0');
+    if low.is_empty() {
+        return (number(high, first), 0.0);
+    }
+    let power = first - i32::try_from(digits.len() - low.len()).expect("a literal is short");
+    (number(high, first), number(low, power))
+}
+
+/// ` - x` of `x` at least 0 and ` + -x` of a negative one, as a `B` card
+/// subtracts it: no sign follows an operator.
+fn minus(x: f64) -> String {
+    if x < 0.0 {
+        format!(" + {}", ledare_literals::float(-x))
+    } else {
+        format!(" - {}", ledare_literals::float(x.abs()))
+    }
+}
+
+/// The `B` card of switch `s`, `device`, written as `name` on its nets
+/// `[a, b, cp, cn]`: a behavioural current source of circuit.proto's law
+/// (ledare/toolbox/ngspice/docs/decisions.md, "A switch is a behavioural
+/// current source ..."), its conductance from `a` to `b`
+///
+/// `exp(-ln(off) + (ln(off) - ln(on)) * s * s * (3 - 2 * s))`,
+///
+/// `s` the control's place in its band, from its centre, clamped to 0 and
+/// 1: `min(max(0.5 + (v(cp,cn) - high - low) / width, 0), 1)`, the
+/// threshold in two numbers ([`split_threshold`]), each logarithm a number
+/// of its own ([`kept`]). Refused, naming the device, where its values are
+/// outside their bounds (ledare/circuit/validate.rs, `switch_problems`),
+/// which the deck compiler doesn't otherwise check.
+fn switch_line(device: &str, name: &str, nets: [&str; 4], s: &Switch) -> Result<String, String> {
+    let problems = circuit::validate::switch_problems(&format!("switch {}", quoted(device)), s);
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    let [a, b, cp, cn] = nets;
+    let (high, low) = split_threshold(s.threshold);
+    let mut offset = String::new();
+    for part in [high, low] {
+        if part != 0.0 {
+            offset.push_str(&minus(part));
+        }
+    }
+    let control = if offset.is_empty() {
+        format!("v({cp},{cn})")
+    } else {
+        format!("(v({cp},{cn}){offset})")
+    };
+    let place = format!(
+        "min(max(0.5 + {control} / {}, 0), 1)",
+        ledare_literals::float(s.width)
+    );
+    let (ln_off, ln_on) = (kept(s.off.ln()), kept(s.on.ln()));
+    Ok(format!(
+        "{name} {a} {b} I = v({a},{b}) * exp({} + ({}{}) * {place} * {place} * (3 - 2 * {place}))",
+        ledare_literals::float(0.0 - ln_off),
+        ledare_literals::float(ln_off),
+        minus(ln_on),
+    ))
 }
 
 /// The cell of `device` and its number of units for Monte Carlo mismatch

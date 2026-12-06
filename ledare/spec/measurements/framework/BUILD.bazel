@@ -336,6 +336,73 @@ py_test(
     ],
 )
 
+# circuit.proto's switch held to its law on the pinned ngspice: the law in
+# 60 digits, the cases, one testbench of many, and each case's tolerance
+# (switch_law.py), for switch_ngspice_test.
+py_library(
+    name = "switch_law",
+    testonly = True,
+    srcs = ["switch_law.py"],
+    data = ["//third_party/ngspice"],
+    deps = [
+        ":measured",
+        ":protocol",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:raw_testing",
+        "//ledare/sim:session_testing",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "@pypi//numpy",
+    ],
+)
+
+_SWITCH_NGSPICE_TEST_DEPS = [
+    ":measured",
+    ":protocol",
+    ":switch_law",
+    "//ledare/circuit:circuit_py_pb2",
+    "//ledare/pdk:testing",
+    "//ledare/schematic",
+    "//ledare/schematic:parts",
+    "//ledare/spec:conditions",
+    "//ledare/spec/measurements",
+    "//pdks/gf180mcuD:gf180mcuD_library",
+    "@pypi//numpy",
+]
+
+# A switch on the pinned ngspice as the deck compiler writes it: a resistor
+# in an AC analysis, noiseless, and the law's current and transconductance
+# within the stated accuracy, of the corners of its values' bounds, of a
+# and b at a level, and of 2,000 cases drawn with a fixed seed, about
+# 11,000 cases in decks of 1,000 (switch_ngspice_test.py).
+py_test(
+    name = "switch_ngspice_test",
+    size = "medium",
+    srcs = ["switch_ngspice_test.py"],
+    data = ["//third_party/ngspice"],
+    python_version = PYTHON_VERSION,
+    deps = _SWITCH_NGSPICE_TEST_DEPS,
+)
+
+# The regression's sweep: every corner and 60,000 drawn cases of two seeds,
+# by hand.
+py_test(
+    name = "switch_ngspice_sweep_test",
+    size = "large",
+    srcs = ["switch_ngspice_test.py"],
+    data = ["//third_party/ngspice"],
+    env = {"SWITCH_LAW_SWEEP": "1"},
+    main = "switch_ngspice_test.py",
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = _SWITCH_NGSPICE_TEST_DEPS,
+)
+
 # Dedicated zero-dependency target in the `framework/` subpackage so
 # `//ledare/spec/measurements:api_allowlist_found_test` proves exact-package
 # matching rejects this subpackage without pulling in other forbidden targets.

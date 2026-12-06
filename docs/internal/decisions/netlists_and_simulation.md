@@ -277,19 +277,27 @@ were measured to go wrong in ngspice without a word (an `exp` that stops at
 slope that the difference of two close logarithms loses), and cases at the
 bounds' corners and drawn within them were measured to hold. Nor are they a
 promise that every value within them is realised to an accuracy: that accuracy
-is the netlister's to state and hold by a test, and a simulator's compiler that
+is each simulator's compiler's to state and hold by a test, and a compiler that
 can't hold a switch to it refuses the switch at deck compilation, naming it. The
 measurements, of the cubic beside a clamped line, a quintic, two `tanh` and
 ngspice's own `S` switch, and of the card at the bounds' corners, are in
 [fixture_switches.md](../../proposals/fixture_switches.md) ("The transition's
 law" and "The card at its values' bounds").
 
-Until the netlister writes the switch (that proposal's step 2), the ngspice deck
-compilation refuses a deck with one, naming the device. The switch is no
-independent source, so a simulation's drive of one is refused as a drive of a
-`vcvs` is; it is never a path of the floating-gate check, which reads
-manufacturable modules alone; a metered copy of an activity's testbench copies
-it as it is; and it has no mismatch, as no ideal element has.
+The ngspice deck compilation writes a switch as a behavioural current source of
+the law, and states its accuracy
+([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md), "A
+switch is a behavioural current source of its law, ..."): its current and its
+control's transconductance are the law's within 1e-8 of the law's figure and
+what the law moves by where v(cp, cn) moves by four last places of the greatest
+of |v(cp)|, |v(cn)| and |threshold|, and v(a, b) by four of the greater of
+|v(a)| and |v(b)|. Within the bounds it refuses nothing, as no case of their
+corners or of 60,000 drawn within them is outside that accuracy; outside them it
+refuses a switch by the validators' own check, as it validates no circuit else.
+The switch is no independent source, so a simulation's drive of one is refused
+as a drive of a `vcvs` is; it is never a path of the floating-gate check, which
+reads manufacturable modules alone; a metered copy of an activity's testbench
+copies it as it is; and it has no mismatch, as no ideal element has.
 
 *Rejected:* ngspice's own `S` switch (one in a deck turns the DC KLU refinement
 off for the whole deck, and it found no operating point in any of the 70

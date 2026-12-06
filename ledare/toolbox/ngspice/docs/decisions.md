@@ -312,6 +312,146 @@ references and adds `.global gnd`; a second ngspice repository that the patch
 applies to, which would compile ngspice twice; and keeping the lines as
 ngspice's own cards, which took the reader of SKY130's library 1.76 GB.
 
+**A switch is a behavioural current source of its law, never ngspice's `S`: its
+threshold in two numbers, its place taken from its band's centre and its
+logarithms numbers of their own; it is the law's within 1e-8 of the law's figure
+and what the law moves by where v(cp, cn) and v(a, b) each move by four last
+places of their reference magnitudes, and the deck compilation refuses a switch
+only outside its values' bounds.** The netlister (spice_writer.rs,
+`switch_line`) writes circuit.proto's `Switch`, whose law and bounds are the
+circuit's
+([netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md),
+"A switch's law and its values' bounds are the circuit's, ..."), as
+
+```text
+B<name> a b I = v(a,b) * exp(-ln(off) + (ln(off) - ln(on)) * s * s * (3 - 2 * s))
+```
+
+where `s` is `min(max(0.5 + (v(cp,cn) - high - low) / width, 0), 1)` and each of
+`-ln(off)`, `ln(off)`, `ln(on)`, `high`, `low` and `width` is a number: a switch
+`S1` of 1 kΩ and 1 TΩ, its band 0.1 V at 0.5 V, is
+`BS1 a b I = v(a,b) * exp(-27.631021116 + (27.631021116 - 6.907755279) * s * s * (3 - 2 * s))`,
+`s` being `min(max(0.5 + (v(c,d) - 0.5) / 0.1, 0), 1)`. Each sign after an
+operator is folded into it (`v(c,d) + 999999.1234 + 5.6789e-05`), and a
+threshold of 0 is no term. The measurements behind each choice are of
+[fixture_switches.md](../../../../docs/proposals/fixture_switches.md) ("The
+simulator") and of this change's regression:
+
+- **A `B` card, not ngspice's `S`.** `S`'s device, `Switch`, is outside the 14
+  device types of the DC refinement, so one `S` turns the refinement off for the
+  whole deck ("Every deck enables DC KLU residual refinement ..."): a floating
+  chain of five 1 mΩ wires behind 500 GΩ, whose exact voltage is 3.3 V, gave
+  3.302639726738357 V with an `S` elsewhere in the deck, and `S` found no
+  operating point in any of 70 cases whose point is in its band. A current
+  source's `B` card is `ASRC`, one of the 14: the chain is 3.3 V to the bit with
+  the switch beside it, and ngspice's debug line reports the refinement active
+  in that deck and in a Monte Carlo deck of it across `mc_source`
+  (decks_ngspice_test.py).
+- **The threshold in two numbers.** ngspice writes each number of a `B` card
+  again as `%18.10e` before it parses the card (inpcom.c, `inp_modify_exp`),
+  eleven significant digits. So the threshold is its literal's first ten
+  significant digits and the rest, each of which ngspice keeps whole
+  (`split_threshold`), the rest left out where it is 0: a threshold of π V in
+  one number, with a band of 3.2 nV, gave 0.906 of the law's current at the
+  band's middle.
+- **The place from the band's centre,** `0.5 + (v - threshold) / width`, never
+  from its low end, `(v - threshold + width / 2) / width`, whose sum a narrow
+  band's threshold absorbs: a band of 1e-17 V at 1 V, its place from its low
+  end, gave 0.00003 of the law's current at its middle.
+- **The logarithms as numbers of their own,** `ln(off)` and `ln(on)`, which Rust
+  computes and rounds to the eleven digits that ngspice keeps (`kept`), so that
+  the card states what ngspice holds and a machine's last bit of libm doesn't
+  change a deck, as a Monte Carlo sample's values are written to 12 digits
+  ("Mismatch is dealt by device: ..."). Their difference keeps its digits as
+  `off` is at least twice `on`: an `off` ten last places above an `on` of 1 kΩ
+  gave 1.56 times the law's transconductance. The width is its literal, of which
+  ngspice keeps eleven digits too.
+- **No mismatch.** A switch has no units, as no ideal element has, so a Monte
+  Carlo deck's card is the nominal deck's.
+
+**The accuracy.** A switch's current, from `a` through it to `b`, at an
+operating point, and its control's transconductance in an AC analysis, are the
+law's of the voltages that the circuit holds within the sum of two allowances,
+kept apart:
+
+1. 1e-8 of the law's figure, of the transconductance of `G ln(off / on) / width`
+   where `G` is the law's conductance at that control, so that it is defined
+   where the law's slope is 0: the card's arithmetic, its numbers' eleven digits
+   among it (the logarithms' cost at most 5e-10 of the conductance, the width's
+   at most 1.8e-9);
+2. the law's greatest excursion from its figure where v(cp, cn) moves by up to
+   four last places of the greatest of |v(cp)|, |v(cn)| and |threshold|, and
+   v(a, b) by up to four of the greater of |v(a)| and |v(b)|, either way, an
+   extremum inside the interval included (the law's conductance rises with its
+   control; its slope rises to a peak inside the band and falls): the last
+   places that the threshold's numbers, the card's doubles and the solve lose.
+
+Measured on the pinned ngspice with the decks' options and the requests' startup
+file, each case's figures held against the law computed apart from the card in
+60 digits (ledare/spec/measurements/framework/switch_ngspice_test.py and
+switch_law.py), the current read as the current of the source that holds `b`,
+the transconductance as that source's AC current of a unit AC drive on `cp`:
+
+| Cases | Outside | The worst, of its tolerance | The control's places needed | The voltage's places needed |
+| -- | -- | -- | -- | -- |
+| 16,650 at the bounds' corners | 0 | 0.54 | 3 (with 2, 2 outside by 7 %) | 0 |
+| 225 of `a` and `b` at a level | 0 | 0.47 | 0 | 2 (with 1, 20 outside) |
+| 60,000 drawn within the bounds, 20,000 and 40,000 of two seeds | 0 | 0.84 | 4 (with 3, 7 outside by 11 %) | 2 (with 1, 74 outside) |
+
+The corners are five pairs of resistances (1 µΩ and 1e15 Ω, 1 kΩ and 1 TΩ, and
+three a factor of 2 apart, at the bounds' two ends and between), sixteen bands
+from 1 nV to 1 MV and each threshold's least, nine thresholds (0, ±3.3 V, π V,
+1/3 V, -13.123567987675 V, ±1 MV and -999,999.123456789 V) and ten places of the
+control (two outside the band, its two ends, two a five-hundredth inside them
+and four more inside), the control's low pin grounded, at 3.3 V and at -1 MV.
+`a` and `b` stand at 0, 3.3 V, 1 kV and ±1 MV with 1 V, 1 mV and 1 µV across.
+The drawn cases have resistances and their ratio log-uniform, thresholds of many
+digits at every magnitude, widths log-uniform from the least legal or within
+twice it, both control pins at a level in two of three, and `a` and `b` in one
+of three. On the plateaus, with 1 V across, the current is within the first
+allowance alone. The regular test holds 10,775 of them, the corners at eight of
+the bands and 2,000 drawn; `switch_ngspice_sweep_test`, by hand, all.
+
+Where the control's pins stand at a level, the current through the switch loses
+that level's last places, which the grounded cases don't show, and the card's
+own current, as the operating point's listing gives it, doesn't: with both pins
+at 3.3 V, 1 kΩ and 1 TΩ in a band of 1 nV at 0 V, it was 3.2e-6 of the law's off
+at a quarter of the band, the card's own within 7e-11; at ±1 MV, 10 times the
+law's, where four last places of 1 MV are most of a band of 1 nV. The solve's
+right-hand side holds the control's transconductance times each pin's voltage,
+which cancel to that level's last places, and it is rounded in doubles, which
+the refinement leaves ("Every deck enables DC KLU residual refinement ...",
+*Limits*). `a` and `b` at a level lose its last places alike: 1 µV across at 1
+MV gave 2.2e-4 of the law's current off. A comparator's band of 20 µV at 3.3 V
+takes 9e-11 of its width from four last places of 3.3 V; a band of nanovolts at
+a level, or a switch whose pins stand at many times the voltage across it, takes
+what the second allowance gives. It is a bound measured where sources hold every
+pin, not proven: a control that a circuit makes is solved to Newton's
+tolerances, which can be further out.
+
+**What is refused.** Within the switch's bounds, nothing: no case of the corners
+or of the drawn ones is outside the accuracy, so the deck compilation refuses a
+switch only where its values are outside the bounds, by the validators' own
+check and in their words (ledare/circuit/validate.rs, `switch_problems`), naming
+it, as it validates no circuit else; such values would write a card of the
+logarithm of 0 or of a negative number, or of the cases outside the bounds that
+went wrong without a word. The regression compiles every corner, which a refusal
+would fail. The operating point's listing gives the switch's line as `ASRC`,
+`b<name>`, its `i` the current from `a` through it to `b`, which the spec view
+reads as a current of the fixture's (ledare/view/spec/op.rs, `switch_current`).
+
+*Rejected:* ngspice's `S` (above); the threshold in one number, and the place
+from the band's low end (above); the logarithms written whole, of their shortest
+digits (libm's last bit would change a deck, and ngspice reads eleven of them),
+or computed by ngspice from `on` and `off` in the card (its platform's `ln`, of
+`on` and `off` themselves rounded to eleven digits); a logarithm of Ledare's
+own, the same on every machine (code for digits that no simulation reads); the
+width in two numbers too (its eleven digits cost at most 1.8e-9 of the
+conductance, within the first allowance); an accuracy of the control's last
+places of the greater of its own and the threshold's magnitudes alone, as the
+proposal's grounded measurements had it (both pins at 3.3 V, and `a` and `b` at
+a level, fall outside it); refusing values within the bounds (none failed).
+
 ## The simulator
 
 **A deck includes each library section that its corners name from a file of its
@@ -821,10 +961,12 @@ The correction applies to a circuit whose every device is one of the 14 types
 whose loaders the patch converts (`Vsource` other than an RF port, `Isource`,
 `Resistor`, `Capacitor`, `Inductor`, `Mutual`, `VCVS`, `VCCS`, `CCVS`, `CCCS`,
 `ASRC`, `Diode`, `BSIM4v5`, `BSIM4v6`); any other circuit, and every transient
-step, AC, noise and SPARSE solve, is solved by ngspice's own code, unchanged. An
-AC analysis's and a transient's results still move where their operating point,
-a DC solve under KLU, is corrected; the operating points of a `Noise` analysis
-and of an activity's metered transient are solved on SPARSE and are not
+step, AC, noise and SPARSE solve, is solved by ngspice's own code, unchanged. A
+fixture's switch is written as an `ASRC`, never ngspice's `S`, so that it keeps
+its deck in scope ("A switch is a behavioural current source of its law, ...").
+An AC analysis's and a transient's results still move where their operating
+point, a DC solve under KLU, is corrected; the operating points of a `Noise`
+analysis and of an activity's metered transient are solved on SPARSE and are not
 corrected. The deck's line survives `option sparse` and `option klu`, which set
 the solver alone, and `mc_source` reads it again with the circuit.
 `decks_ngspice_test.py` (of ledare/spec/measurements/framework) asserts on

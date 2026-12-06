@@ -27,9 +27,9 @@ use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::process::Process;
 use crate::spice_writer::{
     ModuleLinesContext, Names, Sample, SpiceCache, area, check_nets, device_line, device_units,
-    finger_lines, length, micrometers, module_lines, mosfet_line, parsed, round_half_to_even_i128,
-    round_half_to_even_u128, shift_external_spice, source_drain, source_value, spice_name,
-    subcircuits, subckt_names,
+    finger_lines, kept, length, micrometers, module_lines, mosfet_line, parsed,
+    round_half_to_even_i128, round_half_to_even_u128, shift_external_spice, source_drain,
+    source_value, spice_name, split_threshold, subcircuits, subckt_names,
 };
 use crate::stress::{Mosfets, Stressed};
 
@@ -588,28 +588,69 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
         Some(("cap_mim_2f0fF".into(), 2))
     );
 
-    // A switch is named as the behavioural source that it is to be
-    // written as, has no units, and is refused, by its name, until a deck
-    // carries it.
-    let switch = dev(
-        "1",
-        device::Kind::Switch(Box::new(Switch {
-            a: "a".into(),
-            b: "b".into(),
-            cp: "c".into(),
-            cn: "d".into(),
-            on: 1e3,
-            off: 1e12,
-            threshold: 0.5,
-            width: 0.1,
-            ..Default::default()
-        })),
-    );
-    assert_eq!(spice_name(&switch, None).unwrap(), "B1");
-    assert_eq!(device_units(&switch).unwrap(), None);
+    // A switch is the behavioural source of its law, with no units, so no
+    // mismatch.
+    let switch = |on: f64, off: f64, threshold: f64, width: f64| {
+        dev(
+            "1",
+            device::Kind::Switch(Box::new(Switch {
+                a: "a".into(),
+                b: "b".into(),
+                cp: "c".into(),
+                cn: "d".into(),
+                on,
+                off,
+                threshold,
+                width,
+                ..Default::default()
+            })),
+        )
+    };
+    let typical = switch(1e3, 1e12, 0.5, 0.1);
+    assert_eq!(spice_name(&typical, None).unwrap(), "B1");
+    assert_eq!(device_units(&typical).unwrap(), None);
+    let place = "min(max(0.5 + (v(c,d) - 0.5) / 0.1, 0), 1)";
     assert_eq!(
-        device_line(&switch, &nets, None).unwrap_err(),
-        "device '1' is a switch, which ngspice decks don't carry yet"
+        device_line(&typical, &nets, None).unwrap(),
+        format!(
+            "B1 a b I = v(a,b) * exp(-27.631021116 + (27.631021116 - 6.907755279) * \
+             {place} * {place} * (3 - 2 * {place}))"
+        )
+    );
+    // A threshold of many digits in two numbers, of negative logarithms,
+    // each sign after an operator folded into it; a threshold of 0 none.
+    let place = "min(max(0.5 + (v(c,d) + 999999.1234 + 5.6789e-05) / 0.001, 0), 1)";
+    assert_eq!(
+        device_line(&switch(1e-6, 0.5, -999999.123456789, 1e-3), &nets, None).unwrap(),
+        format!(
+            "B1 a b I = v(a,b) * exp(0.69314718056 + (-0.69314718056 + 13.815510558) * \
+             {place} * {place} * (3 - 2 * {place}))"
+        )
+    );
+    let place = "min(max(0.5 + v(c,d) / 1e-09, 0), 1)";
+    assert_eq!(
+        device_line(&switch(0.5, 1.0, 0.0, 1e-9), &nets, None).unwrap(),
+        format!(
+            "B1 a b I = v(a,b) * exp(0.0 + (0.0 + 0.69314718056) * \
+             {place} * {place} * (3 - 2 * {place}))"
+        )
+    );
+    // Values outside their bounds are refused, naming the switch, in the
+    // validators' words: the deck compiler validates no circuit else.
+    assert_eq!(
+        device_line(&switch(1e3, 1e12, 0.5, 2e6), &nets, None).unwrap_err(),
+        "switch '1': width must be from 1e-9 V to 1e6 V, got 2000000.0"
+    );
+    assert_eq!(
+        device_line(&switch(0.0, f64::NAN, 0.5, 0.1), &nets, None).unwrap_err(),
+        "switch '1': off resistance must be finite, got nan"
+    );
+    assert_eq!(
+        device_line(&switch(1e3, 1.5e3, 2e6, 1e-3), &nets, None).unwrap_err(),
+        "switch '1': off resistance must be at least twice the on resistance, got 1500.0 \
+         and 1000.0; switch '1': threshold must be within 1e6 V of 0, got 2000000.0; \
+         switch '1': width must be at least 1e-9 of the threshold's magnitude, got 0.001 \
+         for a threshold of 2000000.0"
     );
 
     // Refusals: missing kind, missing PDK, unknown cells, non-positive share.
@@ -1720,4 +1761,70 @@ fn module_lines_external_spice_stress_gradient_sample_and_all_refusals() {
         .unwrap_err(),
         "inverter: line 2: R0 is no MOSFET's instance"
     );
+}
+
+#[test]
+fn a_switchs_threshold_is_its_literal_in_two_numbers_that_ngspice_keeps() {
+    // Its first ten significant digits, and the rest, each a number that
+    // ngspice's eleven digits keep; none of a literal of ten or fewer.
+    for (threshold, high, low) in [
+        (0.0, "0.0", "0.0"),
+        (-0.0, "0.0", "0.0"),
+        (0.5, "0.5", "0.0"),
+        (-3.3, "-3.3", "0.0"),
+        (1e6, "1000000.0", "0.0"),
+        (-1e6, "-1000000.0", "0.0"),
+        (std::f64::consts::PI, "3.141592653", "5.89793e-10"),
+        (1.0 / 3.0, "0.3333333333", "3.33333e-11"),
+        (-13.123567987675, "-13.12356798", "-7.675e-09"),
+        (-999999.123456789, "-999999.1234", "-5.6789e-05"),
+        (1.0000000000000002, "1.0", "2e-16"),
+        (1234567890.5, "1234567890.0", "0.5"),
+        (1.2345678901234e-300, "1.23456789e-300", "1.234e-310"),
+    ] {
+        let (h, l) = split_threshold(threshold);
+        assert_eq!(
+            (ledare_literals::float(h), ledare_literals::float(l)),
+            (high.to_string(), low.to_string()),
+            "{threshold}"
+        );
+    }
+    // Both numbers' digits are the literal's own, ten at most and seven at
+    // most, of one sign: across magnitudes and digits, of every length.
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    for _ in 0..20_000 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let threshold = f64::from_bits(state);
+        if !threshold.is_finite() {
+            continue;
+        }
+        let (high, low) = split_threshold(threshold);
+        let digits = |x: f64| {
+            let written = format!("{x:e}");
+            let (mantissa, _) = written.split_once('e').unwrap();
+            mantissa.chars().filter(char::is_ascii_digit).count()
+        };
+        assert!(digits(high) <= 10, "{threshold}: {high}");
+        assert!(digits(low) <= 7, "{threshold}: {low}");
+        assert!(low == 0.0 || low.signum() == high.signum(), "{threshold}");
+        assert!(low.abs() < 1e-9 * high.abs(), "{threshold}: {high} {low}");
+        // Their sum in doubles is the threshold within a last place, as
+        // each is the nearest double to its digits.
+        let sum = high + low;
+        assert!(
+            [sum, sum.next_up(), sum.next_down()].contains(&threshold),
+            "{threshold}: {high} {low}"
+        );
+    }
+}
+
+#[test]
+fn a_switchs_logarithms_are_written_to_the_digits_that_ngspice_keeps() {
+    assert_eq!(ledare_literals::float(kept(1e12f64.ln())), "27.631021116");
+    assert_eq!(ledare_literals::float(kept(1e3f64.ln())), "6.907755279");
+    assert_eq!(ledare_literals::float(kept(1e-6f64.ln())), "-13.815510558");
+    assert_eq!(ledare_literals::float(kept(1e15f64.ln())), "34.538776395");
+    assert_eq!(ledare_literals::float(kept(0.0)), "0.0");
 }

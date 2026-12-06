@@ -346,7 +346,9 @@ message Vccs {
 // twice `on`, the threshold within 1 MV of 0, and `width` within 1 nV to
 // 1 MV and at least 1e-9 of the threshold's magnitude (docs/internal/decisions/
 // netlists_and_simulation.md, "A switch's law and its values' bounds are the
-// circuit's, ...").
+// circuit's, ..."). The accuracy to which ngspice's decks realise the law
+// is stated in ledare/toolbox/ngspice/docs/decisions.md ("A switch is a
+// behavioural current source of its law, ...").
 message Switch {
   string a = 1;
   string b = 2;
