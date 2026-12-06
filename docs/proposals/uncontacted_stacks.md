@@ -7,11 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-06, and to be built, as the user decided
 ([The user's decisions](#the-users-decisions)), after step 3 of
-[shared_via_any_offset.md](shared_via_any_offset.md), on which its step 4
-depends ([Steps](#steps)). Step 1, the experiments, is done
-([Step 1's results](#step-1s-results)). Steps 2 to 4 are not built. The figures
-before step 1 are of main `3b05805b4`, the commit that merged #228
-([What was measured](#what-was-measured)).
+[shared_via_any_offset.md](shared_via_any_offset.md) and the extraction's fix of
+a net's last resistor, on which its step 4 depends ([Steps](#steps)). Step 1,
+the experiments, is done ([Step 1's results](#step-1s-results)). Steps 2 to 4
+are not built. The figures before step 1 are of main `3b05805b4`, the commit
+that merged #228 ([What was measured](#what-was-measured)).
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -43,9 +43,11 @@ diagram. It did not remove the contact, which still costs, as step 1 measured
   contact, and with heads moved off their gates' centres where they would stand
   too near ([Gate heads](#gate-heads)), step 1 drew it at 260 nm on gf180mcuD
   and 210 nm on sky130A at the least length: 260 and 180 nm shorter a node. By
-  the same arithmetic, untried, gf180mcuD saves 260 nm at any length, and
-  sky130A 130 nm at 200 nm and 70 nm from 330 nm on, where the heads no longer
-  set the contacted length.
+  the same arithmetic, untried, for an isolated pair whose heads are free to
+  move, gf180mcuD saves 260 nm at any length, and sky130A 130 nm at 200 nm and
+  70 nm from 330 nm on, where the heads no longer set the contacted length; a
+  chain, a matched group or a contacted neighbour can take less
+  ([Gate heads](#gate-heads)).
 - **Room in metal 1.** The pad, grown or not, stands between its neighbours'
   pads, and a grown one can take the lane where a neighbour's via would stand.
   The downstream NAND drew 6.070 um tall without the contact, its gates unmoved,
@@ -145,8 +147,10 @@ proposal changes layouts only after that is built.
   (signoff.md, "The parasitic extraction reads a copy of a PDK's Magic tech
   file, ..." and the entry on a terminal's squares). Magic merges resistors
   under `minres`, 1 mΩ (signoff.md, "Extraction disables approximate resistor
-  pruning and keeps small resistors"), and the grammar of its netlist refuses an
-  R card under 1 mΩ (netlists_and_simulation.md).
+  pruning and keeps small resistors"), but keeps a net's last resistor, and the
+  grammar of its netlist refuses an R card under 1 mΩ
+  (netlists_and_simulation.md), which the extraction's fix of its own answers
+  ([LVS, parasitics and estimates](#lvs-parasitics-and-estimates)).
 - **PL.3b is already checked.** gf180mcuD's package guideline deck checks the
   space between gates on straight and compound diffusion, 260 nm for 3.3 V
   devices (step G1 of proposals/done/pdk_rules.md); step 1's block's DRC test
@@ -299,7 +303,16 @@ frame, left to right:
   shortest in sum; of placements as short, the one whose heads stand nearest
   their centres in sum; of those, the one whose heads, read left to right, stand
   nearest their centres first, a head left of centre before one right of it by
-  as much. A mirrored row places its left half so and mirrors it.
+  as much.
+- **A mirrored row** is one problem over both halves. Each half is drawn from
+  its own devices today, and its heads may run unlike its image's, one head
+  across two groups in one half and two heads in the other, where gate nets have
+  no image (`ledare/layout/rows/building.rs`; `building_tests.rs`'s `heads`). So
+  each half's heads are its own to place, in its own frame, and a region without
+  a contact and its image take one length, the longer that either half's heads
+  need, so that the mirrored diffusion stays alike. The sums count a region and
+  its image once; the order reads the left half's heads, then the right half's
+  in its own frame.
 
 A row with no region drawn without a contact places every head centred, as
 today. The problem is a chain of a few heads, each with a few dozen places on
@@ -308,7 +321,8 @@ both free to move, gives the figures, 260 nm on gf180mcuD and 210 nm on sky130A;
 for the middle of a chain of three on three gate nets, whose head can't move
 away from both regions, 280 nm and 300 nm, the outer heads moved; for two
 matched gf180mcuD groups on two gate nets at 360 nm, 370 nm at the drawn space
-of their straps (340 nm where a block states `least_spaces` of metal 1).
+of their straps, which a block's `least_spaces` of metal doesn't change for the
+rows' own metal.
 
 ### Gates that another row shares
 
@@ -419,57 +433,24 @@ before any bench runs (`ledare/layout/extracted.py`).
 
 ### LVS, parasitics and estimates
 
-LVS needs nothing: step 1's pairs on both PDKs and widths, and the downstream
-NAND and gain control as it drew them, matched.
+LVS needs nothing: step 1's pairs on both PDKs and widths matched, and so did
+the downstream NAND and gain control with their regions shortened and their gate
+tracks split, and the NAND at the contacted length.
 
-The extraction needs one change. A node with no metal is a piece of diffusion
-between two devices' terminals, and Magic's resistance extraction writes a
-resistor between them at the copy's negligible sheet resistance. In step 1's
-drawings it was 1.22 mΩ on gf180mcuD's narrowest pair and exactly 1 mΩ on
-sky130A's, at the grammar's least, and under it on every wider drawing that step
-1 extracted, the 1 um pairs and the downstream NAND and gain control with their
-regions shortened and their gate tracks split (0.71 to 0.93 mΩ), so the
-extraction refused their netlists ("line 37 has a resistance below 0.001 ohm
-..."). Step 1 saw the same refusal on a contacted sky130A pair at 1 um, on the
-prototype's code, which draws a contacted region as main does; whether main
-refuses it today is being reproduced apart from this proposal.
-
-The change, in the extraction's reading of Magic's netlist before the grammar
-reads it:
-
-- **Which cards.** An R card under the grammar's least whose two nodes are of
-  one net's resistor network. A node is of a net's network where it is the net's
-  own node or `<net>.t<k>` of a net that the cell's `.ext` net table holds, as
-  `named.rs` reads them (its `network`, and its `<net>#` form of a name that
-  Magic generated); a suffix alone doesn't make a node a net's. Its two nodes
-  are merged into one. Any other card under the least, between two nets'
-  networks, is refused as the grammar refuses it today. Magic merges what it can
-  under `minres`; what it leaves is an edge between two devices' terminals,
-  which the copy's 1 mΩ a square of diffusion gives.
-- **Which node stays.** Where one of the two is the net's own node, a port's or
-  a labelled net's, it stays and the other is renamed to it; otherwise the one
-  that sorts first stays. So a port's node is never merged away, and the
-  existing guard that every pin of the netlist is used stays.
-- **Where it applies.** The merge is a map of node names, built from the raw
-  netlist's R cards before the grammar reads them and applied to every input
-  that names those nodes: the netlist, and the `.res.ext` device records by
-  whose terminal nodes `readers::points` pairs each transistor card with its
-  channel's place, so that no transistor loses its `nrd`, `nrs`, `sa` and `sb`
-  for a renamed terminal.
-- **What it approximates.** It is the approximation that Magic's `minres 1`
-  already makes of every resistor under 1 mΩ that it merges: an edge of under 1
-  mΩ joined as a short, whatever layer drew it, as the card's value alone can't
-  say which. Of diffusion, it is exact in intent, as the copy gives diffusion no
-  resistance of its own; of any other layer, an error of under 1 mΩ an edge.
-- **Its tests.** The uncontacted pair's card merged, its transistors keeping
-  their geometry's parameters; the contacted sky130A pair's, if main refuses it;
-  a card whose one node is a port's kept on the port's name; a card between two
-  nets refused; and a node whose name ends as a network's does without its net
-  in the table left alone.
-
-Step 6 of proposals/pdk_packages.md changes the extraction's netlist (typed
-extraction, its SPICE text dropped), so where this change lives is planned with
-that workstream.
+The extraction refused most such nodes in step 1. A node with no metal is a
+piece of diffusion between two devices' terminals, and Magic's resistance
+extraction writes a resistor between them at the copy's 1 mΩ a square of
+diffusion: in step 1's drawings 1.22 mΩ on gf180mcuD's narrowest pair and
+exactly 1 mΩ on sky130A's, and under 1 mΩ on every wider drawing that it
+extracted, where the grammar refused the netlist ("line 37 has a resistance
+below 0.001 ohm ..."). That is a bug of main's, apart from this proposal: an
+investigation reproduced it on main with the region contacted, from about 0.78
+um of finger width on sky130A and 1.04 um on gf180mcuD. Magic's last pass keeps
+a net's last resistor whatever `minres` is, and `ext2spice` adds 0.5 mΩ to every
+resistor, which is why narrower regions pass. Its fix, of its own, has the
+extraction merge two nodes of one net's network that a card under 1 mΩ joins,
+and corrects the decisions that said no card falls under it. This proposal's
+regions rely on that fix; step 4 needs it merged.
 
 After layout, the extraction reads the drawing. The region's squares are, with
 no cut, half its length over the width for each terminal, where a contacted
@@ -569,30 +550,30 @@ no longer applied, which step 4 lists with each block's change.
    chain of three, a mirrored pair and a matched pair, each at the least length
    and a longer one; and the heads' rule's cases one by one. Step 1's prototype
    (`step1/uncontacted-prototype`, not pushed) is a reading, not a base.
-3. **The node's name and the extraction, in fixtures.** The GDS writer's label
-   on the diffusion's drawing layer; the extraction's merge as
-   [above](#lvs-parasitics-and-estimates); the names check's and the renaming's
-   tests, a probe of the node after layout, a region cut in two refused, and the
-   same node inside a placed block.
+3. **The node's name, in fixtures.** The GDS writer's label on the diffusion's
+   drawing layer; the names check's and the renaming's tests, a probe of the
+   node after layout, a region cut in two refused, and the same node inside a
+   placed block. Its fixtures at wider fingers extract once the extraction's fix
+   of its own ([above](#lvs-parasitics-and-estimates)) has merged.
 4. **The rule, the mark and the refusals,** after shared_via_any_offset.md's
-   step 3 has merged. The rows decide by the rule above; `.` is read in a row's
-   string; a join on such a node is refused where it is resolved, in a diagram
-   and in a script, and at a parent's wire across a subcell's cut; the
-   expansion's refusal of two rows' gate straps that its rule doesn't take
-   offers `.`; the matching test's handling of a group contacted unalike is
-   shown, or added. The rule, the mark, the heads and the refusals are recorded
-   as decisions in rows.md and, for the naming and the extraction, signoff.md.
-   This is the step that changes layouts: every block whose rows hold a region
-   that qualifies is redrawn or marked, its golden with it, and each is listed
-   with its change.
+   step 3 and the extraction's fix
+   ([LVS, parasitics and estimates](#lvs-parasitics-and-estimates)) have merged.
+   The rows decide by the rule above; `.` is read in a row's string; a join on
+   such a node is refused where it is resolved, in a diagram and in a script,
+   and at a parent's wire across a subcell's cut; the expansion's refusal of two
+   rows' gate straps that its rule doesn't take offers `.`; the matching test's
+   handling of a group contacted unalike is shown, or added. The rule, the mark,
+   the heads and the refusals are recorded as decisions in rows.md and, for the
+   naming and the extraction, signoff.md. This is the step that changes layouts:
+   every block whose rows hold a region that qualifies is redrawn or marked, its
+   golden with it, and each is listed with its change.
 
 None of the steps changes the simulation pipeline (`ledare/toolbox/ngspice/`).
 Step 2's figures change both PDKs' descriptors, which every block's layout
 action, spec checks, LVS and extraction read, so they rerun once though nothing
 drawn changes (proposals/framework_feedback.md, "An edit to a PDK's descriptor
 reruns every block's layout checks"); step 2 goes to the merge train when no
-other rerun of the same actions is queued or held there. Step 3 is planned with
-proposals/pdk_packages.md's step 6, which changes the extraction.
+other rerun of the same actions is queued or held there.
 
 ## Acceptance
 
