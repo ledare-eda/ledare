@@ -11884,11 +11884,22 @@ mod cell_spaces {
                 && text.contains("second: \"metal.cells.X1.0\""),
             "{text}"
         );
-        // The drawing's check marks each pair that it lists a separation,
+        // The drawing's check marks the pair that it lists a separation,
         // as the solve's proof does (`Lack.unseparated`).
+        let Failure::Unproven(u) = &**failure else {
+            panic!("unproven: {failure:?}");
+        };
+        let marked: Vec<(&str, &str, bool)> = u
+            .lacks
+            .iter()
+            .map(|lack| (lack.first.as_str(), lack.second.as_str(), lack.unseparated))
+            .collect();
         assert!(
-            text.contains("unseparated: true") && !text.contains("unseparated: false"),
-            "{text}"
+            !marked.is_empty()
+                && marked
+                    .iter()
+                    .all(|pair| *pair == ("vp", "metal.cells.X1.0", true)),
+            "{marked:?}"
         );
         drawn(&request(570));
     }

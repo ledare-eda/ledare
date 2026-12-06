@@ -10127,14 +10127,20 @@ rows' joins that take a via each (m by n of a wire's m upper and n lower joins;
 matches would write the words, and the figures that the expansion judges by, in
 both formatters again. Contacts follow the same rule, as `shared_too_near.stk`
 showed the same defect (its lowering's refusal named the two vias and no
-remedy), and their fix is the same code. *Rejected:* a threshold of the
-expansion's own past the descriptor's bounds (it would guess at the lowering's
-pads and refuse what may draw); taking the two escapes, the vias or the pads as
-one conductor in the proof (above, on `t3/lowering-joined-run-conductor`); the
-lowering's generic words alone (they name the shapes, not the two joins or what
-to write); saying the note of the first pair alone (a second wire's pair, listed
-after it, would get no remedy); a word in the diagram that asks for two tracks
-(the remedy is a diagram of two tracks already).
+remedy), and their fix is the same code. The refusal is the expansion's, so it
+comes before anything that the lowering would find of the same diagram, as each
+of the expansion's refusals does: `shared_too_near_mirrored.stk` as first
+written, whose wire took such a pair and whose mirror the lowering found
+contradictory, now says the pair first and the mirror once the pair has a track
+each, so the fixture keeps the pair's contacts off its wire to hold the mirror's
+contradiction. *Rejected:* a threshold of the expansion's own past the
+descriptor's bounds (it would guess at the lowering's pads and refuse what may
+draw); taking the two escapes, the vias or the pads as one conductor in the
+proof (above, on `t3/lowering-joined-run-conductor`); the lowering's generic
+words alone (they name the shapes, not the two joins or what to write); saying
+the note of the first pair alone (a second wire's pair, listed after it, would
+get no remedy); a word in the diagram that asks for two tracks (the remedy is a
+diagram of two tracks already).
 
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, on its layer, its window the same
