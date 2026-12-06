@@ -2425,7 +2425,9 @@ diagram states it. A choice about one thing is written on that thing. A choice
 between two things is a statement that names both. What the lowering chose, each
 drawing reports at the diagram's places, with each room's `cuts` and each gap's
 `exact_gap` that would state it as chosen (`bazel build :<block>_<pdk>_choices`;
-[layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
+[layout.md](layout.md#drawing-a-block-from-its-stick-diagram)), which a block's
+`<block>_stick_pin` writes back for a solve near its limits (see
+[Pinning the lowering's choices](#pinning-the-lowerings-choices)).
 
 | Written | Says |
 | -- | -- |
@@ -2581,6 +2583,124 @@ stand twice their height from the axis apart, so `most_gap(j, j_image, 2 * n)`
 holds each within `n` nm of the axis. There is no `least_gap` or `exact_gap` of
 joins: an exact one would state a height, and a least one keeps two things
 apart, which `above`, `spacing` and `least_spaces` say.
+
+### Pinning the lowering's choices
+
+The lowering decides every open choice in one solve, within a build's work
+limits (see [lowering.md](lowering.md#lowering-boundary-and-limits)). A diagram
+that leaves it many choices can sit near those limits, so that a small edit tips
+its build between drawing and failing. Stating the rooms of its vias' cuts and
+the gaps between its rows as the solve chose them draws the same cell, and the
+solve has much less to search. A block's `<block>_stick_pin` writes those
+statements, its pins, into the diagram:
+
+```sh
+bazel run //blocks/<block>:<block>_stick_pin -- --pdk=<pdk> \
+    [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET] [--deadline=SECONDS]
+```
+
+A run draws the block's own variant on the PDK, which `--pdk` may leave out
+where the block has one:
+
+1. It takes the pins under its switch out of the diagram, so that a run again
+   starts from the free problem.
+2. It draws the rest at raised limits, by default `1000,10000000,11000`, the
+   deterministic time and the conflicts of one solve and the time of a metric's
+   solves in all, which `--limits` sets.
+3. It writes what that solve chose as pins, and formats the file canonically.
+4. It draws the pinned text at the build's limits.
+
+It prints what it pinned, what it left to the lowering and why, and the CP-SAT
+work of the free lowering and of the pinned one. It writes the diagram only
+where the pinned text draws the same cell and the file still holds the bytes
+that it read, and replaces the file whole, through the diagram's directory,
+opened once: it writes a new file beside it there, reads the diagram's bytes
+again, and renames the new file onto it, where the diagram's path still names
+that directory beneath the workspace. A save, or a move of the directory, in the
+instant between those checks and the rename is still not seen, as nothing
+serializes an editor's writes with a run's. Each run of Stick's front end, its
+expansion, the drawing program and the run's own steps on the text, a child's
+drawing too, is stopped at a deadline, an hour by default, which `--deadline`
+sets in seconds, as no build's timeout bounds a tool that `bazel run` runs.
+
+A pin is one of two forms, by which a run knows its own:
+
+```python
+gate(m1, "g", cuts = "two_y" if pinned else None)
+via(g_col, cuts = "two_x" if pinned else None)
+exact_gap(ground, m1, 515, when = pinned)
+```
+
+- **A room's `cuts`**, `"two_x"` or `"two_y"`, on each join of its vias, of each
+  room that the solve gave two cuts' room and that no statement gives. A bare
+  column's name in a wire's list becomes `via(<label>, cuts = ...)`, and its
+  bare name again where a run takes the pin out.
+- **A gap's `exact_gap`**, of each gap between neighbouring bands or frames that
+  no `least_gap` or `exact_gap` of the diagram names.
+
+Anything else that names the switch is the designer's, and no run touches it: a
+`cuts = "one" if pinned else None` among it, a single cut that the block
+accepts, which no run writes, and a `cuts` on a part of a set (`inner`,
+`outer`), which no run pins.
+
+A room is pinned whole or not at all, as the lowering refuses a statement of two
+cuts that names some of a group's vias. A run leaves to the lowering, and lists:
+
+- a join that writes its own `cuts`;
+- a join that the choices report gives no text for, as a part of a set (`inner`,
+  `outer`);
+- a join whose vias' rooms chose different ways;
+- a join that makes a via whose cuts the lowering chooses no room for;
+- a room of one cut, as that pin would state a single cut that the block
+  accepts, which is the designer's to state with its exceptions entry;
+- and every room of such a join's vias.
+
+Rooms that statements give, as a join's own `cuts`, are the diagram's, and a run
+counts them alone; the vias of a net that `single_cuts` names have no room to
+choose. Orders and pads' sides aren't pinned: the diagram has no name for most
+of their items, and the rooms and the gaps take most of the work.
+
+**The switch.** The pins stand under a switch, `pinned` where `--when` names
+none. Where the diagram binds no formula of that name, a run binds
+`pinned = True` at the top of the file, after the file comment and the note. The
+designer owns the switch's formula:
+
+- `True` pins every variant.
+- `pinned = pdk() == "gf180mcuD"`, or a test of a parameter, keeps the pins to
+  those variants.
+- A second set of pins, for another variant, is a run with another switch.
+
+A pin occupies its join or its gap in every variant, its switch true there or
+not: to a run under another switch, it is a join with its own `cuts` or a gap
+that the diagram states. So a second switch pins only what the first left open.
+A run keeps every formula and label of the designer's, those that only its pins
+read too: the switch's formula and the formulas that it reads, and a frame's
+label that only a gap's pin names. While it draws the diagram without its pins,
+it reads them by anchors of its own, which it never writes. A run that writes no
+pin drops `pinned = True` where only the earlier pins read it, and where they
+alone read anything else of the designer's, it leaves the file as it is and says
+why.
+
+A run refuses where its switch is false in the variant that it draws, as its
+pins wouldn't hold in their own drawing. It draws one variant, and its pins are
+what that variant's solve chose. Another variant where the switch holds takes
+the same pins, and may fail at a pinned line with a conflict, or draw a little
+worse.
+
+**Running again.** A run takes out its earlier pins first, so a run on a pinned
+diagram writes the same text where the solve chooses the same. Run it again
+after an edit that changes what the solve would choose. A pinned gap that a
+later parameter or rule leaves wider than the rows need stays as wide and wastes
+the area, as nothing solves it again until a run does.
+
+**The text grows.** Each pinned join carries its pin, and the formatter breaks a
+wire whose joins no longer fit on one line. The folded cascode's diagram grew
+from 457 lines to 764 with its 157 pins, and a downstream sampler's from 91 to
+about 400 with 108.
+
+A diagram with subcells is pinned in each scope: each subcell's own lowering's
+choices in the subcell's `def`, at its own lines, and the block's own in its
+layout. A run reports the CP-SAT work of the block's own lowering alone.
 
 ## Intents, and where each statement is checked
 

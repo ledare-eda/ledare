@@ -8,6 +8,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_exceptions", "ledare_verification", "rules_for_tests")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -259,6 +260,32 @@ py_test(
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The block's `cut_stick_pin` (ledare/layout/stick/pin/pin.py), its main
+# run with the arguments that `ledare_block` gives it, on a copy of the
+# diagram, whose subcells' and own layout's choices it pins in their own
+# scopes (cut_stick_pin_test.py). Small: it draws the block, its child
+# first, four times, in about 15 s.
+py_test(
+    name = "cut_stick_pin_test",
+    size = "small",
+    srcs = ["cut_stick_pin_test.py"],
+    args = [
+        "$(rlocationpath cut.stk)",
+        "@$(rlocationpath :cut_stick_pin_arguments)",
+    ],
+    data = [
+        "cut.stk",
+        ":cut_stick_pin_arguments",
+    ],
+    env = SINGLE_CPU_ENV,
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":cut",
+        "//ledare/layout/stick/pin:pin_main",
         "@rules_python//python/runfiles",
     ],
 )

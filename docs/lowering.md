@@ -1108,6 +1108,16 @@ solver's budgets below cover its search. Lowering also spends time building
 constraints and preparing separation proofs and conflict explanations. A device
 count alone gives no reliable size limit.
 
+A solve near a build's work limits, which a small edit tips between drawing and
+failing, needs fewer open choices: subcells, statements of the choices that
+matter, or, for a stick diagram, its block's `<block>_stick_pin`. That tool
+draws the diagram free at raised limits and writes the rooms of vias' cuts and
+the gaps that the solve chose back into the diagram under a switch. It draws the
+pinned text at the build's limits and writes it only where its cell is the free
+one's, the same cells' Library, and it reports the CP-SAT work of both drawings
+(see
+[Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
+
 In one downstream GF180MCU CDAC experiment, the flat 256-unit layout's drawing
 action took 228 seconds, with a profile of lowering dominated by conflict
 explanation work. The tiled version's eight 32-unit subcells each lowered in
@@ -1215,7 +1225,10 @@ every via with room for one cut, frees every gap and opens no choice among
 ambiguous orders, so its advice is subcells alone. For a stick diagram the
 `<block>_<pdk>_choices` target holds what a drawing chose, from a version of the
 diagram that drew, with the statement that states each where it has one
-([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)).
+([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)),
+and the block's `<block>_stick_pin` writes those statements into the diagram
+from a drawing at raised limits, as the failure's note says too
+([Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
 
 The drawing program locates lowering failures at the diagram's or script's
 places through `draw/failure_words.rs`'s `located_with` (and `located`), which

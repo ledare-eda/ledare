@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+
+# A block's `<block>_stick_pin`: the rooms of vias' cuts and the gaps that
+# a free lowering of its stick diagram chose, written back into the
+# diagram under a switch (stick_format.md, "Pinning the lowering's
+# choices"). It runs only when the designer asks, never in a build.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# What a run pinned and left open (pin_report.proto), which stick_pin
+# writes and the tool's Python reads.
+proto_library(
+    name = "pin_report_proto",
+    srcs = ["pin_report.proto"],
+)
+
+py_proto_library(
+    name = "pin_report_py_pb2",
+    deps = [":pin_report_proto"],
+)
+
+buffa_rust_library(
+    name = "pin_report_rust_proto",
+    proto = ":pin_report_proto",
+)
+
+# The pins' forms, their stripping and their writing on Stick's front
+# end's document, and which of a drawing's choices they state.
+rust_library(
+    name = "pin",
+    srcs = [
+        "choose.rs",
+        "joins.rs",
+        "lib.rs",
+        "tests.rs",
+    ],
+    crate_name = "stick_pin",
+    crate_root = "lib.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":pin_report_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/stick:choices_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "@crates//:buffa",
+    ],
+)
+
+# The parameters that the tests' diagrams are read with.
+proto_library(
+    name = "pin_test_proto",
+    testonly = True,
+    srcs = ["pin_test.proto"],
+    visibility = ["//visibility:private"],
+)
+
+descriptor_set(
+    name = "pin_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [":pin_test_proto"],
+)
+
+rust_test(
+    name = "pin_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":pin",
+    data = [":pin_test_descriptors"],
+    edition = RUST_EDITION,
+    env = {"PIN_TEST_DESCRIPTORS": "$(rlocationpath :pin_test_descriptors)"},
+    deps = [
+        "//ledare:build_decode_rust",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The steps on the diagram's text, `strip` and `pin` (stick_pin.rs), which
+# a block's `<block>_stick_pin` runs.
+rust_binary(
+    name = "stick_pin",
+    srcs = ["stick_pin.rs"],
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":pin",
+        "//ledare:build_decode_rust",
+        "//ledare/file_format",
+        "//ledare/layout/stick:choices_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "@crates//:buffa",
+    ],
+)
+
+# The main of a block's `<block>_stick_pin` (pin.py), which `ledare_block`
+# makes for a block drawn from its stick diagram: it strips the pins, draws
+# the diagram free in the process (`DiagramLayout`), writes the pins and
+# confirms that they draw the same cell.
+py_library(
+    name = "pin_main",
+    srcs = ["pin.py"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":pin_report_py_pb2",
+        "//ledare:arguments",
+        "//ledare:parameters",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:child_cells",
+        "//ledare/layout:references",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick:edit",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

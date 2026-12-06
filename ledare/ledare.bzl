@@ -4061,6 +4061,55 @@ def _layout_reference_impl(ctx):
         runfiles = ctx.runfiles(files = [out] + own.files).merge_all(own.runfiles),
     )]
 
+def _stick_pin_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    check_layout(info)
+    rlocation = lambda file: _rlocationpath(ctx, file)
+    own = _drawer_reference(info, rlocation)
+    placed = _child_layout_arguments(info.children, rlocation)
+    parameters = [info.parameters_files[pdk] for pdk in info.processes]
+    pdk_files = []
+    for pdk in info.processes:
+        pdk_files.extend([info.pdks[pdk].runfiles_manifest, info.pdks[pdk].descriptor])
+    program = ctx.executable._stick_pin
+    out = _arguments_file(ctx, [
+        "--layout=" + own.reference,
+        "--source=" + ctx.attr.source,
+    ] + _repository_arguments(ctx.label) + [
+        "--parameters-file=%s=%s" % (pdk, rlocation(info.parameters_files[pdk]))
+        for pdk in info.processes
+    ] + [
+        "--pdk-manifest=%s=%s" % (pdk, rlocation(info.pdks[pdk].runfiles_manifest))
+        for pdk in info.processes
+    ] + placed.args + ["--stick-pin=" + rlocation(program)])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(
+            files = [out, program] + parameters + pdk_files + own.files + placed.files,
+        ).merge_all(own.runfiles + placed.runfiles + [ctx.attr._stick_pin[DefaultInfo].default_runfiles]),
+    )]
+
+# The arguments of a block's `name_stick_pin`, a file of them, one a line,
+# which its main reads (ledare/layout/stick/pin/pin.py): the reference to
+# the block's diagram, by which it draws it in its process, and its
+# children's, the parameters and the PDK on each of its processes, the
+# diagram's path in the workspace, and the program that strips and writes
+# the pins (`stick_pin`), with their files in the runfiles.
+_stick_pin_arguments = rule(
+    implementation = _stick_pin_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The diagram's path from the workspace's root, which the run reads
+        # and writes in the workspace that `bazel run` runs in.
+        "source": attr.string(mandatory = True),
+        "_stick_pin": attr.label(
+            default = Label("//ledare/layout/stick/pin:stick_pin"),
+            executable = True,
+            cfg = "target",
+        ),
+    },
+)
+
 # The reference of a block's layout, `--layout=<reference>`, by which a test
 # or a tool draws it in its process (`_drawer_reference`), with its files in
 # the runfiles: what a fixture's tests read of the layout's reference, as a
@@ -4869,7 +4918,7 @@ def _ledare_block_impl(
             # in, and, of a block of another module, its repository, whose
             # sources aren't there, which the edit refuses.
             args = [
-                "--source=%s/%s" % (layout.package, layout.name),
+                "--source=" + _workspace_path(layout),
             ] + _repository_arguments(layout) + [
                 "--stick-edit=$(rlocationpath %s)" % stick_edit,
                 "--descriptors=$(rlocationpath :%s_parameters_descriptors)" % name,
@@ -4895,6 +4944,30 @@ def _ledare_block_impl(
                 for f in (found.parameters, found.circuit, found.images)
             ],
             deps = [Label("//ledare/layout/stick:edit")],
+            visibility = _package_default(),
+        )
+
+        # The rooms of vias' cuts and the gaps that a free lowering of the
+        # diagram chose, pinned in it under a switch, in the block's own
+        # variant on a PDK (stick_format.md, "Pinning the lowering's
+        # choices"): a run that the designer asks for, never a build's.
+        _stick_pin_arguments(
+            name = name + "_stick_pin_arguments",
+            block = ":" + library,
+            source = _workspace_path(layout),
+            tags = ["manual"],
+            visibility = _private(),
+        )
+        py_binary(
+            python_version = PYTHON_VERSION,
+            name = name + "_stick_pin",
+            main_module = "ledare.layout.stick.pin.pin",
+            args = ["@$(rlocationpath :%s_stick_pin_arguments)" % name],
+            data = [":%s_stick_pin_arguments" % name],
+            deps = [
+                ":" + library,
+                Label("//ledare/layout/stick/pin:pin_main"),
+            ],
             visibility = _package_default(),
         )
 
@@ -5062,11 +5135,18 @@ Creates:
   what each of its drawings' lowerings chose, the block's own and each
   subcell's, in the diagram's names, as text, with the statements that
   would state its rooms and its gaps (ledare/layout/stick/
-  choices.proto); and `name_stick_edit`, a binary
+  choices.proto); `name_stick_edit`, a binary
   that makes a track edit on the diagram in the source tree
   (stick_format.md, "Editing tracks"), checked against the block's own
   parameters on each of its PDKs: `bazel run :name_stick_edit --
-  [--in-place] move TRACK --above=OTHER` (ledare/layout/stick/edit.py).
+  [--in-place] move TRACK --above=OTHER` (ledare/layout/stick/edit.py);
+  and `name_stick_pin`, a binary that pins the rooms of vias' cuts and
+  the gaps that a free lowering of the block's own variant on a PDK
+  chose in the diagram in the source tree, under a switch, where they
+  draw the same cell (stick_format.md, "Pinning the lowering's
+  choices"): `bazel run :name_stick_pin -- --pdk=<pdk>
+  [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET] [--deadline=SECONDS]`
+  (ledare/layout/stick/pin/pin.py).
 * With a procedural layout (`layout = "<block>.stk.star"`):
   `name_parameters_descriptors`, the descriptor set of the protos of
   the block's code, by which the host reads its parameters; and
@@ -5418,7 +5498,8 @@ declarations, the rows placed and the expansion, as text too; the
 block states its single cuts in the diagram, not in its parameters,
 which its layout refuses, and their reasons in its
 `guideline_declines`' `redundant_cuts`, which its sign-off table
-gives; and it makes `name_stick_edit`, a track edit on the diagram
+gives; and it makes `name_stick_edit`, a track edit on the diagram,
+and `name_stick_pin`, which pins what a free lowering chose in it
 (below). Of a script, on each process `name_<pdk>_layout_script`
 holds what the host's action wrote, and the block states its single
 cuts in its parameters, with their reasons. Either makes `name_parameters_descriptors`, the descriptor
@@ -9406,6 +9487,22 @@ def _check_golden_source(ctx, file):
         ctx.attr.source,
         found,
     ))
+
+def _workspace_path(label):
+    """The path of a source file's label from its repository's root.
+
+    `<package>/<name>`, or `<name>` alone of a file of the root package,
+    whose package is "": the path that a program that `bazel run` runs
+    joins to the workspace it runs in, which a leading `/` would leave
+    (`<block>_stick_edit`'s and `<block>_stick_pin`'s `--source`).
+
+    Args:
+      label: The file's Label.
+
+    Returns:
+      The path, relative.
+    """
+    return label.package + "/" + label.name if label.package else label.name
 
 def _repository_arguments(label):
     """`--repository=<name>` of a block of a repository other than the main one.

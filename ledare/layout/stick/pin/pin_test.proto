@@ -1,0 +1,11 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters that the pins' tests read their diagrams with.
+edition = "2023";
+
+package ledare.stick_pin_test;
+
+message PinTestParameters {
+  bool flag = 1;
+}

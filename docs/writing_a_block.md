@@ -1114,9 +1114,12 @@ layout(
 
 The lowering sizes and places the wires by the PDK's rules on the placed rows,
 and a diagram that it can't draw fails at the diagram's places.
-`:inverter_<pdk>_stick` shows each build step's outputs, and
-`:inverter_stick_edit` edits the diagram's tracks
-([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
+`:inverter_<pdk>_stick` shows each build step's outputs, `:inverter_stick_edit`
+edits the diagram's tracks
+([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)), and
+`:inverter_stick_pin` pins the rooms of vias' cuts and the gaps that the
+lowering chose, for a diagram near the lowering's limits
+([stick_format.md](stick_format.md#pinning-the-lowerings-choices)).
 
 - A block made of blocks places them in its diagram's row of cells, each the
   cell that the child's own layout drew (see
