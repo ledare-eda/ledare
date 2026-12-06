@@ -333,21 +333,23 @@ ones from the PDK's KLayout LVS deck (`sky130.lvs`, its NMOS derivations):
 |  | native NMOS, 3.3 V and 5 V | `hvi`, `lvtn`; `areaid.le` over the 3.3 V one |
 
 So a marker is shared between classes (Dualgate by three, `hvi` and `lvtn` by
-two each), and a class may take two. The rules follow the markers, not the
-classes: every 6 V figure above is selected by Dualgate, for the 5 V and the
-native devices under it as for the 6 V ones, and what tells those apart is a
-gate's least length and its cell.
+two each), and a class may take two. The layout rules' figures follow the
+markers, not the classes: the 6 V column above is selected by Dualgate, for the
+5 V and the native devices under it as for the 6 V ones. What stays a class's
+own is a gate's least length (PL.2 has a figure for 5 V gates and another for 6
+V ones) and width, and its cell.
 
 The native devices ask more than a set of markers says, in three ways that
 matter to the design:
 
 - **A marker that may not stand over a whole run.** NAT takes no n-well under it
   (NAT.10) and no two diffusions on different potentials under one shape
-  (NAT.6). Of what lies under it, the deck refuses n-diffusion that interacts
-  with no drawn poly (NAT.11), and poly that interacts with no COMP or that
-  overlaps a resistor's marker (NAT.12); and it keeps drawn poly outside NAT 0.3
-  µm from it (NAT.9). A run of native devices may need a NAT shape around each,
-  where Dualgate over the same run is one band.
+  (NAT.6). Of what lies under it, the deck refuses poly off the n-diffusion that
+  joins two gates, a gate strap (NAT.9), n-diffusion that interacts with no
+  drawn poly (NAT.11), and poly that interacts with no COMP or that overlaps a
+  resistor's marker (NAT.12); and it keeps drawn poly outside NAT 0.3 µm from it
+  (NAT.9 again). A run of native devices may need a NAT shape around each, where
+  Dualgate over the same run is one band.
 - **A rule from one marker to another of its run.** NAT.8 asks Dualgate over NAT
   for the 6 V native device. (Between markers of two runs, SKY130's lvtn.9 keeps
   `lvtn` 0.38 µm from `hvtp`.)
@@ -478,10 +480,12 @@ message MosMarker {
   // of LayoutRules.rules, which holds between any two shapes of a cell,
   // the marker's own contents among them.
   repeated MarkerSpace outside = 4;
-  // A layer's width and space under the marker, where they differ.
+  // The width and space, under the marker, of a layer that the marker
+  // stands over (diffusion, taps, poly, n-wells), where they differ.
   repeated MarkerLayer layers = 5;
-  // The pairs' figures under the marker, where they differ; a field
-  // that is unset keeps LayoutRules.rules' figure.
+  // The space, enclosure and extension between two of those layers
+  // under the marker, where they differ; a field that is unset keeps
+  // LayoutRules.rules' figure. No other layer, pair or field.
   repeated Rule rules = 6;
   // Whether PMOS under the marker may share no n-well with PMOS outside
   // it (GF180MCU's DV.9).
@@ -595,6 +599,13 @@ to it and not only the repository's in its own test:
   nothing would keep a neighbour's gate out of a band: placement and the seam
   table pass over a pair of layers with no space, and a gate that stood under
   the band would read, to the decks and to `finish`, as the marker's;
+- a marker changes only what its views' readers take from a view: the width and
+  space of diffusion, taps, poly and n-wells, and the space, enclosure and
+  extension between two of them. A figure of a metal, a cut or an implant, a
+  pair with one, or an end enclosure is refused. The metals, the cuts and the
+  routing read the base rules whatever class is near, which is sound only if no
+  marker can change what they read; a marker that needs such a figure brings its
+  readers with it, in the step that adds it;
 - where two markers of one entry change the same figure, the entry's view takes
   the larger, as everywhere that two views meet.
 
@@ -653,7 +664,7 @@ Which code takes which view:
 | Frames side by side: `rows/facing.rs` and the lowering's `within_reach` | The larger least figure of the two frames' views, by one lookup that both call |
 | Cells at a seam (`rows/seams.rs`) | The larger figure of the base view and of the view under each marker that either side draws |
 | `finish`'s passes that draw or test a shape on a layer that a marker changes (`relaxed_caps.rs` and `relaxed_fill.rs`, through `poly_blocked`) | The view under the markers whose bands cover the shape, and for two shapes the larger figure; a gate's end cap against its own diffusion by the end cap's rule ([`finish`](#finish)) |
-| The metals, the cuts and the routing | Any: no marker changes their figures |
+| The metals, the cuts and the routing | Any: no marker may change their figures, which the lists' checks hold |
 
 A module allowlist cannot show that a call received the right view, so two kinds
 of test hold the table:
@@ -1253,18 +1264,20 @@ The placement by class (step 3), on the fixture descriptor:
     view under A for a shape under A alone;
   - the seam table, given A among the layers present, returns A's figures and
     none of B's; given both, the larger of the two;
-  - two cells that state that they abut, one with a band of A and one with a
-    band of B, each band within its cell's margin, are placed edge to edge only
-    at the two markers' space, and likewise a band of A beside the other cell's
-    unmarked poly at A's space to poly, where the margins alone would have let
-    each pair nearer.
+  - two cells that state that they abut, one of the first class and one of the
+    third, with margins chosen so that edge to edge their bands of A and C stand
+    nearer than the two markers' space: placement refuses the edge-to-edge place
+    and opens the gap to that space. Likewise a band of A beside the other
+    cell's unmarked poly, at A's space to poly. As a control, the same two cells
+    with margins that leave the spaces met are placed edge to edge.
 - **The lists' checks**, made where `Tech` is built and so of a descriptor
   varied in memory too, refuse: two entries for one class; two entries of the
   same set of markers, two with none among them; an entry that names a class
   that the descriptor lacks, or a marker that the list lacks; a marker whose
   layer has no GDS mapping or shares its pair with another layer's drawing, pins
-  or labels, that a passive's layout draws, that has no least space, or that
-  gives no space outside it to diffusion, taps, poly or n-wells. They accept
+  or labels, that a passive's layout draws, that has no least space, that gives
+  no space outside it to diffusion, taps, poly or n-wells, or that changes a
+  figure of a metal, a cut or an implant, or an end enclosure. They accept
   gf180mcuD's 55/0.
 
 Drawing on gf180mcuD (step 4), every fixture drawn by the rows with no gap
