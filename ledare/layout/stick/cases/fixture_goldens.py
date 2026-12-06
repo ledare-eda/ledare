@@ -59,6 +59,7 @@ from ledare.layout.stick.cases import (
     landings,
     resistors,
     rings,
+    uncontacted,
     untaken,
     widths,
 )
@@ -590,6 +591,76 @@ UNTAKEN_KINDS = (
         CaseParameters(),
         tuned=untaken.tuned_butted,
     ),
+)
+
+
+@dataclass(frozen=True)
+class WithoutContacts:
+    """A case whose test names regions of one of its rows to be drawn
+    without a contact (step 2 of proposals/uncontacted_stacks.md): the case,
+    the row's name and the joins between its devices, each by the left
+    one's index, which the test adds to the declarations that the front end
+    wrote (`Declarations.uncontacted`, `TestEdits`), as no front end writes
+    them."""
+
+    case: Fixture
+    row: str
+    joins: tuple[int, ...]
+
+    def edits(self) -> TestEdits:
+        """The declarations' edit that names the case's regions."""
+
+        def named(declared: Declarations) -> Declarations:
+            declared.uncontacted.add(row=self.row, joins=self.joins)
+            return declared
+
+        return TestEdits(declarations=named)
+
+    def drawn(self, pdk_name: str) -> diagram_drawer.DrawnLayout:
+        """The case drawn on ``pdk_name`` with its regions named."""
+        return self.case.edited(pdk_name, self.edits())
+
+
+def _without_contacts(
+    name: str,
+    diagram: str,
+    schematic: Generator[CaseParameters],
+    joins: tuple[int, ...],
+) -> tuple[WithoutContacts, WithoutContacts]:
+    """The case `name` of `schematic` on `diagram`, its row nmos's `joins`
+    named, at the least length, and as `<name>_longer` at twice it, each of
+    the narrowest fingers that hold a contact."""
+    return (
+        WithoutContacts(
+            Fixture(name, diagram, schematic, CaseParameters(), tuned=untaken.tuned),
+            "nmos",
+            joins,
+        ),
+        WithoutContacts(
+            Fixture(
+                f"{name}_longer",
+                diagram,
+                schematic,
+                CaseParameters(),
+                tuned=uncontacted.longer,
+            ),
+            "nmos",
+            joins,
+        ),
+    )
+
+
+# The regions drawn without a contact (uncontacted.py): a series pair, a
+# chain of three on three gate nets, a mirrored pair of stacks and a matched
+# pair, each at the least length and at twice it; drawn by their check test
+# alone, as `UNTAKEN`.
+UNCONTACTED = (
+    *_without_contacts("series", "untaken_series.stk", uncontacted.series, (0,)),
+    *_without_contacts("chain", "uncontacted_chain.stk", uncontacted.chain, (0, 1)),
+    *_without_contacts(
+        "mirrored", "uncontacted_mirrored.stk", uncontacted.mirrored, (0,)
+    ),
+    *_without_contacts("matched", "untaken_series.stk", uncontacted.matched, (0,)),
 )
 
 

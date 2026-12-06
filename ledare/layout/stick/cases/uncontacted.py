@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""The schematics of the regions drawn without a contact (step 2 of
+proposals/uncontacted_stacks.md; fixture_goldens.py's `UNCONTACTED`): NMOS
+in series whose shared regions the cases' tests name, by editing the rows'
+declarations, to be drawn without a contact, each of the narrowest fingers
+that hold a contact on its PDK (untaken.py's `tuned`) and of its class's
+least length or `p.length`:
+
+- `series`: MNA from vss to x, gated by a, and MNB from x to y, gated by b
+  (untaken_series.stk);
+- `matched`: the same pair in a matched group, whose heads don't move;
+- `chain`: MNA, MNB and MNC in series through x and z, on three gate nets
+  (uncontacted_chain.stk);
+- `mirrored`: two stacks mirrored about a shared tail, each a switch from
+  the tail to its inner node, gated by inp or inn, and a cascode on casc
+  from it to its output (uncontacted_mirrored.stk)."""
+
+from __future__ import annotations
+
+from ledare.layout.stick.cases import untaken
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.layout.tech import Tech
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.procedural.testing import schematic_script
+
+
+def length(p: CaseParameters, pdk: Pdk) -> int:
+    """The case's gate length: `p.length`, or its class's least."""
+    return p.length or pdk.device_class("core").min_length_nm
+
+
+def longer(p: CaseParameters, tech: Tech) -> CaseParameters:
+    """`p` with the narrowest width that holds a contact (untaken.py's
+    `tuned`) and twice its class's least length, where it states none."""
+    found = untaken.tuned(p, tech)
+    if not found.length:
+        core = tech.pdk.device_class("core").descriptor
+        found.length = 2 * max(core.nmos.min_length_nm, core.pmos.min_length_nm)
+    return found
+
+
+@schematic_script(parameters=CaseParameters)
+def series(p: CaseParameters, pdk: Pdk) -> str:
+    """MNA and MNB in series through x, of one finger `p.width` nm wide."""
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), ground("vss")])
+    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def matched(p: CaseParameters, pdk: Pdk) -> str:
+    """`series`, its two transistors a matched group, whose cuts the rows
+    enclose as a matched device's and whose heads don't move."""
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), ground("vss")])
+    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    intents([minimal_match(["MNA", "MNB"])])
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def chain(p: CaseParameters, pdk: Pdk) -> str:
+    """MNA, MNB and MNC in series through x and z, gated by a, b and c."""
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), inout("c"), ground("vss")])
+    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    nmos("MNB", "core", d = "z", g = "b", s = "x", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    nmos("MNC", "core", d = "y", g = "c", s = "z", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def mirrored(p: CaseParameters, pdk: Pdk) -> str:
+    """Two stacks mirrored about their shared tail: MIL from tail to xl,
+    gated by inp, and MCL from xl to outl, gated by casc; MIR and MCR their
+    images, through xr to outr, MIR gated by inn."""
+    w, l = p.width, length(p, pdk)
+    return f"""
+    ports([inout("outl"), inout("outr"), inout("inp"), inout("inn"), inout("casc"), inout("tail"), ground("vss")])
+    nmos("MIL", "core", d = "xl", g = "inp", s = "tail", b = "vss", w = {w}, l = {l})
+    nmos("MCL", "core", d = "outl", g = "casc", s = "xl", b = "vss", w = {w}, l = {l})
+    nmos("MIR", "core", d = "xr", g = "inn", s = "tail", b = "vss", w = {w}, l = {l})
+    nmos("MCR", "core", d = "outr", g = "casc", s = "xr", b = "vss", w = {w}, l = {l})
+    intents([symmetric("MIL", "MIR"), symmetric("MCL", "MCR")])
+    """
