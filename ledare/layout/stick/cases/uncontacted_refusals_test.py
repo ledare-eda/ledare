@@ -326,7 +326,6 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 )
                 self.assertTrue(_contacted(marked.drawn(PDK).cell, "x"))
 
-
     def test_metal_on_a_bare_node_that_no_join_asks_for_is_an_open_that_says_why(
         self,
     ) -> None:
@@ -390,7 +389,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
         self.assertTrue(_contacted(controlled.drawn(PDK).cell, "x"))
         # A node drawn without a contact and with no metal passes `finish`.
         drawn = _case("series").drawn(PDK)
-        self.assertEqual([tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [(0,)])
+        self.assertEqual(
+            [tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [(0,)]
+        )
         self.assertFalse(_contacted(drawn.cell, "x"))
 
 

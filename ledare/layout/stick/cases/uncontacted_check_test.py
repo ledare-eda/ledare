@@ -427,7 +427,11 @@ class UncontactedCheckTest(unittest.TestCase):
         # on both PDKs, the NMOS pair, the review's, on gf180mcuD alone, as
         # its outer ring is an n-well's around the substrate's.
         rings = [
-            ("beside_pmos", "uncontacted_ring_beside_pmos.stk", uncontacted.pmos_ring_beside)
+            (
+                "beside_pmos",
+                "uncontacted_ring_beside_pmos.stk",
+                uncontacted.pmos_ring_beside,
+            )
         ]
         if PDK == "gf180mcuD":
             rings.append(
@@ -438,7 +442,11 @@ class UncontactedCheckTest(unittest.TestCase):
                 pattern = "MPA MPB" if "pmos" in name else "MNA MNB"
                 ring = fixture_goldens.WithoutContacts(
                     fixture_goldens.Fixture(
-                        name, diagram, schematic, CaseParameters(), tuned=uncontacted.longer
+                        name,
+                        diagram,
+                        schematic,
+                        CaseParameters(),
+                        tuned=uncontacted.longer,
                     ),
                     (),
                     pattern,
