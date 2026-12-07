@@ -3602,7 +3602,7 @@ fn tiled_facts(square: bool) -> Facts {
     let port = |role: Role| Port { role, edge: None };
     let layers = ["m1", "m2", "m3", "m4", "m5"].map(String::from);
     Facts {
-        nets: ["top", "bn", "bp", "vss"].map(String::from).into(),
+        module: schematic(&["top", "bn", "bp", "vss"]),
         devices: [("C1".to_string(), cap("bn")), ("C2".to_string(), cap("bp"))].into(),
         ports: [
             ("top".to_string(), port(Role::Signal)),
@@ -4007,7 +4007,7 @@ layout(
 /// mid, a net of the block's that no port and no other device has.
 fn split_facts() -> Facts {
     let mut facts = tiled_facts(true);
-    facts.nets = ["top", "mid", "vss"].map(String::from).into();
+    facts.module = schematic(&["top", "mid", "vss"]);
     facts.devices = [(
         "CM".to_string(),
         Device {
