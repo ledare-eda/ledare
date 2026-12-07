@@ -1,0 +1,170 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                left_end(top_b, pmos_b, nmos_b, ground_b),
+                ibias_b := column("ibias", to = "top", pin = "top"),
+                nbias_b := column("nbias"),
+                right_end(top_b, pmos_b, nmos_b, ground_b),
+            ],
+            rows = [
+                top_b := rail("vdd", contacts(pmos_b, "vdd"), vdd_pin),
+                t_drains_b := track(
+                    wire("ibias", [contacts(pmos_b, "ibias"), ibias_b]),
+                    wire("nbias", [contacts(pmos_b, "nbias"), nbias_b]),
+                ),
+                pmos_b := row("M8 M9", sd = "up"),
+                t_ib_g := track(wire("ibias", ibias_b, gate(pmos_b, "ibias"))),
+                t_nb_g := track(wire("nbias", gate(nmos_b, "nbias"), nbias_b)),
+                nmos_b := row("M10", sd = "down"),
+                t_nb_d := track(wire("nbias", contacts(nmos_b, "nbias"), nbias_b)),
+                ground_b := rail("vss", contacts(nmos_b, "vss"), vss_pin),
+                bus_vdd := track(
+                    wire(
+                        "vdd",
+                        vdd_pin,
+                        vdd_bus_ol := via(vdd_ol),
+                        vdd_bus_or := via(vdd_or),
+                    ),
+                ),
+                bus_ib := track(
+                    wire(
+                        "ibias",
+                        ibias_b,
+                    ),
+                ),
+                bus_nb := track(
+                    wire(
+                        "nbias",
+                        nbias_b,
+                    ),
+                ),
+                bus_xa := track(
+                    wire(
+                        "xa",
+                        xa_bus_o := via(xa_o),
+                    ),
+                ),
+                bus_xb := track(
+                    wire(
+                        "xb",
+                        xb_bus_o := via(xb_o),
+                    ),
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                ibias_ol := column("ibias"),
+                vss_ol := column("vss"),
+                vdd_ol := column("vdd"),
+                outp_o := column("outp"),
+                xa_o := column("xa"),
+                left_end(top_o, src1, src2, mid_o, mid_o2, src3, src4, well_o, substrate_o, drv1, drv2, ground_o),
+                right_end(top_o, src1, src2, mid_o, mid_o2, src3, src4, well_o, substrate_o, drv1, drv2, ground_o),
+                xb_o := column("xb"),
+                outn_o := column("outn"),
+                vdd_or := column("vdd"),
+                vss_or := column("vss"),
+                ibias_or := column("ibias"),
+            ],
+            rows = [
+                top_o := rail("vdd", contacts(src1, "vdd"), vdd_ol, vdd_or),
+                t_out1 := track(
+                    wire("outp", outp_o, contacts(left(src1), "outp")),
+                    wire("outn", contacts(right(src1), "outn"), outn_o),
+                ),
+                src1 := row("M7a | M7b", sd = "up"),
+                t_ib12 := track(
+                    wire("ibias", ibias_ol, gate(src1, "ibias"), gate(src2, "ibias"), ibias_or),
+                ),
+                src2 := row("M7a | M7b", sd = "down"),
+                t_out2 := track(
+                    wire("outp", outp_o, contacts(left(src2), "outp")),
+                    wire("outn", contacts(right(src2), "outn"), outn_o),
+                ),
+                mid_o := rail("vdd", contacts(src2, "vdd"), vdd_ol, vdd_or),
+                mid_o2 := rail("vdd", contacts(src3, "vdd"), vdd_ol, vdd_or),
+                t_out3 := track(
+                    wire("outp", outp_o, contacts(left(src3), "outp")),
+                    wire("outn", contacts(right(src3), "outn"), outn_o),
+                ),
+                src3 := row("M7a | M7b", sd = "up"),
+                t_ib34 := track(
+                    wire(
+                        "ibias",
+                        via(ibias_ol),
+                        gate(src3, "ibias"),
+                        gate(src4, "ibias"),
+                        via(ibias_or),
+                    ),
+                ),
+                src4 := row("M7a | M7b", sd = "down"),
+                t_out4 := track(
+                    wire("outp", outp_o, contacts(left(src4), "outp")),
+                    wire("outn", contacts(right(src4), "outn"), outn_o),
+                ),
+                well_o := rail(
+                    "vdd",
+                    contacts(src4, "vdd"),
+                    vdd_ow_l := via(vdd_ol),
+                    vdd_ow_r := via(vdd_or),
+                ),
+                substrate_o := rail("vss", contacts(drv1, "vss"), vss_ol, vss_or),
+                t_out5 := track(
+                    wire("outp", outp_o, contacts(left(drv1), "outp")),
+                    wire("outn", contacts(right(drv1), "outn"), outn_o),
+                ),
+                drv1 := row("M6a | M6b", sd = "up"),
+                t_x_o := track(
+                    wire(
+                        "xa",
+                        xa_x := via(xa_o),
+                        gate(left(drv1), "xa"),
+                        gate(left(drv2), "xa"),
+                    ),
+                    wire(
+                        "xb",
+                        gate(right(drv1), "xb"),
+                        gate(right(drv2), "xb"),
+                        xb_x := via(xb_o),
+                    ),
+                ),
+                drv2 := row("M6a | M6b", sd = "down"),
+                t_out6 := track(
+                    wire("outp", via(outp_o), contacts(left(drv2), "outp")),
+                    wire("outn", contacts(right(drv2), "outn"), via(outn_o)),
+                ),
+                ground_o := rail("vss", contacts(drv2, "vss"), vss_ol, vss_or),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = schematic(),
+                    columns = {
+                        ibias_ol: ibias_or,
+                        vss_ol: vss_or,
+                        vdd_ol: vdd_or,
+                        outp_o: outn_o,
+                        xa_o: xb_o,
+                    },
+                ),
+            ],
+        ),
+    ],
+    straps = [
+        
+        strap("vss", ground_b, ground_o, layer = "m2"),
+    ],
+    statements = [
+        above(vdd_ow_l, vdd_bus_ol),
+        above(vdd_ow_r, vdd_bus_or),
+        above(xa_x, xa_bus_o),
+        above(xb_x, xb_bus_o),
+    ],
+)
