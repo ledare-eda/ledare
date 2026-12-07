@@ -135,10 +135,11 @@ def _simulations(
 
 
 def _checked(measurement_type: MeasurementType[Any, Any], result: object) -> Message:
-    """`result`, which the type extracted, if it is a message of its result
-    type whose every quantity has its value and its unit, the exact unit
-    that its field's `(ledare.dimension)` states (`quantity.check_result`);
-    raises ProtocolError or QuantityError otherwise."""
+    """`result`, which the type extracted or a `show` request supplied, if it
+    is a message of its result type whose every quantity has its value and its
+    unit, the exact unit that its field's `(ledare.dimension)` states (or any
+    valid unit where that is `"any"`, `quantity.check_result`); raises
+    ProtocolError or QuantityError otherwise."""
     kind = measurement_type.result
     if not isinstance(result, kind):
         raise ProtocolError(
@@ -265,7 +266,9 @@ def _respond(
                 if not callable(shows):
                     raise ProtocolError(f"{name} shows no figure")
                 show = request.show
-                result = unpack(show.result, measurement_type.result)
+                result = _checked(
+                    measurement_type, unpack(show.result, measurement_type.result)
+                )
                 shown = shows(
                     parameters,
                     fixture,

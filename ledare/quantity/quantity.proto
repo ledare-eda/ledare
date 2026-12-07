@@ -27,12 +27,15 @@ extend google.protobuf.FieldOptions {
   // On a measurement type's result message, this also states the exact unit
   // string that the type returns for the field (never a level for a field that
   // states a dimension; "any" keeps any valid unit, levels included). Both
-  // `program.py`'s `_checked` (`quantity.check_result`, for the type author's
-  // diagnostic at extraction) and the runner's extraction boundary
-  // (`ledare/spec/runner/figures.rs`, covering custom producers and replayed
-  // `--extracted` files) refuse any other unit string, so the spec checker
-  // types a measure's quantity figures in their exact units. Fields of
-  // requirements, parameters and PDK files keep the dimension rule above.
+  // `program.py`'s `_checked` (`quantity.check_result`, on `extract` and
+  // `show`) and the runner's shared extraction boundary
+  // (`ledare/spec/runner/figures.rs`, used by `spec_runner report`,
+  // `ledare/view/spec/figure_requests.rs`, and `ledare/view/spec/results.rs`,
+  // covering custom producers and replayed `--extracted` files) refuse any
+  // other unit string — across declared fields and set registered extensions
+  // alike — so the spec checker types a measure's quantity figures in their
+  // exact units. Fields of requirements, parameters and PDK files keep the
+  // dimension rule above.
   string dimension = 50003;
 }
 

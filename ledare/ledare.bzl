@@ -2495,13 +2495,15 @@ def _view_figures(ctx, check, pool):
         for found in data.types
     }
     read = pool_files(simulations)
+    descriptor_args = ["--descriptors=" + data.descriptors.path] if data.descriptors else []
+    descriptor_inputs = [data.descriptors] if data.descriptors else []
     single_cpu_action(
         ctx,
         runner = ctx.attr._figure_requests[DefaultInfo].files_to_run,
         args = [
             "--plan=" + simulations.manifest.path,
             "--extracted=" + runner.extracted.path,
-        ] + [
+        ] + descriptor_args + [
             "--first=%s=%s" % (name, file.path)
             for name, file in runner.first.items()
         ] + [
@@ -2511,7 +2513,7 @@ def _view_figures(ctx, check, pool):
             "--type=%s=%s" % (found.name, found.description.path)
             for found in data.types
         ] + ["--requests=%s=%s" % (name, file.path) for name, file in requests.items()],
-        inputs = [simulations.manifest, runner.extracted] +
+        inputs = [simulations.manifest, runner.extracted] + descriptor_inputs +
                  runner.first.values() + runner.first_inputs.values() + read.files +
                  [found.description for found in data.types],
         outputs = requests.values(),

@@ -1019,6 +1019,35 @@ class ShowTest(unittest.TestCase):
         self.assertFalse(program.describe(AmplifierOffset()).shows)
         self.assertTrue(program.describe(_Shows(self._RESULT, _offset_figure())).shows)
 
+    def test_a_show_refuses_a_result_in_another_unit_before_calling_show(self) -> None:
+        called = False
+
+        class _RefusingShow(_Shows):
+            def show(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+                result: AmplifierOffsetResult,
+            ) -> object:
+                nonlocal called
+                called = True
+                return super().show(parameters, fixture, results, result)
+
+        bad_unit = AmplifierOffsetResult(offset=Quantity(value=1.0, unit="mV"))
+        error = _error(
+            _answer(
+                _RefusingShow(self._RESULT, _offset_figure()),
+                _request(_offset(), "show", result=pack(bad_unit)),
+            )
+        )
+        self.assertFalse(called)
+        self.assertIn(
+            'offset is in "mV", where its field states "V": return it in "V", '
+            'or state [(ledare.dimension) = "mV"] on the field',
+            error,
+        )
+
 
 class DescriptionTest(unittest.TestCase):
     def test_a_types_description(self) -> None:

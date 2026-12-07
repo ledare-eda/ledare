@@ -1228,6 +1228,73 @@ mod reading {
     }
 
     #[test]
+    fn figure_for_unit_mismatched_extraction_is_dropped_by_view() {
+        use buffa::Message;
+
+        let pool = std::sync::Arc::new(
+            buffa_descriptor::DescriptorPool::new(crate::testing::descriptors()).expect("pool"),
+        );
+        let bad_payload = crate::testing::message(
+            &pool,
+            "ledare.bench_view_test.ProbeResult",
+            vec![
+                ("gain", crate::testing::quantity(&pool, 2.5, "V/V")),
+                ("high", crate::testing::quantity(&pool, 1200.0, "mV")),
+            ],
+        );
+        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        found.extracted = extracted(vec![
+            ("response/0/gain/0", probe_result(2.5, 1.2, &[])),
+            (
+                "response/1/gain/0",
+                Outcome::Result(Box::new(Packed {
+                    type_name: "ledare.bench_view_test.ProbeResult".into(),
+                    payload: bad_payload,
+                    ..Default::default()
+                })),
+            ),
+        ]);
+        let fig_responses = spec_fixtures::protocol::Responses {
+            responses: [0u32, 1u32]
+                .into_iter()
+                .map(|c| spec_fixtures::protocol::Response {
+                    id: format!("response/{c}/gain/0"),
+                    outcome: Some(Outcome::Figure(Box::new(
+                        figure_rust_proto::ledare::measurements::Figure {
+                            caption: format!("figure {c}"),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        found.figures = vec![fig_responses.encode_to_vec()];
+        let view = made_with(Some(found), None);
+        let res = results(&view, false);
+        let kept_conditions: Vec<u32> = res
+            .figures
+            .iter()
+            .filter(|f| f.test == "response" && f.measure == "gain")
+            .map(|f| f.condition)
+            .collect();
+        assert_eq!(kept_conditions, vec![0]);
+        let bad_returned = res
+            .returned
+            .iter()
+            .find(|r| r.test == "response" && r.condition == 1 && r.measure == "gain")
+            .expect("returned entry for condition 1");
+        assert!(
+            bad_returned
+                .error
+                .contains("high is in \"mV\", where its field states \"V\""),
+            "got {:?}",
+            bad_returned.error
+        );
+    }
+
+    #[test]
     fn a_statistics_samples_are_each_samples_figure_and_a_failed_sample_says_which() {
         let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
         let gains = [2.0, 2.1, 1.9, 2.05, 1.95];

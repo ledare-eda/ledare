@@ -4,8 +4,11 @@
 //! Each call's extraction, as the pool keeps it by its id
 //! (`extracted.binpb`, rounds.rs's `collected`): a message of the result type
 //! that its call's measurement type declares (`Description.result`), decoded
-//! by the types' descriptors and validated so every `ledare.Quantity` it holds
-//! has both `value` and `unit` and is in the exact unit string stated by its
+//! by the types' descriptors and validated so every `ledare.Quantity` field of
+//! every visited message (declared fields, including unset fields' and empty
+//! collections' `(ledare.dimension)` annotations, plus set registered
+//! extensions recursively) has a valid `(ledare.dimension)`, and every present
+//! quantity has both `value` and `unit` in the exact unit string stated by its
 //! field's `(ledare.dimension)` (unless `"any"`), or why the call has none — a
 //! type's error, the runner's refusal, a result of another message type, or a
 //! quantity missing its value/unit or in another unit than its field states;
@@ -19,9 +22,7 @@ use std::sync::Arc;
 
 use buffa::ExtensionSet;
 use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as Field};
-use buffa_descriptor::{
-    DescriptorPool, FieldDescriptor, FieldKind, MessageDescriptor, SingularKind,
-};
+use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, MessageIndex, SingularKind};
 use quantity::evaluator::Value;
 use quantity_rust_proto::ledare::DIMENSION;
 use spec_format::MeasurementType;
@@ -123,33 +124,46 @@ impl ExpectedResults {
     }
 }
 
-/// Caches each `ledare.Quantity` field's validated `(ledare.dimension)` option
-/// (keyed by `(message_full_name, field_number)`), so validating a population
-/// of many samples parses each field's dimension once.
-#[derive(Default)]
-struct DimensionCache<'p> {
-    fields: HashMap<(&'p str, u32), Result<String, String>>,
+/// Caches `ledare.Quantity`'s pool index and each `ledare.Quantity` field's or
+/// extension's validated `(ledare.dimension)` option (keyed by
+/// `(MessageIndex, field_number)`), so validating a population of many samples
+/// parses each field's dimension once.
+struct DimensionCache {
+    quantity: Option<MessageIndex>,
+    fields: HashMap<(MessageIndex, u32), Result<String, String>>,
 }
 
-impl<'p> DimensionCache<'p> {
+impl DimensionCache {
+    fn new(pool: &DescriptorPool) -> Self {
+        Self {
+            quantity: pool.message_index(QUANTITY),
+            fields: HashMap::new(),
+        }
+    }
+
+    fn is_quantity(&self, index: MessageIndex) -> bool {
+        self.quantity == Some(index)
+    }
+
     fn dimension(
         &mut self,
-        owner: &'p MessageDescriptor,
+        owner: MessageIndex,
         field: &FieldDescriptor,
+        full_name: impl FnOnce() -> String,
     ) -> Result<&str, &str> {
-        let key = (owner.full_name(), field.number());
+        let key = (owner, field.number());
         let entry = self.fields.entry(key).or_insert_with(|| {
-            let full_name = format!("{}.{}", owner.full_name(), field.name());
             let Some(dimension) = field
                 .options()
                 .and_then(|options| options.extension(&DIMENSION))
             else {
                 return Err(format!(
-                    "{full_name}: a Quantity field states its dimension, [(ledare.dimension) = \"V/V\"], or \"any\""
+                    "{}: a Quantity field states its dimension, [(ledare.dimension) = \"V/V\"], or \"any\"",
+                    full_name()
                 ));
             };
             if let Err(error) = quantity::check_dimension(&dimension) {
-                return Err(format!("{full_name}: {error}"));
+                return Err(format!("{}: {error}", full_name()));
             }
             Ok(dimension)
         });
@@ -305,50 +319,89 @@ fn check_quantity(
     }
 }
 
-fn check_message<'p>(
-    pool: &'p DescriptorPool,
-    descriptor: &'p MessageDescriptor,
-    message: &DynamicMessage,
-    path: &PathNode<'_>,
-    cache: &mut DimensionCache<'p>,
-    problems: &mut Vec<String>,
-) {
-    for field in descriptor.fields() {
-        let Some(set) = message.field_by_number(field.number()) else {
-            continue;
-        };
-        match (field.kind(), set) {
-            (FieldKind::Singular(SingularKind::Message(index)), Field::Message(inner)) => {
-                let child = pool.message(index);
-                let at = PathNode::Field {
-                    parent: path,
-                    name: field.name(),
-                };
-                if child.full_name() == QUANTITY {
-                    match cache.dimension(descriptor, field) {
-                        Ok(dimension) => check_quantity(inner, dimension, &at, problems),
-                        Err(error) => problems.push(error.to_string()),
-                    }
-                } else {
-                    check_message(pool, child, inner, &at, cache, problems);
-                }
-            }
-            (FieldKind::List(SingularKind::Message(index)), Field::List(elements)) => {
-                if elements.is_empty() {
-                    continue;
-                }
-                let child = pool.message(index);
-                let field_path = PathNode::Field {
-                    parent: path,
-                    name: field.name(),
-                };
-                if child.full_name() == QUANTITY {
-                    let dimension = match cache.dimension(descriptor, field) {
+struct Validator<'a> {
+    pool: &'a DescriptorPool,
+    cache: &'a mut DimensionCache,
+}
+
+/// Identifies a declared field or registered extension on a visited message.
+struct CheckedField<'a> {
+    owner: MessageIndex,
+    field: &'a FieldDescriptor,
+    segment_name: &'a str,
+}
+
+impl Validator<'_> {
+    fn check_field(
+        &mut self,
+        target: CheckedField<'_>,
+        full_name: impl FnOnce() -> String,
+        value: Option<&Field>,
+        path: &PathNode<'_>,
+        problems: &mut Vec<String>,
+    ) {
+        let CheckedField {
+            owner,
+            field,
+            segment_name,
+        } = target;
+        match field.kind() {
+            FieldKind::Singular(SingularKind::Message(index)) => {
+                if self.cache.is_quantity(index) {
+                    // Check the field's `(ledare.dimension)` annotation even
+                    // when unset, matching `quantity.py`'s `_problems`.
+                    let dimension = match self.cache.dimension(owner, field, full_name) {
                         Ok(dimension) => dimension,
                         Err(error) => {
                             problems.push(error.to_string());
-                            continue;
+                            return;
                         }
+                    };
+                    if let Some(Field::Message(inner)) = value {
+                        let at = PathNode::Field {
+                            parent: path,
+                            name: segment_name,
+                        };
+                        check_quantity(inner, dimension, &at, problems);
+                    }
+                } else if let Some(Field::Message(inner)) = value {
+                    let at = PathNode::Field {
+                        parent: path,
+                        name: segment_name,
+                    };
+                    self.check_message(inner, &at, problems);
+                }
+            }
+            FieldKind::List(SingularKind::Message(index)) => {
+                if self.cache.is_quantity(index) {
+                    // Check the field's `(ledare.dimension)` annotation even
+                    // when the repeated field is empty, matching `quantity.py`.
+                    let dimension = match self.cache.dimension(owner, field, full_name) {
+                        Ok(dimension) => dimension,
+                        Err(error) => {
+                            problems.push(error.to_string());
+                            return;
+                        }
+                    };
+                    if let Some(Field::List(elements)) = value {
+                        let field_path = PathNode::Field {
+                            parent: path,
+                            name: segment_name,
+                        };
+                        for (i, element) in elements.iter().enumerate() {
+                            if let Field::Message(inner) = element {
+                                let at = PathNode::Index {
+                                    parent: &field_path,
+                                    index: i,
+                                };
+                                check_quantity(inner, dimension, &at, problems);
+                            }
+                        }
+                    }
+                } else if let Some(Field::List(elements)) = value {
+                    let field_path = PathNode::Field {
+                        parent: path,
+                        name: segment_name,
                     };
                     for (i, element) in elements.iter().enumerate() {
                         if let Field::Message(inner) = element {
@@ -356,106 +409,159 @@ fn check_message<'p>(
                                 parent: &field_path,
                                 index: i,
                             };
-                            check_quantity(inner, dimension, &at, problems);
-                        }
-                    }
-                } else {
-                    for (i, element) in elements.iter().enumerate() {
-                        if let Field::Message(inner) = element {
-                            let at = PathNode::Index {
-                                parent: &field_path,
-                                index: i,
-                            };
-                            check_message(pool, child, inner, &at, cache, problems);
+                            self.check_message(inner, &at, problems);
                         }
                     }
                 }
             }
-            (
-                FieldKind::Map {
-                    value: SingularKind::Message(index),
-                    ..
-                },
-                Field::Map(map),
-            ) => {
-                if map.is_empty() {
-                    continue;
-                }
-                let child = pool.message(index);
-                let field_path = PathNode::Field {
-                    parent: path,
-                    name: field.name(),
-                };
-                let mut keyed_problems: Vec<(&MapKey, Vec<String>)> = Vec::new();
-                if child.full_name() == QUANTITY {
-                    let dimension = match cache.dimension(descriptor, field) {
+            FieldKind::Map {
+                value: SingularKind::Message(index),
+                ..
+            } => {
+                if self.cache.is_quantity(index) {
+                    // Check the field's `(ledare.dimension)` annotation even
+                    // when the map is empty, matching `quantity.py`.
+                    let dimension = match self.cache.dimension(owner, field, full_name) {
                         Ok(dimension) => dimension,
                         Err(error) => {
                             problems.push(error.to_string());
-                            continue;
+                            return;
                         }
                     };
-                    for (key, value) in map.iter() {
-                        if let Field::Message(inner) = value {
+                    if let Some(Field::Map(map)) = value {
+                        if map.is_empty() {
+                            return;
+                        }
+                        let field_path = PathNode::Field {
+                            parent: path,
+                            name: segment_name,
+                        };
+                        let mut keyed_problems: Vec<(&MapKey, Vec<String>)> = Vec::new();
+                        for (key, entry) in map.iter() {
+                            if let Field::Message(inner) = entry {
+                                let at = PathNode::Key {
+                                    parent: &field_path,
+                                    key,
+                                };
+                                let mut entry_problems = Vec::new();
+                                check_quantity(inner, dimension, &at, &mut entry_problems);
+                                if !entry_problems.is_empty() {
+                                    keyed_problems.push((key, entry_problems));
+                                }
+                            }
+                        }
+                        if keyed_problems.len() > 1 {
+                            keyed_problems.sort_by(|(a, _), (b, _)| cmp_map_key(a, b));
+                        }
+                        for (_, entry_problems) in keyed_problems {
+                            problems.extend(entry_problems);
+                        }
+                    }
+                } else if let Some(Field::Map(map)) = value {
+                    if map.is_empty() {
+                        return;
+                    }
+                    let field_path = PathNode::Field {
+                        parent: path,
+                        name: segment_name,
+                    };
+                    let mut keyed_problems: Vec<(&MapKey, Vec<String>)> = Vec::new();
+                    for (key, entry) in map.iter() {
+                        if let Field::Message(inner) = entry {
                             let at = PathNode::Key {
                                 parent: &field_path,
                                 key,
                             };
                             let mut entry_problems = Vec::new();
-                            check_quantity(inner, dimension, &at, &mut entry_problems);
+                            self.check_message(inner, &at, &mut entry_problems);
                             if !entry_problems.is_empty() {
                                 keyed_problems.push((key, entry_problems));
                             }
                         }
                     }
-                } else {
-                    for (key, value) in map.iter() {
-                        if let Field::Message(inner) = value {
-                            let at = PathNode::Key {
-                                parent: &field_path,
-                                key,
-                            };
-                            let mut entry_problems = Vec::new();
-                            check_message(pool, child, inner, &at, cache, &mut entry_problems);
-                            if !entry_problems.is_empty() {
-                                keyed_problems.push((key, entry_problems));
-                            }
-                        }
+                    if keyed_problems.len() > 1 {
+                        keyed_problems.sort_by(|(a, _), (b, _)| cmp_map_key(a, b));
                     }
-                }
-                if keyed_problems.len() > 1 {
-                    keyed_problems.sort_by(|(a, _), (b, _)| cmp_map_key(a, b));
-                }
-                for (_, entry_problems) in keyed_problems {
-                    problems.extend(entry_problems);
+                    for (_, entry_problems) in keyed_problems {
+                        problems.extend(entry_problems);
+                    }
                 }
             }
             _ => {}
+        }
+    }
+
+    fn check_message(
+        &mut self,
+        message: &DynamicMessage,
+        path: &PathNode<'_>,
+        problems: &mut Vec<String>,
+    ) {
+        let owner = message.message_index();
+        let descriptor = self.pool.message(owner);
+        for field in descriptor.fields() {
+            self.check_field(
+                CheckedField {
+                    owner,
+                    field,
+                    segment_name: field.name(),
+                },
+                || format!("{}.{}", descriptor.full_name(), field.name()),
+                message.field_by_number(field.number()),
+                path,
+                problems,
+            );
+        }
+        if !descriptor.extension_ranges().is_empty() {
+            for extension in self.pool.extensions_of(owner) {
+                let field = extension.field();
+                let Some(set) = message.field_by_number(field.number()) else {
+                    continue;
+                };
+                // Only set extensions are checked, matching `quantity.py`'s
+                // `message.ListFields()` (skip empty repeated lists).
+                if matches!(set, Field::List(elements) if elements.is_empty()) {
+                    continue;
+                }
+                self.check_field(
+                    CheckedField {
+                        owner,
+                        field,
+                        segment_name: extension.json_key(),
+                    },
+                    || extension.full_name().to_string(),
+                    Some(set),
+                    path,
+                    problems,
+                );
+            }
         }
     }
 }
 
 /// Decodes and validates one extraction outcome for call `id` against the
 /// result type declared in `expected` and every `ledare.Quantity` field's
-/// stated `(ledare.dimension)` unit (unless `"any"`). Every runner evaluation
-/// and spec-view decode passes through this boundary so no custom producer or
-/// replayed `--extracted` file can supply a wrong message type or unit.
+/// stated `(ledare.dimension)` unit (unless `"any"`), including unset/empty
+/// quantity fields' annotations and set registered extensions. Every runner
+/// evaluation, verification `Show`-request emission, and spec-view decode
+/// passes through this boundary so no custom producer or replayed
+/// `--extracted` file can supply a wrong message type or unit.
 pub fn decode_result(
     pool: &Arc<DescriptorPool>,
     expected: &ExpectedResults,
     id: &str,
     outcome: Option<&Outcome>,
 ) -> Result<DynamicMessage, String> {
-    let mut cache = DimensionCache::default();
+    let mut cache = DimensionCache::new(pool);
     decode_result_cached(pool, expected, id, outcome, &mut cache)
 }
 
-fn decode_result_cached<'p>(
-    pool: &'p Arc<DescriptorPool>,
+fn decode_result_cached(
+    pool: &Arc<DescriptorPool>,
     expected: &ExpectedResults,
     id: &str,
     outcome: Option<&Outcome>,
-    cache: &mut DimensionCache<'p>,
+    cache: &mut DimensionCache,
 ) -> Result<DynamicMessage, String> {
     match outcome {
         Some(Outcome::Result(packed)) => {
@@ -473,14 +579,13 @@ fn decode_result_cached<'p>(
                     declared.type_name, declared.result
                 ));
             }
-            let Some(descriptor) = pool.message_by_name(&declared.result) else {
+            let Some(msg_idx) = pool.message_index(&declared.result) else {
                 return Err(format!(
                     "{measure} ({}): its declared result {} isn't in any type's descriptors",
                     declared.type_name, declared.result
                 ));
             };
-            let mut message = DynamicMessage::new_by_name(pool.clone(), &declared.result)
-                .expect("descriptor exists in pool");
+            let mut message = DynamicMessage::new(pool.clone(), msg_idx);
             message
                 .merge_with_options(&packed.payload, &build_decode::options())
                 .map_err(|error| {
@@ -490,14 +595,8 @@ fn decode_result_cached<'p>(
                     )
                 })?;
             let mut problems = Vec::new();
-            check_message(
-                pool,
-                descriptor,
-                &message,
-                &PathNode::Root,
-                cache,
-                &mut problems,
-            );
+            let mut validator = Validator { pool, cache };
+            validator.check_message(&message, &PathNode::Root, &mut problems);
             if !problems.is_empty() {
                 return Err(format!(
                     "{measure} ({}): {}",
@@ -530,7 +629,7 @@ impl Extracted {
         responses: &protocol::Responses,
     ) -> Result<Extracted, String> {
         let mut outcomes = BTreeMap::new();
-        let mut cache = DimensionCache::default();
+        let mut cache = DimensionCache::new(&pool);
         for response in &responses.responses {
             let id = &response.id;
             let outcome =
@@ -592,5 +691,145 @@ impl Extracted {
             Some(Err(why)) => Err(format!("{id}: {why}")),
             None => Err(format!("{id}: the pool extracted no result of it")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use buffa::{ExtensionSet, MessageField};
+    use buffa_descriptor::DescriptorPool;
+    use buffa_descriptor::generated::descriptor::{FieldOptions, FileDescriptorSet};
+    use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut};
+    use quantity_rust_proto::ledare::DIMENSION;
+
+    use super::{DeclaredResult, ExpectedResults, decode_result};
+    use crate::protocol;
+    use crate::protocol::response::Outcome;
+    use crate::tests::{descriptors, quantity};
+
+    fn mutate_runner_descriptors(
+        edit: impl FnOnce(&mut buffa_descriptor::generated::descriptor::FileDescriptorProto),
+    ) -> Arc<DescriptorPool> {
+        let mut set: FileDescriptorSet = descriptors();
+        let file = set
+            .file
+            .iter_mut()
+            .find(|f| f.package.as_deref() == Some("ledare.runner_test"))
+            .expect("runner_test.proto file");
+        edit(file);
+        Arc::new(DescriptorPool::new(set).expect("mutated descriptor pool"))
+    }
+
+    fn expected_probe() -> ExpectedResults {
+        let mut expected = ExpectedResults::default();
+        expected.insert(
+            "check",
+            "gain",
+            DeclaredResult {
+                type_name: "probe".to_string(),
+                result: "ledare.runner_test.ProbeResult".to_string(),
+            },
+        );
+        expected
+    }
+
+    fn empty_packed() -> Outcome {
+        Outcome::Result(Box::new(protocol::Packed {
+            type_name: "ledare.runner_test.ProbeResult".to_string(),
+            payload: Vec::new(),
+            ..Default::default()
+        }))
+    }
+
+    #[test]
+    fn unset_and_empty_quantity_fields_check_dimension_annotations() {
+        let expected = expected_probe();
+        // Missing `(ledare.dimension)` on unset singular (`gain`), empty
+        // repeated (`errors`), and empty map (`levels`) quantity fields are
+        // refused, matching `quantity.py`.
+        for field_name in ["gain", "errors", "levels"] {
+            let pool = mutate_runner_descriptors(|file| {
+                let msg = file
+                    .message_type
+                    .iter_mut()
+                    .find(|m| m.name.as_deref() == Some("ProbeResult"))
+                    .expect("ProbeResult");
+                let field = msg
+                    .field
+                    .iter_mut()
+                    .find(|f| f.name.as_deref() == Some(field_name))
+                    .expect("field");
+                field.options = MessageField::none();
+            });
+            let err = decode_result(&pool, &expected, "check/0/gain/0", Some(&empty_packed()))
+                .expect_err(field_name);
+            assert_eq!(
+                err,
+                format!(
+                    "gain (probe): ledare.runner_test.ProbeResult.{field_name}: a Quantity field \
+                     states its dimension, [(ledare.dimension) = \"V/V\"], or \"any\""
+                ),
+                "{field_name}"
+            );
+        }
+
+        // A level as `(ledare.dimension)` on an unset quantity field is refused.
+        let pool = mutate_runner_descriptors(|file| {
+            let msg = file
+                .message_type
+                .iter_mut()
+                .find(|m| m.name.as_deref() == Some("ProbeResult"))
+                .expect("ProbeResult");
+            let field = msg
+                .field
+                .iter_mut()
+                .find(|f| f.name.as_deref() == Some("gain"))
+                .expect("gain");
+            let mut options = FieldOptions::default();
+            options.set_extension(&DIMENSION, "dBm".to_string());
+            field.options = MessageField::some(options);
+        });
+        let err = decode_result(&pool, &expected, "check/0/gain/0", Some(&empty_packed()))
+            .expect_err("level dimension on unset field");
+        assert!(
+            err.starts_with("gain (probe): ledare.runner_test.ProbeResult.gain:"),
+            "got {err:?}"
+        );
+        assert!(err.contains("level"), "got {err:?}");
+
+        // An extension missing `(ledare.dimension)` is ignored while unset
+        // (matching `quantity.py`'s `ListFields`), and refused once set, naming
+        // the extension's qualified full name.
+        let pool = mutate_runner_descriptors(|file| {
+            let ext = file
+                .extension
+                .iter_mut()
+                .find(|e| e.name.as_deref() == Some("load"))
+                .expect("load extension");
+            ext.options = MessageField::none();
+        });
+        assert!(decode_result(&pool, &expected, "check/0/gain/0", Some(&empty_packed())).is_ok());
+
+        let mut msg =
+            DynamicMessage::new_by_name(pool.clone(), "ledare.runner_test.ProbeResult").unwrap();
+        let ext = pool
+            .extension_by_name("ledare.runner_test.load")
+            .expect("load extension");
+        msg.try_set(ext.field(), quantity(&pool, 1.0, "V"))
+            .expect("set load");
+        let set_packed = Outcome::Result(Box::new(protocol::Packed {
+            type_name: "ledare.runner_test.ProbeResult".to_string(),
+            payload: msg.encode_to_vec(),
+            ..Default::default()
+        }));
+        let err = decode_result(&pool, &expected, "check/0/gain/0", Some(&set_packed))
+            .expect_err("set extension missing dimension");
+        assert_eq!(
+            err,
+            "gain (probe): ledare.runner_test.load: a Quantity field states its dimension, \
+             [(ledare.dimension) = \"V/V\"], or \"any\""
+        );
     }
 }

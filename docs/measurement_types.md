@@ -166,17 +166,19 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   (never a level for such a field, since a dimension may not be a level; a spec
   that holds a figure as a level states its limit in the level, into which the
   expectation converts the value; a field of `"any"` takes any valid unit,
-  levels included, and cannot be typed by a spec). Both the type's program (for
-  the author's diagnostic right at extraction) and the spec runner's extraction
-  boundary (so custom protocol executables and replayed `--extracted` files are
-  held to the same contract) refuse a result of another message type than the
-  type declares or with any quantity in another unit string — even one of the
-  same dimension — naming the type, the field's path, both units and what to
-  change. It leaves unset a figure that it can't find, as a unity-gain frequency
-  where the gain never falls to 1, and raises for results that it can't read at
-  all. It reads no condition: what it needs beside its results is a parameter,
-  or a role's value in the fixture. A `Result` reads the vectors of the solver's
-  plot that its result names, of the plot's file or of memory alike
+  levels included, and cannot be typed by a spec). Both the type's program (on
+  `extract`, for the author's diagnostic right at extraction, and on `show`) and
+  the spec runner's extraction boundary (used by spec evaluation, verification
+  `show`-request generation, and spec views, so custom protocol executables and
+  replayed `--extracted` files are held to the same contract across declared
+  fields and set registered extensions alike) refuse a result of another message
+  type than the type declares or with any quantity in another unit string — even
+  one of the same dimension — naming the type, the field's path, both units and
+  what to change. It leaves unset a figure that it can't find, as a unity-gain
+  frequency where the gain never falls to 1, and raises for results that it
+  can't read at all. It reads no condition: what it needs beside its results is
+  a parameter, or a role's value in the fixture. A `Result` reads the vectors of
+  the solver's plot that its result names, of the plot's file or of memory alike
   ([The program](#the-program)), and reads a vector only when the type first
   asks for it. Its length, its `repr` and its ground's zeros are the points that
   the result states, which open no file. Two `Result`s are equal where their
@@ -286,7 +288,12 @@ def show(
 
 It is given what `extract` was, and the result that `extract` gave, and shares
 its computation with `extract`, so that what it shows is what was judged. The
-OTA's AmplifierSwing reads its curve once, in a function that both call:
+verification view validates each extraction against its declared result type and
+exact units before emitting a `show` request (omitting any call that failed
+validation, so an unchecked result never feeds a plot), and `program.py`'s
+`show` handler validates the unpacked result with the same contract before
+calling `show`. The OTA's AmplifierSwing reads its curve once, in a function
+that both call:
 
 ```python
 def _curve(parameters, fixture, results):

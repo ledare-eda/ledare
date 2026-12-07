@@ -333,10 +333,11 @@ aspect fails the build on a `Quantity` field without its dimension, the loader
 refuses a quantity of another dimension, and expectations take nothing else, a
 functional check aside. On a measurement type's result message,
 `(ledare.dimension)` also states the exact unit string the type returns
-(enforced by `quantity.check_result` in `program.py` and at the runner's
-extraction boundary in `figures.rs`), so the spec checker types a measure's
-quantity figures in their exact units. Exact sizes that layout code reads stay
-`ledare.Length` and `ledare.Ratio`.
+(enforced by `quantity.check_result` in `program.py` on both `extract` and
+`show`, and at the runner's shared extraction boundary in `figures.rs` for
+evaluation, `figure_requests`, and spec views), so the spec checker types a
+measure's quantity figures in their exact units. Exact sizes that layout code
+reads stay `ledare.Length` and `ledare.Ratio`.
 [Details](decisions/specs.md#quantities-and-units);
 [expectations](decisions/specs.md#expectations).
 

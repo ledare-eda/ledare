@@ -1099,10 +1099,18 @@ impl Filler<'_> {
                 let runner = runner_index(conditions, i);
                 for measure in &test.measures {
                     let id = format!("{}/{runner}/{}/0", test.name, measure.name);
-                    if let Some(Some(Outcome::Error(why))) = outcomes.get(id.as_str()) {
+                    let Some(outcome) = outcomes.get(id.as_str()).copied() else {
+                        continue;
+                    };
+                    if let Err(why) = self.decoded(&expected, &id, Some(outcome)) {
+                        let message = if matches!(outcome, Some(Outcome::Error(_))) {
+                            format!("{}: {why}", measure.name)
+                        } else {
+                            why
+                        };
                         refused
                             .entry(u32::try_from(i).unwrap_or(u32::MAX))
-                            .or_insert_with(|| format!("{}: {}", measure.name, first_line(why)));
+                            .or_insert(message);
                     }
                 }
             }
@@ -1449,6 +1457,17 @@ impl Filler<'_> {
         if !unjoined.is_empty() {
             return Err(unjoined);
         }
+        let mut call_figures = figures(&check.figures)?;
+        // Never display a figure for a call whose extraction is present and
+        // refused by `decode_result`, even if `--figures` and `--calls` were
+        // supplied independently.
+        call_figures.retain(|figure| {
+            let id = format!("{}/{}/{}/0", figure.test, figure.condition, figure.measure);
+            match outcomes.get(id.as_str()).copied() {
+                Some(outcome) => self.decoded(&expected, &id, Some(outcome)).is_ok(),
+                None => true,
+            }
+        });
         Ok(proto::Results {
             netlist: netlist.to_string(),
             module: report.module.clone(),
@@ -1457,7 +1476,7 @@ impl Filler<'_> {
             notes,
             returned,
             samples,
-            figures: on_page(figures(&check.figures)?, view),
+            figures: on_page(call_figures, view),
             left_to_layout: report
                 .left_to_layout
                 .iter()
@@ -1517,12 +1536,11 @@ impl Filler<'_> {
         let declared = expected.get(&test.name, measure)?;
         let type_name = (0..conditions.len()).find_map(|i| {
             let runner = runner_index(conditions, i);
-            match outcomes.get(format!("{}/{runner}/{measure}/0", test.name).as_str()) {
-                Some(Some(Outcome::Result(packed))) if packed.type_name == declared.result => {
-                    Some(declared.result.as_str())
-                }
-                _ => None,
-            }
+            let id = format!("{}/{runner}/{measure}/0", test.name);
+            let outcome = outcomes.get(id.as_str()).copied()?;
+            self.decoded(expected, &id, Some(outcome))
+                .ok()
+                .map(|_| declared.result.as_str())
         })?;
         let mut current = self.loaded.pool.message_by_name(type_name)?;
         let mut segments = field.split('.').peekable();

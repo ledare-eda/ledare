@@ -143,9 +143,26 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         "//ledare:build_decode_rust",
+        "//ledare/spec/format",
         "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",
         "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+rust_test(
+    name = "figure_requests_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":figure_requests",
+    data = [":bench_view_test_descriptors"],
+    edition = RUST_EDITION,
+    env = {"BENCH_VIEW_TEST_DESCRIPTORS": "$(rlocationpath :bench_view_test_descriptors)"},
+    deps = [
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
