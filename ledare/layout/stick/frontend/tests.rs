@@ -4002,3 +4002,104 @@ layout(
         "{refused:?}"
     );
 }
+
+/// The facts of one MIM capacitor, CM, of two units, from top, a port, to
+/// mid, a net of the block's that no port and no other device has.
+fn split_facts() -> Facts {
+    let mut facts = tiled_facts(true);
+    facts.nets = ["top", "mid", "vss"].map(String::from).into();
+    facts.devices = [(
+        "CM".to_string(),
+        Device {
+            kind: DeviceKind::Capacitor,
+            terminals: [("a", "top"), ("b", "mid")]
+                .map(|(t, n)| (t.to_string(), n.to_string()))
+                .into(),
+        },
+    )]
+    .into();
+    facts.ports.retain(|net, _| net == "top" || net == "vss");
+    facts.pairs = Vec::new();
+    facts.images = Default::default();
+    facts.units = [("CM".to_string(), 2)].into();
+    facts.capacitors = [(
+        "CM".to_string(),
+        cuts::Capacitor {
+            multiplier: 2,
+            square: true,
+        },
+    )]
+    .into();
+    facts
+}
+
+#[test]
+fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_placers() {
+    // CM's units, one in each tile: mid, which CM alone joins, crosses each
+    // tile's cut, as CM's other unit stands outside it, so each tile pins
+    // it, though no metal outside the tile carries it.
+    let tile_of = |name: &str, row: &str| tile(name, row, "CM", "", &["mid"], 1);
+    let defs = tile_of("t0", "r0") + &tile_of("t1", "r1");
+    let text = tiled_block(&defs, &[("t0", ""), ("t1", "")], &[]);
+    let variant = resolved_with(&text, &split_facts()).unwrap();
+    let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    for subcell in &variant.subcells {
+        assert_eq!(
+            (subcell.part.ports.clone(), subcell.part.units.clone()),
+            (strings(&["mid", "top"]), vec![("CM".to_string(), 1)]),
+            "{}",
+            subcell.name
+        );
+    }
+    // A tile that doesn't pin it is refused, naming the capacitor's count.
+    let unpinned = defs.replacen(
+        "mid_col := column(\"mid\", to = [\"bottom\", \"top\"], pin = True)",
+        "mid_col := column(\"mid\")",
+        1,
+    );
+    let text = tiled_block(&unpinned, &[("t0", ""), ("t1", "")], &[]);
+    let refused = resolved_with(&text, &split_facts()).unwrap_err();
+    assert!(
+        refused.iter().any(|m| m.starts_with(
+            "\"mid\" crosses the cut of the subcell `t0`, as \"CM\", of whose 2 units it draws \
+             1, the rest standing outside it, joins it: the subcell pins it, or passes it \
+             through (`pass_through`), and it does neither"
+        )),
+        "{refused:?}"
+    );
+    // Placed by `tiles`, whose subtree draws both of CM's units: CM stands
+    // whole in its cut, so mid crosses none of its own, and only top does;
+    // each tile still pins mid, as the other's unit stands outside it.
+    let tiles = "def tiles():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(upper, lower),
+                    right_end(upper, lower),
+                ],
+                rows = [
+                    upper := cells(t0()),
+                    lower := cells(t1()),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(upper, lower),
+        ],
+    )
+
+
+";
+    let through = tiled_block(&(defs.clone() + tiles), &[("tiles", "")], &[]);
+    let variant = resolved_with(&through, &split_facts()).unwrap();
+    let part = |name: &str| {
+        let found = variant.subcells.iter().find(|s| s.name == name);
+        found.expect("the subcell").part.clone()
+    };
+    assert_eq!(
+        (part("tiles").ports, part("tiles").units),
+        (strings(&["top"]), Vec::new())
+    );
+    assert_eq!(part("t0").ports, strings(&["mid", "top"]));
+}

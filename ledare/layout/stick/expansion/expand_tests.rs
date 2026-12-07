@@ -2522,6 +2522,90 @@ fn a_row_of_cells_counts_its_subcells_units_of_a_group() {
 }
 
 #[test]
+fn a_row_of_cells_counts_its_subcells_share_of_a_capacitor_drawn_in_part() {
+    // C1 and C2, a group that asks for a common centroid here, of three
+    // units each: above the gap that the lowering derives, the tile `t0`'s
+    // one unit of C1 and two of C2 and a unit of C1 drawn here; below it, the
+    // tile `t1`'s one unit of each. By the units that each tile's part
+    // counts, a third of each member stands below the gap, and the guard
+    // takes it; by each device's whole count, as a row of cells counted a
+    // subcell's before its share was counted, 3 of C1's 7 places and 3 of
+    // C2's 6 would stand there, refused. The plug's and the bar's rows are
+    // placed, then read as the tiles'.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, units, lower, ground),
+                right_end(upper, units, lower, ground),
+            ],
+            rows = [
+                upper := cells(\"X3\"),
+                units := capacitor_units(\"C1\", legs = \"down\"),
+                lower := cells(\"X4\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [exact_gap(upper, units, 5000)],
+)
+";
+    let grouped = |facts: &mut Facts| {
+        facts.units.insert("C1".to_string(), 3);
+        facts.units.insert("C2".to_string(), 3);
+        facts.groups.push(stick_frontend::MatchGroup {
+            members: vec!["C1".to_string(), "C2".to_string()],
+            equal_metal_coverage: false,
+            no_unrelated_conductors: false,
+            common_centroid: true,
+            equal_second_moments: false,
+        });
+    };
+    // The tiles' parts, each with its share of each capacitor, or none.
+    let tile = |name: &str, units: &[(&str, i64)]| stick_frontend::Part {
+        name: name.to_string(),
+        devices: vec!["C1".to_string(), "C2".to_string()],
+        units: (units.iter())
+            .map(|&(device, count)| (device.to_string(), count))
+            .collect(),
+        ..Default::default()
+    };
+    let calls_tiles = |shares: bool| {
+        move |variant: &mut stick_frontend::Variant| {
+            for (label, name) in [("upper", "t0"), ("lower", "t1")] {
+                let row = (variant.things.iter_mut())
+                    .find(|t| t.label.as_deref() == Some(label))
+                    .unwrap();
+                let stick_frontend::variant::Def::Cells(cells) = &mut row.def else {
+                    panic!("a row of cells");
+                };
+                cells.subcell = Some(name.into());
+            }
+            variant.callees = if shares {
+                vec![
+                    tile("t0", &[("C1", 1), ("C2", 2)]),
+                    tile("t1", &[("C1", 1), ("C2", 1)]),
+                ]
+            } else {
+                vec![tile("t0", &[]), tile("t1", &[])]
+            };
+        }
+    };
+    let found = expanded_placed_then(text, grouped, calls_tiles(true));
+    assert!(found.is_ok(), "{found:?}");
+    let found = expanded_placed_then(text, grouped, calls_tiles(false))
+        .err()
+        .unwrap_or_default();
+    assert!(
+        found.iter().any(|m| m.starts_with(
+            "C1/C2 stand in rows `upper` to `lower` in unequal shares, and the lowering derives \
+             the gap units to lower"
+        )),
+        "{found:?}"
+    );
+}
+
+#[test]
 fn a_whole_capacitors_row_counts_its_units() {
     // C1 and C2, a group that asks for a common centroid here, each in a
     // row of its own across a gap that the lowering derives: refused.
