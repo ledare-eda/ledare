@@ -2210,6 +2210,417 @@ fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
     }
 }
 
+/// Helper for unit-checking regressions that need custom requirement/result
+/// dimensions (`UnitProbeRequirements` / `UnitProbeResult` in
+/// `format_test.proto`).
+fn unit_probe_diagnostics(formulas: &str, expect: &str) -> Vec<String> {
+    let bench = r#"
+follower = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": vsource(condition().vdd / 2, at = (6, 14)),
+    },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+    ],
+    labels = [
+        label("out", at = "DUT.out"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+)
+
+bench(
+    measurements = {
+        "probe": unit_probe(follower, source = "VIN", output = "out", span = q("1 V"), step = q("0.1 V")),
+    },
+)
+"#;
+    let spec = format!(
+        r#"{formulas}spec(
+    dc_states = {{"typical": dc_state(bench().follower, typical = True)}},
+    no_activity = "probe",
+    tests = {{
+        "check": test(
+            conditions = corners("tt"),
+            measures = [
+                samples := monte_carlo(bench().probe, samples = 30),
+                cases := gradients(bench().probe),
+            ],
+            expect = [
+                {expect}
+            ],
+        ),
+    }},
+)
+"#
+    );
+    let mut all_types = types();
+    all_types.push(MeasurementType {
+        name: "unit_probe".to_string(),
+        parameters: "ledare.format_test.SwingParameters".to_string(),
+        result: "ledare.format_test.UnitProbeResult".to_string(),
+        descriptors: descriptors(),
+        roles: vec![
+            role("source", "Source", false),
+            role("output", "Net", false),
+        ],
+        search: false,
+        max_stages: 1,
+    });
+    let schema = Schema::new(
+        descriptors(),
+        "ledare.format_test.TestParameters",
+        "ledare.format_test.UnitProbeRequirements",
+        "ledare.Condition",
+        all_types,
+        &ports(),
+    )
+    .expect("unit probe schema")
+    .with_mosfets(["MN".to_string(), "MP".to_string()]);
+    let bench_model = read_bench(bench).expect("unit probe bench reads");
+    let spec_model = read_spec(&spec).expect("unit probe spec reads");
+    rendered(&check(&bench_model, &spec_model, &schema), bench, &spec)
+}
+
+#[test]
+fn slope_multiplication_exactness_and_statistic_unit_refusal() {
+    // Unfixed `%` or `1` requirement multiplied by a `dB/%` slope: the run may
+    // supply `1` (taking `evaluator.rs`'s multiply-by-`1` shortcut and keeping
+    // `dB/%`) or `%` (cancelling to `dB`). Neither direction is falsely
+    // refused statically.
+    for accepted in [
+        "at_most(mean(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
+        "at_most(sigma(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
+        "at_most(mean(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
+        "at_most(sigma(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
+        // Exact `dB/% * 1` keeps `dB/%` (normative `dB/1`).
+        "at_most(mean(samples.slope * q(\"1 1\")), q(\"10 dB/%\"), label = \"s\"),",
+        // Slope times unfixed `%` in `within` target is also not falsely marked exact.
+        "within(q(\"1 V/V\"), q(\"1 dB/%\") * r().fraction_pct, q(\"1 V/V\"), label = \"s\"),",
+    ] {
+        assert_eq!(
+            unit_probe_diagnostics("", accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // Exact `dB/% * %` is guaranteed to be `dB` at run time, so refused
+    // statically.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "at_most(mean(samples.slope * q(\"1 %\")), q(\"10 dB\"), label = \"s\"),"
+        ),
+        [
+            "spec:12:25: mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))"
+        ]
+    );
+}
+
+#[test]
+fn within_handles_unfixed_density_targets_and_exact_non_difference_tolerances() {
+    // Working density and level-capable unfixed targets with `dB` tolerance,
+    // and linear targets with level values, must not be falsely refused.
+    for accepted in [
+        "within(q(\"1 dB/Hz\"), r().density_goal, q(\"1 dB\"), label = \"d\"),",
+        "within(q(\"1 (V/V)/Hz\"), r().density_goal, q(\"1 dB\"), label = \"d\"),",
+        "within(q(\"1 V/Hz\"), r().v_per_hz, q(\"1 dB\"), label = \"v\"),",
+        "within(q(\"1 V\"), r().max_offset, q(\"1 dB\"), label = \"v\"),",
+        "within(q(\"1 dBV\"), q(\"2 V\"), q(\"1 V\"), label = \"v\"),",
+        "within(q(\"1 dBV\"), r().max_offset, q(\"1 mV\"), label = \"v\"),",
+    ] {
+        assert_eq!(
+            unit_probe_diagnostics("", accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // Exact reference-level or ratio-density-level tolerances are refused
+    // whatever the target, including unfixed targets.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 V\"), r().max_offset, q(\"1 dBV\"), label = \"v\"),"
+        ),
+        ["spec:12:50: v: a tolerance is a difference, never in dBV, whose differences are in dB"]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 (V/V)/Hz\"), r().density_goal, q(\"1 dB/Hz\"), label = \"d\"),"
+        ),
+        ["spec:12:59: d: a tolerance is a difference, never in dB/Hz, whose differences are in dB"]
+    );
+    // Exact target + unfixed tolerance of wrong dimension whose dimension
+    // differs from the target's differences is refused.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 V\"), q(\"0 dBV\"), r().max_offset, label = \"v\"),"
+        ),
+        [
+            "spec:12:46: v: a tolerance about a target in dBV is in dB, the unit of its differences, not in V"
+        ]
+    );
+    // Exact target + exact tolerance of unrelated dimension keeps main's
+    // generic value-based message (`in V`, not `in dB`).
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 V\"), q(\"0 dBV\"), q(\"1 A\"), label = \"v\"),"
+        ),
+        ["spec:12:46: v's tolerance is a difference of its value's, in V, and this is in A"]
+    );
+    // Dimensions without a level (power degree 0 or absolute) still refuse
+    // `dB` tolerances even when the target is unfixed.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 F\"), r().max_load, q(\"1 dB\"), label = \"c\"),"
+        ),
+        ["spec:12:48: c's tolerance is a difference of its value's, in F, and this is in dB"]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 m\"), r().span, q(\"1 dB\"), label = \"l\"),"
+        ),
+        ["spec:12:44: l's tolerance is a difference of its value's, in m, and this is in dB"]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"25 degC\"), r().target_temp, q(\"1 dB\"), label = \"t\"),"
+        ),
+        ["spec:12:55: t's tolerance is a difference of its value's, in K, and this is in dB"]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"25 degC\"), r().target_temp, q(\"1 degC\"), label = \"t\"),"
+        ),
+        ["spec:12:55: t's tolerance is a difference of its value's, in K, and this is in degC"]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"25 degC\"), q(\"25 degC\"), q(\"1 degC\"), label = \"t\"),"
+        ),
+        [
+            "spec:12:52: t: a tolerance about a target in degC is in K, the unit of its differences, not in degC"
+        ]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 (V/V)/Hz\"), q(\"1 (V/V)/Hz\"), q(\"1 dB\"), label = \"d\"),"
+        ),
+        [
+            "spec:12:58: d: a tolerance about a target in (V/V)/Hz is in (V/V)/Hz, the unit of its differences, not in dB"
+        ]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 dB/Hz\"), q(\"1 dB/Hz\"), q(\"1 (V/V)/Hz\"), label = \"d\"),"
+        ),
+        [
+            "spec:12:52: d: a tolerance about a target in dB/Hz is in dB, the unit of its differences, not in (V/V)/Hz"
+        ]
+    );
+}
+
+#[test]
+fn nm_defers_scale_bound_errors_from_representative_unfixed_operands() {
+    // `r().span_power` declared `ym^16`, multiplied twice by exact-length `nm`:
+    // `ym^16*nm*nm` has scale 10^-402, but at run time `r().span_power` may be
+    // supplied in `m^16`, so the checker defers the scale overflow and still
+    // checks dimensions.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "at_most(r().span_power * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),"
+        ),
+        Vec::<String>::new()
+    );
+    // Same through a formula.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "part = r().span_power * p().unit_length\n\n",
+            "at_most(part * p().unit_length, q(\"1 m^18\"), label = \"s\"),"
+        ),
+        Vec::<String>::new()
+    );
+    // Dimension mismatch against an unrelated limit is still caught.
+    let mismatch = unit_probe_diagnostics(
+        "",
+        "at_most(r().span_power * p().unit_length * p().unit_length, q(\"1 V\"), label = \"s\"),",
+    );
+    assert_eq!(mismatch.len(), 1, "{mismatch:?}");
+    assert!(
+        mismatch[0].contains("two dimensions"),
+        "expected dimension mismatch, got: {}",
+        mismatch[0]
+    );
+    // Even an already-normative unfixed operand (`r().span` in `m`, supplied
+    // `Qm` at run time) defers scale overflow on the enclosing product.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "at_most(r().span * q(\"1 ym^16\") * p().unit_length * p().unit_length, q(\"1 m^19\"), label = \"s\"),"
+        ),
+        Vec::<String>::new()
+    );
+    // Concrete expressions with no unfixed operand (or fixed via `to(...)`, or
+    // parenthesized concrete sub-products) still fail statically.
+    for (refused, want) in [
+        (
+            "at_most(q(\"1 ym^16\") * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
+            "an exponent or a power of ten past range",
+        ),
+        (
+            "at_most(to(r().span_power, \"ym^16\") * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
+            "an exponent or a power of ten past range",
+        ),
+        (
+            "at_most(r().span * (q(\"1 ym^16\") * p().unit_length * p().unit_length), q(\"1 m^19\"), label = \"s\"),",
+            "an exponent or a power of ten past range",
+        ),
+        (
+            "at_most(r().span ** 100, q(\"1 m\"), label = \"s\"),",
+            "an exponent is an integer from 1 to 99",
+        ),
+    ] {
+        let found = unit_probe_diagnostics("", refused);
+        assert!(
+            found.iter().any(|d| d.contains(want)),
+            "{refused}: expected {want:?}, got {found:?}"
+        );
+    }
+}
+
+#[test]
+fn statistic_no_normative_unit_suggests_only_converting_forms_and_handles_grammar_bounds() {
+    // Helper to extract every `to(..., "<unit>")` unit suggested in a
+    // `no_normative_unit` diagnostic.
+    let suggested_units = |message: &str| -> Vec<String> {
+        let mut units = Vec::new();
+        let mut rest = message;
+        while let Some(pos) = rest.find("to(..., \"") {
+            let after = &rest[pos + "to(..., \"".len()..];
+            let end = after.find('"').expect("closing quote");
+            units.push(after[..end].to_string());
+            rest = &after[end + 1..];
+        }
+        units
+    };
+
+    // For `dB`, `dB/Hz`, `dB/kHz`, and `dB/Hz^(1/2)`, check every statistic and
+    // verify EVERY suggested form passes the checker.
+    for (unit_label, sample_expr_mc, sample_expr_grad, want_units) in [
+        (
+            "dB",
+            "to(samples.gain, \"dB\")",
+            "to(cases.gain, \"dB\")",
+            vec!["V/V", "W/W"],
+        ),
+        (
+            "dB/Hz",
+            "to(samples.gain / q(\"1 Hz\"), \"dB/Hz\")",
+            "to(cases.gain / q(\"1 Hz\"), \"dB/Hz\")",
+            vec!["(V/V)/Hz", "(W/W)/Hz"],
+        ),
+        (
+            "dB/kHz",
+            "to(samples.gain / q(\"1 Hz\"), \"dB/kHz\")",
+            "to(cases.gain / q(\"1 Hz\"), \"dB/kHz\")",
+            vec!["(V/V)/Hz", "(W/W)/Hz"],
+        ),
+        (
+            "dB/Hz^(1/2)",
+            "to(samples.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
+            "to(cases.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
+            vec!["(V/V)/Hz^(1/2)", "(W/W)/Hz^(1/2)"],
+        ),
+    ] {
+        for (stat, sample_expr, per) in [
+            ("sigma", sample_expr_mc, None),
+            ("mean", sample_expr_mc, None),
+            ("threshold_sensitivity", sample_expr_grad, Some("V/m")),
+            ("current_factor_sensitivity", sample_expr_grad, Some("%/mm")),
+        ] {
+            let refused = unit_probe_diagnostics(
+                "",
+                &format!("at_most({stat}({sample_expr}), q(\"1 V\"), label = \"s\"),"),
+            );
+            assert_eq!(refused.len(), 1, "{stat} ({unit_label}): {refused:?}");
+            let expected = crate::no_normative_unit(stat, &[unit_label]);
+            assert!(
+                refused[0].ends_with(&expected),
+                "{stat} ({unit_label}): got {:?}, want suffix {:?}",
+                refused[0],
+                expected
+            );
+            let suggestions = suggested_units(&refused[0]);
+            assert_eq!(
+                suggestions, want_units,
+                "{stat} ({unit_label}): unexpected suggestions in {:?}",
+                refused[0]
+            );
+            for suggested in &suggestions {
+                let limit_unit = match per {
+                    None => suggested.clone(),
+                    Some(grad) => quantity::quotient(suggested, grad).expect("limit unit"),
+                };
+                let accepted = format!(
+                    "at_most({stat}(to({sample_expr}, \"{suggested}\")), q(\"1 {limit_unit}\"), label = \"s\"),"
+                );
+                assert_eq!(
+                    unit_probe_diagnostics("", &accepted),
+                    Vec::<String>::new(),
+                    "suggested form {suggested} for {stat} ({unit_label}) failed checker: {accepted}"
+                );
+            }
+        }
+    }
+
+    // For a unit whose normative spelling exceeds the grammar's bounds (`g^34`),
+    // say so and suggest no respelling.
+    for (stat, sample_expr) in [
+        ("sigma", "samples.fraction * q(\"1 g^34\")"),
+        ("mean", "samples.fraction * q(\"1 g^34\")"),
+        ("threshold_sensitivity", "cases.fraction * q(\"1 g^34\")"),
+        (
+            "current_factor_sensitivity",
+            "cases.fraction * q(\"1 g^34\")",
+        ),
+    ] {
+        let refused = unit_probe_diagnostics(
+            "",
+            &format!("at_most({stat}({sample_expr}), q(\"1 g^34\"), label = \"s\"),"),
+        );
+        assert_eq!(refused.len(), 1, "{stat} (g^34): {refused:?}");
+        assert!(
+            refused[0].ends_with(&format!(
+                "{stat}: samples in g^34 establish no normative unit: its normative spelling exceeds the unit grammar's bounds"
+            )),
+            "{stat} (g^34): got {:?}",
+            refused[0]
+        );
+        assert!(
+            !refused[0].contains("to("),
+            "{stat} (g^34) must not suggest a respelling: {:?}",
+            refused[0]
+        );
+    }
+}
+
 #[test]
 fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(

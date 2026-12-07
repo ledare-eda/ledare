@@ -884,12 +884,20 @@ spec(
   limit whose bounds know their exact units from those, the checker refuses
   mismatched units before anything simulates — a range's bounds in two units
   (`between`), a tolerance not in its target's differences' unit (`within`,
-  including a reference level such as `dBV`, `mW` about `dBm`, or `dB` about
-  `V`), or a relative tolerance about a level or `degC` (`within_relative`). The
-  checker also refuses a statistic (`sigma`, `mean`, `threshold_sensitivity`,
-  `current_factor_sensitivity`) whose samples are in a unit with no normative
-  unit such as `dB`, recommending `to(..., "V/V")` or `to(..., "W/W")`. A
-  requirement, parameter or PDK quantity read alone keeps its file's unit.
+  including `mW` about `dBm` or `dB` about `V`, as well as an exact
+  non-difference tolerance such as `dBV`, `dBm`, `dB/Hz` or `degC` about any
+  target), or a relative tolerance about a level or `degC` (`within_relative`).
+  The checker also refuses a statistic (`sigma`, `mean`,
+  `threshold_sensitivity`, `current_factor_sensitivity`) whose samples have a
+  fixed unit with no normative unit: for an unspecified ratio level (`dB`,
+  `dB/Hz`, `dB/Hz^(1/2)`) it recommends the matching linear conversion keeping
+  any density denominator (`to(..., "V/V")` / `to(..., "W/W")`,
+  `to(..., "(V/V)/Hz")` / `to(..., "(W/W)/Hz")`, or `to(..., "(V/V)/Hz^(1/2)")`
+  / `to(..., "(W/W)/Hz^(1/2)")`), and for a unit whose normative spelling
+  exceeds the unit grammar's bounds (such as `g^34`) it states that without
+  suggesting a respelling. A requirement, parameter or PDK quantity read alone
+  keeps its file's unit, and unit grammar-bound or scale errors from its
+  representative spelling are deferred to run time.
 
 ## Axes of the block's own
 

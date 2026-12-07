@@ -186,6 +186,7 @@ fn result_without(
                     "fractions",
                     Field::List([0.5, 1.0].iter().map(|n| quantity(pool, *n, "1")).collect()),
                 ),
+                ("slope", quantity(pool, gain / 100.0, "dB/%")),
             ]
         })
         .unwrap_or_default();
@@ -3339,7 +3340,7 @@ fn spec_statistics_of_db_samples_use_spec_writable_guidance() {
         );
         assert!(found.measurements.is_empty(), "{stat}");
         assert_eq!(found.errors.len(), 1, "{stat}: {:?}", found.errors);
-        let expected = spec_format::no_normative_unit(stat, "dB");
+        let expected = spec_format::no_normative_unit(stat, &["dB"]);
         assert!(
             found.errors[0].message.ends_with(&expected),
             "{stat}: got {:?}, want suffix {:?}",
@@ -3426,4 +3427,317 @@ fn spec_statistics_of_db_samples_use_spec_writable_guidance() {
         );
         assert_eq!(found.measurements.len(), 1, "{stat} ({unit})");
     }
+
+    // `dB/Hz`, `dB/Hz^(1/2)`, and `g^34` at run time: the refusal wording
+    // matches `spec_format::no_normative_unit` and every suggested form for
+    // `dB/Hz` and `dB/Hz^(1/2)` runs and records cleanly.
+    for (unit_label, expr_body, suggested_units) in [
+        (
+            "dB/Hz",
+            "to(gains.gain / q(\"1 Hz\"), \"dB/Hz\")",
+            vec!["(V/V)/Hz", "(W/W)/Hz"],
+        ),
+        (
+            "dB/Hz^(1/2)",
+            "to(gains.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
+            vec!["(V/V)/Hz^(1/2)", "(W/W)/Hz^(1/2)"],
+        ),
+    ] {
+        for (test_name, measure, stat, per) in [
+            (
+                "mc",
+                "monte_carlo(bench().gain, samples = 3)",
+                "sigma",
+                None,
+            ),
+            ("mc", "monte_carlo(bench().gain, samples = 3)", "mean", None),
+            (
+                "grad",
+                "gradients(bench().gain)",
+                "threshold_sensitivity",
+                Some("V/m"),
+            ),
+            (
+                "grad",
+                "gradients(bench().gain)",
+                "current_factor_sensitivity",
+                Some("%/mm"),
+            ),
+        ] {
+            let refused = simple_report(
+                &format!(
+                    r#"
+                    "{test_name}": test(
+                        measures = [gains := {measure}],
+                        expect = [at_most({stat}({expr_body}), q("1 {unit_label}"), label = "s")],
+                    ),
+                    "#
+                ),
+                &responses,
+            );
+            assert!(refused.measurements.is_empty(), "{stat} ({unit_label})");
+            assert_eq!(
+                refused.errors.len(),
+                1,
+                "{stat} ({unit_label}): {:?}",
+                refused.errors
+            );
+            let expected = spec_format::no_normative_unit(stat, &[unit_label]);
+            assert!(
+                refused.errors[0].message.ends_with(&expected),
+                "{stat} ({unit_label}): got {:?}, want suffix {:?}",
+                refused.errors[0].message,
+                expected
+            );
+            for unit in &suggested_units {
+                let limit_unit = match per {
+                    None => (*unit).to_string(),
+                    Some(grad) => quantity::quotient(unit, grad).expect("limit unit"),
+                };
+                let ok = simple_report(
+                    &format!(
+                        r#"
+                        "{test_name}": test(
+                            measures = [gains := {measure}],
+                            expect = [at_most({stat}(to({expr_body}, "{unit}")), q("1e6 {limit_unit}"), label = "s")],
+                        ),
+                        "#
+                    ),
+                    &responses,
+                );
+                assert!(
+                    ok.errors.is_empty(),
+                    "{stat} ({unit_label} -> {unit}): {:?}",
+                    ok.errors
+                );
+                assert_eq!(ok.measurements.len(), 1, "{stat} ({unit_label} -> {unit})");
+            }
+        }
+    }
+
+    // `g^34` at run time: states that its normative spelling exceeds the unit
+    // grammar's bounds, with no respelling suggestion.
+    let g34 = simple_report(
+        r#"
+        "mc": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(sigma(gains.fraction * q("1 g^34")), q("100 g^34"), label = "s")],
+        ),
+        "#,
+        &responses,
+    );
+    assert!(g34.measurements.is_empty());
+    assert_eq!(g34.errors.len(), 1, "{:?}", g34.errors);
+    let expected_g34 = spec_format::no_normative_unit("sigma", &["g^34"]);
+    assert!(
+        g34.errors[0].message.ends_with(&expected_g34),
+        "got {:?}, want suffix {:?}",
+        g34.errors[0].message,
+        expected_g34
+    );
+    assert!(!g34.errors[0].message.contains("to("));
+}
+
+#[test]
+fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
+    use crate::tests::{PARAMETERS, REQUIREMENTS, descriptors};
+    let pool = pool();
+    let schema = spec_format::Schema::new(
+        descriptors(),
+        PARAMETERS,
+        REQUIREMENTS,
+        "ledare.Condition",
+        vec![probe(false)],
+        &["inp", "out", "vdd", "vss"].map(String::from),
+    )
+    .expect("runner test schema");
+
+    let run_with = |tests: &str,
+                    req_fields: Vec<(&str, Field)>,
+                    responses: &protocol::Responses|
+     -> (Vec<String>, SpecReport) {
+        let bench_model = bench();
+        let spec_model = spec(tests);
+        let static_diags: Vec<String> = spec_format::check(&bench_model, &spec_model, &schema)
+            .into_iter()
+            .map(|d| d.message)
+            .collect();
+        let length = Field::Message(message(
+            &pool,
+            "ledare.Length",
+            vec![("nm", Field::I64(1000))],
+        ));
+        let parameters = message(
+            &pool,
+            PARAMETERS,
+            vec![
+                ("bias_current", quantity(&pool, 20.0, "uA")),
+                ("fraction", Field::F64(0.25)),
+                ("length", length),
+            ],
+        );
+        let mut all_reqs = vec![("load", quantity(&pool, 1e-12, "F"))];
+        all_reqs.extend(req_fields);
+        let requirements = message(&pool, REQUIREMENTS, all_reqs);
+        let custom_messages = crate::scope::Messages::decode(
+            pool.clone(),
+            PARAMETERS,
+            &parameters.encode_to_vec(),
+            REQUIREMENTS,
+            &requirements.encode_to_vec(),
+        )
+        .expect("custom messages");
+        let expected = ExpectedResults::new(&spec_model, &bench_model, &[probe(false)]);
+        let extracted = Extracted::new(pool.clone(), &expected, responses).expect("extractions");
+        let found = report(
+            &Check {
+                spec: &spec_model,
+                spec_file: "test.spec",
+                messages: &custom_messages,
+                block: &reported(),
+                plan: &Preparation::default(),
+                extracted: &extracted,
+                unsimulated: &[],
+                shard: Shard::WHOLE,
+                defers_layout: false,
+            },
+            &no_stages(),
+        )
+        .expect("report runs");
+        (static_diags, found)
+    };
+
+    let mut mc_responses = protocol::Responses::default();
+    for sample in 0..3 {
+        mc_responses.responses.push(result(
+            &pool,
+            &format!("mc/0/samples/{sample}"),
+            Some(100.0 + sample as f64),
+        ));
+    }
+    let empty = protocol::Responses::default();
+
+    // Finding 1, direction A: `fraction_pct` declared `%` but supplied in `1`.
+    // Checker accepts, and runner keeps `dB/%` via multiply-by-`1` and records.
+    let slope_pct_spec = r#"
+        "mc": test(
+            measures = [samples := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(mean(samples.slope * r().fraction_pct), q("10 dB/%") * r().fraction_pct, label = "s")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        slope_pct_spec,
+        vec![("fraction_pct", quantity(&pool, 1.0, "1"))],
+        &mc_responses,
+    );
+    assert!(diags.is_empty(), "expected checker accept, got {diags:?}");
+    assert!(
+        rep.errors.is_empty(),
+        "expected runner accept, got {:?}",
+        rep.errors
+    );
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Finding 1, direction B: `fraction_one` declared `1` but supplied in `%`.
+    // Checker accepts, and runner cancels to `dB` and refuses with `no_normative_unit`.
+    let slope_one_spec = r#"
+        "mc": test(
+            measures = [samples := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(mean(samples.slope * r().fraction_one), q("10 dB/%") * r().fraction_one, label = "s")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        slope_one_spec,
+        vec![("fraction_one", quantity(&pool, 1.0, "%"))],
+        &mc_responses,
+    );
+    assert!(diags.is_empty(), "expected checker accept, got {diags:?}");
+    assert!(rep.measurements.is_empty());
+    assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
+    assert!(
+        rep.errors[0]
+            .message
+            .ends_with(&spec_format::no_normative_unit("mean", &["dB"])),
+        "{:?}",
+        rep.errors[0].message
+    );
+    // And when supplied in `1`, direction B records cleanly.
+    let (diags, rep) = run_with(
+        slope_one_spec,
+        vec![("fraction_one", quantity(&pool, 1.0, "1"))],
+        &mc_responses,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Finding 2a: `within(q("1 dB/Hz"), r().density_goal, q("1 dB"))` with
+    // `density_goal` declared `(V/V)/Hz` and supplied `dB/Hz` checks and records.
+    for value_expr in ["q(\"1 dB/Hz\")", "q(\"1 (V/V)/Hz\")"] {
+        let density_spec = format!(
+            r#"
+            "check": test(
+                expect = [within({value_expr}, r().density_goal, q("1 dB"), label = "d")],
+            ),
+            "#
+        );
+        let (diags, rep) = run_with(
+            &density_spec,
+            vec![("density_goal", quantity(&pool, 1.0, "dB/Hz"))],
+            &empty,
+        );
+        assert!(diags.is_empty(), "{value_expr}: {diags:?}");
+        assert!(rep.errors.is_empty(), "{value_expr}: {:?}", rep.errors);
+        assert_eq!(rep.measurements.len(), 1, "{value_expr}");
+    }
+
+    // Finding 2b: exact `dBV` tolerance about unfixed target is refused by
+    // both the checker and the runner regardless of the target's runtime unit.
+    let dbv_tol_spec = r#"
+        "check": test(
+            expect = [within(q("1 V"), r().max_offset, q("1 dBV"), label = "v")],
+        ),
+    "#;
+    for unit in ["V", "dBV"] {
+        let (diags, rep) = run_with(
+            dbv_tol_spec,
+            vec![("max_offset", quantity(&pool, 1.0, unit))],
+            &empty,
+        );
+        assert_eq!(diags.len(), 1, "{unit}: {diags:?}");
+        assert!(rep.measurements.is_empty(), "{unit}");
+        assert_eq!(rep.errors.len(), 1, "{unit}: {:?}", rep.errors);
+    }
+
+    // Finding 3: `r().span_power` declared `ym^16`, supplied `m^16`, multiplied
+    // twice by exact-length `p().length` (`nm`): checks and records against `m^18`.
+    let span_power_spec = r#"
+        "check": test(
+            expect = [at_most(r().span_power * p().length * p().length, q("1 m^18"), label = "s")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        span_power_spec,
+        vec![("span_power", quantity(&pool, 1.0, "m^16"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // And an already-normative unfixed operand (`r().span` declared `m`,
+    // supplied `Qm`) canceling a literal `ym^16 * nm * nm` also checks and records.
+    let span_cancel_spec = r#"
+        "check": test(
+            expect = [at_most(r().span * q("1 ym^16") * p().length * p().length, q("1 m^19"), label = "s")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        span_cancel_spec,
+        vec![("span", quantity(&pool, 1.0, "Qm"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
 }

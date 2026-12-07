@@ -51,6 +51,13 @@ message TestRequirements {
   repeated ledare.Length lengths = 5;
   // Figures of no dimension, which a list of numbers takes whole in `1`.
   repeated ledare.Quantity ratios = 6 [(ledare.dimension) = "1"];
+  // Fields for static/runtime unit-checking parity regressions.
+  ledare.Quantity fraction_pct = 7 [(ledare.dimension) = "%"];
+  ledare.Quantity fraction_one = 8 [(ledare.dimension) = "1"];
+  ledare.Quantity density_goal = 9 [(ledare.dimension) = "(V/V)/Hz"];
+  ledare.Quantity max_offset = 10 [(ledare.dimension) = "V"];
+  ledare.Quantity span_power = 11 [(ledare.dimension) = "ym^16"];
+  ledare.Quantity span = 12 [(ledare.dimension) = "m"];
 }
 
 message LoadGroup {
@@ -97,6 +104,8 @@ message ProbeResult {
   ledare.Quantity anything = 9 [(ledare.dimension) = "any"];
   // A singular nested message holding quantities.
   ProbeStep step = 10;
+  // A slope per percent, for static/runtime slope-multiplication regressions.
+  ledare.Quantity slope = 11 [(ledare.dimension) = "dB/%"];
 }
 
 message ProbeStep {
