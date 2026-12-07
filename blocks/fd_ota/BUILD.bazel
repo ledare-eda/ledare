@@ -103,6 +103,7 @@ ledare_block(
     name = "fd_ota",
     srcs = [],
     exceptions = "fd_ota_exceptions.txtpb",
+    layout = "fd_ota.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.fd_ota.FdOtaParameters",
     pdks = PDKS,
