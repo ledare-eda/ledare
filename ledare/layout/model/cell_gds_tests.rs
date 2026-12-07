@@ -424,6 +424,79 @@ fn a_net_with_metal_is_labelled_on_its_metal_as_before() {
             "{diffusion}"
         );
     }
+    // A net whose metal is a rectangle of one grid step: its label at its
+    // centre snapped down, on its corner, as before; the rule of a label
+    // strictly inside is the diffusion's alone.
+    let cell = geometry_cell(
+        "small",
+        Geometry {
+            shapes: vec![shape("m1", rect(0, 0, 5, 5), "w", false)],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("small", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "small"),
+        [("w".to_owned(), 68, 20, p(0, 0), true)]
+    );
+}
+
+#[test]
+fn a_tiled_region_is_labelled_strictly_inside_its_first_rectangle_with_room() {
+    let p = |x, y| Point { x, y };
+    // x, the series pair's region tiled as three rectangles of one union,
+    // the lowest-left one a grid step square, whose centre snapped down
+    // is the union's corner, where Magic attached no label on sky130A; and
+    // z, tiled with a strip a grid step tall along its bottom, whose
+    // centre snapped down is on the union's edge. Each label is at the
+    // centre of the first rectangle, lowest-left first, that holds it
+    // strictly inside.
+    let cell = geometry_cell(
+        "tiled",
+        Geometry {
+            shapes: vec![
+                shape("diff", rect(-105, 780, -100, 785), "x", false),
+                shape("diff", rect(-100, 780, 105, 1200), "x", false),
+                shape("diff", rect(-105, 785, -100, 1200), "x", false),
+                shape("diff", rect(1000, 780, 1210, 785), "z", false),
+                shape("diff", rect(1000, 785, 1210, 1200), "z", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("tiled", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "tiled"),
+        [
+            ("x".to_owned(), 65, 20, p(0, 990), true),
+            ("z".to_owned(), 65, 20, p(1105, 990), true),
+        ]
+    );
+}
+
+#[test]
+fn a_region_with_no_room_for_its_label_is_refused() {
+    // x's diffusion in two strips a grid step wide, each of whose centre,
+    // snapped down, is on its left edge: no place strictly inside one,
+    // where Magic would surely name x by its label, so no file.
+    let cell = geometry_cell(
+        "strips",
+        Geometry {
+            shapes: vec![
+                shape("diff", rect(0, 0, 5, 360), "x", false),
+                shape("diff", rect(5, 0, 10, 360), "x", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let words = refused(&library("strips", vec![cell]));
+    assert!(
+        words.starts_with(
+            "strips: net x has no metal, so its label goes on its diffusion, but no rectangle \
+             of it holds its centre"
+        ),
+        "{words}"
+    );
 }
 
 #[test]

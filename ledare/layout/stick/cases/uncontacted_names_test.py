@@ -4,7 +4,8 @@
 """The names of the regions drawn without a contact after extraction, on a
 PDK (step 3 of proposals/uncontacted_stacks.md). Such a region's net has no
 metal, so the GDS writer labels it on its diffusion, on the diffusion's
-drawing layer, at the centre of its lowest-left shape (cell_gds.rs's
+drawing layer, at the centre, snapped down, of the first of its shapes,
+lowest-left first, that holds it strictly inside (cell_gds.rs's
 `labelled`); the extraction names it as it names every net, by where Magic
 puts it, from the copy with every net labelled (ledare/toolbox/extraction/
 named.rs), and the names check holds it to the schematic.
@@ -23,6 +24,10 @@ named.rs), and the names check holds it to the schematic.
 - A bench's probe of the series pair's inner node resolves in the block
   made of its extraction (`verified.extract_verified`), whose cards
   simulation reads, by the runner's probe walk (`decode.probed`).
+- The series pair's region tiled as three rectangles, the lowest-left a
+  square of one grid step whose centre snapped down is the region's corner:
+  the label stands strictly inside the first rectangle with room, and x is
+  named, where on sky130A the corner left it unnamed.
 - A region cut in two is refused: one piece takes the label and the other
   keeps Magic's name of a corner, which the names check finds on a net that
   the schematic hasn't; and LVS finds the break.
@@ -368,6 +373,40 @@ class UncontactedNamesTest(unittest.TestCase):
         self.assertEqual(
             decode.probed(_bench(post.block).package, "DUT.x"),
             decode.Probed(("DUT",), "x", "v(xDUT.x)"),
+        )
+
+    def test_a_region_tiled_otherwise_is_named(self) -> None:
+        # x's region drawn as three rectangles of the same union, its
+        # lower-left corner a square of one grid step, whose centre snapped
+        # down is the union's corner, where Magic left x unnamed on
+        # sky130A: the label stands strictly inside the first rectangle
+        # with room, and x is named on both its transistors.
+        (case, *_) = fixture_goldens.UNCONTACTED
+        library = case.drawn(PDK).cell.library(PDK)
+        package = case.case.block(PDK).package
+        (top,) = [c for c in library.cells if c.name == library.top]
+        (corner,) = [
+            s for s in top.geometry.shapes if s.layer == "diff" and s.net == "x"
+        ]
+        grid = Tech(pdk_testing.load(PDK)).grid
+        right = top.geometry.shapes.add()
+        right.CopyFrom(corner)
+        above = top.geometry.shapes.add()
+        above.CopyFrom(corner)
+        right.rect.x0 = corner.rect.x1 = corner.rect.x0 + grid
+        above.rect.y0 = corner.rect.y1 = corner.rect.y0 + grid
+        above.rect.x1 = corner.rect.x1
+        drawing = _written(library, "tiled")
+        lvs = _lvs(drawing, library, package, "tiled")
+        self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+        extraction = _extracted(drawing, package, "tiled")
+        self.assertEqual(extraction.naming_problem, "")
+        on = _on(extraction, "x")
+        self.assertEqual(sorted(nets[1] for nets in on.values()), ["a", "b"], on)
+        ((_, _, x, y),) = _net_labels(drawing)["x"]
+        self.assertTrue(
+            any(r.x0 < x < r.x1 and r.y0 < y < r.y1 for r in _regions(library, "x")),
+            (x, y, _regions(library, "x")),
         )
 
     def test_a_region_cut_in_two_is_refused(self) -> None:
