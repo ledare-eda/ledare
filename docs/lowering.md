@@ -589,9 +589,38 @@ drawn), a path, a row gap or a size.
 Lowering finds a conflict at no cost where only differences contradict, as a
 cycle of them; where a correspondence takes part, the metric solve narrows its
 rows within its own budget (see
-[Lowering boundary and limits](#lowering-boundary-and-limits)). Where the budget
-runs out first, the heading says so and lists the rows it has narrowed them to,
-of which some may not be needed.
+[Lowering boundary and limits](#lowering-boundary-and-limits)), each of its
+solves held to a fifth of the work limit, 10 units at a build's, which a tool's
+raised limit raises with it. A drawing gives the lowering the parts of its
+diagram, its frames, where it has several, and its items (its tracks, columns,
+bands and statements), or the items of its script, and the narrowing first drops
+each frame's rows, then each item's, whole, where the rest still can't hold, so
+that a contradiction between two frames is found in a few solves. Where the
+budget or a solve's limit stops it first, the heading says so and lists the rows
+it has narrowed them to, of which some may not be needed; where it has more than
+30, it says them by the parts instead, the most rows first: the frames that they
+are of, the items that the narrowing found each needed with the others, or else
+the 12 items that most of them are of, and where the diagram writes those items.
+Three frames of a draft whose straps between the frames' bottom rails Stick now
+refuses, as each rail is taken on under its strap
+([Straps](stick_format.md#straps)), said so with that refusal set aside, where
+each of the narrowing's trials was held to a guarded form that stopped:
+
+```text
+contradictory geometry constraints: the metric solve's budget ran out while narrowing them down: these 93454 of its 203830 can't all hold, but not all of them may be needed.
+They are of the diagram's frames `bias` (3296 rows), `input` (75240 rows) and `output` (82148 rows).
+By the 145 items of the diagram that they are of, the most rows first, 12 of them:
+  the column `vss_ir` of the frame `input`: 50191 rows
+  the column `vss_ol` of the frame `output`: 11403 rows
+  the column `ibias_ol` of the frame `output`: 7082 rows
+  ...
+  and 133 more items
+And 2419 rows of no item of the diagram's, as the rows' and the frames' offsets.
+```
+
+As the narrowing is, it narrows the same rows to the 8 that can't all hold,
+between `vss_ir`'s landing on the input frame's bottom rail and the output
+frame's bottom rail taken on to `vss_or`.
 
 On native rows (`rows_placing`), a conflict that relates coordinates across the
 rows (y) ends with the room between the rows that the constraints need

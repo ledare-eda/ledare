@@ -4020,6 +4020,11 @@ class LoweringTest(_Expected):
                     origin.start = inside[origin.name]
 
         self.expansion(split)
+        # The request gives the lowering the drawing's parts, whose entries
+        # are the expansion's text ranges (drawing_parts.rs): the result is
+        # given for the request that the moved origins make.
+        moved, _ = self.live(argv)
+        given = {moved.requests[-1]: (status, result.SerializeToString(), said)}
         found, _ = self.whole(argv, given)
         self.assertEqual(found.status, 1, found)
         choice_at = inside[room.choice] - 1

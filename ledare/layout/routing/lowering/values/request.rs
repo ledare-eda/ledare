@@ -22,7 +22,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use circuit_rust_proto::ledare::Module;
-use conflicts::Conflict;
+use conflicts::{Conflict, Parts};
 use exact::Ordered;
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::{Graph, SpatialOrder};
@@ -92,8 +92,10 @@ pub struct Placed {
 /// routing; the graph, with the pins that it lands on and the objects that
 /// it keeps its shapes from, None where the request gives none; whether the
 /// gaps that the layout pins may widen in the room of a conflict (`widen`),
-/// which its caller reads; and the rule by which it completes the orders
-/// that the graph leaves open (`completion`).
+/// which its caller reads; the rule by which it completes the orders
+/// that the graph leaves open (`completion`); and the parts of the drawing
+/// that a conflict's narrowing drops whole before rows (`parts`), none
+/// where the request gives none.
 #[derive(Clone, Debug)]
 pub struct Request {
     pub rules: Pdk,
@@ -105,6 +107,7 @@ pub struct Request {
     pub objects: Option<Ordered<String, Object>>,
     pub widen: bool,
     pub completion: Rule,
+    pub parts: Parts,
 }
 
 /// The lowering's drawing request (`Drawing`, `passes::drawing`): the first

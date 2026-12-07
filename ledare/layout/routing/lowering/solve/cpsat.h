@@ -185,20 +185,54 @@ struct Conflict {
   Outcome outcome = Outcome::kInfeasible;
   // Rows, in their order.
   std::vector<int32_t> rows;
+  // Of each level of the parts that it narrowed by first (Parts), the parts
+  // that it kept, ascending, and whether every solve of that level ended, so
+  // that each kept part is needed with the others; as many levels as it
+  // reached, fewer where the budget ran out.
+  std::vector<std::vector<int32_t>> kept;
+  std::vector<bool> needed;
   // The deterministic time, the most conflicts of a solve, and the solves.
   double work = 0.0;
   int64_t conflicts = 0;
   int solves = 0;
 };
 
+// What the rows are parts of, which a narrowing drops whole before it drops
+// rows (decisions/routing.md, "An infeasible lowering reports a conflict:
+// ..."): levels, coarsest first, as a drawing's frames and then its items,
+// `counts[l]` the parts of level l, and of each level each row's parts in
+// compressed sparse rows: row r of level l is of the parts
+// `parts[starts[l * (num_rows + 1) + r]..starts[l * (num_rows + 1) + r + 1])`,
+// each from 0 to `counts[l] - 1`. A row may be of several parts of a level, and
+// one of none is never dropped at that level. No levels, the default, narrows
+// by rows alone.
+struct Parts {
+  absl::Span<const int64_t> starts;
+  absl::Span<const int32_t> parts;
+  absl::Span<const int32_t> counts;
+
+  int num_levels() const { return static_cast<int>(counts.size()); }
+};
+
 // Narrows infeasible `rows` to rows that can't all hold, each of them needed:
-// of the groups of rows that share columns, the smallest that can't hold by
-// itself, then the rows that CP-SAT's assumptions single out of it, then a
-// deletion filter, which keeps what it can't drop in the order that it tries
-// them, all within `budget` of deterministic time, each solve within `limits`.
-// Every solve of it enforces each row by a literal that the solve assumes.
-// Returns InvalidArgument and Internal as Minimize does, and InvalidArgument
-// for a row without terms.
+// first, of each level of `parts` in turn, a deletion filter over its parts
+// that the rows kept so far are of, which drops a part's rows where the rest
+// still can't hold, by plain solves of the rows, which ask for no core, its
+// solves that stop counting as holding, so that it goes on past them; then,
+// of the rows that the parts kept, of the groups of rows
+// that share columns, the smallest that can't hold by itself, then the rows
+// that CP-SAT's assumptions single out of it, then a deletion filter, which
+// keeps what it can't drop in the order that it tries them, all within
+// `budget` of deterministic time, each solve within `limits`. Every solve of
+// the rows' narrowing enforces each row by a literal that the solve assumes. A
+// budget that runs out stops it at once, with the rows of the parts kept so
+// far. Returns
+// InvalidArgument and Internal as Minimize does, and InvalidArgument for a row
+// without terms or parts whose arrays disagree with the rows or each other.
+absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
+                                double budget, const SolveLimits& limits);
+
+// Narrow by rows alone, with no parts.
 absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
                                 const SolveLimits& limits);
 

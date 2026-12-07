@@ -96,6 +96,7 @@ fn a_room_is_asked_of_a_conflict_between_native_rows_alone() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     let error = failures::ConstraintFailure {
         held: None,
@@ -283,6 +284,7 @@ fn room_request_of_matches_room_on_a_native_row_conflict() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     let found = failures::Failure::Constraint(failures::ConstraintFailure {
         held: None,

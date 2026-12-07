@@ -1865,6 +1865,7 @@ impl Explained {
             stopped: String::new(),
             off_grid: false,
             chooses: true,
+            parts: Vec::new(),
         }
     }
 

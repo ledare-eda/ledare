@@ -601,6 +601,8 @@ fn a_conflicts_narrowing_keeps_its_own_work_limit() {
                 narrow: Some(Ok(cpsat::Conflict {
                     outcome: cpsat::Outcome::WorkLimit,
                     rows: vec![0],
+                    kept: Vec::new(),
+                    needed: Vec::new(),
                     work: 0.0,
                     conflicts: 0,
                     solves: 1,
@@ -1512,6 +1514,8 @@ fn work_from_minimum_solve_and_witness_queries_shares_one_budget() {
     m.solver.narrow = Some(Ok(cpsat::Conflict {
         outcome: cpsat::Outcome::WorkLimit,
         rows: vec![0],
+        kept: Vec::new(),
+        needed: Vec::new(),
         work: 1.5,
         conflicts: 0,
         solves: 1,
@@ -1630,6 +1634,8 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
             narrow: Some(Ok(cpsat::Conflict {
                 outcome,
                 rows: vec![0, 1],
+                kept: Vec::new(),
+                needed: Vec::new(),
                 work: 1.5,
                 conflicts,
                 solves: 3,
@@ -1673,6 +1679,8 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
         narrow: Some(Ok(cpsat::Conflict {
             outcome: cpsat::Outcome::Optimal,
             rows: Vec::new(),
+            kept: Vec::new(),
+            needed: Vec::new(),
             work: 0.5,
             conflicts: 0,
             solves: 1,
@@ -1701,6 +1709,7 @@ fn a_conflict_whose_text_cant_be_written_is_refused_where_its_error_is_made() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     let past = conflicts::past_float();
     assert_eq!(
@@ -1720,4 +1729,169 @@ fn a_conflict_whose_text_cant_be_written_is_refused_where_its_error_is_made() {
             conflict: Some(Box::new(held)),
         }
     );
+}
+
+/// A solver that answers a solve as infeasible and a narrowing as given,
+/// keeping the parts' arrays that the narrowing was given; its metrics
+/// narrow by `parts`.
+struct Parted {
+    parts: Arc<Parts>,
+    narrowed: cpsat::Conflict,
+    given: Option<PartArrays>,
+}
+
+impl Solver for Parted {
+    fn minimize(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        objective: &cpsat::Objective<'_>,
+        hint: &[i64],
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solution, cpsat::Fault> {
+        cpsat::minimize(rows, objective, hint, budget, limits)
+    }
+
+    fn solve(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _levels: &cpsat::Levels<'_>,
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Solved, cpsat::Fault> {
+        Ok(stopped(cpsat::Outcome::Infeasible, 0))
+    }
+
+    fn narrow(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        panic!("a metric with parts narrows by them")
+    }
+
+    fn narrow_by(
+        &mut self,
+        _rows: &cpsat::Rows<'_>,
+        parts: &cpsat::Parts<'_>,
+        _budget: f64,
+        _limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        self.given = Some(PartArrays {
+            starts: parts.starts.to_vec(),
+            parts: parts.parts.to_vec(),
+            counts: parts.counts.to_vec(),
+        });
+        Ok(self.narrowed.clone())
+    }
+
+    fn parts(&self) -> Option<Arc<Parts>> {
+        Some(Arc::clone(&self.parts))
+    }
+}
+
+/// Two levels of parts: frames `a` and `b`, the second of `$frame.b` too,
+/// and items, a track of `p` and a column of `q` and `r`.
+fn two_levels() -> Parts {
+    let part = |name: &str, members: &[&str]| Part {
+        name: name.into(),
+        members: names(members),
+    };
+    Parts {
+        levels: vec![
+            vec![
+                part("frame a", &["p", "$row.ra"]),
+                part("frame b", &["q", "$frame.b"]),
+            ],
+            vec![part("track t", &["p"]), part("column c", &["q", "r"])],
+        ],
+    }
+}
+
+#[test]
+fn a_rows_parts_are_those_of_the_objects_that_it_names_and_its_variables_points() {
+    // A row is of each part that lists an object among its names or the
+    // point of one of its terms' variables: p.x's row of p's frame and
+    // track; a row that names q, with a term of p, of both frames and both
+    // items, each once, ascending; a row of $row.ra of frame a alone, as no
+    // item lists it; one of $frame.b of frame b; one of s of none; a pad's
+    // variable, a point of its own, of none either.
+    let named = |terms: &[(&str, i64)], names_: &[&str]| Row {
+        names: names(names_),
+        ..Row::new(terms, 0, None, "r")
+    };
+    let rows = vec![
+        named(&[("p.x", 1)], &[]),
+        named(&[("p.x", 1), ("r.y", -1)], &["q"]),
+        named(&[("$row.ra", 1)], &[]),
+        named(&[("$frame.b", 1)], &[]),
+        named(&[("s.x", 1)], &[]),
+        named(&[("$pad.p.m1.x0", 1)], &[]),
+    ];
+    let found = PartArrays::of(&two_levels(), &rows);
+    assert_eq!(found.counts, [2, 2]);
+    assert_eq!(
+        found.starts,
+        // Frames: [0], [0, 1], [0], [1], [], []; then items, running on
+        // from 5: [0], [0, 1], [], [], [], [].
+        [0, 1, 3, 4, 5, 5, 5, 5, 6, 8, 8, 8, 8, 8]
+    );
+    assert_eq!(found.parts, [0, 0, 1, 0, 1, 0, 0, 1]);
+    // No parts, no levels: the narrowing's by rows alone.
+    assert_eq!(
+        PartArrays::of(&Parts::default(), &rows),
+        PartArrays::default()
+    );
+}
+
+#[test]
+fn a_conflict_names_the_parts_that_its_narrowing_kept() {
+    // The narrowing is given the rows' parts, and its kept parts come back
+    // by name, level by level, with whether each level's solves all ended.
+    let rows = vec![
+        Row::new(&[("p.x", 1)], 1, None, "p right of 1"),
+        Row::new(&[("q.x", 1), ("p.x", -1)], 0, None, "q right of p"),
+        Row::new(&[("q.x", 1)], -5, Some(-1), "q at most -1"),
+    ];
+    let solver = Parted {
+        parts: Arc::new(two_levels()),
+        narrowed: cpsat::Conflict {
+            outcome: cpsat::Outcome::WorkLimit,
+            rows: vec![1, 2],
+            kept: vec![vec![1], vec![0, 1]],
+            needed: vec![true, false],
+            work: 0.25,
+            conflicts: 0,
+            solves: 3,
+        },
+        given: None,
+    };
+    let mut m = IntegerMetric::new(
+        &names(&["p.x", "q.x"]),
+        rows,
+        1,
+        BTreeSet::new(),
+        Vec::new(),
+        solver,
+    );
+    let conflict = conflict_of(solved(&mut m, &[("p.x", 1)]));
+    assert_eq!(conflict.stopped, "the solver stopped at its work limit");
+    assert_eq!(
+        conflict.parts,
+        [
+            KeptParts {
+                kept: names(&["frame b"]),
+                needed: true,
+            },
+            KeptParts {
+                kept: names(&["track t", "column c"]),
+                needed: false,
+            },
+        ]
+    );
+    let given = m.solver.given.expect("the parts' arrays");
+    assert_eq!(given.counts, [2, 2]);
+    // Rows p, q - p, q: frames [0], [0, 1], [1]; items [0], [0, 1], [1].
+    assert_eq!(given.parts, [0, 0, 1, 1, 0, 0, 1, 1]);
 }

@@ -109,7 +109,8 @@ options:
   -h, --help                  show this help message and exit
   --trace=TRACE               a directory for each request's trace
   --work-limit=UNITS          the deterministic time, in CP-SAT's units, that
-                              one solve may take (a build's: 50)
+                              one solve may take (a build's: 50), and a fifth
+                              of it one solve of a conflict's narrowing
   --conflict-limit=CONFLICTS  the conflicts that one solve may take (a build's:
                               100000)
   --budget=UNITS              the deterministic time, in CP-SAT's units, that a
@@ -205,6 +206,9 @@ fn asked(argv: &[OsString]) -> Asked {
             Err(error) => return Asked::Wrong(error.to_string()),
         }
     }
+    // The narrowing's solves follow the work limit asked for, in a build's
+    // proportion (`Limits::narrow_of`): 10 at a build's 50.
+    limits.narrow = Limits::narrow_of(limits.work);
     match <[OsString; 2]>::try_from(paths) {
         Ok([request, result]) => Asked::Lower {
             request,

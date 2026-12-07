@@ -277,6 +277,15 @@ pub fn conflict_message(conflict: &Conflict) -> Result<lowering::Conflict, Strin
         stopped: conflict.stopped.clone(),
         off_grid: conflict.off_grid,
         chooses: conflict.chooses,
+        parts: conflict
+            .parts
+            .iter()
+            .map(|kept| lowering::KeptParts {
+                kept: kept.kept.clone(),
+                needed: kept.needed,
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     })
 }

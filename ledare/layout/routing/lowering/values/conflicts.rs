@@ -12,6 +12,8 @@
 //! decodes them from the lowering's messages (the room's request, a
 //! failure) links no OR-Tools, which `metric` does.
 
+use std::collections::HashMap;
+
 use num_bigint::{BigInt, BigUint};
 
 /// The prefix of a free centre's coordinates (`CENTRE`).
@@ -106,10 +108,90 @@ impl Row {
     }
 }
 
+/// A part of a drawing that its routing objects belong to, as a request
+/// gives it (lowering.proto's `Part`): its name, which a conflict gives
+/// back, and its members, the names of the routing objects and of the
+/// lowering's own variables' points that are of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Part {
+    pub name: String,
+    pub members: Vec<String>,
+}
+
+/// The parts of a drawing that a conflict's narrowing drops whole before it
+/// drops rows (lowering.proto's `Parts`): levels, coarsest first, as a
+/// diagram's frames and then its items; none where the request gives none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Parts {
+    pub levels: Vec<Vec<Part>>,
+}
+
+impl Parts {
+    /// Whether it has no level.
+    pub fn is_empty(&self) -> bool {
+        self.levels.is_empty()
+    }
+
+    /// Of each level, each member's parts, by their places in the level,
+    /// in the level's order: what [`Members::of_row`] reads.
+    pub fn members(&self) -> Vec<Members<'_>> {
+        self.levels
+            .iter()
+            .map(|level| {
+                let mut of: HashMap<&str, Vec<usize>> = HashMap::new();
+                for (p, part) in level.iter().enumerate() {
+                    for member in &part.members {
+                        of.entry(member.as_str()).or_default().push(p);
+                    }
+                }
+                Members(of)
+            })
+            .collect()
+    }
+}
+
+/// Of one level of a request's parts, each member's parts, by their places
+/// in the level ([`Parts::members`]).
+#[derive(Clone, Debug, Default)]
+pub struct Members<'p>(HashMap<&'p str, Vec<usize>>);
+
+impl Members<'_> {
+    /// The parts of the level that `row` is of, ascending, each once: each
+    /// part that has among its members a routing object that the row names
+    /// or the point of one of its terms' variables (`point_of`), so that a
+    /// row of a node's coordinate is of the node's parts, and one of
+    /// `$row.<band>` or `$frame.<name>` of the parts that list those. The
+    /// lowering's narrowing drops a part's rows by it (metric.rs's
+    /// `PartArrays`), and a drawing counts a conflict's rows by it.
+    pub fn of_row(&self, row: &Row) -> Vec<usize> {
+        let mut found: Vec<usize> = row
+            .names
+            .iter()
+            .map(String::as_str)
+            .chain(row.terms.iter().map(|(n, _)| point_of(n).0))
+            .flat_map(|name| self.0.get(name).into_iter().flatten().copied())
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+}
+
+/// What a conflict's narrowing kept of one level of the request's parts
+/// (lowering.proto's `KeptParts`): the parts, by name, in the level's
+/// order, and whether every solve of that level ended, so that each is
+/// needed with the others, the rows of the rest holding without it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptParts {
+    pub kept: Vec<String>,
+    pub needed: bool,
+}
+
 /// Rows of a solve that can't all hold (metric.py's `Conflict`): its rows,
 /// the grid, the factors that prove it where adding them up does, the count
-/// of the solve's rows, why the narrowing stopped, and whether they
-/// contradict only on the grid or choose.
+/// of the solve's rows, why the narrowing stopped, whether they contradict
+/// only on the grid or choose, and what its narrowing kept of each level of
+/// the request's parts, none where it narrowed by rows alone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conflict {
     pub rows: Vec<Row>,
@@ -121,6 +203,7 @@ pub struct Conflict {
     pub stopped: String,
     pub off_grid: bool,
     pub chooses: bool,
+    pub parts: Vec<KeptParts>,
 }
 
 impl Conflict {

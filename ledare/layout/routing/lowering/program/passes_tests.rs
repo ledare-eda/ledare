@@ -2866,6 +2866,7 @@ fn the_first_unrepresentable_choice_bound_is_a_request_refusal() {
             stopped: String::new(),
             off_grid: false,
             chooses: true,
+            parts: Vec::new(),
         };
         let words = format!(
             "b well below a: a bound of {exact} grid steps, past the 64 bits in which a conflict's message holds it"
@@ -4151,6 +4152,7 @@ mod program_wiring {
                         stopped: String::new(),
                         off_grid: false,
                         chooses: false,
+                        parts: Vec::new(),
                     },
                     orders: Vec::new(),
                     crossings: BTreeSet::new(),
@@ -5538,6 +5540,7 @@ mod program_boundaries {
                 stopped: String::new(),
                 off_grid: false,
                 chooses: false,
+                parts: Vec::new(),
             },
             orders,
             crossings: BTreeSet::new(),

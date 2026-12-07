@@ -55,7 +55,7 @@ use std::hash::Hash;
 use buffa::{EnumValue, Enumeration};
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::port;
-use conflicts::{Conflict, DIGITS, Held, Row, past_float};
+use conflicts::{Conflict, DIGITS, Held, KeptParts, Part, Parts, Row, past_float};
 use exact::Ordered;
 use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, InvalidKind, ItemKind, Lack, Lacking, Lead,
@@ -178,7 +178,29 @@ fn request_of(message: &lowering::Request, field: &str) -> Result<Request, Strin
         objects,
         widen: message.widen,
         completion,
+        parts: message.parts.as_option().map(parts_of).unwrap_or_default(),
     })
+}
+
+/// The parts of a request's drawing (`Parts`), as given: their names and
+/// members, a level of no parts among them, which narrows nothing.
+fn parts_of(message: &lowering::Parts) -> Parts {
+    Parts {
+        levels: message
+            .levels
+            .iter()
+            .map(|level| {
+                level
+                    .parts
+                    .iter()
+                    .map(|part| Part {
+                        name: part.name.clone(),
+                        members: part.members.clone(),
+                    })
+                    .collect()
+            })
+            .collect(),
+    }
 }
 
 fn circuit_of(message: &lowering::Circuit, field: &str) -> Result<Circuit, String> {
@@ -998,6 +1020,14 @@ fn conflict_of(message: &lowering::Conflict, field: &str) -> Result<Conflict, St
         stopped: message.stopped.clone(),
         off_grid: message.off_grid,
         chooses: message.chooses,
+        parts: message
+            .parts
+            .iter()
+            .map(|kept| KeptParts {
+                kept: kept.kept.clone(),
+                needed: kept.needed,
+            })
+            .collect(),
     })
 }
 

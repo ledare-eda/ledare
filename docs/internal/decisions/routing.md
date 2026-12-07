@@ -3752,74 +3752,74 @@ make them stale); solving again merely to print them.
 conflicts, never in time, as a guard against a solve that runs away, not as a
 target, each limit set from measurement with stated headroom: 50 deterministic
 units for each level of a solve and each query, 10 for each solve of a
-conflict's narrowing, 100,000 conflicts for each search of one, and 200 units
-for a metric's solves in all, always a build's; only a tool that a designer
-runs, or a test, gives others, as the drawing program's own flags, which it
-passes on as the lowering program's, never a field of a request nor a build's
-line, and each result names its limits; Bazel's timeouts stop a hang in a build
-or a test, and in a tool, which no Bazel timeout bounds, the tool's deadline on
-the drawing program.** The units are CP-SAT's own count of its work, the same on
-every machine, at every load and whatever the thread solved before (a patch of
-OR-Tools' keeps the last, third_party/ortools/README.md), so a solve that
-reaches a limit does so everywhere, and its error says to state some of the
-lowering's open choices ("The lowering decides every open choice inside one
-solve, ..."). Of the 11,155 solves that lowering step 3 exported, the most that
-one took was 1.574 units, 6.4 times below its limit; at OR-Tools 0ea2bb6cf, a
-solve of the 59 layouts takes 1,881 conflicts at most, the double tail's on
-gf180mcuD, 53 times below the limit, and a test's 6,240, in 3.1 units, 16 times
-below: metric_test's minimum of a folded cascode tie-break that HiGHS 1.8.0
-called infeasible; and the folded cascode's whole layout, every lowering's
-metrics, took 72.1 units. In step 1's ten layouts, drawn afresh, the most that a
-metric's solves took in all was 3.6 units, the folded cascode's, 5.5 times below
-the budget. The conflict limit is a deterministic backstop, as CP-SAT's
-deterministic time can misaccount: without presolve, its search tried a free
-column's values from the box's bottom one conflict at a time, and counted about
-5e-7 units a conflict (third_party/ortools/README.md); presolve solves that
-model at once, and the conflict limit stopped such a search in about 11 s of
-CPU. A `Constraints` carries its metric's work on to the next one (`settle`),
-with what each kind of its calls spent. A limit is no target for a block's
-lowering to fit: it is set at about twice the most that every block's layout
-measured, and a block whose solve needs more states some of its choices, as the
-error says. When the vias' rooms, the rows' gaps and the orders joined one solve
-(step 3 of proposals/done/lowering.md), the most that a metric's solves took in
-all, on the 59 layouts, was the current DAC's decide pass on gf180mcuD, 44.2
-units, 22.9 on sky130A, and under 7 everywhere else, at the OR-Tools of then;
-the most that one solve took was 1.23 units, a run of 24 binary ties ("The
-metric solve breaks its ties in the graph's order"). With the pads' line ends
-and the connections counted by the rooms, the current DAC's decide pass on
-gf180mcuD took 53.2 units, 22.0 on sky130A, and every other layout's lowering
-under 6 in all: the basis on which the budget was set, 110 units, 2.07 times
-that most; the 20 before fit no decide pass of the current DAC's, which with
-each binary tie a solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf,
-measured per pass (`Work`), the most is the current DAC's decide pass on
-gf180mcuD, drawn from its stick diagram since commit 00f832203: 13.5 units
-before the rooms of the end pads, and 28.9 with them ("The lowering keeps the
-room of the end pad ..."), 3.8 times below the budget (its picture's layout
-before the port, 17.8 and 36.4); the folded cascode's 2.6 and 9.3, the mirror
-bank's 2.0 and 3.5, every other layout's under 1.2. With every coordinate's tie
-in the decide pass's one solve and the draw pass drawing its point
-(proposals/done/lowering_objective.md, step 4), the most is the folded cascode's
-decide pass, 50.5 units, 2.2 times below the budget, where it took 35.2 before,
-and the current DAC's on gf180mcuD 32.8, where it took 30.3; the 45 layouts'
-decide passes take 137.7 units in all, where they took 105.2, and their draw
-passes none, as they solve nothing and prove each side by the differences; every
-solve stays under its 10, as each layout draws at a build's limits. With the
-lengths one level, the cell's box K times with the wire length
-(proposals/done/lowering_objective.md, step 7), the most is still the folded
-cascode's decide pass, 51.8 units, 2.1 times below the budget; the 45 layouts'
-decide passes take 163.6 units in all, 19 % more, and some twice what they took:
-the mirror bank's on gf180mcuD 10.5 where it took 5.7, the resistor preamp's 9.0
-where 4.7, the low-offset OTA's on sky130A 6.1 where 2.4. What doubles it is the
-completion: a room at the bound of its via's rooms for its cuts comes near more
-shapes than the via's pads at one cut, and each such pair is a candidate whose
-relations are binaries of the solve, with the option rows of the rooms' edges.
-Every limit's failure propagates (`metric.WorkLimit`): nothing recovers from it
-by drawing other geometry, as the second cuts' recovery did before step 3, and
-the layout states choices where it says so. The 60 CPU-second and 300
-wall-second budgets that these replace counted time, which depended on the
-machine and its load: a parallel run of the repository exhausted a 30-second
-wall limit, and then a 30 CPU-second one, on nominal geometry. A golden test of
-many size variants selects a larger Bazel test size and shards
+conflict's narrowing, a fifth of the work limit, which a tool's raises with it,
+100,000 conflicts for each search of one, and 200 units for a metric's solves in
+all, always a build's; only a tool that a designer runs, or a test, gives
+others, as the drawing program's own flags, which it passes on as the lowering
+program's, never a field of a request nor a build's line, and each result names
+its limits; Bazel's timeouts stop a hang in a build or a test, and in a tool,
+which no Bazel timeout bounds, the tool's deadline on the drawing program.** The
+units are CP-SAT's own count of its work, the same on every machine, at every
+load and whatever the thread solved before (a patch of OR-Tools' keeps the last,
+third_party/ortools/README.md), so a solve that reaches a limit does so
+everywhere, and its error says to state some of the lowering's open choices
+("The lowering decides every open choice inside one solve, ..."). Of the 11,155
+solves that lowering step 3 exported, the most that one took was 1.574 units,
+6.4 times below its limit; at OR-Tools 0ea2bb6cf, a solve of the 59 layouts
+takes 1,881 conflicts at most, the double tail's on gf180mcuD, 53 times below
+the limit, and a test's 6,240, in 3.1 units, 16 times below: metric_test's
+minimum of a folded cascode tie-break that HiGHS 1.8.0 called infeasible; and
+the folded cascode's whole layout, every lowering's metrics, took 72.1 units. In
+step 1's ten layouts, drawn afresh, the most that a metric's solves took in all
+was 3.6 units, the folded cascode's, 5.5 times below the budget. The conflict
+limit is a deterministic backstop, as CP-SAT's deterministic time can
+misaccount: without presolve, its search tried a free column's values from the
+box's bottom one conflict at a time, and counted about 5e-7 units a conflict
+(third_party/ortools/README.md); presolve solves that model at once, and the
+conflict limit stopped such a search in about 11 s of CPU. A `Constraints`
+carries its metric's work on to the next one (`settle`), with what each kind of
+its calls spent. A limit is no target for a block's lowering to fit: it is set
+at about twice the most that every block's layout measured, and a block whose
+solve needs more states some of its choices, as the error says. When the vias'
+rooms, the rows' gaps and the orders joined one solve (step 3 of
+proposals/done/lowering.md), the most that a metric's solves took in all, on the
+59 layouts, was the current DAC's decide pass on gf180mcuD, 44.2 units, 22.9 on
+sky130A, and under 7 everywhere else, at the OR-Tools of then; the most that one
+solve took was 1.23 units, a run of 24 binary ties ("The metric solve breaks its
+ties in the graph's order"). With the pads' line ends and the connections
+counted by the rooms, the current DAC's decide pass on gf180mcuD took 53.2
+units, 22.0 on sky130A, and every other layout's lowering under 6 in all: the
+basis on which the budget was set, 110 units, 2.07 times that most; the 20
+before fit no decide pass of the current DAC's, which with each binary tie a
+solve of its own took 291.5 units. At OR-Tools 0ea2bb6cf, measured per pass
+(`Work`), the most is the current DAC's decide pass on gf180mcuD, drawn from its
+stick diagram since commit 00f832203: 13.5 units before the rooms of the end
+pads, and 28.9 with them ("The lowering keeps the room of the end pad ..."), 3.8
+times below the budget (its picture's layout before the port, 17.8 and 36.4);
+the folded cascode's 2.6 and 9.3, the mirror bank's 2.0 and 3.5, every other
+layout's under 1.2. With every coordinate's tie in the decide pass's one solve
+and the draw pass drawing its point (proposals/done/lowering_objective.md, step
+4), the most is the folded cascode's decide pass, 50.5 units, 2.2 times below
+the budget, where it took 35.2 before, and the current DAC's on gf180mcuD 32.8,
+where it took 30.3; the 45 layouts' decide passes take 137.7 units in all, where
+they took 105.2, and their draw passes none, as they solve nothing and prove
+each side by the differences; every solve stays under its 10, as each layout
+draws at a build's limits. With the lengths one level, the cell's box K times
+with the wire length (proposals/done/lowering_objective.md, step 7), the most is
+still the folded cascode's decide pass, 51.8 units, 2.1 times below the budget;
+the 45 layouts' decide passes take 163.6 units in all, 19 % more, and some twice
+what they took: the mirror bank's on gf180mcuD 10.5 where it took 5.7, the
+resistor preamp's 9.0 where 4.7, the low-offset OTA's on sky130A 6.1 where 2.4.
+What doubles it is the completion: a room at the bound of its via's rooms for
+its cuts comes near more shapes than the via's pads at one cut, and each such
+pair is a candidate whose relations are binaries of the solve, with the option
+rows of the rooms' edges. Every limit's failure propagates (`metric.WorkLimit`):
+nothing recovers from it by drawing other geometry, as the second cuts' recovery
+did before step 3, and the layout states choices where it says so. The 60
+CPU-second and 300 wall-second budgets that these replace counted time, which
+depended on the machine and its load: a parallel run of the repository exhausted
+a 30-second wall limit, and then a 30 CPU-second one, on nominal geometry. A
+golden test of many size variants selects a larger Bazel test size and shards
 (`layout_golden_test`'s `size` and `shard_count`, as `framework_tests`' do); the
 blocks' goldens, of their parameters only, are small.
 
@@ -3876,20 +3876,28 @@ limit can't bound every such search: the narrowing's search that descends a
 decision level a value (third_party/ortools/README.md) takes no conflict past
 its first 12,925 and took 3.8 GB at 10 units, about 0.9 GB a unit past its
 descent's start, so that at 50 it would take about 40 GB, a projection, as four
-reconstructions of such rows stayed under 280 MB. A narrowing that a solve's
-limit stops returns the rows that it has so far, saying that it stopped, as it
-did at 10, and the solve's infeasibility stands. A trace whose limits don't hold
-the narrowing's, written before it, replays its narrowings at its own work
-limit, as they ran, so that a tool's trace at raised limits replays exactly, and
-one that holds it replays at it. A level that meets the work limit takes about
-15 s of wall-clock time at 0.3 s a unit, as the sampler's hard level took on a
-lightly loaded machine, and about 2 minutes at a load of 40 on 18 cores, where
-the preamp's first level took 2.5 s a unit. A metric that spends the budget
-takes about 1 minute at the first rate and about 9 at the second, where 110 took
-about 5. The contradictions measured failed well within that: the mirror bank's
-same metal kept off its gates at its proof in 5.7 s of the lowering's CPU, at
-the limits of then, 10, 100,000 and 110, and the lowering's test cases that
-narrow a conflict in seconds each.
+reconstructions of such rows stayed under 280 MB. That is a build's: a tool that
+asks for another work limit asks for a narrowing's in the same proportion, a
+fifth of it (`Limits::narrow_of`, which `lower` sets from its `--work-limit`),
+so that `stick_pin`'s 1000 gives each of its narrowing's solves 200 units. At 10
+whatever was asked, `fd_ota`'s three frames stopped at the same 199,510 rows at
+a build's limits and at `stick_pin`'s (proposals/frame_fill.md, step 5), where a
+designer had raised the limits to learn more. A designer who raises them accepts
+a longer search, and its memory, which the projection above puts at up to about
+0.9 GB a unit of a search that descends without conflicts; a build's stays at
+10\. A narrowing that a solve's limit stops returns the rows that it has so far,
+saying that it stopped, as it did at 10, and the solve's infeasibility stands. A
+trace whose limits don't hold the narrowing's, written before it, replays its
+narrowings at its own work limit, as they ran, so that a tool's trace at raised
+limits replays exactly, and one that holds it replays at it. A level that meets
+the work limit takes about 15 s of wall-clock time at 0.3 s a unit, as the
+sampler's hard level took on a lightly loaded machine, and about 2 minutes at a
+load of 40 on 18 cores, where the preamp's first level took 2.5 s a unit. A
+metric that spends the budget takes about 1 minute at the first rate and about 9
+at the second, where 110 took about 5. The contradictions measured failed well
+within that: the mirror bank's same metal kept off its gates at its proof in 5.7
+s of the lowering's CPU, at the limits of then, 10, 100,000 and 110, and the
+lowering's test cases that narrow a conflict in seconds each.
 
 The limits are one value, `Limits` (metric.rs), which the program `lower` takes
 from its flags, `--work-limit`, `--conflict-limit`, `--budget` and `--workers`,
@@ -4029,37 +4037,41 @@ measured needs); a conflict limit raised with the work limit (the hard levels
 take no conflicts, and only a search that runs away would use them); a
 narrowing's solves at the work limit of 50 (a search that descends without
 conflicts could take tens of gibibytes, where a narrowing stopped at 10 still
-returns its rows so far); a budget of 11 times the work limit, 550 (a failing
-build could take about 25 minutes at a load of 40 to fail, where the most that a
-block's metric measured is 82.5); a limit set as a target, at the most that a
-layout needs (the next layout to need more would fail where nothing runs away);
-no limit (a solve that a block's open choices made too large would run until
-Bazel's timeout stopped it, saying nothing of which choices to state);
-deterministic time alone (it missed the climb above, which ran for as long as it
-was let, and any other that it misses would too); a field of the request for the
-limits (a build's request is the caller's side's, built from a layout's snapshot
-on every path, so any path that builds one could raise them, and nothing in the
-build would show it); a parameter of limits on the caller's side's functions,
-`apply_lowering`'s among them (block code can import them, so that no build
-raising a limit would rest on a convention); a purity rule that refuses the call
-(a lint of names, where visibility is the build's own judgement); an environment
-variable or another setting of the process (a build would take it from wherever
-it ran, which the build can't see, and the result wouldn't name it); refusing a
-limit below a build's (a guard set lower still guards, and a tool's quicker
-answer names its limits); words that quote the constants (a tool's raised limit
-would be misnamed, and a solve that met its conflict limit would be said to have
-met its work limit); a failure that names the limit alone (a budget that a
-proof's hundreds of clearance queries spent reads as one that the solve spent,
-whose choices a designer would state in vain); the calls' work in a trace alone
-(a build writes none, and the failure is what a designer and a tool read); the
-work by call rather than by kind (a proof's hundreds of queries, where a count
-and a sum say which kind spent it); the total beside the limit with no word of
-the levels (the words of a total over a limit read as a little over it); one
-wording for both limits (a conflict limit holds each search, not each level,
-which a level may run several of); the stopped level's own work and the earlier
-levels' carried in the record (the native solve returns the total alone, so that
-it is a change of `cpsat.h`'s result, the crate's and the proto's for words that
-the limit's meaning already makes); the advice in the order of the counts, the
+returns its rows so far); a narrowing's 10 whatever a tool asks, as before (a
+raised limit raised everything but the narrowing, which then said no more); a
+flag of the narrowing's own (a fifth limit that every tool and the drawing
+program would pass on, for one that follows the work limit's meaning); a budget
+of 11 times the work limit, 550 (a failing build could take about 25 minutes at
+a load of 40 to fail, where the most that a block's metric measured is 82.5); a
+limit set as a target, at the most that a layout needs (the next layout to need
+more would fail where nothing runs away); no limit (a solve that a block's open
+choices made too large would run until Bazel's timeout stopped it, saying
+nothing of which choices to state); deterministic time alone (it missed the
+climb above, which ran for as long as it was let, and any other that it misses
+would too); a field of the request for the limits (a build's request is the
+caller's side's, built from a layout's snapshot on every path, so any path that
+builds one could raise them, and nothing in the build would show it); a
+parameter of limits on the caller's side's functions, `apply_lowering`'s among
+them (block code can import them, so that no build raising a limit would rest on
+a convention); a purity rule that refuses the call (a lint of names, where
+visibility is the build's own judgement); an environment variable or another
+setting of the process (a build would take it from wherever it ran, which the
+build can't see, and the result wouldn't name it); refusing a limit below a
+build's (a guard set lower still guards, and a tool's quicker answer names its
+limits); words that quote the constants (a tool's raised limit would be
+misnamed, and a solve that met its conflict limit would be said to have met its
+work limit); a failure that names the limit alone (a budget that a proof's
+hundreds of clearance queries spent reads as one that the solve spent, whose
+choices a designer would state in vain); the calls' work in a trace alone (a
+build writes none, and the failure is what a designer and a tool read); the work
+by call rather than by kind (a proof's hundreds of queries, where a count and a
+sum say which kind spent it); the total beside the limit with no word of the
+levels (the words of a total over a limit read as a little over it); one wording
+for both limits (a conflict limit holds each search, not each level, which a
+level may run several of); the stopped level's own work and the earlier levels'
+carried in the record (the native solve returns the total alone, so that it is a
+change of `cpsat.h`'s result, the crate's and the proto's for words that the
+limit's meaning already makes); the advice in the order of the counts, the
 orders first (the list invited a dozen builds of trial of orders, which the
 measurement didn't cover, before the cuts and gaps, which it did); the same
 advice for every pass (the single-cut pass has no cut, gap or ambiguous order to
@@ -4706,6 +4718,66 @@ late, its checks took eleven times as long, nearly a third of its draw); each
 pass only over the edges whose start moved since they were last relaxed (the
 passes stay as many, and in most of the checks that ran all of them on the
 folded cascode's draw, 79 % of the variables or more moved in every pass).
+
+**A conflict's narrowing drops a drawing's frames, then its items, whole, where
+the rest still can't hold, before it drops rows; and a narrowing that stops says
+its rows by them, the frames and the items that it kept, each needed where its
+level ended, else those that most of its rows are of, in place of its first
+rows.** `fd_ota`'s left-to-right draft (proposals/frame_fill.md, step 5) failed
+with three of its frames as "these 199510 of its 203830 can't all hold, but not
+all of them may be needed", then the first 30 rows in their order, all of the
+first frame's first column's via pads, which bore on nothing, and 5,250 lines of
+places; at `stick_pin`'s raised limits it said the same, as the narrowing's
+solves kept 10 units. A bisection by hand found the two frames whose rows can't
+hold together, and the expansion's words then said why. So the drawing program
+gives each first request its drawing's parts (lowering.proto's `Parts`,
+draw/drawing_parts.rs): a diagram's frames where it has several, and its items,
+the track or the column that holds a node, as a work limit's open pairs are
+grouped, a placed row's object's band (`Origin.row`), with its offset
+`$row.<band>`, or the entry that makes a name, by its text range; a frame's
+members are its items' and its offset `$frame.<name>`. A script has items alone,
+as its words' calls stand anywhere in its text and its frames' index holds no
+tracks or columns. A row of the solve is of each part that lists a routing
+object that it names or the point of one of its variables
+(`conflicts::Members::of_row`); one of no part of a level is never dropped at
+that level. The native narrowing (cpsat.h's `Narrow`, one call, "The metric
+solve runs CP-SAT, ...") runs a deletion filter over each level's parts in turn,
+as over rows, dropping a part's rows where the rest still can't hold; a solve
+that its limits stop counts as holding, the part kept, and the filter goes on,
+as a trial of a part's rows whole is a solve of much of the model whose next may
+end; the budget stops it all, with the rows of the parts kept so far. Its trials
+solve the rows plainly, as they ask for no core: each row enforced by a literal
+that the solve assumes, as the rows' trials are, keeps presolve from reducing
+the model, and on `fd_ota`'s three frames every such trial stopped at its 10
+units, until the budget ran out after 9 minutes with the three frames kept,
+where plain trials narrowed it to 8 rows, `vss_ir`'s landing on `ground_i` and
+`ground_o` taken on to `vss_or`, in 7 minutes 53 seconds, against 2 minutes 34
+for the narrowing that stopped at its first solve. Then the rows' narrowing runs
+as before on the rows that the parts kept. It records whether each level's
+solves all ended, and so whether each kept part is needed with the others, and
+the conflict names the kept parts (`Conflict.parts`). With no parts the
+narrowing is as it was, which metric_corpus.binpb's conflicts hold; the parts
+are the request's, which no result holds, and no lowering that draws narrows a
+conflict, so only a conflict's words and records change. A stopped conflict with
+more rows than its words show (30) says, after its head, the frames that its
+rows are of, with how many each holds, each needed with the others where the
+frames' level ended; the items that the narrowing found, each needed with the
+others, where the items' level ended, else the 12 that most of its rows are of
+and how many more; the rows of no item; and the places of the items that it
+names alone. *Rejected:* the first rows in their order, as before (their order
+is the solve's, and says nothing of the contradiction); the lowering's own names
+as the parts, as the graph's objects (a frame and a diagram's track or column
+are the drawing's, which the lowering's request doesn't hold, and thousands of
+objects narrow little better than rows); a narrowing by parts in Rust over calls
+of their own (a narrowing is one call of the native solver, whose work and trace
+are one); a stopped trial of parts ending the narrowing, as a stopped trial of
+rows does (it would end at the first hard trial, which a filter over a few
+frames meets at once); pairs of frames as the parts (the deletion filter over
+the frames keeps the pair that can't hold, in a few solves); frames for a script
+(above); the parts' trials guarded as the rows' are (above); a failing build as
+quick to fail as before, the narrowing stopped at its first solve that stops (it
+said nothing that bore on the contradiction, and the budget bounds the time
+either way).
 
 **A lowering that can't hold on native rows says what room between them it
 needs.** Where its conflict relates coordinates across the rows, the error ends

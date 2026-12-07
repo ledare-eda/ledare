@@ -59,6 +59,14 @@ struct LedareCpsatLevels {
   struct LedareCpsatInt32s after;
 };
 
+// cpsat.h's Parts: of each level, each row's parts in compressed sparse rows,
+// and each level's number of parts.
+struct LedareCpsatParts {
+  struct LedareCpsatInt64s starts;
+  struct LedareCpsatInt32s parts;
+  struct LedareCpsatInt32s counts;
+};
+
 // cpsat.h's SolveLimits: the deterministic time, the conflicts and the CP-SAT
 // workers of one solve of a call.
 struct LedareCpsatSolveLimits {
@@ -117,6 +125,12 @@ struct LedareCpsatResult {
   struct LedareCpsatInt64s optima;
   // Narrow's rows, in their order.
   struct LedareCpsatInt32s rows;
+  // Narrow's kept parts: of each level that it reached, the parts
+  // `kept[kept_starts[l]..kept_starts[l + 1])`, and whether every solve of
+  // that level ended, 1, or not, 0.
+  struct LedareCpsatInt64s kept_starts;
+  struct LedareCpsatInt32s kept;
+  struct LedareCpsatInt32s needed;
   double work;
   int64_t conflicts;
   int32_t solves;
@@ -140,10 +154,10 @@ struct LedareCpsatResult LedareCpsatSolve(
     const struct LedareCpsatRows* rows, const struct LedareCpsatLevels* levels,
     double budget, struct LedareCpsatSolveLimits limits);
 
-// cpsat.h's Narrow.
+// cpsat.h's Narrow, by `parts` first.
 struct LedareCpsatResult LedareCpsatNarrow(
-    const struct LedareCpsatRows* rows, double budget,
-    struct LedareCpsatSolveLimits limits);
+    const struct LedareCpsatRows* rows, const struct LedareCpsatParts* parts,
+    double budget, struct LedareCpsatSolveLimits limits);
 
 // cpsat.h's SolveParametersOf: 1 with `parameters` set, 0 where the budget is
 // gone, and -1 where its C++ raised an exception, which the call caught.

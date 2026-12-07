@@ -2191,6 +2191,7 @@ impl<S: Solver + Clone> Constraints<S> {
             stopped: String::new(),
             off_grid: false,
             chooses: false,
+            parts: Vec::new(),
         }
     }
 

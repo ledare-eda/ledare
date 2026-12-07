@@ -28,8 +28,9 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
-use metric::{Call, Conflict, Error, IntegerMetric, Limits, Native, Row, Traced};
+use metric::{Call, Conflict, Error, IntegerMetric, Limits, Native, Part, Parts, Row, Traced};
 use trace_rust_proto::ledare::routing as trace;
 use trace_rust_proto::ledare::routing::__buffa::oneof::{
     anchored, conflict_call, event::Kind, minimum, solve,
@@ -112,6 +113,15 @@ fn conflict_message(conflict: &Conflict) -> trace::Conflict {
         stopped: conflict.stopped.clone(),
         off_grid: conflict.off_grid,
         chooses: conflict.chooses,
+        parts: conflict
+            .parts
+            .iter()
+            .map(|kept| trace::KeptParts {
+                kept: kept.kept.clone(),
+                needed: kept.needed,
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     };
     if let Some(factors) = &conflict.factors {
@@ -188,11 +198,30 @@ fn native_message(place: u32, call: &Call) -> trace::Native {
         optima: call.optima.clone(),
         point: call.point.map(|p| p.to_vec()).unwrap_or_default(),
         rows: call.rows.clone(),
+        kept_starts: kept_starts(&call.kept),
+        kept: call.kept.iter().flatten().copied().collect(),
+        needed: call.needed.clone(),
         work: call.work.to_bits(),
         conflicts: call.conflicts,
         solves: call.solves,
         ..Default::default()
     }
+}
+
+/// Where each level of `kept` starts among them all, and where the last
+/// ends, as the traces' native events hold them (traces.rs's
+/// `kept_starts`); none of no levels.
+fn kept_starts(kept: &[Vec<i32>]) -> Vec<i64> {
+    if kept.is_empty() {
+        return Vec::new();
+    }
+    let mut starts = vec![0];
+    let mut at = 0i64;
+    for level in kept {
+        at += i64::try_from(level.len()).expect("a count of 64 bits");
+        starts.push(at);
+    }
+    starts
 }
 
 /// `native` as it compares: a call that failed by its arguments and the
@@ -422,6 +451,26 @@ fn metric_of(model: &trace::Model) -> Result<Metric, String> {
                 f64::from_bits(limits.narrow)
             },
         };
+    }
+    // The parts that it narrowed a conflict by first, the request's; none
+    // where the trace holds none, as one written before parts were given.
+    if !model.parts.is_empty() {
+        built.parts = Some(Arc::new(Parts {
+            levels: model
+                .parts
+                .iter()
+                .map(|level| {
+                    level
+                        .parts
+                        .iter()
+                        .map(|part| Part {
+                            name: part.name.clone(),
+                            members: part.members.clone(),
+                        })
+                        .collect()
+                })
+                .collect(),
+        }));
     }
     Ok(built)
 }

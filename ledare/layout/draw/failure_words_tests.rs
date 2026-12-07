@@ -5,7 +5,9 @@
 // which failure_words_test.py holds, with every text, to the Python's own.
 
 use super::*;
-use expansion_rust_proto::ledare::stick::Origin;
+use conflicts::KeptParts;
+use expansion_rust_proto::ledare::stick::{FrameIndex, Origin, TrackIndex, WireIndex};
+use failures::Lead;
 
 #[test]
 fn ints_of_any_size_divide_as_python_divides_them() {
@@ -467,4 +469,179 @@ fn a_records_words_follow_a_separation_between_one_joins_escape_and_the_others_v
         u.second_layer = "m2".to_string();
     }
     assert!(apart_notes(&unproven(on_m2, vec![]), &expanded).is_empty());
+}
+
+/// A diagram of two frames, `a` and `b`, as `text` writes them: in `a`, a
+/// track `t` whose wire stops at `n1`; in `b`, a thing `o1`; and a strap of
+/// the layout's own that makes `strap.x/g`.
+fn two_frames() -> (Expanded, String) {
+    let text = "layout(\n    frames = [\n        frame(t := track(wire(\"x\", n1))),\n        \
+                frame(\n            o1 := thing(),\n        ),\n    ],\n    straps = [\n        \
+                strap(\"vss\", g1, g2),\n    ],\n)\n"
+        .to_string();
+    let at = |s: &str| text.find(s).expect("in the text") as u32;
+    let origin = |name: &str, start: u32, end: u32| Origin {
+        name: name.to_string(),
+        start,
+        end,
+        what: format!("what makes {name}"),
+        ..Default::default()
+    };
+    let frame_a = at("frame(t");
+    let frame_b = at("frame(\n");
+    let expanded = Expanded {
+        provenance: vec![
+            origin("n1", at("n1"), at("n1") + 2),
+            origin("o1", at("o1 :="), at("o1 :=") + 13),
+            origin("strap.x/g", at("strap("), at("strap(") + 20),
+        ],
+        frames: vec![
+            FrameIndex {
+                name: "a".into(),
+                start: frame_a,
+                end: frame_a + 33,
+                tracks: vec![TrackIndex {
+                    label: "t".into(),
+                    wires: vec![WireIndex {
+                        stops: vec!["n1".into()],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            FrameIndex {
+                name: "b".into(),
+                start: frame_b,
+                end: at("        ),\n") + 9,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    (expanded, text)
+}
+
+/// A conflict that its narrowing stopped with 40 rows, more than its words
+/// show: 25 of `n1`'s, 10 that name the strap, 4 of `o1`'s and one of frame
+/// `b`'s offset alone; its narrowing kept both frames, each needed, and
+/// the items that `items` says.
+fn stopped(items: KeptParts) -> Failure {
+    let mut rows = Vec::new();
+    for k in 0..25 {
+        rows.push(Row::new(&[("n1.x", 1)], k, None, "n1's row"));
+    }
+    for k in 0..10 {
+        rows.push(Row {
+            names: vec!["strap.x/g".into()],
+            ..Row::new(&[("strap.x/g.y", 1)], k, None, "the strap's row")
+        });
+    }
+    for k in 0..4 {
+        rows.push(Row::new(&[("o1.y", 1)], k, None, "o1's row"));
+    }
+    rows.push(Row::new(&[("$frame.b", 1)], 0, None, "frame b's offset"));
+    Failure::Constraint(ConstraintFailure {
+        held: None,
+        conflict: Some(Conflict {
+            rows,
+            grid: 5,
+            factors: None,
+            of: 99,
+            stopped: "the solver stopped at its work limit".into(),
+            off_grid: false,
+            chooses: false,
+            parts: vec![
+                KeptParts {
+                    kept: vec!["the frame `a`".into(), "the frame `b`".into()],
+                    needed: true,
+                },
+                items,
+            ],
+        }),
+        reason: String::new(),
+        lead: Lead::Conflict,
+        notes: Vec::new(),
+        orders: Vec::new(),
+        crossings: None,
+    })
+}
+
+#[test]
+fn a_stopped_narrowing_says_its_rows_by_the_diagrams_frames_and_items() {
+    // More rows than its words show: the frames that they are of, each
+    // needed with the other, then the items by their rows, the most first,
+    // each of its frame or of none, the entries by their places, the rows
+    // of no item, and the places of the items that it names alone, not the
+    // first 30 rows.
+    let (expanded, text) = two_frames();
+    let items = KeptParts {
+        kept: vec![
+            "the track `t`".into(),
+            "the entry that makes o1".into(),
+            "the entry that makes strap.x/g".into(),
+        ],
+        needed: false,
+    };
+    let said = located(
+        &stopped(items),
+        &expanded,
+        text.as_bytes(),
+        "b.stk",
+        "diagram",
+    )
+    .expect("located");
+    let expected = "\
+contradictory geometry constraints: the solver stopped at its work limit while narrowing them \
+down: these 40 of its 99 can't all hold, but not all of them may be needed.
+They are of the diagram's frames `a` (25 rows) and `b` (5 rows), each needed with the other: \
+without either, the rest of the rows hold.
+By the 3 items of the diagram that they are of, the most rows first:
+  the track `t` of the frame `a`: 25 rows
+  the entry at b.stk:9:9, of no frame: 10 rows
+  the entry at b.stk:5:13 of the frame `b`: 4 rows
+And 1 row of no item of the diagram's, as the rows' and the frames' offsets.
+Where the diagram writes them:
+b.stk:3:36: n1: what makes n1";
+    assert!(said.starts_with(expected), "{said}");
+    assert!(!said.contains("n1's row"), "{said}");
+    // Where the narrowing's items' level ended, the items that it found,
+    // each needed with the others.
+    let items = KeptParts {
+        kept: vec!["the track `t`".into(), "the entry that makes o1".into()],
+        needed: true,
+    };
+    let said = located(
+        &stopped(items),
+        &expanded,
+        text.as_bytes(),
+        "b.stk",
+        "diagram",
+    )
+    .expect("located");
+    assert!(
+        said.contains(
+            "Its narrowing found the 2 items of the diagram that they are of, each needed with \
+             the other: without either, the rest of the rows hold. By their rows, the most \
+             first:\n  the track `t` of the frame `a`: 25 rows\n  the entry at b.stk:5:13 of \
+             the frame `b`: 4 rows\nAnd 1 row"
+        ),
+        "{said}"
+    );
+    // Without the drawing's parts, as a request that gives none, its first
+    // rows, as before.
+    let Failure::Constraint(mut error) = stopped(KeptParts::default()) else {
+        unreachable!()
+    };
+    error.conflict.as_mut().expect("a conflict").parts.clear();
+    let said = located(
+        &Failure::Constraint(error),
+        &expanded,
+        text.as_bytes(),
+        "b.stk",
+        "diagram",
+    )
+    .expect("located");
+    assert!(said.contains("  and 10 more"), "{said}");
+    assert!(said.contains("n1's row"), "{said}");
 }
