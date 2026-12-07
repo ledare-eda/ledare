@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters and requirements of drains_reached, Ledare's fixture of two
+// rows' contacts joined on one via by a joint (graph.proto's
+// `Junction.joint`): two NMOS, one a row, whose drains of `out` face each
+// other on one wire between the rows. The rows are centred, so that the two
+// lengths place the drains apart across.
+
+edition = "2023";
+
+package framework_tests.drains_reached;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+message DrainsReachedParameters {
+  // Each NMOS's width, of its one finger.
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+
+  // The upper row's NMOS's channel length.
+  ledare.Length la = 2 [features.field_presence = LEGACY_REQUIRED];
+
+  // The lower row's NMOS's channel length, which places its drain across
+  // from the upper one's.
+  ledare.Length lb = 3 [features.field_presence = LEGACY_REQUIRED];
+
+  // The nets whose connections keep single cuts, with why.
+  repeated ledare.SingleCuts single_cuts = 4;
+}
+
+// What a use requires of drains_reached: the current that its two drains
+// sink together, at which the electromigration check holds the shared via,
+// and where its chip runs for its lifetime.
+message DrainsReachedRequirements {
+  // The current into `out`, which the two NMOS sink, their gates at the
+  // supply.
+  ledare.Quantity current = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
+
+  // Where the use's chip runs for its lifetime: the junction temperature
+  // and the supplies.
+  ledare.Lifetime lifetime = 2;
+}

@@ -2408,6 +2408,16 @@ pub(super) fn expanded_on_edited_rows(
     text: &str,
     edit: impl FnOnce(&mut Rows),
 ) -> Result<(Expanded, Rows), Vec<String>> {
+    expanded_on_edited_facts(text, edit, |_| {})
+}
+
+/// [`expanded_on_edited_rows`], the block's facts edited by `facts` before
+/// the expansion reads them, after the rows are placed.
+pub(super) fn expanded_on_edited_facts(
+    text: &str,
+    edit: impl FnOnce(&mut Rows),
+    edit_facts: impl FnOnce(&mut Facts),
+) -> Result<(Expanded, Rows), Vec<String>> {
     let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
         found.into_iter().map(|d| d.message).collect()
     };
@@ -2432,6 +2442,8 @@ pub(super) fn expanded_on_edited_rows(
     )
     .map_err(|problems| vec![problems])?;
     edit(&mut rows);
+    let mut facts = facts;
+    edit_facts(&mut facts);
     let expanded =
         super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)?;
     Ok((expanded, rows))

@@ -1091,6 +1091,7 @@ rust_test(
         "--test-threads=1",
         "--skip=a_joint_draws_across_the_band",
         "--skip=a_drawn_joint_passes_drc",
+        "--skip=contacts_reach_across_the_band",
     ],
     crate_root = "joints_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
@@ -1119,6 +1120,40 @@ rust_test(
         args = [
             "--test-threads=1",
             "a_joint_draws_across_the_band_on_" + pdk.lower(),
+        ],
+        crate_root = "joints_tests.rs",
+        data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+        edition = RUST_EDITION,
+        env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+        deps = _JOINTS_DEPS,
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# The sampled placements across the band of two rows' contacts, each PDK's
+# (joints.rs' `Case::contacts`; proposals/shared_via_any_offset.md, step 4):
+# 108 cases on gf180mcuD, 96 on sky130A, each marking, the via kept over
+# either row, the reaching drain on either side. Alone (2026-12-07),
+# gf180mcuD's 46.4 s at a 1-minute load of 2 to 5 on 18 cores and 67.7 s
+# beside four single-threaded sweeps, sky130A's 30.0 s and 37.3 s; a run alone
+# taking a half to two thirds of a full run's, gf180mcuD's about 95 s in one:
+# large, whose 900 s holds four times that, as medium's 300 s doesn't,
+# sky130A's sharing it, as the tests that one loop makes, one per PDK, do. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...". The sweep of every 5 nm, run by hand with
+# `JOINT_SWEEP_JOINS=contacts` (joints_tests.rs's `sweep`), drew all 4,440
+# placements, in four processes of two PDK and marking selections each, about
+# 30 minutes each (2026-12-07).
+[
+    rust_test(
+        name = "joints_contacts_test_" + pdk,
+        size = "large",
+        srcs = ["joints_tests.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = [
+            "--test-threads=1",
+            "contacts_reach_across_the_band_on_" + pdk.lower(),
         ],
         crate_root = "joints_tests.rs",
         data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
@@ -1183,6 +1218,34 @@ rust_test(
     edition = RUST_EDITION,
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
     deps = _JOINTS_DEPS,
+)
+
+# Two rows' contacts of one wire that Stick's expansion joins on one via by a
+# reach (reaching_contacts_tests.rs; proposals/shared_via_any_offset.md, step
+# 4): diagrams of NMOS rows whose drains face each other, placed, expanded
+# and, where the rule takes the pair, lowered and held to the joint's
+# checks; the pairs that the block's intents except, refused as today.
+# Alone (2026-12-07), 6.2 s at a 1-minute load of 2 to 5 on 18 cores and 19.0 s
+# beside four single-threaded sweeps, so about 38 s in a full run at the most;
+# with the stated cuts' cases, 8.3 s alone at a load of 3: medium, whose 300 s
+# holds four times that, as small's 60 s doesn't. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+rust_test(
+    name = "reaching_contacts_test",
+    size = "medium",
+    srcs = ["reaching_contacts_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "reaching_contacts_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = _JOINTS_DEPS + [
+        ":rows_cases",
+        "//ledare/layout/statements:statements_rust",
+    ],
 )
 
 # The drawn cell of six cases, three a PDK, run through the repository's DRC

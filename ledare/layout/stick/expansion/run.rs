@@ -19,10 +19,11 @@
 //! own metal, which no via stands on, by a via of the run between them.
 //!
 //! Two rows' joins that face each other share the upper one's via
-//! (facing.rs); two rows' gate straps too near across for a via each and
-//! too far off for one share one too, at one of the two, which the other
-//! reaches by its escape turned along the track (reach.rs), judged on the
-//! stops as they stand before that sharing ([`Expander::seats`]).
+//! (facing.rs); two rows' gate straps, or two rows' contacts but those that
+//! the rule excepts, too near across for a via each and too far off for
+//! one share one too, at one of the two, which the other reaches by its
+//! escape turned along the track (reach.rs), judged on the stops as they
+//! stand before that sharing ([`Expander::seats`]).
 //!
 //! A run lands on what it takes by a via up from that thing's metal to the
 //! run's layer, or on it where it is on the run's own layer, never by a via
@@ -918,7 +919,7 @@ impl<'a> Expander<'a> {
             .iter()
             .enumerate()
             .chain(twice.iter().map(|(t, u)| (*u, t)));
-        // The turn of a reach, named after its reaching strap.
+        // The turn of a reach, named after its reaching strap or contact.
         let turn_of = |r: usize| format!("{name}/{}.turn", taken[r].contact.name);
         // Which of a reach's joins a contact's is, which the statements
         // map to the same of another's (`super::reach::unlike`).
@@ -1307,6 +1308,7 @@ impl<'a> Expander<'a> {
                             keeping_set: other.set.clone(),
                             reaching_set: t.set.clone(),
                             refusal,
+                            gate: t.gate,
                         });
                     }
                 }

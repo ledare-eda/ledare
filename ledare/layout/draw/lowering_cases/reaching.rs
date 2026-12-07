@@ -106,6 +106,75 @@ pub fn block(
     netlist.build("stick_reaching", &ports).expect("the block")
 }
 
+/// A block of NMOS of 1 um and one finger, `devices`, each its name, its
+/// drain's net and its length in nm, every gate on "bias" and every source
+/// on "vss"; each of `groups` a matched group of the same well; each of
+/// `critical` a net stated resistance-critical; each of `pairs` declared
+/// symmetric, as a row that mirrors them asks. Every drain's net is an
+/// output of the block.
+pub fn drains_block(
+    pdk: &str,
+    devices: &[(&str, &str, i64)],
+    groups: &[&[&str]],
+    critical: &[&str],
+    pairs: &[(&str, &str)],
+) -> Package {
+    use declarations_rust_proto::ledare::procedural::Group;
+    let classes = Pdk::new(descriptor(pdk)).expect("pdk classes");
+    let core = classes.device_class("core").expect("core");
+    let mut netlist = Netlist::default();
+    let mut nets: Vec<&str> = Vec::new();
+    for &(name, drain, length) in devices {
+        let size = MosfetSize {
+            width_nm: 1000.into(),
+            length_nm: length,
+            fingers: 1,
+            multiplier: 1,
+        };
+        netlist
+            .place_device(
+                name,
+                core.nmos(size).expect("an nmos"),
+                &mos_pins(drain, "bias", "vss", "vss"),
+            )
+            .expect(name);
+        if !nets.contains(&drain) {
+            nets.push(drain);
+        }
+    }
+    let intents = groups
+        .iter()
+        .map(|members| {
+            declared_intent::Intent::Group(Box::new(Group {
+                kind: "same_well".into(),
+                members: members.iter().map(|m| (*m).to_string()).collect(),
+                ..Default::default()
+            }))
+        })
+        .chain(critical.iter().map(|&net| {
+            declared_intent::Intent::ResistanceCritical(Box::new(Net {
+                net: net.into(),
+                ..Default::default()
+            }))
+        }));
+    for intent in intents {
+        let declared = DeclaredIntent {
+            intent: Some(intent),
+            ..Default::default()
+        };
+        let expanded = procedural_finish::intents::expand(&declared).expect("an intent");
+        netlist.add_intents(&expanded);
+    }
+    for &(a, b) in pairs {
+        let expanded =
+            procedural_finish::intents::expand(&crate::symmetric_intent(a, b)).expect("a pair");
+        netlist.add_intents(&expanded);
+    }
+    let mut ports: Vec<_> = nets.iter().map(|&net| output(net)).collect();
+    ports.extend([crate::bias("bias"), ground("vss")]);
+    netlist.build("stick_drains", &ports).expect("the block")
+}
+
 /// The working directory's file `name`.
 fn tmp(name: &str) -> PathBuf {
     std::env::var_os("TEST_TMPDIR")
@@ -167,12 +236,43 @@ pub fn straps(rows: &Placed, row: &str) -> Vec<(String, Shape)> {
     found
 }
 
-/// The joint that the wire `wire` makes of the straps `keeping` and
+/// The contacts of `net` of `rows`' row `row`, each its name and its metal,
+/// left to right.
+pub fn contacts(rows: &Placed, row: &str, net: &str) -> Vec<(String, Shape)> {
+    let placed = rows.rows.as_option().expect("the rows");
+    let mut found: Vec<(String, Shape)> = placed
+        .rows
+        .iter()
+        .filter(|r| r.name == row)
+        .flat_map(|r| &r.contacts)
+        .filter(|c| {
+            c.kind.as_known() == Some(placed_rust_proto::ledare::rows::contact::Kind::SD)
+                && c.shape.as_option().is_some_and(|s| s.net == net)
+        })
+        .map(|c| {
+            (
+                c.name.clone(),
+                c.shape.as_option().cloned().expect("a contact's metal"),
+            )
+        })
+        .collect();
+    found.sort_by_key(|(_, s)| joints::rect_of(s).0);
+    found
+}
+
+/// The joint that the wire `wire` of "g" makes of the straps `keeping` and
 /// `reaching`, by their names in the placed rows, by the expansion's names:
 /// the reaching strap's pin, escape, turn and piece, after the wire's name,
 /// the keeping strap's via and escape.
 pub fn joint(wire: &str, keeping: &str, reaching: &str) -> Joint {
+    joint_of(wire, "g", keeping, reaching)
+}
+
+/// [`joint`], of the wire `wire` of `net`, its joins gate straps or
+/// contacts.
+pub fn joint_of(wire: &str, net: &str, keeping: &str, reaching: &str) -> Joint {
     Joint {
+        net: net.to_string(),
         pin: reaching.to_string(),
         escape: format!("{wire}/{reaching}.escape"),
         turn: format!("{wire}/{reaching}.turn"),
@@ -272,10 +372,10 @@ pub fn assert_joint(
     found.stacks
 }
 
-/// Whether the drawn metal 2 of "g" runs unbroken from `joint`'s kept via to
+/// Whether the drawn metal 2 of the joint's net runs unbroken from `joint`'s kept via to
 /// the wire's columns on its track: one piece of touching rectangles meets
 /// every cut of the kept via from metal 1 and every cut from metal 2 up of
-/// "g" whose span across y that piece holds, a column's on that track, of
+/// the net whose span across y that piece holds, a column's on that track, of
 /// which there is one at least, as `joints::wire_spans` holds of a wire of
 /// one column; or why.
 pub fn wire_spans(lowered: &LoweredFixture, joint: &Joint) -> Result<(), String> {
@@ -286,7 +386,7 @@ pub fn wire_spans(lowered: &LoweredFixture, joint: &Joint) -> Result<(), String>
             .iter()
             .filter(|o| owner.is_none_or(|w| o.owner == w))
             .filter_map(|o| o.shape.as_option())
-            .filter(|s| s.layer == layer && s.net == "g")
+            .filter(|s| s.layer == layer && s.net == joint.net)
             .map(joints::rect_of)
             .collect()
     };
@@ -296,7 +396,7 @@ pub fn wire_spans(lowered: &LoweredFixture, joint: &Joint) -> Result<(), String>
         .cell
         .shapes
         .iter()
-        .filter(|s| s.layer == "m2" && s.net == "g")
+        .filter(|s| s.layer == "m2" && s.net == joint.net)
         .map(joints::rect_of)
         .collect();
     let roots = joints::pieces(&m2);
@@ -334,9 +434,9 @@ pub fn wire_spans(lowered: &LoweredFixture, joint: &Joint) -> Result<(), String>
 /// A diagram of one frame: `upper` over `lower`, each a row's pattern, the
 /// upper one's sources and drains up and the lower one's down so that their
 /// gate straps face the tracks `tracks` between them, a tap rail of "vss"
-/// below, its columns `columns` between the rows' ends, its symmetry
-/// statements `symmetry` and the layout's statements `statements`, each a
-/// line.
+/// below, its columns `columns` between the rows' ends, or the right end
+/// among them where they write it, its symmetry statements `symmetry` and
+/// the layout's statements `statements`, each a line.
 pub fn diagram(
     upper: &str,
     lower: &str,
@@ -345,6 +445,57 @@ pub fn diagram(
     symmetry: &str,
     statements: &str,
 ) -> String {
+    diagram_facing(
+        ("up", "down"),
+        upper,
+        lower,
+        columns,
+        tracks,
+        symmetry,
+        statements,
+    )
+}
+
+/// [`diagram`], the upper row's sources and drains down and the lower
+/// one's up, so that their contacts face the tracks between them.
+pub fn drains_diagram(
+    upper: &str,
+    lower: &str,
+    columns: &str,
+    tracks: &str,
+    symmetry: &str,
+    statements: &str,
+) -> String {
+    diagram_facing(
+        ("down", "up"),
+        upper,
+        lower,
+        columns,
+        tracks,
+        symmetry,
+        statements,
+    )
+}
+
+/// [`diagram`], the upper row's sources and drains on `sd.0`'s side and
+/// the lower one's on `sd.1`'s.
+fn diagram_facing(
+    sd: (&str, &str),
+    upper: &str,
+    lower: &str,
+    columns: &str,
+    tracks: &str,
+    symmetry: &str,
+    statements: &str,
+) -> String {
+    let (upper_sd, lower_sd) = sd;
+    // The bands' right end, where the columns don't write it before a column
+    // right of the rows.
+    let right_end = if columns.contains("right_end(") {
+        ""
+    } else {
+        "                right_end(upper, lower, ground),\n"
+    };
     let statements = if statements.is_empty() {
         String::new()
     } else {
@@ -360,7 +511,7 @@ pub fn diagram(
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    Two rows' gate straps of "g" on one wire that the expansion joins on one via by a reach.
+    Two rows' gate straps, or contacts, on one wire that the expansion joins on one via by a reach.
 """
 
 layout(
@@ -368,11 +519,10 @@ layout(
         frame(
             columns = [
                 left_end(upper, lower, ground),
-{columns}                right_end(upper, lower, ground),
-            ],
+{columns}{right_end}            ],
             rows = [
-                upper := row("{upper}", sd = "up"),
-{tracks}                lower := row("{lower}", sd = "down"),
+                upper := row("{upper}", sd = "{upper_sd}"),
+{tracks}                lower := row("{lower}", sd = "{lower_sd}"),
                 ground := rail("vss"),
             ],
 {symmetry}        ),

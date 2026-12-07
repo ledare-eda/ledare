@@ -10,7 +10,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "pool_checks_listing", "rules_for_tests")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification", "pool_checks_listing", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_answers_test")
@@ -1593,6 +1593,130 @@ ledare_exceptions(
         ("gates_reached_diagram_marked", False, True),
         ("gates_reached_diagram_long_marked", True, True),
     )
+]
+
+# The parameters and requirements of drains_reached, below.
+proto_library(
+    name = "drains_reached_proto",
+    srcs = ["drains_reached.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "drains_reached_py_pb2",
+    deps = [":drains_reached_proto"],
+)
+
+ledare_verification(
+    name = "drains_reached_verification",
+    bench = "drains_reached.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "framework_tests.drains_reached.DrainsReachedParameters",
+    requirements_message = "framework_tests.drains_reached.DrainsReachedRequirements",
+    spec = "drains_reached.spec",
+    deps = [
+        ":drains_reached_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_exceptions(
+    name = "drains_reached_exceptions",
+    src = "drains_reached_exceptions.txtpb",
+    targets = [
+        ":drains_reached",
+        ":drains_reached_long",
+        ":drains_reached_apart",
+    ],
+)
+
+# Ledare's fixture of two rows' contacts joined on one via by a reach
+# (proposals/shared_via_any_offset.md, step 4): two NMOS of one finger, MA's
+# row over MB's, their sources and drains facing each other, whose drains of
+# `out` its stick diagram's wire takes, drains_reached.stk. The rows are
+# centred, so the two lengths place the drains apart across. Its use drives
+# `current` into out, which the two sink, their gates at the supply: the DC
+# state at which the electromigration check holds the one via that they
+# share, and the extraction gives each drain's whole path's resistance to
+# the wire's pin, by which the joint of contacts was qualified (the
+# proposal's "Two rows' drains on a piece"). Three placements on each PDK: `drains_reached` a short piece, 250
+# nm on gf180mcuD and 150 nm on sky130A, `drains_reached_long` a long one,
+# 500 and 375 nm, each under what two vias need, and `drains_reached_apart`
+# a via each, 800 and 600 nm, for the drains' resistance with a via of their
+# own. The gates are two nets, so that the post-layout checks tell the two
+# devices' fingers apart. No layout golden: its checks are its evidence,
+# finish, DRC, LVS, matching and the electromigration check among its
+# sign-off, on both PDKs. Its checks' tests are the macro's, of its sizes:
+# each reads the build's outputs, under 8 s (2026-12-07).
+_DRAINS_REACHED = {
+    "gf180mcuD": {
+        "la": {"um": 0.5},
+        "w": {"um": 2.0},
+    },
+    "sky130A": {
+        "la": {"um": 0.15},
+        "w": {"um": 2.0},
+    },
+}
+
+# The lower NMOS's length of each placement, by its name.
+_DRAINS_REACHED_LB = {
+    "drains_reached": {
+        "gf180mcuD": {"um": 1.0},
+        "sky130A": {"um": 0.45},
+    },
+    "drains_reached_apart": {
+        "gf180mcuD": {"um": 2.1},
+        "sky130A": {"um": 1.35},
+    },
+    "drains_reached_long": {
+        "gf180mcuD": {"um": 1.5},
+        "sky130A": {"um": 0.9},
+    },
+}
+
+[
+    fixture_block(
+        name = name,
+        exceptions = ":drains_reached_exceptions",
+        layout = "drains_reached.stk",
+        parameters = {
+            pdk: values | {"lb": lengths[pdk]}
+            for pdk, values in _DRAINS_REACHED.items()
+        },
+        parameters_message = "framework_tests.drains_reached.DrainsReachedParameters",
+        requirements = {
+            pdk: {
+                "current": {
+                    "unit": "A",
+                    "value": 100e-6,
+                },
+                "lifetime": {
+                    "supply_scales": [
+                        0.9,
+                        1.0,
+                    ],
+                    "temperature": {
+                        "unit": "degC",
+                        "value": 125,
+                    },
+                },
+            }
+            for pdk in _DRAINS_REACHED
+        },
+        requirements_message = "framework_tests.drains_reached.DrainsReachedRequirements",
+        schematic = "drains_reached.schi.star",
+        verification = ":drains_reached_verification",
+        deps = [
+            ":drains_reached_py_pb2",
+            "//ledare/quantity",
+        ],
+    )
+    for name, lengths in _DRAINS_REACHED_LB.items()
 ]
 
 # The StrongARM, which draws from its own stick diagram: the counterparts

@@ -4,8 +4,8 @@
 //! Whether a contact or gate strap of the row above and one of the row
 //! below that a wire takes face each other and share one via, the upper
 //! one's, or take a via each, or stand where neither can be drawn, where
-//! two gate straps that the rule takes share one via at one of them, which
-//! the other reaches (reach.rs; decisions/routing.md, "Two rows' contacts,
+//! two gate straps, or two contacts, that the rule takes share one via at
+//! one of them, which the other reaches (reach.rs; decisions/routing.md, "Two rows' contacts,
 //! or two rows' gate straps, that face each other on one wire share one
 //! via, ...").
 //!

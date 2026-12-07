@@ -14,7 +14,7 @@ use std::sync::Arc;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 pub use circuit::intents::PlacedGroup;
-use circuit::intents::placed_groups;
+use circuit::intents::{placed_groups, resistance_critical};
 use circuit_rust_proto::ledare::{
     MatchGroup as MatchGroupProto, Package, device, match_group, module, port,
 };
@@ -350,6 +350,13 @@ pub struct Facts {
     pub ports: BTreeMap<String, Port>,
     /// Its matched groups.
     pub groups: Vec<MatchGroup>,
+    /// The nets that it states resistance-critical
+    /// (`circuit::intents::resistance_critical`; intents.md,
+    /// "Resistance-critical nets"), whose sources' and drains' contacts the
+    /// expansion joins on no via by a reach (decisions/routing.md, "Two
+    /// rows' contacts, or two rows' gate straps, that face each other on one
+    /// wire share one via, ...").
+    pub resistance_critical: BTreeSet<String>,
     /// The matched groups of the blocks that it places, at any depth, that
     /// a parent's lowering holds, each named by its members' paths ("XC/M1"),
     /// which a statement of the same metal or a waiver may name
@@ -519,6 +526,10 @@ impl Facts {
             devices,
             ports,
             groups,
+            resistance_critical: resistance_critical(module)
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
             placed: placed_groups(circuit, module),
             pairs,
             images: images

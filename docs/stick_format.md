@@ -1598,9 +1598,9 @@ overlap partly but stand far enough apart take a via each.
 
 Between the two, where the windows overlap by less than an escape's width, too
 little for one via, and the vias can't stand as far apart as two vias need, two
-gate straps that the rule below takes share one via anyway. It stays at one of
-the two joins, and the other's escape turns at the wire's track and runs along
-it on the escapes' metal to that via, a joint
+gate straps, or two contacts, that the rule below takes share one via anyway. It
+stays at one of the two joins, and the other's escape turns at the wire's track
+and runs along it on the escapes' metal to that via, a joint
 ([lowering.md](lowering.md#the-graphs-things)):
 
 ```
@@ -1618,27 +1618,38 @@ take a via each, as before, and what the lowering draws decides: on gf180mcuD,
 two unmarked straps 520 nm apart fail there, on the metal 1 between one strap's
 via and the other row's strap, which no figure of the vias gives.
 
-The rule's candidates are two gate straps of one group of the wire, between
-whose joins no column, free end or rail of the wire is written (a column in
-brackets with them, or written beside both, leaves them in one group), of the
-row above escaping down and of the row below escaping up, on one layer, too near
-for a via each and not aligned, neither of which shares a via with an aligned
-join. It takes two candidates where all of these hold:
+The rule's candidates are two gate straps, or two contacts, of one group of the
+wire, between whose joins no column, free end or rail of the wire is written (a
+column in brackets with them, or written beside both, leaves them in one group),
+of the row above escaping down and of the row below escaping up, on one layer,
+too near for a via each and not aligned, neither of which shares a via with an
+aligned join. It takes two candidates where all of these hold:
 
-- Each is the other's only candidate. Several straps of one row near one of the
+- Neither is an excepted contact. A contact is excepted where its net is one
+  that the block states resistance-critical
+  ([intents.md](intents.md#resistance-critical-nets)), or where a MOSFET of its
+  row with a source or drain on its net is a member of a matched group. A piece
+  of escape-wide metal in one row's leg is resistance that the other row's
+  contact doesn't have, and whether that matters to such a net or group is the
+  designer's to judge, so the rule goes by those intents, whatever the contacts'
+  enclosures: a `no_matched_enclosures` statement leaves the exception. The rows
+  don't say which of a row's devices a contact is of, so a member of a matched
+  group excepts every contact of its row on a net that it has a source or drain
+  on.
+- Each is the other's only candidate. Several joins of one row near one of the
   other's are refused.
-- The wire is one metal above the straps' escapes, and each strap's window is
-  one escape wide, so that each via has one place across.
+- The wire is one metal above the joins' escapes, and each join's window is one
+  escape wide, so that each via has one place across.
 - No other stop of the wire stands between the two across, nor at either's place
-  across: a contact of the wire's net there has a via and a pad of its own where
-  the escape would run.
+  across: a contact or gate strap of the wire's net there has a via and a pad of
+  its own where the escape would run.
 - The wire keeps two stops at least once the two are one. A wire of the two
   joins alone would have no run, which its `pin = True` exports and a `width` of
   its net sizes.
 - No column stands in brackets with either join. A column written beside both,
   as the latch's `op_c` is, leaves them taken.
-- Their `cuts` agree: of every join that takes either strap, none states one, or
-  all that do state the same, which the one via takes.
+- Their `cuts` agree: of every join that takes either terminal, none states one,
+  or all that do state the same, which the one via takes.
 - Every symmetry statement that maps either join maps the two to the two joins
   of one pair that the rule takes, the one that keeps the via to the one that
   keeps it. Where a statement doesn't, as a `half_turn` about the pair's own
@@ -1657,16 +1668,17 @@ via where the pair stands next to the edge. The two joins are one point of the
 symmetry statements, the via that they share, and a statement that names either
 join's via names it.
 
-The expansion refuses, at both joins, every other pair of candidates, and every
-such pair of contacts, with how far apart their vias can stand and what two vias
-need. Another net's escape that crosses the wire's track between the two straps
-meets the escape's piece along the track, as it would meet a `strap` there, and
-the expansion refuses it there, naming the piece: order the tracks so that the
-other net's track is on its own row's side of the wire's, or give each row's
-gate straps a track of their own. Where either strap is a matched device's, the
-one via takes the PDK's matched enclosure on each metal of its first cut that
-the PDK gives one for, on gf180mcuD on `m2` too, which a neighbouring wire has
-to clear.
+The expansion refuses, at both joins, every other pair of candidates, with how
+far apart their vias can stand and what two vias need. Another net's escape that
+crosses the wire's track between the two joins meets the escape's piece along
+the track, as it would meet a `strap` there, and the expansion refuses it there,
+naming the piece: order the tracks so that the other net's track is on its own
+row's side of the wire's, or give each row's gate straps, or contacts, a track
+of their own. Where either join's contact is a matched device's metal, the one
+via takes the PDK's matched enclosure on each metal of its first cut that the
+PDK gives one for, on gf180mcuD on `m2` too, which a neighbouring wire has to
+clear. The one via carries both rows' current, which the electromigration check
+holds, as it holds an aligned via's.
 
 What two vias need are least figures: the lowering may draw a larger pad, a
 matched device's around a via that the routing joins to a matched device's metal
@@ -1682,9 +1694,9 @@ t_n := track(wire("a", gate(nmos, "a"), a_col)),
 ```
 
 That is of two joins that each take a via of their own. A join that shares an
-aligned via is no candidate, so a third strap near it takes a via of its own
-beside the shared one. A join of a pair that reaches is no third strap's
-candidate, or the pair wouldn't reach, so a third strap beside it takes a via of
+aligned via is no candidate, so a third join near it takes a via of its own
+beside the shared one. A join of a pair that reaches is no third join's
+candidate, or the pair wouldn't reach, so a third join beside it takes a via of
 its own too. Of either third and the joins that share the via, the expansion
 refuses no pair and names none in a failure, and the lowering judges the two
 vias. The shared via serves both rows, so a track for each row would leave the
@@ -2278,10 +2290,10 @@ compare.
 
 Things of one net at one place are one point, not several: a column's end and
 the join that it ends at; two joins of one wire that meet at one via (contacts,
-or gate straps, of the row above and of the row below, facing each other, or
-gate straps one of which reaches the other's via, as
-[Wires and joins](#wires-and-joins) says); a wire of no length; a contact or
-gate strap and the join that lands on it; a pin piece's end and the join there.
+or gate straps, of the row above and of the row below, facing each other, or one
+of which reaches the other's via, as [Wires and joins](#wires-and-joins) says);
+a wire of no length; a contact or gate strap and the join that lands on it; a
+pin piece's end and the join there.
 
 The axis of `mirror_x`, and the centre of a `half_turn` left to right, is the
 middle of the frame's rows (the `|` of their patterns). Up and down, the centre

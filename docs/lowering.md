@@ -212,8 +212,8 @@ its first cut on each metal that the PDK gives one for, which on gf180mcuD
 widens its pad on the track's metal too. A turn left unmarked is drawn as any
 junction. A procedural layout writes a joint with `reach`
 ([procedural_layouts.md](procedural_layouts.md#the-routing)), and Stick's
-expansion writes one for two rows' gate straps on one wire that stand too near
-across for a via each and that its rule takes
+expansion writes one for two rows' gate straps, or two rows' contacts, on one
+wire that stand too near across for a via each and that its rule takes
 ([stick_format.md](stick_format.md#wires-and-joins)), refusing another net's
 escape across the piece before the lowering does.
 

@@ -17,7 +17,8 @@ use graph_rust_proto::ledare::routing::{node, within};
 use lowering_rust_proto::ledare::lowering;
 use placed_rust_proto::ledare::rows::object;
 
-use crate::{LoweredFixture, PDKS, PlacedFixture, testdata_path};
+use crate::{LoweredFixture, PDKS, PlacedFixture, fixture_path, testdata_path};
+use rows_cases::descriptor;
 
 fn ok_lower(fixture: &str, pdk: &str, mirrored: bool) -> LoweredFixture {
     LoweredFixture::lower(fixture, pdk, mirrored).unwrap_or_else(|err| {
@@ -69,13 +70,20 @@ pub fn run_facing_contacts_lower_on_their_shared_vias() {
     }
 }
 
-pub fn run_contacts_too_near_for_a_via_each_on_one_track_are_refused() {
+pub fn run_contacts_too_near_for_a_via_each_on_one_track_reach_unless_excepted() {
     // The tail's one drain stands next to the pair's middle source, too
-    // near across for a via each and not aligned for one that both share:
-    // the expansion refuses it at both joins, where the lowering found the
-    // two vias' separation unproven (decisions/routing.md, "Two rows'
-    // contacts, or two rows' gate straps, that face each other on one wire
-    // share one via, ...").
+    // near across for a via each and not aligned for one that both share,
+    // where the lowering found the two vias' separation unproven. Where M1
+    // and M2 are a matched group, whose enclosures a statement waives so
+    // that they stand as placed without it, the pair's source is excepted
+    // and the expansion refuses the two at both joins, as before; where
+    // they are no group, the pair's source, the upper join, keeps its via,
+    // as neither is the wire's first or last stop, the pair's other sources
+    // standing either side, and the tail's drain reaches it
+    // (decisions/routing.md, "Two
+    // rows' contacts, or two rows' gate straps, that face each other on one
+    // wire share one via, ...").
+    use statements::{NoMatchedEnclosures, Stated};
     for (pdk, figures) in [
         (
             "gf180mcuD",
@@ -90,7 +98,21 @@ pub fn run_contacts_too_near_for_a_via_each_on_one_track_are_refused() {
              windows to overlap across by 140 nm",
         ),
     ] {
-        let placed = PlacedFixture::place("shared_too_near", pdk, false);
+        let desc = descriptor(pdk);
+        let grouped = crate::block_grouped(desc.clone(), false, &[], &[&["M1", "M2"]]);
+        let waived = [Stated::NoMatchedEnclosures(NoMatchedEnclosures {
+            devices: vec!["M1".into(), "M2".into()],
+            why: "a test's".into(),
+        })];
+        let placed = PlacedFixture::place_stated(
+            "shared_too_near",
+            pdk,
+            &desc,
+            &grouped,
+            Vec::new(),
+            fixture_path("shared_too_near"),
+            &waived,
+        );
         let ran = placed.expand_raw();
         let said = format!(
             "{}{}",
@@ -99,7 +121,7 @@ pub fn run_contacts_too_near_for_a_via_each_on_one_track_are_refused() {
         );
         assert!(
             !ran.status.success(),
-            "{pdk}: shared_too_near must be refused"
+            "{pdk}: shared_too_near of a matched group must be refused"
         );
         let message = format!(
             "one of `pair`'s contacts of \"tail\" and one of `tail`'s contacts of \"tail\", \
@@ -113,6 +135,23 @@ pub fn run_contacts_too_near_for_a_via_each_on_one_track_are_refused() {
         for at in ["shared_too_near.stk:15:46", "shared_too_near.stk:15:70"] {
             assert!(said.contains(at), "{pdk}: {at} in\n{said}");
         }
+        // No group: one turn, of the tail's drain, and the joint drawn.
+        let f = ok_lower("shared_too_near", pdk, false);
+        let turns: Vec<&str> = f
+            .graph
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                Some(node::Kind::Junction(j)) if j.joint => Some(j.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(turns.len(), 1, "{pdk}: {turns:?}");
+        assert!(
+            turns[0].starts_with("t_tail.tail/tail.tail.sd."),
+            "{pdk}: {turns:?}"
+        );
+        assert!(f.expanded.apart.is_empty(), "{pdk}: {:?}", f.expanded.apart);
     }
 }
 
@@ -158,7 +197,8 @@ pub fn run_a_shared_track_lowers_between_its_rows() {
 pub fn run_a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror() {
     // The pair's tail contacts stay off the wire: the tail's drain stands
     // too near the pair's middle source for a via each, which the expansion
-    // refuses first (`shared_too_near`).
+    // refuses where M1 and M2 are a matched group and else joins by a reach
+    // (`shared_too_near`).
     for (pdk, sum_um, min_um) in [("gf180mcuD", "1.02", "0.51"), ("sky130A", "0.78", "0.39")] {
         let err = LoweredFixture::lower("shared_too_near_mirrored", pdk, true)
             .err()

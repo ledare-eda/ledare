@@ -1,23 +1,28 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Two rows' gate straps of "g" on one wire, joined on one via by a joint
-//! (graph.proto's `Junction.joint`; decisions/routing.md, "A joint of two
-//! rows' joins on one via is drawn as one region, ..."), each graph as step
-//! 3 of the shared-via proposal's expansion emits it
-//! (proposals/shared_via_any_offset.md, "Steps"; reaching.rs draws the
-//! expansion's own): the expansion's own graph
-//! of a wire on m2 with a column beside the keeping join, that join's via
-//! and access as today, and the reaching join added by hand, its pin, its
-//! escape to the turn, the turn, marked, and the piece to the kept via, with
-//! no access, and the column held beside both joins (`beside`). Each is
-//! placed on `gates_block_marked` (`Marks::Critical` of the marked devices),
-//! the two rows' spacers placing the straps `offset` apart across, lowered
-//! through production `draw_lowering::lowered` and applied, and what it
-//! draws read back: the via stacks of "g", the metal 1 that joins the cuts
-//! to both native terminals, each cut's enclosure on each metal, the joint's
-//! region and its metal 1's gaps (`faults`), and the wire's run on metal 2
-//! from the kept via to the column (`wire_spans`).
+//! Two rows' gate straps of "g", or two rows' contacts of "d", on one wire,
+//! joined on one via by a joint (graph.proto's `Junction.joint`;
+//! decisions/routing.md, "A joint of two rows' joins on one via is drawn as
+//! one region, ..."), each graph as steps 3 and 4 of the shared-via
+//! proposal's expansion emit it (proposals/shared_via_any_offset.md,
+//! "Steps"; reaching.rs draws the expansion's own): the expansion's own
+//! graph of a wire on m2 with a column beside the keeping join, that join's
+//! via and access as today, and the reaching join added by hand, its pin,
+//! its escape to the turn, the turn, marked, and the piece to the kept via,
+//! with no access, and the column held beside both joins (`beside`). Each
+//! is placed on `gates_block_marked` (`Marks::Critical` of the marked
+//! devices), or of contacts on `contacts_block`, the marked contacts'
+//! devices a matched group, whose mark the lowering reads as it reads any
+//! (`Contact.matched`), though the expansion keeps such contacts on today's
+//! rule, as a device whose other end is on a resistance-critical net marks
+//! contacts that it doesn't; the two rows' spacers placing the two joins
+//! `offset` apart across, lowered through production
+//! `draw_lowering::lowered` and applied, and what it draws read back: the
+//! via stacks of the net, the metal 1 that joins the cuts to both native
+//! terminals, each cut's enclosure on each metal, the joint's region and
+//! its metal 1's gaps (`faults`), and the wire's run on metal 2 from the
+//! kept via to the column (`wire_spans`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -72,6 +77,25 @@ impl Marked {
     }
 }
 
+/// What a case joins: two rows' gate straps of "g", the rows' gates facing
+/// the track, or two rows' contacts of "d", the drains of MD0 and MD1 of
+/// `contacts_block`, the rows' sources and drains facing it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joins {
+    Gates,
+    Contacts,
+}
+
+impl Joins {
+    /// The net that the wire joins.
+    pub fn net(self) -> &'static str {
+        match self {
+            Joins::Gates => "g",
+            Joins::Contacts => "d",
+        }
+    }
+}
+
 /// What a case adds beside the two joins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Beside {
@@ -96,9 +120,11 @@ pub enum Beside {
 /// devices are written the other way round, its gate's device before its
 /// spacer, so that the spacers leave the column room beside both joins
 /// within the rows' ends: the case is the image of the one whose column
-/// stands before them, reflected about the cell's axis.
+/// stands before them, reflected about the cell's axis. And what it joins,
+/// gate straps or contacts.
 #[derive(Clone, Copy, Debug)]
 pub struct Case {
+    pub joins: Joins,
     pub pdk: &'static str,
     pub offset: i64,
     pub upper_keeps: bool,
@@ -109,7 +135,7 @@ pub struct Case {
 }
 
 impl Case {
-    /// A plain case: no cuts stated and nothing beside.
+    /// A plain case of gate straps: no cuts stated and nothing beside.
     pub fn new(
         pdk: &'static str,
         offset: i64,
@@ -118,6 +144,7 @@ impl Case {
         marked: Marked,
     ) -> Case {
         Case {
+            joins: Joins::Gates,
             pdk,
             offset,
             upper_keeps,
@@ -125,6 +152,20 @@ impl Case {
             marked,
             cuts: None,
             beside: Beside::Nothing,
+        }
+    }
+
+    /// A plain case of contacts: no cuts stated and nothing beside.
+    pub fn contacts(
+        pdk: &'static str,
+        offset: i64,
+        upper_keeps: bool,
+        column: Column,
+        marked: Marked,
+    ) -> Case {
+        Case {
+            joins: Joins::Contacts,
+            ..Case::new(pdk, offset, upper_keeps, column, marked)
         }
     }
 
@@ -150,10 +191,18 @@ impl Case {
     /// Its name, which its files and messages take.
     pub fn label(&self) -> String {
         format!(
-            "{} {} nm, the {} join keeping, the reaching strap {}, marked {:?}{}{}",
+            "{}{} {} nm, the {} join keeping, the reaching {} {}, marked {:?}{}{}",
+            match self.joins {
+                Joins::Gates => "",
+                Joins::Contacts => "contacts, ",
+            },
             self.pdk,
             self.offset,
             if self.upper_keeps() { "upper" } else { "lower" },
+            match self.joins {
+                Joins::Gates => "strap",
+                Joins::Contacts => "contact",
+            },
             if self.keeping_right() {
                 "left"
             } else {
@@ -172,7 +221,8 @@ impl Case {
     /// A name of its files, of letters, digits and underscores.
     fn tag(&self) -> String {
         format!(
-            "joint_{}_{}_{}_{}_{:?}_{}_{:?}",
+            "joint_{:?}_{}_{}_{}_{}_{:?}_{}_{:?}",
+            self.joins,
             self.pdk,
             self.offset,
             if self.upper_keeps { "uk" } else { "lk" },
@@ -189,25 +239,43 @@ impl Case {
 }
 
 /// The diagram of `case`: two rows, each its spacer before its gate's
-/// device, and the wire of "g" on m2 between them with the column of "g",
-/// on the keeping join alone, which the expansion draws as today; and, of
-/// what stands beside, "h"'s strap in a row and its wire on a track of its
-/// own to the cell's right edge.
+/// device, or before its drain's of "d", and the wire of the net on m2
+/// between them with the net's column, on the keeping join alone, which
+/// the expansion draws as today; and, of what stands beside, "h"'s strap
+/// in a row and its wire on a track of its own to the cell's right edge.
+/// Of contacts, the upper row's sources and drains face down and the lower
+/// one's up, towards the track.
 fn diagram(case: &Case) -> String {
     let keep = if case.upper_keeps() { "upper" } else { "lower" };
     let cuts = case
         .cuts
         .map(|c| format!(", cuts = \"{c}\""))
         .unwrap_or_default();
-    let join = format!("gate({keep}, \"g\"{cuts})");
+    let net = case.joins.net();
+    let join = match case.joins {
+        Joins::Gates => format!("gate({keep}, \"g\"{cuts})"),
+        Joins::Contacts => format!("contacts({keep}, \"d\"{cuts})"),
+    };
     let wire = match case.column {
-        Column::Before => format!("wire(\"g\", c, {join})"),
-        Column::After => format!("wire(\"g\", {join}, c)"),
+        Column::Before => format!("wire(\"{net}\", c, {join})"),
+        Column::After => format!("wire(\"{net}\", {join}, c)"),
     };
     let reach = if case.upper_keeps() { "lower" } else { "upper" };
     // The rows' devices, each row's spacer first, and where "h" stands, its
     // track's place among the rows and its column's among the columns.
-    let (mut upper, mut lower) = ("MSA MG1".to_string(), "MSB MG0".to_string());
+    let (mut upper, mut lower) = match case.joins {
+        Joins::Gates => ("MSA MG1".to_string(), "MSB MG0".to_string()),
+        Joins::Contacts => ("MSA MD1".to_string(), "MSB MD0".to_string()),
+    };
+    assert!(
+        case.joins == Joins::Gates || case.beside == Beside::Nothing,
+        "{}: nothing stands beside two rows' contacts",
+        case.label()
+    );
+    let (upper_sd, lower_sd) = match case.joins {
+        Joins::Gates => ("up", "down"),
+        Joins::Contacts => ("down", "up"),
+    };
     let (mut above, mut below) = (String::new(), String::new());
     // "h"'s wire to the cell's right edge, with no column, which a row's ends
     // would hold within it where "h"'s strap stands past them.
@@ -264,7 +332,7 @@ fn diagram(case: &Case) -> String {
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    gates_offset.stk with a column of "g" beside its two joins, the keeping join alone on the
+    gates_offset.stk with a column of the net beside its two joins, the keeping join alone on the
     wire, which the expansion draws as today: the reaching join's joint is added to its graph.
 """
 
@@ -273,15 +341,15 @@ layout(
         frame(
             columns = [
                 left_end(upper, lower, ground),
-                c := column("g", to = "top", pin = True),
+                c := column("{net}", to = "top", pin = True),
                 right_end(upper, lower, ground),
             ],
             rows = [
-                upper := row("{upper}", sd = "up"),
+                upper := row("{upper}", sd = "{upper_sd}"),
                 {above}
                 t := track({wire}),
                 {below}
-                lower := row("{lower}", sd = "down"),
+                lower := row("{lower}", sd = "{lower_sd}"),
                 ground := rail("vss"),
             ],
         ),
@@ -301,19 +369,36 @@ fn tmp(name: &str) -> PathBuf {
 /// The gate strap of "g" of the row `row` among `placed`'s contacts: its
 /// name and its metal.
 pub fn strap(rows: &placement_rust_proto::ledare::rows::Placed, row: &str) -> (String, Shape) {
+    terminal(rows, row, Joins::Gates)
+}
+
+/// What `joins` joins of the row `row` among `placed`'s contacts, its gate
+/// strap of "g" or its one contact of "d": its name and its metal.
+pub fn terminal(
+    rows: &placement_rust_proto::ledare::rows::Placed,
+    row: &str,
+    joins: Joins,
+) -> (String, Shape) {
+    use placed_rust_proto::ledare::rows::contact::Kind;
+    let (kind, net) = match joins {
+        Joins::Gates => (Kind::GATE, "g"),
+        Joins::Contacts => (Kind::SD, "d"),
+    };
     let placed = rows.rows.as_option().expect("the rows");
-    let found = placed
+    let of: Vec<_> = placed
         .rows
         .iter()
         .find(|r| r.name == row)
         .unwrap_or_else(|| panic!("no row {row}"))
         .contacts
         .iter()
-        .find(|c| {
-            c.kind.as_known() == Some(placed_rust_proto::ledare::rows::contact::Kind::GATE)
-                && c.shape.as_option().is_some_and(|s| s.net == "g")
+        .filter(|c| {
+            c.kind.as_known() == Some(kind) && c.shape.as_option().is_some_and(|s| s.net == net)
         })
-        .unwrap_or_else(|| panic!("no gate strap of g in {row}"));
+        .collect();
+    let [found] = of[..] else {
+        panic!("{} of {joins:?} of {net} in {row}, where one", of.len());
+    };
     (
         found.name.clone(),
         found.shape.as_option().cloned().expect("a strap's metal"),
@@ -322,9 +407,10 @@ pub fn strap(rows: &placement_rust_proto::ledare::rows::Placed, row: &str) -> (S
 
 /// The names of the joint that `graph` gains: the reaching join's pin, its
 /// escape, the turn, the piece and the kept via; and the keeping strap's pin
-/// and its escape to the via.
+/// and its escape to the via; and the net that it joins.
 #[derive(Clone, Debug)]
 pub struct Joint {
+    pub net: String,
     pub pin: String,
     pub escape: String,
     pub turn: String,
@@ -340,9 +426,10 @@ pub struct Joint {
 /// its escape on its metal, `layer`, up where `up`, to the turn, marked, and
 /// the piece from the turn to the via that the keeping strap `keeping`'s
 /// access lands on, right where `right`; named as the expansion names an
-/// access's parts, after the wire's join of the strap.
+/// access's parts, after the wire's join of the strap; of the net `net`.
 pub fn with_joint(
     graph: &mut graph::Graph,
+    net: &str,
     keeping: &str,
     reaching: &str,
     layer: &str,
@@ -420,6 +507,7 @@ pub fn with_joint(
         .map(|s| s.name.clone())
         .expect("the keeping strap's escape to its via");
     Joint {
+        net: net.to_string(),
         pin,
         escape,
         turn,
@@ -487,13 +575,30 @@ pub fn ready(case: &Case) -> Ready {
     } else {
         (500, 500 + 2 * case.offset)
     };
-    let devices = case.marked.devices();
-    let marks = if devices.is_empty() {
-        crate::Marks::None
-    } else {
-        crate::Marks::Critical(devices)
+    let spacers = [("MSA", a), ("MSB", b)];
+    let package = match case.joins {
+        Joins::Gates => {
+            let devices = case.marked.devices();
+            let marks = if devices.is_empty() {
+                crate::Marks::None
+            } else {
+                crate::Marks::Critical(devices)
+            };
+            crate::gates_block_marked(desc.clone(), &spacers, &marks)
+        }
+        // The marked contacts' devices a matched group, which the rows
+        // enclose as a matched device's, with MD2, which no row places,
+        // where one row's alone is marked.
+        Joins::Contacts => {
+            let groups: &[&[&str]] = match case.marked {
+                Marked::Neither => &[],
+                Marked::Both => &[&["MD0", "MD1"]],
+                Marked::Upper => &[&["MD1", "MD2"]],
+                Marked::Lower => &[&["MD0", "MD2"]],
+            };
+            crate::contacts_block(desc.clone(), &spacers, groups)
+        }
     };
-    let package = crate::gates_block_marked(desc.clone(), &[("MSA", a), ("MSB", b)], &marks);
     let placed = PlacedFixture::place_with(&tag, case.pdk, &desc, &package, Vec::new(), path);
     let mut expanded = placed.expand();
     let (keep_row, reach_row) = if case.upper_keeps() {
@@ -501,8 +606,8 @@ pub fn ready(case: &Case) -> Ready {
     } else {
         ("lower", "upper")
     };
-    let keeping = strap(&placed.rows, keep_row);
-    let reaching = strap(&placed.rows, reach_row);
+    let keeping = terminal(&placed.rows, keep_row, case.joins);
+    let reaching = terminal(&placed.rows, reach_row, case.joins);
     let middle = |s: &Shape| {
         let r = s.rect.as_option().expect("a strap's rect");
         r.x0 + r.x1
@@ -511,6 +616,7 @@ pub fn ready(case: &Case) -> Ready {
     let graph = expanded.graph.get_or_insert_default();
     let joint = with_joint(
         graph,
+        case.joins.net(),
         &keeping.0,
         &reaching.0,
         &reaching.1.layer,
@@ -575,10 +681,11 @@ pub fn touch(a: R, b: R) -> bool {
 /// on both PDKs.
 pub const FIRST_CUT: &str = "via1";
 
-/// What a drawn case shows: the cuts of "g" between metal 1 and metal 2,
-/// by their owner; whether metal 1 of "g" joins every one of them to each
-/// strap, the keeping one and the reaching one; and each cut's enclosure by
-/// the union of "g"'s metal 1 and of its metal 2, on each side, left,
+/// What a drawn case shows: the cuts of the net between metal 1 and metal
+/// 2, by their owner; whether metal 1 of the net joins every one of them to
+/// each strap, the keeping one and the reaching one; and each cut's
+/// enclosure by the union of the net's metal 1 and of its metal 2, on each
+/// side, left,
 /// bottom, right and top, in 5 nm steps.
 #[derive(Clone, Debug)]
 pub struct Drawn {
@@ -587,14 +694,14 @@ pub struct Drawn {
     pub enclosures: Vec<(R, [i64; 4], [i64; 4])>,
 }
 
-/// What `lowered` draws of "g", its straps `keeping` and `reaching`.
+/// What `lowered` draws of the net of its straps `keeping` and `reaching`.
 pub fn drawn(lowered: &LoweredFixture, keeping: &Shape, reaching: &Shape) -> Drawn {
     drawn_of(lowered, keeping, reaching, None)
 }
 
-/// What `lowered` draws of "g", its straps `keeping` and `reaching`, as
-/// [`drawn`] says, of the cuts of the via `via` alone where its metal 1
-/// joins the straps and its cuts are enclosed, as another via of "g" may
+/// What `lowered` draws of the net of its straps `keeping` and `reaching`,
+/// as [`drawn`] says, of the cuts of the via `via` alone where its metal 1
+/// joins the straps and its cuts are enclosed, as another via of it may
 /// stand beside the joint on its own strap; `stacks` holds every via's.
 pub fn drawn_at(lowered: &LoweredFixture, keeping: &Shape, reaching: &Shape, via: &str) -> Drawn {
     drawn_of(lowered, keeping, reaching, Some(via))
@@ -608,10 +715,11 @@ fn drawn_of(
     only: Option<&str>,
 ) -> Drawn {
     let (cut, low, high) = (FIRST_CUT, "m1", "m2");
+    let net = keeping.net.as_str();
     let mut stacks: BTreeMap<String, Vec<R>> = BTreeMap::new();
     for o in &lowered.drawn.shapes {
         let s = o.shape.as_option().expect("a drawn shape");
-        if s.layer == cut && s.net == "g" {
+        if s.layer == cut && s.net == net {
             stacks.entry(o.owner.clone()).or_default().push(rect_of(s));
         }
     }
@@ -621,7 +729,7 @@ fn drawn_of(
             .cell
             .shapes
             .iter()
-            .filter(|s| s.layer == layer && s.net == "g")
+            .filter(|s| s.layer == layer && s.net == net)
             .map(rect_of)
             .collect()
     };
@@ -800,7 +908,7 @@ pub fn faults(lowered: &LoweredFixture, joint: &Joint, space: i64) -> Vec<String
         .cell
         .shapes
         .iter()
-        .filter(|s| s.layer == "m1" && s.net == "g")
+        .filter(|s| s.layer == "m1" && s.net == joint.net)
         .map(rect_of)
         .filter(|r| r.0 < window.2 && window.0 < r.2 && r.1 < window.3 && window.1 < r.3)
         .collect();
@@ -960,8 +1068,8 @@ pub fn pieces(rects: &[R]) -> Vec<usize> {
     (0..rects.len()).map(|i| find(&mut parent, i)).collect()
 }
 
-/// Whether the drawn metal 2 of "g", the cell's every shape of it, runs
-/// unbroken from the kept via to the wire's column (`wire_spans`): one
+/// Whether the drawn metal 2 of the joint's net, the cell's every shape of
+/// it, runs unbroken from the kept via to the wire's column (`wire_spans`): one
 /// piece of touching rectangles meets every cut of the kept via from metal
 /// 1 and every cut from metal 2 up of the column's via, the wire's run from
 /// its one stop to its other; or, where it doesn't, why.
@@ -973,7 +1081,7 @@ pub fn wire_spans(lowered: &LoweredFixture, joint: &Joint) -> Result<(), String>
             .iter()
             .filter(|o| owner.is_none_or(|w| o.owner == w))
             .filter_map(|o| o.shape.as_option())
-            .filter(|s| s.layer == layer && s.net == "g")
+            .filter(|s| s.layer == layer && s.net == joint.net)
             .map(rect_of)
             .collect()
     };
@@ -991,7 +1099,7 @@ pub fn wire_spans(lowered: &LoweredFixture, joint: &Joint) -> Result<(), String>
         .cell
         .shapes
         .iter()
-        .filter(|s| s.layer == "m2" && s.net == "g")
+        .filter(|s| s.layer == "m2" && s.net == joint.net)
         .map(rect_of)
         .collect();
     let roots = pieces(&m2);
@@ -1013,7 +1121,8 @@ pub fn wire_spans(lowered: &LoweredFixture, joint: &Joint) -> Result<(), String>
         Ok(())
     } else {
         Err(format!(
-            "no piece of g's m2 meets both the kept via's cuts {kept:?} and the column's {column:?}"
+            "no piece of {}'s m2 meets both the kept via's cuts {kept:?} and the column's {column:?}",
+            joint.net
         ))
     }
 }

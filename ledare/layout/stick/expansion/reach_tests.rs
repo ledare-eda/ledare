@@ -1,20 +1,23 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of two rows' gate straps that reach one via (reach.rs) on small
-//! diagrams of the fixtures' block, expanded as expand_tests.rs expands
-//! them, each row's straps and contacts moved across on the placed rows:
-//! which pairs the rule takes, which join keeps the via, and what the graph
-//! holds of a pair that reaches. Each strap's window is one escape wide,
-//! 230 nm on gf180mcuD's m1, where its place is given. The lowering cases
-//! draw the pairs on real rows (draw/lowering_cases' reaching_tests.rs).
+//! Tests of two rows' gate straps, and two rows' contacts, that reach one
+//! via (reach.rs) on small diagrams of the fixtures' block, expanded as
+//! expand_tests.rs expands them, each row's straps and contacts moved
+//! across on the placed rows: which pairs the rule takes, which join keeps
+//! the via, and what the graph holds of a pair that reaches; and of
+//! contacts, the pairs that the rule excepts, by the block's intents. Each
+//! strap's and contact's window is one escape wide, 230 nm on gf180mcuD's
+//! m1, where its place is given. The lowering cases draw the pairs on real
+//! rows (draw/lowering_cases' reaching_tests.rs and
+//! reaching_contacts_tests.rs).
 
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{Graph, Junction, Segment, node, segment};
 use placed_rust_proto::ledare::rows::{Rows, contact::Kind};
 use statements_rust_proto::ledare::{statement, two_cuts};
 
-use super::tests::{closed, expanded_on_edited_rows};
+use super::tests::{closed, expanded_on_edited_facts, expanded_on_edited_rows};
 
 /// A layout of one frame whose columns between the bands' ends are
 /// `columns` and whose rows are `rows`: `upper`, the fixtures' MA, over
@@ -729,4 +732,310 @@ fn another_nets_escape_across_the_piece_is_refused_naming_it() {
     // Beyond the pair it meets nothing of the joint.
     let (found, _) = expand(2000).unwrap();
     assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
+}
+
+/// A layout of one frame whose columns between the bands' ends are
+/// `columns` and whose rows are `rows`: `upper`, the fixtures' M9, over
+/// `lower`, its M0, each of whose one drain's contact is of "tail", their
+/// sources and drains facing the tracks between them, with a tap rail of
+/// "vss" below. As placed, the upper contact stands 510 nm right of the
+/// lower one, under the 520 nm that two vias need.
+fn drains(columns: &str, rows: &str) -> String {
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+{columns}                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"M9\", sd = \"down\"),
+{rows}                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+/// The column of "tail" to the top edge, its pin.
+const TAIL_COLUMN: &str = "                c := column(\"tail\", to = \"top\", pin = True),\n";
+
+/// The track of the wire `wire` of "tail".
+fn tail_track(wire: &str) -> String {
+    format!("                t_tail := track({wire}),\n")
+}
+
+/// The latch's form of a wire of the two rows' drains: a column, then both
+/// rows' contacts.
+const DRAINS: &str = "wire(\"tail\", c, contacts(upper, \"tail\"), contacts(lower, \"tail\"))";
+
+/// The upper drain's contact and the lower one's, by their names in the
+/// placed rows.
+const UPPER_D: &str = "upper.tail.sd.1";
+const LOWER_D: &str = "lower.tail.sd.1";
+
+/// The refusal of two contacts of "tail" `most` nm apart across on
+/// gf180mcuD's m1, each unmarked, by the wire of "tail" on `t_tail`, which
+/// today's rule says.
+fn drains_too_near(most: i64) -> String {
+    format!(
+        "one of `upper`'s contacts of \"tail\" and one of `lower`'s contacts of \"tail\", \
+         which the wire of \"tail\" on `t_tail` takes, stand too near across for a via each \
+         and not aligned for one via that both share: their vias can stand at most {most} nm \
+         apart across, and two vias need 520 nm, as their via1 cuts are 260 nm with 260 nm \
+         between them; and one via that both share needs their windows to overlap across by \
+         230 nm, the width of its escapes on m1, and they don't overlap: put each row's \
+         contacts on a track of its own, and join the two tracks' wires of \"tail\" by the \
+         net's column"
+    )
+}
+
+#[test]
+fn two_rows_contacts_that_no_intent_excepts_reach_one_via() {
+    // M9's and M0's drains, of no matched group, on "tail", which the block
+    // doesn't state resistance-critical: as placed 510 nm apart, and moved
+    // 300 nm. The one farther from the column, the wire's last stop, keeps
+    // its via, with its access, whose envelope is the kept via; the other's
+    // escape turns along the track to it: as placed the upper one keeps and
+    // the lower one reaches up and right, moved the reverse.
+    let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
+    let (found, rows) = expanded_on_edited_rows(&text, |_| {}).unwrap();
+    let (u, l) = (
+        super::tests::window_named(&rows, UPPER_D),
+        super::tests::window_named(&rows, LOWER_D),
+    );
+    assert_eq!((u.x0 - l.x0, u.x1 - u.x0), (510, 230));
+    assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, true);
+    let kept = format!("t_tail.tail/{UPPER_D}.via");
+    let envelopes: Vec<(&str, &[String])> = graph(&found)
+        .accesses
+        .iter()
+        .map(|a| (a.pin.as_str(), &a.envelope[..]))
+        .collect();
+    assert_eq!(envelopes, [(UPPER_D, std::slice::from_ref(&kept))]);
+    let found = expanded_at(&text, &[(UPPER_D, 0), (LOWER_D, 300)]).unwrap();
+    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
+    // A column on each side: neither is the wire's end, and the upper one
+    // keeps the via, as an aligned via is the upper one's.
+    let columns = format!("{TAIL_COLUMN}                d := column(\"tail\", to = \"top\"),\n");
+    let wire = "wire(\"tail\", c, contacts(upper, \"tail\"), contacts(lower, \"tail\"), d)";
+    let found = expanded_at(
+        &drains(&columns, &tail_track(wire)),
+        &[(UPPER_D, 0), (LOWER_D, 300)],
+    )
+    .unwrap();
+    assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, false);
+}
+
+#[test]
+fn contacts_reach_under_what_two_vias_need_and_take_a_via_each_from_it_on() {
+    // Aligned, one via over both, as today; from the first grid point where
+    // their points part to the last under 520 nm, a reach; at 520 nm and
+    // past it, a via each, recorded, as today.
+    let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
+    let at = |apart: i64| expanded_at(&text, &[(UPPER_D, 0), (LOWER_D, apart)]).unwrap();
+    let found = at(0);
+    closed(&found);
+    assert!(turns(graph(&found)).is_empty());
+    assert_eq!(
+        landings(graph(&found)),
+        [
+            (LOWER_D.to_string(), format!("t_tail.tail/{UPPER_D}.via")),
+            (UPPER_D.to_string(), format!("t_tail.tail/{UPPER_D}.via")),
+        ]
+    );
+    for apart in [5, 515] {
+        assert_reaches(&at(apart), "t_tail.tail", LOWER_D, UPPER_D, false, true);
+    }
+    for apart in [520, 525] {
+        let found = at(apart);
+        closed(&found);
+        assert!(turns(graph(&found)).is_empty(), "{apart}");
+        assert_eq!(landings(graph(&found)).len(), 2, "{apart}");
+        assert_eq!(found.apart.len(), 1, "{apart}");
+    }
+}
+
+#[test]
+fn a_pair_of_contacts_on_a_resistance_critical_net_keeps_todays_rule() {
+    // "tail" stated resistance-critical: refused at both joins, as today,
+    // whatever the contacts' marks, which these rows don't set.
+    let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
+    let refused = expanded_on_edited_facts(
+        &text,
+        |rows| moved(rows, &[(UPPER_D, 0), (LOWER_D, 300)]),
+        |facts| {
+            facts.resistance_critical.insert("tail".to_string());
+        },
+    )
+    .err()
+    .unwrap_or_default();
+    let message = drains_too_near(300);
+    assert_eq!(refused, [message.as_str(); 2], "{refused:#?}");
+}
+
+/// `facts` with a matched group of `members`, which asks nothing more.
+fn grouped(facts: &mut stick_frontend::Facts, members: &[&str]) {
+    facts.groups.push(stick_frontend::MatchGroup {
+        members: members.iter().map(|m| m.to_string()).collect(),
+        equal_metal_coverage: false,
+        no_unrelated_conductors: false,
+        common_centroid: false,
+        equal_second_moments: false,
+    });
+}
+
+#[test]
+fn a_pair_of_contacts_one_of_a_matched_groups_device_keeps_todays_rule() {
+    // M0, the lower contact's device, of a matched group with MB, and M9
+    // of none: refused at both joins, as today, by the group, not by the
+    // contacts' marks, which are clear, as a `no_matched_enclosures`
+    // statement naming M0 would leave them.
+    let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
+    for members in [&["M0", "MB"][..], &["M9", "MB"]] {
+        let refused = expanded_on_edited_facts(
+            &text,
+            |rows| {
+                moved(rows, &[(UPPER_D, 0), (LOWER_D, 300)]);
+                assert!(
+                    rows.rows
+                        .iter()
+                        .flat_map(|r| &r.contacts)
+                        .all(|c| !c.matched)
+                );
+            },
+            |facts| grouped(facts, members),
+        )
+        .err()
+        .unwrap_or_default();
+        let message = drains_too_near(300);
+        assert_eq!(refused, [message.as_str(); 2], "{members:?}: {refused:#?}");
+    }
+    // A group of another net's devices alone excepts nothing of "tail".
+    let (found, _) = expanded_on_edited_facts(
+        &text,
+        |rows| moved(rows, &[(UPPER_D, 0), (LOWER_D, 300)]),
+        |facts| grouped(facts, &["MA", "MB"]),
+    )
+    .unwrap();
+    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
+}
+
+#[test]
+fn marked_contacts_that_no_intent_excepts_reach_by_their_marked_figure() {
+    // Both contacts marked a matched device's, as a device whose other end
+    // is on a resistance-critical net has them, though neither device is of
+    // a group nor "tail" critical: they reach under the 730 nm that two
+    // marked vias need on gf180mcuD, 600 nm apart, which unmarked would take
+    // a via each.
+    let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
+    let (found, _) = expanded_on_edited_rows(&text, |rows| {
+        moved(rows, &[(UPPER_D, 0), (LOWER_D, 600)]);
+        for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
+            if c.name == UPPER_D || c.name == LOWER_D {
+                c.matched = true;
+            }
+        }
+    })
+    .unwrap();
+    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
+}
+
+#[test]
+fn another_nets_escape_across_a_contacts_piece_is_refused_naming_it() {
+    // M9's source of "vss", in the upper row, taken by a wire on a track
+    // between the wire of "tail" and the lower row: its escape crosses the
+    // track of "tail". Where it stands between the two drains across, it
+    // meets the piece by which the upper drain reaches the lower one's via.
+    let rows = format!(
+        "{}                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"), to = \
+         [\"right\"])),\n",
+        tail_track(DRAINS)
+    );
+    let text = drains(TAIL_COLUMN, &rows);
+    let expand = |source: i64| {
+        expanded_at(
+            &text,
+            &[(UPPER_D, 0), (LOWER_D, 300), ("upper.vss.sd.2", source)],
+        )
+    };
+    let refused = expand(150).err().unwrap_or_default();
+    let message = "the escape from one of `upper`'s contacts of \"vss\" to the wire of \"vss\" \
+                   on `t_vss`, on m1, crosses `t_tail` between one of `lower`'s contacts of \
+                   \"tail\" and one of `upper`'s contacts of \"tail\", which the wire of \
+                   \"tail\" on `t_tail` joins on one via by a piece along the track on m1, \
+                   t_tail.tail/upper.tail.sd.1.piece, and so meets the piece: order the tracks \
+                   so that `t_vss` is on `upper`'s side of `t_tail`, or put each row's contacts \
+                   on a track of its own, and join the two tracks' wires of \"tail\" by the \
+                   net's column";
+    assert_eq!(refused, [message, message], "{refused:#?}");
+    // Beyond the pair it meets nothing of the joint.
+    let found = expand(2000).unwrap();
+    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
+}
+
+/// `rows` with each row's drain's contact of "tail" those of `contacts`,
+/// each its row, its index and its window's left edge, each a copy of the
+/// row's own contact as placed, `<row>.tail.sd.<k>`.
+fn drain_copies(rows: &mut Rows, contacts: &[(&str, usize, i64)]) {
+    for row in &mut rows.rows {
+        let name = format!("{}.tail.sd.1", row.name);
+        let Some(at) = row.contacts.iter().position(|c| c.name == name) else {
+            continue;
+        };
+        let contact = row.contacts.remove(at);
+        for &(_, k, x0) in contacts.iter().filter(|(r, ..)| *r == row.name) {
+            let mut copy = contact.clone();
+            copy.name = format!("{}.tail.sd.{k}", row.name);
+            let rect = copy
+                .shape
+                .get_or_insert_default()
+                .rect
+                .get_or_insert_default();
+            rect.x1 = x0 + (rect.x1 - rect.x0);
+            rect.x0 = x0;
+            row.contacts.insert(at, copy);
+        }
+    }
+}
+
+#[test]
+fn a_third_contact_beside_a_reaching_pair_takes_its_own_via_and_several_near_one_keep_todays_rule()
+{
+    let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
+    // Two upper contacts, the lower one 300 nm from the nearer and 700 nm
+    // from the farther, past what two vias need: it reaches the nearer,
+    // neither of them the wire's end, which keeps its via; its pair with
+    // the farther, which takes a via of its own, is neither refused nor
+    // recorded.
+    let (found, _) = expanded_on_edited_rows(&text, |rows| {
+        drain_copies(
+            rows,
+            &[("upper", 1, 1000), ("upper", 2, 2000), ("lower", 1, 1300)],
+        );
+    })
+    .unwrap();
+    assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, false);
+    let accessed: Vec<String> = landings(graph(&found))
+        .into_iter()
+        .map(|(pin, _)| pin)
+        .collect();
+    assert_eq!(accessed, ["upper.tail.sd.1", "upper.tail.sd.2"]);
+    // Two lower contacts 300 nm either side of the upper one: each is a
+    // candidate of the upper one, which has two, so neither pair reaches,
+    // refused at both joins, as today, once for the two written joins.
+    let refused = expanded_on_edited_rows(&text, |rows| {
+        drain_copies(
+            rows,
+            &[("upper", 1, 1000), ("lower", 1, 700), ("lower", 2, 1300)],
+        );
+    })
+    .err()
+    .unwrap_or_default();
+    let message = drains_too_near(300);
+    assert_eq!(refused, [message.as_str(); 2], "{refused:#?}");
 }
