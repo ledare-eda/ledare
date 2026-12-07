@@ -1,0 +1,206 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Extracted wiring capacitance coupled into each sensitive net of the source
+//! schematic, by aggressor (`ledare/spec/dut/dut.py`'s `coupling` and
+//! `wiring_coupling`).
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use buffa::DefaultInstance;
+use circuit::intents::{Classification, classified_nets};
+use circuit::modules::Modules;
+use circuit::symmetry;
+use circuit_rust_proto::ledare::{Cards, Module, Package, module};
+use dut_rust_proto::ledare::dut::Coupling;
+use quantity_rust_proto::ledare::Quantity;
+
+use crate::net_names::{capacitances, flat_nets, pair_key};
+
+/// Why wiring coupling could not be computed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// The source schematic has no netlist body, or the queried net is not a
+    /// sensitive net of the source schematic.
+    Coupling(String),
+    /// A package lacks its top module.
+    MissingTop(String),
+    /// Computing the source schematic's partial symmetry failed.
+    Symmetry(symmetry::Failure),
+    /// Reading flat schematic nets or parasitic capacitors failed.
+    NetNames(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Coupling(words) | Error::MissingTop(words) | Error::NetNames(words) => {
+                f.write_str(words)
+            }
+            Error::Symmetry(failure) => write!(f, "{failure}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+fn top_module(package: &Package) -> Result<&Module, Error> {
+    package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .ok_or_else(|| Error::MissingTop(format!("package has no top module {}", package.top)))
+}
+
+/// The capacitance that `dut`'s extracted wiring couples into `net`, a
+/// sensitive net of its source schematic, in farads by aggressor (`dut.py`'s
+/// `coupling`).
+///
+/// `schematic` is the source schematic of an extracted block (`None` when
+/// `dut` is itself the schematic). A mirrored victim measures
+/// `C(aggressor, net) - C(aggressor, image)` when `difference` is `true`, and
+/// `C(aggressor, net)` alone when `difference` is `false`. Before layout
+/// (`dut` has a `Netlist` body), every aggressor's contribution is `0.0`.
+///
+/// # Errors
+///
+/// Returns [`Error::Coupling`] if the source has no netlist body or `net` is
+/// not a sensitive net; [`Error::MissingTop`]; [`Error::Symmetry`]; or
+/// [`Error::NetNames`].
+pub fn coupling(
+    dut: &Package,
+    schematic: Option<&Package>,
+    net: &str,
+    difference: bool,
+) -> Result<BTreeMap<String, f64>, Error> {
+    let source = schematic.unwrap_or(dut);
+    let source_module = top_module(source)?;
+    if !matches!(source_module.body, Some(module::Body::Netlist(_))) {
+        return Err(Error::Coupling(
+            "coupling needs the extracted block's source schematic".to_string(),
+        ));
+    }
+    let sensitive = classified_nets(source_module, Classification::Sensitive);
+    if !sensitive.contains(net) {
+        return Err(Error::Coupling(format!(
+            "{}: {} is not a sensitive net",
+            source.top,
+            ledare_literals::quoted(net)
+        )));
+    }
+    let modules = Modules::of(source);
+    let partial = symmetry::partial(&modules, &source.top).map_err(Error::Symmetry)?;
+    let image = partial.get(net).map_or(net, String::as_str);
+    let aggressors: Vec<&str> = classified_nets(source_module, Classification::Aggressor)
+        .into_iter()
+        .filter(|&a| a != net && a != image)
+        .collect();
+    let dut_module = top_module(dut)?;
+    if matches!(dut_module.body, Some(module::Body::Netlist(_))) {
+        return Ok(aggressors
+            .into_iter()
+            .map(|a| (a.to_string(), 0.0))
+            .collect());
+    }
+    let cards = match &dut_module.body {
+        Some(module::Body::Cards(cards)) => cards.as_ref(),
+        _ => Cards::default_instance(),
+    };
+    let flat = flat_nets(source).map_err(|e| Error::NetNames(e.0))?;
+    let caps = capacitances(cards, &flat).map_err(|e| Error::NetNames(e.0))?;
+    let mut found = BTreeMap::new();
+    for aggressor in aggressors {
+        let direct = caps.get(&pair_key(aggressor, net)).copied().unwrap_or(0.0);
+        let mirrored = if image != net && difference {
+            caps.get(&pair_key(aggressor, image))
+                .copied()
+                .unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        found.insert(aggressor.to_string(), direct - mirrored);
+    }
+    Ok(found)
+}
+
+/// The capacitance that `dut`'s extracted wiring couples into each sensitive
+/// net of its source schematic, by aggressor, as `Quantity` in `"F"`
+/// (`dut.py`'s `wiring_coupling`).
+///
+/// Of a mirrored net, less what couples into its mirror image (`difference =
+/// true`); before layout, `0.0` F of each aggressor.
+///
+/// # Errors
+///
+/// Returns any error that [`coupling`] returns for a sensitive net.
+pub fn wiring_coupling(
+    dut: &Package,
+    schematic: Option<&Package>,
+) -> Result<BTreeMap<String, Coupling>, Error> {
+    let source = schematic.unwrap_or(dut);
+    let source_module = top_module(source)?;
+    let sensitive = classified_nets(source_module, Classification::Sensitive);
+    if sensitive.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    if !matches!(source_module.body, Some(module::Body::Netlist(_))) {
+        return Err(Error::Coupling(
+            "coupling needs the extracted block's source schematic".to_string(),
+        ));
+    }
+    let modules = Modules::of(source);
+    let partial = symmetry::partial(&modules, &source.top).map_err(Error::Symmetry)?;
+    let all_aggressors = classified_nets(source_module, Classification::Aggressor);
+    let dut_module = top_module(dut)?;
+    let caps = if matches!(dut_module.body, Some(module::Body::Netlist(_))) {
+        None
+    } else {
+        let cards = match &dut_module.body {
+            Some(module::Body::Cards(cards)) => cards.as_ref(),
+            _ => Cards::default_instance(),
+        };
+        let flat = flat_nets(source).map_err(|e| Error::NetNames(e.0))?;
+        Some(capacitances(cards, &flat).map_err(|e| Error::NetNames(e.0))?)
+    };
+    let mut found = BTreeMap::new();
+    for net in sensitive {
+        let image = partial.get(net).map_or(net, String::as_str);
+        let mut aggressors = BTreeMap::new();
+        for &aggressor in &all_aggressors {
+            if aggressor == net || aggressor == image {
+                continue;
+            }
+            let farads = match &caps {
+                None => 0.0,
+                Some(caps) => {
+                    let direct = caps.get(&pair_key(aggressor, net)).copied().unwrap_or(0.0);
+                    let mirrored = if image != net {
+                        caps.get(&pair_key(aggressor, image))
+                            .copied()
+                            .unwrap_or(0.0)
+                    } else {
+                        0.0
+                    };
+                    direct - mirrored
+                }
+            };
+            aggressors.insert(
+                aggressor.to_string(),
+                Quantity {
+                    value: Some(farads),
+                    unit: Some("F".to_string()),
+                    ..Default::default()
+                },
+            );
+        }
+        found.insert(
+            net.to_string(),
+            Coupling {
+                aggressors,
+                ..Default::default()
+            },
+        );
+    }
+    Ok(found)
+}
