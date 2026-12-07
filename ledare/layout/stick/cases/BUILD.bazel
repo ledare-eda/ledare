@@ -518,9 +518,11 @@ py_test(
 # PMOS, at the least contactable width and 2 um; two identical stacks
 # side by side, told apart by where they are; the chain's middle transistor;
 # a bench's probe of the series pair's node in the block of its extraction;
-# a region cut in two, refused; and the series pair placed in a parent, its
-# node named there. Medium: its draws, fourteen extractions and four LVS
-# runs took 7.9 s on gf180mcuD and 6.5 s on sky130A alone (2026-12-07), as
+# the series pair's region tiled with a square of one grid step at its
+# corner, labelled strictly inside a rectangle with room; a region cut in
+# two, refused; and the series pair placed in a parent, its node named
+# there. Medium: its draws, seventeen extractions and seven LVS runs took
+# 7.9 s on gf180mcuD and 7.8 s on sky130A alone (2026-12-07), as
 # uncontacted_check_test's, which is medium for its runs beside the layout
 # tests; the two PDKs' tests share a size.
 [
