@@ -22,6 +22,9 @@ use super::*;
 /// A row: its terms, (column, coefficient), and its bounds, None for none.
 type Row<'a> = (&'a [(i32, i64)], Option<i64>, Option<i64>);
 
+/// A [`Row`] that owns its terms.
+type OwnedRow = (Vec<(i32, i64)>, Option<i64>, Option<i64>);
+
 /// The arrays of [`Rows`], owned.
 struct Arrays {
     starts: Vec<i64>,
@@ -1117,8 +1120,7 @@ fn a_narrowing_whose_part_trials_all_stop_ends_their_level_and_narrows_rows() {
     // needed, and the rows' narrowing still makes its solve, which stops
     // too, with every row; so 33 solves, not a trial for each chunk of the
     // filter and the budget spent.
-    let mut written: Vec<(Vec<(i32, i64)>, Option<i64>, Option<i64>)> =
-        (0..40).map(|c| (vec![(c, 1)], Some(0), None)).collect();
+    let mut written: Vec<OwnedRow> = (0..40).map(|c| (vec![(c, 1)], Some(0), None)).collect();
     written.push((vec![(40, 1), (41, -1)], Some(1), None));
     written.push((vec![(40, -1), (41, 1)], Some(1), None));
     let borrowed: Vec<Row<'_>> = written
