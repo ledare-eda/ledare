@@ -7612,8 +7612,9 @@ labelled, and a wire, a via, a join on contacts or gate straps or a frame where
 a statement names it, so a statement or a report names what it means, by a name
 that an edit elsewhere doesn't move, never by its count in a list. Keywords that
 mustn't be written together are one keyword: `pin` takes an edge, `True` or two
-things; `row` is for transistors, `resistors` and `capacitors` for passive rows,
-and `cells` for the schematic's instances; one `cuts` takes `"one"`, `"two_x"`
+things; `row` is for transistors, `resistors`, `capacitors` and
+`capacitor_units` for passive rows, and `cells` for the schematic's instances;
+one `cuts` takes `"one"`, `"two_x"`
 or `"two_y"`; `least_gap` and `exact_gap` are two words. *Rejected:*
 `pin_between` beside `pin`, and `gap(a, b, least=, exactly=)` (exactly one of
 two keywords, which a signature can't say); `row` for passive rows, with
@@ -7857,9 +7858,15 @@ only, GF180MCU's `m5` being the top metal. A diagram so reaches a capacitor's
 terminals by straps on their metal, out of the row to vias beyond the plate's
 space ("A row of a capacitor's bound keeps other metal of its bottom plate's
 layer the plate's space, ..."), and as that metal differs by PDK, it writes
-their layer by PDK. *Rejected:* a via from below that lands beside a capacitor's
-plate, as the rows engine's side accesses reached a terminal (the terminals
-stand over the plate, and a strap out of the row says where the via stands).
+their layer by PDK. A row of capacitor units' pads are reached so, by straps
+over the top plates; its feet, the ends of its legs on the bottom plates' metal,
+are left by a stub on that metal to a via beyond the row's bound, which an order
+holds there and a wire of a track in the channel on the row's legs' side takes,
+the one wire of the row's own frame that takes a passive row's terminals ("A row
+of capacitor units is a script's word, ..."). *Rejected:* a via from below that
+lands beside a capacitor's plate, as the rows engine's side accesses reached a
+terminal (the terminals stand over the plate, and a strap out of the row says
+where the via stands).
 
 **A wire or a strap lands on a row of cells' pins as on a passive row's
 terminals, a via up from each pin's metal at the pin or the route on the pin's
@@ -12251,18 +12258,59 @@ only the lowering would check, the piece's way the script's to know; an `access`
 whose landing stands beside its pin, the word of the via's pad drawn out to the
 reaching escape, which the construction that the user chose doesn't take.
 
-**A row of capacitor units is a script's word, `capacitor_units`, which no
-diagram writes yet; a script's `exclude_fill` names its passive rows (so a
-capacitor's rows may stand in several statements or some in none), and the host
-holds each stub from a unit's foot to a via that one order holds beyond the
-row's bound, the two next to each other in it, refusing a via, an access or a
-collector on a foot.** An array's rows are computed, how many there are, what
-each holds and how many tracks each channel has following from its bits, which a
-diagram's text of fixed rows can't say (the user's decision 3 of
+**A row of capacitor units is a script's word, `capacitor_units`, and a
+diagram's, whose feet a wire of a track in the row's channel takes; a script's
+`exclude_fill` names its passive rows (so a capacitor's rows may stand in
+several statements or some in none), and each stub from a unit's foot ends at a
+via that one order holds beyond the row's bound, the two next to each other in
+it, by the graph's rule, which the host holds a script's graph to and the
+expansion its own, a via, an access or a collector on a foot refused.** An
+array's rows are computed, how many there are, what each holds and how many
+tracks each channel has following from its bits, which a diagram's text of
+fixed rows can't say (the user's decision 3 of
 proposals/done/expressivity_gaps.md, under stick_hierarchy.md's decision 06 that
-arrays and buses are a script's); the rows' declaration is the format's, so a
-diagram's word waits for the first block with a fixed array of units drawn from
-a diagram, its trigger. `exclude_fill` names rows of cells and passive rows,
+arrays and buses are a script's); the rows' declaration is the format's, and a
+diagram writes fixed rows of units with the same word, its trigger, the first
+block with a fixed array of units drawn from a diagram, met by `fd_ota`'s layout
+drawn left to right, its compensation pair one row of units with an axis in a
+frame among several (proposals/frame_fill.md, "Stick's `capacitor_units`", and
+the user's decision 4 there: a missing word is a reason to make a diagram say
+the case, not to make the layout a script). A diagram's row,
+`capacitor_units(pattern, *, legs, turned = ...)`, takes the script's pattern
+unchanged, by the rows' crate's `unit_places`, `legs` written, as a row's `sd`
+is, and `turned` as a passive row's; `contacts(units, net)` names its pads, the
+units' terminals a, or its feet, b, a net being the one or the other in a row,
+which each variant refuses otherwise at the row, as the two are joined apart and
+may stand at one x; `left`, `right`, `inner` and `outer` name its halves and
+their parts as a row of transistors', and `exclude_fill` takes it. Its pads are
+joined by straps on the metal above the plates, as any passive row's terminals
+are; its feet by a wire of a track in `rows` in the channel on the row's `legs`
+side, with only tracks between, the one wire of a passive row's own frame that
+takes the row's terminals, on the metal above the plates or one whose via's
+stack takes theirs (frontend/checks.rs, `feet_track`). The expansion leaves each
+foot by a stub on the plates' metal to a via onto the wire's layer, the run's
+stop there, and writes an order of two items, the row's bound and the via, the
+via below the bound where the legs leave down and above it where they leave up,
+with their pads, on every layer, beside the channel's ordinary order, which
+holds the track by its first piece without its pads (expansion/feet.rs), as a
+script states `above(bound(row), track)` of each piece; it holds a via on a
+track farther out in the channel too. Each variant refuses, at its place, a
+wire that takes feet from a track elsewhere, on the row's other side, beyond
+another band or in another frame, a strap, a rail or a column's `over` that
+takes them, and a row of units in a diagram with subcells, whose cuts count each
+passive device whole and read no row of units' axis (parts.rs). A `mirror_y`,
+or a `half_turn` without `about`, pairs two rows of units whose legs leave
+opposite ways as row images (`DeclaredFrame.images`, expansion/declarations.rs),
+refusing one that it makes its own image, two whose legs leave one way and a row
+of units paired with a row of another kind (frontend/symmetry.rs,
+`unit_images`); a `half_turn` with `about` pairs points alone; the row keeps its
+axis (`CapacitorUnits.right`), which the rows' pairs' check credits; and Stick's
+centroid guard counts each occupied place of a row of units, as the host's guard
+does, not a capacitor's whole multiplier. procedural_comparisons_test holds
+diagrams of `pair_single` and `two_bit` to their scripts, their rows, what their
+graphs' metal joins, the pairs that their correspondences make of the units'
+terminals and the clearance that each foot's order holds, the generated names
+normalized, and the derived gap that each refuses. `exclude_fill` names rows of cells and passive rows,
 each declared before it and named at most once across the script's calls; the
 messages carry passive row names beside placed-block members (`FillGroup.rows`
 and `FillExclusion.rows`), so a capacitor's rows of units may stand in several
@@ -12290,7 +12338,11 @@ members stand in two rows in unequal shares pins the channel between them, as
 the two-bit fixture does. A stub from a foot (`<row>.<capacitor>.b.<k>`) ends at
 a via, or at a point where a via stands whose stack takes the bottom plates'
 metal, at an end or within it, that one order holds beyond the row's bound on
-the legs' side (procedural/feet.rs): an order that names the row's bound and,
+the legs' side (routing/unit_feet.rs, the crate `unit_feet`, on the graph's
+messages, which the host reads of the graph that a script's things write, each
+foot by its terminal's source and metal, its refusals in their words and their
+things' order, and the expansion of its own graph, where a refusal is a fault of
+Ledare's; procedural/feet.rs): an order that names the row's bound and,
 next to it, the via or a segment that ends at the via or at the point that it
 stands at, that orders their shapes with their pads (no `own`), from the top
 down, the via below the bound where the legs leave down and above it where they
@@ -12321,9 +12373,21 @@ and its `images` pair fixtures in `imaged_units.stk.star` (`pair_imaged_single`,
 `pair_imaged`, `pair_half_turn`, with `imaged_symmetry_test`: 3, 6 and 6
 comparisons per PDK), through DRC, LVS, matching, symmetry (zero mismatches, no
 waivers) and layout goldens on both PDKs, beside the turned rows unalike,
-`pair_refusals_test` and `imaged_refusals_test`. *Rejected:* a diagram's word
-now (no block needs a fixed array, and the words are Stick's front end's and
-expansion's); the stub's check in the lowering, its proof holding a pad off its
+`pair_refusals_test` and `imaged_refusals_test`; and its diagrams,
+`diagram_pair_single`, `diagram_two_bit`, its channel pinned, and
+`diagram_pair_imaged`, two rows of one unit whose legs leave opposite ways under
+a `mirror_y`, through DRC, LVS, matching and symmetry on both PDKs.
+*Rejected:* a diagram's word before a block needed a fixed array of units drawn
+from a diagram (the words are Stick's front end's and expansion's); the feet
+joined by straps, as other passive rows' terminals are (a strap stands at its
+terminals' height, within the row's bound, where the plates' space keeps metal
+off, and a foot needs its via beyond the bound, which a track in the channel
+gives); the host's check reading a script's `Recorder` alone (the expansion
+writes what a script writes by hand, so the rule holds both, on what both
+write); a selector of a unit's terminal, for a row where one net is the pads'
+and the feet's (no block needs one, and a later step can add it); rows of units
+in a diagram with subcells now (the cuts' builder first counts a subcell's share
+of a capacitor's units and reads a row of units' axis); the stub's check in the lowering, its proof holding a pad off its
 own plate (the lowering takes the two as one conductor, and a request names no
 foot); an access or a collector from a foot (its via is the lowering's to place,
 at no thing that an order names before the run); an order that reaches the via

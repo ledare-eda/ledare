@@ -195,8 +195,8 @@ which a script joins as it joins a row of resistors' body, and its other
 terminal a passive terminal, `guard.D0.c` of an N+ diode (the host's fixture
 `diodes_rows.stk.star`, on each PDK, and
 `@ledare//ledare/tests/script_layout_test:diode_row`, drawn through the build's
-actions, its DRC and its LVS). A row of capacitor units is a script's alone
-([Rows of capacitor units](#rows-of-capacitor-units)). **The rows are placed
+actions, its DRC and its LVS). A row of capacitor units is a script's word, and
+a diagram's too ([Rows of capacitor units](#rows-of-capacitor-units)). **The rows are placed
 once:** `place_rows` places them by the rows' own placement, with the inputs
 that the schematic's intents and the statements before it give, checks their
 pairs against the schematic's, and gives the placed rows, whose `pins` are every
@@ -419,7 +419,11 @@ may place a part of the block's own layout instead, drawn apart: a subcell
 ## Rows of capacitor units
 
 An array of capacitor units is drawn as rows of units, which a script computes
-and no diagram writes yet:
+where its rows follow from its bits; a diagram writes fixed rows of units with
+the same word
+([stick_format.md, Passive rows](stick_format.md#passive-rows)), whose expansion
+writes each foot's stub, via and order that a script writes by hand, held to the
+same rule:
 `capacitor_units(name, pattern, legs = "down", turned = {...})` draws one unit
 of the capacitor named at each place of `pattern`, `-` at an empty place, each a
 top plate on a bottom plate of its own with a leg of the bottom plate's metal on

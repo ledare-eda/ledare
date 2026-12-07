@@ -731,7 +731,8 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   array or a pair about a vertical axis (recorded in
   [routing.md](../../internal/decisions/routing.md#procedural-layouts), "A row
   of capacitor units is a script's word, `capacitor_units`, which no diagram
-  writes yet; ...").
+  writes yet; ..."). Done: [frame_fill.md](../frame_fill.md)'s step 3 made it
+  a word of Stick's for `fd_ota`'s layout drawn left to right.
 - **Rows of a diode and of resistors under a top-to-bottom statement.** They
   draw their tap's rail on one side, so they need a drawing with the tap on the
   other side or the tap left out of the comparison; left out of scope here (the
