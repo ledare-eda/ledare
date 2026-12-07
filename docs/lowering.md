@@ -603,8 +603,8 @@ are of, the items that the narrowing found each needed with the others, or else
 the 12 items that most of them are of, and where the diagram writes those items.
 Three frames of a draft whose straps between the frames' bottom rails Stick now
 refuses, as each rail is taken on under its strap
-([Straps](stick_format.md#straps)), said so with that refusal set aside, where
-each of the narrowing's trials was held to a guarded form that stopped:
+([Straps](stick_format.md#straps)), said this with that refusal set aside, while
+the narrowing's trials of whole frames each stopped at their limit:
 
 ```text
 contradictory geometry constraints: the metric solve's budget ran out while narrowing them down: these 93454 of its 203830 can't all hold, but not all of them may be needed.
@@ -618,9 +618,10 @@ By the 145 items of the diagram that they are of, the most rows first, 12 of the
 And 2419 rows of no item of the diagram's, as the rows' and the frames' offsets.
 ```
 
-As the narrowing is, it narrows the same rows to the 8 that can't all hold,
-between `vss_ir`'s landing on the input frame's bottom rail and the output
-frame's bottom rail taken on to `vss_or`.
+With those trials solved plainly, as they are now, the narrowing ends at the 8
+rows that can't all hold, between `vss_ir`'s landing on the input frame's bottom
+rail and the output frame's bottom rail taken on to `vss_or`, each named where
+the diagram writes it.
 
 On native rows (`rows_placing`), a conflict that relates coordinates across the
 rows (y) ends with the room between the rows that the constraints need
