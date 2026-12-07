@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: blocks/fd_ota/fd_ota.proto
+# proto-message: blocks.fd_ota.FdOtaRequirements
+#
+# What a use of the fully differential Miller OTA requires on gf180mcuD, as
+# the amplifier of a fully differential switched-capacitor stage in front of
+# the SAR ADC's fully differential DAC, each output driving one of its two
+# arrays (README.md, "Spec"). What the SAR ADC states about the stage, load,
+# converter_bits, max_settling_time, sampling_capacitance,
+# feedback_capacitance, the output's range, the offset's fractions of it,
+# min_phase_margin and lifetime, is SAR_ADC's
+# (blocks/cdac/requirements/sar_adc.bzl), which BUILD merges over this file.
+# These are the amplifier's levels and costs.
+
+# The inputs' common mode, the stages' virtual grounds: 0.3 of the supply,
+# low, where the PMOS input pair's tail has room to work, and where NMOS
+# switches conduct well, as for the Miller OTA (README.md, "Spec").
+input_level_per_supply { value: 0.3 unit: "1" }
+
+# Where the outputs idle, vcm: the middle of the stage's range, each output
+# a quarter of the full scale, 0.125 of the supply, either side of it
+# (README.md, "Spec").
+common_mode_per_supply { value: 0.5 unit: "1" }
+
+# No use states how far the outputs' common mode may stand from vcm: a fully
+# differential DAC samples both outputs alike, and the output's range is
+# held by the gain at its ends, where the outputs stand. What the block took
+# when the limit was set, with a quarter more: 33.9 mV, the 95 % bound of 50
+# samples' spread at 3 sigma, beside 26.0 mV without mismatch at ss, 125 C
+# and 0.9 of the supply (README.md, "Spec").
+max_common_mode_error { value: 42.4e-3 unit: "V" }
+
+# What the amplifier may draw from the supply: the current that its design
+# is for, 720 uA at 20 uA of bias (README.md, "Sizing"), with 10 % more, as
+# no power budget of the converter gives the stage's fully differential
+# amplifier its share.
+max_supply_current { value: 792e-6 unit: "A" }

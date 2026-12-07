@@ -1,0 +1,440 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+input_level = r().input_level_per_supply * condition().vdd
+common_mode = r().common_mode_per_supply * condition().vdd
+full_scale = (r().highest_output_per_supply - r().lowest_output_per_supply) * condition().vdd
+output_low = -full_scale / 2
+output_high = full_scale / 2
+accuracy = 2 ** -(r().converter_bits + 1)
+swing = full_scale / 2 * r().feedback_capacitance / r().sampling_capacitance
+edge = r().max_settling_time * 0.01
+
+follower = fixture(
+    parameters = [output_level := parameter("V")],
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (30, 14)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(
+            p().bias_current,
+            at = (30, 24),
+            doc = """
+                The bias current, drawn out of ibias into a sink, as a current-sink output of the
+                mirror bank would draw it.
+            """,
+        ),
+        "VCM": vsource(
+            common_mode,
+            at = (24, 24),
+            flip = True,
+            doc = "The outputs' common mode, which the parent holds vcm at.",
+        ),
+        "VIN": vsource(
+            input_level,
+            ac = q("1 V"),
+            at = (4, 16),
+            doc = "The inputs' common mode, the stage's virtual grounds.",
+        ),
+        "CLP": capacitor(
+            r().load,
+            at = (46, 18),
+            doc = "Each output's load: one of the DAC's two arrays, with its wiring.",
+        ),
+        "CLN": capacitor(r().load, at = (54, 20)),
+        "EDIFF": vcvs(
+            q("1 V/V"),
+            at = (64, 20),
+            doc = "The outputs' difference, outp less outn, against vss.",
+        ),
+        "VSHIFT": vsource(
+            output_level - input_level,
+            at = (52, 31),
+            turn = 270,
+            doc = """
+                The level shift that holds the outputs' difference at output_level, inn at the
+                inputs' level.
+            """,
+        ),
+        "LF": inductor(
+            q("1e9 H"),
+            at = (24, 31),
+            turn = 270,
+            doc = """
+                The DC feedback from the level shift to inn, which resonates with CF far below the
+                lowest frequency analysed, as the OTA's follower's does.
+            """,
+        ),
+        "CF": capacitor(
+            q("1 F"),
+            at = (17, 36),
+            flip = True,
+            doc = "Holds inn at its DC level for the AC analysis.",
+        ),
+    },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire("ibias", ["DUT.ibias", "IBIAS.p"]),
+        wire("vcm", ["DUT.vcm", y(20), "VCM.p"]),
+        wire("outp", ["DUT.outp", "CLP.a"]),
+        wire("outn", ["DUT.outn", "CLN.a"]),
+        wire("outp", [(46, 13), x(60), "EDIFF.cp"]),
+        wire("outn", [(54, 15), x(61), "EDIFF.cn"]),
+        wire("diff", ["EDIFF.p", y(13), x(68)]),
+        wire("diff", ["VSHIFT.p", x(68), y(13)]),
+        wire("fb", ["VSHIFT.n", "LF.a"]),
+        wire("inn", ["LF.b", x(17), "DUT.inn"]),
+        wire("inn", ["CF.a", y(31)]),
+    ],
+    labels = [
+        label("inp", at = (13, 13), side = "top"),
+        label("inn", at = (21, 15), side = "bottom"),
+        label("diff", at = (68, 13), side = "right"),
+        label("fb", at = (38, 31), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "IBIAS.n"),
+        label("vss", at = "VCM.n"),
+        label("vss", at = "CLP.b"),
+        label("vss", at = "CLN.b"),
+        label("vss", at = "EDIFF.n"),
+        label("vss", at = "CF.b"),
+    ],
+    doc = """
+        The amplifier with its outputs' difference fed back to inn through a level shift, so that it
+        is held at output_level, inp at the inputs' common mode: closed at DC, which sets the
+        operating point whatever the offset, and open at every frequency that the AC analysis looks
+        at, where VIN's 1 V on inp is a differential input of 1 V, and a common-mode one of half
+        that, which the outputs' difference doesn't see. vcm holds the outputs' common mode.
+    """,
+)
+
+stage = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (40, 20)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(p().bias_current, at = (40, 28), flip = True),
+        "VCM": vsource(common_mode, at = (32, 28), flip = True),
+        "VIN": vsource(
+            input_level,
+            at = (16, 5),
+            doc = "The inputs' common mode, which RFP holds inp at, and the level shift inn at.",
+        ),
+        "RFP": resistor(
+            q("1e9 ohm"),
+            at = (30, 6),
+            doc = """
+                Holds inp at the inputs' level at DC: as RFN, it carries no current that matters
+                during a step.
+            """,
+        ),
+        "CLP": capacitor(
+            r().load,
+            at = (54, 28),
+            doc = "Each output's load: one of the DAC's two arrays, with its wiring.",
+        ),
+        "CLN": capacitor(r().load, at = (62, 28)),
+        "EDIFF": vcvs(q("1 V/V"), at = (72, 20), doc = "The outputs' difference, against vss."),
+        "EMID": vcvs(q("0.5 V/V"), at = (80, 15)),
+        "EHALF": vcvs(
+            q("0.5 V/V"),
+            at = (80, 27),
+            doc = "With EMID above it, the outputs' mean against vss: their common mode, cm.",
+        ),
+        "VSHIFT": vsource(
+            output_low - input_level,
+            at = (70, 46),
+            turn = 270,
+            doc = "Holds the outputs' difference at the full scale's low end.",
+        ),
+        "RFN": resistor(
+            q("1e9 ohm"),
+            at = (30, 46),
+            turn = 270,
+            doc = """
+                The DC feedback from the level shift to inn: its current flows through the feedback
+                capacitors, a time constant of 0.5 ms with 0.5 pF, which moves the outputs by 0.01 %
+                of a step in a settling time.
+            """,
+        ),
+        "VSTEP": vsource(
+            q("0 V"),
+            at = (8, 26),
+            doc = """
+                The sampling capacitor's plate of inn's side, which the step's type drives with its
+                steps, replacing this value.
+            """,
+        ),
+        "EPLATE": vcvs(
+            q("-1 V/V"),
+            at = (14, 17),
+            doc = "The other side's plate, which steps as far the other way.",
+        ),
+        "CSP": capacitor(
+            r().sampling_capacitance,
+            at = (22, 14),
+            turn = 90,
+            doc = "The sampling capacitor of inp's side, into inp.",
+        ),
+        "CSN": capacitor(
+            r().sampling_capacitance,
+            at = (22, 21),
+            turn = 90,
+            doc = "The sampling capacitor of inn's side, into inn.",
+        ),
+        "CFP": capacitor(
+            r().feedback_capacitance,
+            at = (40, 10),
+            turn = 90,
+            doc = "The feedback capacitor from inp to outn.",
+        ),
+        "CFN": capacitor(
+            r().feedback_capacitance,
+            at = (40, 40),
+            turn = 90,
+            doc = "The feedback capacitor from inn to outp.",
+        ),
+    },
+    wires = [
+        wire("level", ["VIN.p", y(2), "RFP.a"]),
+        wire("inp", ["RFP.b", y(10)]),
+        wire("inp", ["CSP.b", x(30), "DUT.inp"]),
+        wire("inp", ["CFP.a", x(30), y(14)]),
+        wire("step", ["VSTEP.p", "CSN.a"]),
+        wire("step", [(8, 21), "EPLATE.cp"]),
+        wire("stepn", ["EPLATE.p", "CSP.a"]),
+        wire("inn", ["CSN.b", "DUT.inn"]),
+        wire("inn", ["CFN.a", x(34), y(21)]),
+        wire("inn", ["RFN.b", x(26), y(21)]),
+        wire("ibias", ["DUT.ibias", "IBIAS.p"]),
+        wire("vcm", ["DUT.vcm", y(25), "VCM.p"]),
+        wire("outp", ["DUT.outp", "EDIFF.cp"]),
+        wire("outp", ["CFN.b", x(48), y(19)]),
+        wire("outp", [(54, 19), "CLP.a"]),
+        wire("outp", [(68, 19), "EMID.cp"]),
+        wire("outn", ["DUT.outn", "EDIFF.cn"]),
+        wire("outn", ["CFP.b", x(50), y(21)]),
+        wire("outn", [(62, 21), "CLN.a"]),
+        wire("outn", [(66, 21), "EHALF.cp"]),
+        wire("half", ["EMID.n", "EHALF.p"]),
+        wire("diff", ["EDIFF.p", y(11), x(76)]),
+        wire("fb", ["VSHIFT.n", "RFN.a"]),
+    ],
+    labels = [
+        label("level", at = (23, 2), side = "top"),
+        label("inp", at = (33, 19), side = "top"),
+        label("inn", at = (30, 21), side = "bottom"),
+        label("step", at = (8, 19), side = "left"),
+        label("stepn", at = (17, 14), side = "top"),
+        label("fb", at = (50, 46), side = "top"),
+        label("diff", at = (76, 11), side = "right"),
+        label("diff", at = "VSHIFT.p"),
+        label("cm", at = "EMID.p"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "VSTEP.n"),
+        label("vss", at = "EPLATE.n"),
+        label("vss", at = "EPLATE.cn"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "IBIAS.n"),
+        label("vss", at = "VCM.n"),
+        label("vss", at = "CLP.b"),
+        label("vss", at = "CLN.b"),
+        label("vss", at = "EDIFF.n"),
+        label("vss", at = "EMID.cn"),
+        label("vss", at = "EHALF.n"),
+        label("vss", at = "EHALF.cn"),
+    ],
+    doc = """
+        The fully differential switched-capacitor stage in its amplifying phase, its outputs'
+        difference at the full scale's low end: each side's sampling capacitor from its plate into
+        its input, inn's from the stepped plate and inp's from its mirror image, and its feedback
+        capacitor from that input to the output of the other sign, inn's to outp, with each output's
+        load, so that the feedback factor is each side's. The level shift and two large resistors
+        set the DC levels, as in the follower: inp at the inputs' level, and inn where the outputs'
+        difference is at the full scale's low end. They carry no current that matters during a step.
+        The outputs' mean, cm, is their common mode.
+    """,
+)
+
+stepping = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (40, 20)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(p().bias_current, at = (40, 28), flip = True),
+        "VCM": vsource(common_mode, at = (32, 28), flip = True),
+        "VIN": vsource(input_level, at = (16, 5)),
+        "RFP": resistor(q("1e9 ohm"), at = (30, 6)),
+        "CLP": capacitor(r().load, at = (54, 28)),
+        "CLN": capacitor(r().load, at = (62, 28)),
+        "EDIFF": vcvs(q("1 V/V"), at = (72, 20)),
+        "VSHIFT": vsource(output_low - input_level, at = (70, 46), turn = 270),
+        "RFN": resistor(q("1e9 ohm"), at = (30, 46), turn = 270),
+        "VSTEP": vsource(
+            swing,
+            transient = pulse(
+                swing,
+                q("0 V"),
+                delay = r().max_settling_time / 2,
+                rise = edge,
+                fall = edge,
+                width = r().max_settling_time - edge,
+                period = 2 * r().max_settling_time,
+            ),
+            at = (8, 26),
+            doc = """
+                The plate stepping every phase, a settling time, down half a phase in and up a phase
+                later, each edge a hundredth of a phase, so that the outputs step across their range
+                and back each period of two phases.
+            """,
+        ),
+        "EPLATE": vcvs(q("-1 V/V"), at = (14, 17)),
+        "CSP": capacitor(r().sampling_capacitance, at = (22, 14), turn = 90),
+        "CSN": capacitor(r().sampling_capacitance, at = (22, 21), turn = 90),
+        "CFP": capacitor(r().feedback_capacitance, at = (40, 10), turn = 90),
+        "CFN": capacitor(r().feedback_capacitance, at = (40, 40), turn = 90),
+    },
+    wires = [
+        wire("level", ["VIN.p", y(2), "RFP.a"]),
+        wire("inp", ["RFP.b", y(10)]),
+        wire("inp", ["CSP.b", x(30), "DUT.inp"]),
+        wire("inp", ["CFP.a", x(30), y(14)]),
+        wire("step", ["VSTEP.p", "CSN.a"]),
+        wire("step", [(8, 21), "EPLATE.cp"]),
+        wire("stepn", ["EPLATE.p", "CSP.a"]),
+        wire("inn", ["CSN.b", "DUT.inn"]),
+        wire("inn", ["CFN.a", x(34), y(21)]),
+        wire("inn", ["RFN.b", x(26), y(21)]),
+        wire("ibias", ["DUT.ibias", "IBIAS.p"]),
+        wire("vcm", ["DUT.vcm", y(25), "VCM.p"]),
+        wire("outp", ["DUT.outp", "EDIFF.cp"]),
+        wire("outp", ["CFN.b", x(48), y(19)]),
+        wire("outp", [(54, 19), "CLP.a"]),
+        wire("outn", ["DUT.outn", "EDIFF.cn"]),
+        wire("outn", ["CFP.b", x(50), y(21)]),
+        wire("outn", [(62, 21), "CLN.a"]),
+        wire("diff", ["EDIFF.p", y(11), x(76)]),
+        wire("fb", ["VSHIFT.n", "RFN.a"]),
+    ],
+    labels = [
+        label("level", at = (23, 2), side = "top"),
+        label("inp", at = (33, 19), side = "top"),
+        label("inn", at = (30, 21), side = "bottom"),
+        label("step", at = (8, 19), side = "left"),
+        label("stepn", at = (17, 14), side = "top"),
+        label("fb", at = (50, 46), side = "top"),
+        label("diff", at = (76, 11), side = "right"),
+        label("diff", at = "VSHIFT.p"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "VSTEP.n"),
+        label("vss", at = "EPLATE.n"),
+        label("vss", at = "EPLATE.cn"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "IBIAS.n"),
+        label("vss", at = "VCM.n"),
+        label("vss", at = "CLP.b"),
+        label("vss", at = "CLN.b"),
+        label("vss", at = "EDIFF.n"),
+    ],
+    doc = """
+        The stage stepping without pause, as its use steps it at most: the stage, its plate a pulse.
+    """,
+)
+
+bench(
+    measurements = {
+        "operating_point": operating_point(
+            testbench(follower, output_level = q("0 V")),
+            voltages = ["outp", "outn"],
+            currents = ["VDD"],
+            doc = """
+                The outputs, whose mean is their common mode, and the supply's current, with the
+                outputs where the amplifier idles.
+            """,
+        ),
+        "offset": amplifier_offset(
+            testbench(follower, output_level = q("0 V")),
+            inp = "inp",
+            held = "inn",
+            doc = """
+                The input-referred offset, v(inp) - v(inn), with the outputs where the amplifier
+                idles, from the operating point alone: inn follows the outputs' difference less the
+                level shift.
+            """,
+        ),
+        "open_loop": open_loop_response(
+            testbench(follower, output_level = q("0 V")),
+            output = "diff",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10e9 Hz"),
+            per_decade = 20,
+            doc = """
+                The differential open-loop gain, unity-gain frequency and phase margin, driving the
+                loads, with the outputs where the amplifier idles: from well below the dominant pole
+                to well above the unity-gain frequency.
+            """,
+        ),
+        "open_loop_low": open_loop_response(
+            testbench(follower, output_level = output_low),
+            output = "diff",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10e9 Hz"),
+            per_decade = 20,
+            doc = """
+                The open-loop response with the outputs' difference at the full scale's low end.
+            """,
+        ),
+        "open_loop_high": open_loop_response(
+            testbench(follower, output_level = output_high),
+            output = "diff",
+            source = "VIN",
+            start = q("1 Hz"),
+            stop = q("10e9 Hz"),
+            per_decade = 20,
+            doc = """
+                The open-loop response with the outputs' difference at the full scale's high end.
+            """,
+        ),
+        "step": switched_capacitor_step(
+            stage,
+            source = "VSTEP",
+            output = "diff",
+            swing = swing,
+            settling_time = r().max_settling_time,
+            tolerance = accuracy * full_scale,
+            doc = """
+                The outputs' difference steps across the full scale and back, as the plates step,
+                each output half of it: how fast each step slews, and how long it takes to settle
+                within half an LSB of the full scale.
+            """,
+        ),
+        "common_mode_step": switched_capacitor_step(
+            stage,
+            source = "VSTEP",
+            output = "cm",
+            swing = swing,
+            settling_time = r().max_settling_time,
+            tolerance = accuracy * full_scale,
+            doc = """
+                The outputs' common mode through the same steps: the second stages slew apart, the
+                rising output on its source's current and the falling one on its driver's, which
+                pulls the common mode away, and the CMFB loop brings it back. How long it takes to
+                stay within half an LSB of the full scale of where it ends, the differential
+                output's own tolerance, is the loop's settling; the type's slew rates and levels are
+                of a step that the common mode doesn't take, which the spec doesn't read.
+            """,
+        ),
+    },
+)

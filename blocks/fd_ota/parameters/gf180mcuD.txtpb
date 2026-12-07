@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: blocks/fd_ota/fd_ota.proto
+# proto-message: blocks.fd_ota.FdOtaParameters
+
+# Sized for the stage's 2 pF on each output, before layout, from the Miller
+# OTA's sizes for the same stage, and checked against the spec by a sweep
+# (README.md, "Sizing").
+
+# 80 uA per side. 0.56 um long, twice the least, as GF180MCU's MP.9 asks of
+# a matched pair; half the Miller OTA's width, which held the unity-gain
+# frequency to 213 MHz at ff and -40 C, where the phase margin fell past
+# the nulling resistor's pole. Eight fingers of 3 um.
+input {
+  w { um: 24 }
+  l { um: 0.56 }
+  fingers: 8
+}
+# The NMOS unit: 20 uA in M10, four units of it in each load, two in the
+# CMFB amplifier's tail. 1 um long, as the Miller OTA's mirror.
+load {
+  w { um: 4 }
+  l { um: 1 }
+  fingers: 1
+}
+# The PMOS unit of the 20 uA bias diode, and its copies at the same current
+# density, as the Miller OTA's.
+bias {
+  w { um: 16 }
+  l { um: 0.5 }
+  fingers: 2
+}
+# The tail: 80 uA of M5, half of the loads' 160 uA, and 80 uA of M16, four
+# units of M13 at its 20 uA (4 x 4 = 2 x 4 + 4 x 2).
+tail_ratio: 4
+load_ratio: 4
+cmfb_ratio: 2
+control_ratio: 4
+# 240 uA in each second stage: its transconductance into the output's 2 pF
+# sets the second pole, which the unity-gain frequency has to stay below.
+source_ratio: 12
+# The Miller OTA's M6 at the same current density, 48 um at 0.5 um, eight
+# fingers of 6 um.
+driver {
+  w { um: 48 }
+  l { um: 0.5 }
+  fingers: 8
+}
+# 20 uA per side, 8 um at 1 um.
+cmfb_input {
+  w { um: 8 }
+  l { um: 1 }
+  fingers: 2
+}
+# 0.62 pF a side, 6.4 x 47 um: the Miller OTA's 7.2 um leaves the unity-gain
+# frequency 5.6 % above its least, 6.4 um 14.7 %, with 66 degrees of phase
+# margin (README.md, "Sizing").
+cc_width { um: 6.4 }
+cc_length { um: 47 }
+# About 2.2 kohm a side (1029 ohm/sq, plus 170 ohm of heads).
+rz_length { um: 2 }
+rz_width { um: 1 }
+# About 51 kohm a side, 50 um at 1 um: it loads each output for the
+# differential signal, so it stands well above the second stage's output
+# resistance (README.md, "Design").
+sense_length { um: 50 }
+sense_width { um: 1 }
+bias_current { value: 20e-6 unit: "A" }

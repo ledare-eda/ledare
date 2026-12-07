@@ -1,0 +1,179 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
+edition = "2023";
+
+package blocks.fd_ota;
+
+import "ledare/parameters.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/units.proto";
+
+message FdOtaParameters {
+  // The PMOS input pair, M1 and M2.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The NMOS unit of the bias's sinks: the diode M10, one unit, which the
+  // bias current reaches through M9; the first stage's loads M3 and M4,
+  // `load_ratio` units each; and the CMFB amplifier's tail M15,
+  // `cmfb_ratio` units.
+  ledare.MosfetSize load = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The PMOS unit of the bias's sources: the diode M8, which the bias
+  // current flows out of into a sink at `ibias`, one unit; M9, which
+  // copies it into M10, one unit; the first stage's fixed tail M5,
+  // `tail_ratio` units; the second stage's sources M7a and M7b,
+  // `source_ratio` units each; the CMFB amplifier's diode loads M13 and
+  // M14, one unit each; and the tail's part that the CMFB amplifier
+  // sets, M16, `control_ratio` units of M13.
+  ledare.MosfetSize bias = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The first stage's fixed tail M5, in units of M8.
+  int32 tail_ratio = 4 [(ledare.at_least) = 1];
+  // Each first-stage load, M3 and M4, in units of M10.
+  int32 load_ratio = 5 [(ledare.at_least) = 1];
+  // Each second-stage source, M7a and M7b, in units of M8.
+  int32 source_ratio = 6 [(ledare.at_least) = 1];
+  // The CMFB amplifier's tail M15, in units of M10.
+  int32 cmfb_ratio = 7 [(ledare.at_least) = 1];
+  // The tail's part that the CMFB amplifier sets, M16, in units of M13,
+  // whose current it copies. The loads take what the tail gives: four
+  // `load_ratio` units of the bias current equal two `tail_ratio` and
+  // `control_ratio` times `cmfb_ratio`, so that M13 carries half of the
+  // CMFB tail where the outputs' common mode is `vcm` (the schematic's
+  // `require`).
+  int32 control_ratio = 8 [(ledare.at_least) = 1];
+  // The second stage's NMOS common-source transistors, M6a and M6b.
+  ledare.MosfetSize driver = 9 [features.field_presence = LEGACY_REQUIRED];
+  // The CMFB amplifier's NMOS pair, M11, on the outputs' sensed common
+  // mode, and M12, on `vcm`.
+  ledare.MosfetSize cmfb_input = 10 [features.field_presence = LEGACY_REQUIRED];
+  // The Miller capacitors CCa and CCb, MIM capacitors, each
+  // `cc_multiplier` units of `cc_width` by `cc_length` on one bottom
+  // plate: a PDK's MIM unit has a most width and length.
+  ledare.Length cc_width = 11 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length cc_length = 12 [features.field_presence = LEGACY_REQUIRED];
+  int32 cc_multiplier = 13 [
+    default = 1,
+    (ledare.at_least) = 1
+  ];
+  // The nulling resistors RZa and RZb in series with them, poly
+  // resistors, each `rz_multiplier` strips in parallel; their width is
+  // the PDK's least (or its only one) unless given.
+  ledare.Length rz_length = 14 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length rz_width = 15;
+  int32 rz_multiplier = 16 [
+    default = 1,
+    (ledare.at_least) = 1
+  ];
+  // The common-mode sense RCa and RCb, a poly resistor from each output to
+  // `cm`, each `sense_multiplier` strips in parallel; their width is the
+  // PDK's least (or its only one) unless given.
+  ledare.Length sense_length = 17 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length sense_width = 18;
+  int32 sense_multiplier = 19 [
+    default = 1,
+    (ledare.at_least) = 1
+  ];
+  // The bias current the amplifier is sized for, which the spec draws from
+  // `ibias`.
+  ledare.Quantity bias_current = 20 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
+}
+
+// What a use requires of the fully differential Miller OTA, as the
+// amplifier of a fully differential switched-capacitor stage in front of
+// the SAR ADC's fully differential DAC, each output driving one of its two
+// arrays: what the SAR ADC states about the stage (SAR_ADC in
+// blocks/cdac/requirements/sar_adc.bzl, which BUILD puts here), and the
+// costs and levels of its own, which requirements/<pdk>.txtpb give.
+message FdOtaRequirements {
+  // The load on each output: one of the DAC's two arrays, which samples
+  // it, and the wiring between them.
+  ledare.Quantity load = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
+  // The converter's resolution: the stage settles to half its LSB, 2^-9
+  // of the differential full scale for 8 bits, from which the spec derives
+  // the least DC gain and unity-gain frequency.
+  int32 converter_bits = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The time in which the stage's differential output settles to half an
+  // LSB, each way across the full scale: a phase of a conversion.
+  ledare.Quantity max_settling_time = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "s"
+  ];
+  // Each side's sampling capacitor, into its virtual ground, and its
+  // feedback capacitor, from there to the output of the other side's
+  // sign, whose ratio is the feedback factor.
+  ledare.Quantity sampling_capacitance = 4 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
+  ledare.Quantity feedback_capacitance = 5 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "F"
+  ];
+  // The most input-referred offset, as fractions of the differential
+  // output's full scale: at 3 sigma from mismatch, over Monte Carlo
+  // samples at the nominal condition, and without mismatch, at every
+  // condition.
+  ledare.Quantity max_offset_3sigma_per_full_scale = 6 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  ledare.Quantity max_systematic_offset_per_full_scale = 7 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  // The ends of the stage's output range, its full scale, as fractions of
+  // the supply: the differential output's, outp less outn, from minus half
+  // its span to plus half, so that each output swings a quarter of it
+  // either side of `vcm` (`common_mode_per_supply`). The gain and the phase
+  // margin are held where the outputs idle and at both ends.
+  ledare.Quantity lowest_output_per_supply = 8 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  ledare.Quantity highest_output_per_supply = 9 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  // The least phase margin of the differential loop, at unity feedback.
+  ledare.Quantity min_phase_margin = 10 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "rad"
+  ];
+  // The most supply current, what the amplifier may cost.
+  ledare.Quantity max_supply_current = 11 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
+  // Where the use's chip runs for its lifetime, the junction temperature
+  // and the supplies, which the electromigration and voltage checks hold
+  // the layout to once the block has one: stated on each process whose
+  // descriptor gives electromigration limits.
+  ledare.Lifetime lifetime = 12;
+  // The inputs' common mode, the stage's virtual grounds, as a fraction of
+  // the supply: low, where the PMOS input pair's tail has room to work,
+  // and where NMOS switches conduct well.
+  ledare.Quantity input_level_per_supply = 13 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  // Where the outputs idle, `vcm`, as a fraction of the supply, which the
+  // spec multiplies by the supply at each condition: the CMFB amplifier
+  // holds the outputs' common mode there, and each output swings a quarter
+  // of the full scale either side of it, within the stage's range.
+  ledare.Quantity common_mode_per_supply = 14 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "1"
+  ];
+  // The most that the outputs' common mode stands from `vcm`: at DC without
+  // mismatch, at every condition, and at 3 sigma from mismatch, over Monte
+  // Carlo samples at the nominal condition.
+  ledare.Quantity max_common_mode_error = 15 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+}

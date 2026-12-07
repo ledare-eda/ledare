@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: blocks/fd_ota/fd_ota.proto
+# proto-message: blocks.fd_ota.FdOtaParameters
+
+# Sized for the stage's 1 pF on each output, before layout, from the Miller
+# OTA's sizes for the same stage, and checked against the spec by a sweep
+# (README.md, "Sizing").
+
+# 60 uA per side. 48 um, twice the Miller OTA's, for the tail's room: at
+# fs (slow PMOS), -40 C and 0.9 of the supply its |V_GS| is what leaves the
+# tail room to work (README.md, "Design"). Sixteen fingers of 3 um.
+input {
+  w { um: 48 }
+  l { um: 0.5 }
+  fingers: 16
+}
+# The NMOS unit: 20 uA in M10, three units of it in each load, two in the
+# CMFB amplifier's tail. 1 um long, as the Miller OTA's mirror.
+load {
+  w { um: 8 }
+  l { um: 1 }
+  fingers: 2
+}
+# The PMOS unit of the 20 uA bias diode, and its copies at the same current
+# density: 16 um, twice the Miller OTA's, so that the tail, M16 and the
+# second stages' sources work with less voltage across them. At the Miller
+# OTA's 8 um the tail can't give the loads' current at fs (slow PMOS), -40 C
+# and 0.9 of the supply, and the outputs stay at the supply (README.md,
+# "Sizing").
+bias {
+  w { um: 16 }
+  l { um: 0.5 }
+  fingers: 4
+}
+# The tail: 40 uA of M5, a third of the loads' 120 uA, and 80 uA of M16,
+# four units of M13 at its 20 uA (4 x 3 = 2 x 2 + 4 x 2): with M16 the
+# larger part, the CMFB amplifier follows what M5 can't give, and the
+# outputs' common mode spreads less over Monte Carlo (README.md, "Sizing").
+tail_ratio: 2
+load_ratio: 3
+cmfb_ratio: 2
+control_ratio: 4
+# 180 uA in each second stage, as the Miller OTA's one.
+source_ratio: 9
+# As the Miller OTA's M6: 36 um at 1 um, eight fingers of 4.5 um.
+driver {
+  w { um: 36 }
+  l { um: 1 }
+  fingers: 8
+}
+# 20 uA per side, 16 um at 1 um.
+cmfb_input {
+  w { um: 16 }
+  l { um: 1 }
+  fingers: 4
+}
+# About 1.16 pF a side, three of the Miller OTA's units of 16.4 x 11.51 um
+# on one bottom plate.
+cc_width { um: 16.4 }
+cc_length { um: 11.51 }
+cc_multiplier: 3
+# About 1.7 kohm a side, three strips of 3.9 um: the Miller OTA's 4.3 um
+# leaves 62 degrees of phase margin, 3.6 um leaves the unity-gain frequency
+# 1.2 % above its least, and 3.9 um gives 69.5 degrees and 3.6 % (README.md,
+# "Sizing").
+rz_length { um: 3.9 }
+rz_multiplier: 3
+# About 50 kohm a side, one strip of 45 um (387 ohm/sq, plus 610 ohm of
+# heads): it loads each output for the differential signal, so it stands
+# well above the second stage's output resistance (README.md, "Design").
+sense_length { um: 45 }
+bias_current { value: 20e-6 unit: "A" }
