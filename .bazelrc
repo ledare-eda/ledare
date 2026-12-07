@@ -27,9 +27,6 @@ build --output_groups=+pdk_names
 # (ledare/lint/quantity_dimensions.bzl).
 build --aspects=//ledare/lint:quantity_dimensions.bzl%quantity_dimensions
 build --output_groups=+quantity_dimensions
-# Hold every spec check's Rust `BlockUnderTest` byte-for-byte equal to Python's
-# in this repository alone (docs/proposals/block_under_test_in_rust.md, step 1).
-build --//ledare/spec/dut:parity_tests
 build --incompatible_default_to_explicit_init_py
 # Bazel holds a target that names a `testonly` rule's output file to
 # `testonly` too, as it does one that names the rule: so that no target that

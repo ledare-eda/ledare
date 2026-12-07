@@ -124,7 +124,7 @@ spec_runner_simulations_test(
         "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     files = {
-        "--generator": "ledare/tests/scheduling_test/staged_generator.binpb",
+        "--circuit": "ledare/tests/scheduling_test/staged_gf180mcuD_schematic_circuit.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/staged_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/scheduling_test/staged_gf180mcuD_requirements.binpb",
     },
@@ -232,8 +232,7 @@ ledare_variant(
             "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
         },
         files = {
-            # The block's, which its variants take.
-            "--generator": "ledare/tests/scheduling_test/five_generator.binpb",
+            "--circuit": "ledare/tests/scheduling_test/%s_gf180mcuD_schematic_circuit.binpb" % target,
             "--parameters-file": "ledare/tests/scheduling_test/%s_gf180mcuD_parameters.binpb" % target,
             "--requirements-file": "ledare/tests/scheduling_test/%s_gf180mcuD_requirements.binpb" % target,
         },
@@ -357,7 +356,7 @@ spec_runner_simulations_test(
         "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     files = {
-        "--generator": "ledare/tests/scheduling_test/scheduled_generator.binpb",
+        "--circuit": "ledare/tests/scheduling_test/nominal_gf180mcuD_schematic_circuit.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.binpb",
     },

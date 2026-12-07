@@ -33,23 +33,6 @@ test_suite(
     tests = [":stages_wide_second_gf180mcuD_children"],
 )
 
-# Sweeps tag every variant's tests `manual` so wildcards run no simulations;
-# this suite exposes the per-check `BlockUnderTest` parity tests of the parent
-# and child sweep variants (which run no simulation) to `bazel test //...`
-# (docs/proposals/block_under_test_in_rust.md, step 1).
-test_suite(
-    name = "sweeps_block_under_test_parity_tests",
-    tests = [
-        ":circuit_base_sky130A_block_under_test_parity_test",
-        ":circuit_second_wide_child_second-_sky130A_block_under_test_parity_test",
-        ":circuit_second_wide_sky130A_block_under_test_parity_test",
-        ":stages_wide_second_child_second-_gf180mcuD_block_under_test_parity_test",
-        ":stages_wide_second_child_second-_gf180mcuD_postlayout_block_under_test_parity_test",
-        ":stages_wide_second_gf180mcuD_block_under_test_parity_test",
-        ":stages_wide_second_gf180mcuD_postlayout_block_under_test_parity_test",
-    ],
-)
-
 # Its parameters, and its record, which names the child variant, and whose
 # checks all built. Small: it reads the build's outputs.
 py_test(

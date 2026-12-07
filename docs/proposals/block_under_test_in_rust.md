@@ -9,11 +9,12 @@ Status: proposed on 2026-12-07, at the user's request, together with
 [child_forms.md](child_forms.md), and revised the same day after five reviews of
 #288. On 2026-12-07 the user decided to build it, reopening
 [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 for the block
-under test, dropped the determinism case, and chose a `.txtpb` data file for the
-gradients ([The user's decisions](#the-users-decisions)); step 1 is done (all
-588 runnable parity tests byte-equal, with no variant circuit difference).
-child_forms.md does not wait on it ([Why](#why)). The figures are of main
-`8d3e1dd98`.
+under test, dropped the determinism case, chose a `.txtpb` data file for the
+gradients, and chose running the Rust binary as a subprocess for the remaining
+Python callers in step 3 ([The user's decisions](#the-users-decisions)); step 1
+is done (all 588 runnable parity tests byte-equal, with no variant circuit
+difference) and step 2 (the switch) is done. child_forms.md does not wait on it
+([Why](#why)). The figures are of main `8d3e1dd98`.
 
 Before a spec check plans anything, a Python program writes what the runner,
 which is Rust, reads of the check's block: the block under test, from its
@@ -339,8 +340,9 @@ Python that calls this code outside the ordinary checks' actions:
   extraction through extracted.py, and the scripts take a checked netlist's
   stress from its report (`with_recorded_stress`).
 
-[Open](#open), 1, is what becomes of the first three groups. The last keeps
-extracted.py and that helper until those scripts move.
+[The user's decisions](#the-users-decisions), 5, decides what becomes of the
+first three groups. The last keeps extracted.py and that helper until those
+scripts move.
 
 ## Steps
 
@@ -398,12 +400,12 @@ extracted.py and that helper until those scripts move.
    which runs dut.py's `main`; the miller OTA's program writes no cases.
 
 3. **The callers, the tests and the deletion.** The three checks' programs, the
-   benches' scripts and the tests that call this code move as [Open](#open), 1,
-   decides; `chosen_records` is written anew or its files kept; dut.py,
-   places.py and block.py's builders go, with their tests; the gradients' module
-   goes with its last reader, and the test that held it to the data;
-   cpython_shaped_helpers.md's list of what waits on the cell model's port loses
-   this group.
+   benches' scripts and the tests that call this code move as
+   [The user's decisions](#the-users-decisions), 5, decides; `chosen_records` is
+   written anew or its files kept; dut.py, places.py and block.py's builders go,
+   with their tests; the gradients' module goes with its last reader, and the
+   test that held it to the data; cpython_shaped_helpers.md's list of what waits
+   on the cell model's port loses this group.
 
 4. **The copies folded.** Step 1's crates were written to rerun no existing
    action, so where reuse would have meant editing a crate that another program
@@ -532,16 +534,18 @@ On 2026-12-07:
    it. The places case stays: the Rust program writes its entry in `cases` as
    the Python does, by which the runner deals it to a shard and keeps its error
    (ledare/spec/runner/report.rs).
+5. **The remaining Python callers: subprocess.** For step 3, the Python callers
+   outside the ordinary spec checks (the three benches' `bench_calls.py`, the
+   two tests, and the two custom `dut_module` programs) write their inputs to
+   files and invoke `//ledare/spec/dut:block_under_test` as a subprocess from
+   runfiles, matching how `ScriptGenerator` runs the schematic programs. No new
+   Python/Rust binding is added; the program's CLI is the interface, gaining one
+   input for a changed module of cards without LVS (for diagnostics and the
+   Miller OTA sensitivity check).
 
 ## Open
 
-1. **The callers.** A binding of the Rust program, bytes in and bytes out, is
-   one new function between Python and Rust and leaves the scripts and tests as
-   they are. Making them actions over the program's output adds none:
-   plain_pair_dut.py already only edits the message. The miller OTA's needs the
-   program to take changed cards without their LVS, or a binding. This is
-   settled before step 3, and the three checks' programs before their
-   `py_binary` can go.
+None (Open 1 was settled by decision 5 above).
 
 ## Rejected
 

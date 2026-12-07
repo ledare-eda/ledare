@@ -372,36 +372,22 @@ class SpecTestTest(unittest.TestCase):
         self,
     ) -> None:
         """`--test` judges the selected methods and the check's own errors,
-        which are of no method: a generator that isn't deterministic, and
-        fingers that a gradient can't place."""
+        which are of no method: fingers that a gradient can't place."""
         report = _passing()
-        pdk = pdk_testing.load("sky130A")
-        built = drifting(NoParameters(), pdk)
         dut_block.run_cases(
-            [
-                dut_block.determinism_case(
-                    f"{__name__}:drifting",
-                    _DRIFTING,
-                    NoParameters(),
-                    pdk,
-                    built,
-                    report,
-                ),
-                dut_block.places_case(_unplaceable(), report),
-            ],
+            [dut_block.places_case(_unplaceable(), report)],
             report,
         )
         (path,) = _written(report)
         code, printed = _test(path, "--test=test_threshold")
         self.assertEqual(code, 1)
         self.assertIn("PASS test_threshold/threshold", printed)
-        self.assertIn("2 failure(s):", printed)
-        self.assertIn("determinism: ", printed)
+        self.assertIn("1 failure(s):", printed)
         self.assertIn("places: a gradient can't place the fingers of", printed)
-        # They are no method of the spec's to select.
-        code, printed = _test(path, "--test=determinism")
+        # It is no method of the spec's to select.
+        code, printed = _test(path, "--test=places")
         self.assertEqual(code, 1)
-        self.assertIn("the reports have no test determinism", printed)
+        self.assertIn("the reports have no test places", printed)
 
 
 if __name__ == "__main__":

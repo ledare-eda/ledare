@@ -4437,10 +4437,10 @@ LedareBlockInfo's `spec` is the hooks' reference,
 `spec_data` the files, which the runner's actions read, each an input of what
 reads it alone ("A spec of data reaches only the actions that read it, ...");
 its code, `name_code` and `name_schematic_code`, carries neither
-`//ledare/spec:data_spec` nor the gradients' module, which the programs that
-read the spec depend on through its LedareBlockInfo, so that every program that
-imports a spec by its reference imports it unchanged; and the types' libraries
-are apart, the verification's `name_measurement_types`, which the block's
+`//ledare/spec:data_spec`, which the programs that read the spec depend on
+through its LedareBlockInfo, so that every program that imports a spec by its
+reference imports it unchanged; and the types' libraries are apart, the
+verification's `name_measurement_types`, which the block's
 `name_measurement_types` forwards and the sweep alone carries, as a check calls
 each type's program. *Rejected:* `spec_of_data(...)`, a struct that the block's
 `spec` took (a struct that a function returns into an attribute, which a
@@ -4462,23 +4462,22 @@ generated module, which the descriptors name).
 **A spec of data reaches only the actions that read it, each as an input of its
 own, and so do the libraries that import it as a spec's class, never through the
 block's code: the runner's actions its bench, spec, descriptors and types'
-descriptions; the sweep, and a block's tests that run its tests, its whole file,
-`name_data_spec`; every other program that reads its hooks, the requirements'
-tool, the checks that read its hooks, the children test and a parameters
-library, its hooks, `name_hooks_spec`, which an action writes of the whole file
-with what the class reads alone; and those of them that import its class, the
-class's libraries, `//ledare/spec:data_spec` and the gradients' module, which
-the block's LedareBlockInfo names (`spec_libraries`), of which a spec check's
-`dut` program takes the gradients' module alone (`process_library`), and a
-children test, whatever its block's spec, what makes a class of a child's spec
-of data, where the Rust programs of the electromigration check's pool, which
-build its hooks with the runner's crate, take none.** The verification
-(`ledare_verification`) makes the two sets of Python as two targets,
-`name_spec_deps`, what imports the spec as a class with the gradients' module,
-and `name_measurement_types`, the types' libraries, which its `name` gives the
-block apart in LedareVerificationInfo, so that a program that reads the spec
-gets no measurement's code; a block's `name_measurement_types` forwards the
-second, as a variant names its block's by a label that it derives and BUILD
+descriptions; the block under test's action its compiled gradients data,
+`name_process.binpb`; the sweep, and a block's tests that run its tests, its
+whole file, `name_data_spec`; every other program that reads its hooks, the
+requirements' tool, the checks that read its hooks, the children test and a
+parameters library, its hooks, `name_hooks_spec`, which an action writes of the
+whole file with what the class reads alone; and those of them that import its
+class, the class's libraries, `//ledare/spec:data_spec`, which the block's
+LedareBlockInfo names (`spec_libraries`), and a children test, whatever its
+block's spec, what makes a class of a child's spec of data, where the Rust
+programs of the electromigration check's pool, which build its hooks with the
+runner's crate, take none.** The verification (`ledare_verification`) makes the
+two sets of Python as two targets, `name_spec_deps`, what imports the spec as a
+class, and `name_measurement_types`, the types' libraries, which its `name`
+gives the block apart in LedareVerificationInfo, so that a program that reads
+the spec gets no measurement's code; a block's `name_measurement_types` forwards
+the second, as a variant names its block's by a label that it derives and BUILD
 files name it (*rejected:* one library of both, or one provider that merged
 them, which every program that reads the spec would carry). The hooks' file
 (ledare/spec/runner/hooks_spec.rs) holds the spec's DC states and activities
@@ -4603,41 +4602,43 @@ planning would rerun, for an output that only a spec that measures nothing
 needs); no planning for such a spec (its files would go unchecked until its
 report).
 
-**What only Python builds of a spec check's block, a program of the framework's
-writes for the runner, one action a check (`ledare/spec/dut`, `BlockUnderTest`
-of dut.proto): the block under test, from its generator or extracted from its
-layout, with its fingers' places, its units and its scale of the stress, as a
-fixture of it alone; its parameters and its use's requirements in binary; the
-PDK's descriptor; the estimates of a mismatch that its samples deal, of the
-block's choices; the coefficients of its estimates of a finger's stress, by
-cell, which what ngspice read back is held to; what the check's report records
-that only Python makes of the block; and the figures beside its messages that a
-spec's expressions read, its layout's area and width and the gradients that
-every spec assumes.** It builds the block through the helpers of its own
-package, ledare/spec/dut/block.py, `with_places` and `with_stress`, which the
-Python check imported until it went, so that it was the block that the Python
-check simulated, and a sweep's variant's is built alike; and it records through
-them what its netlist rests on, the estimates of a finger's stress that its
-fingers take, and whether its generator is deterministic and its extracted
-fingers can be placed (`record_resting`, `record_stressed`, `determinism_case`,
-`places_case`), each of a block and a PDK. Of each estimate of a mismatch, it
-writes the record that the runner's report holds (`record_chosen`), but the
-device class and the tests, which the runner adds; `//ledare/spec/dut:dut_test`
-holds it to the records that the Python check made, written down when it went. A
-spec of data declares no requirements' message, as a Python spec's class does,
-so its verification names it (`ledare_verification`'s `requirements_message`),
-and the module of the gradients too (`process`, which blocks/process.py is), as
-the framework doesn't read blocks. *Rejected:* the extraction's reader and the
-places ported to Rust now (much of the layout's Python, for what no type needs
-but as a testbench's block); requirements read by the runner from their text
-(buffa's reflection reads no text format); the PDK's descriptor from
-//ledare/pdk (private to its package, and the program loads the PDK anyway); the
-helpers left in runner.py while the Python check lived, which the block under
-test's program would carry with its planning, its pool and its reports' code,
-for a dozen functions of its own (an edit of the Python check reran every block
-under test's action until they moved); the gradients in the PDK's descriptor (as
-"Every spec assumes the gradients that `blocks/process.py` states, ..." rejects)
-or in the runner (the framework's, which doesn't make the assumption).
+**A shared Rust program builds a spec check's block under test, one action a
+check (`//ledare/spec/dut:block_under_test`, `BlockUnderTest` of `dut.proto`):
+the block under test, from its built schematic circuit
+(`<name>_<pdk>_schematic_circuit.binpb`) or extracted from its layout, with its
+fingers' places, its units and its scale of the stress, as a fixture of it
+alone; its parameters and its use's requirements in binary, checked against the
+verification's descriptors; the PDK's descriptor and simulator facts; the
+estimates of a mismatch that its samples deal, of the block's choices; the
+coefficients of its estimates of a finger's stress, by cell, which what ngspice
+read back is held to; what the check's report records of the block (what its
+netlist rests on, the estimates of a finger's stress that its fingers take, and
+the `places` case); and the figures beside its messages that a spec's
+expressions read, its layout's area, width and wiring coupling and the gradients
+that every spec assumes (`ledare.spec.ProcessGradients`, compiled from
+`ledare_verification`'s `process`).** Every ordinary spec check runs this one
+Rust binary (`LedareBlockUnderTest`), declaring no per-check `py_binary` and
+starting no Python (step 2 of `docs/proposals/block_under_test_in_rust.md`,
+after step 1 held it byte-for-byte equal to `dut.py` on all 588 runnable checks
+of this repository). The determinism case was dropped at the switch: the program
+reads the built circuit from Ledare's deterministic Rust front ends rather than
+running a Python generator, and writes no `"determinism"` case in `cases`; only
+the `"places"` case stays. A test declaring a custom `dut_module` through
+`rules_for_tests.spec_check_report` keeps its Python program until step 3 moves
+the remaining callers onto the Rust binary as a subprocess, passing its own
+`process_libraries` and `process_module` where it reads gradients. A spec of
+data declares no requirements' message, as a Python spec's class did, so its
+verification names `parameters_message` and `requirements_message`, and the
+gradients data file (`process`, e.g. `//blocks:process.txtpb`), as the framework
+doesn't read `blocks`. *Rejected:* keeping a per-check Python `dut.py` binary
+(593 `py_binary` targets, Python startup in every check, and duplicated Rust/
+Python logic); keeping Python as a wrapper of a Rust library (still a
+`py_binary` and Python startup per check); folding it into `spec_runner plan`
+(an edit of the runner would rebuild every block under test, whereas keeping it
+a separate action lets unchanged `BlockUnderTest` outputs stay cached); the
+gradients in the PDK's descriptor (as "Every spec assumes the gradients that
+`blocks/process.txtpb` states, ..." rejects) or in the runner (the framework's,
+which doesn't make the assumption).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -6072,22 +6073,26 @@ netlist's stress didn't give).
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),
 the check's cases dealt round-robin among its shards by their sorted names, the
-block's Determinism and Places cases among them: the records that `dut` wrote;
-the supply's cap, its kind and sources, and the tests that state a supply above
-it; the mismatches of Ledare's choosing, by its plan's sessions; what its
-sessions simulated and read back of a finger's stress, each distinct session
-once; each test's measurements at each condition, the tests in their names'
-order, each named `test_<name>`, and so in the chosen mismatches' tests, where
-the plan's ids name the spec's tests without the prefix; and the summaries and
-text of the crate `reports`.** So a sharded check's report, its shards' merged
-in their indices' order by the merge that the reading has (`reading.merge`), was
-the Python check's, the errors', the summaries' and which of the worst cases
-that tie is kept among them, which no global order of the measurements would
-keep (`//ledare/spec/runner:runner_test`). Each expectation is evaluated
-natively (`evaluation.rs`): its value, then its limit, each an expression typed
-in the units of its names' values and evaluated by the quantity crate, a
-measure's figures read from its call's extraction by its id, and a statistic of
-a population from its samples' or cases' figures in their order: `sigma` and
+block's Places case among them (the Determinism case was dropped for ordinary
+checks at the switch to `//ledare/spec/dut:block_under_test`, and stays only on
+custom Python `dut` checks until step 3 of
+`docs/proposals/block_under_test_in_rust.md`): the records that the
+block-under-test action wrote; the supply's cap, its kind and sources, and the
+tests that state a supply above it; the mismatches of Ledare's choosing, by its
+plan's sessions; what its sessions simulated and read back of a finger's stress,
+each distinct session once; each test's measurements at each condition, the
+tests in their names' order, each named `test_<name>`, and so in the chosen
+mismatches' tests, where the plan's ids name the spec's tests without the
+prefix; and the summaries and text of the crate `reports`.** So a sharded
+check's report, its shards' merged in their indices' order by the merge that the
+reading has (`reading.merge`), was the Python check's, the errors', the
+summaries' and which of the worst cases that tie is kept among them, which no
+global order of the measurements would keep
+(`//ledare/spec/runner:runner_test`). Each expectation is evaluated natively
+(`evaluation.rs`): its value, then its limit, each an expression typed in the
+units of its names' values and evaluated by the quantity crate, a measure's
+figures read from its call's extraction by its id, and a statistic of a
+population from its samples' or cases' figures in their order: `sigma` and
 `mean` as the crate's estimates, with the estimate's arithmetic ("An expression
 of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
 sensitivity to a gradient as the worst over the direction, a quantity; then
@@ -7988,25 +7993,27 @@ bound therefore belongs to the spec's gradient measurement, independently of the
 matching preset. *Rejected:* a geometric preset's bound on circuit offset (would
 need a bench and a circuit-dependent conversion from geometry to behavior).
 
-**Every spec assumes the gradients that `blocks/process.py` states, and gives
+**Every spec assumes the gradients that `blocks/process.txtpb` states, and gives
 each a tenth of its budget.** The blocks whose pairs or arrays are drawn to
 cancel gradients, or plain by choice, have a gradient test: the low-offset OTA,
 the preamplifier, the StrongARM, the double tail, the folded cascode and the
 mirror bank (proposals/done/gradient.md's step 5). The size of a gradient is an
 assumption about the process, not about a block: the blocks of one die see one.
-So `blocks/process.py` states it once, per PDK, as
-`blocks/cdac/requirements/sar_adc.bzl` states what the converter gives the
-blocks around its array, and every spec reads it there: 10 mV/mm of threshold
-and 1 %/mm of current factor on both PDKs, each polarity a gradient of its own
-in any direction, the low-offset OTA's assumption until now. Each spec lets the
-change that each gradient causes be a tenth of its budget for the random change,
-at 3 sigma (the offset's, or the mirror bank's error of a ratio), as the
-low-offset OTA's did. It adds to the random change, which the spec's Monte Carlo
-test still bounds by the whole budget, so that at worst, both gradients in their
-worst directions add a fifth to it; the share is the same in every spec, so that
-the specs weigh a gradient alike. A limit is that share over the assumed
-gradient: of the comparators' 30 mV, 300 µm (µV of offset per mV/mm) and 3 mV
-per %/mm; of the preamplifier's 15 mV, 150 µm and 1.5 mV; of the folded
+So `blocks/process.txtpb` (`ledare.spec.ProcessGradients`, held equal to
+`blocks/process.py` by `//blocks:process_test` until step 3 of
+`docs/proposals/block_under_test_in_rust.md` moves the remaining Python callers)
+states it once, per PDK, as `blocks/cdac/requirements/sar_adc.bzl` states what
+the converter gives the blocks around its array, and every spec reads it there:
+10 mV/mm of threshold and 1 %/mm of current factor on both PDKs, each polarity a
+gradient of its own in any direction, the low-offset OTA's assumption until now.
+Each spec lets the change that each gradient causes be a tenth of its budget for
+the random change, at 3 sigma (the offset's, or the mirror bank's error of a
+ratio), as the low-offset OTA's did. It adds to the random change, which the
+spec's Monte Carlo test still bounds by the whole budget, so that at worst, both
+gradients in their worst directions add a fifth to it; the share is the same in
+every spec, so that the specs weigh a gradient alike. A limit is that share over
+the assumed gradient: of the comparators' 30 mV, 300 µm (µV of offset per mV/mm)
+and 3 mV per %/mm; of the preamplifier's 15 mV, 150 µm and 1.5 mV; of the folded
 cascode's 16.5 mV (1 % of its full scale), 165 µm and 1.65 mV; of the mirror
 bank's 3.5 %, 350 µm/V (a ratio's error per V/m, 0.035 % per mV/mm) and 0.35 %
 per %/mm; the low-offset OTA's as before. The core's `sensitivity` reduces keyed
@@ -8040,7 +8047,7 @@ blocks' assumed gradient bounds.** The gradient proposal now records primary
 measurements, their process and package, units and statistical meaning. Its
 current format declares `gradients(...)` populations, which the runner reduces;
 the historical spike remains labeled separately. The measured distance term
-describes the spread of pair differences, whereas `process.py` supplies a
+describes the spread of pair differences, whereas `process.txtpb` supplies a
 deterministic gradient bound in any direction. Replacing that bound needs
 applicable process and package data and an explicit coverage and budget choice.
 The physical assumption and the numerical finite-difference reference remain

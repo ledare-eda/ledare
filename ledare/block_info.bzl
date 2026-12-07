@@ -181,22 +181,10 @@ that `ledare_values` wrote, with a parent's children's filled in. Keyed in the
 order of `processes`.""",
         "pdks": """Dict from each of the block's processes (short PDK name) to
 its `PdkInfo` (ledare/pdk.bzl), forwarded from its facts (`name_facts`).""",
-        "process": """The module that states the gradients across the die
-that every spec assumes, as blocks/process.py does, e.g.
-"blocks.process", which a spec of data's checks are given (`--process` of
-ledare/spec/dut, and of the sweep); or None. A variant's is its block's.""",
-        "process_data": """The compiled binary `ledare.spec.ProcessGradients`
+        "process": """The compiled binary `ledare.spec.ProcessGradients`
 File (`.binpb`) of the gradients across the die that every spec assumes
-(its verification's `process_data`), or None. A variant's is its block's,
-or its own verification's (`ledare_variant`'s `verification`). Transitional
-beside `process` and `process_library` during step 1 of
-docs/proposals/block_under_test_in_rust.md; in step 2 `process` itself
-names the data file.""",
-        "process_library": """Of a spec of data that names one, the
-target of the module that states the gradients across the die that every
-spec assumes (its verification's `process`), which a spec check's `dut`
-program imports by `process`, through `_block_libraries` of ledare.bzl;
-else None. A variant's is its block's.""",
+(its verification's `process`), or None. A variant's is its block's, or
+its own verification's (`ledare_variant`'s `verification`).""",
         "processes": """The block's processes, the PDK names that its
 parameters and requirements are keyed by, in the order of
 `parameters_files`, then `processes` (a variant's: `parameters_files`,
@@ -225,8 +213,7 @@ runfiles (`spec_file`), which a program that has the file in its runfiles
 imports as a spec's class (ledare/spec/data_spec.py); or None for a block
 without a spec, which has no spec checks. A variant's is its block's, or
 its own verification's (`ledare_variant`'s `verification`), as are
-`spec_data`, `spec_file`, `spec_libraries`, `process`, `process_data` and
-`process_library`.""",
+`spec_data`, `spec_file`, `spec_libraries` and `process`.""",
         "spec_data": """The block's spec as data, its verification's bench,
 spec and the files that read them, a LedareSpecDataInfo
 (ledare/spec/runner/runner.bzl),
@@ -243,9 +230,8 @@ as sign-off's Rust programs take it (`--spec-file`, `signoff_block_files`
 in ledare/spec/simulation.bzl), or in its runfiles. None for a block
 without a spec. A variant's is its block's.""",
         "spec_libraries": """Of a spec of data, the target of the libraries
-that import it as a spec's class, //ledare/spec:data_spec, and the
-gradients' module (its verification's `name_spec_deps`), which the block's
-code doesn't carry,
+that import it as a spec's class, //ledare/spec:data_spec (its
+verification's `name_spec_deps`), which the block's code doesn't carry,
 so that an edit of what they link, the format's crate among it, reruns no
 program that doesn't read the spec; the programs that read it depend on
 them through `_block_libraries` of ledare.bzl. None for a block without a

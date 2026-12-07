@@ -3,21 +3,18 @@
 
 //! Writes `ledare.dut.BlockUnderTest` (`ledare/spec/dut/dut.proto`) for the
 //! runner of benches and specs as data, in Rust
-//! (`docs/proposals/block_under_test_in_rust.md`, step 1d-i): the counterpart
-//! of `ledare/spec/dut/dut.py`.
+//! (`docs/proposals/block_under_test_in_rust.md`): the shared program that
+//! every spec check without a custom `dut_module` runs.
 //!
-//! Takes `dut.py`'s arguments, with three replacements:
-//! - `--circuit=<path>` (the target's built `<name>_<pdk>_schematic_circuit.binpb`)
-//!   in place of `--generator`;
-//! - `--parameters-type=<message>` beside `--parameters-file`;
-//! - `--process-data=<path>` (the compiled `ledare.spec.ProcessGradients` binary
-//!   proto) in place of `--process`.
+//! Takes the schematic circuit (`--circuit`), parameters and requirements files
+//! with their message types and descriptor sets, PDK manifest and estimates,
+//! optional layout cells, extraction and LVS report, and optional compiled
+//! `ledare.spec.ProcessGradients` data (`--process-data`).
 //!
-//! Serializes `BlockUnderTest` in ascending field-number order matching Python
-//! protobuf's deterministic encoding (upb): buffa writes fields 1..=14,
-//! `dut_records::coupling::coupling_field_bytes` writes field 15 (`coupling`,
-//! the only map reachable from `BlockUnderTest`) in upb's key order, and buffa
-//! writes fields 17..=18.
+//! Serializes `BlockUnderTest` in ascending field-number order: buffa writes
+//! fields 1..=14, `dut_records::coupling::coupling_field_bytes` writes field 15
+//! (`coupling`, the only map reachable from `BlockUnderTest`) in upb's key
+//! order, and buffa writes fields 17..=18.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -461,13 +458,10 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
     )
     .map_err(|error| Error::new(error.to_string()))?;
 
-    // Step 1 keeps the Determinism BlockCase entry (running nothing) so the
-    // message matches dut.py whole; step 2 drops it.
-    let mut cases = vec![BlockCase {
-        name: "Determinism".to_string(),
-        test: "determinism".to_string(),
-        ..Default::default()
-    }];
+    // The places case stays (dealt to a shard by the runner); the determinism
+    // case was dropped in step 2 (docs/proposals/block_under_test_in_rust.md,
+    // "The user's decisions", 4).
+    let mut cases = Vec::new();
     if is_extracted && raw_cells.is_some() {
         cases.push(BlockCase {
             name: "Places".to_string(),

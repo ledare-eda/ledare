@@ -690,14 +690,12 @@ fn stress_coefficients_fallback_and_fixture_annotations_and_gradients() {
 
     // 1. Pre-layout without --cells and without --stress-estimate:
     //    - fixture.annotated is empty
-    //    - cases has only Determinism
+    //    - cases is empty (the determinism case was dropped in step 2)
     //    - cells still populated via manifest.stress_coefficients fallback!
     let pre_args = parse_args(base_argv(&f)).unwrap();
     let pre = build(&pre_args).unwrap();
     assert!(pre.dut.annotated.is_empty());
-    assert_eq!(pre.cases.len(), 1);
-    assert_eq!(pre.cases[0].name, "Determinism");
-    assert_eq!(pre.cases[0].test, "determinism");
+    assert!(pre.cases.is_empty());
     assert_eq!(pre.cells.len(), 1);
     assert_eq!(pre.cells[0].cell, "nfet_01v8");
     assert_eq!(
@@ -727,9 +725,9 @@ fn stress_coefficients_fallback_and_fixture_annotations_and_gradients() {
     run(post_argv).unwrap();
     let written = fs::read(&f.out).unwrap();
     let decoded: BlockUnderTest = build_decode::decode(&written).unwrap();
-    assert_eq!(decoded.cases.len(), 2);
-    assert_eq!(decoded.cases[1].name, "Places");
-    assert_eq!(decoded.cases[1].test, "places");
+    assert_eq!(decoded.cases.len(), 1);
+    assert_eq!(decoded.cases[0].name, "Places");
+    assert_eq!(decoded.cases[0].test, "places");
     assert_eq!(decoded.dut.annotated.len(), 1);
     let ann = &decoded.dut.annotated[0];
     assert_eq!(ann.module, "div_extracted");
@@ -791,8 +789,8 @@ fn encode_block_under_test_writes_fields_in_ascending_number_order_with_upb_coup
         threshold_gradient: MessageField::some(qty(10.0, "V/m")),
         current_factor_gradient: MessageField::some(qty(1.0, "%/mm")),
         cases: vec![BlockCase {
-            name: "Determinism".to_string(),
-            test: "determinism".to_string(),
+            name: "Places".to_string(),
+            test: "places".to_string(),
             ..Default::default()
         }],
         width: MessageField::some(qty(1e-5, "m")),

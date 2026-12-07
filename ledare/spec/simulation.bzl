@@ -92,15 +92,15 @@ def declared_sets(*results):
 
 RunnerPoolInfo = provider(
     doc = """What a spec check of data's pool gives its reports, beside its
-SimulationsInfo: what the block's Python wrote of it and each call's
-extraction.""",
+SimulationsInfo: its block under test and each call's extraction.""",
     fields = {
         "advances": """Each later round's advances of a search's last stage,
 a dict of each type's File of binary `Requests` by its name, in the rounds'
 order, from round 1, whose results name their plots in the pool's results
 (`framework_tests/private`'s requests' test reads them).""",
-        "block_under_test": """The File of what the block's Python wrote of
-it, a binary `BlockUnderTest` (ledare/spec/dut).""",
+        "block_under_test": """The File of the block under test, a binary
+`BlockUnderTest` (ledare/spec/dut), written by
+`//ledare/spec/dut:block_under_test` (or a custom `dut` program).""",
         "defers_layout": """Whether the pool left the tests that need the
 block's drawn layout to the check after layout, which its reports leave too
 (the runner's `--defer-layout`, `defers_layout`).""",
@@ -1113,17 +1113,14 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
     plans = round.plans + [plan]
     if round.stage == round.stages:
         results = by_set(round.results)
-        output_groups = {
-            "gate_artifacts": depset(
-                plans + round.simulations + round.compiled + round.states + round.markers +
-                [found.directory for stage in round.request_dirs for found in stage],
-            ),
-        }
-        if runner and runner.rust_block:
-            output_groups["rust_block_under_test"] = depset([runner.rust_block])
         return struct(plan = plan, providers = [
             DefaultInfo(files = depset([plan] + [directory for found in results for directory in found.directories])),
-            OutputGroupInfo(**output_groups),
+            OutputGroupInfo(
+                gate_artifacts = depset(
+                    plans + round.simulations + round.compiled + round.states + round.markers +
+                    [found.directory for stage in round.request_dirs for found in stage],
+                ),
+            ),
             SimulationsInfo(
                 listed = True,
                 manifest = plan,
@@ -1395,27 +1392,29 @@ def spec_data_of(info):
       info: The block's LedareBlockInfo.
 
     Returns:
-      A struct of `data`, the LedareSpecDataInfo, `process`, the module
-      of the gradients that it assumes or None, and `process_data`, the
+      A struct of `data`, the LedareSpecDataInfo, and `process`, the
       compiled binary `ledare.spec.ProcessGradients` File (`.binpb`) or
       None; or None where the block has no spec.
     """
     if info.spec_data:
-        return struct(data = info.spec_data, process = info.process, process_data = info.process_data)
+        return struct(data = info.spec_data, process = info.process)
     return None
 
 def _runner_first(ctx, info, of_data, pdk, cells, name):
     """A spec check of data's pool's first round's calls, which every round reads.
 
-    What only Python builds of the block, written by the check's `dut`
-    program, with what it takes of Ledare's estimates; and each type's
-    calls of the first round, `spec_runner plan`'s, and its compile inputs.
+    The block under test, written by the shared Rust program
+    (`//ledare/spec/dut:block_under_test`, given `circuit`) or by a test's
+    custom `dut` program, with what it takes of Ledare's estimates; and each
+    type's calls of the first round, `spec_runner plan`'s, and its compile
+    inputs.
 
     Args:
-      ctx: The round's rule's context, with `dut` and `_runner`.
+      ctx: The round's rule's context, with `circuit` or `dut`,
+        `_block_under_test`, and `_runner`.
       info: The block's LedareBlockInfo.
-      of_data: The spec of data that it checks the block against, and the
-        module of its gradients (`spec_data_of`).
+      of_data: The spec of data that it checks the block against, and its
+        compiled gradients data (`spec_data_of`).
       pdk: The process.
       cells: The File of the layout's cells, or None.
       name: The pool's name, which the outputs' paths take.
@@ -1425,6 +1424,10 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
       `compile_inputs`, each type's File by its name, and `checked`, the
       mark of a spec that measures nothing, or None.
     """
+    if bool(ctx.attr.circuit) == bool(ctx.attr.dut):
+        fail("%s: a spec pool takes one of `circuit` and `dut`" % ctx.label)
+    if ctx.attr.process_module and not ctx.attr.dut:
+        fail("%s: `process_module` is only for a custom `dut` program" % ctx.label)
     data = of_data.data
     runner = ctx.attr._runner[DefaultInfo].files_to_run
 
@@ -1468,45 +1471,12 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         ]
     )
     block = ctx.actions.declare_file(name + "/block_under_test.binpb")
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr.dut[DefaultInfo].files_to_run,
-        args = [
-            "--generator=" + info.generator.path,
-            "--pdk-manifest=" + pdk_info.manifest.path,
-            "--block=" + info.block,
-            "--parameters-file=" + parameters_file.path,
-            "--requirements-file=" + requirements_file.path,
-            "--requirements-type=" + data.requirements_message,
-            "--descriptors=" + data.descriptors.path,
-        ] + [
-            "--mismatch-estimate=" + est_name
-            for est_name in mismatch_names
-        ] + [
-            "--stress-estimate=" + est_name
-            for est_name in stress_names
-        ] + [flag + "=" + file.path for flag, file in files] + [
-            "--taken-estimates=" + found.path
-            for found in taken
-        ] + (["--process=" + of_data.process] if of_data.process else []) + ["--out=" + block.path],
-        inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + pdk_inputs + [file for _, file in files] + taken,
-        outputs = [block],
-        mnemonic = "LedareBlockUnderTest",
-        progress_message = "Building the block under test of %{label}",
-    )
-
-    # Step 1 of docs/proposals/block_under_test_in_rust.md: build the same
-    # BlockUnderTest with the shared Rust binary into an unread output group
-    # (`rust_block_under_test`) so parity tests can hold it byte-for-byte equal
-    # to Python's without rerunning any existing action.
-    rust_block = None
-    if ctx.attr.circuit and (not of_data.process or of_data.process_data):
+    if ctx.attr.circuit:
         circuit_info = ctx.attr.circuit[LedareCircuitInfo]
         if circuit_info.block != info.block:
             fail("%s: the circuit is %s's, not %s's" % (ctx.label, circuit_info.block, info.block))
         if circuit_info.pdk != pdk:
             fail("%s: the circuit is %s's on %s, not on %s" % (ctx.label, info.block, circuit_info.pdk, pdk))
-        rust_block = ctx.actions.declare_file(name + "/block_under_test_rust.binpb")
         single_cpu_action(
             ctx,
             runner = ctx.attr._block_under_test[DefaultInfo].files_to_run,
@@ -1528,19 +1498,46 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             ] + [flag + "=" + file.path for flag, file in files] + [
                 "--taken-estimates=" + found.path
                 for found in taken
-            ] + (["--process-data=" + of_data.process_data.path] if of_data.process_data else []) + [
-                "--out=" + rust_block.path,
+            ] + (["--process-data=" + of_data.process.path] if of_data.process else []) + [
+                "--out=" + block.path,
             ],
             inputs = (
                 [circuit_info.circuit, parameters_file, requirements_file, data.descriptors] +
                 pdk_inputs +
                 [file for _, file in files] +
                 taken +
-                ([of_data.process_data] if of_data.process_data else [])
+                ([of_data.process] if of_data.process else [])
             ),
-            outputs = [rust_block],
-            mnemonic = "LedareBlockUnderTestRust",
-            progress_message = "Building the block under test of %{label} in Rust",
+            outputs = [block],
+            mnemonic = "LedareBlockUnderTest",
+            progress_message = "Building the block under test of %{label}",
+        )
+    else:
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr.dut[DefaultInfo].files_to_run,
+            args = [
+                "--generator=" + info.generator.path,
+                "--pdk-manifest=" + pdk_info.manifest.path,
+                "--block=" + info.block,
+                "--parameters-file=" + parameters_file.path,
+                "--requirements-file=" + requirements_file.path,
+                "--requirements-type=" + data.requirements_message,
+                "--descriptors=" + data.descriptors.path,
+            ] + [
+                "--mismatch-estimate=" + est_name
+                for est_name in mismatch_names
+            ] + [
+                "--stress-estimate=" + est_name
+                for est_name in stress_names
+            ] + [flag + "=" + file.path for flag, file in files] + [
+                "--taken-estimates=" + found.path
+                for found in taken
+            ] + (["--process=" + ctx.attr.process_module] if ctx.attr.process_module else []) + ["--out=" + block.path],
+            inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + pdk_inputs + [file for _, file in files] + taken,
+            outputs = [block],
+            mnemonic = "LedareBlockUnderTest",
+            progress_message = "Building the block under test of %{label}",
         )
     types = data.types
     named = runner_files(data)
@@ -1580,7 +1577,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         mnemonic = "LedareRunnerPlan",
         progress_message = "Planning %{label}",
     )
-    return struct(block = block, rust_block = rust_block, requests = requests, compile_inputs = compile_inputs, checked = checked)
+    return struct(block = block, requests = requests, compile_inputs = compile_inputs, checked = checked)
 
 def _tests_args(ctx):
     """The runner's `--test` of each test that the check plans alone.
@@ -1746,7 +1743,6 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         pdk_info,
         runner = struct(
             block = block,
-            rust_block = first.rust_block,
             requests = requests,
             compile_inputs = compile_inputs,
             checked = checked,
@@ -1841,19 +1837,15 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # block, or for one without a spec), whose LedareBlockInfo
     # says what to plan.
     "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-    # The target's own `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo)
-    # when `dut` is the default `ledare.spec.dut.dut` program, fed to
-    # `//ledare/spec/dut:block_under_test` into the unread output group
-    # `rust_block_under_test` (docs/proposals/block_under_test_in_rust.md,
-    # step 1d-i); None for custom `dut_module` checks.
+    # The target's own `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo),
+    # fed to the shared Rust program `//ledare/spec/dut:block_under_test` for
+    # every check without a custom `dut` program. Mutually exclusive with `dut`.
     "circuit": attr.label(providers = [LedareCircuitInfo]),
-    # The program that writes what only Python builds of the block
-    # (ledare/spec/dut/dut.py), which imports the block's code without
-    # its layout's and the PDK's descriptor and Ledare's estimates on
-    # it, which the macro makes beside the check. It isn't the
-    # provider's: with it, every such program would enter the closure
-    # of everything that depends on a block.
-    "dut": attr.label(executable = True, cfg = "exec", mandatory = True),
+    # A test's custom program that writes `BlockUnderTest` (used by
+    # `rules_for_tests.spec_check_report`'s `dut_module` checks until step 3 of
+    # docs/proposals/block_under_test_in_rust.md, and by direct `spec_pool`
+    # analysis fixtures). Mutually exclusive with `circuit`.
+    "dut": attr.label(executable = True, cfg = "exec"),
     # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo
     # gives the extraction's typed result, and the LVS report of its
     # layout, for a check after layout.
@@ -1867,6 +1859,9 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     "layout": attr.label(providers = [LedareLayoutInfo]),
     "lvs": attr.label(allow_single_file = True),
     "pdk": attr.string(mandatory = True),
+    # For a custom `dut` program that still imports a Python gradients module
+    # (e.g. "blocks.process") until step 3, passed as `--process=<module>`.
+    "process_module": attr.string(),
     # The tests that it plans alone, each as a report names it,
     # `test_<name>` (the runner's `--test`), or none of a check of every
     # test: a sweep's variant's, whose sweep states its `tests`; its
@@ -1902,7 +1897,8 @@ _spec_round = rule(
 # reads from the block's LedareBlockInfo, and after layout, of a block with a
 # layout, from the cells that its layout action drew, which it reads from
 # the layout's LedareLayoutInfo: planned by the runner, on the block under test
-# that `dut` writes, each type's calls answered by its program, in a round
+# that `//ledare/spec/dut:block_under_test` (or a custom `dut` program) writes,
+# each type's calls answered by its program, in a round
 # of each stage (`_runner_round`). The pool's own target is its last
 # round, after its rounds of each stage, which `spec_pool` declares.
 spec_simulations = rule(

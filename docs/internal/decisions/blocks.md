@@ -711,10 +711,10 @@ workspace's root would match nothing, nor what draws a diagram or a script
 (`//ledare/layout/stick:diagram`, `//ledare/layout/procedural:script`), nor the
 routing or CP-SAT, with which the routing's lowering, the program `lower`,
 solves (routing/lowering/solve/cpsat.h), nor any PDK's files or Ledare's copies
-of the models; and `name_planner_imports_test` that its spec checks' planners
-and reports' programs carry no scipy (netlists_and_simulation.md, "A spec
-check's simulations and reports are rules that read the block's ..."). So an
-edit of what draws reruns none of those programs. An unfinished block's
+of the models; and `name_planner_imports_test` that the shared Rust program
+building the block under test carries no scipy (netlists_and_simulation.md, "A
+spec check's simulations and reports are rules that read the block's ..."). So
+an edit of what draws reruns none of those programs. An unfinished block's
 `name_schematic` fails to build, as its `name` does, and its checks depend on
 `name_library_schematic`. A block that uses another's code other than as a child
 depends on its `name_schematic` in `deps`, as the resistor preamp's bench
@@ -1696,16 +1696,20 @@ parallelize its generators and simulations. Each block's purity test
 (`ledare/lint/purity.py`) admits imports from an allowlist, which holds no
 layout module, as a block's layout is its diagram or its script, never Python,
 and refuses calls such as `open` and `eval` and the simulator's immediate API;
-code that reads files is testonly, which block code can't depend on; the spec's
-determinism test builds the circuit twice; and ty checks it, warnings as errors.
-The checks catch mistakes, not determined circumvention. The rule is block
-code's, which the purity test reads: Ledare's own code that a block calls may
-run a program that is a deterministic function of its input, run hermetically
-from the runfiles, as the layout's lowering of its routing runs the lowering's
-program on each request (routing.md, "The lowering is a pure function from data
-to data, ..."), which is no breach of it, as the action that draws the layout
-stays a function of its inputs, which Bazel caches. A schematic script's purity
-is its host's: it can call only what the host gives it, no file, clock or
+code that reads files is testonly, which block code can't depend on; and ty
+checks it, warnings as errors. (The spec's determinism case was dropped when the
+block under test moved to Rust in step 2 of
+`docs/proposals/block_under_test_in_rust.md`, as every block's schematic is now
+built by Ledare's deterministic Rust front ends, and
+`<name>_generated_module_test` still holds any Python generator run to the
+build's circuit.) The checks catch mistakes, not determined circumvention. The
+rule is block code's, which the purity test reads: Ledare's own code that a
+block calls may run a program that is a deterministic function of its input, run
+hermetically from the runfiles, as the layout's lowering of its routing runs the
+lowering's program on each request (routing.md, "The lowering is a pure function
+from data to data, ..."), which is no breach of it, as the action that draws the
+layout stays a function of its inputs, which Bazel caches. A schematic script's
+purity is its host's: it can call only what the host gives it, no file, clock or
 environment (schematics.md, "A schematic in code is a script, ..."), so it has
 no purity test, which reads Python, and the host and the finish are Ledare's
 programs, deterministic functions of their inputs. A drawn schematic's file has
