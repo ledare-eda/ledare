@@ -3419,14 +3419,17 @@ its field's stated `(ledare.dimension)`), an exact length's `nm`
 (`ledare.Length` and PDK `*_nm` integers, which the runner always reads in
 `nm`), `layout()`'s fixed units (`m^2`, `m`, `F`), and a statistic's figure's, a
 sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
-limit's unit is known statically (`fixed: true` / `known()`) where it reads
+limit's unit is known statically (`fixed: true`, following the expression's
+structure as `quantity::evaluator` computes units) where it is determined by
 constants, numbers (including protobuf numeric fields,
 `condition().supply_scale` and `schematic().mosfets[...].multiplier`),
 `condition()`'s own figures (`vdd` in `V`, `temperature` in `degC`, `sample` in
 `1`), exact lengths (`nm`), `layout()` figures (`m^2`, `m`, `F`), a measure's
 result's quantity figures, a table whose cases are all fixed in one unit, or
-`to(..., "<unit>")`, itself or through a formula, which keeps the unit that its
-expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
+`to(..., "<unit>")` anywhere whose unit propagates to the result (as in
+`to(r().x, "dB") + q("0 dB")`, `2 * to(r().x, "V")`, or
+`min(to(r().x, "V"), r().y)`), itself or through a formula, which keeps the unit
+that its expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
 `within(v, condition().vdd / 2, q("10 mV"))`,
 `within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
 `between(each(m.levels), each(m.levels), q("5000 mV"))`,

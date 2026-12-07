@@ -1247,15 +1247,6 @@ struct TypedExpression {
     constants: BTreeMap<Vec<String>, Value>,
 }
 
-impl TypedExpression {
-    /// Whether the run gives its value in its checked unit itself: where
-    /// that unit is fixed, or where `to(..., "<unit>")` states it,
-    /// whatever its operand's.
-    fn known(&self) -> bool {
-        self.fixed || matches!(self.tree.node, Node::Convert(..))
-    }
-}
-
 /// A bound of an expectation's limit, checked: its unit, and whether the
 /// run gives it in that unit (`exact`), as the expectation core holds a
 /// limit's units, each a unit and not a dimension (ledare/spec/recording.rs):
@@ -1381,17 +1372,13 @@ impl Checker<'_, '_> {
         let mut estimates = BTreeMap::new();
         let mut constants = BTreeMap::new();
         let mut named_sources: BTreeMap<Vec<String>, Vec<(String, String)>> = BTreeMap::new();
-        let mut all_sources: Vec<(String, String)> = Vec::new();
+        let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
         let mut resolved = true;
         let mut process = None;
         let mut formulas = BTreeSet::new();
         let names = expression::names(&converted.tree);
         // A constant reads no name but formulas of constants.
         let mut constant = converted.statistics.is_empty();
-        // In static mode, statistics keep `fixed: false` (gradient
-        // sensitivities normalize their samples' unit at run time); in plan
-        // mode, each gradient sensitivity resolves to its exact runtime unit.
-        let mut fixed = converted.statistics.is_empty() || self.plan.is_some();
         for (path, location) in names {
             if self.formula_index(file, &path[0], scope).is_some() {
                 formulas.insert(path[0].clone());
@@ -1399,16 +1386,14 @@ impl Checker<'_, '_> {
             match self.resolve(file, path, scope) {
                 Ok(named) => {
                     self.read_axes(file, expression::at(expression, location), &named);
-                    fixed &= named.fixed || named.number || named.constant.is_some();
+                    named_fixed.insert(
+                        path.to_vec(),
+                        named.fixed || named.number || named.constant.is_some(),
+                    );
                     if named.number {
                         numbers.insert(path.to_vec());
                     }
                     if !named.sources.is_empty() {
-                        for source in &named.sources {
-                            if !all_sources.contains(source) {
-                                all_sources.push(source.clone());
-                            }
-                        }
                         named_sources.insert(path.to_vec(), named.sources);
                     }
                     process = process.or(named.process);
@@ -1440,7 +1425,7 @@ impl Checker<'_, '_> {
                     if read.statistic.population == Population::MonteCarlo {
                         estimates.insert(vec![read.marker.clone()], read.at);
                     }
-                    fixed &= stat_fixed;
+                    named_fixed.insert(vec![read.marker.clone()], stat_fixed);
                     sigma |= read.statistic.name == "sigma";
                     units.insert(vec![read.marker.clone()], unit);
                 }
@@ -1470,6 +1455,7 @@ impl Checker<'_, '_> {
         }
         match check_units(&converted.tree, &units) {
             Ok(checked) if resolved => {
+                let fixed = expression_exact(&converted.tree, &checked, &named_fixed);
                 let sources = if self.plan.is_some() {
                     unit_sources(&converted.tree, &checked, &named_sources)
                 } else {
@@ -1490,6 +1476,14 @@ impl Checker<'_, '_> {
             }
             Ok(_) => None,
             Err(errors) => {
+                let mut all_sources = Vec::new();
+                for sources in named_sources.values() {
+                    for source in sources {
+                        if !all_sources.contains(source) {
+                            all_sources.push(source.clone());
+                        }
+                    }
+                }
                 for error in errors {
                     // A name that didn't resolve has its own diagnostic.
                     if !error.message.starts_with("nothing is named") {
@@ -1833,7 +1827,7 @@ impl Checker<'_, '_> {
         }
         Some(Bound {
             unit: typed.checked.unit().to_string(),
-            exact: typed.known(),
+            exact: typed.fixed,
             sources: typed.sources,
         })
     }
@@ -2762,7 +2756,7 @@ impl Checker<'_, '_> {
                         Some(typed) => Kind::Value {
                             axes: axes.into_iter().collect(),
                             tables,
-                            fixed: typed.known(),
+                            fixed: typed.fixed,
                             sources: typed.sources,
                             unit: typed.checked.unit().to_string(),
                             number: analysis(&typed.tree, &BTreeSet::new(), &typed.numbers)
@@ -2842,7 +2836,7 @@ impl Checker<'_, '_> {
             }
             process = process.or(checked.process);
             let unit = checked.checked.unit().to_string();
-            let entry_fixed = checked.known();
+            let entry_fixed = checked.fixed;
             // Against each entry before it, not the first alone; a fault of
             // its dimension before one of its kind, which says less.
             let mut faults: Vec<(bool, String)> = Vec::new();
@@ -3000,7 +2994,7 @@ impl Checker<'_, '_> {
                 continue;
             };
             let unit = checked.checked.unit().to_string();
-            let case_fixed = checked.known();
+            let case_fixed = checked.fixed;
             let number = analysis(&checked.tree, &BTreeSet::new(), &checked.numbers)
                 .is_ok_and(|found| found.operand == Operand::Number);
             process = process.or(checked.process);
@@ -5084,6 +5078,84 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
         None => &argument.place,
     };
     at(place)
+}
+
+/// Whether `checked.unit()` is guaranteed to be the exact unit that the run
+/// gives `expr`, regardless of what unit any unfixed name (`named_fixed` false)
+/// has in its dimension, following `quantity::evaluator`'s unit rules.
+fn expression_exact(
+    expr: &Expr<Location>,
+    checked: &Checked<Location>,
+    named_fixed: &BTreeMap<Vec<String>, bool>,
+) -> bool {
+    match &expr.node {
+        Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => true,
+        Node::Name(path) => named_fixed.get(path).copied().unwrap_or(false),
+        Node::Unary(Unary::Plus, operand) => expression_exact(operand, checked, named_fixed),
+        Node::Unary(Unary::Minus, operand) => {
+            expression_exact(operand, checked.operands()[0], named_fixed)
+        }
+        Node::Binary(Binary::Add | Binary::Subtract, left, _) => {
+            expression_exact(left, checked.operands()[0], named_fixed)
+        }
+        Node::Binary(Binary::Multiply, left, right) => {
+            let operands = checked.operands();
+            let (lc, rc) = (operands[0], operands[1]);
+            let l_exact = expression_exact(left, lc, named_fixed);
+            let r_exact = expression_exact(right, rc, named_fixed);
+            if (lc.unit() == "1" && l_exact)
+                || quantity::unspecified_ratio_level(rc.unit()) == Ok(true)
+            {
+                r_exact
+            } else if (rc.unit() == "1" && r_exact)
+                || quantity::unspecified_ratio_level(lc.unit()) == Ok(true)
+            {
+                l_exact
+            } else if quantity::unspecified_ratio_level(checked.unit()) == Ok(true)
+                && (quantity::kind(lc.unit()) == Ok("slope")
+                    || quantity::kind(rc.unit()) == Ok("slope"))
+            {
+                true
+            } else {
+                l_exact && r_exact
+            }
+        }
+        Node::Binary(Binary::Divide, left, right) => {
+            let operands = checked.operands();
+            let (lc, rc) = (operands[0], operands[1]);
+            let l_exact = expression_exact(left, lc, named_fixed);
+            let r_exact = expression_exact(right, rc, named_fixed);
+            if (rc.unit() == "1" && r_exact)
+                || (quantity::unspecified_ratio_level(lc.unit()) == Ok(true)
+                    && quantity::convert(1.0, rc.unit(), "1").is_ok())
+            {
+                l_exact
+            } else {
+                l_exact && r_exact
+            }
+        }
+        Node::Binary(Binary::Power, left, _) => {
+            let bc = checked.operands()[0];
+            if quantity::convert(1.0, bc.unit(), "1").is_ok() || checked.unit() == "1" {
+                true
+            } else {
+                expression_exact(left, bc, named_fixed)
+            }
+        }
+        Node::Call(name, args) => match name.as_str() {
+            "log10" | "ln" | "exp" => true,
+            "sqrt" => {
+                let ac = checked.operands()[0];
+                if quantity::convert(1.0, ac.unit(), "1").is_ok() {
+                    true
+                } else {
+                    expression_exact(&args[0], ac, named_fixed)
+                }
+            }
+            "abs" | "min" | "max" => expression_exact(&args[0], checked.operands()[0], named_fixed),
+            _ => false,
+        },
+    }
 }
 
 /// The file or sweep sources that determined `expr`'s checked unit, following

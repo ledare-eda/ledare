@@ -878,12 +878,14 @@ spec(
     exact lengths (`ledare.Length` and PDK `*_nm` integers) are in `nm`,
     `layout().area`, `layout().width` and `layout().coupling[...]` are in `m^2`,
     `m` and `F`, and constants, numbers, `condition()`'s own figures, tables
-    whose cases are all fixed in one unit, and `to(..., "<unit>")` have fixed
-    units. For any limit whose bounds know their exact units from those alone,
-    the checker refuses a range's bounds in two units (`between`), a tolerance
-    not in its target's differences' unit (`within`, including a reference level
-    such as `dBV`), or a relative tolerance about a level or `degC`
-    (`within_relative`), naming the spec location and the units involved.
+    whose cases are all fixed in one unit, and `to(..., "<unit>")` (including
+    nested inside an expression whose operators preserve that unit, such as
+    `to(r().x, "dB") + q("0 dB")` or `2 * to(r().x, "V")`) have fixed units. For
+    any limit whose bounds know their exact units from those, the checker
+    refuses a range's bounds in two units (`between`), a tolerance not in its
+    target's differences' unit (`within`, including a reference level such as
+    `dBV`), or a relative tolerance about a level or `degC` (`within_relative`),
+    naming the spec location and the units involved.
   - **At plan time**, per target before any simulation is requested: every
     planned test's file-backed quantities (`r()`, `p()`, `pdk()`), `process()`
     gradients, swept axes (`condition()["..."]`), table cases, keyed dict

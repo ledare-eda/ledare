@@ -1967,6 +1967,107 @@ fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_stat
 }
 
 #[test]
+fn nested_to_exactness_follows_expression_structure() {
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    // Refused: nested `to(...)` determines the expression's unit through `+`,
+    // `*`, `/`, unary `-`, `abs`, `min`, `max`, and through a formula.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), q(\"1 V/V\"), label = \"g\")"
+        ),
+        [
+            "spec:23:78: g: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], 2 * to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:77: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") / 2, q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:77: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:94: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") + r().max_offset, q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:90: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within_relative(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), 0.1, label = \"g\")"
+        ),
+        [
+            "spec:23:51: g: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance)"
+        ]
+    );
+    // Accepted: matching tolerances, and expressions whose unit still depends
+    // on an unfixed file field (left operand of `+`, first arg of `min`, or
+    // multiplying by an unfixed dimensionless `Quantity` field that could be `%`).
+    for accepted in [
+        "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), q(\"1 dB\"), label = \"g\")",
+        "within(levels.voltages[\"out\"], 2 * to(r().max_offset, \"V\"), q(\"0.01 V\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), q(\"0.01 V\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], r().max_offset + to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(r().max_offset, to(r().max_offset, \"V\")), q(\"10 mV\"), label = \"v\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // A protobuf `double` field is always a number (`1`), so multiplying by it
+    // preserves exactness; an unfixed dimensionless quantity (`condition()["frac"]`,
+    // which a sweep may state in `1` or `%`) stays unfixed statically.
+    assert_eq!(
+        spec_with(
+            kick,
+            "within(step.kick, r().fractions[0] * q(\"1 V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:48:70: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    let swept_frac = SPEC
+        .replace(
+            "passive_corners(),",
+            "passive_corners() * sweep(\"frac\", q(\"1 1\")),",
+        )
+        .replace(
+            level,
+            "within(levels.voltages[\"out\"], condition()[\"frac\"] * q(\"1 V\"), q(\"10 mV\"), label = \"v\")",
+        );
+    assert_eq!(diagnostics(BENCH, &swept_frac), Vec::<String>::new());
+}
+
+#[test]
 fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(
         spec_with("    no_activity = \"biased at DC\",\n", ""),
