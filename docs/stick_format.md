@@ -1629,8 +1629,9 @@ join. It takes two candidates where all of these hold:
   other's are refused.
 - The wire is one metal above the straps' escapes, and each strap's window is
   one escape wide, so that each via has one place across.
-- No other stop of the wire stands between the two across: a contact of the
-  wire's net there has a via and a pad of its own where the escape would run.
+- No other stop of the wire stands between the two across, nor at either's place
+  across: a contact of the wire's net there has a via and a pad of its own where
+  the escape would run.
 - The wire keeps two stops at least once the two are one. A wire of the two
   joins alone would have no run, which its `pin = True` exports and a `width` of
   its net sizes.
