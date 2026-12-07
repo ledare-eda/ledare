@@ -183,7 +183,10 @@ mod tests {
                 &["--simulation-results=Ordinary=r0"][..],
                 "isn't <set>=<directory>",
             ),
-            (&["--simulation-results=ordinary="][..], "isn't <set>=<directory>"),
+            (
+                &["--simulation-results=ordinary="][..],
+                "isn't <set>=<directory>",
+            ),
             (
                 &[
                     "--simulation-results=ordinary=r0",

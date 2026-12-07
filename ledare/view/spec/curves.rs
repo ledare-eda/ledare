@@ -620,11 +620,16 @@ impl Reader {
             .collect())
     }
 
-    /// The session of `simulated`.
+    /// The session of `simulated`; of a missing one, in the view's words,
+    /// as it said them before step 6.
     pub(crate) fn session(&self, simulated: &Simulated) -> Result<Session, String> {
-        self.stages
-            .session(simulated.member, false)
-            .map_err(|why| why.to_string())
+        self.stages.session(simulated.member, false).map_err(|why| {
+            if self.stages.missing(simulated.member) {
+                format!("the pool holds no result of {}", simulated.member.session)
+            } else {
+                why.to_string()
+            }
+        })
     }
 
     /// The key by which the view reads `invocation`'s first shown
@@ -1368,7 +1373,6 @@ fn unwrapped(values: &[(f64, f64)]) -> Vec<f64> {
     out
 }
 
-// Left out of the build until step 6's readers read each stage's index, which rewrites it.
-#[cfg(any())]
+#[cfg(test)]
 #[path = "curves_tests.rs"]
 mod tests;

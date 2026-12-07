@@ -13,7 +13,7 @@ use std::fs;
 use std::process::ExitCode;
 
 use buffa::Message;
-use simulation_rust_proto::ledare::Simulation;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation;
 
 const USAGE: &str = "usage: simulator_facts --simulation=<simulation.binpb> --facts=<facts.binpb>";
 
@@ -46,8 +46,9 @@ fn parse_args(args: &[String]) -> Result<(String, String), String> {
 fn run(args: &[String]) -> Result<(), String> {
     let (simulation, facts) = parse_args(args)?;
     let bytes = fs::read(&simulation).map_err(|error| format!("{simulation}: {error}"))?;
-    let read: Simulation = build_decode::decode(&bytes)
-        .map_err(|error| format!("{simulation} isn't a ledare.Simulation: {error}"))?;
+    let read: Simulation = build_decode::decode(&bytes).map_err(|error| {
+        format!("{simulation} isn't a ledare.toolbox.ngspice.Simulation: {error}")
+    })?;
     let found = simulator_facts::facts(&read).map_err(|words| format!("{simulation}: {words}"))?;
     fs::write(&facts, found.encode_to_vec()).map_err(|error| format!("{facts}: {error}"))
 }

@@ -88,8 +88,9 @@ from dataclasses import dataclass, field
 from typing import assert_never
 
 from ledare.circuit import devices
-from ledare.pdk import estimate_part_pb2, pdk_pb2, simulation_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.quantity import quantity
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards
 
 _AGAUSS = re.compile(r"agauss\s*\(", re.IGNORECASE)
@@ -656,21 +657,23 @@ class Dealing:
         descriptor: pdk_pb2.Pdk,
         simulation: simulation_pb2.Simulation,
         estimated: Sequence[estimate_part_pb2.EstimatePart] = (),
+        *,
+        length_unit_m: float,
     ) -> Dealing:
         """What `simulation`, the simulator's configuration, lists as varying
         (`Simulation.mismatch_cells`), the cells that Magic extracts
         `descriptor`'s capacitors as alike, the cells of `estimated`,
         Ledare's estimates of a mismatch that the PDK's models don't draw,
-        and the other cells of `descriptor`'s classes."""
+        and the other cells of `descriptor`'s classes; the added and
+        restored mismatches' coefficients in the netlists' unit of length,
+        `length_unit_m` metres, the PDK's cards' facts'."""
         cells = {c.cell: list(c.parameters) for c in simulation.mismatch_cells}
         added: dict[str, Added | Restored] = {}
         for c in simulation.mismatch_cells:
             if c.HasField("added"):
-                added[c.cell] = Added.of(c.cell, c.added, simulation.length_unit_m)
+                added[c.cell] = Added.of(c.cell, c.added, length_unit_m)
             elif c.HasField("restored"):
-                added[c.cell] = Restored.of(
-                    c.cell, c.restored, simulation.length_unit_m
-                )
+                added[c.cell] = Restored.of(c.cell, c.restored, length_unit_m)
         for estimate in estimated:
             if estimate.WhichOneof("fills") != "mismatch":
                 raise MismatchModelsError(

@@ -146,8 +146,7 @@ rust_binary(
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/toolbox/ngspice/compile",
-        "//ledare/toolbox/ngspice/config",
+        "//ledare/toolbox/ngspice/compile/writer",
         "//ledare/toolbox/spice:card_format_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
@@ -159,6 +158,25 @@ rust_test(
     size = "small",
     crate = ":reference_netlist",
     edition = RUST_EDITION,
+)
+
+# The reference netlist's dependencies in the build's graph, which hold the
+# writer of cards and nothing of the simulator's configuration or the deck
+# compiler (reference_netlist_closure_test).
+genquery(
+    name = "reference_netlist_deps",
+    expression = "deps(//ledare/toolbox/lvs:reference_netlist)",
+    scope = [":reference_netlist"],
+    visibility = ["//visibility:private"],
+)
+
+py_test(
+    name = "reference_netlist_closure_test",
+    size = "small",
+    srcs = ["reference_netlist_closure_test.py"],
+    data = [":reference_netlist_deps"],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # LVS as a sweep and tests run it: the program run as a process, in a

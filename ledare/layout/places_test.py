@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import math
 import re
-import tempfile
 import unittest
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
@@ -36,7 +35,6 @@ from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
@@ -50,14 +48,15 @@ from ledare.schematic.schematic import (
     inp,
     out,
 )
-from ledare.sim import kernel
+from ledare.sim import session_testing
 from ledare.sim.gradient import Place
 from ledare.sim.mismatch import Unit, Units
 from ledare.spec.conditions import Condition, nominal
-from ledare.spec.measurements.framework.measured import compiled
+from ledare.spec.measurements.framework.measured import alone, compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import Op, Simulation
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile import netlister_testing
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -196,7 +195,7 @@ def _sizes(pdk: Pdk, spice: _Extracted) -> dict[str, tuple[int, int]]:
     netlists' unit of length, in whole nm, rounded half to even, where both
     are at least 1 nm, as the extraction measures them
     (ledare/toolbox/extraction/sizes.rs, which these tests stand in for)."""
-    unit_m = simulation_lib.simulation_of(pdk).length_unit_m
+    unit_m = simulation_lib.cards_of(pdk).length_unit_m
     geometry: dict[str, tuple[str, str, int]] = {}
     for resistor in pdk.descriptor.resistor_classes:
         geometry[resistor.cell] = (
@@ -358,17 +357,12 @@ class ExtractedTest(unittest.TestCase):
             [simulation_proto(Simulation(analyses=(Op(),)))],
             condition,
         )
-        ngspice, environment = kernel.ngspice()
-        with tempfile.TemporaryDirectory() as directory:
-            result = kernel.execute(
-                planned.request,
-                pdk_lib.models_root(self.pdk),
-                ngspice,
-                environment,
-                timeout=300,
-                directory=Path(directory),
-            )
-        listing = next(w.raw for w in result.waveforms if w.name == "0_devices.show")
+        # ngspice's listing of the devices, as ngspice writes it.
+        ran = session_testing.ran(
+            alone(planned, self.pdk).request, pdk_lib.models_root(self.pdk)
+        )
+        self.assertEqual(ran.status, 0, ran.stdout + ran.stderr)
+        listing = ran.outputs["0_devices.show"]
         listed = [
             device
             for line in listing.decode().split("\n")
@@ -670,7 +664,7 @@ def _cap_card(
     """An extracted MIM capacitor card in `pdk`'s syntax."""
     cap = pdk.capacitor_class("mim").descriptor
     cell = cap.extracted_cell or cap.cell
-    suffix = "u" if simulation_lib.simulation_of(pdk).length_unit_m == 1 else ""
+    suffix = "u" if simulation_lib.cards_of(pdk).length_unit_m == 1 else ""
     return (
         f"{instance} {top} {bottom} {cell} "
         f"{cap.spice.width}={w_um:g}{suffix} {cap.spice.length}={l_um:g}{suffix}"
@@ -689,7 +683,7 @@ def _res_card(
 ) -> str:
     """An extracted resistor card of `class_name` in `pdk`'s syntax."""
     res = pdk.resistor_class(class_name).descriptor
-    suffix = "u" if simulation_lib.simulation_of(pdk).length_unit_m == 1 else ""
+    suffix = "u" if simulation_lib.cards_of(pdk).length_unit_m == 1 else ""
     params: list[str] = []
     if res.spice.width:
         width = (res.min_width_nm / 1000) if w_um is None else w_um
@@ -1243,8 +1237,8 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     cond,
                     session_seeds=(1,),
                 )
-                pre_draws = _alterparams(pre_planned.request.deck)
-                post_draws = _alterparams(post_planned.request.deck)
+                pre_draws = _alterparams(alone(pre_planned, pdk).request.deck)
+                post_draws = _alterparams(alone(post_planned, pdk).request.deck)
                 self.assertEqual(len(pre_draws), 2)
                 self.assertEqual(len(post_draws), 4)
                 # Pre-layout C1 (m=3) is the sum of its three unit draws over sqrt(3);

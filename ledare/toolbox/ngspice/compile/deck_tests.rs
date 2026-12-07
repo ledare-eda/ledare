@@ -17,10 +17,12 @@ use circuit_rust_proto::ledare::{
     port,
 };
 use compile_rust_proto::ledare::sim as compile;
+use lowered_rust_proto::ledare::toolbox::ngspice::{
+    LoweredOutput as Output, LoweredRequest as SessionRequest,
+};
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
-use session_buffa_proto::ledare::sim::{Output, SessionRequest};
-use simulation_rust_proto::ledare::Simulation as SimulationFile;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulationFile;
 
 use crate::adapt::{
     Analysis, Condition, Drive, ExtractedFixture, IntegrationMethod, MatrixSolver, Simulation,
@@ -48,10 +50,16 @@ fn runfile(env_var: &str) -> PathBuf {
 }
 
 /// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
-/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names, and
+/// its cards' facts, which `<PDK>_SPICE_CARD_FORMAT` names.
 fn load_pdk(env_var: &str) -> Process {
     let simulation = env_var.replace("_PDK", "_SIMULATION");
-    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+    let cards = env_var.replace("_PDK", "_SPICE_CARD_FORMAT");
+    Process::new(
+        load_descriptor(env_var),
+        load_simulation(&simulation),
+        crate::process::cards_of(&cards),
+    )
 }
 
 fn load_simulation(env_var: &str) -> SimulationFile {

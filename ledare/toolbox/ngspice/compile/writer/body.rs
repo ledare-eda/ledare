@@ -154,9 +154,7 @@ impl Body {
 /// netlist writes them (magic_netlist.rs's `vocabulary`), of its MOSFETs'
 /// with the cards' facts' `mosfet_parameters`; none without a PDK.
 pub fn vocabulary(pdk: Option<&Process>) -> Result<Vocabulary, String> {
-    magic_netlist::vocabulary(
-        pdk.map(|pdk| (&pdk.descriptor, &pdk.simulation.mosfet_parameters[..])),
-    )
+    magic_netlist::vocabulary(pdk.map(|pdk| (&pdk.descriptor, &pdk.cards.mosfet_parameters[..])))
 }
 
 /// `name`, `[RCXD][A-Za-z0-9_]*`, whole.

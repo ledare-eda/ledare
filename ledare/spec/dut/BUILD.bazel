@@ -214,6 +214,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:testing",
+        "//ledare/sim:index_py_pb2",
         "//ledare/spec:preparation_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ] + [
@@ -227,7 +228,7 @@ genrule(
     testonly = True,
     outs = [
         "chosen_records_files/%s_%d.binpb" % (kind, case)
-        for kind in ("block", "plan")
+        for kind in ("block", "plan", "compiled")
         for case in range(3)
     ],
     cmd = "$(execpath :chosen_records) $(RULEDIR)/chosen_records_files",

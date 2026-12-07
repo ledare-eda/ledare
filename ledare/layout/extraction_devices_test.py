@@ -30,11 +30,11 @@ from ledare.layout.cell import Cell
 from ledare.layout.devices import mos
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice import simulation as simulation_lib
 
 PDK = ""
 MAGIC = ""
@@ -211,7 +211,7 @@ class ExtractionDevicesTest(unittest.TestCase):
             yield c.name, plates
 
     def test_the_parasitic_extraction_has_lvs_devices(self) -> None:
-        unit = simulation_lib.simulation_of(self.pdk).length_unit_m
+        unit = simulation_lib.cards_of(self.pdk).length_unit_m
         mosfets = frozenset(
             cell
             for c in self.pdk.descriptor.device_classes

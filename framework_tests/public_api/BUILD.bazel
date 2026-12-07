@@ -331,6 +331,7 @@ ngspice_simulator(
     config = "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
     mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
     models = "//pdks/gf180mcuD:gf180mcuD_models",
+    spice_card_format = "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
 )
 
 build_test(

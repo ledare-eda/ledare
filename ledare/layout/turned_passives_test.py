@@ -45,13 +45,13 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice import simulation as simulation_lib
 
 _PDK, _MAGIC, _NETGEN = sys.argv[1:4]
 _CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
@@ -407,7 +407,7 @@ def layout():
         mim = self.pdk.capacitor_class("mim")
         spice = mim.descriptor.spice
         cell_name = mim.descriptor.extracted_cell or mim.descriptor.cell
-        unit_m = simulation_lib.simulation_of(self.pdk).length_unit_m
+        unit_m = simulation_lib.cards_of(self.pdk).length_unit_m
         for c2 in ((6, 9), (8, 5)):
             with self.subTest(c2=c2):
                 netlist = Netlist()

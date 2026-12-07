@@ -19,10 +19,12 @@ use circuit::canonical;
 use circuit_rust_proto::ledare::{Device, Module, Package, SourceValue, device, module, port};
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::ResistorClass;
-use simulation_rust_proto::ledare::{Corner, PassiveCorner};
+use simulation_rust_proto::ledare::toolbox::ngspice::{Corner, PassiveCorner};
 
 use crate::process::Process;
-use session_buffa_proto::ledare::sim::{Output, SessionRequest};
+use lowered_rust_proto::ledare::toolbox::ngspice::{
+    LoweredOutput as Output, LoweredRequest as SessionRequest,
+};
 use sha2::{Digest as _, Sha256};
 
 use crate::adapt::{
@@ -660,7 +662,7 @@ pub fn saved(
     }
     for probe in probes {
         let found = sim_compile_probed::probed_with(package, probe, |module| {
-            Ok(nodes_from(&*cache.body(module, pdk)?))
+            Ok(nodes_from(&*cache.body(module, pdk.map(Process::written))?))
         })?;
         vectors.push(found.vector);
     }
@@ -799,7 +801,7 @@ pub fn inner_nets(
         match &module.body {
             Some(module::Body::Cards(_)) => {
                 if let Some(schem_pkg) = schematics.get(&module.name) {
-                    let nodes = nodes_from(&*cache.body(module, pdk)?);
+                    let nodes = nodes_from(&*cache.body(module, pdk.map(Process::written))?);
                     let own: HashMap<&str, &Module> = schem_pkg
                         .modules
                         .iter()

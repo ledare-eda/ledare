@@ -306,13 +306,7 @@ fn a_plot_is_its_tables_vectors_in_both_directions() {
 
     let capture = Table {
         vectors: vec![
-            named(
-                "no_operating_point",
-                "no_operating_point",
-                &[],
-                "none",
-                "1",
-            ),
+            named("no_operating_point", "no_operating_point", &[], "none", "1"),
             named("v(out)", "voltage", &["out"], "voltage", "V"),
             named("v(in)", "voltage", &["in"], "voltage", "V"),
         ],
@@ -333,7 +327,8 @@ fn a_plot_is_its_tables_vectors_in_both_directions() {
         .rename_plot("Operating Point", false, ["no_operating_point", "v(out)"])
         .expect_err("the mark beside a saved vector");
     assert!(
-        err.0.contains("\"v(out)\" is not in the plot that the table names"),
+        err.0
+            .contains("\"v(out)\" is not in the plot that the table names"),
         "{err}"
     );
 }

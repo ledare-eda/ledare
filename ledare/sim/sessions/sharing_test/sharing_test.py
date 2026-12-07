@@ -6,7 +6,8 @@ one key where the build maps the solver's paths, and two where it doesn't,
 and is actually reused (equal nonces) when a shared cache is configured;
 and that a session is keyed by its set's models alone, so that an edit of
 one set's models reruns that set's sessions alone (proposals/pdk_packages.md,
-"The map of model sets").
+"The map of model sets"), which check.sh holds by editing the mismatch set's
+models between two builds of one cache (`--edited-from`).
 
 Its argument is the listing of both pools' results (`sharing_results`),
 each session's protobuf and its plot's file, which the solver's template
@@ -146,22 +147,64 @@ def check_listing(text: str, *, path_mapped: bool, assert_reuse: bool) -> str:
     return "without path mapping, each round's session of x has its own key"
 
 
+def check_edit(before: str, after: str, edited: str) -> str:
+    """That of two listings, `before` and `after` an edit of the set
+    `edited`'s models, built with one shared cache, each session of the set
+    `edited` ran again, its key's models changed, and each of another set
+    didn't, its nonce kept, as a session is keyed by its set's models alone
+    (proposals/pdk_packages.md, "The map of model sets")."""
+    was, now = _sessions(before), _sessions(after)
+    assert was.keys() == now.keys(), (sorted(was), sorted(now))
+    reran, kept = 0, 0
+    for (pool, name), lines in now.items():
+        if not name.endswith("/session.binpb"):
+            continue
+        old = was[(pool, name)]
+        if pool.endswith("/" + edited):
+            assert _key(old) != _key(lines), f"{pool} {name}: its key kept its models"
+            assert _field(old, "nonce") != _field(lines, "nonce"), (
+                f"{pool} {name}: it didn't run again after its models changed"
+            )
+            reran += 1
+        else:
+            assert _key(old) == _key(lines), f"{pool} {name}: its key changed"
+            assert _field(old, "nonce") == _field(lines, "nonce"), (
+                f"{pool} {name}: it ran again after another set's models changed"
+            )
+            kept += 1
+    assert reran and kept, (reran, kept)
+    return (
+        f"an edit of the {edited} models reran its {reran} session(s) and kept "
+        f"the other {kept}"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("listing")
     parser.add_argument("--path-mapped", action="store_true")
     parser.add_argument("--assert-reuse", action="store_true")
+    parser.add_argument(
+        "--edited-from",
+        help="the listing before an edit of --edited's models, of the same cache",
+    )
+    parser.add_argument("--edited", default="mismatch")
     args = parser.parse_args()
     runfiles = Runfiles.Create()
     assert runfiles is not None
     path = runfiles.Rlocation(args.listing)
     assert path is not None, args.listing
     with open(path) as listing:
-        summary = check_listing(
-            listing.read(),
-            path_mapped=args.path_mapped,
-            assert_reuse=args.assert_reuse,
-        )
+        text = listing.read()
+    if args.edited_from:
+        with open(args.edited_from) as before:
+            print(check_edit(before.read(), text, args.edited))
+        return 0
+    summary = check_listing(
+        text,
+        path_mapped=args.path_mapped,
+        assert_reuse=args.assert_reuse,
+    )
     print(summary)
     return 0
 

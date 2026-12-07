@@ -699,9 +699,9 @@ fn collect_parts_and_nets(
             if let Some(units) = fixture.units.get(&module.name) {
                 for unit in units.iter().filter(|unit| !unit.instance.is_empty()) {
                     let card = unit.instance.to_ascii_lowercase();
-                    if !devices.contains_key(&card) {
+                    if let std::collections::hash_map::Entry::Vacant(vacant) = devices.entry(card) {
                         order.push(unit.instance.as_str());
-                        devices.insert(card, unit.device.as_str());
+                        vacant.insert(unit.device.as_str());
                     }
                 }
             }

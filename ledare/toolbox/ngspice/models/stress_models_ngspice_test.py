@@ -35,9 +35,10 @@ import unittest
 from collections.abc import Iterator
 from pathlib import Path
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2, simulation_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.sim import kernel, stress
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards, stress_models
 
 # The comment lines and blank lines that a continuation crosses, or doesn't,
@@ -271,7 +272,6 @@ def _descriptor() -> pdk_pb2.Pdk:
 
 def _simulation() -> simulation_pb2.Simulation:
     simulation = simulation_pb2.Simulation()
-    simulation.length_unit_m = 1
     stated = simulation.stress_subcircuits
     stated.section.file = "lib.spice"
     stated.section.section = "fets"
@@ -316,7 +316,7 @@ class SubcircuitNgspiceTest(unittest.TestCase):
                 ]
             )
             stressing = stress_models.Stressing.of(
-                _descriptor(), _simulation(), [_estimate()]
+                _descriptor(), _simulation(), [_estimate()], 1.0
             )
             assert stressing is not None
             with self.subTest(form=label, lines=lines):

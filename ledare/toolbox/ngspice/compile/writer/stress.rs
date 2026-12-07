@@ -152,7 +152,7 @@ pub fn apply_stress(
     scale: Option<f64>,
     written: Option<&mut Vec<Stressed>>,
 ) -> Result<(), String> {
-    let has_stress_subcircuits = pdk.is_some_and(|p| p.simulation.stress_subcircuits.is_set());
+    let has_stress_subcircuits = pdk.is_some_and(|p| p.stress_subcircuits);
     if !has_stress_subcircuits {
         if scale.is_some() {
             return Err(format!(

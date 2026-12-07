@@ -40,7 +40,7 @@ from ledare.spec.measurements import (
     roles_pb2,
 )
 from ledare.spec.measurements.framework.measured import compiled
-from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.framework.protocol import condition_proto, fixture_proto
 from ledare.spec.measurements.library.low_pass_response import LowPassResponse
 from ledare.spec.measurements.library.low_pass_response_pb2 import (
     LowPassResponseParameters,
@@ -99,10 +99,10 @@ def _planned(bench: testing.Block) -> protocol_pb2.PlannedSimulation:
     return planned
 
 
-def _ordinary() -> Path:
-    """The kept directory of the set `ordinary`, of the facade's synthetic
-    sessions."""
-    return dict(testing.results_directories().results)["ordinary"]
+def _synthetic() -> Path:
+    """The kept directory of the facade's synthetic sessions, made at its
+    first use."""
+    return testing._kept_results().directory(testing._SYNTHETIC_SET)
 
 
 def _plot_file(analysis: protocol_pb2.AnalysisResult) -> Path:
@@ -136,18 +136,87 @@ class SimulateTest(unittest.TestCase):
             (op,) = testing.results_of([result]).sessions[0]
             self.assertAlmostEqual(op.scalar_v("out"), 0.75, places=9)
 
-    def test_a_deck_changed_under_its_sessions_digest_is_simulated(self) -> None:
-        """A plan whose deck is changed to text that ngspice refuses, its
-        session's digest kept, fails, though that session was simulated
-        before."""
+
+class CompiledCallsTest(unittest.TestCase):
+    def test_a_call_whose_simulation_doesnt_compile_fails_no_other(self) -> None:
+        """Two calls' plans compiled as the facade compiles a call's
+        (`compile_responses`, which `call` and `planned` run), given in one
+        batch of responses: the one whose simulation the compile program
+        refuses, a probe of the testbench's own net, is that call's error, in
+        the compile program's words, and the other's simulation compiles, as
+        alone (acceptance case 10 of proposals/pdk_packages.md, "Step 6's
+        gate")."""
+        bench = _divider()
+        loaded = pdk_testing.load("gf180mcuD")
+        (condition,) = nominal.resolve(loaded)
+        fixture = fixture_proto(bench)
+        compile_inputs = protocol_pb2.CompileInputs(
+            fixtures={"divider": fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id=name,
+                    fixture="divider",
+                    condition=condition_proto(condition),
+                )
+                for name in ("good", "bad")
+            ],
+        )
+        op = simulation_proto(Simulation(analyses=(Op(),)))
+        probed = simulation_proto(Simulation(analyses=(Op(),), probes=("out",)))
+        plans = protocol_pb2.Responses(
+            responses=[
+                protocol_pb2.Response(
+                    id="good", planned=protocol_pb2.Planned(plans=[op])
+                ),
+                protocol_pb2.Response(
+                    id="bad", planned=protocol_pb2.Planned(plans=[probed])
+                ),
+            ]
+        )
+        good, bad = testing._compile_responses(
+            compile_inputs, plans, pdk=loaded
+        ).responses
+        self.assertEqual(
+            (good.id, good.WhichOneof("outcome")), ("good", "planned"), good
+        )
+        (alone,) = testing._compile_responses(
+            protocol_pb2.CompileInputs(
+                fixtures=compile_inputs.fixtures, calls=[compile_inputs.calls[0]]
+            ),
+            protocol_pb2.Responses(responses=[plans.responses[0]]),
+            pdk=loaded,
+        ).responses
+        self.assertEqual(good, alone)
+        self.assertEqual((bad.id, bad.WhichOneof("outcome")), ("bad", "error"))
+        self.assertIn(
+            "probe 'out' is not inside an instance; the testbench's own nets "
+            "are always saved",
+            bad.error,
+        )
+        self.assertIn("bad simulation 0", bad.error)
+
+
+class SharedSessionTest(unittest.TestCase):
+    def test_two_identical_plans_of_one_call_share_their_session(self) -> None:
+        """Two identical plans simulated in one call compile to one session,
+        which both read, in one directory; another call simulates them again,
+        in a directory of its own (docs/measurement_types.md, "Testing a
+        type")."""
         bench = _divider()
         planned = _planned(bench)
-        testing.simulate([planned], bench)
-        changed = protocol_pb2.PlannedSimulation()
-        changed.CopyFrom(planned)
-        changed.request.deck = "not a deck\n"
-        with self.assertRaises(kernel.SimulationError):
-            testing.simulate([changed], bench)
+        first, second = testing.simulate([planned, planned], bench)
+        (one,) = first.analyses
+        (other,) = second.analyses
+        self.assertEqual(
+            (one.plot.set, one.plot.session), (other.plot.set, other.plot.session)
+        )
+        self.assertTrue(_plot_file(one).is_file())
+        self.assertTrue(_plot_file(other).is_file())
+        (again,) = testing.simulate([planned], bench)
+        self.assertNotEqual(again.analyses[0].plot.session, one.plot.session)
+        for result in (first, second, again):
+            (op,) = testing.results_of([result]).sessions[0]
+            self.assertAlmostEqual(op.scalar_v("out"), 0.75, places=9)
 
 
 class AnalysisResultTest(unittest.TestCase):
@@ -163,7 +232,7 @@ class AnalysisResultTest(unittest.TestCase):
             probes={("DUT", "mid"): [2.0]},
             kind="op",
         )
-        plot = session_testing.plot(_ordinary() / apart.plot.session / apart.plot.file)
+        plot = session_testing.plot(_plot_file(apart))
         self.assertEqual(plot.variables, ["sweep", "v(xDUT\\.mid)", "v(DUT.mid)"])
         for voltages, probes in (
             ({"out": [1.0], "OUT": [2.0]}, None),
@@ -189,7 +258,7 @@ class AnalysisResultTest(unittest.TestCase):
             currents={"VIN": [-2.5e-3]},
         )
         self.assertTrue(op.HasField("plot"))
-        self.assertEqual(op.plot.set, "ordinary")
+        self.assertEqual(op.plot.set, "synthetic")
         self.assertEqual(op.plot.points, 1)
         self.assertTrue(op.sweep.HasField("vector"))
         self.assertEqual(op.sweep.vector, 0)
@@ -474,7 +543,7 @@ class AnalysisResultTest(unittest.TestCase):
         """Repeated names, ambiguous probe keys, mismatched lengths, invalid
         types, and invalid analysis combinations raise ValueError and leave no
         session directory behind."""
-        before = set(_ordinary().iterdir())
+        before = set(_synthetic().iterdir())
 
         cases: list[tuple[str, dict[str, Any]]] = [
             ("empty_ground", {"ground": "", "sweep": [0.0]}),
@@ -507,12 +576,15 @@ class AnalysisResultTest(unittest.TestCase):
                 },
             ),
             (
-                "voltage_probe_key_collision",
+                # Two probes whose labels differ in their letters' case
+                # alone, which no reader tells apart (a top-level net's
+                # voltage and a probe's are other labels:
+                # `test_voltages_collide_by_their_labels`).
+                "probe_key_collision",
                 {
                     "ground": "gnd",
                     "sweep": [0.0],
-                    "voltages": {"xDUT.mid": [1.0]},
-                    "probes": {("DUT", "mid"): [2.0]},
+                    "probes": {("DUT", "mid"): [1.0], ("DUT", "MID"): [2.0]},
                 },
             ),
             (
@@ -691,7 +763,7 @@ class AnalysisResultTest(unittest.TestCase):
 
         # Invalid UTF-8 (lone surrogates) in any string field fails before
         # publishing and leaves nothing behind in the kept directories.
-        kept_root = _ordinary().parent
+        kept_root = _synthetic().parent
         before_root = set(kept_root.iterdir())
         surrogate_cases: list[tuple[str, dict[str, Any]]] = [
             ("surrogate_ground", {"ground": "\ud800", "sweep": [0.0]}),
@@ -717,7 +789,7 @@ class AnalysisResultTest(unittest.TestCase):
                 with self.assertRaises((UnicodeEncodeError, ValueError)):
                     testing.analysis_result(**kwargs)
 
-        self.assertEqual(set(_ordinary().iterdir()), before)
+        self.assertEqual(set(_synthetic().iterdir()), before)
         self.assertEqual(set(kept_root.iterdir()), before_root)
 
     def test_stored_parts_survive_bit_for_bit_and_result_applies_complex_arithmetic(
@@ -1059,7 +1131,7 @@ class AnalysisResultTest(unittest.TestCase):
     def test_write_failure_leaves_nothing_in_kept_directories(self) -> None:
         """If writing the plot or publishing the staged directory fails,
         nothing is left behind in the kept results directory or its root."""
-        results_dir = _ordinary()
+        results_dir = _synthetic()
         kept_root = results_dir.parent
         before_results = set(results_dir.iterdir())
         before_root = set(kept_root.iterdir())

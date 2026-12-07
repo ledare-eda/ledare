@@ -17,10 +17,10 @@ from python.runfiles import runfiles
 
 from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Netlist, inout
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile import _subcircuits
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 
@@ -199,16 +199,16 @@ class SubcircuitsTest(unittest.TestCase):
     def test_messages_that_dont_decode_are_refused(self) -> None:
         pdk = pdk_testing.load("gf180mcuD")
         descriptor = pdk.descriptor.SerializeToString()
-        simulation = simulation_lib.simulation_of(pdk).SerializeToString()
+        cards = simulation_lib.cards_of(pdk).SerializeToString()
         with self.assertRaisesRegex(ValueError, "^the circuit doesn't decode: "):
-            _subcircuits.subcircuits(b"\x0a", descriptor, simulation)
+            _subcircuits.subcircuits(b"\x0a", descriptor, cards)
         package = cell(pdk).SerializeToString()
         with self.assertRaisesRegex(
             ValueError, "^the PDK's descriptor doesn't decode: "
         ):
-            _subcircuits.subcircuits(package, b"\x0a", simulation)
+            _subcircuits.subcircuits(package, b"\x0a", cards)
         with self.assertRaisesRegex(
-            ValueError, "^the PDK's simulator's configuration doesn't decode: "
+            ValueError, "^the PDK's cards' facts don't decode: "
         ):
             _subcircuits.subcircuits(package, descriptor, b"\x0a")
 

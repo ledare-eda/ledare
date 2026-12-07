@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# That an edit of a pool's early stage reruns its later stage's compile action
+# and keeps its later stage's solves, as their requests keep their bytes and a
+# solver session is keyed by its request (acceptance case 8 of
+# proposals/pdk_packages.md, "Step 6's gate"): a pool of two given stages, each
+# an operating point of a divider of its own, so that the stages' invocations
+# share no session, compiled by gf180mcuD's compile program and solved by its
+# solve program (`compiled_pool`). Run `ledare/sim/sessions/stage_edit_test/check.sh`,
+# which edits stage 0's drive and reads the build's execution log.
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/spec:simulation.bzl", "compiled_pool")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
+
+[
+    binary_proto(
+        name = "simulations_%d" % stage,
+        testonly = True,
+        src = "simulations_%d.txtpb" % stage,
+        out = "simulations_%d.binpb" % stage,
+        message = "ledare.sim.StageSimulations",
+        proto = "//ledare/sim:simulations_proto",
+    )
+    for stage in range(2)
+]
+
+compiled_pool(
+    name = "pool",
+    pdk = "//pdks/gf180mcuD",
+    simulations = [
+        ":simulations_0",
+        ":simulations_1",
+    ],
+)
+
+py_library(
+    name = "stage_edit_check_lib",
+    testonly = True,
+    srcs = ["stage_edit_check.py"],
+)
+
+py_binary(
+    name = "stage_edit_check",
+    testonly = True,
+    srcs = ["stage_edit_check.py"],
+    python_version = PYTHON_VERSION,
+)
+
+# Small: it reads logs of its own.
+py_test(
+    name = "stage_edit_check_test",
+    size = "small",
+    srcs = ["stage_edit_check_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [":stage_edit_check_lib"],
+)
+
+license_check(name = "license_query")

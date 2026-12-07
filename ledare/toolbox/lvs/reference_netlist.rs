@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Writes the reference netlist that LVS compares a layout with: every module
-//! of a drawn circuit as a subcircuit (`sim_compile::spice_writer::subcircuits`,
+//! of a drawn circuit as a subcircuit (`spice_cards::spice_writer::subcircuits`,
 //! the deck compiler's writer of SPICE), the circuit as the layout's drawing
 //! step wrote it, its cells' dummies and turned capacitors among its devices
 //! (ledare/layout/dummies.py's `drawn`). The first action of `layout_lvs`
@@ -21,8 +21,8 @@
 //! the next argument: `--circuit`, the drawn circuit's `ledare.Package`;
 //! `--pdk-descriptor`, the PDK's `ledare.Pdk`; `--spice-card-format`, its cards'
 //! facts, a `ledare.toolbox.spice.CardFormat`, by which the netlists write
-//! the PDK's cells (the deck compiler's writer takes them as a configuration
-//! of them alone, `ngspice_config::of_cards`); and `--spice`, the netlist
+//! the PDK's cells (the deck compiler's writer takes them alone, of no
+//! simulator's configuration, `Process::of_cards`); and `--spice`, the netlist
 //! that it writes. No abbreviation of a flag is taken, as Python's argparse
 //! took one. `-h` or `--help` prints the usage and exits 0. A wrong
 //! argument, or a refusal of the circuit, as a module that can't be
@@ -40,7 +40,7 @@ use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use circuit_rust_proto::ledare::Package;
 use lexopt::Arg;
 use pdk_rust_proto::ledare::Pdk;
-use sim_compile::process::Process;
+use spice_cards::process::Process;
 
 const USAGE: &str = "\
 usage: reference_netlist --circuit=<drawn.binpb> --pdk-descriptor=<pdk.binpb> \
@@ -130,8 +130,8 @@ fn run(argv: &[OsString]) -> Result<(), String> {
     let package: Package = decoded(&args.circuit, "the circuit")?;
     let pdk: Pdk = decoded(&args.pdk_descriptor, "the PDK's descriptor")?;
     let cards: CardFormat = decoded(&args.spice_card_format, "the PDK's cards' facts")?;
-    let process = Process::new(pdk, ngspice_config::of_cards(&cards));
-    let text = sim_compile::spice_writer::subcircuits(&package, &process, None)?;
+    let process = Process::of_cards(pdk, cards);
+    let text = spice_cards::spice_writer::subcircuits(&package, &process, None)?;
     fs::write(&args.spice, text).map_err(|e| format!("can't write {}: {e}", args.spice.display()))
 }
 

@@ -13,8 +13,9 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ledare.pdk import estimates_pb2, pdk_pb2, simulation_pb2
+from ledare.pdk import estimates_pb2, pdk_pb2
 from ledare.quantity.quantity import Quantity
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import mismatch_models, model_cards
 from ledare.toolbox.ngspice.models.mismatch_models import (
     Added,
@@ -24,6 +25,7 @@ from ledare.toolbox.ngspice.models.mismatch_models import (
 )
 from ledare.toolbox.ngspice.models.model_cards import CardError
 from ledare.toolbox.ngspice.models.models import copy, main
+from ledare.toolbox.spice import card_format_pb2
 
 # A file that a definition includes, which draws.
 _BESIDE = {"draws.spice": ".param drawn='agauss(0,1,1)'\n"}
@@ -372,10 +374,10 @@ class TransformTest(unittest.TestCase):
             self.assertEqual(restored.pair_um, 0.021)
             self.assertAlmostEqual(restored.um, um)
         simulation = simulation_pb2.Simulation()
-        simulation.length_unit_m = 1
         simulation.mismatch_cells.add(cell="poly").restored.CopyFrom(whole)
         self.assertEqual(
-            Dealing.of(pdk_pb2.Pdk(), simulation).added, {"poly": _RESTORED}
+            Dealing.of(pdk_pb2.Pdk(), simulation, length_unit_m=1).added,
+            {"poly": _RESTORED},
         )
 
     def test_an_estimate_of_a_listed_cell_is_an_error(self) -> None:
@@ -384,10 +386,9 @@ class TransformTest(unittest.TestCase):
         simulation = simulation_pb2.Simulation()
         simulation.mismatch_cells.add(cell="res", parameters=["mis_r"])
         with self.assertRaisesRegex(MismatchModelsError, "the PDK's own wins"):
-            Dealing.of(pdk_pb2.Pdk(), simulation, [_ESTIMATE])
+            Dealing.of(pdk_pb2.Pdk(), simulation, [_ESTIMATE], length_unit_m=1)
         # Also one whose mismatch the copy puts back.
         simulation = simulation_pb2.Simulation()
-        simulation.length_unit_m = 1
         restored = simulation.mismatch_cells.add(cell="res").restored
         restored.CopyFrom(
             simulation_pb2.RestoredMismatch(
@@ -398,8 +399,10 @@ class TransformTest(unittest.TestCase):
             )
         )
         with self.assertRaisesRegex(MismatchModelsError, "the PDK's own wins"):
-            Dealing.of(pdk_pb2.Pdk(), simulation, [_ESTIMATE])
-        dealing = Dealing.of(pdk_pb2.Pdk(), simulation_pb2.Simulation(), [_ESTIMATE])
+            Dealing.of(pdk_pb2.Pdk(), simulation, [_ESTIMATE], length_unit_m=1)
+        dealing = Dealing.of(
+            pdk_pb2.Pdk(), simulation_pb2.Simulation(), [_ESTIMATE], length_unit_m=1
+        )
         self.assertEqual(dealing.cells, {"res": []})
         self.assertEqual(
             dealing.added["res"], Added("r_rsh0", ("r_l", "r_w"), "par", None)
@@ -438,7 +441,6 @@ class TransformTest(unittest.TestCase):
 capacitor_classes { name: "mim" cell: "mim" extracted_cell: "mim_extracted" }
 """
         simulation = """
-length_unit_m: 1
 mismatch_cells {
   cell: "mim"
   added {
@@ -467,11 +469,16 @@ mismatch_cells {
                     simulation, simulation_pb2.Simulation()
                 ).SerializeToString()
             )
+            # The PDK's cards' facts, of netlists in metres.
+            (Path(directory) / "cards.binpb").write_bytes(
+                card_format_pb2.CardFormat(length_unit_m=1).SerializeToString()
+            )
             output = Path(directory) / "out"
             main(
                 [
                     f"--descriptor={directory}/pdk.binpb",
                     f"--simulation={directory}/simulation.binpb",
+                    f"--spice-card-format={directory}/cards.binpb",
                     f"--root={root}",
                     "--variant=pdk",
                     f"--output={output}",

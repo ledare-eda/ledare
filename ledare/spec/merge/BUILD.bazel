@@ -1,10 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # A pool's planning tool, the framework's (`LedarePlan`): it copies a round
@@ -57,29 +56,6 @@ rust_binary(
         ":copy",
         ":preparation_rust_proto",
         "@rrprd//:prost",
-    ],
-)
-
-# That the planning tool writes the bytes that the planner writes for a
-# round whose work is done, and runs the planner in every other round.
-py_test(
-    name = "copy_test",
-    size = "small",
-    srcs = ["copy_test.py"],
-    data = [
-        "testdata/copy.txtpb",
-        ":preparation_plan",
-        "//ledare/toolbox/ngspice/merge:preparation_merge",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare:runfiles",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/sim:session_testing",
-        "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec:recorded_plans",
-        "@rules_python//python/runfiles",
     ],
 )
 

@@ -13,6 +13,7 @@
 //! one thread, as it counts the harness's too.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
@@ -54,132 +55,64 @@ fn peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {
 
 /// The mirror's metered transient, as `transient` writes it, at `rows`
 /// times from 0 to 20 ns, each value distinct.
-fn transient_of(rows: usize) -> Vec<u8> {
-    let times: Vec<(f64, f64)> = (0..rows)
-        .map(|i| (2e-8 * i as f64 / (rows - 1) as f64, 0.0))
+fn transient_of(rows: usize) -> Plot {
+    let times: Vec<f64> = (0..rows)
+        .map(|i| 2e-8 * i as f64 / (rows - 1) as f64)
         .collect();
-    let mut vectors: Vec<(String, Vec<(f64, f64)>)> = vec![("time".to_string(), times)];
+    let mut vectors: Vec<(String, Vec<f64>)> = vec![("time".to_string(), times)];
     for k in 0..2 {
         for (t, terminal) in ["b", "d", "g", "s"].iter().enumerate() {
-            let at = |scale: f64| -> Vec<(f64, f64)> {
+            let at = |scale: f64| -> Vec<f64> {
                 (0..rows)
-                    .map(|i| {
-                        (
-                            scale * (100 * k + 10 * t) as f64 + scale * i as f64 / rows as f64,
-                            0.0,
-                        )
-                    })
+                    .map(|i| scale * (100 * k + 10 * t) as f64 + scale * i as f64 / rows as f64)
                     .collect()
             };
-            vectors.push((format!("i(vvmetered{k}_{terminal})"), at(1e-6)));
+            vectors.push((format!("i(VMETERED{k}_{terminal})"), at(1e-6)));
             vectors.push((format!("v(metered{k}_{terminal})"), at(1e-2)));
         }
         vectors.push((
-            format!("i(@mmetered{k}[id])"),
-            (0..rows)
-                .map(|i| (-1e-6 * i as f64 / rows as f64, 0.0))
-                .collect(),
+            format!("METERED{k}[channel_current]"),
+            (0..rows).map(|i| -1e-6 * i as f64 / rows as f64).collect(),
         ));
     }
-    let named: Vec<(&str, Vec<(f64, f64)>)> = vectors
-        .iter()
-        .map(|(n, v)| (n.as_str(), v.clone()))
-        .collect();
-    raw("Transient Analysis", &named, false)
-}
-
-/// `pool_of`'s plan of `catalog`'s stored entries, `identity`'s, its
-/// results in `directory`, each activity's transient of `rows` times,
-/// written where `write`.
-fn plan_of(
-    catalog: &Pooled,
-    identity: &str,
-    directory: &std::path::Path,
-    rows: usize,
-    write: bool,
-) -> Preparation {
-    let mut invocations = Vec::new();
-    for (k, id) in catalog.ids().into_iter().enumerate() {
-        let entry = catalog.own(k);
-        let digest = format!("s{k}");
-        let (plot, prefix, state) = match &entry.measure {
-            crate::layout_pool::Measure::Terminals(_) => (
-                operating_point(&[("v(n0_d)", 1.0)]),
-                "operating point",
-                MessageField::some(workflow(&state())),
-            ),
-            _ => (Vec::new(), "transient", MessageField::none()),
-        };
-        if write {
-            let plot = if prefix == "transient" {
-                transient_of(rows)
-            } else {
-                plot
-            };
-            write_result(directory, &digest, &[("0_0.raw", plot)]);
-        }
-        invocations.push(PreparedInvocation {
-            id,
-            state,
-            complete: true,
-            sessions: vec![PreparedSession {
-                digest,
-                commands: vec!["analysis".to_string()],
-                plot_prefixes: vec![prefix.to_string()],
-                ..Default::default()
-            }],
-            stages: 1,
-            ..Default::default()
-        });
-    }
-    Preparation {
-        identity: identity.to_string(),
-        invocations,
-        ..Default::default()
-    }
+    labelled("tran", &vectors)
 }
 
 /// Every check's readings of the mirror's pools of `given`, of `hooks`,
-/// their transients of `rows` times in `scratch`, written there where
-/// `write`; and the bytes held at most while the action read them.
+/// their transients of `rows` times in `scratch`, each pool written there
+/// and kept in `kept` where it is empty, else read of `kept`, the pool's
+/// then the pool of channels'; and the bytes held at most while the action
+/// read them.
 fn read(
     given: &Given,
     hooks: &Fixed,
     scratch: &Scratch,
     rows: usize,
-    write: bool,
+    kept: &RefCell<Vec<Built>>,
 ) -> (usize, usize) {
     let tech = given.tech().expect("the limits");
     let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
     let directory = scratch.0.join("results");
     let channel_directory = scratch.0.join("channel_results");
     let children = BTreeMap::new();
+    let transient = || transient_of(rows);
+    let pool = |catalog: Pooled, at: usize, identity: &str, directory: &Path| -> Pool {
+        if kept.borrow().len() <= at {
+            let built = pool_with(&catalog, identity, directory, hooks, &transient, &|_| {});
+            kept.borrow_mut().push(built);
+        }
+        kept.borrow()[at].read_as(identity, catalog)
+    };
     let (found, peak) = peak_of(|| {
         written(
             given,
             Some(hooks as &dyn signoff_measure::hooks::HooksSource),
             &tech,
             &checks,
-            |catalog| Pool {
-                planned: plan_of(&catalog, "pool", &directory, rows, write),
-                // SAFETY: the test's own directories, which nothing else writes while it reads them.
-                results: unsafe { Results::new(vec![directory.clone()], Vec::new(), &[]) },
-                cells: &given.cells,
-                identity: "pool".to_string(),
-                catalog,
-            },
+            |catalog| Ok(pool(catalog, 0, "pool", &directory)),
             |catalog| -> ChannelPool<'_> {
-                let planned = plan_of(&catalog, "channels", &channel_directory, rows, write);
-                let channel_directory = channel_directory.clone();
                 Some(Box::new(move || {
-                    Ok(Pool {
-                        planned,
-                        // SAFETY: as above.
-                        results: unsafe { Results::new(vec![channel_directory], Vec::new(), &[]) },
-                        cells: &given.cells,
-                        identity: "channels".to_string(),
-                        catalog,
-                    })
+                    Ok(pool(catalog, 1, "channels", &channel_directory))
                 }))
             },
             &children,
@@ -202,8 +135,9 @@ fn what_the_readings_action_allocates_of_its_periods() {
     for (conditions, given) in [(1, given(Some(1))), (25, given(None))] {
         let scratch = Scratch::new(&format!("memory_{conditions}"));
         // Written first, then read again, counted.
-        read(&given, &hooks, &scratch, rows, true);
-        let (bytes, peak) = read(&given, &hooks, &scratch, rows, false);
+        let kept = RefCell::new(Vec::new());
+        read(&given, &hooks, &scratch, rows, &kept);
+        let (bytes, peak) = read(&given, &hooks, &scratch, rows, &kept);
         eprintln!(
             "{conditions} conditions, transients of {rows} times: {peak} bytes at most, \
              {bytes} bytes of readings; {plot} bytes of a plot's values"

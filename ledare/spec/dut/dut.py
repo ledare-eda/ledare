@@ -365,9 +365,7 @@ def block_under_test(
     # of the check deals: the simulator's compile program converts each to
     # its netlists' units (proposals/pdk_packages.md, "The simulations'
     # format").
-    chosen_declined, chosen_overrides = mismatch_choices(
-        estimated, declined, overrides
-    )
+    chosen_declined, chosen_overrides = mismatch_choices(estimated, declined, overrides)
     for estimate in sorted(estimated, key=lambda estimate: estimate.name):
         taken = found.taken.add(
             name=estimate.name, declined=estimate.name in chosen_declined

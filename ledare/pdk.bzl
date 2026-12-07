@@ -156,11 +156,11 @@ def _write_manifest(
         root,
         sets,
         layer_properties,
-        simulation,
         simulator_facts,
         spice_card_format,
         estimate_read_files,
-        stress_coefficients):
+        stress_coefficients,
+        simulator):
     out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
     lines = [
         "name: " + _textproto_str(pdk_name),
@@ -172,12 +172,12 @@ def _write_manifest(
         ("model_bins", model_bins),
         ("root", root),
         ("layer_properties", layer_properties),
-        ("simulation", simulation),
         ("simulator_facts", simulator_facts),
         ("spice_card_format", spice_card_format),
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
+
     # The simulator's sets of models, in its order, each by its name and
     # the directory of its models.
     for found in sets:
@@ -185,6 +185,17 @@ def _write_manifest(
         lines.append("  name: " + _textproto_str(found.name))
         lines.append("  root: " + _textproto_str(path_of(found.models)))
         lines.append("}")
+
+    # The simulator's programs, and the compile program's own files, as its
+    # action gives them, for an in-process caller (ledare/sim/kernel.py).
+    if simulator != None:
+        for flag, file in simulator.compile_files:
+            lines.append("compile_files {")
+            lines.append("  flag: " + _textproto_str(flag))
+            lines.append("  path: " + _textproto_str(path_of(file)))
+            lines.append("}")
+        lines.append("compile_program: " + _textproto_str(path_of(simulator.compile.executable)))
+        lines.append("solve_program: " + _textproto_str(path_of(simulator.solve.executable)))
     for field_name, entries in [
         ("estimate_read_files", estimate_read_files),
         ("stress_coefficients", stress_coefficients),
@@ -259,7 +270,6 @@ def _ledare_pdk_impl(ctx):
     simulator = ctx.attr.simulator[_PdkSimulatorInfo] if ctx.attr.simulator != None else None
     cell_devices = simulator.cell_devices if simulator != None else None
     sets = simulator.model_sets if simulator != None else []
-    simulation = simulator.config if simulator != None else None
     simulator_facts = simulator.facts if simulator != None else None
     spice_card_format = simulator.spice_card_format if simulator != None else None
 
@@ -381,9 +391,9 @@ def _ledare_pdk_impl(ctx):
         if tool == None:
             continue
         if simulator != None and spice_card_format == None:
-            fail(("%s: the PDK's simulator (%s) takes no file of the cards' facts, its configuration " +
-                  "stating them itself, where `%s` (%s) takes %s; fill the simulator's configuration " +
-                  "from that file (`ngspice_config`), so that one file holds them") % (
+            fail(("%s: the PDK's simulator (%s) takes no file of the cards' facts, where `%s` (%s) " +
+                  "takes %s; give the simulator that file (`spice_card_format`), so that one file " +
+                  "holds them") % (
                 ctx.label,
                 simulator.label,
                 name,
@@ -436,11 +446,11 @@ def _ledare_pdk_impl(ctx):
         ctx.file.root,
         sets,
         layer_properties_file,
-        simulation,
         simulator_facts,
         spice_card_format,
         estimate_read_files,
         stress_coefficients,
+        simulator,
     )
     runfiles_manifest = _write_manifest(
         ctx,
@@ -454,11 +464,11 @@ def _ledare_pdk_impl(ctx):
         ctx.file.root,
         sets,
         layer_properties_file,
-        simulation,
         simulator_facts,
         spice_card_format,
         estimate_read_files,
         stress_coefficients,
+        simulator,
     )
 
     return [

@@ -139,6 +139,7 @@ py_library(
     deps = [
         ":session_py_pb2",
         "//ledare:runfiles",
+        "//ledare/pdk",
         "@rules_python//python/runfiles",
     ],
 )
@@ -156,6 +157,8 @@ py_test(
     deps = [
         ":kernel_lib",
         ":session_py_pb2",
+        ":vector_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
     ],
 )
 
@@ -318,6 +321,7 @@ py_library(
         ":raw_testing",
         ":session_py_pb2",
         "//ledare:runfiles",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "@pypi//numpy",
         "@rules_python//python/runfiles",
     ],
@@ -333,9 +337,9 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":raw_plot",
-        "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/waveforms:reader",
         "//ledare/sim/waveforms:writer",
+        "//ledare/toolbox/ngspice:request_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -380,6 +384,7 @@ py_test(
         ":kernel_lib",
         ":session_cache",
         ":session_py_pb2",
+        "//ledare/toolbox/ngspice:request_py_pb2",
     ],
 )
 
@@ -416,10 +421,10 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:section_files",
-        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/toolbox/ngspice:simulation",
         "//ledare/toolbox/ngspice/compile:netlister_testing",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
@@ -435,8 +440,8 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
+        "//ledare/toolbox/ngspice:simulation",
         "//ledare/toolbox/ngspice/compile:subcircuits",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/gf180mcuD:gf180mcuD_model_sources",

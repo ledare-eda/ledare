@@ -9,24 +9,21 @@
 //! walk, carrying no dependency on `//ledare/spec`.
 
 pub mod adapt;
-pub mod body;
 pub mod deck;
-pub mod gradient;
 pub mod mismatch;
 pub mod netlister;
 pub mod process;
 pub mod readback;
-pub mod spice_writer;
 pub mod stored;
-pub mod stress;
 pub mod tolerances;
 
 pub use sim_compile_probed as probed;
+// The writer of SPICE cards, a crate of its own that links nothing of the
+// simulator's configuration, so that LVS's reference netlist needs none.
+pub use spice_cards::{body, gradient, spice_writer, stress};
 
 #[cfg(test)]
 mod adapt_tests;
-#[cfg(test)]
-mod body_tests;
 #[cfg(test)]
 mod deck_tests;
 #[cfg(test)]
@@ -35,7 +32,5 @@ mod leaves_tests;
 mod mismatch_tests;
 #[cfg(test)]
 mod netlister_tests;
-#[cfg(test)]
-mod spice_writer_tests;
 #[cfg(test)]
 mod stored_tests;

@@ -52,10 +52,12 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2, section_files, simulation_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2, section_files
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards, sections
 from ledare.toolbox.ngspice.models.mismatch_models import Dealing
 from ledare.toolbox.ngspice.models.stress_models import Stressing
+from ledare.toolbox.spice import card_format_pb2
 
 
 class ModelsError(ValueError):
@@ -241,9 +243,12 @@ def copy(
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--descriptor", required=True)
-    # The simulator's configuration (ledare/pdk/simulation.proto), which
+    # The simulator's configuration (ledare/toolbox/ngspice/simulation.proto), which
     # names the libraries' sections and includes that the copy holds.
     parser.add_argument("--simulation", required=True)
+    # The PDK's cards' facts (ledare/toolbox/spice/card_format.proto), whose
+    # unit of length the copy's mismatch and stress are written in.
+    parser.add_argument("--spice-card-format", required=True)
     parser.add_argument("--root", required=True)
     parser.add_argument("--variant", required=True)
     parser.add_argument("--output", required=True)
@@ -270,6 +275,9 @@ def main(argv: Sequence[str]) -> int:
     simulation = simulation_pb2.Simulation.FromString(
         Path(args.simulation).read_bytes()
     )
+    unit = card_format_pb2.CardFormat.FromString(
+        Path(args.spice_card_format).read_bytes()
+    ).length_unit_m
     named = [
         (library.file, library.section)
         for library in [
@@ -288,10 +296,12 @@ def main(argv: Sequence[str]) -> int:
         Path(args.root),
         args.variant,
         Path(args.output),
-        Dealing.of(descriptor, simulation, estimated) if args.mismatch else None,
+        Dealing.of(descriptor, simulation, estimated, length_unit_m=unit)
+        if args.mismatch
+        else None,
         named,
         list(simulation.includes),
-        Stressing.of(descriptor, simulation, stressed),
+        Stressing.of(descriptor, simulation, stressed, unit),
         model_cards.ngbehavior(simulation.spiceinit),
     )
     return 0

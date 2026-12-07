@@ -230,8 +230,6 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
     let given = parse_table(program, table, STYLE, argv).map_err(Usage)?;
     let refuse = |words: String| Usage(refusal_table(program, table, STYLE, "report", words));
     let path = |name: &str| given.path(name).map(PathBuf::from);
-    let paths =
-        |name: &str| -> Vec<PathBuf> { given.paths(name).into_iter().map(PathBuf::from).collect() };
     let part = |name: &str| match given.path(name).map(|v| v.as_bytes()) {
         None | Some(b"given") => Ok(false),
         Some(b"deferred") => Ok(true),
@@ -325,9 +323,7 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
 /// `main` gives its action's inputs, which no build changes while it runs.
 pub unsafe fn plots(given: &Arguments) -> Plots {
     // SAFETY: this function's own contract.
-    unsafe {
-        Plots::new(given.results.clone(), given.channel_results.clone())
-    }
+    unsafe { Plots::new(given.results.clone(), given.channel_results.clone()) }
 }
 
 /// The error of a library that the tree refused, as `Library.FromString`

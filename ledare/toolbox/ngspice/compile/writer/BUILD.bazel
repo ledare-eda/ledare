@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare/toolbox:__subpackages__"],
+)
+
+# The ngspice simulator's writer of SPICE cards (lib.rs), on a PDK's
+# descriptor and its cards' facts alone: the deck compiler
+# (`//ledare/toolbox/ngspice/compile`) writes its decks with it and LVS its
+# reference netlist (`//ledare/toolbox/lvs:reference_netlist`), which so
+# links nothing of the simulator's configuration
+# (`//ledare/toolbox/ngspice:simulation_proto`; kernel_closure_test.py holds
+# the reference netlist to that).
+rust_library(
+    name = "writer",
+    srcs = [
+        "body.rs",
+        "body_tests.rs",
+        "gradient.rs",
+        "lib.rs",
+        "process.rs",
+        "spice_writer.rs",
+        "spice_writer_tests.rs",
+        "stress.rs",
+    ],
+    crate_name = "spice_cards",
+    crate_root = "lib.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:cards_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:magic_netlist_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/toolbox/ngspice/words",
+        "//ledare/toolbox/spice:card_format_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The writer's tests, on both PDKs' descriptors and cards' facts, and their
+# simulators' configurations, which state whether they give the stress
+# estimate's subcircuits.
+rust_test(
+    name = "writer_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":writer",
+    data = [
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_simulation_binpb",
+        "//pdks/sky130A:sky130A_spice_card_format_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_PDK": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
+        "GF180MCUD_SPICE_CARD_FORMAT": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb)",
+        "SKY130A_PDK": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_SIMULATION": "$(rlocationpath //pdks/sky130A:sky130A_simulation_binpb)",
+        "SKY130A_SPICE_CARD_FORMAT": "$(rlocationpath //pdks/sky130A:sky130A_spice_card_format_binpb)",
+    },
+    deps = [
+        "//ledare/circuit:cards_testing_rust",
+        "//ledare/circuit:extraction_cards_rust",
+        "//ledare/toolbox/ngspice:simulation_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

@@ -49,11 +49,11 @@ from ledare.circuit import cards_testing, circuit_pb2
 from ledare.circuit.cards import number
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import section_files
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile import netlister_testing
 
 # The characters of a name and of a node, but for their first, by the case
@@ -183,7 +183,7 @@ def _vocabulary(
     cards, and the models, of D cards."""
     subcircuits: dict[str, frozenset[str]] = {}
     models: dict[str, frozenset[str]] = {}
-    mosfets = frozenset(simulation_lib.simulation_of(pdk).mosfet_parameters)
+    mosfets = frozenset(simulation_lib.cards_of(pdk).mosfet_parameters)
     descriptor = pdk.descriptor
     for c in descriptor.device_classes:
         for mosfet in (c.nmos, c.pmos):
@@ -511,7 +511,7 @@ class VocabularyTest(unittest.TestCase):
         cards: list[str] = []
         checks: list[tuple[str, str, float]] = []
         changed: list[tuple[str, str]] = []
-        unit = simulation_lib.simulation_of(pdk).length_unit_m
+        unit = simulation_lib.cards_of(pdk).length_unit_m
         powers = {"ad": 2, "as": 2, "nrd": 0, "nrs": 0}
         # Each MOSFET cell's least length, in the netlists' unit, at which
         # a bin of its models takes it.

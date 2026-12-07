@@ -19,6 +19,7 @@ def _pdk_models_impl(ctx):
         arguments = [
             "--descriptor=" + ctx.file.descriptor.path,
             "--simulation=" + ctx.file.simulation.path,
+            "--spice-card-format=" + ctx.file.spice_card_format.path,
             "--root=" + root,
             "--variant=" + ctx.attr.variant,
             "--output=" + output.path,
@@ -26,7 +27,7 @@ def _pdk_models_impl(ctx):
             "--estimate=" + estimate.path
             for estimate in ctx.files.estimates
         ],
-        inputs = depset([ctx.file.descriptor, ctx.file.simulation, ctx.file.root] + ctx.files.estimates + ctx.files.stress, transitive = [ctx.attr.models[DefaultInfo].files]),
+        inputs = depset([ctx.file.descriptor, ctx.file.simulation, ctx.file.spice_card_format, ctx.file.root] + ctx.files.estimates + ctx.files.stress, transitive = [ctx.attr.models[DefaultInfo].files]),
         outputs = [output],
         mnemonic = "LedareModels",
         progress_message = "Copying the models of %{label}",
@@ -35,7 +36,9 @@ def _pdk_models_impl(ctx):
 
 # The models of `variant`, from `models` under the directory of `root` (its
 # PDK_ROOT), each section of their libraries that `simulation`, the
-# simulator's compiled configuration, names in a file of its own, and with
+# simulator's compiled configuration, names in a file of its own, its
+# lengths in the netlists' unit of `spice_card_format`, the PDK's cards'
+# facts, and with
 # `mismatch` the cells that it lists taking their mismatch from each
 # instance, and those of `estimates`, the binaries of Ledare's estimates of
 # a mismatch that the models don't draw, by each estimate's form, which
@@ -53,6 +56,7 @@ pdk_models = rule(
         "models": attr.label(mandatory = True),
         "root": attr.label(allow_single_file = True, mandatory = True),
         "simulation": attr.label(allow_single_file = True, mandatory = True),
+        "spice_card_format": attr.label(allow_single_file = [".binpb"], mandatory = True),
         "stress": attr.label_list(allow_files = [".binpb"]),
         "variant": attr.string(mandatory = True),
         "_tool": attr.label(default = "//ledare/toolbox/ngspice/models:models_tool", executable = True, cfg = "exec"),

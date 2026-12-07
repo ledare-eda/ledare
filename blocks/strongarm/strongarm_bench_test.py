@@ -27,6 +27,7 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
+from ledare.spec.measurements.framework import measured
 from ledare.spec.measurements.framework.compile_rust import compile_responses
 
 STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
@@ -124,14 +125,15 @@ class ThresholdStepTest(unittest.TestCase):
                 (response,) = compile_responses(
                     given.compile_inputs,
                     program.respond(DecisionThreshold(), given.requests),
-                    simulation=given.simulation,
+                    pdk=pdk,
                 ).responses
                 (simulation,) = response.planned.simulations
-                self.assertEqual(list(simulation.session.commands), [transient])
-                # And the solver's deck runs it: the session's commands are
-                # what the deck compiler records of it, apart from the deck.
+                # The solve program's deck runs it, once.
                 self.assertEqual(
-                    simulation.request.deck.count(f"\ndestroy all\n{transient}\n"), 1
+                    measured.alone(simulation, pdk).request.deck.count(
+                        f"\ndestroy all\n{transient}\n"
+                    ),
+                    1,
                 )
 
 

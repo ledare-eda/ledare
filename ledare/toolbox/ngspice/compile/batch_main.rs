@@ -9,6 +9,7 @@
 //!     ngspice_compile \
 //!         --descriptor=<pdk.binpb> \
 //!         --simulation=<simulation.binpb> \
+//!         --spice-card-format=<spice_card_format.binpb> \
 //!         --cell-devices=<cell_devices.binpb> \
 //!         [--facts=<simulator_facts.binpb>] \
 //!         [--estimate=<estimate_part.binpb> ...] \
@@ -36,17 +37,18 @@ use std::process::ExitCode;
 use batch_compile::{
     BatchError, PdkConfig, SETS, compile_stage, is_valid_set_name, write_stage_output,
 };
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use lexopt::Arg;
 use pdk_rust_proto::ledare::Pdk;
 use sim_compile::deck;
-use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulatorConfig;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use state_rust_proto::ledare::toolbox::ngspice::CompileState;
 
 const USAGE: &str = "\
 usage: ngspice_compile --descriptor=<path> --simulation=<path> \
---cell-devices=<path> [--facts=<path>] [--estimate=<path> ...] \
+--spice-card-format=<path> --cell-devices=<path> [--facts=<path>] [--estimate=<path> ...] \
 --simulations=<path> --stage=<n> [--state=<path>] \
 --compiled=<path> --next-state=<path> \
 --requests=ordinary=<dir> --requests=mismatch=<dir> --plots=<dir>";
@@ -55,6 +57,7 @@ usage: ngspice_compile --descriptor=<path> --simulation=<path> \
 struct CliArgs {
     descriptor: PathBuf,
     simulation: PathBuf,
+    spice_card_format: PathBuf,
     cell_devices: PathBuf,
     facts: Option<PathBuf>,
     estimates: Vec<PathBuf>,
@@ -73,6 +76,7 @@ fn parse_args(argv: &[OsString]) -> Result<CliArgs, BatchError> {
 
     let mut descriptor: Option<PathBuf> = None;
     let mut simulation: Option<PathBuf> = None;
+    let mut spice_card_format: Option<PathBuf> = None;
     let mut cell_devices: Option<PathBuf> = None;
     let mut facts: Option<PathBuf> = None;
     let mut estimates: Vec<PathBuf> = Vec::new();
@@ -111,6 +115,10 @@ fn parse_args(argv: &[OsString]) -> Result<CliArgs, BatchError> {
                 "simulation" => {
                     let val = parser.value().map_err(|e| usage(e.to_string()))?;
                     set_once(&mut simulation, "simulation", val)?;
+                }
+                "spice-card-format" => {
+                    let val = parser.value().map_err(|e| usage(e.to_string()))?;
+                    set_once(&mut spice_card_format, "spice-card-format", val)?;
                 }
                 "cell-devices" => {
                     let val = parser.value().map_err(|e| usage(e.to_string()))?;
@@ -224,6 +232,9 @@ fn parse_args(argv: &[OsString]) -> Result<CliArgs, BatchError> {
     if simulation.is_none() {
         missing.push("--simulation");
     }
+    if spice_card_format.is_none() {
+        missing.push("--spice-card-format");
+    }
     if cell_devices.is_none() {
         missing.push("--cell-devices");
     }
@@ -260,6 +271,7 @@ fn parse_args(argv: &[OsString]) -> Result<CliArgs, BatchError> {
     Ok(CliArgs {
         descriptor: descriptor.expect("checked"),
         simulation: simulation.expect("checked"),
+        spice_card_format: spice_card_format.expect("checked"),
         cell_devices: cell_devices.expect("checked"),
         facts,
         estimates,
@@ -293,6 +305,14 @@ fn run(argv: &[OsString]) -> Result<(), BatchError> {
         BatchError::Usage(format!(
             "decode --simulation {}: {err}",
             args.simulation.display()
+        ))
+    })?;
+
+    let cards_bytes = read_file("--spice-card-format", &args.spice_card_format)?;
+    let cards = build_decode::decode::<CardFormat>(&cards_bytes).map_err(|err| {
+        BatchError::Usage(format!(
+            "decode --spice-card-format {}: {err}",
+            args.spice_card_format.display()
         ))
     })?;
 
@@ -347,6 +367,7 @@ fn run(argv: &[OsString]) -> Result<(), BatchError> {
     let config = PdkConfig {
         pdk,
         simulation,
+        cards,
         cell_devices,
         facts,
         estimates: estimate_parts,
@@ -395,6 +416,7 @@ mod tests {
         let parsed = parse_args(&os(&[
             "--descriptor=pdk.binpb",
             "--simulation=sim.binpb",
+            "--spice-card-format=cards.binpb",
             "--cell-devices=cd.binpb",
             "--facts=facts.binpb",
             "--estimate=e1.binpb",
@@ -408,6 +430,7 @@ mod tests {
             "--plots=plots0",
         ]))
         .expect("valid CLI");
+        assert_eq!(parsed.spice_card_format, PathBuf::from("cards.binpb"));
         assert_eq!(parsed.stage, 0);
         assert_eq!(parsed.estimates.len(), 2);
         assert_eq!(parsed.requests.len(), 2);
