@@ -230,9 +230,152 @@ fn the_checks_after_the_run_refuse_a_frame_unplaced_and_frames_top_to_bottom() {
         [
             "the frame `spare` is in no `place_rows([...])`: a frame states nothing until \
              `place_rows` takes it with the frames beside it",
-            "`top_to_bottom` is stated of frames side by side: fill mirroring across the middle \
-             row is asked only of one frame of rows, as a diagram's `mirror_y` asks for it of one \
-             frame alone",
+            "`top_to_bottom()` is stated of frames side by side: fill mirroring across the \
+             middle row is asked of one frame of rows; a frame among several asks for its own \
+             strip's fill mirrored top to bottom, `frame(..., top_to_bottom = True, axis = ...)`",
+        ]
+    );
+}
+
+/// A frame that states `top_to_bottom = True` asks for its strip's fill
+/// mirrored top to bottom (`Expanded.frame_fills`), about the rail that
+/// `axis` names, or a correspondence that it names, or, without it, its
+/// `images`; a frame that doesn't asks nothing; and `Expanded.top_to_bottom`
+/// stays unset of frames side by side.
+#[test]
+fn a_frame_top_to_bottom_names_its_axis_heights_source() {
+    let text = program(
+        "left = frame(\"left\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \
+         \"vss\")], top_to_bottom = True, axis = \"mirrored\")\n\
+         right = frame(\"right\", [rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \
+         \"down\")], top_to_bottom = True, axis = \"top\")\n\
+         place_rows([left, right], align = \"bottom\")\n\
+         [outn] = contacts(\"pair\", \"outn\")\n\
+         [outp] = contacts(\"pair\", \"outp\")\n\
+         n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
+         p = access(\"p\", outp, layer = \"m2\", side = \"up\")\n\
+         j = junction(\"j\", layer = \"m2\")\n\
+         segment(\"w\", n.landing, j, layer = \"m2\", direction = \"right\")\n\
+         segment(\"x\", j, p.landing, layer = \"m2\", direction = \"right\")\n\
+         correspondence(\"mirrored\", [(n.landing, p.landing), (j, j)], kind = \"mirror_y\", \
+         about = (outn, outn))\n",
+    );
+    let outputs = run(&inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(!outputs.expanded.top_to_bottom);
+    let fills: Vec<(&str, Vec<&str>, &str, bool)> = (outputs.expanded.frame_fills.iter())
+        .map(|fill| {
+            let [axis] = &fill.top_to_bottom[..] else {
+                panic!("{fill:?}");
+            };
+            (
+                fill.frame.as_str(),
+                axis.rails.iter().map(String::as_str).collect(),
+                axis.correspondence.as_str(),
+                fill.left_to_right,
+            )
+        })
+        .collect();
+    assert_eq!(
+        fills,
+        [
+            ("left", vec![], "mirrored", false),
+            ("right", vec!["top"], "", false)
+        ]
+    );
+    assert_eq!(
+        outputs.expanded.frame_fills[0].top_to_bottom[0].statement,
+        "the frame `left`'s `top_to_bottom`"
+    );
+    let at = u32::try_from(text.find("frame(\"left\"").expect("in the text")).expect("small");
+    assert_eq!(outputs.expanded.frame_fills[0].top_to_bottom[0].start, at);
+}
+
+/// A frame's `top_to_bottom` without `axis` takes its `images`, each pair
+/// by its rows' names; a frame without it asks nothing.
+#[test]
+fn a_frame_top_to_bottom_takes_its_images() {
+    let framed = program(
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+         caps = frame(\"caps\", [\n\
+             capacitor_units(\"upper\", \"CU CV\", legs = \"up\"),\n\
+             capacitor_units(\"lower\", \"CV CU\", legs = \"down\"),\n\
+         ], images = [(\"lower\", \"upper\")], top_to_bottom = True)\n\
+         place_rows([mos, caps], align = \"bottom\")\n",
+    );
+    let outputs = run(&symmetric_units_inputs(&framed)).unwrap_or_else(|e| panic!("{e:?}"));
+    let [mos, caps] = &outputs.expanded.frame_fills[..] else {
+        panic!("{:?}", outputs.expanded.frame_fills);
+    };
+    assert_eq!(mos.frame, "mos");
+    assert!(mos.top_to_bottom.is_empty() && !mos.left_to_right);
+    let [axis] = &caps.top_to_bottom[..] else {
+        panic!("{caps:?}");
+    };
+    let images: Vec<(&str, &str)> = (axis.images.iter())
+        .map(|pair| (pair.upper.as_str(), pair.lower.as_str()))
+        .collect();
+    assert_eq!(images, [("upper", "lower")]);
+    assert!(axis.rails.is_empty() && axis.correspondence.is_empty());
+}
+
+/// A frame's `top_to_bottom` and `axis` are refused at its call where
+/// nothing would establish the height, where `axis` is given alone or names
+/// a row of the frame that is no rail, and where they aren't what they
+/// should be; and after the run where `axis` names no `mirror_y` that the
+/// script made.
+#[test]
+fn a_frame_top_to_bottom_refuses_what_establishes_no_height() {
+    let pair = "[row(\"tail\", \"M0\", sd = \"up\"), rail(\"tie\", \"vss\")]";
+    for (body, message) in [
+        (
+            format!("frame(\"other\", {pair}, top_to_bottom = True)"),
+            "`top_to_bottom = True` is given with neither `axis` nor `images`, so nothing \
+             establishes the height about which the frame's fill is mirrored: name a rail of the \
+             frame on its axis, or a `mirror_y` correspondence, as `axis`, or pair its rows of a \
+             capacitor as `images`, whose midpoints give it"
+                .to_string(),
+        ),
+        (
+            format!("frame(\"other\", {pair}, axis = \"tie\")"),
+            "`axis` names `tie`, but `top_to_bottom` isn't True: `axis` names the source of the \
+             axis height about which `top_to_bottom = True` mirrors the frame's fill"
+                .to_string(),
+        ),
+        (
+            format!("frame(\"other\", {pair}, top_to_bottom = True, axis = \"tail\")"),
+            "`axis` names `tail`, a row of transistors of the frame, not a rail: the frame's \
+             fill is mirrored about the centre of a rail, or about a `mirror_y` \
+             correspondence's centre"
+                .to_string(),
+        ),
+        (
+            format!("frame(\"other\", {pair}, top_to_bottom = 1, axis = \"tie\")"),
+            "`top_to_bottom` is an int: True asks for the frame's fill mirrored top to bottom \
+             about its axis height, False or leaving it out doesn't"
+                .to_string(),
+        ),
+        (
+            format!("frame(\"other\", {pair}, top_to_bottom = True, axis = 1)"),
+            "`axis` is an int: the name of a rail of the frame, or of a `mirror_y` \
+             correspondence, whose height the frame's fill is mirrored about"
+                .to_string(),
+        ),
+    ] {
+        assert_eq!(refusal(&body), message, "{body}");
+    }
+    let text = program(&format!(
+        "{FRAMES}other = frame(\"other\", [row(\"tail\", \"M0\", sd = \"up\"), rail(\"tie\", \
+         \"vss\")], top_to_bottom = True, axis = \"nowhere\")\nplace_rows([left, right, other], \
+         align = \"bottom\")\n"
+    ));
+    let errors = run(&inputs(&text)).expect_err("refused");
+    let messages: Vec<&str> = errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "the frame `other`'s `axis` names `nowhere`, which is neither a row of the frame nor a \
+          correspondence that pairs nodes: name a rail of the frame on its axis, or a \
+          `mirror_y` correspondence"
         ]
     );
 }

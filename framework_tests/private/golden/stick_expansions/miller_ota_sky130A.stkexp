@@ -1541,6 +1541,8 @@ statements:
   cleared [load1, mid, load2]
   same metal [M1, M2] coverage equal
   same metal [M3, M4] coverage equal
+frames' fill:
+  core: mirrored left to right
 provenance:
   vss_left.top: miller_ota.stk:185:17: the end of `vss_left` at the cell's top edge
   vss_left.bottom: miller_ota.stk:185:17: the end of `vss_left` at the cell's bottom edge

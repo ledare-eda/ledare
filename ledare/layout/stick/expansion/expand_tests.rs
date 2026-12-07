@@ -951,7 +951,10 @@ fn a_whole_frames_mirror_y_asks_for_fill_mirrored_across_the_middle() {
         assert!(!found.top_to_bottom, "{symmetry:?}");
     }
     // Nor a `mirror_y` of one of two frames, of which no statement speaks
-    // as a whole, as a picture's declaration names its frame there.
+    // as a whole: it asks for its own frame's fill mirrored so
+    // (`Expanded.frame_fills`), with its correspondence, which pairs the
+    // tracks' vias, as its axis height's source; the other frame asks
+    // nothing. Neither frame is mirrored left to right by a statement.
     let second = "        frame(
             columns = [
                 left_end(pair, ground),
@@ -969,6 +972,90 @@ fn a_whole_frames_mirror_y_asks_for_fill_mirrored_across_the_middle() {
     )))
     .unwrap();
     assert!(!two.top_to_bottom);
+    let [first, other] = &two.frame_fills[..] else {
+        panic!("{:?}", two.frame_fills);
+    };
+    assert_eq!(
+        (first.frame.as_str(), other.frame.as_str()),
+        ("top", "pair")
+    );
+    assert!(!first.left_to_right && !other.left_to_right);
+    assert!(other.top_to_bottom.is_empty());
+    let [axis] = &first.top_to_bottom[..] else {
+        panic!("{first:?}");
+    };
+    assert_eq!(axis.statement, "top.mirror_y()");
+    assert_eq!(axis.correspondence, "top.mirror_y()");
+    assert!(axis.rails.is_empty() && axis.images.is_empty(), "{axis:?}");
+    let graph = two.graph.as_option().unwrap();
+    assert!(
+        graph
+            .correspondences
+            .iter()
+            .any(|c| c.name == axis.correspondence)
+    );
+    // A whole frame's `mirror_x` among several asks for its frame's fill
+    // mirrored left to right, though it holds no pair.
+    let found = expanded(&frames(&format!(
+        "{}{second}",
+        mirrored_frame("                mirror_x(),\n")
+    )))
+    .unwrap();
+    assert!(found.frame_fills[0].left_to_right);
+    assert!(found.frame_fills[0].top_to_bottom.is_empty());
+    assert!(!found.frame_fills[1].left_to_right);
+    // A layout of one frame writes no frame's fill.
+    assert!(whole.frame_fills.is_empty());
+}
+
+/// A frame among several whose `mirror_y` makes a rail its own image, the
+/// middle band of an odd number of lines, and two rows of a capacitor each
+/// other's images, carries both as its axis height's sources, by their
+/// names in the placed rows, beside its correspondence
+/// (fixtures/capacitor_pair_mirror_y.stk's frame).
+#[test]
+fn a_frames_mirror_y_carries_its_rail_and_its_rows_images() {
+    let caps = "        frame(
+            columns = [
+                p_col := column(\"outp\", to = \"top\", pin = \"top\"),
+                n_col := column(\"outn\", to = \"bottom\", pin = \"bottom\"),
+                left_end(c1, tie, c2),
+                right_end(c1, tie, c2),
+                vss_col := column(\"vss\"),
+            ],
+            rows = [
+                c1 := capacitors(\"C1\", contacts = \"right\"),
+                tie := rail(\"vss\", vss_col),
+                c2 := capacitors(\"C2\", contacts = \"right\"),
+            ],
+            straps = [
+                strap(\"outp\", p_col, contacts(c1, \"outp\"), layer = \"m5\"),
+                strap(\"vss\", contacts(c1, \"vss\"), vss_col, layer = \"m5\"),
+                strap(\"outn\", n_col, contacts(c2, \"outn\"), layer = \"m5\"),
+                strap(\"vss\", contacts(c2, \"vss\"), vss_col, layer = \"m5\"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+";
+    let found = expanded(&frames(&format!(
+        "{}{caps}",
+        mirrored_frame("                mirror_y(),\n")
+    )))
+    .unwrap();
+    let fill = (found.frame_fills.iter())
+        .find(|f| f.frame == "c1")
+        .expect("the capacitors' frame");
+    let [axis] = &fill.top_to_bottom[..] else {
+        panic!("{fill:?}");
+    };
+    assert_eq!(axis.correspondence, "c1.mirror_y(nets = schematic())");
+    assert_eq!(axis.rails, ["tie"]);
+    let images: Vec<(&str, &str)> = (axis.images.iter())
+        .map(|pair| (pair.upper.as_str(), pair.lower.as_str()))
+        .collect();
+    assert_eq!(images, [("c1", "c2")]);
 }
 
 /// Two rows each other's images top to bottom, with no routing: a
@@ -1037,14 +1124,15 @@ fn a_scoped_mirror_y_beside_one_that_marks_the_fill_marks_nothing_itself() {
 }
 
 #[test]
-fn a_whole_frames_mirror_y_that_pairs_no_node_is_kept_only_where_it_marks_the_fill() {
+fn a_whole_frames_mirror_y_that_pairs_no_node_is_kept_as_it_marks_its_frames_fill() {
     // Alone, the frame's `mirror_y` asks for fill mirrored across the middle
     // row, though it pairs no node: it is kept.
     let alone = expanded(&frames(&unrouted_frame("                mirror_y(),\n"))).unwrap();
     assert!(alone.top_to_bottom);
     assert!(alone.graph.as_option().unwrap().correspondences.is_empty());
-    // Beside another frame it marks nothing, so it holds nothing and is
-    // refused.
+    // Beside another frame it asks for its own frame's fill mirrored, so it
+    // is kept there too, with no correspondence and no other source of its
+    // axis height, which the drawing refuses (draw/strips.rs).
     let second = "        frame(
             columns = [
                 left_end(pair, ground),
@@ -1056,9 +1144,23 @@ fn a_whole_frames_mirror_y_that_pairs_no_node_is_kept_only_where_it_marks_the_fi
             ],
         ),
 ";
-    let refused = expanded(&frames(&format!(
+    let kept = expanded(&frames(&format!(
         "{}{second}",
         unrouted_frame("                mirror_y(),\n")
+    )))
+    .unwrap();
+    assert!(!kept.top_to_bottom);
+    assert!(kept.graph.as_option().unwrap().correspondences.is_empty());
+    let [axis] = &kept.frame_fills[0].top_to_bottom[..] else {
+        panic!("{:?}", kept.frame_fills);
+    };
+    assert!(axis.correspondence.is_empty() && axis.rails.is_empty() && axis.images.is_empty());
+    // One within the rows, beside it, still marks nothing, and is refused.
+    let refused = expanded(&frames(&format!(
+        "{}{second}",
+        unrouted_frame(
+            "                mirror_y(),\n                mirror_y(within = [upper, lower]),\n"
+        )
     )))
     .unwrap_err();
     assert!(

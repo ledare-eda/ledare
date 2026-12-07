@@ -100,7 +100,7 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
-use expansion_rust_proto::ledare::stick::{Meeting, UnpairedPin};
+use expansion_rust_proto::ledare::stick::{Expanded, Meeting, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
     Distance, Graph, SameMetal, Spacing, SpatialOrder, Width, Within,
 };
@@ -480,6 +480,29 @@ fn alone(library: &Library) -> Vec<Library> {
             pdk: library.pdk.clone(),
             cells: vec![cell.clone()],
             ..Default::default()
+        })
+        .collect()
+}
+
+/// What the frames of `expanded` ask of their fill top to bottom
+/// (`Expanded.frame_fills`), frame by frame: each statement's sources, its
+/// correspondence, rails and rows' images by name, without its words and
+/// place, which a script and a diagram write in their own. A script states
+/// no frame's mirror left to right, which the comparison leaves out.
+type AxisSources = (String, Vec<String>, Vec<(String, String)>);
+
+fn frames_top_to_bottom(expanded: &Expanded) -> Vec<(String, Vec<AxisSources>)> {
+    (expanded.frame_fills.iter())
+        .map(|fill| {
+            let axes = (fill.top_to_bottom.iter())
+                .map(|axis| {
+                    let images = (axis.images.iter())
+                        .map(|pair| (pair.upper.clone(), pair.lower.clone()))
+                        .collect();
+                    (axis.correspondence.clone(), axis.rails.clone(), images)
+                })
+                .collect();
+            (fill.frame.clone(), axes)
         })
         .collect()
 }
@@ -991,6 +1014,11 @@ fn compare(
     assert_eq!(
         outputs.expanded.top_to_bottom, expanded.top_to_bottom,
         "{label}: whether fill mirroring across the middle row is asked differs from the diagram's"
+    );
+    assert_eq!(
+        frames_top_to_bottom(&outputs.expanded),
+        frames_top_to_bottom(&expanded),
+        "{label}: what the frames ask of their fill top to bottom differs from the diagram's"
     );
     assert_eq!(
         messages_of(&outputs.expanded.fill_exclusions),

@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    Expanded, FillExclusion, FrameIndex, Meeting, Origin, PassedPin, UnpairedPin,
+    AxisHeight, Expanded, FillExclusion, FrameFill, FrameIndex, Meeting, Origin, PassedPin,
+    RowPair, UnpairedPin,
 };
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
@@ -257,9 +258,10 @@ pub(crate) struct Recorder {
     /// The terminals that `export` passed through, by their index among
     /// the routing's things, which the checks after the run take as met.
     pub exported: BTreeSet<usize>,
-    /// The call of `top_to_bottom`, where the script asks for its fill to be
-    /// mirrored across the drawn box's middle row as well as across its axis
-    /// (`Expanded.top_to_bottom`).
+    /// The call of `top_to_bottom`, where the script of one frame asks for its
+    /// fill to be mirrored across the drawn box's middle row as well as across
+    /// its axis (`Expanded.top_to_bottom`); a frame among several asks it of
+    /// its own strip (`FrameStated::top_to_bottom`).
     pub top_to_bottom: Option<Place>,
     /// The net of each `export`, of a segment or of a cell's pin, at its
     /// call, in their order: a subcell's pins, which its cut's check holds
@@ -301,10 +303,27 @@ pub(crate) struct FrameStated {
     /// The pairs of its rows of a capacitor or of capacitor units stated as
     /// each other's images (`images`), by their places in `rows`.
     pub images: Vec<RowImage>,
+    /// Where it states `top_to_bottom = True`, asking for its strip's fill
+    /// mirrored top to bottom, what establishes its axis height
+    /// (`FrameFill.top_to_bottom`); None where it doesn't.
+    pub top_to_bottom: Option<FrameAxis>,
     /// The call of `frame`.
     pub place: Place,
     /// Whether `place_rows` took it.
     pub taken: bool,
+}
+
+/// What a frame that states `top_to_bottom = True` takes its axis height
+/// from (proposals/frame_fill.md, "A frame's axis height"): a rail of the
+/// frame that `axis` names; a correspondence that `axis` names, a
+/// `mirror_y`, which the checks after the run hold the script to, as the
+/// routing makes it after the frame; or, without `axis`, the frame's
+/// `images`, each pair's midpoint.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FrameAxis {
+    Rail(String),
+    Correspondence(String),
+    Images,
 }
 
 impl Recorder {
@@ -374,6 +393,57 @@ impl Recorder {
             .collect()
     }
 
+    /// Of frames side by side, what each asks of its fill
+    /// (`Expanded.frame_fills`), in the order that `place_rows` places them:
+    /// of a frame that states `top_to_bottom = True`, its axis height's
+    /// source, the rail or the correspondence that `axis` names, or else its
+    /// `images`, each pair's rows by name. A script states no symmetry of a
+    /// frame left to right: the rows' pairs alone ask for that. None of one
+    /// frame of rows.
+    fn frame_fills(&self) -> Vec<FrameFill> {
+        let Some(placed) = &self.placed else {
+            return Vec::new();
+        };
+        if placed.declarations.frames.len() < 2 {
+            return Vec::new();
+        }
+        let bound = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        (placed.declarations.frames.iter())
+            .map(|declared| {
+                let stated = self.frames.iter().find(|f| f.name == declared.name);
+                let axis = stated.and_then(|frame| {
+                    let axis = frame.top_to_bottom.as_ref()?;
+                    let name = |at: usize| self.rows[frame.rows[at]].name.clone();
+                    let mut height = AxisHeight {
+                        statement: format!("the frame `{}`'s `top_to_bottom`", frame.name),
+                        start: bound(frame.place.call.start),
+                        end: bound(frame.place.call.end),
+                        ..Default::default()
+                    };
+                    match axis {
+                        FrameAxis::Rail(rail) => height.rails = vec![rail.clone()],
+                        FrameAxis::Correspondence(named) => height.correspondence = named.clone(),
+                        FrameAxis::Images => {
+                            height.images = (frame.images.iter())
+                                .map(|image| RowPair {
+                                    upper: name(image.a),
+                                    lower: name(image.b),
+                                    ..Default::default()
+                                })
+                                .collect();
+                        }
+                    }
+                    Some(height)
+                });
+                FrameFill {
+                    frame: declared.name.clone(),
+                    top_to_bottom: axis.into_iter().collect(),
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
     /// The outputs of the statements, the rows and the routing recorded,
     /// after a run that placed the rows and whose checks pass: the rows'
     /// statements, the parameters' first; and the `Expanded`, its graph in
@@ -403,6 +473,7 @@ impl Recorder {
             });
         }
         layout_statements.extend(alike);
+        let frame_fills = self.frame_fills();
         let mut provenance = self.routing.provenance();
         if let Some(placed) = &self.placed {
             provenance.extend(row_objects(&placed.rows, &self.rows));
@@ -456,6 +527,7 @@ impl Recorder {
                 abut: self.abut,
                 pins_at: self.pins_at,
                 top_to_bottom: self.top_to_bottom.is_some(),
+                frame_fills,
                 passed: self.passed,
                 meets: placed.meetings,
                 fill_exclusions,

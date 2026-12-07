@@ -5194,6 +5194,8 @@ withins:
   left_end(lower), tail_col, right_end(lower)/tail_col/t_lower-t_upper: tail_col/t_lower-t_upper within row.lower, by its points, labelled left_end(lower), tail_col, right_end(lower)
 statements:
   alike top-upper, lower-bottom: the diagram's symmetry statements keep the gaps each other's images
+frames' fill:
+  top: mirrored top to bottom by top.mirror_y() at frames_mirror_y.stk:33:17, its axis from correspondence top.mirror_y()
 provenance:
   tail_up.top: frames_mirror_y.stk:9:17: the end of `tail_up` at the cell's top edge
   pair.tail.sd.4: frames_mirror_y.stk:14:47: one of `pair`'s contacts of "tail"
@@ -5328,6 +5330,9 @@ withins:
   left_end(pair), inn_col, right_end(pair)/inn_col/t_gates-top: inn_col/t_gates-top within row.pair, by its points, labelled left_end(pair), inn_col, right_end(pair)
   left_end(loads), outp_col, right_end(loads)/outp_col/t_out-top: outp_col/t_out-top within row.loads, by its points, labelled left_end(loads), outp_col, right_end(loads)
   left_end(loads), outn_col, right_end(loads)/outn_col/t_out-top: outn_col/t_out-top within row.loads, by its points, labelled left_end(loads), outn_col, right_end(loads)
+frames' fill:
+  pair: mirrored left to right
+  loads: mirrored left to right
 provenance:
   inp_col.top: frames_mirrored.stk:9:17: the end of `inp_col` at the cell's top edge
   inn_col.top: frames_mirrored.stk:10:17: the end of `inn_col` at the cell's top edge

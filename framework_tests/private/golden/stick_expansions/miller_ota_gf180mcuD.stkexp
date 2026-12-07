@@ -1475,6 +1475,8 @@ statements:
   widened [vdd, vss] 900 nm
   widened [out] 900 nm on [m2, m3]
   same metal [M1, M2] coverage equal
+frames' fill:
+  core: mirrored left to right
 provenance:
   vss_left.top: miller_ota.stk:10:17: the end of `vss_left` at the cell's top edge
   vss_left.bottom: miller_ota.stk:10:17: the end of `vss_left` at the cell's bottom edge

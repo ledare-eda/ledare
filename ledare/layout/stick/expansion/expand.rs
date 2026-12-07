@@ -317,6 +317,7 @@ pub fn expand_freeing(
         return Err(expander.diagnostics);
     }
     written.statements.extend(expander.alike());
+    let frame_fills = expander.frame_fills();
     let frames = expander.index();
     let objects = expander.row_objects(rows);
     let provenance = [
@@ -339,6 +340,7 @@ pub fn expand_freeing(
         pins_at: written.pins_at,
         frames,
         top_to_bottom: symmetry::top_to_bottom(variant),
+        frame_fills,
         passed: written.passed,
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
