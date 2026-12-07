@@ -34,8 +34,15 @@ use tech::Tech;
 
 /// Why a pad goes without, beside the measured blockers.
 pub const COVERED: &str = "already covered";
-/// How far around a cut the end-pad reading looks for metal (`end_pads::BESIDE`).
-pub const END_REACH: i64 = end_pads::BESIDE;
+
+/// How far past `cut` a shape of a conductor may stand and still satisfy
+/// `draws_end` for an end of a narrow line at `cut`: `REMOTE` (500 nm) along
+/// the line, and up to twice the cut's span across it (since a narrow line
+/// holds the cut's centre and is at most twice the cut's width).
+pub fn end_pad_reach(cut: &Rect) -> i128 {
+    let span = cut.spans().0.max(cut.spans().1);
+    i128::from(end_pads::REMOTE).max(2 * span)
+}
 pub const POLY_TO_COMP: &str = "poly-to-diffusion spacing";
 /// Why the same-net fill doesn't close a pad's notch, each a clause that
 /// follows the old relaxed_rules.py's `NOTCH`.
@@ -146,8 +153,22 @@ pub fn end_pad_candidates_in(
     cut: Metal<'_>,
     metal: &impl NetMetal,
 ) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    end_pad_candidates_in_layers(tech, cut, metal, |_| true)
+}
+
+/// `end_pad_candidates_in` restricted to conductors for which `include_layer`
+/// holds, skipping ineligible conductors before reading their components.
+pub fn end_pad_candidates_in_layers(
+    tech: &Tech,
+    cut: Metal<'_>,
+    metal: &impl NetMetal,
+    mut include_layer: impl FnMut(&str) -> bool,
+) -> Result<Vec<(String, Rect, Rect)>, Failure> {
     let mut result = Vec::new();
     for layer in tech.end_pad_layers(cut.layer)? {
+        if !include_layer(layer) {
+            continue;
+        }
         let components = || metal.components_at(layer, &cut.rect);
         for found in end_pads::candidates_among(tech, cut.layer, &cut.rect, layer, components)? {
             result.push((layer.clone(), found.line, found.pad));
@@ -232,9 +253,23 @@ pub fn enclosure_candidates_in(
     cut: Metal<'_>,
     metal: &impl NetMetal,
 ) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    enclosure_candidates_in_layers(tech, cut, metal, |_| true)
+}
+
+/// `enclosure_candidates_in` restricted to conductors for which `include_layer`
+/// holds, skipping ineligible conductors before querying `metal`.
+pub fn enclosure_candidates_in_layers(
+    tech: &Tech,
+    cut: Metal<'_>,
+    metal: &impl NetMetal,
+    mut include_layer: impl FnMut(&str) -> bool,
+) -> Result<Vec<(String, Rect, Rect)>, Failure> {
     let mut result = Vec::new();
     let c = cut.rect;
     for layer in tech.connects(cut.layer)? {
+        if !include_layer(layer) {
+            continue;
+        }
         let Some(relaxed) = tech.relaxed_enclosure(layer, cut.layer)? else {
             continue;
         };
@@ -462,9 +497,23 @@ pub fn landings_in(
     cut: Metal<'_>,
     metal: &impl NetMetal,
 ) -> Result<Vec<(String, Rect, Rect, String)>, Failure> {
+    landings_in_layers(tech, reading, drawn, directed, cut, metal, |_| true)
+}
+
+/// `landings_in` restricted to conductors for which `include_layer` holds,
+/// skipping ineligible conductors before reading their shapes or components.
+pub fn landings_in_layers(
+    tech: &Tech,
+    reading: Reading,
+    drawn: &Drawn,
+    directed: bool,
+    cut: Metal<'_>,
+    metal: &impl NetMetal,
+    include_layer: impl FnMut(&str) -> bool,
+) -> Result<Vec<(String, Rect, Rect, String)>, Failure> {
     let read = match reading {
-        Reading::EndPads => end_pad_candidates_in(tech, cut, metal)?,
-        Reading::Enclosures => enclosure_candidates_in(tech, cut, metal)?,
+        Reading::EndPads => end_pad_candidates_in_layers(tech, cut, metal, include_layer)?,
+        Reading::Enclosures => enclosure_candidates_in_layers(tech, cut, metal, include_layer)?,
     };
     Ok(read
         .into_iter()

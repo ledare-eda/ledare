@@ -2803,16 +2803,17 @@ fn a_foreign_cut_is_judged_only_on_layers_the_cells_own_metal_draws() {
         own: false,
     };
     let cut = foreign(s("via2", -130, -130, 130, 130, "a"));
-    // Child's m2 line running down to y = -1000, and child's m3 line running up
-    // to y = 1000 (each ends at the cut, far station at y = -630 on m2 and
-    // y = 630 on m3).
-    let child_m2 = foreign(s("m2", -200, -1000, 200, 190, "a"));
+    // Child's m2 line running down to y = -1000 with 60 nm enclosure on left,
+    // right and top (< 70 nm GF180MCU D relaxed end enclosure, so Enclosures
+    // genuinely proposes an m2 pad), and child's m3 line running up to
+    // y = 1000 (far stations at y = -630 on m2 and y = 630 on m3).
+    let child_m2 = foreign(s("m2", -190, -1000, 190, 190, "a"));
     let child_m3 = foreign(s("m3", -140, -190, 140, 1000, "a"));
     let mut drawn = Drawn::new();
     drawn.push("m2", "a", "X1".into(), child_m2.shape.rect);
     drawn.push("m3", "a", "X1".into(), child_m3.shape.rect);
     let images = HashMap::new();
-    let run = |reading: Reading, parent_m3: Scoped| {
+    let run_cut = |reading: Reading, cut_in: &Scoped, parent_m3: Scoped| {
         let mut reading = Landings {
             reading,
             drawn: &drawn,
@@ -2822,9 +2823,9 @@ fn a_foreign_cut_is_judged_only_on_layers_the_cells_own_metal_draws() {
             &gf,
             &gf,
             &room(BOX),
-            std::slice::from_ref(&cut),
+            std::slice::from_ref(cut_in),
             &ordered(vec![
-                cut.clone(),
+                cut_in.clone(),
                 child_m2.clone(),
                 child_m3.clone(),
                 parent_m3,
@@ -2834,10 +2835,27 @@ fn a_foreign_cut_is_judged_only_on_layers_the_cells_own_metal_draws() {
         )
         .expect("end_pads")
     };
+    let run = |reading: Reading, parent_m3: Scoped| run_cut(reading, &cut, parent_m3);
+
+    // Positive control: with `own: true` on the cut, the exact same geometry
+    // produces BOTH m2 and m3 candidates for EndPads AND for Enclosures.
+    let own_m3_over = own(s("m3", -140, -190, 140, 1000, "a"));
+    let own_cut = own(cut.shape.clone());
+    let mut ctrl_end: Vec<String> = run_cut(Reading::EndPads, &own_cut, own_m3_over.clone())
+        .into_iter()
+        .map(|o| o.line.shape.layer)
+        .collect();
+    ctrl_end.sort();
+    assert_eq!(ctrl_end, ["m2", "m3"]);
+    let mut ctrl_enc: Vec<String> = run_cut(Reading::Enclosures, &own_cut, own_m3_over.clone())
+        .into_iter()
+        .map(|o| o.line.shape.layer)
+        .collect();
+    ctrl_enc.sort();
+    assert_eq!(ctrl_enc, ["m2", "m3"]);
 
     // 1. Parent's own m3 overlaps the cut and reaches its far station (y = 630),
     // with no parent m2: EndPads and Enclosures both judge m3 alone, never m2.
-    let own_m3_over = own(s("m3", -140, -190, 140, 1000, "a"));
     let end_layers: Vec<String> = run(Reading::EndPads, own_m3_over.clone())
         .into_iter()
         .map(|o| o.line.shape.layer)
@@ -2869,4 +2887,135 @@ fn a_foreign_cut_is_judged_only_on_layers_the_cells_own_metal_draws() {
     };
     assert!(run(Reading::EndPads, copied_m3.clone()).is_empty());
     assert!(run(Reading::Enclosures, copied_m3).is_empty());
+}
+
+#[test]
+fn ineligible_foreign_conductor_is_rejected_before_building_components() {
+    // On a shared net with hundreds of foreign m2 rectangles and no own m2,
+    // `Landings::read` on a foreign via2 rejects m2 via `own_near` before
+    // building m2's `Components`, keeping `JOINS` and `LANDING_READS` bounded
+    // to the few m3 shapes instead of the 400 foreign m2 shapes.
+    let gf = gf();
+    let foreign = |shape: Kept| Scoped {
+        shape,
+        scope: String::new(),
+        source: 1,
+        own: false,
+    };
+    let cut = foreign(s("via2", -130, -130, 130, 130, "a"));
+    let child_m3 = foreign(s("m3", -140, -190, 140, 1000, "a"));
+    let parent_m3 = own(s("m3", -140, -190, 140, 1000, "a"));
+    let mut drawn = Drawn::new();
+    drawn.push("m3", "a", "X1".into(), child_m3.shape.rect);
+    let mut obstacles = vec![cut.clone(), child_m3, parent_m3];
+    for k in 0..400 {
+        let x0 = k * 1_000;
+        let m2 = foreign(s("m2", x0 - 190, -1000, x0 + 190, 190, "a"));
+        drawn.push("m2", "a", "X1".into(), m2.shape.rect);
+        obstacles.push(m2);
+    }
+    let big_box = Rect::new(-5_000, -5_000, 410_000, 5_000);
+    let images = HashMap::new();
+    let mut reading = Landings {
+        reading: Reading::EndPads,
+        drawn: &drawn,
+        directed: true,
+    };
+    JOINS.with(|j| j.set(0));
+    LANDING_READS.with(|r| r.set(0));
+    let outcomes = end_pads::<Infallible>(
+        &gf,
+        &gf,
+        &room(big_box),
+        std::slice::from_ref(&cut),
+        &ordered(obstacles),
+        &options(&images, &[]),
+        &mut reading,
+    )
+    .expect("end_pads");
+    let joins = JOINS.with(std::cell::Cell::get);
+    let reads = LANDING_READS.with(std::cell::Cell::get);
+    let layers: Vec<&str> = outcomes
+        .iter()
+        .map(|o| o.line.shape.layer.as_str())
+        .collect();
+    assert_eq!(layers, ["m3"]);
+    assert!(
+        joins < 50,
+        "m2 components should not be built for ineligible foreign conductor: JOINS={joins}"
+    );
+    assert!(
+        reads < 50,
+        "foreign m2 shapes should not be scanned: LANDING_READS={reads}"
+    );
+}
+
+#[test]
+fn still_ends_reconciles_surviving_geometry_after_withdrawal() {
+    // When a pad added during rounds is withdrawn:
+    // 1. A foreign cut that got `COVERED` solely from the withdrawn pad (and is
+    //    no longer owned in the surviving geometry) has its stale `COVERED`
+    //    outcome removed.
+    // 2. A cut whose surviving end had no outcome (because the withdrawn pad
+    //    covered or hid it during the rounds) gets a recorded blocker so the
+    //    surviving geometry leaves no unjudged end.
+    let gf = gf();
+    let foreign_cut = Scoped {
+        shape: s("via1", -130, -130, 130, 130, "a"),
+        scope: "X1".into(),
+        source: 1,
+        own: false,
+    };
+    let child_m1 = Scoped {
+        shape: s("m1", -140, -190, 140, 1000, "a"),
+        scope: "X1".into(),
+        source: 1,
+        own: false,
+    };
+    let exposed_cut = own(s("via1", 2000 - 130, -130, 2000 + 130, 130, "b"));
+    let exposed_m1 = own(s("m1", 2000 - 140, -190, 2000 + 140, 1000, "b"));
+    let cuts = [foreign_cut.clone(), exposed_cut.clone()];
+    let ordered_idx = [0usize, 1usize];
+    let obstacles = ordered(vec![
+        foreign_cut.clone(),
+        child_m1.clone(),
+        exposed_cut.clone(),
+        exposed_m1.clone(),
+    ]);
+    let mut drawn = Drawn::new();
+    drawn.push("m1", "a", "X1".into(), child_m1.shape.rect);
+    let withdrawn_pad = s("m1", -190, -190, 190, 190, "a");
+    let added_shapes = HashSet::from([withdrawn_pad]);
+    // Pretend `foreign_cut` had gotten `COVERED` from `withdrawn_pad`, while
+    // `exposed_cut` had no outcome in `outcomes` because a withdrawn pad hid it.
+    let outcomes = vec![EndPad {
+        cut: 0,
+        line: child_m1,
+        pad: None,
+        why: COVERED.into(),
+        fills: Vec::new(),
+    }];
+    let images = HashMap::new();
+    let mut reading = Landings {
+        reading: Reading::EndPads,
+        drawn: &drawn,
+        directed: true,
+    };
+    let reconciled = still_ends::<Infallible>(
+        &gf,
+        &gf,
+        &room(Rect::new(-3000, -3000, 5000, 5000)),
+        &outcomes,
+        &cuts,
+        &ordered_idx,
+        &obstacles,
+        &options(&images, &[]),
+        &added_shapes,
+        &mut reading,
+    )
+    .expect("still_ends");
+    assert_eq!(reconciled.len(), 1, "{reconciled:?}");
+    assert_eq!(reconciled[0].cut, 1);
+    assert!(reconciled[0].pad.is_none());
+    assert_eq!(reconciled[0].why, UNCOVERED_NOTCH);
 }

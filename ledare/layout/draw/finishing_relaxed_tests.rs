@@ -696,3 +696,121 @@ fn a_room_refuses_a_reach_that_its_space_grows_past_64_bits_or_empties() {
         other => panic!("not the OverflowError: {other:?}"),
     }
 }
+
+#[test]
+fn foreign_cut_index_includes_poly_contacts_and_is_linear_on_shared_net() {
+    use pdk_rust_proto::ledare::{Cut, Layer, LayoutRules, Pdk, Rule};
+
+    let layer = |name: &str| Layer {
+        name: name.to_string(),
+        ..Default::default()
+    };
+    let pdk = Pdk {
+        name: "p".to_string(),
+        grid_nm: 5,
+        layout: LayoutRules {
+            layers: vec![
+                layer("poly"),
+                layer("contact"),
+                layer("m1"),
+                layer("via1"),
+                layer("m2"),
+            ],
+            // `poly` is intentionally absent from `metals`, matching GF180MCU D.
+            metals: vec!["m1".into(), "m2".into()],
+            cuts: vec![
+                Cut {
+                    name: "contact".into(),
+                    below: vec!["poly".into()],
+                    above: "m1".into(),
+                    end_pad_layers: vec!["poly".into()],
+                    size_nm: 220,
+                    ..Default::default()
+                },
+                Cut {
+                    name: "via1".into(),
+                    below: vec!["m1".into()],
+                    above: "m2".into(),
+                    end_pad_layers: vec!["m1".into(), "m2".into()],
+                    size_nm: 260,
+                    ..Default::default()
+                },
+            ],
+            rules: vec![Rule {
+                layer: "m1".into(),
+                other: "via1".into(),
+                enclosure_nm: Some(0),
+                end_enclosure_nm: Some(60),
+                ..Default::default()
+            }],
+            relaxed_enclosure_percent: Some(10),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let tech = tech::Tech::new(pdk).expect("tech");
+    let generated = Source::GENERATED as i32;
+
+    // 1. A foreign contact on `poly` is indexed for `EndPads` even though
+    // `poly` is not in `layout.metals`, and is discovered by an own `poly`
+    // shape at its far station (500 nm away, not overlapping the contact).
+    let contact = Flat {
+        source: generated,
+        scope: "X1".into(),
+        ..flat("contact", r(-110, -110, 110, 110), "g")
+    };
+    let mut index = ForeignCutIndex::build(
+        &tech,
+        relaxed_fill::Reading::EndPads,
+        std::slice::from_ref(&contact),
+        &Recorded::default(),
+    )
+    .expect("build EndPads index");
+    let own_poly = flat("poly", r(-180, 200, 180, 1000), "g");
+    let found = index.discover_all(&tech, &[own_poly]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].layer, "contact");
+    assert_eq!(found[0].rect, contact.rect);
+
+    // 2. Sparse shared-net array: 2,000 foreign via1 cuts on `vss` spaced 5 um
+    // apart, queried by 200 own `m1` shapes spaced 50 um apart (400,000 pairs
+    // naively). Spatial discovery returns the exact matches in O(own shapes).
+    let foreign_cuts: Vec<Flat> = (0..2_000_i64)
+        .map(|i| {
+            let x = i * 5_000;
+            Flat {
+                source: generated,
+                scope: format!("X{i}"),
+                ..flat("via1", r(x - 130, -130, x + 130, 130), "vss")
+            }
+        })
+        .collect();
+    let own_shapes: Vec<Flat> = (0..200_i64)
+        .map(|k| {
+            let x = k * 50_000;
+            flat("m1", r(x - 140, -140, x + 140, 140), "vss")
+        })
+        .collect();
+    for reading in [
+        relaxed_fill::Reading::Enclosures,
+        relaxed_fill::Reading::EndPads,
+    ] {
+        let mut idx = ForeignCutIndex::build(&tech, reading, &foreign_cuts, &Recorded::default())
+            .expect("build shared-net index");
+        let (found, inspected) =
+            counted(&FOREIGN_CUTS_READ, || idx.discover_all(&tech, &own_shapes));
+        let expected: Vec<Rect> = (0..200_i64)
+            .map(|k| {
+                let x = k * 50_000;
+                r(x - 130, -130, x + 130, 130)
+            })
+            .collect();
+        let got: Vec<Rect> = found.iter().map(|c| c.rect).collect();
+        assert_eq!(got, expected, "reading {reading:?}");
+        assert!(
+            inspected < 2_000,
+            "expected O(own shapes) inspections for {reading:?}, got {inspected}"
+        );
+    }
+}

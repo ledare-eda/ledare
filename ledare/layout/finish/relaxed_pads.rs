@@ -27,8 +27,8 @@ use geometry::Rect;
 use joined::Joined;
 use meeting::spanned;
 use relaxed_fill::{
-    COVERED, Drawn, Reading, draws_end, landings_in, notch_fill, notched, on_pin, pad_blocker,
-    same_near,
+    COVERED, Drawn, Reading, draws_end, end_pad_reach, landings_in_layers, notch_fill, notched,
+    on_pin, pad_blocker, same_near,
 };
 use relaxed_room::{
     Failure, Kept, Metal, Near, PLATE_SPACE, Room, blocker, narrow_corner, near_plate,
@@ -164,6 +164,12 @@ pub trait Candidates<E> {
         at: &Scoped,
         shapes: &NetShapes,
     ) -> Result<Vec<(Scoped, Scoped)>, Stop<E>>;
+
+    /// Foreign cuts newly reached by an own pad or fill `added` drawn during a
+    /// round; empty by default.
+    fn discover(&mut self, _added: &Kept) -> Vec<Scoped> {
+        Vec::new()
+    }
 }
 
 /// The shapes of one net among which the rounds read the landings at each
@@ -186,6 +192,11 @@ pub struct NetShapes {
     all: Vec<Scoped>,
     by_layer: HashMap<String, Vec<usize>>,
     near: Near,
+    /// Spatial index of the cell's own shapes alone (`s.own == true`), with
+    /// each entry's index in `all`, so foreign-cut ownership checks inspect no
+    /// child shapes.
+    own_near: Near,
+    own_places: Vec<usize>,
     components: RefCell<HashMap<String, Components>>,
 }
 
@@ -328,6 +339,13 @@ impl NetShapes {
             rect: spanned(&shape.shape.rect),
             ..shape.shape.clone()
         });
+        if shape.own {
+            self.own_near.add(Kept {
+                rect: spanned(&shape.shape.rect),
+                ..shape.shape.clone()
+            });
+            self.own_places.push(place);
+        }
         self.by_layer.entry(layer.clone()).or_default().push(place);
         self.all.push(shape);
         // A conductor whose components a reading asked for keeps them.
@@ -428,6 +446,32 @@ pub struct Landings<'a> {
     pub directed: bool,
 }
 
+/// Whether the cell's own metal (`own == true`) stands within the reading's
+/// reach of `cut` on `layer`, rejecting ineligible conductors before reading
+/// their components or shapes.
+fn own_near_cut(shapes: &NetShapes, reading: Reading, layer: &str, cut: &Rect) -> bool {
+    let reach = match reading {
+        Reading::EndPads => end_pad_reach(cut),
+        Reading::Enclosures => 0,
+    };
+    shapes
+        .own_near
+        .indices(&[layer], &spanned(cut), reach)
+        .into_iter()
+        .any(|k| {
+            let r = &shapes.all[shapes.own_places[k]].shape.rect;
+            match reading {
+                Reading::EndPads => {
+                    i128::from(r.x0) <= i128::from(cut.x1) + reach
+                        && i128::from(cut.x0) <= i128::from(r.x1) + reach
+                        && i128::from(r.y0) <= i128::from(cut.y1) + reach
+                        && i128::from(cut.y0) <= i128::from(r.y1) + reach
+                }
+                Reading::Enclosures => r.overlaps(cut),
+            }
+        })
+}
+
 /// Whether the cell's own metal (`own == true`) draws the landing of `reading`
 /// on `layer` at `cut` (`line`): standing at `line`'s far station for end pads
 /// (`draws_end`), or overlapping `cut` for relaxed enclosures.
@@ -437,16 +481,15 @@ fn own_draws(shapes: &NetShapes, reading: Reading, layer: &str, line: &Rect, cut
         Reading::Enclosures => cut,
     };
     shapes
-        .near
+        .own_near
         .indices(&[layer], &spanned(about), 0)
         .into_iter()
-        .any(|place| {
-            let s = &shapes.all[place];
-            s.own
-                && match reading {
-                    Reading::EndPads => draws_end(&s.shape.rect, line, cut),
-                    Reading::Enclosures => s.shape.rect.overlaps(cut),
-                }
+        .any(|k| {
+            let s = &shapes.all[shapes.own_places[k]];
+            match reading {
+                Reading::EndPads => draws_end(&s.shape.rect, line, cut),
+                Reading::Enclosures => s.shape.rect.overlaps(cut),
+            }
         })
 }
 
@@ -460,13 +503,14 @@ impl<E> Candidates<E> for Landings<'_> {
     ) -> Result<Vec<(Scoped, Scoped)>, Stop<E>> {
         #[cfg(test)]
         let before = LANDING_READS.with(std::cell::Cell::get);
-        let found = landings_in(
+        let found = landings_in_layers(
             tech,
             self.reading,
             self.drawn,
             self.directed,
             at.shape.metal(),
             shapes,
+            |layer| at.own || own_near_cut(shapes, self.reading, layer, &at.shape.rect),
         )?;
         #[cfg(test)]
         EACH_READING.with(|each| {
@@ -1135,6 +1179,25 @@ pub fn end_pads<E>(
     options: &Options<'_>,
     candidates: &mut dyn Candidates<E>,
 ) -> Result<Vec<EndPad>, Stop<E>> {
+    let mut all = cuts.to_vec();
+    end_pads_discovering(
+        tech, room_tech, room, &mut all, obstacles, options, candidates,
+    )
+}
+
+/// Like [`end_pads`], appending any foreign cuts discovered via
+/// [`Candidates::discover`] as pads and fills are added during the rounds, so
+/// each returned [`EndPad::cut`] indexes into the updated `cuts`.
+#[allow(clippy::too_many_arguments)]
+pub fn end_pads_discovering<E>(
+    tech: &Tech,
+    room_tech: &Tech,
+    room: &Room,
+    cuts: &mut Vec<Scoped>,
+    obstacles: &[Scoped],
+    options: &Options<'_>,
+    candidates: &mut dyn Candidates<E>,
+) -> Result<Vec<EndPad>, Stop<E>> {
     let images = options.images;
     let judge = Judge { room_tech, room };
     let mut near = index_of(obstacles.iter().map(|o| &o.shape));
@@ -1142,7 +1205,12 @@ pub fn end_pads<E>(
     let mut by_net = Nets::of(obstacles);
     let mut ordered: Vec<usize> = (0..cuts.len()).collect();
     ordered.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
+    let mut seen_cuts: HashSet<(String, String, Rect)> = cuts
+        .iter()
+        .map(|c| (c.shape.layer.clone(), c.shape.net.clone(), c.shape.rect))
+        .collect();
     let mut decided = Decided::default();
+    let mut added_shapes: HashSet<Kept> = HashSet::new();
     let key = |cut: &Scoped, line: &Scoped| -> EndKey {
         (
             cut.shape.clone(),
@@ -1161,7 +1229,14 @@ pub fn end_pads<E>(
     };
     let fill_stated =
         |line: &Scoped, cut: &Scoped| stated(options.no_notch_fill, line, cut, options.cut_vias);
-    for _ in 0..4 {
+    let mut round = 0usize;
+    let mut discovered = false;
+    while round < 4 || discovered {
+        if round >= 4 + cuts.len() {
+            break;
+        }
+        round += 1;
+        discovered = false;
         let mut found: Vec<Found> = Vec::new();
         for &number in &ordered {
             let cut = &cuts[number];
@@ -1403,12 +1478,29 @@ pub fn end_pads<E>(
                     .into_iter()
                     .chain(fresh.into_iter().map(Scoped::made))
                 {
+                    added_shapes.insert(shape.shape.clone());
                     add_joined(tech, &mut joined, &shape.shape);
                     near.add(shape.shape.clone());
+                    for found_cut in candidates.discover(&shape.shape) {
+                        let cut_key = (
+                            found_cut.shape.layer.clone(),
+                            found_cut.shape.net.clone(),
+                            found_cut.shape.rect,
+                        );
+                        if seen_cuts.insert(cut_key) {
+                            let idx = cuts.len();
+                            cuts.push(found_cut);
+                            ordered.push(idx);
+                            discovered = true;
+                        }
+                    }
                     by_net.push(shape);
                     added = true;
                 }
             }
+        }
+        if discovered {
+            ordered.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
         }
         if !added {
             break;
@@ -1425,18 +1517,37 @@ pub fn end_pads<E>(
         images,
         options.matched_groups,
     )?;
-    still_ends(tech, &outcomes, cuts, obstacles, candidates)
+    still_ends(
+        tech,
+        room_tech,
+        room,
+        &outcomes,
+        cuts,
+        &ordered,
+        obstacles,
+        options,
+        &added_shapes,
+        candidates,
+    )
 }
 
-/// `outcomes` without each that left its end without a pad, but for one
-/// already covered, whose end the finished drawing no longer reads at its
-/// cut, on its conductor along or across x, by `candidates`
-/// (the old relaxed_rules.py's `_still_ends`).
+/// `outcomes` reconciled with the surviving drawing (`obstacles` plus the
+/// pads and fills that survived the rounds and `withdrawn_notches`):
+/// drops padless outcomes whose end the surviving drawing no longer reads
+/// (and stale `COVERED` outcomes invalidated by dropped pads), and records a
+/// blocker for any surviving end of `cuts` exposed when a pad was overwritten
+/// or withdrawn (the old relaxed_rules.py's `_still_ends`).
+#[allow(clippy::too_many_arguments)]
 fn still_ends<E>(
     tech: &Tech,
+    room_tech: &Tech,
+    room: &Room,
     outcomes: &[EndPad],
     cuts: &[Scoped],
+    ordered: &[usize],
     obstacles: &[Scoped],
+    options: &Options<'_>,
+    added_shapes: &HashSet<Kept>,
     candidates: &mut dyn Candidates<E>,
 ) -> Result<Vec<EndPad>, Stop<E>> {
     let mut by_net = Nets::of(obstacles);
@@ -1449,26 +1560,151 @@ fn still_ends<E>(
             }
         }
     }
-    let mut ends: HashMap<Kept, HashSet<(String, bool)>> = HashMap::new();
+    let shapes_dropped = added_shapes.iter().any(|s| !drawn.contains(s));
+    let surviving_near = if shapes_dropped {
+        let mut near = index_of(obstacles.iter().map(|o| &o.shape));
+        for shape in &drawn {
+            near.add(shape.clone());
+        }
+        Some(near)
+    } else {
+        None
+    };
+    let fallback_why = if outcomes
+        .iter()
+        .any(|o| o.pad.is_none() && o.why == PLATE_SPACE)
+        && !outcomes
+            .iter()
+            .any(|o| o.pad.is_none() && o.why == UNCOVERED_NOTCH)
+    {
+        PLATE_SPACE
+    } else {
+        UNCOVERED_NOTCH
+    };
+    let mut read_cache: HashMap<usize, Vec<(Scoped, Scoped)>> = HashMap::new();
+    let ensure_read = |number: usize,
+                       read_cache: &mut HashMap<usize, Vec<(Scoped, Scoped)>>,
+                       candidates: &mut dyn Candidates<E>|
+     -> Result<(), Stop<E>> {
+        if let std::collections::hash_map::Entry::Vacant(e) = read_cache.entry(number) {
+            let cut = &cuts[number];
+            let shapes = by_net.get(&cut.shape.net);
+            let read = candidates.read(tech, number, cut, shapes)?;
+            e.insert(read);
+        }
+        Ok(())
+    };
     let mut kept = Vec::new();
     for outcome in outcomes {
-        if outcome.pad.is_none() && outcome.why != COVERED {
-            let cut = &cuts[outcome.cut];
-            if !ends.contains_key(&cut.shape) {
-                let shapes = by_net.get(&cut.shape.net);
-                let read = candidates
-                    .read(tech, outcome.cut, cut, shapes)?
-                    .into_iter()
-                    .map(|(line, _)| (line.shape.layer.clone(), vertical(&line.shape)))
-                    .collect();
-                ends.insert(cut.shape.clone(), read);
-            }
-            let line = &outcome.line.shape;
-            if !ends[&cut.shape].contains(&(line.layer.clone(), vertical(line))) {
+        if outcome.pad.is_some() {
+            kept.push(outcome.clone());
+            continue;
+        }
+        let line = &outcome.line.shape;
+        let want = (line.layer.as_str(), vertical(line));
+        if outcome.why != COVERED {
+            ensure_read(outcome.cut, &mut read_cache, candidates)?;
+            if !read_cache[&outcome.cut]
+                .iter()
+                .any(|(l, _)| (l.shape.layer.as_str(), vertical(&l.shape)) == want)
+            {
                 continue;
             }
+            kept.push(outcome.clone());
+            continue;
         }
-        kept.push(outcome.clone());
+        if !shapes_dropped {
+            kept.push(outcome.clone());
+            continue;
+        }
+        ensure_read(outcome.cut, &mut read_cache, candidates)?;
+        if let Some((found_line, found_pad)) = read_cache[&outcome.cut]
+            .iter()
+            .find(|(l, _)| (l.shape.layer.as_str(), vertical(&l.shape)) == want)
+            .cloned()
+        {
+            let near = surviving_near
+                .as_ref()
+                .expect("near built when shapes_dropped");
+            let why = if stated(
+                options.no_end_pads,
+                &found_line,
+                &cuts[outcome.cut],
+                options.cut_vias,
+            ) {
+                options.stated_why.to_string()
+            } else {
+                let b = pad_blocker(room_tech, room, found_pad.shape.metal(), near)?;
+                if !b.is_empty() {
+                    b
+                } else {
+                    fallback_why.to_string()
+                }
+            };
+            kept.push(EndPad {
+                cut: outcome.cut,
+                line: found_line,
+                pad: None,
+                why,
+                fills: Vec::new(),
+            });
+        } else if cuts[outcome.cut].own {
+            kept.push(outcome.clone());
+        }
+    }
+    if shapes_dropped {
+        let near = surviving_near
+            .as_ref()
+            .expect("near built when shapes_dropped");
+        let mut present: HashSet<EndKey> = kept
+            .iter()
+            .map(|o| {
+                (
+                    cuts[o.cut].shape.clone(),
+                    o.line.shape.layer.clone(),
+                    vertical(&o.line.shape),
+                )
+            })
+            .collect();
+        let mut added_missing = false;
+        for &number in ordered {
+            ensure_read(number, &mut read_cache, candidates)?;
+            let cut = &cuts[number];
+            for (found_line, found_pad) in &read_cache[&number] {
+                let k = (
+                    cut.shape.clone(),
+                    found_line.shape.layer.clone(),
+                    vertical(&found_line.shape),
+                );
+                if present.insert(k) {
+                    let why = if stated(options.no_end_pads, found_line, cut, options.cut_vias) {
+                        options.stated_why.to_string()
+                    } else {
+                        let b = pad_blocker(room_tech, room, found_pad.shape.metal(), near)?;
+                        if !b.is_empty() {
+                            b
+                        } else {
+                            fallback_why.to_string()
+                        }
+                    };
+                    kept.push(EndPad {
+                        cut: number,
+                        line: found_line.clone(),
+                        pad: None,
+                        why,
+                        fills: Vec::new(),
+                    });
+                    added_missing = true;
+                }
+            }
+        }
+        if added_missing {
+            kept.sort_by(|a, b| {
+                key_order(&cuts[a.cut].shape, &cuts[b.cut].shape)
+                    .then_with(|| a.line.shape.layer.cmp(&b.line.shape.layer))
+                    .then_with(|| vertical(&a.line.shape).cmp(&vertical(&b.line.shape)))
+            });
+        }
     }
     Ok(kept)
 }
