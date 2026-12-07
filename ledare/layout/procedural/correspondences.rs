@@ -280,14 +280,17 @@ fn unpaired_of(
     Ok(found)
 }
 
-/// Of `pairs`, and the centre `about`, two terminals at heads of the placed
-/// rows, by their gate terminals' pins, of which the layout's statements of
-/// single cuts keep one at one cut and not the other: the head that a
-/// statement names (`at`), or a head on a net that one states whole. Mirror
-/// images keep their cuts alike, as the rows draw a mirrored row's halves
-/// alike and the lowering takes paired vias alike, so the correspondence's
-/// words of the first such pair; None where every pair agrees.
-fn heads_unalike(
+/// Of `pairs`, and the centre `about`, two nodes at heads of the placed
+/// rows, terminals by their gate terminals' pins or vias that stand at
+/// such terminals (`at`), of which the layout's statements of single cuts
+/// keep one at one cut and not the other: the head that a statement names
+/// (`at`), or a head on a net that one states whole. Mirror images keep
+/// their cuts alike, as the rows draw a mirrored row's halves alike and the
+/// lowering takes paired vias alike, so the words of the first such pair,
+/// for a correspondence or an image; None where every pair agrees. The
+/// drawing's check of every pairing that reaches it (lowering.rs,
+/// `heads_paired`) holds this too; this one fails at the call.
+pub(crate) fn heads_unalike(
     recorder: &Recorder,
     pairs: &[(Arc<Thing>, Arc<Thing>)],
     about: Option<&(Arc<Thing>, Arc<Thing>)>,
@@ -305,8 +308,13 @@ fn heads_unalike(
             }
         }
     }
-    // The head that `thing` stands at, with whether it keeps one cut.
+    // The head that `thing` stands at, through the vias that stand at each
+    // other, with whether it keeps one cut.
     let head = |thing: &Thing| -> Option<(String, bool)> {
+        let mut thing = thing;
+        while let Kind::Via(via) = &thing.kind {
+            thing = via.at.as_deref()?;
+        }
         let Kind::Terminal(terminal) = &thing.kind else {
             return None;
         };

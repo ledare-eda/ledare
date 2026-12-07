@@ -1408,7 +1408,10 @@ fn part_cuts(
 /// head and its image say the same, as a via and its image do, a part's
 /// image the image set's part of the same words and counts, as
 /// [`part_cuts`] reads it; under a `half_turn` about two sets, whose parts
-/// the text can't pair, a part's alone isn't compared.
+/// the text can't pair, a part's alone isn't compared here, and the
+/// drawing step compares the heads that the expansion pairs on the placed
+/// rows, as it does every pairing that reaches it (draw/lowering.rs,
+/// `heads_paired`).
 fn heads_alike(s: &Symmetry, point: &Found, other: &Found) -> Vec<Diagnostic> {
     let mut found = Vec::new();
     let say = |c: Option<HeadCuts>| match c {

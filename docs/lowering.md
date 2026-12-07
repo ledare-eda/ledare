@@ -1030,14 +1030,30 @@ The rows draw each head that `at` names with one cut, as many as fit along its
 gates' span where that holds more, as on a net stated whole; the lowering never
 sees a head, as the drawing step leaves the heads out of the `at` that it gives
 the lowering; and the cell records each cut of the head under the pin's name,
-which the check accepts by the statement, `clkb: contact`. Refused besides: by
-the rows, a head of a mirrored row named without its image across the axis; by a
-script's host, a via named as a head's pin, and a correspondence that pairs two
-heads of which the statements keep one at one cut and not the other; by the
-drawing step, a name of `at` that is both a head's pin and a via of the routing;
-and by `finish`, a head of another net than the statement's. A name that is
-neither a via of the routing nor a head of the rows is refused by `finish`, as
-before.
+which the check accepts by the statement, `clkb: contact`.
+
+A head and its mirror image keep their cuts alike. The drawing step refuses any
+correspondence of the routing that pairs two heads of which the statements keep
+one at one cut and not the other, naming the two heads and the statement, or its
+absence, behind each. It pairs two heads where a pair's nodes stand at them, a
+pin or a via at one, and where an escape meets each node from a head, the one's
+direction the other's image under the correspondence's transform: under a
+`half_turn`, the head above a via on a track pairs with the head below the via's
+image. That is every pairing that reaches the lowering, whatever made it: a
+diagram's symmetry statements, its parts and crossings among them, and a
+script's `correspondence` and `image`. The rows hold a mirrored row's own axis:
+they refuse a head of a mirrored row named without its image across it. A
+script's host refuses the same pairs earlier, at the call of a `correspondence`
+or an `image` that pairs two heads unalike, and a stick diagram's front end at
+the join, where the text pairs them.
+
+Refused besides: by a script's host, after the run, once the rows are placed,
+any via whose name is a head's pin, whatever its `cuts` and wherever the script
+made it, before `place_rows` or as an image's copy, at the call that made it; by
+the drawing step, a name of `at` that is both a head's pin and a via of the
+routing; and by `finish`, a head of another net than the statement's. A name
+that is neither a via of the routing nor a head of the rows is refused by
+`finish`, as before.
 
 ## The lowering's choices and their statements
 

@@ -53,7 +53,7 @@ pub mod applied;
 pub mod strips;
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -376,6 +376,7 @@ fn prepare(
     // its rows.
     let given = if heads { placed.clone() } else { given };
     named_alike(drawing, &graph, &module.name)?;
+    heads_paired(drawing, &graph, &module.name)?;
     Ok(Prepared {
         graph,
         given,
@@ -857,16 +858,195 @@ fn raised_failure(name: &str, error: statements::Raised) -> Refusal {
 /// The pins of the placed rows' gate terminals, their heads, by name; none
 /// where no rows are placed.
 fn gate_pins(drawing: &Drawing) -> Result<BTreeSet<String>, Failure> {
+    Ok(heads_of(drawing)?.into_keys().collect())
+}
+
+/// The placed rows' heads, their gate terminals' pins, each with its net;
+/// none where no rows are placed.
+fn heads_of(drawing: &Drawing) -> Result<BTreeMap<String, String>, Failure> {
     if drawing.rows.native.is_none() {
-        return Ok(BTreeSet::new());
+        return Ok(BTreeMap::new());
     }
     let placed = placed(drawing)?;
     Ok((placed.rows.as_option().into_iter())
         .flat_map(|rows| &rows.rows)
         .flat_map(|row| &row.contacts)
         .filter(|c| c.kind.as_known() == Some(placed_contact::Kind::GATE))
-        .map(|c| c.name.clone())
+        .map(|c| {
+            let net = c.shape.as_option().map_or("", |s| s.net.as_str());
+            (c.name.clone(), net.to_string())
+        })
         .collect())
+}
+
+/// Each head of the placed rows, by its pin, with whether the statements of
+/// single cuts keep it at one cut and what says so: the statement that names
+/// it (`at`), the one that states its net whole, or none.
+fn head_choices(
+    drawing: &Drawing,
+    stated: &[Stated],
+) -> Result<BTreeMap<String, (bool, String)>, Failure> {
+    let mut found = BTreeMap::new();
+    for (head, net) in heads_of(drawing)? {
+        let by = |s: &&Stated| match s {
+            Stated::SingleCuts(cuts) => cuts.at.contains(&head),
+            _ => false,
+        };
+        let whole = |s: &&Stated| match s {
+            Stated::SingleCuts(cuts) => cuts.at.is_empty() && cuts.nets.contains(&net),
+            _ => false,
+        };
+        let choice = if let Some(s) = stated.iter().find(by) {
+            (true, format!("{s} names it"))
+        } else if let Some(s) = stated.iter().find(whole) {
+            (true, format!("{s} states its net whole"))
+        } else {
+            (
+                false,
+                "no statement of single cuts names it or states its net whole".to_string(),
+            )
+        };
+        found.insert(head, choice);
+    }
+    Ok(found)
+}
+
+/// Why a correspondence of `graph` can't hold: of its pairs and its centre,
+/// two heads of the rows that it pairs, of which `choices` keep one at one
+/// cut and the other at two, each with what says so ([`head_choices`]). A
+/// pair pairs two heads where its nodes stand at them, a pin at a head or a
+/// via that stands at one, and where a segment, an escape, meets each node
+/// from a head, the one's direction the image of the other's under the
+/// correspondence's transform: as a diagram's track pairs a via with its
+/// image, the head that each via's escape reaches above it with the one
+/// that its image's reaches below it, under a half turn. Every pairing that
+/// the lowering holds is a correspondence of the graph, whatever made it: a
+/// diagram's symmetry statements, its parts and crossings among them, and a
+/// script's `correspondence` and `image`; a row's own axis the rows hold
+/// (rows/native.rs, `named_heads`). None where every pair agrees.
+pub(crate) fn heads_unalike(
+    graph: &graph_rust_proto::ledare::routing::Graph,
+    choices: &BTreeMap<String, (bool, String)>,
+) -> Option<String> {
+    use graph_rust_proto::ledare::routing::correspondence::Transform as Turn;
+    use graph_rust_proto::ledare::routing::node::Kind;
+    use graph_rust_proto::ledare::routing::segment::Direction;
+    if choices.is_empty() {
+        return None;
+    }
+    let nodes: HashMap<&str, &Kind> = (graph.nodes.iter())
+        .filter_map(|n| {
+            let kind = n.kind.as_ref()?;
+            let name = match kind {
+                Kind::Pin(p) => p.name.as_str(),
+                Kind::Via(v) => v.name.as_str(),
+                Kind::Junction(j) => j.name.as_str(),
+                Kind::Boundary(b) => b.name.as_str(),
+            };
+            Some((name, kind))
+        })
+        .collect();
+    // The head that the node `name` stands at: a pin's source, or what a via
+    // stands at, through vias stacked on each other.
+    let head = |name: &str| -> Option<&str> {
+        let mut at = name;
+        for _ in 0..=nodes.len() {
+            match nodes.get(at)? {
+                Kind::Pin(p) => {
+                    return choices.contains_key(&p.source).then_some(p.source.as_str());
+                }
+                Kind::Via(v) => at = v.at.as_deref()?,
+                _ => return None,
+            }
+        }
+        None
+    };
+    let back = |d: Direction| match d {
+        Direction::LEFT => Direction::RIGHT,
+        Direction::RIGHT => Direction::LEFT,
+        Direction::UP => Direction::DOWN,
+        Direction::DOWN => Direction::UP,
+        other => other,
+    };
+    // Each node's heads that a segment meets it from, each with the
+    // segment's direction from the node to the head.
+    let mut reached: HashMap<&str, Vec<(Direction, &str)>> = HashMap::new();
+    for s in &graph.segments {
+        let Some(d) = s.direction.as_known() else {
+            continue;
+        };
+        if let Some(h) = head(&s.end) {
+            reached.entry(s.start.as_str()).or_default().push((d, h));
+        }
+        if let Some(h) = head(&s.start) {
+            reached
+                .entry(s.end.as_str())
+                .or_default()
+                .push((back(d), h));
+        }
+    }
+    for c in &graph.correspondences {
+        // A direction's image under the correspondence's transform.
+        let turn = c.transform.as_known();
+        let image = |d: Direction| match (turn, d) {
+            (Some(Turn::MIRROR_X | Turn::HALF_TURN), Direction::LEFT | Direction::RIGHT)
+            | (Some(Turn::MIRROR_Y | Turn::HALF_TURN), Direction::UP | Direction::DOWN) => back(d),
+            _ => d,
+        };
+        for pair in c.pairs.iter().chain(c.about.as_option()) {
+            let mut heads: Vec<(&str, &str)> = Vec::new();
+            if let (Some(a), Some(b)) = (head(&pair.first), head(&pair.second)) {
+                heads.push((a, b));
+            }
+            if turn.is_some() {
+                let none = Vec::new();
+                let theirs = reached.get(pair.second.as_str()).unwrap_or(&none);
+                for (d, a) in reached.get(pair.first.as_str()).unwrap_or(&none) {
+                    let to = image(*d);
+                    heads.extend(
+                        theirs
+                            .iter()
+                            .filter(|(e, _)| *e == to)
+                            .map(|(_, b)| (*a, *b)),
+                    );
+                }
+            }
+            for (a, b) in heads {
+                let (one, two) = (&choices[a], &choices[b]);
+                if one.0 == two.0 {
+                    continue;
+                }
+                let ((kept, kept_by), (left, left_by)) = if one.0 {
+                    ((a, &one.1), (b, &two.1))
+                } else {
+                    ((b, &two.1), (a, &one.1))
+                };
+                return Some(format!(
+                    "the correspondence `{}` pairs `{}` and `{}`, and so the heads `{kept}` \
+                     and `{left}`: `{kept}` keeps one cut, as {kept_by}, and `{left}` two, as \
+                     {left_by}; mirror images keep their cuts alike, so state both heads, or \
+                     neither",
+                    c.name, pair.first, pair.second
+                ));
+            }
+        }
+    }
+    None
+}
+
+/// Refuses a correspondence of `graph` whose pairs stand at two heads of the
+/// placed rows that the statements keep unalike ([`heads_unalike`]): the
+/// one check that every pairing of heads that the drawing holds reaches.
+fn heads_paired(
+    drawing: &Drawing,
+    graph: &graph_rust_proto::ledare::routing::Graph,
+    name: &str,
+) -> Result<(), Failure> {
+    let choices = head_choices(drawing, &stated(drawing))?;
+    match heads_unalike(graph, &choices) {
+        Some(words) => Err(Failure::Refused(format!("{name}: {words}"))),
+        None => Ok(()),
+    }
 }
 
 /// The statements stated, as the lowering reads them: of each statement of

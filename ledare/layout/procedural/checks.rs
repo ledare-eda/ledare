@@ -199,6 +199,29 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
             }
         }
     }
+    // Every via named as a head of the placed rows, by its gate terminal's
+    // pin, which the parameters' `single_cuts` name the head by in `at`,
+    // whatever its `cuts` and wherever the script made it, before the rows
+    // or as an image's copy: refused where it was made, so that a name in
+    // `at` is a head's or a via's alone.
+    if let Some(placed) = &recorder.placed {
+        let heads = placed.heads();
+        for thing in &recorder.routing.things {
+            if matches!(thing.kind, Kind::Via(_))
+                && let Some(net) = heads.get(thing.name.as_str())
+            {
+                fail(
+                    &thing.place,
+                    format!(
+                        "the via's name `{}` is the pin of a head of the placed rows, on `{net}`, \
+                         which the parameters' `single_cuts` name the head by in `at`: name the \
+                         via otherwise",
+                        thing.name
+                    ),
+                );
+            }
+        }
+    }
     // The statements' images, once every statement is stated.
     let mut nowhere = Vec::new();
     let rows = recorder.placed.as_ref().map(|p| p.checked.as_slice());

@@ -78,6 +78,7 @@ from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
+from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm, um
@@ -1857,6 +1858,27 @@ def _pass_through(pdk: Pdk) -> Block:
     )
 
 
+def _half_turned_heads(pdk: Pdk) -> Block:
+    """NMOS on vss: MA from outp and MB from outn, their gates on bias, of
+    four fingers, a finger in each of their rows' groups; and ME from outp
+    and MF from outn, off, their gates on vss, of two, which part each
+    half's bias heads; MA and MB mirror images, ME and MF too: each net a
+    port."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    four = core.nmos(w=units.um(4), l=units.nm(500), fingers=4)
+    two = core.nmos(w=units.um(2), l=units.nm(500), fingers=2)
+    netlist.add("MA", four, d="outp", g="bias", s="vss", b="vss")
+    netlist.add("MB", four, d="outn", g="bias", s="vss", b="vss")
+    netlist.add("ME", two, d="outp", g="vss", s="vss", b="vss")
+    netlist.add("MF", two, d="outn", g="vss", s="vss", b="vss")
+    netlist.add_intents(Symmetric(("MA", "MB")), Symmetric(("ME", "MF")))
+    return netlist.build(
+        "head_cuts_half_turn_drawn",
+        [out("outp"), out("outn"), inp("bias"), ground("vss")],
+    )
+
+
 def _fixture_drawn(
     name: str, block: Block, pdk_name: str, children: ChildCells | None = None
 ) -> diagram_drawer.DrawnLayout:
@@ -1886,9 +1908,12 @@ class FixturesDrawnTest(unittest.TestCase):
     expansion's fixtures, to `finish`, which holds every net to one piece
     and each pin on its net's metal (moved from stick/expansion at 7c-2b, as
     it may not depend on the program): straps that are pins
-    (fixtures/strap_pins_drawn.stk), and a column that passes a net through
+    (fixtures/strap_pins_drawn.stk), a column that passes a net through
     its cell, with its pin (fixtures/pass_through_drawn.stk) and without
-    (fixtures/pass_through_unpinned.stk)."""
+    (fixtures/pass_through_unpinned.stk), and two rows' heads that a
+    half_turn about two contacts pairs, whose cuts the diagram states unalike
+    (fixtures/head_cuts_half_turn_drawn.stk), which the drawing step
+    refuses."""
 
     def test_straps_that_are_pins_are_the_blocks_pins_through_finish(self) -> None:
         # A capacitor's bottom terminal, on gf180mcuD, whose metal holds a
@@ -1947,6 +1972,36 @@ class FixturesDrawnTest(unittest.TestCase):
             ):
                 _fixture_drawn(
                     "pass_through_unpinned", _pass_through(pdk_testing.load(name)), name
+                )
+
+    def test_heads_that_a_half_turn_about_contacts_pairs_keep_their_cuts_alike(
+        self,
+    ) -> None:
+        # The upper row's outer gate parts state `head_cuts`, the lower's
+        # don't, and a half_turn about two contacts pairs each upper head
+        # with the lower head at its mirror place, which the text can't see
+        # (a point off the axis), so that neither the front end nor the
+        # expansion compares their parts: the drawing step refuses the pair
+        # among the correspondences that reach it, naming where each side's
+        # choice comes from.
+        for name in ("gf180mcuD", "sky130A"):
+            with (
+                self.subTest(pdk=name),
+                self.assertRaisesRegex(
+                    LayoutError,
+                    r"the correspondence `half_turn\(.*\)` pairs "
+                    r"`t_g\.bias/upper\.bias\.gate\.0\.via` and "
+                    r"`t_g\.bias/upper\.bias\.gate\.2\.via`, and so the heads "
+                    r"`upper\.bias\.gate\.0` and `lower\.bias\.gate\.2`: "
+                    r"`upper\.bias\.gate\.0` keeps one cut, as .* names it, and "
+                    r"`lower\.bias\.gate\.2` two, as no statement of single cuts names it "
+                    r"or states its net whole; mirror images keep their cuts alike",
+                ),
+            ):
+                _fixture_drawn(
+                    "head_cuts_half_turn_drawn",
+                    _half_turned_heads(pdk_testing.load(name)),
+                    name,
                 )
 
 

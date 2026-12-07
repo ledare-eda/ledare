@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_left := column("vss", pin = True),
+                bias_left := column("bias", to = "top", pin = "top"),
+                outp_col := column("outp", pin = True),
+                left_end(top, upper, lower, bottom),
+                right_end(top, upper, lower, bottom),
+                outn_col := column("outn", pin = True),
+                bias_right := column("bias", to = "bottom", pin = "bottom"),
+                vss_right := column("vss", pin = True),
+            ],
+            rows = [
+                top := rail("vss", contacts(upper, "vss"), vss_left, vss_right),
+                t_up := track(
+                    wire("outp", outp_col, contacts(upper, "outp")),
+                    wire("outn", contacts(upper, "outn"), outn_col),
+                ),
+                upper := row("MA ME MA | MB MF MB", sd = "up"),
+                t_off_up := track(wire("vss", vss_left, gate(upper, "vss"), vss_right)),
+                t_g := track(
+                    wire(
+                        "bias",
+                        bias_left,
+                        outer(gate(left(upper), "bias", head_cuts = "one")),
+                        inner(gate(left(upper), "bias"), -1),
+                        inner(gate(right(upper), "bias"), -1),
+                        outer(gate(right(upper), "bias", head_cuts = "one")),
+                        outer(gate(left(lower), "bias")),
+                        inner(gate(left(lower), "bias"), -1),
+                        inner(gate(right(lower), "bias"), -1),
+                        outer(gate(right(lower), "bias")),
+                        bias_right,
+                    ),
+                ),
+                t_off_down := track(wire("vss", vss_left, gate(lower, "vss"), vss_right)),
+                lower := row("MA ME MA | MB MF MB", sd = "down"),
+                t_down := track(
+                    wire("outp", outp_col, contacts(lower, "outp")),
+                    wire("outn", contacts(lower, "outn"), outn_col),
+                ),
+                bottom := rail("vss", contacts(lower, "vss"), vss_left, vss_right),
+            ],
+            symmetry = [
+                half_turn(
+                    nets = {"outp": "outn"},
+                    columns = {vss_left: vss_right, bias_left: bias_right, outp_col: outn_col},
+                    about = [
+                        outer(contact_set(left(upper), "outp")),
+                        outer(contact_set(right(lower), "outn")),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

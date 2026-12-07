@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# The parameters of head_image_unalike.stk.star: inp's head alone, by its
+# pin, keeps one cut.
+single_cuts { nets: "inp" at: "pair.inp.gate.1" why: "the inp head alone" }

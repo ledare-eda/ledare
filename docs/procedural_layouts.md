@@ -1313,11 +1313,16 @@ script runs. Their `at` names vias of the routing, and may name a row's gate
 head by its pin as `place_rows`' pins name it, `"tail.bias.gate.0"`, which the
 rows then draw with one cut where they draw two by default, apart from the
 head's net and its vias, as a diagram's `head_cuts` states it
-([lowering.md](lowering.md#single-cuts)). A via named as a head's pin is refused
-where it is named, so that a name of `at` is a head's or a via's alone, and so
-is a `correspondence` that pairs two heads of which the parameters keep one at
-one cut and not the other; a row's own contact's cut, which the rows draw, needs
-no statement where the size of what it contacts holds one, as a diagram's
+([lowering.md](lowering.md#single-cuts)). So that a name of `at` is a head's or
+a via's alone, the host refuses, after the run, once the rows are placed, any
+via whose name is a head's pin, whatever its `cuts`: one made before
+`place_rows`, and an image's copy, `pair.inn.gate.0` of an
+`image("pair.inn", ...)` that copies a via `gate.0`, at the call that made it. A
+`correspondence` or an `image` that pairs two heads of which the parameters keep
+one at one cut and not the other, by terminals at them or vias that stand at
+those, is refused at its call, and the drawing step refuses any such pair that
+reaches it, whatever made it. A row's own contact's cut, which the rows draw,
+needs no statement where the size of what it contacts holds one, as a diagram's
 doesn't ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
 A routing via's single cut that no statement covers fails the sign-off whether
 or not the exceptions file lists it, and the failure names the via by its `at`

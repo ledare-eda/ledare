@@ -21,6 +21,7 @@ use starlark::starlark_module;
 use starlark::values::Value;
 use starlark::values::dict::DictRef;
 
+use crate::correspondences::heads_unalike;
 use crate::handles::handle;
 use crate::host::Layout;
 use crate::routing::{fault, free, new_name, required, terminal_of, things_in, two};
@@ -398,6 +399,12 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                 };
                 pairs.push((member.clone(), copy.clone()));
             }
+            // Heads that the image pairs, whose cuts mirror images keep
+            // alike, as `correspondence` holds them.
+            if let Some(words) = heads_unalike(&recorder, &pairs, Some(&about)) {
+                return Err(call.fail(words));
+            }
+            let routing = &mut recorder.routing;
             let what = format!(
                 "the image `{name}`, {} of {} thing{}",
                 transform.word(),

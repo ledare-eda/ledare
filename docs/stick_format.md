@@ -2859,8 +2859,12 @@ a head states the same, as a choice about one thing is written on it wherever it
 is written: one that states it beside one that doesn't is refused at both. Its
 mirror image under a symmetry statement says the same, as a via's `cuts` does,
 and the rows refuse a head of a mirrored row whose image across the axis keeps
-two cuts. `None` leaves the rows' two, as any keyword's `None` does, so a
-formula states it for some variants,
+two cuts. `resolve` compares a join with its image's where the text pairs them;
+under a `half_turn` with `about`, which pairs the placed contacts at mirror
+places whatever their parts, the drawing step compares each two heads that the
+expansion pairs, as it does every pair of heads that reaches it, and refuses two
+that say otherwise. `None` leaves the rows' two, as any keyword's `None` does,
+so a formula states it for some variants,
 `head_cuts = "one" if p().narrow else None`. `head_cuts` is refused on any join
 but `gate`, with any value but `"one"`, and on a net that `single_cuts` names,
 whose heads hold one cut already. The expansion states each such head by its
@@ -3267,9 +3271,11 @@ rows or the drawn cell, as below.
   `"one"`. `resolve`: on a net of `single_cuts`, and a join and its image under
   a symmetry statement that say otherwise. The expansion: two joins that land on
   one head, one stating it and one not. The rows: a head of a mirrored row whose
-  image across the axis keeps two cuts. `finish`: a head of another net than its
-  statement's. Sign-off: the redundant cuts take the head's single cuts as the
-  statement's, as at a via.
+  image across the axis keeps two cuts. The drawing step: two heads that a
+  correspondence pairs, one keeping one cut and the other two, as a `half_turn`
+  with `about` pairs on the placed rows. `finish`: a head of another net than
+  its statement's. Sign-off: the redundant cuts take the head's single cuts as
+  the statement's, as at a via.
 - **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
   before it draws, and chooses the cuts in that mode.
 - **`left_of`, `above`.** Reading: an `above` that names contacts, and a

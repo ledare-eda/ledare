@@ -1561,10 +1561,25 @@ head_correspondence_unalike.stk.star:19:5: it pairs `pair.inp.gate.1` and `pair.
     correspondence("inputs", [(inp, inn)], kind = "mirror_x", about = (inp, inn))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== head_image_unalike.stk.star
+head_image_unalike.stk.star:21:5: it pairs `lift` and `other.lift`, at the heads `pair.inp.gate.1` and `pair.inn.gate.0`, of which the layout's single cuts keep `pair.inp.gate.1` at one cut and not `pair.inn.gate.0`: name both heads in the parameters' `single_cuts` `at`, or neither, as mirror images keep their cuts alike
+    image(
+    ^^^^^^
+
 == head_named_by_a_via.stk.star
-head_named_by_a_via.stk.star:19:5: the via's name `tail.bias.gate.0` is the pin of a head of the placed rows, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+head_named_by_a_via.stk.star:19:5: the via's name `tail.bias.gate.0` is the pin of a head of the placed rows, on `bias`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
     via("tail.bias.gate.0", bottom = "m1", top = "m2", at = bias)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_named_by_a_via_before_rows.stk.star
+head_named_by_a_via_before_rows.stk.star:10:5: the via's name `tail.bias.gate.0` is the pin of a head of the placed rows, on `bias`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    via("tail.bias.gate.0", bottom = "m1", top = "m2", at = joint)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_named_by_an_image_copy.stk.star
+head_named_by_an_image_copy.stk.star:24:5: the via's name `pair.inn.gate.0` is the pin of a head of the placed rows, on `inn`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    image("pair.inn", [lift], kind = "mirror_x", attach = {}, about = (left, right))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == holds.stk.star
 declarations:
