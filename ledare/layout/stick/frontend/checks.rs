@@ -986,6 +986,7 @@ impl<'a> Checker<'a> {
                             ),
                         );
                     }
+                    self.run_on_under(strap, *rail, end);
                 }
                 let items = strap
                     .joins
@@ -2052,6 +2053,101 @@ impl<'a> Checker<'a> {
                 self.name(line),
                 self.name(band),
                 self.name(line)
+            ),
+        );
+    }
+
+    /// Refuses `strap`, which lands on `rail`'s `end`, where the rail's
+    /// metal 1 is taken on beyond that end to a column that the rail lists
+    /// and the strap doesn't (stick_format.md, "Straps"; decisions/routing.md,
+    /// "A strap that lands on a rail's end joins each column that the
+    /// rail's metal 1 is taken on to beyond that end, ..."): that metal runs
+    /// on the strap's line under the strap, toward its other joins, of the
+    /// strap's net but joined to it only at the landing, so that the
+    /// lowering would have to keep the column's landing off the strap's
+    /// metal, and the rail's metal off the strap's other landings, as two
+    /// shapes of one net that the routing doesn't join. Each column beyond
+    /// that end as `columns` places it, as the expansion takes the rail on
+    /// to it (stations.rs, `beyond`), named in the order of `columns`, which
+    /// is the order in which the strap would list them. The words say to
+    /// move the join from the rail to the strap, not to add it: a column
+    /// that both list joins two lines of two frames, whose heights the text
+    /// doesn't relate, which the expansion refuses until an `above` orders
+    /// its two joins.
+    fn run_on_under(&mut self, strap: &Strap, rail: Id, end: Half) {
+        let v = self.v;
+        let Def::Rail(def) = &v.thing(rail).def else {
+            return;
+        };
+        let Some(&(left, right)) = self.ix.ends.get(&rail) else {
+            return;
+        };
+        let listed: BTreeSet<Id> = strap
+            .joins
+            .iter()
+            .flat_map(Item::joins)
+            .filter_map(|join| match join {
+                StrapJoin::Via(via) => Some(v.via(*via).column),
+                _ => None,
+            })
+            .collect();
+        let mut unlisted: Vec<(X, Id)> = def
+            .joins
+            .iter()
+            .filter_map(|join| match join {
+                RailJoin::Via(via) => Some(v.via(*via).column),
+                _ => None,
+            })
+            .filter(|column| !listed.contains(column))
+            .filter_map(|column| {
+                let at = *self.ix.column.get(&column)?;
+                let beyond = match end {
+                    Half::Left => at < left,
+                    Half::Right => at > right,
+                };
+                beyond.then_some((at, column))
+            })
+            .collect();
+        if unlisted.is_empty() {
+            return;
+        }
+        unlisted.sort();
+        unlisted.dedup();
+        let ids: Vec<Id> = unlisted.iter().map(|&(_, c)| c).collect();
+        // As the strap would list them: each by its label, which every
+        // column that a rail lists has, and the rail by its own.
+        let written: Vec<String> = ids
+            .iter()
+            .chain(std::iter::once(&rail))
+            .map(|&id| self.label(id))
+            .collect();
+        let (side, written) = match end {
+            Half::Left => ("left", format!("..., {}", written.join(", "))),
+            Half::Right => {
+                let (rail_label, columns) = written.split_last().expect("the rail's label");
+                (
+                    "right",
+                    format!("{rail_label}, {}, ...", columns.join(", ")),
+                )
+            }
+        };
+        let (them, landings, columns) = if ids.len() == 1 {
+            ("it", "landing", self.name(ids[0]))
+        } else {
+            ("them", "landings", self.names(&ids))
+        };
+        let rail = self.name(rail);
+        self.fail(
+            strap.range,
+            format!(
+                "this strap lands on {rail}'s {side} end, where {rail}'s metal 1 runs on beyond \
+                 that end to {columns}, under the strap, which doesn't join {them}: the two are \
+                 of one net but join only at the landing, so that the lowering would have to \
+                 keep the {landings} of {columns} off the strap's metal, and {rail}'s metal 1 \
+                 off the strap's other landings, along one line: list {columns} among the \
+                 strap's joins rather than {rail}'s, `strap({net:?}, {written})`, or don't take \
+                 {rail} on to {them}",
+                net = strap.net,
             ),
         );
     }

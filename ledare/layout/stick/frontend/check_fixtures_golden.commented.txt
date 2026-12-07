@@ -821,6 +821,9 @@ drawable_pins.stk:22:17: `ground`'s pin is between two columns, which is a piece
 drawable_pins.stk:25:17: `floor`'s pin is between two columns, which is a piece of its metal only between columns that it lists, and it doesn't list `v` (in gf180mcuD, sky130A)
                 floor := rail("vss", z, pin = [z, v]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_pins.stk:28:17: this strap lands on `floor`'s right end, where `floor`'s metal 1 runs on beyond that end to `z`, under the strap, which doesn't join it: the two are of one net but join only at the landing, so that the lowering would have to keep the landing of `z` off the strap's metal, and `floor`'s metal 1 off the strap's other landings, along one line: list `z` among the strap's joins rather than `floor`'s, `strap("vss", floor, z, ...)`, or don't take `floor` on to it (in gf180mcuD, sky130A)
+                strap("vss", floor, v, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == drawable_straps.stk
 passes on: 
@@ -1690,6 +1693,18 @@ spacings.stk:27:9: "vss" shields "outn", within room for another wire of it, whi
 spacings.stk:28:9: "vss" shields "outn", within room for another wire of it, which a spacing of the two contradicts: state one or the other (in gf180mcuD, sky130A)
         spacing(["outn"], ["vss"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_end_run_on.stk
+passes on: 
+strap_end_run_on.stk:41:9: this strap lands on `g2`'s left end, where `g2`'s metal 1 runs on beyond that end to `u` and `v`, under the strap, which doesn't join them: the two are of one net but join only at the landing, so that the lowering would have to keep the landings of `u` and `v` off the strap's metal, and `g2`'s metal 1 off the strap's other landings, along one line: list `u` and `v` among the strap's joins rather than `g2`'s, `strap("vss", ..., u, v, g2)`, or don't take `g2` on to them (in gf180mcuD, sky130A)
+        strap("vss", g1, g2, layer = "m2"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_end_run_on.stk:42:9: this strap lands on `g2`'s right end, where `g2`'s metal 1 runs on beyond that end to `w`, under the strap, which doesn't join it: the two are of one net but join only at the landing, so that the lowering would have to keep the landing of `w` off the strap's metal, and `g2`'s metal 1 off the strap's other landings, along one line: list `w` among the strap's joins rather than `g2`'s, `strap("vss", g2, w, ...)`, or don't take `g2` on to it (in gf180mcuD, sky130A)
+        strap("vss", g2, g3, layer = "m2"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_end_run_on_listed.stk
+passes on: gf180mcuD, sky130A
 
 == strap_ends.stk
 passes on: 

@@ -10207,6 +10207,53 @@ client gives); the end exact, off the grid too (no point of the solve, which
 stands on the grid, meets an end that a pad's offset leaves off it);
 stick_format.md's rule loosened.
 
+**A strap that lands on a rail's end joins each column that the rail's metal 1
+is taken on to beyond that end; the front end refuses one that doesn't, at the
+strap, naming the rail and the columns, and saying to move the join from the
+rail to the strap or to take the rail on to none.** The rail's metal taken on
+beyond the end where a strap lands runs on the strap's line, under the strap,
+toward its other joins. The landing's pad and that metal are one conductor ("A
+strap's landing at its rail's end is held there by the IR's own relation, ..."),
+but that metal and the strap's other landings, and the column's landing and the
+strap's own metal, are shapes of one net that the routing doesn't join on their
+layers, which the lowering's proof holds apart as it holds two nets ("The
+lowering fills the gap between two shapes of one net that its proof takes as one
+conductor, ..."). Where the column's landing reaches the strap's layer, its pad
+can stand only past the strap's far end, which takes the rail's metal 1 under
+the strap's other landing, and no order parts them. `fd_ota`'s left-to-right
+draft met it (proposals/frame_fill.md, step 5): two frames' bottom rails joined
+by `strap("vss", ground_b, ground_o, layer = "m2")`, `ground_o` taken on to
+`vss_ol` in the gap. Of two frames the drawing said that
+`ground_o/left_end-vss_ol` and the strap's landing on `ground_b` lacked a
+separation that no order could give, naming both shapes but not why they met or
+what to write; of three frames or more it showed only as a conflict whose
+narrowing stopped at its work limit. The text alone decides it, as the rail's
+columns beyond its ends stand where `columns` places them, the same places from
+which the expansion takes the rail on (stations.rs, `beyond`), and the strap's
+landing end is its place among its joins, so the front end refuses it, as it
+refuses a second strap at one end, and `stick_check` passes no diagram that the
+expansion always refuses. The words move the join rather than add it: a column
+that both the rail and the strap list joins two lines of two frames, whose
+heights the text doesn't relate, which the expansion refuses until an `above`
+orders the two joins; with the column listed by the strap alone, a minimal form
+of two frames lowered on sky130A, where it failed as `fd_ota`'s draft did. A
+scan of every diagram in the repository found no block or drawn fixture with
+such a strap, and the blocks' layouts are unchanged; the check fixture
+`drawable_pins.stk`, refused already, gains the refusal. *Rejected:* the routing
+joining them, the strap landing on each column that it passes over or the rail's
+metal joined on m1 to the strap's other landing (a join that the text doesn't
+write, against "Everything in a stick diagram is written out, ...", and a
+diagram whose column stands below the strap's layer, which may draw today, would
+draw another cell); the refusal only where the column's landing reaches the
+strap's layer (below it, whether the lowering can stand the column clear of the
+strap's other landing turns on what stands there, a rail's metal 1 or a column's
+via, which the text doesn't settle, and moving the join costs a via at most);
+the refusal in the expansion (`stick_check` would pass it); words from the
+proof's lack alone, as the drawing gave them (the proof sees two shapes, not a
+strap's landing and a rail taken on past it, which only the text holds); the
+decide pass keeping the two apart (it does, as the orders' completion relates
+them as two nets: the contradiction is the geometry's, not a missing order).
+
 **A landing's pad on a rail is the rail's metal, so a column lands anywhere
 along a rail, and on the metal that takes the rail on beyond its row, ordered
 against none of its straps.** A via at a pin of a tap row's rail has its pad on
