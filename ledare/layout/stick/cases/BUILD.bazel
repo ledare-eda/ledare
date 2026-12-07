@@ -524,9 +524,10 @@ py_test(
 # contact, in a stick diagram, on each PDK (step 4 of
 # proposals/uncontacted_stacks.md): a wire on the series pair's node, a
 # mirrored row's marks, a `.` where a `~` would be refused, a NAND's gate
-# straps and a parent's wire across a subcell's cut. Medium, as the other
-# cases' tests that draw several diagrams; the two PDKs' tests share a
-# size.
+# straps and a parent's wire across a subcell's cut. Medium: its eleven
+# draws took 1.7 s on gf180mcuD and 1.4 s on sky130A (2026-12-07), as
+# uncontacted_check_test's, which is medium for its runs beside the layout
+# tests; the two PDKs' tests share a size.
 [
     py_test(
         name = "uncontacted_refusals_test_" + pdk,

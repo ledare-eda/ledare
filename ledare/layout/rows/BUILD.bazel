@@ -475,7 +475,8 @@ py_test(
 
 # The rows' rule of which shared regions a row draws without a contact,
 # case by case on both PDKs, through the placement's request (step 4 of
-# proposals/uncontacted_stacks.md). Small: placements alone.
+# proposals/uncontacted_stacks.md). Small: placements alone, 0.7 s
+# (2026-12-07).
 py_test(
     name = "uncontacted_test",
     size = "small",
