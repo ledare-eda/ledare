@@ -242,6 +242,21 @@ class DrawnUnitsRecord:
 
 
 @dataclass(frozen=True)
+class FillStripRecord:
+    """A frame's strip of a layout of several frames, as its cell records it
+    (cell.proto's `FillStrip`): its frame's name, its span across, x0 < x1
+    in nm, over the drawn box's full height, and, where its fill is
+    mirrored, its axes: left to right about x = `axis_x`, top to bottom
+    about y = `twice_axis_y` / 2. None where it isn't mirrored so."""
+
+    frame: str
+    x0: int
+    x1: int
+    axis_x: int | None = None
+    twice_axis_y: int | None = None
+
+
+@dataclass(frozen=True)
 class RelaxationStatement:
     """A block's scoped reason for keeping a G13 minimum: by nets and
     layers, and, for a `no_end_pads` that names the routing's vias, by
@@ -397,6 +412,9 @@ class Cell(CellBase):
         # Whether the layout asks for its fill to be mirrored across its drawn
         # box's middle row as well as across its axis (see cell.proto).
         self.top_to_bottom = False
+        # Of a layout of several frames, its frames' strips, left to right,
+        # which its fill mirrors about their own axes (see cell.proto).
+        self.strips: list[FillStripRecord] = []
         # The edges at which the block states that the cell abuts its
         # neighbours (see cell.proto).
         self.abutting: frozenset[Edge] = frozenset()
@@ -494,6 +512,7 @@ class Cell(CellBase):
         geometry.no_end_pads.extend(_relaxation_proto(s) for s in self.no_end_pads)
         geometry.least_rows.extend(_relaxation_proto(s) for s in self.least_rows)
         geometry.top_to_bottom = self.top_to_bottom
+        geometry.strips.extend(_strip_proto(strip) for strip in self.strips)
         geometry.abutting.extend(
             _EDGES[side] for side in _SIDES if side in self.abutting
         )
@@ -597,6 +616,7 @@ class Cell(CellBase):
         self.no_end_pads = [_relaxation_record(s) for s in geometry.no_end_pads]
         self.least_rows = [_relaxation_record(s) for s in geometry.least_rows]
         self.top_to_bottom = geometry.top_to_bottom
+        self.strips = [_strip_record(strip) for strip in geometry.strips]
         self.abutting = _abutting(self.name, geometry.abutting)
         self.g13_lines = [
             G13Line(
@@ -777,6 +797,25 @@ def _relaxation_proto(stated: RelaxationStatement) -> cell_pb2.RelaxationStateme
 def _relaxation_record(stated: cell_pb2.RelaxationStatement) -> RelaxationStatement:
     return RelaxationStatement(
         tuple(stated.nets), tuple(stated.layers), stated.why, tuple(stated.at)
+    )
+
+
+def _strip_proto(strip: FillStripRecord) -> cell_pb2.FillStrip:
+    found = cell_pb2.FillStrip(frame=strip.frame, x0=strip.x0, x1=strip.x1)
+    if strip.axis_x is not None:
+        found.axis_x = strip.axis_x
+    if strip.twice_axis_y is not None:
+        found.twice_axis_y = strip.twice_axis_y
+    return found
+
+
+def _strip_record(strip: cell_pb2.FillStrip) -> FillStripRecord:
+    return FillStripRecord(
+        strip.frame,
+        strip.x0,
+        strip.x1,
+        strip.axis_x if strip.HasField("axis_x") else None,
+        strip.twice_axis_y if strip.HasField("twice_axis_y") else None,
     )
 
 
