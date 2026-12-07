@@ -175,13 +175,13 @@ ratio spec does not stand in for those checks.
   its direction (`gradients` of each output; the bank has no PMOS), with the
   outputs at half the supply, at the nominal condition: what the common-centroid
   array cancels, which Monte Carlo mismatch doesn't model. At the gradients that
-  every spec assumes ([process.py](../process.py), 10 mV/mm and 1 %/mm), the
-  error from each may be a tenth of the 3.5 % that the spread may be, on top of
-  the spread, so both together add at most a fifth to it, as in every spec: 350
-  ppm of the weight per mV/mm (the spec's 350 µm/V) and 3500 ppm per %/mm (see
-  [Gradients](#gradients)). The share stays the tenth of the mismatch budget
-  that every spec gives a gradient, so the limits rose from 300 ppm and 3000 ppm
-  with the spread's limit.
+  every spec assumes ([process.txtpb](../process.txtpb), 10 mV/mm and 1 %/mm),
+  the error from each may be a tenth of the 3.5 % that the spread may be, on top
+  of the spread, so both together add at most a fifth to it, as in every spec:
+  350 ppm of the weight per mV/mm (the spec's 350 µm/V) and 3500 ppm per %/mm
+  (see [Gradients](#gradients)). The share stays the tenth of the mismatch
+  budget that every spec gives a gradient, so the limits rose from 300 ppm and
+  3000 ppm with the spread's limit.
 - **Current.** The bank has no supply: what it costs is the current that its
   parent's supply feeds it, the reference's and every output's, which the blocks
   that it biases draw. With the outputs at half the supply that is at most 49.5

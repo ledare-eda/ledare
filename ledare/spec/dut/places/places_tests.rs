@@ -1135,3 +1135,828 @@ fn units_refuses_unvalidated_negative_multipliers_without_panicking() {
         assert_eq!(err.kind(), "ValueError");
     }
 }
+
+#[test]
+fn units_mosfet_ranked_by_y_then_x_independent_of_card_order() {
+    let mut shapes = Vec::new();
+    // M1 has 4 fingers in two rows (quad-like positions), M2 has 2 fingers.
+    for (x, y) in [(1000, 3000), (3000, 0), (1000, 0), (3000, 3000)] {
+        shapes.extend(finger_shapes(x, y, 1000, 500, "outn", "inp", "tail", false));
+    }
+    for (x, y) in [(6000, 3000), (6000, 0)] {
+        shapes.extend(finger_shapes(x, y, 1000, 500, "outp", "inn", "tail", false));
+    }
+    let tree = tree_of(
+        "pair",
+        vec![CellMessage {
+            name: "pair".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+    );
+    let package = Package {
+        top: "pair".to_string(),
+        modules: vec![netlist_module(
+            "pair",
+            &["inp", "inn", "outn", "outp", "tail", "vss"],
+            &["inp", "inn", "outn", "outp", "tail", "vss"],
+            vec![
+                mosfet_device(
+                    "M1",
+                    "nfet",
+                    ProtoPolarity::NMOS,
+                    "outn",
+                    "inp",
+                    "tail",
+                    "vss",
+                    1000,
+                    500,
+                    4,
+                ),
+                mosfet_device(
+                    "M2",
+                    "nfet",
+                    ProtoPolarity::NMOS,
+                    "outp",
+                    "inn",
+                    "tail",
+                    "vss",
+                    1000,
+                    500,
+                    2,
+                ),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let forward_cards = Cards {
+        cards: vec![
+            device_card("X0", "nfet", &["outn.t0", "inp.t0", "tail.t0", "vss.t0"]),
+            device_card("X1", "nfet", &["outn.t1", "inp.t1", "tail.t1", "vss.t1"]),
+            device_card("X2", "nfet", &["outn.t2", "inp.t2", "tail.t2", "vss.t2"]),
+            device_card("X3", "nfet", &["outn.t3", "inp.t3", "tail.t3", "vss.t3"]),
+            device_card("X4", "nfet", &["outp.t0", "inn.t0", "tail.t4", "vss.t4"]),
+            device_card("X5", "nfet", &["outp.t1", "inn.t1", "tail.t5", "vss.t5"]),
+        ],
+        ..Default::default()
+    };
+    let points = BTreeMap::from([
+        ("X0".to_string(), (1000, 3000)),
+        ("X1".to_string(), (3000, 0)),
+        ("X2".to_string(), (1000, 0)),
+        ("X3".to_string(), (3000, 3000)),
+        ("X4".to_string(), (6000, 3000)),
+        ("X5".to_string(), (6000, 0)),
+    ]);
+    let pdk = test_pdk();
+    let facts = test_facts(&["nfet"]);
+
+    let ext_forward = extracted(&forward_cards, &tree, &package, &points).unwrap();
+    let found = units(
+        &forward_cards,
+        &package,
+        &pdk,
+        &facts,
+        &ext_forward,
+        &[],
+        None,
+    )
+    .unwrap();
+    assert_eq!(found.len(), 6);
+    let m1: Vec<(&str, i32)> = found
+        .iter()
+        .filter(|u| u.device == "M1")
+        .map(|u| (u.instance.as_str(), u.index))
+        .collect();
+    assert_eq!(m1, vec![("X2", 0), ("X1", 1), ("X0", 2), ("X3", 3)]);
+    let m2: Vec<(&str, i32)> = found
+        .iter()
+        .filter(|u| u.device == "M2")
+        .map(|u| (u.instance.as_str(), u.index))
+        .collect();
+    assert_eq!(m2, vec![("X5", 0), ("X4", 1)]);
+
+    // Reversing card order yields the exact same (instance, device, index) assignment.
+    let mut rev_cards = forward_cards.clone();
+    rev_cards.cards.reverse();
+    let ext_rev = extracted(&rev_cards, &tree, &package, &points).unwrap();
+    let again = units(&rev_cards, &package, &pdk, &facts, &ext_rev, &[], None).unwrap();
+    assert_eq!(again, found);
+}
+
+#[test]
+fn units_parallel_capacitors_pooled_by_size_and_plate_order() {
+    let pdk = test_pdk();
+    let facts = test_facts(&["cap_mim"]);
+
+    // 1. Two same-size capacitors on the same nets are pooled and dealt by device path.
+    let same_pkg = Package {
+        top: "caps".to_string(),
+        modules: vec![netlist_module(
+            "caps",
+            &["top", "bot"],
+            &["top", "bot"],
+            vec![
+                cap_device("C2", "cap_mim", "top", "bot", 5000, 5000, 1),
+                cap_device("C1", "cap_mim", "top", "bot", 5000, 5000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let same_cards = Cards {
+        cards: vec![
+            device_card("X10", "cap_mim_ext", &["top.t1", "bot.t1"]),
+            device_card("X11", "cap_mim_ext", &["top.t2", "bot.t2"]),
+        ],
+        ..Default::default()
+    };
+    let same_sizes = BTreeMap::from([
+        ("X10".to_string(), (5000, 5000)),
+        ("X11".to_string(), (5000, 5000)),
+    ]);
+    let found = units(
+        &same_cards,
+        &same_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&same_sizes),
+    )
+    .unwrap();
+    // Dealt in sorted path order ("C1" -> X10, "C2" -> X11), emitted in
+    // schematic device order (C2 before C1).
+    assert_eq!(
+        found,
+        vec![
+            Unit {
+                instance: "X11".to_string(),
+                device: "C2".to_string(),
+                index: 0,
+                cell: "cap_mim".to_string(),
+            },
+            Unit {
+                instance: "X10".to_string(),
+                device: "C1".to_string(),
+                index: 0,
+                cell: "cap_mim".to_string(),
+            },
+        ]
+    );
+
+    // 2. Different sizes (5x5, 5x8, 8x5) on the same nets stay in separate pools.
+    let sized_pkg = Package {
+        top: "sized".to_string(),
+        modules: vec![netlist_module(
+            "sized",
+            &["top", "bot"],
+            &["top", "bot"],
+            vec![
+                cap_device("C1", "cap_mim", "top", "bot", 5000, 5000, 1),
+                cap_device("C2", "cap_mim", "top", "bot", 5000, 8000, 1),
+                cap_device("C3", "cap_mim", "top", "bot", 8000, 5000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let sized_cards = Cards {
+        cards: vec![
+            device_card("X0", "cap_mim_ext", &["top.t0", "bot.t0"]),
+            device_card("X1", "cap_mim_ext", &["top.t1", "bot.t1"]),
+            device_card("X2", "cap_mim_ext", &["top.t2", "bot.t2"]),
+        ],
+        ..Default::default()
+    };
+    let sized_map = BTreeMap::from([
+        ("X0".to_string(), (8000, 5000)),
+        ("X1".to_string(), (5000, 8000)),
+        ("X2".to_string(), (5000, 5000)),
+    ]);
+    let by_inst: BTreeMap<_, _> = units(
+        &sized_cards,
+        &sized_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&sized_map),
+    )
+    .unwrap()
+    .into_iter()
+    .map(|u| (u.instance, (u.device, u.index)))
+    .collect();
+    assert_eq!(
+        by_inst,
+        BTreeMap::from([
+            ("X0".to_string(), ("C3".to_string(), 0)),
+            ("X1".to_string(), ("C2".to_string(), 0)),
+            ("X2".to_string(), ("C1".to_string(), 0)),
+        ])
+    );
+
+    // 3. Back-to-back capacitors are distinguished by ordered plates (a, b).
+    let b2b_pkg = Package {
+        top: "b2b".to_string(),
+        modules: vec![netlist_module(
+            "b2b",
+            &["x", "y"],
+            &["x", "y"],
+            vec![
+                cap_device("C1", "cap_mim", "x", "y", 5000, 5000, 1),
+                cap_device("C2", "cap_mim", "y", "x", 5000, 5000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let b2b_cards = Cards {
+        cards: vec![
+            device_card("X0", "cap_mim_ext", &["y.t0", "x.t0"]),
+            device_card("X1", "cap_mim_ext", &["x.t1", "y.t1"]),
+        ],
+        ..Default::default()
+    };
+    let b2b_sizes = BTreeMap::from([
+        ("X0".to_string(), (5000, 5000)),
+        ("X1".to_string(), (5000, 5000)),
+    ]);
+    let by_inst: BTreeMap<_, _> = units(
+        &b2b_cards,
+        &b2b_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&b2b_sizes),
+    )
+    .unwrap()
+    .into_iter()
+    .map(|u| (u.instance, (u.device, u.index)))
+    .collect();
+    assert_eq!(
+        by_inst,
+        BTreeMap::from([
+            ("X0".to_string(), ("C2".to_string(), 0)),
+            ("X1".to_string(), ("C1".to_string(), 0)),
+        ])
+    );
+}
+
+#[test]
+fn units_parallel_resistors_end_symmetry_body_cells_and_estimated() {
+    let mut pdk = test_pdk();
+    pdk.resistor_classes.push(ResistorClass {
+        name: "poly_hi".to_string(),
+        cell: "res_poly_hi".to_string(),
+        ..Default::default()
+    });
+    let facts = test_facts(&["res_poly"]);
+
+    // 1. Resistors with swapped ends (a, b vs b, a) and same body/size pool together;
+    //    different size separates.
+    let pkg = Package {
+        top: "res".to_string(),
+        modules: vec![netlist_module(
+            "res",
+            &["a", "b", "vss"],
+            &["a", "b", "vss"],
+            vec![
+                res_device("R2", "res_poly", "b", "a", "vss", 1000, 5000, 1),
+                res_device("R1", "res_poly", "a", "b", "vss", 1000, 5000, 1),
+                res_device("R3", "res_poly", "a", "b", "vss", 1000, 8000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let cards = Cards {
+        cards: vec![
+            device_card("X0", "res_poly", &["b.t0", "a.t0", "vss.t0"]),
+            device_card("X1", "res_poly", &["b.t1", "a.t1", "vss.t1"]),
+            device_card("X2", "res_poly", &["a.t2", "b.t2", "vss.t2"]),
+        ],
+        ..Default::default()
+    };
+    let sizes = BTreeMap::from([
+        ("X0".to_string(), (1000, 8000)),
+        ("X1".to_string(), (1000, 5000)),
+        ("X2".to_string(), (1000, 5000)),
+    ]);
+    let by_inst: BTreeMap<_, _> = units(&cards, &pkg, &pdk, &facts, &[], &[], Some(&sizes))
+        .unwrap()
+        .into_iter()
+        .map(|u| (u.instance, (u.device, u.index)))
+        .collect();
+    assert_eq!(
+        by_inst,
+        BTreeMap::from([
+            ("X0".to_string(), ("R3".to_string(), 0)),
+            ("X1".to_string(), ("R1".to_string(), 0)),
+            ("X2".to_string(), ("R2".to_string(), 0)),
+        ])
+    );
+
+    // 2. Different body nets (vss vs vdd) separate.
+    let body_pkg = Package {
+        top: "bodies".to_string(),
+        modules: vec![netlist_module(
+            "bodies",
+            &["a", "b", "vss", "vdd"],
+            &["a", "b", "vss", "vdd"],
+            vec![
+                res_device("R1", "res_poly", "a", "b", "vss", 1000, 5000, 1),
+                res_device("R2", "res_poly", "a", "b", "vdd", 1000, 5000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let body_cards = Cards {
+        cards: vec![
+            device_card("X0", "res_poly", &["b.t0", "a.t0", "vdd.t0"]),
+            device_card("X1", "res_poly", &["a.t1", "b.t1", "vss.t1"]),
+        ],
+        ..Default::default()
+    };
+    let body_sizes = BTreeMap::from([
+        ("X0".to_string(), (1000, 5000)),
+        ("X1".to_string(), (1000, 5000)),
+    ]);
+    let by_inst: BTreeMap<_, _> = units(
+        &body_cards,
+        &body_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&body_sizes),
+    )
+    .unwrap()
+    .into_iter()
+    .map(|u| (u.instance, (u.device, u.index)))
+    .collect();
+    assert_eq!(
+        by_inst,
+        BTreeMap::from([
+            ("X0".to_string(), ("R2".to_string(), 0)),
+            ("X1".to_string(), ("R1".to_string(), 0)),
+        ])
+    );
+
+    // 3. Different cells on same nets: `res_poly_hi` is included only when estimated.
+    let cell_pkg = Package {
+        top: "cells".to_string(),
+        modules: vec![netlist_module(
+            "cells",
+            &["a", "b", "vss"],
+            &["a", "b", "vss"],
+            vec![
+                res_device("R1", "res_poly", "a", "b", "vss", 1000, 5000, 1),
+                res_device("R2", "res_poly_hi", "a", "b", "vss", 1000, 5000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let cell_cards = Cards {
+        cards: vec![
+            device_card("X0", "res_poly_hi", &["b.t0", "a.t0", "vss.t0"]),
+            device_card("X1", "res_poly", &["a.t1", "b.t1", "vss.t1"]),
+        ],
+        ..Default::default()
+    };
+    let without_est = units(
+        &cell_cards,
+        &cell_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&body_sizes),
+    )
+    .unwrap();
+    assert_eq!(without_est.len(), 1);
+    assert_eq!(without_est[0].instance, "X1");
+    assert_eq!(without_est[0].device, "R1");
+
+    let with_est: BTreeMap<_, _> = units(
+        &cell_cards,
+        &cell_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &["res_poly_hi".to_string()],
+        Some(&body_sizes),
+    )
+    .unwrap()
+    .into_iter()
+    .map(|u| (u.instance, (u.device, u.index, u.cell)))
+    .collect();
+    assert_eq!(
+        with_est,
+        BTreeMap::from([
+            (
+                "X0".to_string(),
+                ("R2".to_string(), 0, "res_poly_hi".to_string())
+            ),
+            (
+                "X1".to_string(),
+                ("R1".to_string(), 0, "res_poly".to_string())
+            ),
+        ])
+    );
+}
+
+#[test]
+fn units_tied_end_dummies_children_and_interleaved_multipliers() {
+    let pdk = test_pdk();
+    let facts = test_facts(&["cap_mim", "res_poly"]);
+
+    // 1. Child capacitor with ports joined at parent pools with top-level tied-end dummy,
+    //    dealt in sorted path order ("A1/C" < "CD").
+    let leaf = netlist_module(
+        "leaf",
+        &["p", "q"],
+        &["p", "q"],
+        vec![cap_device("C", "cap_mim", "p", "q", 5000, 5000, 1)],
+        vec![],
+    );
+    let joined_top = netlist_module(
+        "joined",
+        &["vss"],
+        &["vss"],
+        vec![cap_device("CD", "cap_mim", "vss", "vss", 5000, 5000, 1)],
+        vec![Instance {
+            name: "A1".to_string(),
+            module: "leaf".to_string(),
+            connections: vec![
+                Connection {
+                    port: "p".to_string(),
+                    net: "vss".to_string(),
+                    ..Default::default()
+                },
+                Connection {
+                    port: "q".to_string(),
+                    net: "vss".to_string(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+    );
+    let joined_pkg = Package {
+        top: "joined".to_string(),
+        modules: vec![joined_top, leaf.clone()],
+        ..Default::default()
+    };
+    let joined_cards = Cards {
+        cards: vec![
+            device_card("X0", "cap_mim_ext", &["vss.t0", "vss.t1"]),
+            device_card("X1", "cap_mim_ext", &["vss.t2", "vss.t3"]),
+        ],
+        ..Default::default()
+    };
+    let sizes2 = BTreeMap::from([
+        ("X0".to_string(), (5000, 5000)),
+        ("X1".to_string(), (5000, 5000)),
+    ]);
+    let found = units(
+        &joined_cards,
+        &joined_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&sizes2),
+    )
+    .unwrap();
+    assert_eq!(
+        found
+            .iter()
+            .map(|u| (u.instance.as_str(), u.device.as_str(), u.index))
+            .collect::<Vec<_>>(),
+        vec![("X1", "CD", 0), ("X0", "A1/C", 0)]
+    );
+
+    // 2. Two child instances on the same parent nets pool and sort by path ("X1/C" < "X2/C").
+    let children_top = netlist_module(
+        "children",
+        &["top", "b0"],
+        &["top", "b0"],
+        vec![],
+        vec![
+            Instance {
+                name: "X2".to_string(),
+                module: "leaf".to_string(),
+                connections: vec![
+                    Connection {
+                        port: "p".to_string(),
+                        net: "top".to_string(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "q".to_string(),
+                        net: "b0".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            Instance {
+                name: "X1".to_string(),
+                module: "leaf".to_string(),
+                connections: vec![
+                    Connection {
+                        port: "p".to_string(),
+                        net: "top".to_string(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "q".to_string(),
+                        net: "b0".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+        ],
+    );
+    let children_pkg = Package {
+        top: "children".to_string(),
+        modules: vec![children_top, leaf],
+        ..Default::default()
+    };
+    let children_cards = Cards {
+        cards: vec![
+            device_card("X10", "cap_mim_ext", &["top.t0", "b0.t0"]),
+            device_card("X11", "cap_mim_ext", &["top.t1", "b0.t1"]),
+        ],
+        ..Default::default()
+    };
+    let children_sizes = BTreeMap::from([
+        ("X10".to_string(), (5000, 5000)),
+        ("X11".to_string(), (5000, 5000)),
+    ]);
+    let by_inst: BTreeMap<_, _> = units(
+        &children_cards,
+        &children_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&children_sizes),
+    )
+    .unwrap()
+    .into_iter()
+    .map(|u| (u.instance, (u.device, u.index)))
+    .collect();
+    assert_eq!(
+        by_inst,
+        BTreeMap::from([
+            ("X10".to_string(), ("X1/C".to_string(), 0)),
+            ("X11".to_string(), ("X2/C".to_string(), 0)),
+        ])
+    );
+
+    // 3. Multipliers 3 and 1 in one pool deal indices 0, 1, 2 to C1 and 0 to C2.
+    let mult_pkg = Package {
+        top: "pool".to_string(),
+        modules: vec![netlist_module(
+            "pool",
+            &["top", "vss"],
+            &["top", "vss"],
+            vec![
+                cap_device("C1", "cap_mim", "top", "vss", 5000, 5000, 3),
+                cap_device("C2", "cap_mim", "top", "vss", 5000, 5000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let mult_cards = Cards {
+        cards: vec![
+            device_card("X_c1_a", "cap_mim_ext", &["top.t0", "vss.t0"]),
+            device_card("X_c2", "cap_mim_ext", &["top.t1", "vss.t1"]),
+            device_card("X_c1_b", "cap_mim_ext", &["top.t2", "vss.t2"]),
+            device_card("X_c1_c", "cap_mim_ext", &["top.t3", "vss.t3"]),
+        ],
+        ..Default::default()
+    };
+    let mult_sizes = BTreeMap::from([
+        ("X_c1_a".to_string(), (5000, 5000)),
+        ("X_c2".to_string(), (5000, 5000)),
+        ("X_c1_b".to_string(), (5000, 5000)),
+        ("X_c1_c".to_string(), (5000, 5000)),
+    ]);
+    let dealt = units(
+        &mult_cards,
+        &mult_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&mult_sizes),
+    )
+    .unwrap();
+    assert_eq!(
+        dealt
+            .iter()
+            .map(|u| (u.instance.as_str(), u.device.as_str(), u.index))
+            .collect::<Vec<_>>(),
+        vec![
+            ("X_c1_a", "C1", 0),
+            ("X_c2", "C1", 1),
+            ("X_c1_b", "C1", 2),
+            ("X_c1_c", "C2", 0),
+        ]
+    );
+}
+
+#[test]
+fn units_passive_size_mismatches_pool_counts_reversed_plates_and_passthrough() {
+    let pdk = test_pdk();
+    let facts = test_facts(&["cap_mim"]);
+
+    // 1. Exact whole-nm size errors: 1 nm off, non-positive size, missing size.
+    let one_pkg = Package {
+        top: "exact".to_string(),
+        modules: vec![netlist_module(
+            "exact",
+            &["top", "bot"],
+            &["top", "bot"],
+            vec![cap_device("C1", "cap_mim", "top", "bot", 5000, 5000, 1)],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let one_card = Cards {
+        cards: vec![device_card("X0", "cap_mim_ext", &["top.t0", "bot.t0"])],
+        ..Default::default()
+    };
+    let off_sizes = BTreeMap::from([("X0".to_string(), (5000, 5001))]);
+    let err = units(
+        &one_card,
+        &one_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&off_sizes),
+    )
+    .unwrap_err();
+    let joined = err.problems().unwrap().join("\n");
+    assert!(
+        joined.contains("X0") && joined.contains("5 by 5.001 um") && joined.contains("5 by 5 um")
+    );
+
+    for bad in [(0, 0), (5000, 0), (-5000, 5000)] {
+        let bad_sizes = BTreeMap::from([("X0".to_string(), bad)]);
+        let err = units(
+            &one_card,
+            &one_pkg,
+            &pdk,
+            &facts,
+            &[],
+            &[],
+            Some(&bad_sizes),
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.problems().unwrap()[0],
+            format!(
+                "X0 (cap_mim on top bot) has a size of {} by {} nm in the extraction's typed \
+                 result, where a size is above 0",
+                bad.0, bad.1
+            )
+        );
+    }
+
+    let err = units(&one_card, &one_pkg, &pdk, &facts, &[], &[], None).unwrap_err();
+    assert_eq!(
+        err.problems(),
+        Some(
+            &[
+                "X0 (cap_mim on top bot) has no size in the extraction's typed result".to_string(),
+                "C1 has 1 unit in the schematic, but 0 in the extracted netlist (cap_mim on top \
+                 bot, 5 by 5 um)"
+                    .to_string(),
+            ][..]
+        )
+    );
+
+    // 2. Pool count mismatch (3 vs 4 and 5 vs 4) is one error naming the pool.
+    let pool_pkg = Package {
+        top: "pool".to_string(),
+        modules: vec![netlist_module(
+            "pool",
+            &["top", "bot"],
+            &["top", "bot"],
+            vec![
+                cap_device("C1", "cap_mim", "top", "bot", 5000, 5000, 3),
+                cap_device("C2", "cap_mim", "top", "bot", 5000, 5000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    for count in [3usize, 5usize] {
+        let cards = Cards {
+            cards: (0..count)
+                .map(|k| device_card(&format!("X{k}"), "cap_mim_ext", &["top.t0", "bot.t0"]))
+                .collect(),
+            ..Default::default()
+        };
+        let sizes: BTreeMap<_, _> = (0..count)
+            .map(|k| (format!("X{k}"), (5000, 5000)))
+            .collect();
+        let err = units(&cards, &pool_pkg, &pdk, &facts, &[], &[], Some(&sizes)).unwrap_err();
+        let probs = err.problems().unwrap();
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("C1, C2"));
+        assert!(probs[0].contains("4 units"));
+        assert!(probs[0].contains(&format!("{count} in the extracted netlist")));
+    }
+
+    // 3. Reversed-plate extra card reports "opposite order"; unrelated-net card is passed through.
+    let two_pkg = Package {
+        top: "caps".to_string(),
+        modules: vec![netlist_module(
+            "caps",
+            &["top", "bot"],
+            &["top", "bot"],
+            vec![
+                cap_device("C1", "cap_mim", "top", "bot", 5000, 5000, 1),
+                cap_device("C2", "cap_mim", "top", "bot", 5000, 8000, 1),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let rev_extra = Cards {
+        cards: vec![
+            device_card("X0", "cap_mim_ext", &["top.t0", "bot.t0"]),
+            device_card("X1", "cap_mim_ext", &["top.t1", "bot.t1"]),
+            device_card("X8", "cap_mim_ext", &["bot.t2", "top.t2"]),
+        ],
+        ..Default::default()
+    };
+    let rev_sizes = BTreeMap::from([
+        ("X0".to_string(), (5000, 5000)),
+        ("X1".to_string(), (5000, 8000)),
+        ("X8".to_string(), (5000, 5000)),
+    ]);
+    let err = units(
+        &rev_extra,
+        &two_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&rev_sizes),
+    )
+    .unwrap_err();
+    assert!(
+        err.problems()
+            .unwrap()
+            .iter()
+            .any(|p| p.contains("X8") && p.contains("opposite order"))
+    );
+
+    let passthrough = Cards {
+        cards: vec![
+            device_card("X0", "cap_mim_ext", &["top.t0", "bot.t0"]),
+            device_card("X1", "cap_mim_ext", &["top.t1", "bot.t1"]),
+            device_card("X99", "cap_mim_ext", &["other1", "other2"]),
+        ],
+        ..Default::default()
+    };
+    let pass_sizes = BTreeMap::from([
+        ("X0".to_string(), (5000, 5000)),
+        ("X1".to_string(), (5000, 8000)),
+        ("X99".to_string(), (5000, 5000)),
+    ]);
+    let found = units(
+        &passthrough,
+        &two_pkg,
+        &pdk,
+        &facts,
+        &[],
+        &[],
+        Some(&pass_sizes),
+    )
+    .unwrap();
+    let by_inst: BTreeMap<_, _> = found.into_iter().map(|u| (u.instance, u.device)).collect();
+    assert_eq!(
+        by_inst,
+        BTreeMap::from([
+            ("X0".to_string(), "C1".to_string()),
+            ("X1".to_string(), "C2".to_string()),
+        ])
+    );
+}

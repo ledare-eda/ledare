@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "BLOCK_TEST_CHECKS")
@@ -26,11 +25,6 @@ package_group(
 # What the blocks' specs assume about the process beyond what its PDK
 # publishes: the gradients across the die, which every spec's gradient
 # test reads.
-py_library(
-    name = "process",
-    srcs = ["process.py"],
-)
-
 exports_files(
     ["process.txtpb"],
     visibility = [":users"],
@@ -42,23 +36,6 @@ binary_proto(
     out = "process.binpb",
     message = "ledare.spec.ProcessGradients",
     proto = "//ledare/spec:process_proto",
-    visibility = ["//visibility:private"],
-)
-
-# Holds blocks/process.py's constants equal to blocks/process.txtpb while
-# both exist (steps 1 to 3 of docs/proposals/block_under_test_in_rust.md).
-py_test(
-    name = "process_test",
-    size = "small",
-    srcs = ["process_test.py"],
-    data = [":process_binpb"],
-    env = {"PROCESS_BINPB": "$(rlocationpath :process_binpb)"},
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":process",
-        "//ledare/spec:process_parity",
-        "@rules_python//python/runfiles",
-    ],
 )
 
 # The layouts whose measured areas the area table renders, in the order of

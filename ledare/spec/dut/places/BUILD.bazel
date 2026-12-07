@@ -1,15 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_judging_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
-load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -17,8 +11,7 @@ package(
 )
 
 # The places of a block's MOSFET fingers and the units of an extracted block's
-# varying devices (places.py in Rust; proposal block_under_test_in_rust.md,
-# step 1a).
+# varying devices (docs/proposals/block_under_test_in_rust.md).
 rust_library(
     name = "places_rust",
     srcs = [
@@ -58,131 +51,6 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":places_rust",
     edition = RUST_EDITION,
-)
-
-# Test-only schema carrying inputs and `places.py` outputs for parity tests.
-proto_library(
-    name = "places_fixtures_proto",
-    testonly = True,
-    srcs = ["places_fixtures.proto"],
-    deps = [
-        "//ledare/circuit:circuit_proto",
-        "//ledare/pdk:pdk_proto",
-        "//ledare/pdk:simulator_facts_proto",
-        "//ledare/sim/compile:compile_proto",
-    ],
-)
-
-py_proto_library(
-    name = "places_fixtures_py_pb2",
-    testonly = True,
-    deps = [":places_fixtures_proto"],
-)
-
-buffa_rust_library(
-    name = "places_fixtures_rust_proto",
-    testonly = True,
-    proto = ":places_fixtures_proto",
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulator_facts_rust_proto",
-        "//ledare/sim/compile:compile_rust_proto",
-    ],
-)
-
-# Test-only generator that builds `places_test.py`'s cases, extra edge cases,
-# and the frozen real blocks in `//ledare/layout/model`, runs `places.py` on
-# each, and writes the `FixtureSuite` binary proto for `places_parity_test`.
-py_binary(
-    name = "places_fixtures",
-    testonly = True,
-    srcs = ["places_fixtures.py"],
-    data = [
-        "testdata/places_plain.stk",
-        "testdata/places_quad.stk",
-        "//ledare/layout/stick/cases:cases_descriptors",
-    ],
-    python_version = PYTHON_VERSION,
-    visibility = ["//visibility:private"],
-    deps = [
-        ":places_fixtures_py_pb2",
-        "//ledare:parameters_py_pb2",
-        "//ledare:runfiles",
-        "//ledare:units",
-        "//ledare/circuit:cards",
-        "//ledare/circuit:cards_testing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:extracted_marks",
-        "//ledare/layout:fingers",
-        "//ledare/layout:placed_rows_testing",
-        "//ledare/layout:places",
-        "//ledare/layout/stick/cases:cases_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:figures",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
-        "//ledare/sim:gradient",
-        "//ledare/sim:mismatch",
-        "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec/measurements/framework:protocol",
-        "//ledare/toolbox/ngspice:simulation",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/gf180mcuD:gf180mcuD_library",
-        "//pdks/sky130A:sky130A_descriptor",
-    ],
-)
-
-genrule(
-    name = "fixtures",
-    testonly = True,
-    srcs = [
-        "//ledare/layout/model:cells_files",
-        "//ledare/layout/model:circuit_files",
-    ],
-    outs = ["fixtures/suite.binpb"],
-    cmd = " ".join(
-        ["%s=%s" % item for item in sorted(SINGLE_CPU_ENV.items())] + [
-            "$(execpath :places_fixtures)",
-            "--out=$@",
-            "--model-cells",
-            "$(execpaths //ledare/layout/model:cells_files)",
-            "--model-circuits",
-            "$(execpaths //ledare/layout/model:circuit_files)",
-        ],
-    ),
-    tools = [":places_fixtures"],
-    visibility = ["//visibility:private"],
-)
-
-no_judging_test(
-    name = "fixtures_judging_imports_test",
-    size = "small",
-    actions = [":fixtures"],
-)
-
-rust_test(
-    name = "places_parity_test",
-    size = "small",
-    srcs = ["places_parity_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [":fixtures"],
-    edition = RUST_EDITION,
-    env = {"PLACES_FIXTURES": "$(rlocationpath :fixtures)"},
-    deps = [
-        ":places_fixtures_rust_proto",
-        ":places_rust",
-        "//ledare/layout/model:cell_tree_rust",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
 )
 
 license_check(name = "license_query")

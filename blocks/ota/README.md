@@ -447,16 +447,16 @@ buffer's offset is a gain error of the ADC. Its requirement files
   [concepts.md](../../docs/concepts.md#specs)), which Monte Carlo mismatch
   doesn't model and the quads are drawn to cancel. Neither PDK publishes a
   gradient, so the spec assumes the gradients that every block's spec does
-  ([process.py](../process.py)), 10 mV/mm of threshold and 1 %/mm of current
-  factor, ten times the threshold gradient that the double tail's README calls
-  large, so that a picture doesn't pass by a small gradient's grace; the offset
-  that each causes may be a tenth of the budget for mismatch, on top of the
-  random offset, so both together add at most a fifth to it, as in every spec
-  (see "Gradients" in [the blocks' README](../README.md#gradients)). The limits
-  are 32.2 µm (a µV of offset per mV/mm) and 322 µV per %/mm on gf180mcuD, and
-  17.6 µm and 176 µV per %/mm on sky130A. The plain pair at these sizes fails
-  the threshold's on sky130A, and passes on gf180mcuD, where it would fail only
-  with more than 14 mV/mm assumed (see Gradients below).
+  ([process.txtpb](../process.txtpb)), 10 mV/mm of threshold and 1 %/mm of
+  current factor, ten times the threshold gradient that the double tail's README
+  calls large, so that a picture doesn't pass by a small gradient's grace; the
+  offset that each causes may be a tenth of the budget for mismatch, on top of
+  the random offset, so both together add at most a fifth to it, as in every
+  spec (see "Gradients" in [the blocks' README](../README.md#gradients)). The
+  limits are 32.2 µm (a µV of offset per mV/mm) and 322 µV per %/mm on
+  gf180mcuD, and 17.6 µm and 176 µV per %/mm on sky130A. The plain pair at these
+  sizes fails the threshold's on sky130A, and passes on gf180mcuD, where it
+  would fail only with more than 14 mV/mm assumed (see Gradients below).
 
 ### Sizes
 

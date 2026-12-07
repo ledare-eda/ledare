@@ -133,11 +133,11 @@ current.
   output where it idles, at the nominal condition: what the input pair's, the
   sinks' and the mirror's common centroids cancel, which Monte Carlo mismatch
   doesn't model. At the gradients that every spec assumes
-  ([process.py](../process.py), 10 mV/mm and 1 %/mm), the offset from each may
-  be a tenth of the budget for the offset from mismatch, 16.5 mV on gf180mcuD,
-  on top of the random offset, so both together add at most a fifth to it, as in
-  every spec: 165 µm (µV of offset per mV/mm) and 1.65 mV per %/mm (see
-  [Gradients](#gradients)).
+  ([process.txtpb](../process.txtpb), 10 mV/mm and 1 %/mm), the offset from each
+  may be a tenth of the budget for the offset from mismatch, 16.5 mV on
+  gf180mcuD, on top of the random offset, so both together add at most a fifth
+  to it, as in every spec: 165 µm (µV of offset per mV/mm) and 1.65 mV per %/mm
+  (see [Gradients](#gradients)).
 - **Supply current: the bias current times 2 × `sink_ratio` + 4, within 20 %**,
   which checks that the copies of the bias diode are current sources: the sinks
   carry all the current, the tail's included, the three bias branches one bias

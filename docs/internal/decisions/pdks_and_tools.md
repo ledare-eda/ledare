@@ -2267,7 +2267,7 @@ cell draws G13's wider metal lines and cut end pads by default ...").
 *Rejected:* each estimate in the descriptor or the sign-off file, marked as
 Ledare's (the user's words; a mark is easier to miss than a file of its own, and
 an edit of the descriptor reruns every program of both PDKs); estimates in
-`blocks`, as `blocks/process.py` states the gradients (Ledare's copy of the
+`blocks`, as `blocks/process.txtpb` states the gradients (Ledare's copy of the
 models and its checks read an estimate, and ledare never depends on blocks; the
 gradients are a budget of the design, where an estimate is of the PDK); one file
 for every PDK (an estimate fills one PDK's gap, which that PDK's update

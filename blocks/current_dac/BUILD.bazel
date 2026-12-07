@@ -106,21 +106,23 @@ py_library(
     name = "bench_calls",
     testonly = True,
     srcs = ["bench_calls.py"],
-    data = [":current_dac_verification_data_spec"],
+    data = [
+        ":current_dac_verification_data_spec",
+        "//blocks:process_binpb",
+    ],
     deps = [
         ":current_dac",
         ":current_dac_description",
         ":current_dac_measurement_types",
         ":current_dac_py_pb2",
-        "//blocks:process",
         "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/spec/dut",
         "//ledare/spec/dut:dut_py_pb2",
-        "//third_party/python:protobuf",
+        "//ledare/spec/dut:program",
+        "@rules_python//python/runfiles",
     ],
 )
 

@@ -1124,8 +1124,9 @@ own files (`PdkInfo.simulator.compile_files`: the ngspice simulator's
 configuration, its cells' devices, the facts and its estimates); the block under
 test (`LedareBlockUnderTest`) is written by one shared Rust program,
 `//ledare/spec/dut:block_under_test` (specs.md, "A shared Rust program builds a
-spec check's block under test, ..."), with no per-check `py_binary` (only tests
-declaring a custom `dut_module` keep a per-check `py_binary` until step 3 of
+spec check's block under test, ..."), with no per-check `py_binary` (the three
+test-only custom `dut_module` checks wrap `//ledare/spec/dut:block_under_test`
+via subprocess from runfiles; step 3 of
 `docs/proposals/block_under_test_in_rust.md`). It carries no scipy: the
 expectation core holds the quantiles that bound a Monte Carlo statistic,
 scipy's, compiled in (specs.md, "The quantiles that bound a statistic are

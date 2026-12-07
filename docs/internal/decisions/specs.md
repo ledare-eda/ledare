@@ -4624,19 +4624,20 @@ of this repository). The determinism case was dropped at the switch: the program
 reads the built circuit from Ledare's deterministic Rust front ends rather than
 running a Python generator, and writes no `"determinism"` case in `cases`; only
 the `"places"` case stays. A test declaring a custom `dut_module` through
-`rules_for_tests.spec_check_report` keeps its Python program until step 3 moves
-the remaining callers onto the Rust binary as a subprocess, passing its own
-`process_libraries` and `process_module` where it reads gradients. A spec of
-data declares no requirements' message, as a Python spec's class did, so its
-verification names `parameters_message` and `requirements_message`, and the
-gradients data file (`process`, e.g. `//blocks:process.txtpb`), as the framework
-doesn't read `blocks`. *Rejected:* keeping a per-check Python `dut.py` binary
-(593 `py_binary` targets, Python startup in every check, and duplicated Rust/
-Python logic); keeping Python as a wrapper of a Rust library (still a
-`py_binary` and Python startup per check); folding it into `spec_runner plan`
-(an edit of the runner would rebuild every block under test, whereas keeping it
-a separate action lets unchanged `BlockUnderTest` outputs stay cached); the
-gradients in the PDK's descriptor (as "Every spec assumes the gradients that
+`rules_for_tests.spec_check_report` receives the same `circuit` and
+`--process-data` flags and invokes `//ledare/spec/dut:block_under_test` as a
+subprocess from runfiles via `//ledare/spec/dut:program` (step 3 of
+`docs/proposals/block_under_test_in_rust.md`). A spec of data declares no
+requirements' message, as a Python spec's class did, so its verification names
+`parameters_message` and `requirements_message`, and the gradients data file
+(`process`, e.g. `//blocks:process.txtpb`), as the framework doesn't read
+`blocks`. *Rejected:* keeping a per-check Python `dut.py` binary (593
+`py_binary` targets, Python startup in every check, and duplicated Rust/ Python
+logic); keeping Python as a wrapper of a Rust library (still a `py_binary` and
+Python startup per check); folding it into `spec_runner plan` (an edit of the
+runner would rebuild every block under test, whereas keeping it a separate
+action lets unchanged `BlockUnderTest` outputs stay cached); the gradients in
+the PDK's descriptor (as "Every spec assumes the gradients that
 `blocks/process.txtpb` states, ..." rejects) or in the runner (the framework's,
 which doesn't make the assumption).
 
@@ -6073,9 +6074,8 @@ netlist's stress didn't give).
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),
 the check's cases dealt round-robin among its shards by their sorted names, the
-block's Places case among them (the Determinism case was dropped for ordinary
-checks at the switch to `//ledare/spec/dut:block_under_test`, and stays only on
-custom Python `dut` checks until step 3 of
+block's Places case among them (the Determinism case was dropped with the move
+to `//ledare/spec/dut:block_under_test`, steps 2 and 3 of
 `docs/proposals/block_under_test_in_rust.md`): the records that the
 block-under-test action wrote; the supply's cap, its kind and sources, and the
 tests that state a supply above it; the mismatches of Ledare's choosing, by its
@@ -6209,11 +6209,11 @@ parameters writes; it went with that sweep, whose variants are now the block's
 own targets'. Its other callers, which ran a spec on a circuit of their own, are
 spec checks of their own: `rules_for_tests.spec_check_report` takes a test's own
 program of the block under test, `dut_module` with its library in `dut_deps`,
-which takes the arguments of ledare/spec/dut/dut.py's `main` and writes the
-block under test of a circuit that the test derives, as the OTA's plain pair,
-its fingers dealt to the members by their side of the axis
-(blocks/ota/plain_pair_dut.py), and the Miller OTA's sensitivity circuit, its
-extraction without the MIM's overlap
+which takes the arguments of `//ledare/spec/dut:block_under_test`, invokes it as
+a subprocess via `//ledare/spec/dut:program`, and writes the block under test of
+a circuit that the test derives, as the OTA's plain pair, its fingers dealt to
+the members by their side of the axis (blocks/ota/plain_pair_dut.py), and the
+Miller OTA's sensitivity circuit, its extraction without the MIM's overlap
 (blocks/miller_ota/sky130_overlap_sensitivity.py). Its pool plans and simulates
 as a check's does, and its rounds are targets that a test reads, as the overlap
 check's plan test reads its first round's merged plan without a simulation. A
@@ -6231,22 +6231,24 @@ instances as its spec's tests call them, `data_run.calls`, at the conditions
 that it picks and with the parameters that it changes, each call answered alone
 by its type, `data_run.answered_alone`: no testbench of its own.** `calls` gives
 each type's `PlannedCalls(requests, compile_inputs)` of a test's first round, as
-the runner makes them, on the block under test that `dut.block_under_test`
-builds, its schematic, its extracted netlist or a copy of either that a
-diagnostic changes: each instance's parameters resolved at each condition, and
-the fixtures that place the block. `answered_alone` plans each with a fresh
-instance of the type's class, compiles its plans with the PDK's compile program,
-each call's simulations alone (`compile_rust.py`'s `compile_responses`), has
-each stage's simulations compiled and solved in process by the PDK's two
-programs (`kernel.execute`), holds each session to what its read-backs found of
-what its netlist states, of every seed that the session simulated, as the pool
-holds it before a measurement reads it, reads each simulation's plots, the
-sessions that the solve program wrote in a directory of the call's own, through
-the stage's index (`_decode.simulation_results`, the runner's Rust reader, by
-the labels of the simulation's bindings), each result naming its plot, and holds
-the vectors that they name in memory, read of the files before the directory is
-removed ("A request of a type's calls has one form of a result, ..."), the one
-way that a call is simulated in process, which Ledare's tests share
+the runner makes them, on the block under test that
+`ledare/spec/dut/program.py`'s `block_under_test` builds (by invoking
+`//ledare/spec/dut:block_under_test` as a subprocess from runfiles), its
+schematic, its extracted netlist or a copy of either that a diagnostic changes:
+each instance's parameters resolved at each condition, and the fixtures that
+place the block. `answered_alone` plans each with a fresh instance of the type's
+class, compiles its plans with the PDK's compile program, each call's
+simulations alone (`compile_rust.py`'s `compile_responses`), has each stage's
+simulations compiled and solved in process by the PDK's two programs
+(`kernel.execute`), holds each session to what its read-backs found of what its
+netlist states, of every seed that the session simulated, as the pool holds it
+before a measurement reads it, reads each simulation's plots, the sessions that
+the solve program wrote in a directory of the call's own, through the stage's
+index (`_decode.simulation_results`, the runner's Rust reader, by the labels of
+the simulation's bindings), each result naming its plot, and holds the vectors
+that they name in memory, read of the files before the directory is removed ("A
+request of a type's calls has one form of a result, ..."), the one way that a
+call is simulated in process, which Ledare's tests share
 (ledare/spec/measurements/framework/sessions.py), and extracts its result with
 another, given the vectors of each call's last stage, or gives the error that
 the type, compile program or reader gives; of a search, each stage after its
@@ -7999,17 +8001,15 @@ cancel gradients, or plain by choice, have a gradient test: the low-offset OTA,
 the preamplifier, the StrongARM, the double tail, the folded cascode and the
 mirror bank (proposals/done/gradient.md's step 5). The size of a gradient is an
 assumption about the process, not about a block: the blocks of one die see one.
-So `blocks/process.txtpb` (`ledare.spec.ProcessGradients`, held equal to
-`blocks/process.py` by `//blocks:process_test` until step 3 of
-`docs/proposals/block_under_test_in_rust.md` moves the remaining Python callers)
-states it once, per PDK, as `blocks/cdac/requirements/sar_adc.bzl` states what
-the converter gives the blocks around its array, and every spec reads it there:
-10 mV/mm of threshold and 1 %/mm of current factor on both PDKs, each polarity a
-gradient of its own in any direction, the low-offset OTA's assumption until now.
-Each spec lets the change that each gradient causes be a tenth of its budget for
-the random change, at 3 sigma (the offset's, or the mirror bank's error of a
-ratio), as the low-offset OTA's did. It adds to the random change, which the
-spec's Monte Carlo test still bounds by the whole budget, so that at worst, both
+So `blocks/process.txtpb` (`ledare.spec.ProcessGradients`) states it once, per
+PDK, as `blocks/cdac/requirements/sar_adc.bzl` states what the converter gives
+the blocks around its array, and every spec reads it there: 10 mV/mm of
+threshold and 1 %/mm of current factor on both PDKs, each polarity a gradient of
+its own in any direction, the low-offset OTA's assumption until now. Each spec
+lets the change that each gradient causes be a tenth of its budget for the
+random change, at 3 sigma (the offset's, or the mirror bank's error of a ratio),
+as the low-offset OTA's did. It adds to the random change, which the spec's
+Monte Carlo test still bounds by the whole budget, so that at worst, both
 gradients in their worst directions add a fifth to it; the share is the same in
 every spec, so that the specs weigh a gradient alike. A limit is that share over
 the assumed gradient: of the comparators' 30 mV, 300 µm (µV of offset per mV/mm)

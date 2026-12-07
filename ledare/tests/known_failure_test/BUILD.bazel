@@ -809,40 +809,6 @@ fails_to_build_test(
     target_under_test = ":wrong_cells_simulations",
 )
 
-# A spec pool must take exactly one of `circuit` (the shared Rust program) and
-# `dut` (a custom program), and `process_module` is refused without `dut`.
-spec_pool(
-    name = "neither_circuit_nor_dut_simulations",
-    testonly = True,
-    block = ":mismatched",
-    pdk = "gf180mcuD",
-    stages = 1,
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "neither_circuit_nor_dut_test",
-    message = "a spec pool takes one of `circuit` and `dut`",
-    target_under_test = ":neither_circuit_nor_dut_simulations",
-)
-
-spec_pool(
-    name = "process_module_without_dut_simulations",
-    testonly = True,
-    block = ":mismatched",
-    circuit = ":mismatched_gf180mcuD_schematic_circuit",
-    pdk = "gf180mcuD",
-    process_module = "blocks.process",
-    stages = 1,
-    tags = ["manual"],
-)
-
-fails_to_build_test(
-    name = "process_module_without_dut_test",
-    message = "`process_module` is only for a custom `dut` program",
-    target_under_test = ":process_module_without_dut_simulations",
-)
-
 # A block's layout and what checks it, which rules build from the block's
 # LedareBlockInfo and the layout's LedareLayoutInfo: of a block that lists
 # shortfalls, drawn from its stick diagram by the diagram's drawing step,

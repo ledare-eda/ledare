@@ -1404,13 +1404,13 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     """A spec check of data's pool's first round's calls, which every round reads.
 
     The block under test, written by the shared Rust program
-    (`//ledare/spec/dut:block_under_test`, given `circuit`) or by a test's
-    custom `dut` program, with what it takes of Ledare's estimates; and each
+    (`//ledare/spec/dut:block_under_test`) or by a test's custom `dut`
+    program on `circuit`, with what it takes of Ledare's estimates; and each
     type's calls of the first round, `spec_runner plan`'s, and its compile
     inputs.
 
     Args:
-      ctx: The round's rule's context, with `circuit` or `dut`,
+      ctx: The round's rule's context, with `circuit`, optional `dut`,
         `_block_under_test`, and `_runner`.
       info: The block's LedareBlockInfo.
       of_data: The spec of data that it checks the block against, and its
@@ -1424,10 +1424,6 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
       `compile_inputs`, each type's File by its name, and `checked`, the
       mark of a spec that measures nothing, or None.
     """
-    if bool(ctx.attr.circuit) == bool(ctx.attr.dut):
-        fail("%s: a spec pool takes one of `circuit` and `dut`" % ctx.label)
-    if ctx.attr.process_module and not ctx.attr.dut:
-        fail("%s: `process_module` is only for a custom `dut` program" % ctx.label)
     data = of_data.data
     runner = ctx.attr._runner[DefaultInfo].files_to_run
 
@@ -1471,74 +1467,47 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         ]
     )
     block = ctx.actions.declare_file(name + "/block_under_test.binpb")
-    if ctx.attr.circuit:
-        circuit_info = ctx.attr.circuit[LedareCircuitInfo]
-        if circuit_info.block != info.block:
-            fail("%s: the circuit is %s's, not %s's" % (ctx.label, circuit_info.block, info.block))
-        if circuit_info.pdk != pdk:
-            fail("%s: the circuit is %s's on %s, not on %s" % (ctx.label, info.block, circuit_info.pdk, pdk))
-        single_cpu_action(
-            ctx,
-            runner = ctx.attr._block_under_test[DefaultInfo].files_to_run,
-            args = [
-                "--circuit=" + circuit_info.circuit.path,
-                "--pdk-manifest=" + pdk_info.manifest.path,
-                "--block=" + info.block,
-                "--parameters-file=" + parameters_file.path,
-                "--parameters-type=" + data.parameters_message,
-                "--requirements-file=" + requirements_file.path,
-                "--requirements-type=" + data.requirements_message,
-                "--descriptors=" + data.descriptors.path,
-            ] + [
-                "--mismatch-estimate=" + est_name
-                for est_name in mismatch_names
-            ] + [
-                "--stress-estimate=" + est_name
-                for est_name in stress_names
-            ] + [flag + "=" + file.path for flag, file in files] + [
-                "--taken-estimates=" + found.path
-                for found in taken
-            ] + (["--process-data=" + of_data.process.path] if of_data.process else []) + [
-                "--out=" + block.path,
-            ],
-            inputs = (
-                [circuit_info.circuit, parameters_file, requirements_file, data.descriptors] +
-                pdk_inputs +
-                [file for _, file in files] +
-                taken +
-                ([of_data.process] if of_data.process else [])
-            ),
-            outputs = [block],
-            mnemonic = "LedareBlockUnderTest",
-            progress_message = "Building the block under test of %{label}",
-        )
-    else:
-        single_cpu_action(
-            ctx,
-            runner = ctx.attr.dut[DefaultInfo].files_to_run,
-            args = [
-                "--generator=" + info.generator.path,
-                "--pdk-manifest=" + pdk_info.manifest.path,
-                "--block=" + info.block,
-                "--parameters-file=" + parameters_file.path,
-                "--requirements-file=" + requirements_file.path,
-                "--requirements-type=" + data.requirements_message,
-                "--descriptors=" + data.descriptors.path,
-            ] + [
-                "--mismatch-estimate=" + est_name
-                for est_name in mismatch_names
-            ] + [
-                "--stress-estimate=" + est_name
-                for est_name in stress_names
-            ] + [flag + "=" + file.path for flag, file in files] + [
-                "--taken-estimates=" + found.path
-                for found in taken
-            ] + (["--process=" + ctx.attr.process_module] if ctx.attr.process_module else []) + ["--out=" + block.path],
-            inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + pdk_inputs + [file for _, file in files] + taken,
-            outputs = [block],
-            mnemonic = "LedareBlockUnderTest",
-            progress_message = "Building the block under test of %{label}",
-        )
+    circuit_info = ctx.attr.circuit[LedareCircuitInfo]
+    if circuit_info.block != info.block:
+        fail("%s: the circuit is %s's, not %s's" % (ctx.label, circuit_info.block, info.block))
+    if circuit_info.pdk != pdk:
+        fail("%s: the circuit is %s's on %s, not on %s" % (ctx.label, info.block, circuit_info.pdk, pdk))
+    dut_runner = (ctx.attr.dut or ctx.attr._block_under_test)[DefaultInfo].files_to_run
+    single_cpu_action(
+        ctx,
+        runner = dut_runner,
+        args = [
+            "--circuit=" + circuit_info.circuit.path,
+            "--pdk-manifest=" + pdk_info.manifest.path,
+            "--block=" + info.block,
+            "--parameters-file=" + parameters_file.path,
+            "--parameters-type=" + data.parameters_message,
+            "--requirements-file=" + requirements_file.path,
+            "--requirements-type=" + data.requirements_message,
+            "--descriptors=" + data.descriptors.path,
+        ] + [
+            "--mismatch-estimate=" + est_name
+            for est_name in mismatch_names
+        ] + [
+            "--stress-estimate=" + est_name
+            for est_name in stress_names
+        ] + [flag + "=" + file.path for flag, file in files] + [
+            "--taken-estimates=" + found.path
+            for found in taken
+        ] + (["--process-data=" + of_data.process.path] if of_data.process else []) + [
+            "--out=" + block.path,
+        ],
+        inputs = (
+            [circuit_info.circuit, parameters_file, requirements_file, data.descriptors] +
+            pdk_inputs +
+            [file for _, file in files] +
+            taken +
+            ([of_data.process] if of_data.process else [])
+        ),
+        outputs = [block],
+        mnemonic = "LedareBlockUnderTest",
+        progress_message = "Building the block under test of %{label}",
+    )
     types = data.types
     named = runner_files(data)
     requests = {
@@ -1597,9 +1566,10 @@ def _tests_args(ctx):
 def _runner_round(ctx, info, of_data, pdk, cells):
     """A spec check of data's pool's round, the runner's.
 
-    Its first round reads what only Python builds of the block, written by
-    the check's `dut` program, and each type's calls of the first round,
-    `spec_runner plan`'s (`_runner_first`); each round's calls are
+    Its first round builds the block under test with the shared Rust program
+    `//ledare/spec/dut:block_under_test` (or a test's custom `dut` wrapper),
+    and plans each type's calls of the first round, `spec_runner plan`'s
+    (`_runner_first`); each round's calls are
     answered by each type's program with its plans, which the runner gathers
     into the round's plan and simulations through the planning tool, which
     copies a round whose previous plan is complete; the PDK's compile program
@@ -1838,13 +1808,13 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # says what to plan.
     "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
     # The target's own `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo),
-    # fed to the shared Rust program `//ledare/spec/dut:block_under_test` for
-    # every check without a custom `dut` program. Mutually exclusive with `dut`.
-    "circuit": attr.label(providers = [LedareCircuitInfo]),
-    # A test's custom program that writes `BlockUnderTest` (used by
-    # `rules_for_tests.spec_check_report`'s `dut_module` checks until step 3 of
-    # docs/proposals/block_under_test_in_rust.md, and by direct `spec_pool`
-    # analysis fixtures). Mutually exclusive with `circuit`.
+    # fed to the shared Rust program `//ledare/spec/dut:block_under_test` (or
+    # to a test's custom `dut` wrapper).
+    "circuit": attr.label(mandatory = True, providers = [LedareCircuitInfo]),
+    # A test's custom wrapper program that writes `BlockUnderTest` (for
+    # `rules_for_tests.spec_check_report`'s `dut_module` checks and direct
+    # `spec_pool` analysis fixtures). Takes the same flags as
+    # `//ledare/spec/dut:block_under_test`; defaults to it when unset.
     "dut": attr.label(executable = True, cfg = "exec"),
     # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo
     # gives the extraction's typed result, and the LVS report of its
@@ -1859,9 +1829,6 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     "layout": attr.label(providers = [LedareLayoutInfo]),
     "lvs": attr.label(allow_single_file = True),
     "pdk": attr.string(mandatory = True),
-    # For a custom `dut` program that still imports a Python gradients module
-    # (e.g. "blocks.process") until step 3, passed as `--process=<module>`.
-    "process_module": attr.string(),
     # The tests that it plans alone, each as a report names it,
     # `test_<name>` (the runner's `--test`), or none of a check of every
     # test: a sweep's variant's, whose sweep states its `tests`; its

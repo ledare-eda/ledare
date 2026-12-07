@@ -39,7 +39,6 @@ from ledare.layout import (
     magic_testing,
     names,
     placed_rows_testing,
-    places,
     verified,
 )
 from ledare.layout.cell import Cell, from_library
@@ -48,10 +47,11 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import NoParameters
+from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
+from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
@@ -79,6 +79,7 @@ from ledare.signoff.symmetry import (
     symmetry_report_pb2,
 )
 from ledare.spec.conditions import nominal
+from ledare.spec.dut import program as dut_program
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
@@ -1284,19 +1285,48 @@ ext2spice -o resistors.spice resistors
                     self.directory / block.name,
                 )
                 spice = extraction_testing.text(post_layout.extraction)
-                found = places.extracted(
-                    post_layout.block.module.cards,
-                    cell,
-                    block.package,
-                    {
-                        point.device: (point.x_nm, point.y_nm)
-                        for point in post_layout.extraction.points
-                    },
+                library = cell.library(self.pdk.name)
+                found = (
+                    dut_program.block_under_test(
+                        label=f"//test:{block.name}",
+                        parameters=NoParameters(),
+                        requirements=NoRequirements(),
+                        pdk=self.pdk,
+                        schematic=block,
+                        extraction=post_layout.extraction,
+                        lvs=post_layout.lvs,
+                        cells=library,
+                        area=False,
+                        coupling=False,
+                        cases=False,
+                    )
+                    .dut.annotated[0]
+                    .places.places
                 )
-                drawn = places.drawn(cell, block.package)
+                drawn = (
+                    dut_program.block_under_test(
+                        label=f"//test:{block.name}",
+                        parameters=NoParameters(),
+                        requirements=NoRequirements(),
+                        pdk=self.pdk,
+                        schematic=block,
+                        cells=library,
+                        area=False,
+                        coupling=False,
+                        cases=False,
+                    )
+                    .dut.annotated[0]
+                    .places.places
+                )
                 self.assertEqual(
-                    sorted((p.device, p.x, p.y) for p in found),
-                    sorted((p.device, p.x, p.y) for p in drawn),
+                    sorted(
+                        (p.device, value_in(p.x, "nm"), value_in(p.y, "nm"))
+                        for p in found
+                    ),
+                    sorted(
+                        (p.device, value_in(p.x, "nm"), value_in(p.y, "nm"))
+                        for p in drawn
+                    ),
                 )
                 devices = {
                     line.split()[0]

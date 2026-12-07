@@ -19,6 +19,7 @@ import os
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 
 from python.runfiles import runfiles
 
@@ -28,7 +29,6 @@ from blocks.strongarm.measurements.decision_threshold_pb2 import DecisionThresho
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
@@ -37,7 +37,6 @@ from ledare.schematic.schematic import Block
 from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition, nominal
-from ledare.spec.dut import block as dut_block
 from ledare.spec.measurements.library.comparator_cycles import ComparatorCycles
 from ledare.spec.measurements.library.comparator_cycles_pb2 import (
     ComparatorCycle,
@@ -57,15 +56,15 @@ strongarm = STRONGARM.generator
 _PDKS = STRONGARM.processes
 
 
-def _cells(pdk_name: str) -> cell_pb2.Library:
-    """The cells that the block's layout action drew on `pdk_name`, from
-    the runfile that the test's environment names (`CELLS_<pdk>`)."""
+def _cells(pdk_name: str) -> Path:
+    """The path to the cells that the block's layout action drew on
+    `pdk_name`, from the runfile that the test's environment names
+    (`CELLS_<pdk>`)."""
     files = runfiles.Create()
     assert files is not None
     path = files.Rlocation(os.environ[f"CELLS_{pdk_name}"])
     assert path is not None
-    with open(path, "rb") as f:
-        return cell_pb2.Library.FromString(f.read())
+    return Path(path)
 
 
 # The inputs, from the offset found, of the cycles that show where the
@@ -133,7 +132,7 @@ class _Comparator:
                 params,
                 self.pdk,
                 block,
-                places=dut_block.read_cell(_cells(pdk_name)),
+                cells=_cells(pdk_name),
             )
         else:
             self.block = bench_calls.under_test(
