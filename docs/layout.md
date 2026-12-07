@@ -549,7 +549,14 @@ placed = place_rows([
   it; via-pad, matching and grid requirements still apply (see
   [Tap rails](#tap-rails)). Its optional `contact_rows=n` draws n rows of
   contacts along the tap instead of one, for a region whose channels need more
-  tap contacts than one row holds (GF180MCU's LU.7, see [Checks](#checks)).
+  tap contacts than one row holds (GF180MCU's LU.7, see [Checks](#checks)). A
+  tap row's net, a ring's and a second ring's among them, is one of the
+  schematic's: on any other, or on none, the rows refuse it as they place it, at
+  the row, on every PDK alike, in the words in which the drawing refuses a shape
+  on such a net, `<module> has no net '<net>'`, so a typo in a script's `rail`
+  stops there, rather than in `finish` as an open or a short through the
+  substrate; a stick diagram's front end refuses its rail before, as it refuses
+  every net that the diagram names (`"<net>" is no net of the schematic`).
   - The tap is as tall as holds the rows, at the contacts' space and its
     enclosure of them. Where the PDK gives contacts a larger space in an array
     (GF180MCU's CO.2b, 0.28 um in one of 4 x 4 or more), its rows and columns
@@ -779,7 +786,8 @@ placed = place_rows([
 - A ring may surround one ring of the other region's taps, and nothing else, a
   second ring: an n-well's taps around a ring of the substrate's, in an annulus
   of n-well, or the substrate's outside the n-well around a well's ring. Its
-  taps are the other region's whatever their net is the bulk of:
+  taps are the other region's whatever their net is the bulk of, on one of the
+  schematic's nets, as every tap row is:
 
   ```python
   placed = place_rows([

@@ -2991,7 +2991,7 @@ pub fn routed_width_problem(
 
 /// Why `shape` can't be drawn as routing in block `name`'s layout, whose
 /// schematic's module is `module`, on `tech`: a layer that the PDK hasn't,
-/// or a net that the schematic hasn't; None if it can
+/// or a net that the schematic hasn't ([`net_problem`]); None if it can
 /// (`generated_problem`).
 pub fn generated_problem(
     tech: &Tech,
@@ -3006,10 +3006,24 @@ pub fn generated_problem(
             quoted(shape.layer)
         ));
     }
-    if !shape.net.is_empty() && !netlist(module).nets.iter().any(|n| n == shape.net) {
-        return Some(format!("{name} has no net {}", quoted(shape.net)));
+    // A shape of no net, as a well is, is drawable.
+    if shape.net.is_empty() {
+        return None;
     }
-    None
+    net_problem(module, name, shape.net)
+}
+
+/// Why block `name`'s layout, whose schematic's module is `module`, can't
+/// draw on `net`: a net that the schematic hasn't, "blk has no net 'zz'",
+/// no net, "", among them, of which [`generated_problem`] spares a shape;
+/// None for one of its nets. The test of [`generated_problem`], which the
+/// rows' placement makes of each tap row's net as it places the rows
+/// (rows/checking.rs's `unknown_nets`).
+pub fn net_problem(module: &Module, name: &str, net: &str) -> Option<String> {
+    if netlist(module).nets.iter().any(|n| n == net) {
+        return None;
+    }
+    Some(format!("{name} has no net {}", quoted(net)))
 }
 
 /// The gates of `statement`'s members, each its fingers' channels among a

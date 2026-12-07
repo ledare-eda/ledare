@@ -1313,6 +1313,33 @@ fn generated_shapes_are_on_the_pdks_layers_and_the_blocks_nets() {
 }
 
 #[test]
+fn a_net_is_the_blocks_or_none() {
+    // The test of a generated shape's net, which the rows' placement makes
+    // of a tap row's: a net of the schematic's passes; any other is named
+    // with the block, no net among them, which a generated shape alone may
+    // be on (generated_shapes_are_on_the_pdks_layers_and_the_blocks_nets).
+    let module = block();
+    assert_eq!(net_problem(&module, "blk", "a"), None);
+    assert_eq!(
+        net_problem(&module, "blk", "").as_deref(),
+        Some("blk has no net ''")
+    );
+    assert_eq!(
+        net_problem(&module, "blk", "zz").as_deref(),
+        Some("blk has no net 'zz'")
+    );
+    assert_eq!(
+        net_problem(&module, "blk", "d is in other").as_deref(),
+        Some("blk has no net 'd is in other'")
+    );
+    // A module of no netlist has no net.
+    assert_eq!(
+        net_problem(&Module::default(), "blk", "a").as_deref(),
+        Some("blk has no net 'a'")
+    );
+}
+
+#[test]
 fn finished_and_generated_checks_report_the_first_rule() {
     let tech = tech("sky130A");
     let module = block();

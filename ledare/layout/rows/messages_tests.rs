@@ -207,7 +207,8 @@ fn mosfet(polarity: Polarity, bulk: &str) -> Mosfet {
 }
 
 /// A request that places an inverter's rows on gf180mcuD, `rows` from the
-/// top down, with `gaps` between them, as `place_rows` does.
+/// top down, with `gaps` between them, as `place_rows` does, of a module
+/// that lists its nets, as a schematic's does.
 fn inverter(rows: Vec<Native>, gaps: Vec<StatedGap>) -> message::PlaceRequest {
     let devices = [
         ("MP", mosfet(Polarity::PMOS, "vdd")),
@@ -234,6 +235,7 @@ fn inverter(rows: Vec<Native>, gaps: Vec<StatedGap>) -> message::PlaceRequest {
                         ..Default::default()
                     })
                     .collect(),
+                nets: ["out", "in", "vdd", "vss"].map(String::from).to_vec(),
                 ..Default::default()
             }))),
             ..Default::default()
@@ -362,6 +364,121 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
         words.starts_with("diodes.stk:4: diodes('D1 D2', name='guard'): it names 2 diodes"),
         "{words}"
     );
+}
+
+/// The inverter's rows with MP in a ring of vdd and a second ring of the
+/// substrate's taps on `outer` around it, from the top down, MN below
+/// them, over its own tap.
+fn second_ring(outer: &str) -> Vec<Native> {
+    let ringed = |net: &str, name: &str, ring: &str, around: &str, line: u32| {
+        Native::Cell(CellRow::Taps(Taps {
+            ring: ring.into(),
+            around: around.into(),
+            source: Some(format!("ringed_layout.py:{line}")),
+            ..tap(net, name)
+        }))
+    };
+    vec![
+        ringed(outer, "otop", "otop", "rtop", 3),
+        ringed("vdd", "rtop", "rtop", "", 4),
+        Native::Cell(CellRow::Transistors(transistors("MP", "pmos", "down"))),
+        ringed("vdd", "rbot", "rtop", "", 6),
+        ringed(outer, "obot", "otop", "rtop", 7),
+        Native::Cell(CellRow::Transistors(transistors("MN", "nmos", "up"))),
+        ringed("vss", "ground", "", "", 9),
+    ]
+}
+
+#[test]
+fn a_second_rings_net_that_the_schematic_hasnt_is_refused_at_its_rows() {
+    // A second ring's taps are of any net's, which the bulk checks read
+    // against its inner ring's region, a shared well and the substrate,
+    // but none against the schematic, so only the schematic's nets hold
+    // it to a net that is: on one that it hasn't, each of its two rows is
+    // refused, after its source, in the drawing's words, before anything
+    // is placed; on the substrate's net, vss, it places.
+    let request = inverter(second_ring("vsx"), Vec::new());
+    let Some(message::place_result::Result::Problems(problems)) = place(&request).result else {
+        panic!("a second ring of no net of the schematic is refused");
+    };
+    assert!(problems.failure.is_unset());
+    assert_eq!((problems.frame.as_str(), problems.index), ("", 0));
+    assert_eq!(
+        problems
+            .problems
+            .iter()
+            .map(|p| (p.path.as_str(), p.wrong.as_str(), p.source.as_deref()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "rows[0]",
+                "inverter has no net 'vsx'",
+                Some("ringed_layout.py:3")
+            ),
+            (
+                "rows[4]",
+                "inverter has no net 'vsx'",
+                Some("ringed_layout.py:7")
+            ),
+        ]
+    );
+    let declared = request.declarations.as_option().expect("declarations");
+    assert!(
+        rendered(&problems, declared).starts_with(
+            "ringed_layout.py:3: tap(\"vsx\", name=\"otop\", ring=\"otop\", around=\"rtop\"): \
+             inverter has no net 'vsx'; a tap row is on one of the schematic's nets: name it \
+             as the schematic does\n\
+             ringed_layout.py:7: tap(\"vsx\", name=\"obot\", ring=\"otop\", around=\"rtop\"): \
+             inverter has no net 'vsx'; "
+        ),
+        "{}",
+        rendered(&problems, declared)
+    );
+    assert!(matches!(
+        place(&inverter(second_ring("vss"), Vec::new())).result,
+        Some(message::place_result::Result::Placed(_))
+    ));
+}
+
+#[test]
+fn a_frames_tap_row_on_no_net_of_the_schematic_is_refused_by_its_frame() {
+    // The inverter in two frames side by side, MP over its tap and MN over
+    // its own: the first frame, from the left, whose tap rows stand on a
+    // net that the schematic hasn't is refused, by its name and its place
+    // among the frames; on the schematic's nets, they place.
+    let framed = |ground: &str| {
+        let mut request = inverter(Vec::new(), Vec::new());
+        let declarations = request.declarations.as_option_mut().expect("declarations");
+        let rows = inverter_rows();
+        let mut n = rows[2..].to_vec();
+        n[1] = Native::Cell(CellRow::Taps(tap(ground, "ground")));
+        declarations.frames = [("p", &rows[..2]), ("n", &n[..])]
+            .map(|(name, rows)| message::DeclaredFrame {
+                name: name.into(),
+                rows: rows.iter().map(row_message).collect(),
+                ..Default::default()
+            })
+            .to_vec();
+        declarations.align = MessageField::some(value(Value::Str("top".into())));
+        request
+    };
+    let Some(message::place_result::Result::Problems(problems)) = place(&framed("vsx")).result
+    else {
+        panic!("the second frame's tap row of no net of the schematic is refused");
+    };
+    assert_eq!((problems.frame.as_str(), problems.index), ("n", 1));
+    assert_eq!(
+        problems
+            .problems
+            .iter()
+            .map(|p| (p.path.as_str(), p.wrong.as_str()))
+            .collect::<Vec<_>>(),
+        [("rows[1]", "inverter has no net 'vsx'")]
+    );
+    assert!(matches!(
+        place(&framed("vss")).result,
+        Some(message::place_result::Result::Placed(_))
+    ));
 }
 
 #[test]

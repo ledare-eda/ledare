@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import re
 import subprocess
 import sys
 import tempfile
@@ -195,6 +196,42 @@ class DiagramDrawerTest(unittest.TestCase):
             '                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),\n'
             "                                                      ^^^^^",
         )
+
+    def test_a_rail_on_no_net_of_the_schematic_is_refused_by_the_front_end(
+        self,
+    ) -> None:
+        """A tap row's net is one of the schematic's (decisions/rows.md, "A
+        tap row's net is one of the schematic's, ..."): Stick's front end
+        refuses a diagram's rail on a net that the schematic doesn't name at
+        the rail's net, as it refuses every net that a diagram names, on
+        both PDKs alike, before the rows, which would refuse it too, are
+        placed; as written, the diagram draws its tap on s on both."""
+        both = ("gf180mcuD", "sky130A")
+        text = _Files.fixtures["transistor"].read_text()
+        rail = 'ground := rail("s", contacts(m1, "s"), s_col),'
+        self.assertEqual(text.count(rail), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "transistor.stk"
+            path.write_text(text.replace(rail, rail.replace('rail("s"', 'rail("sx"')))
+            edited = diagram_drawer.DiagramLayout(
+                drawn,
+                diagram.Diagram(path, _Files.parameters, both, _BLOCK),
+                _Files.programs,
+            )
+            for name in both:
+                with self.subTest(pdk=name):
+                    pdk = pdk_testing.load(name)
+                    with self.assertRaises(diagram.DiagramError) as raised:
+                        edited.drawn(_SIZED[name], pdk)
+                    self.assertEqual(raised.exception.stage, "declarations")
+                    self.assertRegex(
+                        str(raised.exception),
+                        r'transistor\.stk:15:32: "sx" is no net of the schematic',
+                    )
+                    plain = _diagram("transistor", pdks=both).drawn(_SIZED[name], pdk)
+                    self.assertEqual(
+                        {s.net for s in plain.cell.shapes if s.layer == "tap"}, {"s"}
+                    )
 
     def test_an_expansion_refusal_is_reported_at_its_place(self) -> None:
         with self.assertRaises(diagram.DiagramError) as raised:
@@ -738,17 +775,118 @@ class UncontactedScriptTest(unittest.TestCase):
                         [tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [()]
                     )
 
-    def test_an_open_of_a_net_whose_name_holds_the_opens_words_is_its_own(
+
+class TapNetScriptTest(unittest.TestCase):
+    """A tap row's net is one of the schematic's (decisions/rows.md, "A tap
+    row's net is one of the schematic's, ..."), on both PDKs: a script's
+    rail, its ring's and its second ring's on a net that the schematic
+    doesn't name are refused as the rows are placed, at the rail's word, in
+    the drawing's words for a shape on such a net, "<module> has no net
+    '<net>'", and a subcell's rail too, of its block's module; on the
+    schematic's nets, each draws. A diagram's rail on such a net its front
+    end refuses first (DiagramDrawerTest)."""
+
+    # The rows' words of a tap row on `net`, which the module named by the
+    # schematic's function and a hash hasn't.
+    _REFUSED = (
+        "{tap}: {schematic}_[0-9a-f]+ has no net '{net}'; a tap row is on one of "
+        "the schematic's nets: name it as the schematic does"
+    )
+
+    def _refused(self, layout: script_drawer.ScriptLayout, pdk: Pdk) -> str:
+        with self.assertRaises(script_layout.ScriptError) as raised:
+            layout.drawn(Stated(), pdk)
+        return str(raised.exception)
+
+    def _taps(self, drawn: Any) -> set[str]:
+        return {s.net for s in drawn.cell.shapes if s.layer == "tap"}
+
+    def test_a_rail_on_no_net_of_the_schematic_is_refused(self) -> None:
+        typo = ('rail("ground", "s")', 'rail("ground", "sx")')
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                words = self._refused(
+                    _edited_script("uncontacted", scripts.untaken, typo), pdk
+                )
+                self.assertRegex(
+                    words,
+                    r"uncontacted\.stk\.star:11: "
+                    + self._REFUSED.format(
+                        tap=re.escape('tap("sx", name="ground")'),
+                        schematic="untaken",
+                        net="sx",
+                    ),
+                )
+                self.assertNotIn("bulk of no transistor", words)
+                drawn = _script_on_both("uncontacted", scripts.untaken).drawn(
+                    Stated(), pdk
+                )
+                self.assertEqual(self._taps(drawn), {"s"})
+
+    def test_a_ring_and_a_second_ring_on_no_net_of_the_schematic_are_refused(
         self,
     ) -> None:
-        # Rings of a net named "d is in other", which nothing joins, in two
-        # frames beside the pair's (the review's): an open of that net,
-        # whose name holds the open's own words, " is in ". The drawing
-        # reads the open's net whole, as connectivity carries it, so the
-        # open blames no other net's region, d's among them, which the rows
-        # draw without a contact. On sky130A, whose placement takes the
-        # rings' net, which the schematic doesn't name; gf180mcuD's refuses
-        # it before the drawing.
+        # MP in a ring of vdd and a second ring of the substrate's taps on
+        # s; each ring's two rails written on another net.
+        for ring, net, edits, lines in (
+            (
+                "the second ring",
+                "sx",
+                (
+                    ('rail("outer", "s")', 'rail("outer", "sx")'),
+                    ('rail("outer_bottom", "s",', 'rail("outer_bottom", "sx",'),
+                    (
+                        '    export("s", terminal("s_rail", source = "outer.rail"))\n',
+                        "",
+                    ),
+                ),
+                (
+                    (12, 'tap("sx", name="outer", ring="outer", around="top")'),
+                    (16, 'tap("sx", name="outer_bottom", ring="outer", around="top")'),
+                ),
+            ),
+            (
+                "the ring",
+                "vddx",
+                (
+                    ('rail("top", "vdd")', 'rail("top", "vddx")'),
+                    ('rail("bottom", "vdd",', 'rail("bottom", "vddx",'),
+                ),
+                (
+                    (13, 'tap("vddx", name="top", ring="top")'),
+                    (15, 'tap("vddx", name="bottom", ring="top")'),
+                ),
+            ),
+        ):
+            for name in ("gf180mcuD", "sky130A"):
+                with self.subTest(ring=ring, pdk=name):
+                    pdk = pdk_testing.load(name)
+                    words = self._refused(
+                        _edited_script("ringed", scripts.ringed, *edits), pdk
+                    )
+                    for line, tap in lines:
+                        self.assertRegex(
+                            words,
+                            rf"ringed\.stk\.star:{line}: "
+                            + self._REFUSED.format(
+                                tap=re.escape(tap), schematic="ringed", net=net
+                            ),
+                        )
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                drawn = _script_on_both("ringed", scripts.ringed).drawn(
+                    Stated(), pdk_testing.load(name)
+                )
+                self.assertEqual(self._taps(drawn), {"s", "vdd"})
+
+    def test_the_reviews_second_rings_are_refused_alike_on_both_pdks(self) -> None:
+        # The review's rings: in two frames beside the pair's, MP and MQ
+        # each in a ring of vdd and a second ring of "d is in other", which
+        # the schematic doesn't name. Placed, as they were, gf180mcuD's
+        # `finish` refused a G13 pad on it, sky130A's an open of it and a
+        # short through the substrate; the rows now refuse them on both, at
+        # the first frame that holds them.
         frames = (
             '    place_rows([\n        rail("ground", "s"),\n        row("m1", "M1 M2", sd = "up"),\n    ])\n',
             "    place_rows([\n"
@@ -770,11 +908,62 @@ class UncontactedScriptTest(unittest.TestCase):
             '    export("s", rail_pin)\n    export("vdd", terminal("vdd_rail", source = "rtop1.rail"))\n',
         )
         layout = _edited_script("uncontacted", scripts.untaken_beside, frames, vdd)
-        with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
-            layout.drawn(Stated(), pdk_testing.load("sky130A"))
-        words = str(refused.exception)
-        self.assertIn("d is in other is in 2 unconnected pieces", words)
-        self.assertNotIn("drawn without a contact", words)
+        found = {}
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                words = self._refused(layout, pdk_testing.load(name))
+                for k, tap in ((13, "otop1"), (17, "obot1")):
+                    self.assertRegex(
+                        words,
+                        rf"uncontacted\.stk\.star:{k}: "
+                        + self._REFUSED.format(
+                            tap=re.escape(
+                                f'tap("d is in other", name="{tap}", ring="otop1", '
+                                'around="rtop1")'
+                            ),
+                            schematic="untaken_beside",
+                            net="d is in other",
+                        ),
+                    )
+                self.assertIn("Rows of frame('middle', ...):", words)
+                self.assertNotIn("otop2", words)
+                found[name] = re.sub(
+                    r"untaken_beside_[0-9a-f]+", "untaken_beside", words
+                )
+        self.assertEqual(found.get("gf180mcuD"), found.get("sky130A"))
+
+    def test_a_subcells_rail_on_no_net_of_its_blocks_schematic_is_refused(
+        self,
+    ) -> None:
+        # `half`'s rail, of the subcell that cut_untaken.stk.star places,
+        # on a net that the block's module hasn't: refused in the subcell's
+        # run, of the block's module, as the subcell's rows read it.
+        typo = ('rail("ground", "s")', 'rail("ground", "sx")')
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                words = self._refused(
+                    _edited_script("cut_untaken", scripts.cut_untaken, typo), pdk
+                )
+                self.assertRegex(
+                    words,
+                    r"cut_untaken\.stk\.star:13: "
+                    + self._REFUSED.format(
+                        tap=re.escape('tap("sx", name="ground")'),
+                        schematic="cut_untaken",
+                        net="sx",
+                    ),
+                )
+                drawn = _script_on_both("cut_untaken", scripts.cut_untaken).drawn(
+                    Stated(), pdk
+                )
+                taps = {
+                    s.net
+                    for c in drawn.library.cells
+                    for s in c.geometry.shapes
+                    if s.layer == "tap"
+                }
+                self.assertEqual(taps, {"s"})
 
 
 class UntakenScriptTest(unittest.TestCase):

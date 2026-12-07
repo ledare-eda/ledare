@@ -402,6 +402,57 @@ the rule would be in two places that must agree); a tie that a script places in
 a corner, as the capacitor array's Python draws its tap (a row is centred on the
 axis, and a tap that no row draws is outside the IR).
 
+**A tap row's net is one of the schematic's, a ring's and a second ring's among
+them: the rows' placement refuses a tap row on any other net, or on none, at the
+row, before it places anything, in the words in which the drawing refuses a
+shape on such a net, `<module> has no net '<net>'` (`checking::unknown_nets`,
+which `messages::place` runs over every frame of the request;
+`statements::net_problem`, `generated_problem`'s test).** A second ring's net
+may be any net's ("A ring may surround one ring of the other region's taps,
+...", below), so the bulk checks read it against its inner ring's region, whose
+transistors' bulk it mustn't be, a shared well's bulk and the substrate's, but
+none of them held it to the schematic: the review's script ringed two frames'
+PMOS rings with a second ring on `d is in other`, which the schematic doesn't
+name, and the rows placed it. The PDKs then refused it differently, both in
+`finish`, after the lowering's solve: gf180mcuD's G13 pass padded a contact of
+the ring's tap with an m1 strip on the net, which `generated_problem` refused in
+these words (`finishing_relaxed.rs`'s `add_strip`), naming the net but at a pad,
+not at the rail that declared it, as only gf180mcuD's descriptor gives G13's
+figures; sky130A, which pads nothing, drew the rings, and `finish` found the net
+"in 2 unconnected pieces" and "shorted through the substrate" with `s`. A plain
+tap row or a first ring on such a net was refused, but as "the bulk of no
+transistor in the rows", which says nothing of a net that the schematic hasn't.
+The rows read the block's module (`PlaceRequest.circuit`), a subcell's rows the
+block's whole module, as their other checks do, and every front end's rows reach
+the placement through `messages::place`: a script's, Python's in Ledare's tests,
+and a diagram's, whose rail Stick's front end refuses first, at the net as
+written, `"sx" is no net of the schematic`, as it refuses every net that a
+diagram names. No tap row's net is implicit: a butted row's taps and a diode
+row's tap are on its devices' nets, of the schematic's, which no declaration
+names, and every `rail` and `tap` names its net. Tests: the rows' checking_tests
+and messages_tests, a second ring's net refused through the request and placed
+on `vss`; draw/'s drawers_test, `TapNetScriptTest`, a script's rail, ring,
+second ring, the review's rings and a subcell's rail, each refused on both PDKs
+in these words and drawn on the schematic's nets, and `DiagramDrawerTest`'s
+diagram's rail, refused by the front end on both; with the check removed, each
+script refusal and the request's fail, the review's again an open and a short on
+sky130A and a G13 pad on gf180mcuD; the diagram's doesn't, as Stick's front end
+refuses it first. Every `block_layout` output was the same, byte for byte.
+*Rejected:* leaving it to `finish` (it refused only after the lowering's whole
+solve: on sky130A as an open and a short through the substrate, which don't say
+that the schematic hasn't the net; on gf180mcuD in these words, but at a G13
+pad, not at the rail that declared the net); a check in the script host's `rail`
+(one place for each front end's word, where the rows are the one place that all
+reach, Python's tests among them, and read the module already); the bulk check
+extended to a second ring (its net is any net's by its own decision, and the
+bulk words would still not say that the net is none of the schematic's); Stick's
+words, `"sx" is no net of the schematic`, for the rows' (a shape on the net that
+a later step draws is refused in `generated_problem`'s, so one fault keeps one
+wording past the front end); a tap of no net passing, as a shape of no net
+passes `generated_problem` (a tap ties its well or the substrate to its net, and
+a second ring of no net was placed, a ring tied to nothing, where Stick's front
+end refuses a rail of no net already).
+
 **A row of capacitor units draws one unit of a capacitor of the schematic at
 each place of its pattern, on a bottom plate of its own, with a leg of the
 bottom plate's metal on the row's side whose foot is the unit's terminal b, at

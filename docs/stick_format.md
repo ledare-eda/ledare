@@ -1548,7 +1548,10 @@ Ledare's fixture `mim.stk` ties its substrate below its capacitor with
 net that is no transistor's bulk, and a frame of rails alone. A diagram draws
 nothing after the lowering, so a tap beside the rows is a rail. `contact_rows`
 and `width` are the tap's options of today (`contact_rows`, `rail_width`). A
-tap's own width (today's `tap(width=)`, a guard ring's) has no keyword yet.
+tap's own width (today's `tap(width=)`, a guard ring's) has no keyword yet. A
+rail's net, a ring's among them, is one of the schematic's: the front end
+refuses any other at the net, `"<net>" is no net of the schematic`, as it
+refuses every net that a diagram names.
 
 `ring` names another rail of the same net, above this one: the two are the top
 and the bottom of one ring of taps, which also run up both sides, at the two
