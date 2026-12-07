@@ -22,6 +22,9 @@
 //!   with the
 //!   schematic's symmetric and mirrored pairs (`circuit::symmetry`), in
 //!   rows/inputs.py's words, each problem of a row after its source.
+//! - [`frames_mirroring_pairs`] names the frames whose rows mirror a pair of
+//!   the schematic's about their own axis, which the drawing program's
+//!   strips mirror left to right (proposals/frame_fill.md).
 //!
 //! A crate of its own beside the rows' crate, as inputs.py is beside
 //! native.py, so that the rows' crate keeps no dependency on the circuit's
@@ -900,6 +903,86 @@ pub fn check_pairs_for(
         return Err(Failure::Rows(problems.join("; ")));
     }
     Ok(())
+}
+
+/// The frames of `declarations`, by name, whose rows mirror a pair of
+/// `module`'s about the frame's own axis: two different devices or
+/// instances that the schematic declares symmetric or mirrored, at each
+/// other's mirrored places in a row with an axis (`|`) of transistors, of
+/// resistors, of cells or of capacitor units, or owned by a subcell with an
+/// axis among `subcells`, which stands on its row's axis and mirrors what it
+/// owns about it, as [`check_pairs_among`] credits it. A frame of a layout
+/// of several frames is mirrored left to right where its rows hold such a
+/// pair (proposals/frame_fill.md, "A strip's mirrors"). A device on the
+/// axis, its own image, is none, as `M0 | M0` proves no pair; and two rows
+/// that a symmetry statement makes each other's images top to bottom
+/// picture their pair about no axis across, so they count for none. The
+/// rows are taken as [`check_pairs_among`], which refused their pairs where
+/// they are wrong, takes them: a row that it refuses mirrors nothing here.
+pub fn frames_mirroring_pairs(
+    module: &Module,
+    declarations: &Declarations,
+    subcells: &[message::Subcell],
+) -> Result<BTreeSet<String>, Failure> {
+    let parts: BTreeMap<&str, &Part> = subcells
+        .iter()
+        .filter_map(|s| s.part.as_option())
+        .map(|p| (p.name.as_str(), p))
+        .collect();
+    let pairs = symmetry::pairs(module)?;
+    let mirrors = symmetry::mirrored(module)?;
+    let declared = |a: &str, b: &str| {
+        a != b
+            && [&pairs, &mirrors]
+                .iter()
+                .any(|map| map.get(a).is_some_and(|p| p == b))
+    };
+    let mut found = BTreeSet::new();
+    for frame in declarations.frames.iter().filter(|frame| !frame.other) {
+        let rows: Vec<Native> = frame.rows.iter().map(native_of).collect();
+        let cells: Vec<CellRow> = rows
+            .iter()
+            .filter_map(|row| match row {
+                Native::Cell(cell) => Some(cell.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut images: Vec<(String, String)> = mirroring::images(&cells)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(device, (image, _))| (device, image))
+            .collect();
+        for row in &rows {
+            match row {
+                Native::Resistors(resistors) => images.extend(resistor_images(resistors)),
+                Native::CapacitorUnits(units) => {
+                    images.extend(rows::declarations::unit_images(units).unwrap_or_default());
+                }
+                Native::Instances(instances) => {
+                    images.extend(
+                        instance_images(instances)
+                            .into_iter()
+                            .filter(|(name, _)| !parts.contains_key(name.as_str())),
+                    );
+                    for name in instances.names() {
+                        let Some(part) = parts.get(name.as_str()).filter(|p| p.axis) else {
+                            continue;
+                        };
+                        for (a, b) in pairs.iter().chain(&mirrors) {
+                            if pictures(part, a, b) {
+                                images.push((a.clone(), b.clone()));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if images.iter().any(|(a, b)| declared(a, b)) {
+            found.insert(frame.name.clone());
+        }
+    }
+    Ok(found)
 }
 
 /// How mirrored rows of resistors turn a pair that `module`, among

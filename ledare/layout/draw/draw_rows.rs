@@ -40,6 +40,9 @@ use std::ffi::OsStr;
 #[path = "row_cells.rs"]
 pub mod row_cells;
 
+#[path = "strip_edges.rs"]
+pub mod strip_edges;
+
 use row_cells::{RowCell, Unplaced};
 
 /// An object of the program's, which step 5's state holds where Python's

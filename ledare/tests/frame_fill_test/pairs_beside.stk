@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two differential pairs side by side, each a frame of its own whose row mirrors its pair about
+    the frame's own axis (`|`), each frame's wiring under its own `mirror_x`, their ground rails
+    strapped, 6 um apart: so each frame's strip of the fill is mirrored left to right about its own
+    axis, the second's about an axis that isn't the first's (proposals/frame_fill.md, R1). A vss
+    rail 15 um above each pair, which two columns over its pair's ends join to its ground, leaves
+    room for the fill in each frame's band on both PDKs, GF180MCU's rings keeping its fill 6 um
+    inside the box.
+"""
+
+layout(
+    frames = [
+        first := frame(
+            columns = [
+                left_end(top1, pair1, ground1),
+                vss1_l := column("vss"),
+                inp1_pin := column("inp1", to = "top", pin = "top"),
+                outn1_pin := column("outn1", to = "bottom", pin = "bottom"),
+                outp1_pin := column("outp1", to = "bottom", pin = "bottom"),
+                inn1_pin := column("inn1", to = "top", pin = "top"),
+                vss1_r := column("vss"),
+                right_end(top1, pair1, ground1),
+            ],
+            rows = [
+                top1 := rail("vss", vss1_l, vss1_r),
+                t_gates1 := track(
+                    wire("inp1", [gate(pair1, "inp1"), inp1_pin]),
+                    wire("inn1", [gate(pair1, "inn1"), inn1_pin]),
+                ),
+                pair1 := row("MN1 | MN2", sd = "down"),
+                t_drains1 := track(
+                    wire("outn1", [contacts(pair1, "outn1"), outn1_pin]),
+                    wire("outp1", [contacts(pair1, "outp1"), outp1_pin]),
+                ),
+                ground1 := rail("vss", contacts(pair1, "vss"), vss1_l, vss1_r),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp1": "inn1", "outn1": "outp1"},
+                    columns = {inp1_pin: inn1_pin, outn1_pin: outp1_pin, vss1_l: vss1_r},
+                ),
+            ],
+        ),
+        second := frame(
+            columns = [
+                left_end(top2, pair2, ground2),
+                vss2_l := column("vss"),
+                inp2_pin := column("inp2", to = "top", pin = "top"),
+                outn2_pin := column("outn2", to = "bottom", pin = "bottom"),
+                outp2_pin := column("outp2", to = "bottom", pin = "bottom"),
+                inn2_pin := column("inn2", to = "top", pin = "top"),
+                vss2_r := column("vss"),
+                right_end(top2, pair2, ground2),
+            ],
+            rows = [
+                top2 := rail("vss", vss2_l, vss2_r),
+                t_gates2 := track(
+                    wire("inp2", [gate(pair2, "inp2"), inp2_pin]),
+                    wire("inn2", [gate(pair2, "inn2"), inn2_pin]),
+                ),
+                pair2 := row("MN3 | MN4", sd = "down"),
+                t_drains2 := track(
+                    wire("outn2", [contacts(pair2, "outn2"), outn2_pin]),
+                    wire("outp2", [contacts(pair2, "outp2"), outp2_pin]),
+                ),
+                ground2 := rail("vss", contacts(pair2, "vss"), vss2_l, vss2_r, pin = True),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp2": "inn2", "outn2": "outp2"},
+                    columns = {inp2_pin: inn2_pin, outn2_pin: outp2_pin, vss2_l: vss2_r},
+                ),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("vss", ground1, ground2, layer = "m2"),
+    ],
+    statements = [
+        least_gap(first, second, 6000),
+        exact_gap(top1, pair1, 15000),
+        exact_gap(top2, pair2, 15000),
+    ],
+)

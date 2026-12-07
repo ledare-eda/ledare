@@ -11,7 +11,9 @@ top edge; and a stack of one device in two rows between two ground rails,
 each row's tail contact on a track of its own, a column landed on each
 track's one via, the two tracks the images of each other under the second
 frame's `mirror_y`, whose correspondence pairs their vias, and whose gaps
-it holds alike. Each thing is named as the diagram's expansion names it,
+it holds alike; the second frame's strip of the fill mirrored top to
+bottom about that correspondence's centre, which the frame names as its
+`axis`, as the diagram's `mirror_y` asks of its frame. Each thing is named as the diagram's expansion names it,
 `~` standing for its `/`, the correspondence by the frame's name and the
 statement's text, and made in the order in which the expansion writes
 it, each contact's terminal by `terminal` so that its via follows it; the
@@ -74,6 +76,8 @@ def layout():
             row("lower", "M0", sd = "down"),
             rail("bottom", "vss"),
         ],
+        top_to_bottom = True,
+        axis = "top.mirror_y()",
     )
     rows = place_rows([pair, stack], align = "bottom")
 

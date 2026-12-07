@@ -190,6 +190,13 @@ fn main() -> ExitCode {
     if let Err(refusal) = draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said) {
         return failed(&arguments, Stage::SAID, refusal);
     }
+    // Of a layout of several frames, each frame's strip of the drawn box,
+    // mirrored about the frame's own axes, which the block's fill reads.
+    if let Err(refusal) =
+        draw_lowering::strips::strips(&mut drawing, &inputs, &expanded, &lowered.drawn, &said)
+    {
+        return failed(&arguments, Stage::SAID, refusal);
+    }
     if let Some(path) = arguments.get("--placed-again")
         && let Some(kept) = &drawing.again
         && let Some(last) = kept.borrow().last()

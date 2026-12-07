@@ -8116,71 +8116,86 @@ row of a capacitor is centred, writes none, nor does a `mirror_x`, and the
 expansion and the lowering read the statement as before. A statement speaks of
 its frame, so a pair in a frame among several is its frame's image and no more:
 nothing but the frames' rails' alignment puts its axis at another frame's
-height, the fill is mirrored top to bottom in a layout of one frame alone, and
-the wires between the frames are the symmetry test's to judge (the user's
-decision of 2026-12-02, proposals/done/capacitor_pairs.md, "Several frames").
-`resolve` refuses a free end without an image, as it has no place of its own,
-and lists the other points that no statement gives one in its `Variant`, which
-`stick_check` prints. It lists as well each free end that the statements pair
-only with free ends, which places neither, so that its length is the lowering's
-choice, not the diagram's (the current lowering draws it toward its image: a
-stub where the image lies behind it, and out toward it, as a crossing's ends
-that a `half_turn` pairs reach toward one another up to the opposing vias, where
-it lies ahead). A block's test in `framework_tests` pins each diagram's list,
-merged across its variants, in a file of its own,
-`framework_tests/private/stick/<block>_unpaired.commented.txt`, so that a new
-asymmetry fails a test and one block's port changes one file. A statement that
-compares points but pairs none, which would hold nothing, is refused at its
-place, with why: by `resolve` where the text gives none of its points an image,
-as a `half_turn` over a lone track whose joins all reach the row on one side has
-none (a half turn turns up into down); and by the expansion where the front end
-pairs its points but the rows place no point of the partner net at a mirror
-place, so that its correspondence comes out empty, as a `half_turn` that swaps
-two nets over two channels whose contacts, as placed, mirror onto the same net's
-(the front end compares sets by net, without places), unless something else of
-it shows: a cell's pin without an image that it lists (`Expanded.unpaired`),
-from its sets or from a `pass_through`, a point that is its own image, or a
-`mirror_y` without `within` in a layout of one frame, which asks for fill
-mirrored across the middle row (`Cell.top_to_bottom`): in one frame alone, as no
-statement speaks of several frames as a whole (one in a frame among several, or
-one with `within` beside one that marks the fill, marks nothing itself, and is
-refused). A statement that compares no point, as a variant's `when` may leave
-it, is accepted. So, alike, a column that does nothing: one that no wire, rail
-or strap lists (`over` only places a column, and a pin of a row of cells joins
-one through the wire or strap that lists it) is drawn only from edge to edge,
-and only with a `pin`, as a net that the cell passes through, whose net its
-export names ("The lowering takes the net of a graph's component from its
-terminals, or, where it has none, from its exports"); without one it is floating
-metal, and the front end refuses it at its place, in each variant where it
-holds, naming what would join it, a pin where its net is a port of the cell (a
-subcell's pin of a net that crosses no cut is refused), or dropping it.
-*Rejected:* leaving that column to the lowering, which refused it only by its
-graph's points, without the text's place (its "exactly one named net"), after
-the expansion; making it a pin by default (a column that the author forgot to
-list would become a pin that no parent asked for); a mirrored half generated
-from the other by a statement, which saves lines but not reading (above), and
-makes a diagram no easier to write than tools that edit it whole; listing a
-statement that pairs none rather than refusing it (it was listed only while the
-low-offset OTA had two such `half_turn`s; a statement that holds nothing tells a
-reader of a symmetry that the drawing doesn't keep, and the expansion, which
-skipped an empty correspondence in silence, left one that the front end pairs
-unlisted, as the low-offset OTA's and the mirror bank's net-swapped
-`half_turn`s); the expansion refusing every empty correspondence (the cells'
-pins without an image that a statement lists already show it, as the expansion
-lists them rather than refusing them, and a lone frame's `mirror_y` marks the
-fill); refusing a point without an image (it is the construction's, not an
-intent's shortfall, which the symmetry test judges); refusing a free end that no
-statement places (all eight blocks' diagrams that write `end()` have such ends:
-38 in the survey of every variant that each block builds, 36 in the variants
-that framework_tests pins, the double tail's two further `clk` ends standing
-only where its `plain` holds; the OTA's and the Miller OTA's inputs, the ibias
-stubs, and the crossings of the StrongARM, the double tail, the folded cascode
-and both preamplifiers; a refusal would rewrite every block, and what it would
-demand, a place in the text, isn't missing: the lowering lengthens or shortens
-such an end, and the crossings' lengths balance their parasitics, so the listing
-marks it for a reader without calling it negligible); making a `half_turn` pair
-across directions (a point's image keeps its metal's directions mirrored, which
-every statement reads alike; a statement that keeps up and down is `mirror_x`).
+height, and the wires between the frames are the symmetry test's to judge (the
+user's decision of 2026-12-02, proposals/done/capacitor_pairs.md, "Several
+frames"). Its frame's fill follows it (proposals/frame_fill.md): in a layout of
+several frames, each frame's strip of the drawn box is mirrored about its own
+frame's axes (layout_library.md, "The drawing program writes a layout of several
+frames' strips, ..."), so a pair in a frame among several gets its frame's fill
+mirrored left to right; a `mirror_x` without `within` asks for its frame's fill
+mirrored so though the frame holds no pair of devices, as it states the frame's
+wiring mirrored; and a `mirror_y` without `within` asks for it mirrored top to
+bottom about the height that its correspondence, its own rows of a capacitor's
+images and a rail that it makes its own image establish, which the expansion
+carries to the drawing by name (`Expanded.frame_fills`), and which the drawing
+refuses where none does or they disagree. `resolve` refuses a free end without
+an image, as it has no place of its own, and lists the other points that no
+statement gives one in its `Variant`, which `stick_check` prints. It lists as
+well each free end that the statements pair only with free ends, which places
+neither, so that its length is the lowering's choice, not the diagram's (the
+current lowering draws it toward its image: a stub where the image lies behind
+it, and out toward it, as a crossing's ends that a `half_turn` pairs reach
+toward one another up to the opposing vias, where it lies ahead). A block's test
+in `framework_tests` pins each diagram's list, merged across its variants, in a
+file of its own, `framework_tests/private/stick/<block>_unpaired.commented.txt`,
+so that a new asymmetry fails a test and one block's port changes one file. A
+statement that compares points but pairs none, which would hold nothing, is
+refused at its place, with why: by `resolve` where the text gives none of its
+points an image, as a `half_turn` over a lone track whose joins all reach the
+row on one side has none (a half turn turns up into down); and by the expansion
+where the front end pairs its points but the rows place no point of the partner
+net at a mirror place, so that its correspondence comes out empty, as a
+`half_turn` that swaps two nets over two channels whose contacts, as placed,
+mirror onto the same net's (the front end compares sets by net, without places),
+unless something else of it shows: a cell's pin without an image that it lists
+(`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
+its own image, or a `mirror_y` without `within`, which asks for its frame's fill
+mirrored top to bottom, in a layout of one frame (`Cell.top_to_bottom`) or of
+several (its frame's strip): in any frame, as such a statement speaks of its
+whole frame (one with `within` beside one that marks the fill marks nothing
+itself, and is refused); in a layout of several frames the drawing then refuses
+the frame where nothing establishes its axis height. A statement that compares
+no point, as a variant's `when` may leave it, is accepted. So, alike, a column
+that does nothing: one that no wire, rail or strap lists (`over` only places a
+column, and a pin of a row of cells joins one through the wire or strap that
+lists it) is drawn only from edge to edge, and only with a `pin`, as a net that
+the cell passes through, whose net its export names ("The lowering takes the net
+of a graph's component from its terminals, or, where it has none, from its
+exports"); without one it is floating metal, and the front end refuses it at its
+place, in each variant where it holds, naming what would join it, a pin where
+its net is a port of the cell (a subcell's pin of a net that crosses no cut is
+refused), or dropping it. *Rejected:* leaving that column to the lowering, which
+refused it only by its graph's points, without the text's place (its "exactly
+one named net"), after the expansion; making it a pin by default (a column that
+the author forgot to list would become a pin that no parent asked for); a
+mirrored half generated from the other by a statement, which saves lines but not
+reading (above), and makes a diagram no easier to write than tools that edit it
+whole; listing a statement that pairs none rather than refusing it (it was
+listed only while the low-offset OTA had two such `half_turn`s; a statement that
+holds nothing tells a reader of a symmetry that the drawing doesn't keep, and
+the expansion, which skipped an empty correspondence in silence, left one that
+the front end pairs unlisted, as the low-offset OTA's and the mirror bank's
+net-swapped `half_turn`s); the expansion refusing every empty correspondence
+(the cells' pins without an image that a statement lists already show it, as the
+expansion lists them rather than refusing them, and a whole frame's `mirror_y`
+marks its frame's fill); the exemption of a whole frame's `mirror_y` kept to a
+layout of one frame (it left a frame among several no way to ask for its own
+fill, which the cell's one flag couldn't give it); a frame's axis height guessed
+as the middle of its rows where nothing establishes it (usually right, but
+unchecked, and a wrong axis fails the symmetry test with no hint why); refusing
+a point without an image (it is the construction's, not an intent's shortfall,
+which the symmetry test judges); refusing a free end that no statement places
+(all eight blocks' diagrams that write `end()` have such ends: 38 in the survey
+of every variant that each block builds, 36 in the variants that framework_tests
+pins, the double tail's two further `clk` ends standing only where its `plain`
+holds; the OTA's and the Miller OTA's inputs, the ibias stubs, and the crossings
+of the StrongARM, the double tail, the folded cascode and both preamplifiers; a
+refusal would rewrite every block, and what it would demand, a place in the
+text, isn't missing: the lowering lengthens or shortens such an end, and the
+crossings' lengths balance their parasitics, so the listing marks it for a
+reader without calling it negligible); making a `half_turn` pair across
+directions (a point's image keeps its metal's directions mirrored, which every
+statement reads alike; a statement that keeps up and down is `mirror_x`).
 
 **`resolve` judges a diagram's symmetry, its orders and its shields on the text
 alone, without distances, and leaves what needs them to the lowering and
@@ -10762,10 +10777,12 @@ diagram.py's functions ran them (proposals/done/layout_in_rust.md, step 8c):
    expansion's edges, pins and statements, lowers the graph once, running the
    lowering's program, which it finds in its runfiles (draw/lowering.rs), copies
    the expansion's fill-mirroring flag onto the cell where the expansion says so
-   (`Expanded.top_to_bottom`), and finishes the layout, a run that draws afresh
-   and writes nothing of a layout that a step refuses; then it writes what every
-   layout action writes (draw/finishing_files.rs): the cells, the Drawing, the
-   circuit as drawn, of which an action of its own writes LVS's netlist
+   (`Expanded.top_to_bottom`), writes a layout of several frames' strips
+   (`Cell.strips`, draw/strips.rs: "Everything in a stick diagram is written
+   out, ..."), and finishes the layout, a run that draws afresh and writes
+   nothing of a layout that a step refuses; then it writes what every layout
+   action writes (draw/finishing_files.rs): the cells, the Drawing, the circuit
+   as drawn, of which an action of its own writes LVS's netlist
    (layout_library.md, "A layout's reference netlist ..."), the circuit and the
    drawn GDS, which the fill action fills; and what its lowering chose, in the
    diagram's names, `name_<pdk>_choices.txtpb`, which no step reads ("Each
@@ -12340,17 +12357,52 @@ pairs check read (`DeclaredFrame.images`), places no row, holds no gap equal,
 and states nothing of a frame-wide axis, wires, or cell fill. Where rows either
 side of a rail must stand at equal distances the script states `alike`, its
 wires' symmetry with `image` or `correspondence`, and top-to-bottom cell fill
-with `top_to_bottom()`. Fixtures: //ledare/tests/capacitor_units_test's
-`imaged_units.stk.star` (`pair_imaged_single`, `pair_imaged` and
-`pair_half_turn`), through DRC, LVS, matching, symmetry (`imaged_symmetry_test`:
-3, 6 and 6 comparisons on each PDK with zero mismatches and no waivers) and
-layout goldens on both PDKs, and `imaged_refusals_test`. *Rejected:* a separate
-top-level word such as `row_images(...)` (would have to stand before
-`place_rows` while naming rows of one frame, duplicating the frame's own
-boundary); a helper constructor word `row_image(a, b, ...)` (adds a word where
-plain tuples already state `alike` and `correspondence` pairs); a separate
-`half_turns = [...]` keyword alongside `images` (splits one frame field across
-two keywords and lets the two contradict each other).
+with `top_to_bottom()`, or of a frame among several with
+`frame(..., top_to_bottom = True, axis = ...)` ("A frame among several states
+its own fill mirrored top to bottom, ..." below). Fixtures:
+//ledare/tests/capacitor_units_test's `imaged_units.stk.star`
+(`pair_imaged_single`, `pair_imaged` and `pair_half_turn`), through DRC, LVS,
+matching, symmetry (`imaged_symmetry_test`: 3, 6 and 6 comparisons on each PDK
+with zero mismatches and no waivers) and layout goldens on both PDKs, and
+`imaged_refusals_test`. *Rejected:* a separate top-level word such as
+`row_images(...)` (would have to stand before `place_rows` while naming rows of
+one frame, duplicating the frame's own boundary); a helper constructor word
+`row_image(a, b, ...)` (adds a word where plain tuples already state `alike` and
+`correspondence` pairs); a separate `half_turns = [...]` keyword alongside
+`images` (splits one frame field across two keywords and lets the two contradict
+each other).
+
+**A frame among several states its own fill mirrored top to bottom,
+`frame(..., top_to_bottom = True, axis = ...)`, naming what establishes its axis
+height, a rail of the frame or a `mirror_y` correspondence, or else taking its
+`images`; `top_to_bottom()` stays of a layout of one frame.** A script's
+correspondence belongs to no frame (graph.proto's `Correspondence` has none),
+and its wiring may cross a seam, so the host can't tell which statement speaks
+of which frame, as Stick's expansion tells a diagram's; the frame names its
+source, as a script names its pins (proposals/frame_fill.md, "A frame's axis
+height"). `axis` names a row of the frame that is a rail, a tap row, checked at
+the call, or a correspondence, which the routing makes after `place_rows` and
+the checks after the run hold to a `mirror_y` that the script made
+(procedural/frames.rs, `axis_in` and `check`). Without `axis` the frame's
+`images` give the height, each pair's midpoint, which the drawing holds to
+agree. The host writes it as Stick's expansion writes a diagram's
+(`Expanded.frame_fills`), and the drawing reads the sources where the rows
+finally stand and the lowering drew (layout_library.md, "The drawing program
+writes a layout of several frames' strips, ..."). Refused at the call:
+`top_to_bottom = True` with neither `axis` nor `images`, `axis` without it, an
+`axis` that names a row of the frame that is no rail, and either keyword of the
+wrong type; after the run, an `axis` that names no `mirror_y` that the script
+made. `top_to_bottom()` of frames side by side stays refused, its words naming
+the frame's keyword. Nothing of a script's states a frame's strip mirrored left
+to right, as a diagram's `mirror_x` does: a script states no frame's symmetry,
+and a pair that its rows mirror about the frame's axis asks it. *Rejected:*
+guessing a script frame's height from its rows (the user's decision 6); taking
+the first `mirror_y` correspondence whose pins stand in the frame (a script's
+wiring may cross a seam, and a pin's frame says nothing of which frame a
+statement speaks of); `top_to_bottom()` given a frame's name (a second place
+that speaks of a frame, apart from its declaration); a frame's `top_to_bottom`
+without a source where it holds a rail on its axis (which rail is the axis is
+the author's to say).
 
 **A block's procedural layout is drawn by two build actions, for each drawing
 after the host's plan, the block's own and each subcell's: the host's,

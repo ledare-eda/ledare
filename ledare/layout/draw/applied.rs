@@ -516,7 +516,7 @@ fn mark(drawing: &mut Drawing, expanded: &Expanded) {
 }
 
 /// The rows as placed now, the placement's result as the state holds it.
-fn placed(drawing: &Drawing) -> Result<Placed, Failure> {
+pub(crate) fn placed(drawing: &Drawing) -> Result<Placed, Failure> {
     let native = drawing
         .rows
         .native
@@ -583,7 +583,7 @@ fn pins(rows: &Rows) -> HashMap<&str, &Shape> {
 
 /// The box of the drawn cell (`Cell.bbox`): its shapes, its pins and the
 /// cells that it places, where they are.
-fn bbox(drawing: &Drawing, name: &str) -> Result<Option<Rect>, Failure> {
+pub(crate) fn bbox(drawing: &Drawing, name: &str) -> Result<Option<Rect>, Failure> {
     let cell = &drawing.cell;
     let placed = cell_placements(cell);
     let mut boxes: Vec<Rect> = cell

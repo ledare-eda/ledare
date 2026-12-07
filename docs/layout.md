@@ -1425,16 +1425,18 @@ placed = place_rows([first, second, compensation], align = "top")
   without one, its axis stands where its rows and the alignment at the frames'
   tops or bottoms put it, as in a fixture of Ledare's 1.76 µm from its
   transistors' frame's, whose gate and drain wires then coupled 0.176 and 0.205
-  fF, which the symmetry test refuses. The fill is mirrored top to bottom in a
-  layout of one frame alone, so in frames side by side state one `exclude_fill`
-  over the two rows of a capacitor, which keeps the fill off both alike and, on
-  gf180mcuD, merges their fill exclusions across the tie: without it, the same
-  fixture's outputs coupled to ground 3.774 and 3.907 fF on sky130A, and on
-  gf180mcuD the stacking kept the two exclusions at least their space apart,
-  which stood the top plates 21.2 µm apart, past the matching's 20 µm proximity;
-  with it the fixture passes the symmetry test and the matching check on both
-  PDKs. The wires between the frames are judged by the symmetry test alone, so
-  write them as images, each frame's half of a wire under its frame's statement.
+  fF, which the symmetry test refuses. Each frame's strip of the fill is
+  mirrored about its own axes ([Fill](#fill)), so a frame of a pair of
+  capacitors under its `mirror_y` gets fill mirrored top to bottom about the
+  height that its tie, its rows' images and its correspondence establish, and
+  needs no `exclude_fill` for the fill's symmetry. On gf180mcuD, state one
+  `exclude_fill` over the two rows of a capacitor where the matching's proximity
+  needs their fill exclusions merged across the tie: without it the stacking
+  keeps the two exclusions at least their space apart, which stood a fixture's
+  top plates 21.2 µm apart, past the matching's 20 µm proximity; with it the
+  fixture passes the symmetry test and the matching check on both PDKs. The
+  wires between the frames are judged by the symmetry test alone, so write them
+  as images, each frame's half of a wire under its frame's statement.
 
 ### What the placed rows give
 
@@ -1865,23 +1867,66 @@ refusal about the axis: for example, a single rectangle across the middle row
 fills (even unevenly), whereas two mirrored rectangles meeting at a 70 µm middle
 row are refused; likewise, an L-shape spanning 60 to 90 µm across a 70 µm middle
 row is refused, whereas an L-shape spanning 70.002 to 90 µm across a 70.0025 µm
-middle row (starting 0.5 nm below the row) fills. When the top cell's fill is
-mirrored across the middle, a separate counting action
+middle row (starting 0.5 nm below the row) fills.
+
+A layout of several frames side by side is filled strip by strip, each frame's
+strip about that frame's own axes, rather than about the first frame's axis
+alone. The drawing cuts the cell's box across into one strip for each frame
+(`Cell.strips`), over the box's full height, the first strip from the box's left
+edge and the last to its right edge. Between two neighbours the seam stands in
+the gap between their rows' envelopes, at the gap's middle rounded down to the
+grid, unless a frame mirrored left to right needs it elsewhere to keep its strip
+as wide on each side of its axis as on the other: then as near the middle as
+that need allows, within the gap. Where two mirrored neighbours' needs conflict,
+the seam stays at the middle. A strip spans its gaps, so a frame's end columns
+and the tracks that reach past its rows are mirrored with it. A strip's fill is
+mirrored:
+
+- **left to right** about its frame's axis, x = where the frame's rows' x = 0
+  stands once placed, where the frame's rows mirror a pair of the schematic's,
+  two different devices, about it, or where the frame's statements include a
+  `mirror_x` without `within`, which states its wiring mirrored though it may
+  hold no pair;
+- **top to bottom** about its frame's axis height, where the frame's statements
+  include a `mirror_y` without `within`, or where a procedural layout's frame
+  states `top_to_bottom = True`; the height is what the layout establishes,
+  never a guess: the statement's correspondence's centre, the midpoint of each
+  two rows of a capacitor that it makes each other's images, and the centre of a
+  rail that it makes its own image (a procedural frame names its rail or its
+  correspondence as `axis`, or takes its `images`). The drawing refuses a frame
+  whose sources give two heights, naming each, one with none, and one whose
+  statements stand about two heights;
+- **both ways** inside both of its bands, so that its fill there is invariant
+  under a half turn about the frame's centre too.
+
+A strip's left-right band is the part of its width symmetric about its axis, and
+its top-bottom band the part of the box's height symmetric about its axis
+height. A frame that holds no pair and states no such symmetry, such as a bias
+frame, keeps the generator's own fill, beside its neighbours' mirrored squares,
+and so does a strip's part beyond its bands. Every square stands inside its
+strip, half the generator's space from a seam with another strip. The gate is
+the same: the PDK's mirrored fill, and a schematic that declares mirror images.
+A layout of one frame keeps the rule above, and `Cell.top_to_bottom`.
+
+When the top cell's fill is mirrored across the middle, or any of its strips is
+mirrored top to bottom, a separate counting action
 (`<block>_<pdk>_fill_mirrored.binpb`, the `fill_mirrored` output group of
 `<block>_<pdk>_layout`, consumed only by sign-off) counts the top cell's own
 fill polygons (excluding placed children's fill) against mirroring across the
-axis alone, by fill layer; if the axis-only comparison's generator reports
-failure (exiting with a non-zero code, writing no output, or writing an invalid
-fill GDS) or the axis-only mirrored fill refuses the layout, the counting action
-still succeeds and records a fixed reason beside the top cell's actual count so
-a comparison failure cannot block the filled GDS or downstream checks (such as
-DRC), while fatal faults of the counting action (such as a missing or signalled
-tool, corrupt input, or I/O error) leave the filled GDS untouched but still fail
-the sign-off report that the DRC test reads. The sign-off table lists the result
-as an ungraded `Note` line "Fill mirrored across the middle" (left out of the
-Rules pass tally; a layout whose top cell's fill isn't mirrored across the
-middle, including a parent whose only flagged cell is a placed child, has no
-such line). The render (`<block>_<pdk>_render`) hides the marks.
+axis alone, with every strip's top-to-bottom mirror dropped, by fill layer; if
+the axis-only comparison's generator reports failure (exiting with a non-zero
+code, writing no output, or writing an invalid fill GDS) or the axis-only
+mirrored fill refuses the layout, the counting action still succeeds and records
+a fixed reason beside the top cell's actual count so a comparison failure cannot
+block the filled GDS or downstream checks (such as DRC), while fatal faults of
+the counting action (such as a missing or signalled tool, corrupt input, or I/O
+error) leave the filled GDS untouched but still fail the sign-off report that
+the DRC test reads. The sign-off table lists the result as an ungraded `Note`
+line "Fill mirrored across the middle" (left out of the Rules pass tally; it
+names the frames whose strips are mirrored top to bottom; a layout whose top
+cell's fill isn't mirrored across the middle, including a parent whose only
+flagged cell is a placed child, has no such line). The render
+(`<block>_<pdk>_render`) hides the marks.
 
 A parent fills its blocks first, as each fills itself, and then its own area
 around them. It routes over a block on any of `m1` to `m5`, the metals that

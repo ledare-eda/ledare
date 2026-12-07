@@ -55,7 +55,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
-use expansion_rust_proto::ledare::stick::{PassedPin, UnpairedPin};
+use expansion_rust_proto::ledare::stick::{AxisHeight, FrameFill, PassedPin, RowPair, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
     Correspondence, Pair,
     correspondence::{Axis, Transform},
@@ -183,16 +183,16 @@ struct Paired {
 /// cell's pin without an image ([`Expander::refuse_idle`]): the front end
 /// gives its points images, so it isn't one that a variant's `when` leaves
 /// with no point, which is accepted; it holds no point that is its own
-/// image; and it doesn't itself ask for fill mirrored across the middle
-/// ([`marks_fill`]), as only a `mirror_y` without `within` in a layout of one
-/// frame does: one in a frame among several, or with `within` beside one that
-/// marks it, marks nothing, and is refused as any other. As the front end
-/// refuses a statement that pairs none in the text (decisions/routing.md,
-/// "Everything in a stick diagram is written out, ...").
-fn idle(variant: &Variant, s: &Symmetry) -> bool {
+/// image; and it doesn't itself ask for its frame's fill mirrored top to
+/// bottom ([`marks_fill`]), as a `mirror_y` without `within` does in any
+/// frame: one with `within` beside one that marks it marks nothing, and is
+/// refused as any other. As the front end refuses a statement that pairs none
+/// in the text (decisions/routing.md, "Everything in a stick diagram is
+/// written out, ...").
+fn idle(s: &Symmetry) -> bool {
     let images = &s.judged.images;
     let own = images.iter().any(|(a, b)| a == b);
-    !images.is_empty() && !own && !marks_fill(variant, s)
+    !images.is_empty() && !own && !marks_fill(s)
 }
 
 /// Two sets that the front end pairs whose contacts pair none as placed:
@@ -278,22 +278,32 @@ fn pin_words(contact: &str, net: &str) -> String {
 /// middle row as well as across its axis (expansion.proto's
 /// `Expanded.top_to_bottom`, copied to `Cell.top_to_bottom`): a layout of one
 /// frame, one of whose symmetry statements is a `mirror_y` without `within`.
-/// A layout of several frames never sets it. Nothing checks the drawn geometry
+/// A layout of several frames never sets it, and says it of each frame
+/// instead ([`Expander::frame_fills`]). Nothing checks the drawn geometry
 /// against the flag; it suits a drawing that is its own image top to bottom or
 /// by a half turn.
 pub(super) fn top_to_bottom(variant: &Variant) -> bool {
-    variant
-        .frames
-        .iter()
-        .flat_map(|&frame| &variant.frame(frame).symmetry)
-        .any(|s| marks_fill(variant, s))
+    variant.frames.len() == 1
+        && variant
+            .frames
+            .iter()
+            .flat_map(|&frame| &variant.frame(frame).symmetry)
+            .any(marks_fill)
 }
 
-/// Whether statement `s` of `variant` asks for fill mirrored across the middle
-/// row ([`top_to_bottom`]): a `mirror_y` without `within` in a layout of one
-/// frame. One with `within`, or in a frame among several, marks nothing.
-fn marks_fill(variant: &Variant, s: &Symmetry) -> bool {
-    variant.frames.len() == 1 && s.kind == SymmetryKind::MirrorY && s.within.is_none()
+/// Whether statement `s` asks for its frame's fill mirrored top to bottom: a
+/// `mirror_y` without `within`, in any frame, which speaks of its whole frame
+/// ([`top_to_bottom`] of a layout of one frame, [`Expander::frame_fills`] of
+/// several). One with `within` marks nothing.
+fn marks_fill(s: &Symmetry) -> bool {
+    s.kind == SymmetryKind::MirrorY && s.within.is_none()
+}
+
+/// Whether a band defined as `def` is a row whose pairs a statement's lines
+/// make row images, as `DeclaredFrame.images` holds them: a row of a
+/// capacitor.
+fn imaged_row(def: &Def) -> bool {
+    matches!(def, Def::Capacitors(_))
 }
 
 /// Why the gaps that a statement keeps images are held equal, which the
@@ -339,6 +349,88 @@ impl Expander<'_> {
         })
     }
 
+    /// Of a layout of several frames, what each frame's statements ask of its
+    /// fill (`Expanded.frame_fills`), frames left to right: whether a
+    /// `mirror_x` without `within` states its wiring mirrored about its axis,
+    /// and, of each `mirror_y` without `within` ([`marks_fill`]), what the
+    /// drawing reads its axis height from ([`Self::axis_height`]). None of a
+    /// layout of one frame, which asks it of the whole cell
+    /// ([`top_to_bottom`]).
+    pub(super) fn frame_fills(&self) -> Vec<FrameFill> {
+        let variant = self.variant;
+        if variant.frames.len() < 2 {
+            return Vec::new();
+        }
+        (variant.frames.iter())
+            .map(|&frame| {
+                let name = self.frame_name(frame);
+                let statements = &variant.frame(frame).symmetry;
+                FrameFill {
+                    left_to_right: (statements.iter())
+                        .any(|s| s.kind == SymmetryKind::MirrorX && s.within.is_none()),
+                    top_to_bottom: (statements.iter())
+                        .filter(|s| marks_fill(s))
+                        .map(|s| self.axis_height(frame, &name, s))
+                        .collect(),
+                    frame: name,
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
+    /// What establishes the axis height of `s`, a `mirror_y` without `within`
+    /// of frame `frame`, named `name`, which the expansion alone knows: its
+    /// correspondence, where it writes one; each rail, a tap row, that its
+    /// lines make their own image, the middle band of an odd number
+    /// (`Judged.lines`), but a resistors' or a diodes' body, which is no row;
+    /// and each two of its rows of a capacitor that its lines make each
+    /// other's images, a row that is its own image among them, its own of
+    /// `DeclaredFrame.images`. Each row by its label, its name in the placed
+    /// rows.
+    fn axis_height(&self, frame: Id, name: &str, s: &Symmetry) -> AxisHeight {
+        let variant = self.variant;
+        let bodies: BTreeSet<Id> = (variant.frame(frame).rows.iter())
+            .filter_map(|&id| match &variant.thing(id).def {
+                Def::Resistors(row) => Some(row.body),
+                Def::Diodes(row) => Some(row.body),
+                _ => None,
+            })
+            .collect();
+        let label = |id: Id| variant.thing(id).label.clone();
+        let rails = (s.judged.lines.iter())
+            .filter(|(a, b)| a == b && !bodies.contains(a))
+            .filter(|(a, _)| matches!(variant.thing(*a).def, Def::Rail(_)))
+            .filter_map(|(a, _)| label(*a))
+            .collect();
+        let images = (s.judged.lines.iter())
+            .filter(|(a, b)| {
+                imaged_row(&variant.thing(*a).def) && imaged_row(&variant.thing(*b).def)
+            })
+            .filter_map(|(a, b)| {
+                Some(RowPair {
+                    upper: label(*a)?,
+                    lower: label(*b)?,
+                    ..Default::default()
+                })
+            })
+            .collect();
+        let statement = format!("{name}.{}", s.text);
+        AxisHeight {
+            correspondence: if self.paired.contains(&s.range) {
+                statement.clone()
+            } else {
+                String::new()
+            },
+            statement,
+            start: s.range.start,
+            end: s.range.end,
+            rails,
+            images,
+            ..Default::default()
+        }
+    }
+
     /// Each statement's correspondence, in the order of the text.
     pub(super) fn correspond(&mut self) {
         let variant = self.variant;
@@ -380,7 +472,7 @@ impl Expander<'_> {
                 // Refused once every pin that it lists is in, after the
                 // passed pins' ([`Self::refuse_idle`]).
                 if pairs.is_empty() {
-                    if idle(variant, s) {
+                    if idle(s) {
                         self.idle
                             .push((name, s.range, placed_pairs_none(s, missed)));
                     }

@@ -211,12 +211,14 @@ before it.
 
 **Frames stand side by side** where `place_rows` is given frames in place of
 rows, as a diagram's frames stand ([stick_format.md](stick_format.md)), placed
-by `place_rows`: `frame(name, rows, gaps = [...], images = [...])` declares a
-frame, its rows from the top down with the gaps between them and any
-top-to-bottom row image pairs, which states nothing until `place_rows` takes it,
-and `place_rows` takes two frames or more, left to right, each placed about an
-axis of its own, the gaps between neighbouring frames in its `gaps`, each named
-by the two frames' names, and `align`, where they stand level: `"top"`,
+by `place_rows`:
+`frame(name, rows, gaps = [...], images = [...], top_to_bottom = ..., axis = ...)`
+declares a frame, its rows from the top down with the gaps between them, any
+top-to-bottom row image pairs, and whether its strip of the fill is mirrored top
+to bottom and about what (below), which states nothing until `place_rows` takes
+it, and `place_rows` takes two frames or more, left to right, each placed about
+an axis of its own, the gaps between neighbouring frames in its `gaps`, each
+named by the two frames' names, and `align`, where they stand level: `"top"`,
 `"bottom"`, or a tuple of rows' names, one of each frame, left to right, whose
 rails stand at one height. Placement spaces frames side by side by their rows'
 drawn shapes, not by the boxes that `exclude_fill` statements draw, so where two
@@ -241,32 +243,34 @@ their own midline: the keyword places no row, holds no gap equal, and states
 nothing of a frame-wide axis, wires, or cell fill. Where rows either side of a
 rail must stand at equal distances the script states `alike`, its wires'
 symmetry with `image` or `correspondence`, and top-to-bottom fill with
-`top_to_bottom()`. The host writes declarations.proto's frames, each named, with
-the frames' `gaps` and `align`, each stated gap with its source, the script's
-file and the line of its word's call, as Stick's front end writes a diagram's,
-and each frame's name and place, so that a report of the lowering places a
-frame's offset, `$frame.<name>`, at its `frame`'s call and the calls of the
-script's functions that made it (`drawing/frames_conflict.stk.star`); a
+`top_to_bottom()`, or of a frame among several with
+`frame(..., top_to_bottom = True, axis = ...)`, which may take the frame's
+`images` as its axis height. The host writes declarations.proto's frames, each
+named, with the frames' `gaps` and `align`, each stated gap with its source, the
+script's file and the line of its word's call, as Stick's front end writes a
+diagram's, and each frame's name and place, so that a report of the lowering
+places a frame's offset, `$frame.<name>`, at its `frame`'s call and the calls of
+the script's functions that made it (`drawing/frames_conflict.stk.star`); a
 diagram's index of its frames' tracks and columns is its own, as a script has
 none. A row's name is the rows' own across the frames, a frame's the frames'
 own, so a frame may be named as one of its rows, as a diagram's front end names
 a frame without a label by its top labelled band. One frame, rows and frames in
 one list, a row in two frames or in a frame and the list, `align` left out of
-frames or given of rows, a frame that no `place_rows` takes, and `top_to_bottom`
-of frames, which a diagram's `mirror_y` states of one frame alone, are refused,
-at their calls or once the script has run; a frame's name and its rows the rows'
-crate checks, as Python's `frame` does. **A matched group's centroids** are held
-as Stick's expansion holds a diagram's, by the one check that both make, once
-the script has run: a group that asks for a common centroid or equal second
-moments, whose members stand on the two sides of a gap that the lowering
-derives, between rows or between frames, in unequal shares, is refused at its
-first member's row, as the gap could move their centroids apart, but where the
-gaps that `alike` holds equal move them back together (Holds). A row counts a
-row of transistors' places, a row of capacitor units' and a row of a capacitor's
-units, and a row of cells' subcells' units of each capacitor and fingers of each
-MOSFET (Subcells). It counts no row of resistors, so it holds no group of
-resistors, in one layout or across subcells. The host's fixture
-`frames.stk.star` places two:
+frames or given of rows, a frame that no `place_rows` takes, and
+`top_to_bottom()` of frames, which a frame among several states of itself
+instead (`frame(..., top_to_bottom = True)`), are refused, at their calls or
+once the script has run; a frame's name and its rows the rows' crate checks, as
+Python's `frame` does. **A matched group's centroids** are held as Stick's
+expansion holds a diagram's, by the one check that both make, once the script
+has run: a group that asks for a common centroid or equal second moments, whose
+members stand on the two sides of a gap that the lowering derives, between rows
+or between frames, in unequal shares, is refused at its first member's row, as
+the gap could move their centroids apart, but where the gaps that `alike` holds
+equal move them back together (Holds). A row counts a row of transistors'
+places, a row of capacitor units' and a row of a capacitor's units, and a row of
+cells' subcells' units of each capacitor and fingers of each MOSFET (Subcells).
+It counts no row of resistors, so it holds no group of resistors, in one layout
+or across subcells. The host's fixture `frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
@@ -1344,7 +1348,23 @@ states itself,** as it states its images:
   spanning 70.002 to 90 µm across a 70.0025 µm middle row, starting 0.5 nm below
   the row, fills; the refusal about the axis is separate and unchanged — see
   [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
-  is refused.
+  is refused: a frame among several states it of its own strip.
+- **`frame(..., top_to_bottom = True, axis = ...)`** asks for that frame's strip
+  of the fill to be mirrored top to bottom about its axis height, as a diagram's
+  frame does by its `mirror_y` without `within` (`Cell.strips`;
+  [layout.md, Fill](layout.md#fill)). A script's correspondence belongs to no
+  frame, and its wiring may cross a seam, so the frame names what establishes
+  the height, as a script names its pins: `axis` names a rail of the frame,
+  whose centre it is, or a `mirror_y` correspondence by its name, whose centre
+  it is, the midpoint of its `about` pins or, where its centre is free across
+  the lines, the height about which the lowering placed its pairs. Without
+  `axis` the frame takes its `images`, each pair's midpoint, which must agree.
+  `top_to_bottom = True` with neither, `axis` without it, an `axis` that names a
+  row of the frame that is no rail, and one that names no `mirror_y` that the
+  script made are refused, at the call or once the script has run; the drawing
+  refuses a frame whose sources give two heights. Nothing of a script's states a
+  frame's strip mirrored left to right: a pair that its rows mirror about its
+  axis does.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
   two rows, the upper first,
   `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (an `Alike`

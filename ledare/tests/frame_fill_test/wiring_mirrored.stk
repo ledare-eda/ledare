@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A differential pair in a frame of its own beside its tail's, the tail M0 alone in its row, no
+    pair of devices, whose wiring its frame's `mirror_x` states mirrored about the frame's axis: its
+    tail column on the axis, which the pair's tail wire reaches across from the first frame, and its
+    bias wire out to a pin at each side. So the tail's strip of the fill is mirrored left to right
+    about its own axis though its rows mirror no pair, in a module whose pair passes the fill's gate
+    (the user's decision 7 of proposals/frame_fill.md).
+"""
+
+layout(
+    frames = [
+        pair_frame := frame(
+            columns = [
+                left_end(pair, ground_a),
+                inp_pin := column("inp", to = "top", pin = "top"),
+                outn_pin := column("outn", to = "bottom", pin = "bottom"),
+                outp_pin := column("outp", to = "bottom", pin = "bottom"),
+                inn_pin := column("inn", to = "top", pin = "top"),
+                right_end(pair, ground_a),
+            ],
+            rows = [
+                t_gates := track(
+                    wire("inp", [gate(pair, "inp"), inp_pin]),
+                    wire("inn", [gate(pair, "inn"), inn_pin]),
+                ),
+                pair := row("M1 | M2", sd = "down"),
+                t_drains := track(
+                    wire("outn", [contacts(pair, "outn"), outn_pin]),
+                    wire("outp", [contacts(pair, "outp"), outp_pin]),
+                ),
+                t_tail := track(wire("tail", contacts(pair, "tail"), tail_a := via(tail_col))),
+                ground_a := rail("vss", pin = True),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "outn": "outp"},
+                    columns = {inp_pin: inn_pin, outn_pin: outp_pin},
+                ),
+            ],
+        ),
+        tail_frame := frame(
+            columns = [
+                left_end(ground_b, tail_row),
+                bias_left := column("bias", to = "bottom", pin = "bottom"),
+                tail_col := column("tail"),
+                bias_right := column("bias", to = "bottom", pin = "bottom"),
+                right_end(ground_b, tail_row),
+            ],
+            rows = [
+                ground_b := rail("vss", contacts(tail_row, "vss")),
+                t_tail_b := track(
+                    wire("tail", [contacts(tail_row, "tail"), tail_b := via(tail_col)]),
+                ),
+                tail_row := row("M0", sd = "up"),
+                t_bias := track(wire("bias", bias_left, gate(tail_row, "bias"), bias_right)),
+            ],
+            symmetry = [
+                mirror_x(columns = {bias_left: bias_right, tail_col: tail_col}),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", ground_a, ground_b, layer = "m2"),
+    ],
+    statements = [
+        least_gap(pair_frame, tail_frame, 6000),
+        above(tail_a, tail_b),
+    ],
+)
