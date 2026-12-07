@@ -34,8 +34,9 @@ and of the reports cited. Built so far across these pull requests:
   in the channel on the legs' side, each by a stub to a via beyond the row's
   bound that an order of its own holds, as is every other via on that wire whose
   stack reaches the plates' metal; two rows' facing feet sharing one via where
-  nothing written parts them, and a column in brackets with feet held against
-  the feet written outside its brackets; the feet's rule moved to the graph
+  nothing written parts them; every wire's column in brackets held against the
+  joins written outside its brackets, which a diagram drew on the wrong side
+  before; the feet's rule moved to the graph
   (ledare/layout/routing/unit_feet.rs), which holds a script and a diagram
   alike; rows of units as row images and in the centroid guard;
   procedural_comparisons_test holding diagrams of `pair_single` and `two_bit` to

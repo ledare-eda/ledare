@@ -11,7 +11,10 @@
 //! written there, as the rows place them; an `end()` and the edges of its
 //! `to` at its ends. A column in brackets with sets stands among them,
 //! which no segment of the run says: it lands on the run between the
-//! first and the last of their vias (`Via.on`), as `Design.land` lands one.
+//! first and the last of their vias that stand right of every stop written
+//! before the brackets and left of every one written after them (`Via.on`;
+//! brackets.rs), as `Design.land` lands one, and where none does, the later
+//! of two joins that the rows place against the text is refused.
 //! A column whose `over` names one of those sets, or a part of one, stands
 //! on the middle contact of what it names, whose via rises to the column's
 //! layer, or between its middle two, landed on between their vias, as a
@@ -991,9 +994,7 @@ impl<'a> Expander<'a> {
             }
         }
         // A column in brackets against the stops of its group written before
-        // and after its brackets, each with a node (brackets.rs), judged of a
-        // run that takes feet (`in_order`).
-        let in_order = taken.iter().any(|t| t.foot.is_some());
+        // and after its brackets, each with a node (brackets.rs).
         let written = |k: usize| Written {
             index: k,
             x: middle(taken[k].contact),
@@ -1012,11 +1013,7 @@ impl<'a> Expander<'a> {
                     .map(written)
                     .collect()
             };
-            if in_order {
-                (side(true), side(false))
-            } else {
-                (Vec::new(), Vec::new())
-            }
+            (side(true), side(false))
         };
         // The stops in the order written: the contacts between two columns
         // as placed, the rest where the text puts them; and the columns'
@@ -1048,10 +1045,10 @@ impl<'a> Expander<'a> {
                             Spine::Gap(v, l, r) if v == via => Some((*l, *r)),
                             _ => None,
                         });
-                        // Of a judged run, those that a join refused, which
-                        // have no node, are left out, as they are outside.
+                        // Those that a join refused, which have no node, are
+                        // left out, as they are outside.
                         let members: Vec<usize> = (0..taken.len())
-                            .filter(|&k| taken[k].item == i && (!in_order || node_of(k).is_some()))
+                            .filter(|&k| taken[k].item == i && node_of(k).is_some())
                             .collect();
                         let (before, after) = outside(i);
                         // A column over a set stands on what its `over` names,

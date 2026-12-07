@@ -1134,17 +1134,14 @@ lands among its brackets' feet: the two take a via each, and the expansion
 refuses the later one's join, naming the column, where the rows place it at or
 left of the earlier, as facing feet stand. Write the column in brackets with
 both feet to land it on their shared via. A column in brackets with feet stands
-where [Where the joins stand](#where-the-joins-stand) puts it: it lands among
-the feet in its brackets that the rows place right of every foot written before
-the brackets and left of every one written after them. Where the rows place none
-there, the expansion refuses, naming the column, the later of two joins that
-they place against the text. Each variant refuses, at its place, a wire that
-takes feet from a track elsewhere, on the row's other side, beyond another band
-or in another frame, and a strap, a rail or a column's `over` that takes feet: a
-strap stands at its terminals' height, within the row's bound, where the plates'
-space keeps metal off, and a via on a foot stands within its own plate's space.
-This is a compensation pair's frame, its columns beyond the row's ends, so that
-their lower metal crosses no plate:
+where [Where the joins stand](#where-the-joins-stand) puts it, as any column in
+brackets does. Each variant refuses, at its place, a wire that takes feet from a
+track elsewhere, on the row's other side, beyond another band or in another
+frame, and a strap, a rail or a column's `over` that takes feet: a strap stands
+at its terminals' height, within the row's bound, where the plates' space keeps
+metal off, and a via on a foot stands within its own plate's space. This is a
+compensation pair's frame, its columns beyond the row's ends, so that their
+lower metal crosses no plate:
 
 ```python
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
@@ -1874,6 +1871,14 @@ against its contacts and gate vias:
   its right end is.
 
 There is one level of brackets, and a wire may have several.
+
+The rows place the contacts and gate vias, so a wire's text can ask for an order
+that they don't give. A column in brackets lands only on or between those of the
+contacts and gate vias in its brackets that the rows place right of everything
+written before the brackets and left of everything written after them. Where the
+rows place none there, or place a contact or gate via written after a column at
+or left of one written before it, the diagram is refused at the later of the two
+joins, naming the column.
 
 | Written | Says |
 | -- | -- |

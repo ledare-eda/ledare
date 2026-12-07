@@ -10237,47 +10237,53 @@ lowering chooses, which no process needs: one that doesn't stack vias would fail
 every m1-to-m3 via anyway).
 
 **A column in brackets is held against the joins written before and after its
-brackets, on the stops as the rows place them, in a run that takes feet of a row
-of capacitor units: it lands among the stops in its brackets that stand right of
-every stop written before them and left of every one written after, and where
-none does, the later of two joins that the rows place against the text is
-refused, naming the column.** stick_format.md's rule ("Where the joins stand")
-holds a column in brackets against what is written before and after them, as a
-column outside brackets is held. The run holds the latter by its groups: each
-group of stops between two columns written outside brackets stands right of the
-one before, or the later group's first join is refused, naming the columns
-between them. A column in brackets starts no group, so the stops written before
-and after its brackets, up to the next column outside brackets, stand in one
-group with those in them, as placed, and its landing (`Via.on`) spanned the
-first and the last stop in its brackets, which the rows may place on either side
-of a stop written outside them. Each such column is now judged on its group's
-stops, each by the middle of its contact's window across, as the groups are
-(expansion/brackets.rs, `stand`): it may land on the stops in its brackets that
-stand strictly right of every stop written before the brackets and strictly left
-of every one written after, its landing narrowed to the leftmost and the
-rightmost of them; a column over a set (`over`) stands on its middle contact or
-between its middle two, each of which must stand there. Where no stop in its
-brackets does, the later join is refused at its place, naming the column: one
-written after the brackets that the rows place at or left of one written before
-them, or of every stop in them; the brackets' join, where every stop in them
-stands at or left of one written before; or the join after them, where the stops
-in them stand on both sides of the place left and none in it. A stop whose join
-is already refused, as two facing feet are of which the column stands in
-brackets with one alone (expansion/feet.rs), counts on neither side. Only a run
-that takes feet is judged for now: Stick's other runs have the same gap, as
-`placed_order`'s rows with
-`wire("tail", [contacts(tail, "tail"), a], contacts(pair, "tail"))` land `a` on
-the via of `pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and are
-unrefused; judging every run changed no expansion in the repository's blocks,
-fixtures and framework tests when measured (step 3's review, round 4).
-*Rejected:* refusing a column in brackets wherever a stop written outside them
-stands between the first and the last stop in them (refuses texts that the rows
-can hold, the column landing on a stop clear of it); orders in the graph between
-the landing and the stops outside (the lowering would refuse what the rows can't
-hold in a proof's words, at no join, and `Via.on` can't hold a landing strictly
-between two stops); a landing narrowed to the place between two stops written
-outside the brackets where no stop in them stands (the landing's two nodes would
-be those stops, which it may stand on, against the text).
+brackets, on the stops as the rows place them, in every run: it lands among the
+stops in its brackets that stand right of every stop written before them and
+left of every one written after, and where none does, the later of two joins
+that the rows place against the text is refused, naming the column.**
+stick_format.md's rule ("Where the joins stand") holds a column in brackets
+against what is written before and after them, as a column outside brackets is
+held. The run holds the latter by its groups: each group of stops between two
+columns written outside brackets stands right of the one before, or the later
+group's first join is refused, naming the columns between them. A column in
+brackets starts no group, so the stops written before and after its brackets, up
+to the next column outside brackets, stand in one group with those in them, as
+placed, and its landing (`Via.on`) spanned the first and the last stop in its
+brackets, which the rows may place on either side of a stop written outside
+them: `placed_order`'s rows with
+`wire("tail", [contacts(tail, "tail"), a], contacts(pair, "tail"))` landed `a`
+on the via of `pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and nothing
+refused it. Each such column is judged on its group's stops, each by the middle
+of its contact's window across, as the groups are (expansion/brackets.rs,
+`stand`): it may land on the stops in its brackets that stand strictly right of
+every stop written before the brackets and strictly left of every one written
+after, its landing narrowed to the leftmost and the rightmost of them; a column
+over a set (`over`) stands on its middle contact or between its middle two, each
+of which must stand there. Where no stop in its brackets does, the later join is
+refused at its place, naming the column: one written after the brackets that the
+rows place at or left of one written before them, or of every stop in them; the
+brackets' join, where every stop in them stands at or left of one written
+before; or the join after them, where the stops in them stand on both sides of
+the place left and none in it. A stop whose join is already refused, as two
+facing feet are of which the column stands in brackets with one alone
+(expansion/feet.rs), counts on neither side. Turning the rule on for every run
+moved no drawn layout in the repository: the goldens, Stick's suites,
+//ledare/tests, //blocks and the framework tests, 5785 tests, passed unchanged,
+and no block's DRC or LVS ran again (step 3's review, round 4). A diagram whose
+column in brackets can't stand where the text puts it, which drew it on the
+wrong side before, is now refused. The expansion's fixtures
+`bracket_order_refused` and `bracket_order_landed` hold the rule on a row of
+transistors' contacts, and units_feet_cases_test on rows of capacitor units'
+feet. *Rejected:* the rule for a run that takes feet alone, as first written (it
+would leave ordinary contacts silently misplaced, against the text); refusing a
+column in brackets wherever a stop written outside them stands between the first
+and the last stop in them (refuses texts that the rows can hold, the column
+landing on a stop clear of it); orders in the graph between the landing and the
+stops outside (the lowering would refuse what the rows can't hold in a proof's
+words, at no join, and `Via.on` can't hold a landing strictly between two
+stops); a landing narrowed to the place between two stops written outside the
+brackets where no stop in them stands (the landing's two nodes would be those
+stops, which it may stand on, against the text).
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,

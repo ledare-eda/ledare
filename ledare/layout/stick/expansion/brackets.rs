@@ -16,12 +16,10 @@
 //! of the two that the rows place against the text is refused, naming the
 //! column ([`Expander::refuse_bracket`]).
 //!
-//! Only a run that takes feet of a row of capacitor units is judged so for
-//! now (`in_order`, run.rs): a feet wire's stops are feet of rows that face
-//! each other across a channel, which the rows place in any order. A run of
-//! other joins goes unjudged, as before (decisions/routing.md, "A column in
-//! brackets is held against the joins written before and after its brackets,
-//! ...").
+//! Every run is judged so: a row of transistors' contacts, cells' pins and a
+//! row of capacitor units' feet alike (decisions/routing.md, "A column in
+//! brackets is held against the joins written before and after its
+//! brackets, ...").
 
 use stick_frontend::variant::Id;
 
