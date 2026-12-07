@@ -403,17 +403,17 @@ the call tree, its part counting its share: `ledare/tests/paired_tiles_test`'s
 `diagram_paired` draws a symmetric pair of MIM capacitors in two tiles, each a
 subcell of one unit of each member in a mirrored row of units, standing on the
 block's axis, and `diagram_paired_through` places them in a subcell, both
-through DRC, LVS, matching and the symmetry test on both PDKs. A tool such as a
-sweep or standalone golden test runs the Rust steps as subprocesses through
-`DiagramLayout`, drawing each level's subcells first, the deepest first, and
-then the block, at the depth that the block's reference gives, which each
-fixture's `_drawn_golden` and `_goldens_alike_test` hold to the cells that its
-build's actions drew. A block's `name` with a `subcell_depth` below 1 fails,
-saying so (`no_levels_test`), and a call deeper than the block's depth fails its
-front end, naming the depth that the block needs, in the build and through
-`DiagramLayout` alike. A procedural layout draws subcells too, each a function
-of its script's top level that a row of cells places, its cut read from its
-declarations, a subcell that draws some units of a capacitor in rows of
+through DRC, LVS and the symmetry test, which compares the pair's parasitics, on
+both PDKs. A tool such as a sweep or standalone golden test runs the Rust steps
+as subprocesses through `DiagramLayout`, drawing each level's subcells first,
+the deepest first, and then the block, at the depth that the block's reference
+gives, which each fixture's `_drawn_golden` and `_goldens_alike_test` hold to
+the cells that its build's actions drew. A block's `name` with a `subcell_depth`
+below 1 fails, saying so (`no_levels_test`), and a call deeper than the block's
+depth fails its front end, naming the depth that the block needs, in the build
+and through `DiagramLayout` alike. A procedural layout draws subcells too, each
+a function of its script's top level that a row of cells places, its cut read
+from its declarations, a subcell that draws some units of a capacitor in rows of
 capacitor units among them, and the build draws them by the same templates, at
 the block's `subcell_depth`: the host's plan in step 1's place, which writes the
 parts, and each level's chains of the host's run and the drawing in place of the

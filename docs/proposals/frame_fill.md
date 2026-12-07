@@ -65,7 +65,7 @@ and of the reports cited. Built so far across these pull requests:
   may draw some of a capacitor's units, its part counting its share and the
   pairs that it pictures as a script's does; the front end's refusal is gone.
   `diagram_paired` and `diagram_paired_through` in ledare/tests/
-  paired_tiles_test pass DRC, LVS, matching and symmetry on both PDKs.
+  paired_tiles_test pass DRC, LVS and the symmetry test on both PDKs.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
@@ -677,7 +677,8 @@ it, but the diagram's rows and tracks are fixed in its text.
    diagrams of the script's `paired` and `paired_through`: two tiles, each a
    subcell of one unit of each member of a symmetric pair in a mirrored row of
    units, standing on the block's axis, and placed by a subcell that does,
-   through DRC, LVS, matching and symmetry on both PDKs;
+   through DRC, LVS and the symmetry test, which compares the pair's parasitics,
+   on both PDKs (the schematic asks for no matched group);
    procedural_comparisons_test holds their parts byte for byte, and each tile's
    rows, to the script's on gf180mcuD, the script's `tile(g)` named by the
    diagram's def at its place. Each tile's pins are one of each net, bn's and
