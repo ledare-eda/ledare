@@ -3490,6 +3490,52 @@ differences' dimension other than its own); a limit's dimension alone, as the
 checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed it and
 failed the run).
 
+**When a target's checks are planned (`spec_runner::plan::plan`),
+`ledare/spec/runner/limit_units.rs` checks every `between`, `within` and
+`within_relative` expectation (including values wrapped in `each`, `every` or
+`sum`) whose scalar bounds' units are fixed by the target's files, its planned
+sweeps, non-population measures' declared fields and plain value formulas of
+those, calling the three shared bound predicates in `ledare/spec/recording.rs`
+(`check_between_units`, `check_within_units`,
+`check_within_relative_target_unit`), and refuses before anything simulates if
+the run would refuse those units; every other unit refusal is the run's, after
+simulating.** The check runs once in `plan::plan` before any request is built,
+over the tests and resolved conditions that planning selects
+(`checked(spec, unsimulated, defers_layout)?.run`, `spec_formulas.expanded`,
+`resolve(&expanded, pdk)`), deduplicating conditions by their swept-axis unit
+signature so large sweeps pay once per distinct axis-unit tuple. A bound is
+eligible iff it is not a crossing bound (`!each`), converts with
+`spec_format::tree(bound, true)` with no statistics and
+`spec_formulas.in_place(&mut tree, &|_| true)` applied, every name resolves to
+an exact unit — a non-population measure's non-crossed figure via
+`spec_format::read_path(..., Across::Never)` whose unit is not `"any"`, a plain
+value formula (`formula::Value::Expression` / `Held::Value`) recursively with
+`Held::Table`, `Held::Keyed`, `Held::Conditions`, `Held::Unset` and anything
+that reaches one treated as `Unknown`, or a framework name (`p()`, `r()`,
+`pdk()`, `condition()`, `condition()["<axis>"]`, `layout()`, `process()`,
+`schematic()`) read through `Scope::named` on the same `Messages` and
+`BlockUnderTest` the run reads (unset or unreadable is `Unknown`, never an
+error) — and `quantity::evaluator::check(&tree, &units)` succeeds (a `check`
+error is `Unknown`). `between` requires both bounds known, `within` requires
+target and tolerance known, and `within_relative` requires target alone known;
+everything else is `Unknown` and left to the run. Refusals report the spec's
+location (`expectation.place`), the shared predicate's exact message (naming the
+written label template under `each(...)` rather than expanding `{}`), and a
+parenthesized provenance note (such as `(r().min_dc_gain is in dB)`) for
+non-fixed sources, deduplicated across conditions. Nothing else is checked at
+plan time: no `at_least`/`at_most`, no label inventory, no one-unit-per-label
+pass, no collision detection, and no imitation of table/keyed selection,
+staging, aggregation or naming, so by construction — and verified by
+`plan_accepts_every_cleanly_recorded_run` in
+`ledare/spec/runner/report_tests.rs` — whenever the run records cleanly,
+planning accepts. *Rejected:* the re-typing pass of PR #305 (imitated the run's
+selection, staging, aggregation and naming; ten disagreements in two reviews);
+running `evaluation.rs` on fabricated results (results are not representative of
+extractions, value-dependent errors are not separable from unit refusals, and
+placeholder values can decide a unit outcome); leaving all of it to the run (34
+of 34 statically undecided `between`/`within`/`within_relative` limits in the
+repository are decidable at plan time by this narrow check).
+
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`
 (ledare/spec/holds.proto) but its unset one, as a fixed value is a string, as

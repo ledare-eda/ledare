@@ -59,6 +59,12 @@ message TestRequirements {
   ledare.Quantity span_power = 11 [(ledare.dimension) = "ym^16"];
   ledare.Quantity span = 12 [(ledare.dimension) = "m"];
   ledare.Quantity long_mass = 13 [(ledare.dimension) = "g^34*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1"];
+  // Requirements used by plan-time limit unit tests.
+  ledare.Quantity min_dc_gain = 14 [(ledare.dimension) = "V/V"];
+  ledare.Quantity low = 15 [(ledare.dimension) = "V"];
+  ledare.Quantity high = 16 [(ledare.dimension) = "V"];
+  ledare.Quantity target = 17 [(ledare.dimension) = "V"];
+  ledare.Quantity gain_tol = 18 [(ledare.dimension) = "V/V"];
 }
 
 message LoadGroup {

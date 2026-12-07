@@ -83,6 +83,50 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
+/// Checks that a range's bounds are in one unit (`Expectation::between`).
+pub fn check_between_units(label: &str, low_unit: &str, high_unit: &str) -> Result<(), Error> {
+    if high_unit != low_unit {
+        return Err(Error(format!(
+            "{label}: a range's bounds are in one unit, not in {low_unit} and {high_unit}"
+        )));
+    }
+    Ok(())
+}
+
+/// Checks that `within`'s tolerance is in the unit of its target's differences
+/// (`Expectation::within`): `dB` about a level, `K` about `degC`, the target's
+/// own else.
+pub fn check_within_units(
+    label: &str,
+    target_unit: &str,
+    tolerance_unit: &str,
+) -> Result<(), Refusal> {
+    let difference = quantity::difference_unit(target_unit).map_err(Refusal::unit)?;
+    if tolerance_unit != difference {
+        return Err(Error(format!(
+            "{label}: a tolerance about a target in {target_unit} is in {difference}, the unit of \
+             its differences, not in {tolerance_unit}"
+        ))
+        .into());
+    }
+    Ok(())
+}
+
+/// Checks that `within_relative`'s target has a true zero
+/// (`Expectation::within_relative`): refused about a level or `degC`.
+pub fn check_within_relative_target_unit(label: &str, target_unit: &str) -> Result<(), Refusal> {
+    if !quantity::has_true_zero(target_unit).map_err(Refusal::unit)? {
+        let difference = quantity::difference_unit(target_unit).map_err(Refusal::unit)?;
+        return Err(Error(format!(
+            "{label}: a tolerance relative to a target in {target_unit} means nothing, as 0 \
+             {target_unit} is no zero of the quantity: state it in {difference}, within(target, \
+             tolerance)"
+        ))
+        .into());
+    }
+    Ok(())
+}
+
 /// An expectation labelled `label` of its values, each by its key, of
 /// several (`every`) or of one, named by nothing, waiting for its limit,
 /// which holds `holds` beside the use's requirement.
@@ -161,13 +205,7 @@ impl Expectation {
     pub fn between(&self, low: &Quantity, high: &Quantity) -> Result<Made, Refusal> {
         let (bottom, unit) = self.stated(low)?;
         let (top, top_unit) = self.stated(high)?;
-        if top_unit != unit {
-            return Err(Error(format!(
-                "{}: a range's bounds are in one unit, not in {unit} and {top_unit}",
-                self.label
-            ))
-            .into());
-        }
+        check_between_units(&self.label, &unit, &top_unit)?;
         self.made(limits::between(bottom, top)?, unit)
     }
 
@@ -177,15 +215,7 @@ impl Expectation {
     pub fn within(&self, target: &Quantity, tolerance: &Quantity) -> Result<Made, Refusal> {
         let (about, unit) = self.stated(target)?;
         let (by, by_unit) = self.stated(tolerance)?;
-        let difference = quantity::difference_unit(&unit).map_err(Refusal::unit)?;
-        if by_unit != difference {
-            return Err(Error(format!(
-                "{}: a tolerance about a target in {unit} is in {difference}, the unit of its \
-                 differences, not in {by_unit}",
-                self.label
-            ))
-            .into());
-        }
+        check_within_units(&self.label, &unit, &by_unit)?;
         self.made(limits::within(about, by)?, unit)
     }
 
@@ -193,15 +223,7 @@ impl Expectation {
     /// quantity whose 0 is no quantity, a level or degC.
     pub fn within_relative(&self, target: &Quantity, fraction: f64) -> Result<Made, Refusal> {
         let (about, unit) = self.stated(target)?;
-        if !quantity::has_true_zero(&unit).map_err(Refusal::unit)? {
-            let difference = quantity::difference_unit(&unit).map_err(Refusal::unit)?;
-            return Err(Error(format!(
-                "{}: a tolerance relative to a target in {unit} means nothing, as 0 {unit} is no \
-                 zero of the quantity: state it in {difference}, within(target, tolerance)",
-                self.label
-            ))
-            .into());
-        }
+        check_within_relative_target_unit(&self.label, &unit)?;
         self.made(limits::within_relative(about, fraction)?, unit)
     }
 

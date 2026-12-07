@@ -899,9 +899,22 @@ spec(
   unfixed table, or a statistic), the checker applies only dimension checks, and
   refuses a relative tolerance about a target that it types as a level or in
   `degC` (the checker first types a swept axis in its first stated unit, then
-  checks the other swept units in combination), leaving exact-unit checks to run
-  time. A requirement, parameter or PDK quantity read alone keeps its file's
-  unit.
+  checks the other swept units in combination), leaving exact-unit checks to
+  planning and run time. A requirement, parameter or PDK quantity read alone
+  keeps its file's unit. When the target's checks are planned, a `between`,
+  `within` or `within_relative` (including over `each`, `every` or `sum`) whose
+  scalar bounds' units are fixed by the target's files (`p()`, `r()`, `pdk()`,
+  `process()`, `layout()`, `schematic()`), its planned sweeps
+  (`condition()["<axis>"]`), non-population measures' declared fields and plain
+  value formulas of those (excluding tables, keyed dicts, crossing bounds and
+  statistics) is refused before anything simulates if the run would refuse those
+  units, naming the source of any file, sweep or declared-field unit in
+  parentheses (such as `(r().min_dc_gain is in dB)`); under `each(...)`, a plan
+  refusal names the label as written (its template) rather than expanding `{}`.
+  Every other unit refusal — including bounds that read a table, keyed dict,
+  crossing bound, statistic or unset field, `at_least` and `at_most` runtime
+  unit checks, and one-unit-per-label checks across expectations or conditions —
+  is the run's, after simulating.
 
 ## Axes of the block's own
 
