@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use circuit_rust_proto::ledare::{Mosfet, Polarity};
+use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, Polarity, module};
 
 use super::*;
 use crate::text::Value;
@@ -52,6 +52,62 @@ fn problems(rows: &[CellRow], devices: &Devices) -> Vec<(String, String, String)
         .into_iter()
         .map(|p| (p.path, p.wrong, p.valid))
         .collect()
+}
+
+/// A module named `name` whose netlist lists `nets`, as a schematic's does.
+fn listing(name: &str, nets: &[&str]) -> Module {
+    Module {
+        name: name.into(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.iter().map(|n| n.to_string()).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_tap_row_on_no_net_of_the_schematic_is_refused_at_its_row() {
+    // A plain tap row, a ring's and a second ring's, each on a net that
+    // the module hasn't, and a tap row of no net, each at its own row among
+    // the rows of transistors and taps, in the drawing's words; a row of
+    // transistors and a tap row on a net of the module's are none.
+    let ring = |net: &str, name: &str, ring: &str, around: &str| {
+        CellRow::Taps(Taps {
+            name: name.into(),
+            ring: ring.into(),
+            around: around.into(),
+            ..Taps::on(net)
+        })
+    };
+    let rows = [
+        ring("d is in other", "otop", "otop", "rtop"),
+        ring("vdd", "rtop", "rtop", ""),
+        row(&["MP"], None),
+        ring("vdd", "rbot", "rtop", ""),
+        ring("d is in other", "obot", "otop", "rtop"),
+        taps("vsx"),
+        row(&["MN"], None),
+        taps("vss"),
+        taps(""),
+    ];
+    let module = listing("blk", &["vdd", "vss", "d", "g"]);
+    let valid = "a tap row is on one of the schematic's nets: name it as the schematic does";
+    assert_eq!(
+        unknown_nets(&rows, &module)
+            .into_iter()
+            .map(|p| (p.path, p.wrong, p.valid))
+            .collect::<Vec<_>>(),
+        [
+            ("rows[0]", "blk has no net 'd is in other'"),
+            ("rows[4]", "blk has no net 'd is in other'"),
+            ("rows[5]", "blk has no net 'vsx'"),
+            ("rows[8]", "blk has no net ''"),
+        ]
+        .map(|(path, wrong)| (path.to_string(), wrong.to_string(), valid.to_string()))
+    );
+    let named = listing("blk", &["vdd", "vss", "d", "g", "d is in other", "vsx"]);
+    assert_eq!(unknown_nets(&rows[..8], &named), []);
 }
 
 #[test]

@@ -146,6 +146,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         .cloned()
         .unwrap_or_default();
     declared(&declarations)?;
+    nets_known(&declarations, &circuit)?;
     let again = request.again.as_option();
     let at: Option<Vec<Vec<i64>>> = again
         .and_then(|a| a.at.as_option())
@@ -583,6 +584,37 @@ fn gaps_declared(gaps: &[message::StatedGap]) -> Result<(), Failure> {
     for gap in gaps {
         if let StatedGap::AtLeast(nm) = gap_of(gap) {
             Gap::at_least(nm).map_err(|words| at_statement(gap, &words))?;
+        }
+    }
+    Ok(())
+}
+
+/// The first frame of `declarations`, from the left, whose tap rows stand
+/// on nets that `circuit`, the block's module, hasn't, refused as that
+/// frame's rows' problems (`checking::unknown_nets`), each at its row, by
+/// the frame's name and its place, as [`native::place_frames`] refuses a
+/// frame's: of every front end's rows, as each places them by [`place`],
+/// a subcell's of the block's module, as its other checks read it.
+fn nets_known(declarations: &message::Declarations, circuit: &Module) -> Result<(), Failure> {
+    for (index, frame) in declarations.frames.iter().enumerate() {
+        if frame.other {
+            continue;
+        }
+        let rows: Vec<CellRow> = frame
+            .rows
+            .iter()
+            .filter_map(|row| match native_of(row) {
+                Native::Cell(cell) => Some(cell),
+                _ => None,
+            })
+            .collect();
+        let problems = crate::checking::unknown_nets(&rows, circuit);
+        if !problems.is_empty() {
+            return Err(Failure::Problems {
+                problems,
+                frame: frame.name.clone(),
+                index,
+            });
         }
     }
     Ok(())

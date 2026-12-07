@@ -28,6 +28,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from types import MappingProxyType
 
 from ledare.circuit import circuit_pb2
+from ledare.circuit.devices import terminals
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.rows import declarations_pb2
@@ -587,7 +588,10 @@ def module(
     substrate to, a signal port on each of ``ports``, which the rows
     never draw without a contact, and a matched group of each of
     ``groups``' members, which the rows keep contacted alike
-    (rows/uncontacted.rs)."""
+    (rows/uncontacted.rs). Its nets are those of its ports, its devices'
+    terminals and its instances' connections, each once, in the order
+    first named, as a schematic lists them, which a tap row's net is one of
+    (rows/checking.rs's `unknown_nets`)."""
     module = circuit_pb2.Module()
     for net in grounds:
         module.ports.add(name=net, role=circuit_pb2.Port.GROUND)
@@ -603,6 +607,10 @@ def module(
     module.netlist.instances.extend(instances)
     for members in groups:
         module.netlist.intents.add().match.members.extend(sorted(members))
+    named = [p.name for p in module.ports]
+    named += [net for device in found for _, net in terminals(device)]
+    named += [c.net for i in instances for c in i.connections]
+    module.netlist.nets.extend(list(dict.fromkeys(n for n in named if n)))
     return module
 
 
