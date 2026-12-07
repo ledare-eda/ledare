@@ -189,3 +189,52 @@ fn a_diagram_of_one_frame_and_a_script_have_items_alone() {
     // Nothing to narrow by: no levels.
     assert!(DrawingParts::default().parts().is_empty());
 }
+
+#[test]
+fn a_straps_piece_to_a_column_is_the_straps_not_the_columns() {
+    // `strap("vss", g1, v, g2, layer = "m3")` between two frames, `v` a
+    // column of frame `b` (Sol's review of #301): the strap's piece from
+    // its landing on `g1` to `v`'s station on its line has one end that
+    // `v` holds and one that nothing holds, so it is of the strap's entry,
+    // of no frame, with the landing; only the station, which the column
+    // holds, is the column's, of frame `b`.
+    let mut expanded = two_frames();
+    expanded.frames[1].columns.push(ColumnIndex {
+        label: "v".into(),
+        nodes: names(&["v@strap"]),
+        ..Default::default()
+    });
+    expanded.provenance.extend([
+        origin("strap.x/g1", 210, 230, ""),
+        origin("v@strap", 225, 226, ""),
+        origin("strap.x/g1-v", 210, 230, ""),
+    ]);
+    expanded
+        .graph
+        .get_or_insert_default()
+        .segments
+        .push(Segment {
+            name: "strap.x/g1-v".into(),
+            start: "strap.x/g1".into(),
+            end: "v@strap".into(),
+            ..Default::default()
+        });
+    let found = DrawingParts::of(&expanded, false);
+    let item = |name: &str| {
+        found
+            .items
+            .iter()
+            .find(|item| item.members.iter().any(|m| m == name))
+            .unwrap_or_else(|| panic!("{name}'s item"))
+    };
+    assert_eq!(item("strap.x/g1-v").key(), "the entry that makes strap.x/g");
+    assert_eq!(item("strap.x/g1-v").frame, None);
+    assert_eq!(item("strap.x/g1").key(), "the entry that makes strap.x/g");
+    assert_eq!(item("v@strap").key(), "the column `v`");
+    assert_eq!(item("v@strap").frame, Some(1));
+    assert!(
+        !found.frames[1]
+            .members
+            .contains(&"strap.x/g1-v".to_string())
+    );
+}

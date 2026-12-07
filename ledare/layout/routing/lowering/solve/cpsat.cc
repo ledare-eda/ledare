@@ -40,6 +40,13 @@ constexpr absl::int128 kMostActivity = absl::int128{1} << 62;
 // relaxation take without loss.
 constexpr size_t kTieRun = 24;
 
+// The most trials that a narrowing makes of one level of its parts (Narrow):
+// each builds a model of the parts' rows and scans every row kept, work that
+// CP-SAT's deterministic time doesn't count, so their number is bounded too.
+// A deletion filter over a few frames ends well within it; one over many
+// items stops at it, its level's parts kept.
+constexpr int kPartTrials = 32;
+
 // A row of a model: the original rows' and the levels' held optima alike.
 struct Row {
   absl::Span<const int32_t> columns;
@@ -980,9 +987,10 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
   // parts asks no core. Where given, `core` gets those of them that CP-SAT's
   // assumptions single out.
   auto holds = [&](absl::Span<const int32_t> chosen, std::vector<int32_t>* core,
-                   bool guarded = true) -> absl::StatusOr<Holds> {
+                   bool guarded = true,
+                   double within = -1.0) -> absl::StatusOr<Holds> {
     const std::optional<SolveLimits> limit =
-        Limit(budget, conflict.work, limits);
+        Limit(within < 0 ? budget : within, conflict.work, limits);
     if (!limit.has_value()) {
       conflict.outcome = Outcome::kBudget;
       return Holds::kStopped;
@@ -1034,7 +1042,11 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
   std::vector<int32_t> base(rows.num_rows());
   for (int r = 0; r < rows.num_rows(); ++r) base[r] = r;
   const size_t block = static_cast<size_t>(rows.num_rows()) + 1;
-  for (int level = 0; level < parts.num_levels(); ++level) {
+  // What the parts' trials may spend in all, half of the budget, so that the
+  // other half is left for the rows' narrowing, however many of them stop.
+  const double allowance = budget / 2;
+  bool spent = false;
+  for (int level = 0; level < parts.num_levels() && !spent; ++level) {
     const absl::Span<const int64_t> starts =
         parts.starts.subspan(level * block, block);
     const auto of = [&](int32_t r) {
@@ -1065,11 +1077,21 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
     current.erase(std::unique(current.begin(), current.end()), current.end());
     // A deletion filter over the parts, as over the rows below, but that a
     // solve stopped by its limits counts as holding, the part kept, and goes
-    // on, as each trial is a part's rows whole and the next may end.
+    // on, as each trial is a part's rows whole and the next may end; within
+    // kPartTrials trials and what is left of the allowance, past either of
+    // which the level ends with the parts not yet dropped, and past the
+    // allowance every level after it too.
     bool clean = true;
     int needed = 0;
+    int trials = 0;
     int chunk = static_cast<int>(current.size());
     while (needed < static_cast<int>(current.size())) {
+      if (trials == kPartTrials ||
+          !Limit(allowance, conflict.work, limits).has_value()) {
+        spent = trials < kPartTrials;
+        clean = false;
+        break;
+      }
       chunk = std::min(chunk, static_cast<int>(current.size()) - needed);
       std::vector<int32_t> trial(current.begin(), current.begin() + needed);
       trial.insert(trial.end(), current.begin() + needed + chunk,
@@ -1077,18 +1099,16 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
       const std::vector<int32_t> trial_rows = rows_of(trial);
       Holds verdict = Holds::kYes;
       if (!trial_rows.empty()) {
+        ++trials;
         absl::StatusOr<Holds> found =
-            holds(trial_rows, nullptr, /*guarded=*/false);
+            holds(trial_rows, nullptr, /*guarded=*/false, allowance);
         if (!found.ok()) return found.status();
         verdict = *found;
       }
       if (verdict == Holds::kStopped) {
-        if (conflict.outcome == Outcome::kBudget) {
-          conflict.rows = rows_of(current);
-          conflict.kept.push_back(std::move(current));
-          conflict.needed.push_back(false);
-          return conflict;
-        }
+        // Stopped by its own limits, or by the allowance's end, which the
+        // next turn of the loop meets: the narrowing goes on either way, as
+        // the budget's other half is left.
         conflict.outcome = Outcome::kInfeasible;
         clean = false;
       }

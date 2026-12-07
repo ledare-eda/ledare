@@ -91,13 +91,23 @@ impl Limits {
     };
 
     /// The deterministic time that one solve of a conflict's narrowing may
-    /// take where `work` is the work limit asked for: [`NARROW_WORK_LIMIT`]
-    /// at a build's, [`cpsat::WORK_LIMIT`], and in proportion to it at any
-    /// other, as a tool that raises the work limit raises the narrowing's
-    /// with it (decisions/routing.md, "Budget the metric solve's work in
-    /// CP-SAT's deterministic time and its conflicts, ...").
+    /// take where `work` is the work limit asked for, a positive, finite
+    /// double: [`NARROW_WORK_LIMIT`] at a build's, [`cpsat::WORK_LIMIT`],
+    /// and in proportion to it at any other, `work` times their ratio, as a
+    /// tool that raises the work limit raises the narrowing's with it
+    /// (decisions/routing.md, "Budget the metric solve's work in CP-SAT's
+    /// deterministic time and its conflicts, ..."). The ratio is taken
+    /// first, so that no product passes a double's range; a work limit so
+    /// small that its fifth rounds to nothing gives the least positive
+    /// double, as a narrowing's limit is positive.
     pub fn narrow_of(work: f64) -> f64 {
-        work * NARROW_WORK_LIMIT / cpsat::WORK_LIMIT
+        const RATIO: f64 = NARROW_WORK_LIMIT / cpsat::WORK_LIMIT;
+        let narrow = work * RATIO;
+        if narrow > 0.0 {
+            narrow
+        } else {
+            f64::from_bits(1)
+        }
     }
 
     /// What one solve may take, as the native solver takes it.

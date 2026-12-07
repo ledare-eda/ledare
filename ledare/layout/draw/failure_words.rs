@@ -628,7 +628,7 @@ impl Tally {
     /// Of `conflict`, by `parts`; none where the narrowing narrowed by no
     /// part, or the drawing has no item.
     fn of(conflict: &Conflict, parts: &DrawingParts) -> Option<Tally> {
-        if conflict.parts.is_empty() || parts.items.is_empty() {
+        if parts.items.is_empty() {
             return None;
         }
         let given = parts.parts();
@@ -644,15 +644,19 @@ impl Tally {
             counts
         };
         let mut tally = Tally::default();
-        if parts.framed()
-            && let Some(found) = conflict.parts.first()
-        {
+        if parts.framed() {
+            // The frames that the narrowing kept, where it reached their
+            // level; else, as where the budget ran out before it began, every
+            // frame that a row is of, none shown needed.
+            let found = conflict.parts.first();
             let counts = count(0, parts.frames.len());
             tally.frames = (0..parts.frames.len())
-                .filter(|&f| counts[f] > 0 && found.kept.contains(&parts.frames[f].key()))
+                .filter(|&f| {
+                    counts[f] > 0 && found.is_none_or(|k| k.kept.contains(&parts.frames[f].key()))
+                })
                 .map(|f| (f, counts[f]))
                 .collect();
-            tally.frames_needed = found.needed;
+            tally.frames_needed = found.is_some_and(|k| k.needed);
         }
         let counts = count(items_level, parts.items.len());
         let mut order: Vec<usize> = (0..parts.items.len()).filter(|&i| counts[i] > 0).collect();
@@ -2014,6 +2018,46 @@ fn apart_notes(error: &Unproven, expanded: &Expanded) -> Vec<String> {
         .collect()
 }
 
+/// What the expansion says of each strap that lands on a rail's end beyond
+/// which the rail is taken on to columns that the strap doesn't list
+/// (`Expanded.run_on`), where the failure names a shape of each side, the
+/// rail's metal taken on or a column's landing on it and the strap's or
+/// another rail's that it lands on: an unproven separation by its pairs, a
+/// conflict by the routing objects and the points that its rows name. Each
+/// once, in the expansion's order (decisions/routing.md, "A strap that lands
+/// on a rail's end, where the rail's metal 1 is taken on beyond that end to
+/// a column that the strap doesn't list, ...").
+fn run_on_notes(failure: &Failure, expanded: &Expanded) -> Vec<String> {
+    let mut named: Vec<&str> = Vec::new();
+    match failure {
+        Failure::Unproven(error) => {
+            let (first, second) = owners(&error.lacking);
+            named.extend([first, second]);
+            for lack in &error.lacks {
+                named.extend([lack.first.as_str(), lack.second.as_str()]);
+            }
+        }
+        Failure::Constraint(error) => {
+            for row in error.conflict.iter().flat_map(|c| &c.rows) {
+                named.extend(row.names.iter().map(String::as_str));
+                named.extend(row.terms.iter().map(|(n, _)| point_of(n).0));
+            }
+        }
+        _ => return Vec::new(),
+    }
+    let names = |prefixes: &[String]| {
+        named
+            .iter()
+            .any(|n| prefixes.iter().any(|p| n.starts_with(p.as_str())))
+    };
+    expanded
+        .run_on
+        .iter()
+        .filter(|record| names(&record.rail) && names(&record.strap))
+        .map(|record| record.words.clone())
+        .collect()
+}
+
 /// The names of the failure's records that `found` places, each once, in
 /// the order first named (`_named`).
 fn named(
@@ -2542,7 +2586,35 @@ pub fn located_with(
         }
         None => named(failure, expanded, &found)?,
     };
+    // An item in words, at its place where `at` gives one, and of which
+    // frame; and a frame by its name.
+    let item_words = |item: &Item, at: &dyn Fn(usize, usize) -> Option<String>| -> String {
+        let own = match &item.kind {
+            PartKind::Entry { start, end, .. } => {
+                at(*start, *end).map_or_else(|| item.key(), |at| format!("the entry at {at}"))
+            }
+            _ => item.key(),
+        };
+        match item.frame {
+            Some(f) => format!("{own} of the frame `{}`", drawing.frames[f].name),
+            None if drawing.framed() => format!("{own}, of no frame"),
+            None => own,
+        }
+    };
+    let frame_words = |frame: &Frame| format!("`{}`", frame.name);
     if names.is_empty() {
+        // A stopped conflict of the drawing's parts says its rows by them
+        // though none of its items has a place, each entry as its parts
+        // name it.
+        if let (Failure::Constraint(error), Some(tally)) = (failure, &tally) {
+            let unplaced = |item: &Item| item_words(item, &|_, _| None);
+            let kept = kept_words(tally, &drawing, writer, &frame_words, &unplaced);
+            let said = constraint(error, None, &error.notes, Some(&kept));
+            return match asked {
+                None => Ok(said),
+                Some(asked) => with_room(said, (asked.find)(), None, &|_| Ok(None), &limit),
+            };
+        }
         let mut said = self::text(failure);
         // A work limit that names nothing placed still says where what a
         // drawing chose is: the note needs no name.
@@ -2596,38 +2668,29 @@ pub fn located_with(
         Failure::Constraint(error) => {
             // Of a stopped conflict of the drawing's parts, its rows by them,
             // each item where it stands, and of which frame.
-            let item = |item: &Item| -> String {
-                let own = match &item.kind {
-                    PartKind::Entry { start, end, .. } => {
-                        let place = Place {
-                            start: *start,
-                            end: *end,
-                            what: String::new(),
-                            callers: Vec::new(),
-                        };
-                        match at(name, &source, &place) {
-                            Ok(at) => format!("the entry at {at}"),
-                            Err(words) => {
-                                refused.borrow_mut().get_or_insert(words);
-                                item.key()
-                            }
-                        }
-                    }
-                    _ => item.key(),
+            let entry_at = |start: usize, end: usize| -> Option<String> {
+                let place = Place {
+                    start,
+                    end,
+                    what: String::new(),
+                    callers: Vec::new(),
                 };
-                match item.frame {
-                    Some(f) => format!("{own} of the frame `{}`", drawing.frames[f].name),
-                    None if drawing.framed() => format!("{own}, of no frame"),
-                    None => own,
+                match at(name, &source, &place) {
+                    Ok(at) => Some(at),
+                    Err(words) => {
+                        refused.borrow_mut().get_or_insert(words);
+                        None
+                    }
                 }
             };
-            let frame = |frame: &Frame| format!("`{}`", frame.name);
+            let item = |item: &Item| item_words(item, &entry_at);
             let kept = tally
                 .as_ref()
-                .map(|tally| kept_words(tally, &drawing, writer, &frame, &item));
+                .map(|tally| kept_words(tally, &drawing, writer, &frame_words, &item));
             // Located, its notes kept before the places.
             let mut parts = vec![constraint(error, Some(&locate), &[], kept.as_deref())];
             parts.extend(error.notes.iter().cloned());
+            parts.extend(run_on_notes(failure, expanded));
             parts.push(where_);
             joined(parts)
         }
@@ -2639,6 +2702,7 @@ pub fn located_with(
             let mut parts = vec![unproven(error, Some(&locate))];
             parts.extend(lacks);
             parts.extend(apart_notes(error, expanded));
+            parts.extend(run_on_notes(failure, expanded));
             parts.push(where_);
             joined(parts)
         }

@@ -218,17 +218,19 @@ struct Parts {
 // first, of each level of `parts` in turn, a deletion filter over its parts
 // that the rows kept so far are of, which drops a part's rows where the rest
 // still can't hold, by plain solves of the rows, which ask for no core, its
-// solves that stop counting as holding, so that it goes on past them; then,
-// of the rows that the parts kept, of the groups of rows
+// solves that stop counting as holding, so that it goes on past them, within
+// 32 trials a level and half of `budget` for every level together, past which
+// it keeps the parts not yet dropped, so that the other half is left for the
+// rows; then, of the rows that the parts kept, of the groups of rows
 // that share columns, the smallest that can't hold by itself, then the rows
 // that CP-SAT's assumptions single out of it, then a deletion filter, which
 // keeps what it can't drop in the order that it tries them, all within
 // `budget` of deterministic time, each solve within `limits`. Every solve of
 // the rows' narrowing enforces each row by a literal that the solve assumes. A
-// budget that runs out stops it at once, with the rows of the parts kept so
-// far. Returns
-// InvalidArgument and Internal as Minimize does, and InvalidArgument for a row
-// without terms or parts whose arrays disagree with the rows or each other.
+// budget that runs out stops the rows' narrowing at once, with the rows of the
+// parts kept. Returns InvalidArgument and Internal as Minimize does, and
+// InvalidArgument for a row without terms or parts whose arrays disagree with
+// the rows or each other.
 absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
                                 double budget, const SolveLimits& limits);
 

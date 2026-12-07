@@ -10,7 +10,7 @@
 //!
 //! An item is the track or the column that holds a node of the graph, as the
 //! open pairs of a work limit's words are grouped (`holders`), each node of
-//! all that hold it and a segment of the holder of its ends; else, of an
+//! all that hold it and a segment of the holder of both its ends; else, of an
 //! object of the placed rows, its band (`Origin.row`), with the band's
 //! offset, `$row.<band>`; else the entry that makes the name, by its text
 //! range (`Origin`'s `start` and `end`), as a strap, a statement or a
@@ -147,8 +147,12 @@ impl DrawingParts {
                 }
             }
         }
-        // A segment of the holder of both its ends, else of its start's,
-        // else of its end's, as `holders` holds it.
+        // A segment of the holder of both its ends, a track's run or a
+        // column's piece; one whose ends no one holder holds, as a strap's
+        // piece from its landing to a column, or a column's from its
+        // station to a track, is of what makes it, below, never of one end's
+        // holder alone, which would put a strap between frames in one
+        // frame's column (Sol's review of #301).
         let segments = expanded
             .graph
             .as_option()
@@ -159,12 +163,7 @@ impl DrawingParts {
             let none = Vec::new();
             let start = held.get(&segment.start).unwrap_or(&none);
             let end = held.get(&segment.end).unwrap_or(&none);
-            let holder = start
-                .iter()
-                .find(|at| end.contains(at))
-                .or_else(|| start.first())
-                .or_else(|| end.first());
-            if let Some(&at) = holder {
+            if let Some(&at) = start.iter().find(|at| end.contains(at)) {
                 add(&mut items, &mut of, at, &segment.name);
             }
         }

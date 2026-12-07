@@ -1109,6 +1109,45 @@ fn a_narrowing_by_parts_whose_budget_runs_out_keeps_the_parts_so_far() {
 }
 
 #[test]
+fn a_narrowing_whose_part_trials_all_stop_ends_their_level_and_narrows_rows() {
+    // Forty parts of a row each, x_i >= 0, and `apart`'s two rows, which
+    // can't hold, as part 40, at a work limit of 1e-9 units, at which every
+    // solve stops (`each_call_stops_at_its_own_work_limit`; Sol's review of
+    // #301): the level's trials stop at 32, its parts kept, none shown
+    // needed, and the rows' narrowing still makes its solve, which stops
+    // too, with every row; so 33 solves, not a trial for each chunk of the
+    // filter and the budget spent.
+    let mut written: Vec<(Vec<(i32, i64)>, Option<i64>, Option<i64>)> =
+        (0..40).map(|c| (vec![(c, 1)], Some(0), None)).collect();
+    written.push((vec![(40, 1), (41, -1)], Some(1), None));
+    written.push((vec![(40, -1), (41, 1)], Some(1), None));
+    let borrowed: Vec<Row<'_>> = written
+        .iter()
+        .map(|(terms, lo, hi)| (terms.as_slice(), *lo, *hi))
+        .collect();
+    let arrays = rows(&borrowed, 42, 0);
+    let mut each: Vec<Vec<i32>> = (0..40).map(|p| vec![p]).collect();
+    each.extend([vec![40], vec![40]]);
+    let of: Vec<&[i32]> = each.iter().map(Vec::as_slice).collect();
+    let (starts, parts, counts) = parts_arrays(&[(&of, 41)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let tiny = SolveLimits {
+        work: 1e-9,
+        ..SolveLimits::DEFAULT
+    };
+    let conflict = narrow_by(&arrays.rows(), &given, 20.0, tiny).unwrap();
+    assert_eq!(conflict.outcome, Outcome::WorkLimit);
+    assert_eq!(conflict.kept, [(0..41).collect::<Vec<i32>>()]);
+    assert_eq!(conflict.needed, [false]);
+    assert_eq!(conflict.solves, 33);
+    assert_eq!(conflict.rows, (0..42).collect::<Vec<i32>>());
+}
+
+#[test]
 fn a_narrowing_without_parts_keeps_none() {
     // No levels: the rows' narrowing alone, as `narrow` gives it.
     let arrays = three_frames();

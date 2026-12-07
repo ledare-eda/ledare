@@ -628,8 +628,10 @@ b.stk:3:36: n1: what makes n1";
         ),
         "{said}"
     );
-    // Without the drawing's parts, as a request that gives none, its first
-    // rows, as before.
+    // Where no trial ran, as where the metric's budget ran out before the
+    // narrowing began, or the request gave no parts: its rows by the
+    // drawing's parts all the same, each frame that they are of and the
+    // items by their rows, none said to be needed (Sol's review of #301).
     let Failure::Constraint(mut error) = stopped(KeptParts::default()) else {
         unreachable!()
     };
@@ -642,6 +644,139 @@ b.stk:3:36: n1: what makes n1";
         "diagram",
     )
     .expect("located");
+    assert!(
+        said.contains(
+            "these 40 of its 99 can't all hold, but not all of them may be needed.\nThey are of \
+             the diagram's frames `a` (25 rows) and `b` (5 rows).\nBy the 3 items of the \
+             diagram that they are of, the most rows first:\n"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("n1's row"), "{said}");
+    // A drawing of no items, as an expansion that places nothing: its first
+    // rows, as before.
+    let Failure::Constraint(error) = stopped(KeptParts::default()) else {
+        unreachable!()
+    };
+    let said = located(
+        &Failure::Constraint(error),
+        &Expanded::default(),
+        text.as_bytes(),
+        "b.stk",
+        "diagram",
+    )
+    .expect("located");
     assert!(said.contains("  and 10 more"), "{said}");
     assert!(said.contains("n1's row"), "{said}");
+}
+
+#[test]
+fn a_stopped_narrowing_of_rows_of_no_placed_item_says_them_by_the_frames() {
+    // 31 rows of frame `b`'s offset and of pads, no item's and so nothing
+    // placed (Sol's review of #301): the frames that they are of and the
+    // rows of no item, not the first 30 rows.
+    let (expanded, text) = two_frames();
+    let mut rows = Vec::new();
+    for k in 0..20 {
+        rows.push(Row::new(&[("$frame.b", 1)], k, None, "frame b's offset"));
+    }
+    for k in 0..11 {
+        rows.push(Row::new(&[("$pad.q.m1.x0", 1)], k, None, "a pad"));
+    }
+    let failure = Failure::Constraint(ConstraintFailure {
+        held: None,
+        conflict: Some(Conflict {
+            rows,
+            grid: 5,
+            factors: None,
+            of: 99,
+            stopped: "the metric solve's budget ran out".into(),
+            off_grid: false,
+            chooses: false,
+            parts: Vec::new(),
+        }),
+        reason: String::new(),
+        lead: Lead::Conflict,
+        notes: Vec::new(),
+        orders: Vec::new(),
+        crossings: None,
+    });
+    let said = located(&failure, &expanded, text.as_bytes(), "b.stk", "diagram").expect("located");
+    assert_eq!(
+        said,
+        "contradictory geometry constraints: the metric solve's budget ran out while narrowing \
+         them down: these 31 of its 99 can't all hold, but not all of them may be needed.\nThey \
+         are of the diagram's frame `b` (20 rows).\nAnd 31 rows of no item of the diagram's, as \
+         the rows' and the frames' offsets."
+    );
+}
+
+#[test]
+fn a_failure_that_names_a_rails_run_on_and_its_straps_landing_says_what_to_write() {
+    // The expansion's record of a strap that lands on `g2`'s left end,
+    // where `g2` is taken on to `v`, which the strap doesn't list
+    // (`Expanded.run_on`; Sol's review of #301): a conflict whose rows
+    // name `g2`'s metal taken on and the strap's landing on `g1` says its
+    // words after its own; one that names one side alone doesn't.
+    let text = "layout(\n    straps = [strap(\"vss\", g1, g2, layer = \"m3\")],\n)\n";
+    let start = text.find("strap(").expect("the strap") as u32;
+    let mut expanded = Expanded::default();
+    for name in ["g2/left_end-v", "strap.vss.g1-g2/g1", "g2.left_end"] {
+        expanded.provenance.push(Origin {
+            name: name.to_string(),
+            start,
+            end: start + 36,
+            what: format!("what makes {name}"),
+            ..Default::default()
+        });
+    }
+    expanded
+        .run_on
+        .push(expansion_rust_proto::ledare::stick::RunOnUnder {
+            rail: vec!["g2/left_end-".into(), "v@g2".into()],
+            strap: vec![
+                "strap.vss.g1-g2/".into(),
+                "g1/".into(),
+                "g1.".into(),
+                "native.g1.".into(),
+            ],
+            words: "The strap strap.vss.g1-g2 lands on `g2`'s left end: write it so.".into(),
+            ..Default::default()
+        });
+    let conflict = |rows: Vec<Row>| {
+        Failure::Constraint(ConstraintFailure {
+            held: None,
+            conflict: Some(Conflict {
+                rows,
+                grid: 5,
+                factors: None,
+                of: 9,
+                stopped: String::new(),
+                off_grid: false,
+                chooses: false,
+                parts: Vec::new(),
+            }),
+            reason: String::new(),
+            lead: Lead::Conflict,
+            notes: Vec::new(),
+            orders: Vec::new(),
+            crossings: None,
+        })
+    };
+    let named = |name: &str, variable: &str, lower: i64| Row {
+        names: vec![name.to_string()],
+        ..Row::new(&[(variable, 1)], lower, None, name)
+    };
+    let both = conflict(vec![
+        named("g2/left_end-v", "g2.left_end.x", 1),
+        named("strap.vss.g1-g2/g1", "strap.vss.g1-g2/g1.x", 0),
+    ]);
+    let said = located(&both, &expanded, text.as_bytes(), "b.stk", "diagram").expect("located");
+    assert!(
+        said.contains("\nThe strap strap.vss.g1-g2 lands on `g2`'s left end: write it so.\n"),
+        "{said}"
+    );
+    let one = conflict(vec![named("g2/left_end-v", "g2.left_end.x", 1)]);
+    let said = located(&one, &expanded, text.as_bytes(), "b.stk", "diagram").expect("located");
+    assert!(!said.contains("write it so"), "{said}");
 }

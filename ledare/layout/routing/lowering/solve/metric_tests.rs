@@ -1895,3 +1895,27 @@ fn a_conflict_names_the_parts_that_its_narrowing_kept() {
     // Rows p, q - p, q: frames [0], [0, 1], [1]; items [0], [0, 1], [1].
     assert_eq!(given.parts, [0, 0, 1, 1, 0, 0, 1, 1]);
 }
+
+#[test]
+fn a_narrowings_limit_is_a_fifth_of_the_work_limit_at_every_double() {
+    // A build's 10 of its 50, and a tool's fifth of what it asks, the
+    // ratio taken first: the largest work limits stay finite, and one whose
+    // fifth rounds to nothing gives the least positive double, which the
+    // native narrowing takes, rather than 0, which it refuses.
+    assert_eq!(Limits::narrow_of(cpsat::WORK_LIMIT), NARROW_WORK_LIMIT);
+    assert_eq!(Limits::narrow_of(1000.0), 200.0);
+    assert_eq!(Limits::narrow_of(0.5), 0.1);
+    for work in [1e308, f64::MAX] {
+        let narrow = Limits::narrow_of(work);
+        assert!(narrow.is_finite() && narrow < work, "{work}: {narrow}");
+    }
+    let least = f64::from_bits(1);
+    assert_eq!(Limits::narrow_of(least), least);
+    assert_eq!(Limits::narrow_of(4.0 * least), least);
+    let limits = Limits {
+        work: least,
+        narrow: Limits::narrow_of(least),
+        ..Limits::DEFAULT
+    };
+    assert!(limits.narrowing().work > 0.0);
+}
