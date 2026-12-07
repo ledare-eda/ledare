@@ -3250,3 +3250,58 @@ fn beside_another_frame_a_row_of_cells_keeps_what_cells_side_by_side_keep() {
         );
     }
 }
+
+#[test]
+fn beside_another_frame_the_seams_table_reads_the_layers_of_the_two_facing_rows() {
+    // gf180mcuD's seam's table holds poly 600 nm from poly where either
+    // side draws a resistor's marker (res_mk): a row of cells' poly 300 nm
+    // left of another frame's row's keeps it where that row draws the
+    // marker, 100 um above, as cells side by side and a row of cells and a
+    // row stacked read the layers of the two that face; but not where
+    // another row of the frame draws it, as far away.
+    use placed::facing::{Frame, Row, clearance};
+    let tech = tech("gf180mcuD");
+    let shape = |layer: &'static str, rect: Rect| spacing::Shape {
+        layer,
+        rect,
+        net: "",
+    };
+    let row = |name: &'static str, cells: bool, envelope: Rect| Row {
+        name,
+        offset: 0,
+        envelope,
+        clearance: 0,
+        cells,
+    };
+    let poly = r(0, 0, 1000, 1000);
+    let left = Frame {
+        rows: vec![row("stages", true, poly)],
+        shapes: vec![shape("poly", poly)],
+        owners: vec![Some("stages")],
+        edges: vec![None],
+        groups: Vec::new(),
+    };
+    let (near, far) = (r(1300, 0, 2300, 1000), r(1300, 100_000, 2300, 101_000));
+    // The marker of `owner`, a row of the right frame.
+    let right = |owner: &'static str| Frame {
+        rows: vec![
+            row("loads", false, r(1300, 0, 2300, 101_000)),
+            row("resistor", false, far),
+        ],
+        shapes: vec![shape("poly", near), shape("res_mk", far)],
+        owners: vec![Some("loads"), Some(owner)],
+        edges: vec![None, None],
+        groups: Vec::new(),
+    };
+    let need = |right: &Frame<'_>| {
+        clearance(
+            &tech,
+            LeastRows::default(),
+            std::slice::from_ref(&left),
+            right,
+        )
+        .expect("the rules")
+    };
+    assert_eq!(need(&right("loads")), 1000 + 600 - 1300);
+    assert_eq!(need(&right("resistor")), 0);
+}

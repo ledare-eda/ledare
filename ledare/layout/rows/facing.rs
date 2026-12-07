@@ -136,13 +136,16 @@ impl From<tech::Error> for Error {
 /// not overlapping. Only shapes within reach of each other across are
 /// paired. Where a row of cells' cell's shape is one of the two, they keep
 /// too what cells side by side and a row of cells stacked with other rows
-/// keep (`cell_rules`): the seam's table between their layers, a MIM
-/// capacitor's bottom plate's space by its piece, and two cuts of a layer
-/// whose PDK holds its arrays further apart the arrays' reach, as across a
-/// gap that a lowering may widen; but two fill markers of cells of one
-/// `exclude_fill` group on one layer none, as the layout merges them. And a
-/// row of transistors' or taps' implant and well stay out of a row of
-/// cells' box, which no rule spaces ([`facing_boxes`]).
+/// keep (`cell_rules`): the seam's table between their layers, the layers
+/// present those that the two shapes' rows draw, a row of cells' its cells'
+/// (as the stacking reads a row of cells and a row, and cells side by side
+/// the cells before a cell and the cell), a MIM capacitor's bottom plate's
+/// space by its piece, and two cuts of a layer whose PDK holds its arrays
+/// further apart the arrays' reach, as across a gap that a lowering may
+/// widen; but two fill markers of cells of one `exclude_fill` group on one
+/// layer none, as the layout merges them. And a row of transistors' or
+/// taps' implant and well stay out of a row of cells' box, which no rule
+/// spaces ([`facing_boxes`]).
 pub fn facing(
     tech: &Tech,
     least: LeastRows,
@@ -154,15 +157,19 @@ pub fn facing(
     let right_sides = sides(tech, least, right, left.len())?;
     for (k, frame) in left.iter().enumerate() {
         let left_sides = sides(tech, least, frame, k)?;
-        // The layers that either frame draws, which the seam's table reads.
-        let present: BTreeSet<&str> = (frame.shapes.iter())
+        // The layers that either frame draws, which bound those that any
+        // two of their rows draw: the seam's table reads no more of them to
+        // find how far a shape reaches.
+        let every: BTreeSet<&str> = (frame.shapes.iter())
             .chain(&right.shapes)
             .map(|s| s.layer)
             .collect();
         let seams = Seams {
             tech,
             least,
-            present: &present,
+            every: &every,
+            left: &left_sides.units,
+            right: &right_sides.units,
         };
         facing_sides(tech, &seams, &left_sides, &right_sides, nearer, &mut found)?;
         facing_passives(tech, frame, k, right, left.len(), nearer, &mut found)?;
@@ -205,7 +212,9 @@ pub fn clearance(
 /// layer, with its edges and its rectangle between them where the rows
 /// stand; whether a row of cells' cell draws it, with its space as a MIM
 /// capacitor's bottom plate's piece (`cell_rules::bottom_plates`) and its
-/// `exclude_fill` group's, of a fill marker that the layout merges.
+/// `exclude_fill` group's, of a fill marker that the layout merges; and its
+/// unit, the row that owns it, or of a shape that no row owns, the frame's
+/// shapes that no row owns, by its index among its side's `units`.
 struct Item<'a> {
     obstacle: Obstacle<'a>,
     edges: Edges,
@@ -213,13 +222,16 @@ struct Item<'a> {
     cell: bool,
     plate: i64,
     group: Option<usize>,
+    unit: usize,
 }
 
 /// A frame's shapes as [`facing`] reads them: each obstacle, and each of
-/// its implants, with its edges and its rectangle between them.
+/// its implants, with its edges and its rectangle between them; and the
+/// layers that each unit of its shapes draws ([`Item`]'s `unit`).
 struct Side<'a> {
     obstacles: Vec<Item<'a>>,
     implants: Vec<Item<'a>>,
+    units: Vec<BTreeSet<&'a str>>,
 }
 
 /// The offset of row `name` among `rows`, as Python's dict of the rows'
@@ -249,6 +261,23 @@ fn sides<'a>(
         cell_rules::bottom_plates(tech, &layers, &rects)
     };
     let group = |i: usize| native.groups.get(i).copied().flatten();
+    // Each shape's unit, by its owner, the shapes that no row owns one unit,
+    // and the layers that each unit draws.
+    let mut owners: Vec<Option<&str>> = Vec::new();
+    let mut units: Vec<BTreeSet<&'a str>> = Vec::new();
+    let mut unit_of = Vec::with_capacity(native.shapes.len());
+    for (s, owner) in native.shapes.iter().zip(&native.owners) {
+        let unit = match owners.iter().position(|o| o == owner) {
+            Some(unit) => unit,
+            None => {
+                owners.push(*owner);
+                units.push(BTreeSet::new());
+                owners.len() - 1
+            }
+        };
+        units[unit].insert(s.layer);
+        unit_of.push(unit);
+    }
     let mut obstacles = Vec::new();
     for o in obstacles_of(tech, &native.shapes, least)? {
         let shape = if o.plate {
@@ -264,6 +293,7 @@ fn sides<'a>(
             cell: of_cell(o.of),
             plate: plates[o.of],
             group: group(o.of),
+            unit: unit_of[o.of],
         });
     }
     let mut implants = Vec::new();
@@ -284,12 +314,14 @@ fn sides<'a>(
                 cell: of_cell(i),
                 plate: 0,
                 group: None,
+                unit: unit_of[i],
             });
         }
     }
     Ok(Side {
         obstacles,
         implants,
+        units,
     })
 }
 
@@ -340,33 +372,68 @@ fn read(native: &Frame<'_>, frame: usize, shape: usize) -> Result<(Edges, Rect),
 
 /// What a row of cells' cell's shape keeps from a shape that it faces
 /// beyond the rules that [`facing`] keeps between any two: the seam's table
-/// between their layers, the layers that `present` holds those that either
-/// frame draws, and two cuts of one layer whose PDK holds its arrays
-/// further apart the arrays' reach (`cell_rules`), each pair of layers
-/// read once.
+/// between their layers, the layers present those that the two shapes'
+/// units draw (`left` and `right`, by unit, [`Item`]'s `unit`), and two cuts
+/// of one layer whose PDK holds its arrays further apart the arrays' reach
+/// (`cell_rules`); and the most that it keeps, of the layers that either
+/// frame draws, `every`, as a search's bound. Each read once.
 struct Seams<'t, 'p> {
     tech: &'t Tech,
     least: LeastRows,
-    present: &'p BTreeSet<&'p str>,
+    every: &'p BTreeSet<&'p str>,
+    left: &'p [BTreeSet<&'p str>],
+    right: &'p [BTreeSet<&'p str>],
+}
+
+/// What [`Seams`] has read: of two layers, the most that they keep; and of
+/// two units, by their indices, and two layers, what they keep.
+#[derive(Default)]
+struct Known {
+    most: BTreeMap<(String, String), i64>,
+    units: BTreeMap<(usize, usize, String, String), i64>,
 }
 
 impl Seams<'_, '_> {
     /// The space between a cell's shape on `a` and a shape on `b` that the
-    /// rules between any two shapes needn't hold.
-    fn space(
-        &self,
-        known: &mut BTreeMap<(String, String), i64>,
-        a: &str,
-        b: &str,
-    ) -> Result<i64, Error> {
-        if let Some(&found) = known.get(&(a.to_string(), b.to_string())) {
-            return Ok(found);
-        }
-        let mut found = cell_rules::space(self.tech, self.least, a, b, self.present)?;
+    /// rules between any two shapes needn't hold, the layers present
+    /// `present`.
+    fn read(&self, a: &str, b: &str, present: &BTreeSet<&str>) -> Result<i64, Error> {
+        let mut found = cell_rules::space(self.tech, self.least, a, b, present)?;
         if a == b {
             found = found.max(cell_rules::array_keep_of(self.tech, a).unwrap_or(0));
         }
-        known.insert((a.to_string(), b.to_string()), found);
+        Ok(found)
+    }
+
+    /// The most space between a cell's shape on `a` and a shape on `b` of
+    /// any two units of the frames: what they keep with every layer that
+    /// either frame draws present, as a `when` of the seam's table only adds.
+    fn most(&self, known: &mut Known, a: &str, b: &str) -> Result<i64, Error> {
+        let key = (a.to_string(), b.to_string());
+        if let Some(&found) = known.most.get(&key) {
+            return Ok(found);
+        }
+        let found = self.read(a, b, self.every)?;
+        known.most.insert(key, found);
+        Ok(found)
+    }
+
+    /// The space between a cell's shape on `a` of the left unit `u` and a
+    /// shape on `b` of the right unit `v`: what they keep with the layers
+    /// that the two units draw present.
+    fn between(
+        &self,
+        known: &mut Known,
+        (u, a): (usize, &str),
+        (v, b): (usize, &str),
+    ) -> Result<i64, Error> {
+        let key = (u, v, a.to_string(), b.to_string());
+        if let Some(&found) = known.units.get(&key) {
+            return Ok(found);
+        }
+        let present: BTreeSet<&str> = self.left[u].union(&self.right[v]).copied().collect();
+        let found = self.read(a, b, &present)?;
+        known.units.insert(key, found);
         Ok(found)
     }
 }
@@ -416,7 +483,7 @@ fn facing_sides(
             )
         })
         .collect();
-    let mut known: BTreeMap<(String, String), i64> = BTreeMap::new();
+    let mut known = Known::default();
     for item in &left.obstacles {
         let (o, a) = (&item.obstacle, item.rect);
         if o.plate {
@@ -434,10 +501,11 @@ fn facing_sides(
         {
             let between = layer_space(tech, o.layer, layer)?;
             let same = *layer == o.layer;
-            // What a cell's shape keeps beyond the rules, where one may
-            // stand among the two.
+            // The most that a cell's shape keeps beyond the rules, of any
+            // two units, where one may stand among the two: how far the
+            // search reaches.
             let seam = if item.cell || any_cell {
-                seams.space(&mut known, o.layer, layer)?
+                seams.most(&mut known, o.layer, layer)?
             } else {
                 0
             };
@@ -474,6 +542,11 @@ fn facing_sides(
                     between
                 };
                 if item.cell || other.cell {
+                    let seam = seams.between(
+                        &mut known,
+                        (item.unit, o.layer),
+                        (other.unit, other.obstacle.layer),
+                    )?;
                     space = space.max(seam);
                     if same {
                         space = space.max(item.plate).max(other.plate);
