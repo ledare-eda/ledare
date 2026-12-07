@@ -7,9 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-07, from two downstream reports and a discussion
 with the user that day ([The user's direction](#the-users-direction)), and
-revised the same day after two reviews of #288, which read the simulator's side
-([Where the code stands](#where-the-code-stands)). Nothing is built; whether and
-when to build it is open ([Open](#open), 1). It does not wait on
+revised the same day after three reviews of #288, which read the simulator's
+side ([Where the code stands](#where-the-code-stands)). Nothing is built;
+whether and when to build it is open ([Open](#open), 1). It does not wait on
 [block_under_test_in_rust.md](block_under_test_in_rust.md), written the same day
 ([The splice](#the-splice)). The figures of this repository are of main
 `8d3e1dd98`; those of the downstream repository were read there on 2026-12-07,
@@ -77,11 +77,11 @@ children are drawn before it is.
 ## What
 
 **A variant without a layout states the form of each child that its spec check
-simulates otherwise than as its schematic, by the field of the parent's
-parameters that the child fills: `child_forms = {"cdac": "extracted"}`. An
-extracted child is the module of cards that the child's own check after layout
-is given, with that check's places, units and scale of the stress, in place of
-each instance that the parent's schematic places of that field.**
+doesn't simulate as a plain schematic, by the field of the parent's parameters
+that the child fills: `child_forms = {"cdac": "extracted"}`. An extracted child
+is the module of cards that the child's own check after layout is given, with
+that check's places, units and scale of the stress, in place of each instance
+that the parent's schematic places of that field.**
 
 ```python
 # In the converter's package.
@@ -160,13 +160,14 @@ drawn ([Left for later](#left-for-later)).
   gives each placement of a module that varies a module of its own, and of a
   module of cards it says that it "is placed N times, but a Monte Carlo sample
   deals each instance's random values on its devices' lines"
-  (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). It copies a
-  module's scale of the stress to each copy and keeps the original's entry, and
-  refuses a scale that is left without a module. A fixture's driver places its
-  gate's module again, the block under test's top or, of `child`, the module
-  that the top places as that instance (ledare/spec/runner/testbench.rs,
-  `gate_module`): the inverter's bench drives with the inverter,
-  `driver(dut())`, the buffer's with its first stage,
+  (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). Its copying of
+  a module carries the module's scale of the stress to each copy but keeps the
+  original's entry, and it refuses a scale that is left without a module; a
+  module of cards is refused before that, so lifting that refusal alone would
+  end there. A fixture's driver places its gate's module again, the block under
+  test's top or, of `child`, the module that the top places as that instance
+  (ledare/spec/runner/testbench.rs, `gate_module`): the inverter's bench drives
+  with the inverter, `driver(dut())`, the buffer's with its first stage,
   `driver(dut(), child = "X1")`. No spec check here meets the refusal, as
   neither spec has a Monte Carlo test; a test of the compile program asserts it
   (netlister_tests.rs).
@@ -213,9 +214,10 @@ and none of it run ([Not measured](#not-measured)).
 
 A child's form is one of:
 
-- **`"schematic"`**, the default, which no entry states: the child's schematic,
-  with its own children as its target states them
-  ([Grandchildren](#grandchildren)).
+- **`"schematic"`**: the child's schematic, with its own children as its target
+  has them ([Grandchildren](#grandchildren)). It is what a child that carries no
+  forms is, and no entry states it of one. Of a child that carries forms, the
+  parent states it.
 - **`"extracted"`**: the netlist extracted from the child's layout on the
   process, flat, so with everything below it and the wiring between.
 - **`"reduced"`**, later: the child's schematic with a stated model of what its
@@ -236,22 +238,25 @@ On a `ledare_variant` that states `layout = False`, and nowhere else at first
   extracts everything flat, and a check before layout that the tables read as
   the schematic's.
 
-A target *states* forms in its `child_forms`, and *carries* them where it states
-any or one of its effective children carries them: its own `children` in place
-of its block's, and its block's for the rest, as a variant has them today. Only
-a variant without a layout may carry forms. Anything else whose effective
-children include one that carries them is refused when it is analysed, naming
-the child and the fix: a block, a variant with a layout, and a `ledare_sweep`,
-whose variants' forms are left for later. A variant of a variant that carries
-forms has its children, so it carries theirs and must be without a layout too;
-`child_forms` itself isn't inherited, as a variant's other facts aren't, so it
-states its own. So a target that carries none builds what it built, byte for
-byte, and none becomes a spliced check unasked: a parent that may not carry
-forms is refused instead.
+A target *carries* forms where it has an entry in effect: its own `child_forms`,
+and under them its block's, as a variant of a variant has its block's `children`
+under its own. Only a variant without a layout may carry forms. A target that
+carries none builds what it built, byte for byte.
 
-A form that isn't one of the three, and `"schematic"` stated, are refused when
-the BUILD file loads; a field that the block's children don't have, when the
-target is analysed, as a variant's BUILD file can't read its block's.
+**Every form in effect is stated by the parent that simulates it.** A field
+whose effective child carries forms must have an entry: `"schematic"`, the child
+as its own target has it, or `"extracted"`. Without one the target is refused
+when it is analysed, whatever kind it is, naming the field, the child and what
+to state. So no target becomes a spliced check by an edit elsewhere. A child
+that takes on forms breaks each parent that names it until that parent says so,
+or, where it is a block or has a layout and so can't, names another child; as a
+stage added to a block breaks each of its variants until it states the count.
+
+The other refusals: a form that isn't one of the three, when the BUILD file
+loads; and when the target is analysed, as a variant's BUILD file can't read its
+block's, a field that the block's children don't have, `"schematic"` of a child
+that carries no forms, which says nothing, and a `ledare_sweep` of a target that
+carries forms, whose variants' forms are left for later.
 
 ### What a parent reads of a child
 
@@ -350,10 +355,11 @@ simulated as its own target's check is given it.
 
 - **Extracted means the whole subtree.** A child's extraction is flat. Nothing
   below it can be chosen.
-- **A schematic child carries its target's forms.** A target that carries none
-  is schematics all the way down, as today.
-- **A parent opts in by naming the target**, with the `children` that a variant
-  already has.
+- **A child stated as `"schematic"` is as its own target has it,** with its
+  children in the forms that it carries. A target that carries none is
+  schematics all the way down, as today.
+- **A parent opts in twice over.** It names the target, with the `children` that
+  a variant already has, and it states the field.
 
 ```python
 # blocks/comparator: three of its children are laid out.
@@ -374,7 +380,11 @@ ledare_variant(
     block = ":sar_adc",
     layout = False,
     children = {"comparator": "//blocks/comparator:comparator_children_laid_out"},
-    child_forms = {"cdac": "extracted", "dac_driver": "extracted"},
+    child_forms = {
+        "comparator": "schematic",
+        "cdac": "extracted",
+        "dac_driver": "extracted",
+    },
 )
 ```
 
@@ -529,17 +539,18 @@ network, good for gain and power and approximate for 12-bit settling.
 2. **A module of cards placed more than once, under Monte Carlo.** The compile
    program gives each placement of a module of cards a module of its own, and
    moves to it what the module carries: its units and its places, found by the
-   module that it was made of, and its scale of the stress, which today is
-   copied to a copy while the original's entry stays and is then refused as a
-   scale without a module. This is the one step that changes the simulation
-   pipeline (`ledare/toolbox/ngspice/compile`), and it stands without the rest:
-   the refusal meets a check after layout whose bench drives the block with
-   copies of itself, `driver(dut())`, as the inverter's does, once its spec has
-   a Monte Carlo test, which it hasn't. A fixture of that shape holds it on both
-   PDKs: each copy's draws its own, and on the PDK whose stress is Ledare's
-   estimate, the stress read back. The compile program's test that asserts the
-   refusal changes on purpose, and every netlist that the program writes today
-   is held as it is.
+   module that it was made of, and its scale of the stress. The program's
+   copying of a module keeps the original's entry beside the copies', which it
+   would then refuse as a scale without a module, so for a module of cards the
+   entry moves. This is the one step that changes the simulation pipeline
+   (`ledare/toolbox/ngspice/compile`), and it stands without the rest: the
+   refusal meets a check after layout whose bench drives the block with copies
+   of itself, `driver(dut())`, as the inverter's does, once its spec has a Monte
+   Carlo test, which it hasn't. A fixture of that shape holds it on both PDKs:
+   each copy's draws its own, and on the PDK whose stress is Ledare's estimate,
+   the stress read back. The compile program's test that asserts the refusal
+   changes on purpose, and every netlist that the program writes today is held
+   as it is.
 
 3. **A block's files reach its parents.** The target of files by process, and
    its provider. No check changes.
@@ -559,9 +570,10 @@ network, good for gain and power and approximate for 12-bit settling.
 5. **The view and the summary.** The toggle, the box, the badges and the tree,
    described in docs/bench_format.md.
 
-6. **Depth.** A schematic child that carries its target's forms: the pool's rule
-   takes such a child's file, and a specimen of three levels holds it, with a
-   module that two children bring.
+6. **Depth.** A child stated as `"schematic"` that carries forms: the pool's
+   rule takes such a child's file, and a specimen of three levels holds it, with
+   a module that two children bring, and a parent that leaves the field unstated
+   refused.
 
 7. **The reduced form,** if step 1 asks for it, as a design of its own.
 
@@ -587,9 +599,9 @@ rerun; the step's merge request says what did.
   block that names a child that carries forms is refused, naming the fix.
 - The report, the spec test's output, the summary and the page name each child's
   form and what isn't drawn.
-- Every target that this repository has before a step, none of which carries
-  forms, builds after it the block under test, decks, reports and pages that it
-  built at the commit before it, byte for byte.
+- Every target that exists before a step and carries no forms builds after it
+  what it built at the commit before it, byte for byte: its block under test,
+  its decks, its reports and its pages.
 - Downstream, the converter with its array extracted runs as a target with a
   report, without the MIM stand-in and without a figure typed by hand, and the
   comparator's tuning on hand-edited decks is a variant's check.
@@ -617,10 +629,13 @@ On 2026-12-07, in discussion. None of it is a decision to build.
 1. **Whether and when to build it.**
 2. **The names.** This proposal writes `child_forms`, `"extracted"` and
    `"reduced"`. "View" was avoided, as Ledare's views are its pages.
-3. **Where forms may be stated.** A variant without a layout only, as written.
-   Letting a block state them changes what its check before layout means;
-   letting a target with a layout state them gives it a check before layout that
-   isn't the schematic's.
+3. **Where forms may be stated, and whether a parent must state a child that
+   carries them.** A variant without a layout only, as written. Letting a block
+   state them changes what its check before layout means; letting a target with
+   a layout state them gives it a check before layout that isn't the
+   schematic's. And a parent states each child that carries forms, as written.
+   The alternative is that naming the target is enough, by which a child's
+   package can change its parents' checks without their saying so.
 4. **The variant's cost.** A variant runs its block's whole suite, on a heavier
    netlist. Its own `verification` limits it to the tests that the children's
    layouts move, at the price of a second spec file, of which the converter

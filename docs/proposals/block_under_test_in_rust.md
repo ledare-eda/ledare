@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: the block under test built in Rust
 
 Status: proposed on 2026-12-07, at the user's request, together with
-[child_forms.md](child_forms.md), and revised the same day after two reviews of
-#288. Nothing is built, and whether to build it is open ([Open](#open), 1): it
-takes the spec's part of the cell model's port, which
+[child_forms.md](child_forms.md), and revised the same day after three reviews
+of #288. Nothing is built, and whether to build it is open ([Open](#open), 1):
+it takes the spec's part of the cell model's port, which
 [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 put off on
 2026-12-01. child_forms.md does not wait on it ([Why](#why)). The figures are of
 main `8d3e1dd98`.
@@ -249,10 +249,13 @@ anything reads the Rust program's.
 The determinism case doesn't stand in the way of comparing whole messages. Its
 entry in `cases` says that the case exists; what it finds is an error in the
 report. In step 1 the Rust program writes the entry as the Python does and runs
-nothing, so the two messages of a check whose generator is deterministic are
-equal whole, and a check whose generator isn't differs by the Python's error and
-fails as it does today. What [Open](#open), 2, makes of the case is step 2's.
-What a failure prints is not held alike either: it is decided, not found.
+nothing, and the Python stays the one that decides determinism while the two are
+compared. The two messages of a check whose generator is deterministic are then
+equal whole. Where a generator isn't, the Python records its error, and the
+circuit that it built may differ from the build's as well, so the messages
+differ and the check fails as it does today. What [Open](#open), 2, makes of the
+case is step 2's. What a failure prints is not held alike either: it is decided,
+not found.
 
 ### What it doesn't carry over
 
@@ -299,27 +302,31 @@ extracted.py and that helper until those scripts move.
    the pool's rule runs both and keeps the Python's file as the runner's; a test
    of each check that names no program of its own holds the two files byte for
    byte, whole ([Held byte for byte](#held-byte-for-byte)), made by the macro
-   for the length of this step. The Python tests' cases that pin words and
-   refusals are written as Rust tests, the places' cases over cells that a
+   for the length of this step. The gradients' data is added beside the module
+   that `process` names, in the form that [Open](#open), 3, decides, with a test
+   that holds the module's constants to it; the Rust program reads the data, and
+   every Python caller keeps the module. The Python tests' cases that pin words
+   and refusals are written as Rust tests, the places' cases over cells that a
    test-only Python program writes as libraries, as sign-off's fixtures are
    written. No check's output changes. A variant whose two circuits differ is
    found here and settled
    ([The circuit that it reads](#the-circuit-that-it-reads)).
 2. **The switch, for the checks without a program of their own.** The pool's
    rule runs the Rust program alone for them; their `py_binary`, the parity
-   tests and the sweep's two parts go; the gradients are named as data;
-   decisions/specs.md's entry is rewritten, and docs/bench_format.md where it
-   describes `process`. The three checks that name a `dut_module` keep their
-   Python programs, and dut.py with them, until step 3; dut.py's `gradients`
-   then reads the same data in place of importing a module, so that both paths
-   take one file's figures. Whatever [Open](#open), 2, decides of the
-   determinism case changes every check's message once, and so reruns every
-   check's planning, so this step goes to the merge train when no other rerun of
-   the pools is queued.
+   tests and the sweep's two parts go; decisions/specs.md's entry is rewritten,
+   and docs/bench_format.md where it describes `process`. The three checks that
+   name a `dut_module` keep their Python programs, and dut.py with them, until
+   step 3; they and the benches' scripts go on naming the gradients' module,
+   which step 1's test still holds to the data. Whatever [Open](#open), 2,
+   decides of the determinism case changes the message of every check that has
+   the case, as all have but the miller OTA's, whose own program writes none,
+   and so reruns their planning, so this step goes to the merge train when no
+   other rerun of the pools is queued.
 3. **The callers, the tests and the deletion.** The three checks' programs, the
    benches' scripts and the tests that call this code move as [Open](#open), 4,
    decides; `chosen_records` is written anew or its files kept; dut.py,
-   places.py and block.py's builders go, with their tests;
+   places.py and block.py's builders go, with their tests; the gradients' module
+   goes with its last reader, and the test that held it to the data;
    cpython_shaped_helpers.md's list of what waits on the cell model's port loses
    this group.
 
@@ -354,15 +361,19 @@ On 2026-12-07:
 2. **The determinism case.** It holds a generator to building one circuit each
    time. Every block's generator is now Ledare's two programs on a schematic
    file; a generator that Python makes is named only by Ledare's tests. Either
-   the case goes, and `BlockUnderTest.cases`, the shards' dealing and the
-   report's "determinism" with it, or it becomes a test of its own that runs the
-   circuit's action's programs twice. The first is less to keep; the second
-   keeps a check that nothing else makes.
+   the case goes, its entry in `cases` and the report's "determinism" with it,
+   or it becomes a test of its own that runs the circuit's action's programs
+   twice. The first is less to keep; the second keeps a check that nothing else
+   makes. The places case stays under either: the Rust program writes its entry
+   in `cases` as the Python does, by which the runner deals it to a shard and
+   keeps its error (ledare/spec/runner/report.rs).
 3. **The gradients as data.** `process` names a Python library today, in every
    verification that reads `process()`, downstream too. The program needs two
    figures per PDK. A small message in a `.txtpb` that `process` names would
    keep the attribute and change what it points at; whichever form, it is a
-   change that downstream blocks must follow once.
+   change that downstream blocks must follow once. From step 1 to step 3 the
+   data and the module both exist, held alike by a test, so that no Python
+   caller changes before it moves.
 4. **The callers.** A binding of the Rust program, bytes in and bytes out, is
    one new function between Python and Rust and leaves the scripts and tests as
    they are. Making them actions over the program's output adds none:
