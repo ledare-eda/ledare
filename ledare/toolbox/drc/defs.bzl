@@ -53,7 +53,7 @@ def drc_tool(name, decks, judge = None, **kwargs):
     Its run reads `decks` alone. What the decks' rules mean to Ledare's
     judging, `judge`, is the tool's judge-only `config`, which the sign-off
     test's judge and the sign-off table read and the DRC run doesn't, so that
-    an edit of it reruns no DRC (proposals/pdk_packages.md, "Step 2's toolbox
+    an edit of it reruns no DRC (proposals/done/pdk_packages.md, "Step 2's toolbox
     split", 2.18).
 
     Args:

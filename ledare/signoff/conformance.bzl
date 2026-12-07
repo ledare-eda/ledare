@@ -4,7 +4,7 @@
 """The conformance suite of a PDK's answers, which the PDK's package calls for
 the checks that its list names (decisions/pdks_and_tools.md, "A deck's answer
 is checked on every PDK by a fixture that breaks the hazard, ...";
-proposals/pdk_packages.md, "Step 2's toolbox split", 2.18)."""
+proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.18)."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:internal.bzl", "INTERNAL")

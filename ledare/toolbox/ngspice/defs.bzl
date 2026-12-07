@@ -34,7 +34,7 @@ def ngspice_simulator(
     formats, which no framework code reads (decisions/pdks_and_tools.md,
     "`Simulation` is the ngspice simulator's own format"). Its sets of models
     are `ordinary`, `models`, and `mismatch`, `mismatch_models`, in that
-    order (proposals/pdk_packages.md, "The map of model sets"): its compile
+    order (proposals/done/pdk_packages.md, "The map of model sets"): its compile
     program puts each session's request in the directory of the set that it
     simulates with, by the condition's mismatch.
 

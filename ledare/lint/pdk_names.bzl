@@ -24,8 +24,8 @@ Of a non-test target in an ledare package of the main repository:
   `PdkInfo` or lives in the PDK packages given by `//ledare/lint:pdk_descriptors`
   (including targets tagged `BLOCK_CODE`); and, of a target outside
   `ledare/toolbox`, if any transitive dependency lives in `ledare/toolbox`,
-  the tools that a PDK may use (proposals/pdk_packages.md, "The dependency
-  test"), with no exception since step 6 of proposals/pdk_packages.md gave
+  the tools that a PDK may use (proposals/done/pdk_packages.md, "The dependency
+  test"), with no exception since step 6 of proposals/done/pdk_packages.md gave
   the symmetry calibration's planner the PDK's compile program. The toolbox's
   targets are carried through every target, those outside `ledare`, external
   repositories' and a PDK's among them, whatever the descriptors' flag, and
@@ -40,7 +40,7 @@ Of a non-test target in an ledare package of the main repository:
   that it names (`toolchains_aspects`, whose function is given a rule's kind
   and attributes, not its toolchain types), and no framework rule resolves a
   toolchain, as a PDK's tools reach the framework by `PdkInfo`
-  (proposals/pdk_packages.md, the user's decision 1). A framework rule of a
+  (proposals/done/pdk_packages.md, the user's decision 1). A framework rule of a
   toolbox toolchain type would name the type's label, which
   `toolbox_bzl_labels_test` refuses; a toolchain of another type that the
   toolbox implemented is this check's hole.

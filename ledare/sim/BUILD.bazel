@@ -26,8 +26,7 @@ py_proto_library(
     deps = [":session_proto"],
 )
 
-# Step 6 interface formats (proposals/pdk_packages.md, "Step 6 in detail"),
-# added beside today's formats before step 6's switch links them.
+# Step 6 interface formats (proposals/done/pdk_packages.md, "Step 6 in detail").
 proto_library(
     name = "vector_proto",
     srcs = ["vector.proto"],

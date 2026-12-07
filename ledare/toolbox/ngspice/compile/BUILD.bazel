@@ -11,15 +11,12 @@ load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
-# The ngspice simulator's compile program (proposals/pdk_packages.md, "The
-# simulator", step 4): the deck compiler, the crate `sim_compile`, with no
-# dependency on `//ledare/spec`, and the measurement protocol's compile tool
-# on it (`compile_rust`, `LedareMeasurementCompile`). The messages that it
-# compiles (compile.proto), the probe walk (`probed`) and session.proto's
-# buffa bindings stay the framework's, in `//ledare/sim/compile`. The
-# framework's symmetry calibration links the compiler through
-# `//ledare/signoff/measure:prepared_rust`, the dependency test's one
-# exception until step 6 (ledare/lint/pdk_names.bzl).
+# The ngspice simulator's compile program (proposals/done/pdk_packages.md, "The
+# simulator" and "Step 6 in detail"): the deck compiler crate `sim_compile`
+# (with no dependency on `//ledare/spec`) and the batch compile program
+# (`ngspice_compile`, `LedareCompile`) built on it and `//ledare/toolbox/ngspice/merge`.
+# The messages that it compiles (compile.proto), the probe walk (`probed`), and
+# session.proto's buffa bindings stay the framework's, in `//ledare/sim/compile`.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],
@@ -276,7 +273,7 @@ rust_prost_library(
 )
 
 # Internal cross-stage state of the ngspice batch compile program (`--state` /
-# `--next-state`, proposals/pdk_packages.md, "The index"). Opaque to Ledare.
+# `--next-state`, proposals/done/pdk_packages.md, "The index"). Opaque to Ledare.
 proto_library(
     name = "state_proto",
     srcs = ["state.proto"],
@@ -288,7 +285,7 @@ buffa_rust_library(
     proto = ":state_proto",
 )
 
-# Batch compile library for the ngspice simulator (proposals/pdk_packages.md,
+# Batch compile library for the ngspice simulator (proposals/done/pdk_packages.md,
 # "The compile program's batch interface"): lowers `StageSimulations` via
 # `sim_compile`, groups fresh members per set via `preparation_merge`, builds
 # per-role vector tables, listed devices, read-back expectations, `.arrow`
@@ -336,7 +333,7 @@ rust_library(
 )
 
 # Standalone batch compile binary for the ngspice simulator (step 6.5;
-# proposals/pdk_packages.md, "The compile program's batch interface").
+# proposals/done/pdk_packages.md, "The compile program's batch interface").
 rust_binary(
     name = "ngspice_compile",
     srcs = ["batch_main.rs"],

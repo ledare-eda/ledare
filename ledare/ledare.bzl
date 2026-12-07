@@ -6661,7 +6661,7 @@ _sweep_entry_test = rule(
 # it, and that run's report, so that a failed run fails the entries of its own
 # keys alone, both keys of a run that answers two, and an entry's failure is
 # its one run's; of a key that no run answers, its file alone, a status,
-# which the reader takes as no report (docs/proposals/pdk_packages.md,
+# which the reader takes as no report (docs/proposals/done/pdk_packages.md,
 # "Sweeps").
 _sweep_key_entry_test = rule(
     implementation = _sweep_key_entry_impl,
@@ -6748,7 +6748,7 @@ def _sweep_pdk_entry_impl(ctx):
 # provider; and the block's figures for its devices' transients on the PDK,
 # so that the sweep's reader, which depends on no `PdkInfo`, reads them by
 # the build's events where they built and does without where they didn't
-# (docs/proposals/pdk_packages.md, "Sweeps").
+# (docs/proposals/done/pdk_packages.md, "Sweeps").
 _sweep_pdk_entry_test = rule(
     implementation = _sweep_pdk_entry_impl,
     test = True,
@@ -9295,7 +9295,7 @@ _CIRCUIT_POOL_CHECKS = {check: traits for check, traits in _SWEPT_POOL_CHECKS.it
 # a variant's sign-off reports answers each, and so which field of the
 # sweep's record its report fills, the PDK's list decides at analysis; a key
 # that it doesn't list, or lists as unimplemented, is a status entry, no
-# report (docs/proposals/pdk_packages.md, "Sweeps").
+# report (docs/proposals/done/pdk_packages.md, "Sweeps").
 _SWEPT_KEYS = [
     "antenna",
     "butted_taps",

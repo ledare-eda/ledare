@@ -17,9 +17,8 @@ package(
 
 exports_files(["defs.bzl"])
 
-# The ngspice simulator's step-6 request format (proposals/pdk_packages.md,
-# "The request's table, and the renaming"), beside today's `session.proto`
-# until step 6's switch links it.
+# The ngspice simulator's step-6 request format (proposals/done/pdk_packages.md,
+# "The request's table, and the renaming").
 proto_library(
     name = "request_proto",
     srcs = ["request.proto"],
@@ -83,9 +82,9 @@ py_library(
 
 # Public toolbox aliases for Ledare's ngspice simulator executables. Exporting
 # them here keeps the underlying targets inside `//ledare:internal`. The solve
-# program, the kernel (solver/, step 4.2), the compile program, the deck
-# compiler (compile/), and the merge (merge/, step 4.3a) are the toolbox's
-# own; so are the rules and tools that copy the PDKs' models (models/).
+# program, the kernel (solver/, step 4.2), the batch compile program (compile/,
+# using merge/'s grouping library), and the rules and tools that copy the PDKs'
+# models (models/) are the toolbox's own.
 alias(
     name = "kernel",
     actual = "//ledare/toolbox/ngspice/solver:kernel",

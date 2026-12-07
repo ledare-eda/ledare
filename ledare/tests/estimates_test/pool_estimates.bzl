@@ -76,7 +76,7 @@ pool_actions_test = analysistest.make(
 # the file that it reads that holds what the block takes, by its name's end:
 # the pool's programs' answers, but of the electromigration check, whose own
 # configuration of the block holds it, which its tool's filler writes
-# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16). The
+# (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.16). The
 # electromigration check's planner, a Rust program of its own, one for every
 # block, plans the pool, which its rule names. Each report reads the files
 # that the block's own report reads, so that it builds as the block's does.

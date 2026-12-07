@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Acceptance case 8 of proposals/pdk_packages.md ("Step 6's gate") for
+# Acceptance case 8 of proposals/done/pdk_packages.md ("Step 6's gate") for
 # //ledare/sim/sessions/stage_edit_test: an edit of a pool's early stage reruns
 # its later stage's compile action, and its later stage's solves are cache
 # hits, the two stages' invocations sharing no session.

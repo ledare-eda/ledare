@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A block's sign-off reports on a PDK, one target whose actions are the runs
-of the tools that the PDK's list names (docs/proposals/pdk_packages.md, "The
+of the tools that the PDK's list names (docs/proposals/done/pdk_packages.md, "The
 block's sign-off on a PDK").
 
 `_signoff_reports` reads the PDK's list from `PdkInfo.checks` at analysis,
@@ -15,7 +15,7 @@ cache hit (decisions/signoff.md, "Every check of a layout is a build action
 that writes its report, ..."). The sign-off program's runs read the sign-off
 tool's own configuration since 2.17, and the pool checks' runs their tools'
 own since 2.14 to 2.16, the electromigration check's filled for each block
-by its tool's filler, under the same output names (proposals/pdk_packages.md,
+by its tool's filler, under the same output names (proposals/done/pdk_packages.md,
 "Step 2's toolbox split").
 """
 
@@ -80,7 +80,7 @@ def _fault(ctx, outputs, message):
 
     A fault that the rule finds in one entry fails that run's outputs alone,
     and what reads them, in place of failing the target's analysis, so that
-    the target's other runs and their readers build (docs/proposals/
+    the target's other runs and their readers build (docs/proposals/done/
     pdk_packages.md, "Each failure's scope").
     """
     ctx.actions.run_shell(
@@ -143,7 +143,7 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
     `circuit_signoff`'s of a circuit alone, writing `<stem>report.binpb`, of
     the tool's configuration, its one file, the sign-off tool's filled
     (`signoff_tool` of ledare/toolbox/signoff/tools.bzl), which the program
-    reads in place of the catalogue filled (proposals/pdk_packages.md,
+    reads in place of the catalogue filled (proposals/done/pdk_packages.md,
     "Step 2's toolbox split", 2.17).
     """
     pdk_info = drawn.pdk_info
@@ -214,7 +214,7 @@ def _block_config(ctx, tool, info, pdk, pdk_info, family, stem):
     that the tool plans reads, its entry's, as the block takes them, which
     its extraction's file of them gives, then from the tool's own
     `estimates`, each in their names' order, as the electromigration check's
-    answers file was compiled for each block before (proposals/pdk_packages.md,
+    answers file was compiled for each block before (proposals/done/pdk_packages.md,
     "Step 2's toolbox split", 2.16). Why not, in words, where the PDK lists no
     pool of the tool's kind.
     """

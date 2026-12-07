@@ -1111,10 +1111,10 @@ list, so that the two don't add up unnoticed. GF's electrical specification
 gives only that adjacent 1 pF capacitors match to at most 1 %; Ledare reads that
 as 3 sigma of their difference, A = 5.27 % µm, a 5 µm unit's 1.05 %. That
 reading stays the PDK's answer, in the simulator's configuration (the
-descriptor's until step 4.3b of proposals/pdk_packages.md), as the user decided
-on 2026-10-31 ("the most conservative reading results in a matching figure
-that's much worse than other examples we found, so it makes sense to keep the
-actual number"), and the results that rest on it name it, "the mismatch that
+descriptor's until step 4.3b of proposals/done/pdk_packages.md), as the user
+decided on 2026-10-31 ("the most conservative reading results in a matching
+figure that's much worse than other examples we found, so it makes sense to keep
+the actual number"), and the results that rest on it name it, "the mismatch that
 Ledare reads from the PDK's documented matching" (specs.md, "A spec check's
 report names the mismatches of Ledare's choosing ..."). GF's models draw no
 mismatch of its 1 kOhm a square poly resistor, ppolyf_u_1k, either, and GF
@@ -1769,7 +1769,7 @@ request and no pool's identity. The crate is apart from the solver's kernel
 (ledare/toolbox/ngspice/solver, session.proto), so that an edit of it reruns the
 deck compilations and the planners, and no solver action unless a request
 changes ("A solver action runs the kernel alone, ..."). Step 4.3a of
-proposals/pdk_packages.md moved the crate from ledare/sim, with the compile
+proposals/done/pdk_packages.md moved the crate from ledare/sim, with the compile
 tool, its extensions (`_compile`, `_subcircuits` and the tests' `_netlister`)
 and its tests, into the toolbox, as the ngspice simulator's compile program
 (`PdkInfo.simulator.compile`; pdks_and_tools.md, "A PDK names its simulator:
@@ -1831,9 +1831,9 @@ runfiles', by their paths, those of ngspice's repository each by name, so that
 another of its files, as the card reader (`@ngspice//:cards`), fails it where it
 enters the kernel's runfiles (what the binary links is in its bytes, not its
 runfiles, so no test can list it). The kernel moved there from ledare/sim/solver
-at proposals/pdk_packages.md's step 4.2, which reran every solver action once,
-as its path and its runfiles' are in every key; a session's results are the
-solver target's outputs (//ledare/sim/sessions:solve), which didn't move, so
+at proposals/done/pdk_packages.md's step 4.2, which reran every solver action
+once, as its path and its runfiles' are in every key; a session's results are
+the solver target's outputs (//ledare/sim/sessions:solve), which didn't move, so
 they kept their paths, and their bytes: each of the 10,850 distinct sessions of
 `//...` that the kernel solves ran again (37 minutes at 8 CPUs, on the x86
 machine whose builds filled the cache, at commit bc0555843), and the 222,406
@@ -2025,7 +2025,7 @@ error (a valid transient of a node "error" failed, by the initial solution's
 line of it); the kernel kept in ledare/sim/solver behind the toolbox's alias
 until step 6, which reruns every simulation anyway (a difference that step 6's
 gate found could then be the move's as well as step 6's own;
-proposals/pdk_packages.md, step 4 and its Acceptance).
+proposals/done/pdk_packages.md, step 4 and its Acceptance).
 
 **A session fails where ngspice didn't complete an analysis, or interrupted one,
 or resumed one, whatever ngspice exits with, as the pinned ngspice states it on
@@ -2426,16 +2426,16 @@ ngspice simulator's `ngspice_compile`, batch_main.rs on the crate
 facts that planning reads too and its estimates' coefficients, each a `File`
 input, so that a remote worker has each file that it reads), the stage's
 simulations and number and, of each stage after the first, the state that the
-stage before's action wrote (proposals/pdk_packages.md, "The compile program's
-batch interface"). It writes the stage's index, its next state, each session's
-request in the directory of its set of models, `<session>.binpb`, named by the
-SHA-256 of the request's bytes in lower-case hex, and an empty marker of each
-plot's Arrow file, `<plots>/<session>/<file>.arrow`, by which the solver's
-template declares the session's outputs; and nothing else. It exits 1 of a
-simulation that doesn't compile, printing every such simulation's invocation,
-position and the compiler's words; 2 of a command line, a file or a set that
-isn't the interface's; and 4 of a file that it can't read or write, so that a
-caller outside Bazel, `kernel.execute`, keeps its classes of failure
+stage before's action wrote (proposals/done/pdk_packages.md, "The compile
+program's batch interface"). It writes the stage's index, its next state, each
+session's request in the directory of its set of models, `<session>.binpb`,
+named by the SHA-256 of the request's bytes in lower-case hex, and an empty
+marker of each plot's Arrow file, `<plots>/<session>/<file>.arrow`, by which the
+solver's template declares the session's outputs; and nothing else. It exits 1
+of a simulation that doesn't compile, printing every such simulation's
+invocation, position and the compiler's words; 2 of a command line, a file or a
+set that isn't the interface's; and 4 of a file that it can't read or write, so
+that a caller outside Bazel, `kernel.execute`, keeps its classes of failure
 (netlists_and_simulation.md, "A simulation pool's actions and a spec check's
 report actions have no deadline of their own"). It lowers each simulation with
 the deck compiler (`sim_compile`), keys each by the digest of its lowered
@@ -2445,27 +2445,27 @@ groups a set's fresh members into sessions with the merge's library
 member's key is the digest of the request that the merge was given and a
 session's deck is the merge's to the byte: step 6's deck firewall held every
 stage-0 session of every pool to the merge's deck, its `.spiceinit`, its outputs
-and its members, in order, before any simulation ran (proposals/pdk_packages.md,
-"Step 6's gate"). Its encoding is buffa's, deterministic, of a request in the
-simulator's own format (request.proto), which Ledare doesn't decode; what it
-writes is in every solver action's key, so a change of a byte reruns every
-simulation of every block. It holds each simulation's lowered request, its deck
-at its length, until the stage's sessions are merged, each distinct simulation's
-bindings once, and no parsed deck or table of every request: a parsed deck of an
-extracted block and its tables of every vector that it saves are many times its
-text, and a session's are made again of its own deck. So the current DAC's stage
-after layout on sky130A, 3,448 operating points of its extraction, compiles in 2
-minutes and 1.9 GB at most (2026-12-06), where a cache of every request's parsed
-deck and tables took more than 15 GB and the system killed the action.
-batch_tests.rs holds its requests to the gate's resolver of the members' decks
-and each refusal to its words, and the pool gate compares a stage's sessions
-across the cutover by their members' keys. *Rejected:* the deck compiler per
-call and the merge per stage, as before step 6 (two programs, the requests that
-the merge rewrote between them, and the framework's deck compiler an exception
-of the dependency test); a compile action per call (thousands of actions more,
-and a merge still); the framework compiling Ledare's simulations (the
-simulator's deck in Ledare's code); one batch of every stage (a later stage's
-simulations come of the earlier stages' results).
+and its members, in order, before any simulation ran
+(proposals/done/pdk_packages.md, "Step 6's gate"). Its encoding is buffa's,
+deterministic, of a request in the simulator's own format (request.proto), which
+Ledare doesn't decode; what it writes is in every solver action's key, so a
+change of a byte reruns every simulation of every block. It holds each
+simulation's lowered request, its deck at its length, until the stage's sessions
+are merged, each distinct simulation's bindings once, and no parsed deck or
+table of every request: a parsed deck of an extracted block and its tables of
+every vector that it saves are many times its text, and a session's are made
+again of its own deck. So the current DAC's stage after layout on sky130A, 3,448
+operating points of its extraction, compiles in 2 minutes and 1.9 GB at most
+(2026-12-06), where a cache of every request's parsed deck and tables took more
+than 15 GB and the system killed the action. batch_tests.rs holds its requests
+to the gate's resolver of the members' decks and each refusal to its words, and
+the pool gate compares a stage's sessions across the cutover by their members'
+keys. *Rejected:* the deck compiler per call and the merge per stage, as before
+step 6 (two programs, the requests that the merge rewrote between them, and the
+framework's deck compiler an exception of the dependency test); a compile action
+per call (thousands of actions more, and a merge still); the framework compiling
+Ledare's simulations (the simulator's deck in Ledare's code); one batch of every
+stage (a later stage's simulations come of the earlier stages' results).
 
 **A stage's index is how every reader finds a simulation's results: its member
 in a session, its seed, its files and Ledare's labels of what its readers bind;
@@ -2483,7 +2483,7 @@ and parts inside the block under test and its kept devices' vectors
 index (`spec_decode::stages`, the runner's, sign-off's, the views' and the
 gate's), never by a session's name that it computes or a file's name that it
 knows, so that a simulator names its sessions and files as it will
-(proposals/pdk_packages.md, "The index"). A planner's plan holds each
+(proposals/done/pdk_packages.md, "The index"). A planner's plan holds each
 invocation's history, the stage and the positions of its simulations in each
 stage's file (`PreparedInvocation.history`), and no session, digest or deck. The
 state (`CompileState`, this package's state.proto) records each member that the
@@ -2503,7 +2503,7 @@ fixed roles, `models` and `mismatch_models`, at step 6, through every place that
 named them: the compile program's `--requests=<set>=<directory>`, a round's
 `<pool>/<set>_requests_<n>`, the solver target's `solve/<set>_requests` and
 `solve/<set>_results`, the removal's stamps and every reader's
-`--results=<set>=<directory>` (proposals/pdk_packages.md, "The map of model
+`--results=<set>=<directory>` (proposals/done/pdk_packages.md, "The map of model
 sets"). A reader's list of a pool's results directories is the sets' in the
 simulator's order, each set's in its stages' order, the order before step 6, so
 that a `Stored` reading's position names the directory that it named; every set
@@ -2527,21 +2527,21 @@ each request and marker that a compile program names before any solve program
 runs.** The solver's template runs the solve program (`PdkInfo.simulator.solve`)
 on `--request`, `--output`, each `--plot` that the markers declare and
 `--model-root`, its set's models, as the ngspice simulator's kernel took them
-(proposals/pdk_packages.md, "The solver's contract"): it writes the session's
-directory whole or not at all, its result (`ledare.sim.SessionResult`: the
-request's digest, each listing's devices and each read-back's record) and each
-plot's Arrow file of Ledare's names, version 2; it exits 1 where the session
-fails, 2 of its caller's mistake, 3 past a deadline that an in-process caller
-gives, which a solver action never does, and 4 of the machine's. One artifact of
-a round's requests: each set's link, `solve/<set>_requests`, is what the
-template and the removal of stale results both read. The removal's stamps order
-whatever reads a stage's results, and no solver action or compile action takes
-one. The template refuses, naming the round and the entry, an entry of a set's
-requests that isn't a file directly in its directory named by the SHA-256 form,
-and a marker that isn't an empty file of a session's directory named as a plot's
-file, before it makes a path of a name. *Rejected:* each PDK's own solver wiring
-(the sharing of sessions across pools, and its sharing test, would be each
-PDK's); the framework reading a request (the simulator's format would be
+(proposals/done/pdk_packages.md, "The solver's contract"): it writes the
+session's directory whole or not at all, its result (`ledare.sim.SessionResult`:
+the request's digest, each listing's devices and each read-back's record) and
+each plot's Arrow file of Ledare's names, version 2; it exits 1 where the
+session fails, 2 of its caller's mistake, 3 past a deadline that an in-process
+caller gives, which a solver action never does, and 4 of the machine's. One
+artifact of a round's requests: each set's link, `solve/<set>_requests`, is what
+the template and the removal of stale results both read. The removal's stamps
+order whatever reads a stage's results, and no solver action or compile action
+takes one. The template refuses, naming the round and the entry, an entry of a
+set's requests that isn't a file directly in its directory named by the SHA-256
+form, and a marker that isn't an empty file of a session's directory named as a
+plot's file, before it makes a path of a name. *Rejected:* each PDK's own solver
+wiring (the sharing of sessions across pools, and its sharing test, would be
+each PDK's); the framework reading a request (the simulator's format would be
 Ledare's).
 
 **Top-level `onoise*` and `inoise*` nets take ngspice-47's bare spelling before

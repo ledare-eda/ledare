@@ -1545,7 +1545,7 @@ layout_action_test(
 # reads the extracted netlist, the spec and the calibration's pool, and its
 # report, which reads the readings (proposals/done/layout_in_rust.md, step
 # 16c) and, of the extraction's typed result, its passives' sizes, which the
-# readings' cards don't hold (proposals/pdk_packages.md, step 6.2), but no
+# readings' cards don't hold (proposals/done/pdk_packages.md, step 6.2), but no
 # netlist of text.
 layout_action_test(
     name = "mismatched_symmetry_report_test",

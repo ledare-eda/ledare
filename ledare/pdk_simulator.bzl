@@ -7,7 +7,7 @@ A PDK declares its simulator with `ledare_simulator` (or through the toolbox
 macro in `//ledare/toolbox/ngspice:defs.bzl`) and attaches it to
 `ledare_pdk(simulator = ...)`.
 
-A simulator is two programs (proposals/pdk_packages.md, "Step 6 in
+A simulator is two programs (proposals/done/pdk_packages.md, "Step 6 in
 detail"): its compile program, which a pool's round runs once a stage
 (`LedareCompile`, ledare/spec/simulation.bzl) on the stage's simulations,
 and its solve program, which a solver action runs on each session's
@@ -62,7 +62,7 @@ def valid_set_name(name):
 
     It enters paths, `<pool>/<set>_requests_<n>`, and arguments,
     `--results=<set>=<directory>`, so it is lower-case letters and digits,
-    beginning with a letter (proposals/pdk_packages.md, "The map of model
+    beginning with a letter (proposals/done/pdk_packages.md, "The map of model
     sets").
 
     Args:

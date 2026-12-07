@@ -24,7 +24,7 @@ exports_files(
 
 # Command-line parsing shared by toolbox pool-check programs that take
 # `--config=<path>` in place of `--answers` and `--signoff`
-# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14), and the
+# (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.14), and the
 # refusal of a readings file of another kind than the program's
 # (`held_kind`, 2.16).
 rust_library(

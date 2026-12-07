@@ -9,7 +9,7 @@
 the PDK package's estimates of its hazards' figures, as answers.py filled the
 catalogue's `signoff` set until step 2's 2.18 removed the catalogue, into the
 file that the sign-off program reads, the tool's `config`
-(proposals/pdk_packages.md, "Step 2's toolbox split", 2.17). It compiles the
+(proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.17). It compiles the
 textproto itself, as `voltages_config` does, so that a PDK package outside
 Ledare needs none of Ledare's internal schema targets."""
 

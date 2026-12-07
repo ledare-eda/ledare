@@ -46,8 +46,8 @@ share with the layout pools (`signoff_measure`, `signoff_prepared`), so that no
 framework target depends on the toolbox (pdks_and_tools.md, "Ledare's non-test
 code names no PDK or PDK package, ..."). A report program still in
 `ledare/signoff` moves there with the PR that configures it from its tool
-(proposals/pdk_packages.md, "Step 2's toolbox split"). A module that draws as
-well as checks, or that drawing imports, stays in layout without being split:
+(proposals/done/pdk_packages.md, "Step 2's toolbox split"). A module that draws
+as well as checks, or that drawing imports, stays in layout without being split:
 `layout/finish`'s `latchup` crate draws the markers and checks the rings in
 `finish`. Only the non-test layout library `extracted` depends on signoff,
 through `signoff/lvs`, as the test-only `verified` does too: extraction runs LVS
@@ -87,7 +87,7 @@ The checks that a PDK lists are actions of one target of the block's on the PDK,
 its sign-off reports, `name_<pdk>_signoff_reports` (`signoff_reports`,
 ledare/signoff_reports.bzl), which reads the PDK's list (`PdkInfo.checks`) at
 analysis and groups its entries into runs, one for each configured tool target
-that they name (proposals/pdk_packages.md, the user's decisions 12 and 21):
+that they name (proposals/done/pdk_packages.md, the user's decisions 12 and 21):
 DRC's run is its two actions and answers `drc` and `antenna`, the sign-off
 program's answers its fourteen hazards, and each pool check's its own. Each
 run's actions are those that the per-check targets declared, the same command
@@ -351,7 +351,7 @@ proposals/done/signoff.md), a library of its own, brings it into no layout's;
 and on the DRC tool's judge configuration, by which it tells a hazard's rules,
 which the DRC run doesn't read (pdks_and_tools.md, "A sign-off answer is in a
 file that only its readers load, ..."). Until step 2's 2.18 of
-proposals/pdk_packages.md it read them from the PDK's sign-off catalogue
+proposals/done/pdk_packages.md it read them from the PDK's sign-off catalogue
 (`catalogue.claims`, `//ledare/signoff:catalogue`). A library that holds a
 test's judging code, as a check's test's reader, the sign-off table's crate
 (`signoff_table`), `//ledare:listing` or the spec test's with its Rust, is
@@ -1093,11 +1093,11 @@ wells', the resistor currents' and their guideline's, the poly currents' and
 narrow poly's, the hot carriers' and the electromigration check's, refuses
 another kind right after it decodes the file, a ValueError that fails its action
 and writes no report (`held_kind` in toolbox/signoff/pool_config.rs;
-//ledare/toolbox/signoff:kind_refusal_test) (proposals/pdk_packages.md, "Step
-2's toolbox split", What is left to decide, 2, the user's choice of the review's
-recommendation, landed with 2.16). A program given another check's readings, of
-the same message, would find nothing in them and pass with nothing checked; a
-`pool_check` tool's `readings`, held to what the program states
+//ledare/toolbox/signoff:kind_refusal_test) (proposals/done/pdk_packages.md,
+"Step 2's toolbox split", What is left to decide, 2, the user's choice of the
+review's recommendation, landed with 2.16). A program given another check's
+readings, of the same message, would find nothing in them and pass with nothing
+checked; a `pool_check` tool's `readings`, held to what the program states
 (`PdkCheckProgramInfo`), can't catch a wrapper of the program that states
 nothing, which the file's kind does, wherever the program runs. What stands in
 for the readings action states the kind of the check that it runs:
@@ -1115,23 +1115,23 @@ sign-off pools' planning (the symmetry, electromigration and channel pools',
 2,512 plans at 2.16's gate), the readings, the symmetry and matching reports,
 the resolved readings and the sweep tables among them, which simulated nothing
 and kept every report's bytes, as every plan's requests kept theirs
-(proposals/pdk_packages.md, The user's decisions, 06). The spec and post-layout
-pools' planner links no readings format, so their plans (1,231 at the gate's
-first run) didn't rerun. *Rejected:* a field that neither format declares, which
-a message of the toolbox's would decode, written family by family (the readings
-would rerun in three more PRs, and the framework's format would carry a number
-that it doesn't own, which a reader that decodes and encodes it again keeps or
-drops as its library does, and which a later field could take unless the format
-reserved it, changing its code as this does); the tool's `readings` alone, by a
-map of Ledare's programs (`_LEDARE_POOL_PROGRAMS`, ledare/pdk_checks.bzl, which
-held the unmoved programs' readings until 2.16), which a wrapper of a program
-hides; a message of each check's readings (every reader and test of them would
-change, for a guard that one field gives); the readings program's stating no
-kind of a check whose file is its own message, the hot carrier check's (a
-program of another family would still refuse it only where the messages' wire
-types collide); and the resolved readings keeping the kind (their 119 actions'
-outputs and every test that holds them to a recording would change for a field
-that no reader of them reads).
+(proposals/done/pdk_packages.md, The user's decisions, 06). The spec and
+post-layout pools' planner links no readings format, so their plans (1,231 at
+the gate's first run) didn't rerun. *Rejected:* a field that neither format
+declares, which a message of the toolbox's would decode, written family by
+family (the readings would rerun in three more PRs, and the framework's format
+would carry a number that it doesn't own, which a reader that decodes and
+encodes it again keeps or drops as its library does, and which a later field
+could take unless the format reserved it, changing its code as this does); the
+tool's `readings` alone, by a map of Ledare's programs (`_LEDARE_POOL_PROGRAMS`,
+ledare/pdk_checks.bzl, which held the unmoved programs' readings until 2.16),
+which a wrapper of a program hides; a message of each check's readings (every
+reader and test of them would change, for a guard that one field gives); the
+readings program's stating no kind of a check whose file is its own message, the
+hot carrier check's (a program of another family would still refuse it only
+where the messages' wire types collide); and the resolved readings keeping the
+kind (their 119 actions' outputs and every test that holds them to a recording
+would change for a field that no reader of them reads).
 
 **The sign-off pool reader spools its three readings sequences of the
 activities' periods to anonymous temporary files beside its declared outputs so
@@ -1831,7 +1831,7 @@ files those decks read; `drc_tool` (`ledare/toolbox/drc/defs.bzl`) passes it in
 `decks` to the PDK-independent runner (`//third_party/drc:check` via
 `//ledare/toolbox/drc:drc_program`). What the decks' rules mean to Ledare's
 judging is the tool's judge configuration, of its own since step 2's 2.18 of
-proposals/pdk_packages.md: `drc_tool(judge = "<pdk>_drc_judge.txtpb")`, a
+proposals/done/pdk_packages.md: `drc_tool(judge = "<pdk>_drc_judge.txtpb")`, a
 `DrcJudgeConfig` (ledare/signoff/drc/judge_config.proto) that `<name>_judge`
 (`drc_judge_config`) compiles itself, so that a PDK package outside Ledare needs
 none of Ledare's internal schema targets, and that the tool carries as its
@@ -1909,7 +1909,7 @@ after another deck's output.
 key, which it tells by the PDK's answer, from the DRC tool's judge configuration
 (proposals/done/signoff.md, "Exceptions and opt-outs"; the descriptor's until
 2026-10-30, the sign-off catalogue's until step 2's 2.18 of
-proposals/pdk_packages.md).** DRC's action runs every deck that the package
+proposals/done/pdk_packages.md).** DRC's action runs every deck that the package
 configures, and a hazard that a deck answers (`antenna`) is a check of its own,
 which the sign-off table gives a line of its own. So a rule that fails is the
 hazard's whose answer claims it (`claims` of the crate `signoff_configs`: a rule
@@ -1958,7 +1958,8 @@ ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
   measures, and its test judges by what the block lists"; and an edit of how
   rules are split, `claims`, or of an answer would rerun every layout's DRC,
   where the run reads its decks alone and an edit of the DRC tool's judge
-  configuration reruns none, since step 2's 2.18 of proposals/pdk_packages.md);
+  configuration reruns none, since step 2's 2.18 of
+  proposals/done/pdk_packages.md);
 - one key, `drc`, for every rule of DRC's decks (the sign-off table's antenna
   line couldn't say what the block accepts of it, and an antenna, which is often
   the block's wiring's, would read as a gap in Ledare's rules);
@@ -1980,14 +1981,14 @@ turns a quarter, ..."). Magic's rc file and netgen's setup file come from the
 LVS tool's own configuration (`<pdk>_lvs.txtpb`, compiled as
 `ledare.toolbox.lvs.LvsConfig` in `ledare/toolbox/lvs/config.proto`, paths
 relative to `--pdk-root`, refusing absolute paths and `..`), rather than from
-`Pdk.verification`, whose fields for them step 4.3b of proposals/pdk_packages.md
-removed (pdks_and_tools.md, "A PDK names its layout tools: ..."); `layout_lvs`
-passes `--descriptor`, `--simulation` (the simulator's configuration, whose unit
-of length the capacitors' sizes are read in), `--pdk-root` (requiring
-`ledare_pdk`'s `root` marker), and `--config`, and a test harness that invokes
-`lvs_check.py` without an explicit `config` takes its PDK's
-`PdkInfo.lvs.config`. The reference netlist that LVS compares the layout with is
-written in `layout_lvs`'s own run (`LedareReferenceNetlist`,
+`Pdk.verification`, whose fields for them step 4.3b of
+proposals/done/pdk_packages.md removed (pdks_and_tools.md, "A PDK names its
+layout tools: ..."); `layout_lvs` passes `--descriptor`, `--simulation` (the
+simulator's configuration, whose unit of length the capacitors' sizes are read
+in), `--pdk-root` (requiring `ledare_pdk`'s `root` marker), and `--config`, and
+a test harness that invokes `lvs_check.py` without an explicit `config` takes
+its PDK's `PdkInfo.lvs.config`. The reference netlist that LVS compares the
+layout with is written in `layout_lvs`'s own run (`LedareReferenceNetlist`,
 `//ledare/toolbox/lvs:reference_netlist`) as the first of LVS's two actions,
 reading the drawn circuit exposed on `LedareLayoutInfo`, rather than in
 `block_layout`. *Rejected:* keeping `LedareReferenceNetlist` in `block_layout`
@@ -2125,10 +2126,10 @@ gives the PDK's descriptor, which reads the readings and the circuit, the
 netlist as the readings' cards, and carries none of the block's code, the
 calibration's benches nor a Python SPICE parser (`report_program_imports_test`),
 so that Bazel keys it on its readings' bytes (proposals/done/layout_in_rust.md,
-step 16h); and, since step 6.2 of proposals/pdk_packages.md, the extraction's
-typed result (`--extraction`), of which it reads the passives' sizes in
-nanometres alone, which the readings' cards, the netlist's words, don't hold
-("The symmetry test's drops attribute each extracted card ..."), so that a
+step 16h); and, since step 6.2 of proposals/done/pdk_packages.md, the
+extraction's typed result (`--extraction`), of which it reads the passives'
+sizes in nanometres alone, which the readings' cards, the netlist's words, don't
+hold ("The symmetry test's drops attribute each extracted card ..."), so that a
 layout's edit that leaves the readings as they were reruns the report too, where
 the readings recording the sizes would have changed every readings file of a
 block with passives (netlists_and_simulation.md, "Code that reads an extracted
@@ -2410,7 +2411,7 @@ Extraction is a build action, so its result is cached and can be looked at
 (`bazel-bin/.../name_<pdk>_extraction.binpb`, a `ledare.Extraction`).
 
 **The extraction writes a typed result, `<name>_extraction.binpb`, of which the
-card writer writes the SPICE text where a reader needs it (proposals/
+card writer writes the SPICE text where a reader needs it (proposals/done/
 pdk_packages.md, steps 3 and 6).** The result is a `ledare.Extraction`
 (ledare/circuit/extraction.proto), a format of the framework's, as the
 framework's code reads it: the block under test, the deck compiler and the
@@ -3026,18 +3027,19 @@ could lack it. A test that loads a changed copy of the rc file, as check_test's
 scaled technology does, gives the program the copy by its own path, `--magicrc`,
 in place of a configuration, which no extraction's action passes
 (`unfinished_extraction_test` holds it absent). The descriptor named it too
-(`Verification.extraction_magicrc`) until step 4.3b of proposals/pdk_packages.md
-removed it with the descriptor's other tools' fields, in the one rerun of every
-reader of the descriptor that moving `Simulation` out took (pdks_and_tools.md,
-"`Simulation` is a file of its own, ..."); the tests' harnesses that run Magic
-themselves, or the program without a configuration, read the PDK's extraction
-configuration (magic_testing.py's `extraction_config`, which extraction_check.py
-passes the program). A patch may change a figure or a reading of the pinned file
-only where: an upstream finding of the DRC package's names the PDK's own figure
-or rule that the pinned file contradicts, and the patch as its `workaround`; a
-fixture of `extraction_rules_test` shows the patched extraction holding it; and
-the patch goes when upstream fixes the file. So SKY130's copy gives diffusion 1
-mohm a square, its resistance the models' through each transistor's nrs and nrd
+(`Verification.extraction_magicrc`) until step 4.3b of
+proposals/done/pdk_packages.md removed it with the descriptor's other tools'
+fields, in the one rerun of every reader of the descriptor that moving
+`Simulation` out took (pdks_and_tools.md, "`Simulation` is a file of its own,
+..."); the tests' harnesses that run Magic themselves, or the program without a
+configuration, read the PDK's extraction configuration (magic_testing.py's
+`extraction_config`, which extraction_check.py passes the program). A patch may
+change a figure or a reading of the pinned file only where: an upstream finding
+of the DRC package's names the PDK's own figure or rule that the pinned file
+contradicts, and the patch as its `workaround`; a fixture of
+`extraction_rules_test` shows the patched extraction holding it; and the patch
+goes when upstream fixes the file. So SKY130's copy gives diffusion 1 mohm a
+square, its resistance the models' through each transistor's nrs and nrd
 (SR.diff.1, SR.diff.2), its contacts the models' figures (CT.licon.1,
 CT.licon.3), li and the metals the models' width biases (SR.X; "A wire's
 resistance a square is of its width as made, ...", below), li no fringe to a
@@ -4002,10 +4004,10 @@ the extraction's typed result, `Device.size`, which the extraction measured in
 its own unit of length, a `sky130A` fixed-width resistor's width its class's,
 and which the symmetry report's action gives its program as `--extraction`, and
 the calibration's planner and readings take of the block's extraction, since
-step 6.2 of proposals/pdk_packages.md: netlists_and_simulation.md, "Code that
-reads an extracted netlist reads its typed result, ...") scopes this attribution
-strictly to PDK resistors and PDK capacitors; MOSFETs and diodes keep the prior
-equal-share allocation unchanged. For parallel passives (`A+B`),
+step 6.2 of proposals/done/pdk_packages.md: netlists_and_simulation.md, "Code
+that reads an extracted netlist reads its typed result, ...") scopes this
+attribution strictly to PDK resistors and PDK capacitors; MOSFETs and diodes
+keep the prior equal-share allocation unchanged. For parallel passives (`A+B`),
 `allocate_cards` seeds validation from the schematic's parallel passive groups
 on the flat nets (using the same pool keys as `net_names::matched`), partitions
 each group's schematic members into sub-pools by whole-nanometer
@@ -7877,24 +7879,24 @@ checks, line order, titles, basis, `guideline_matching_rules`, DRC and matching
 omissions, unimplemented checks with their reasons, and spec-held guidelines,
 dropping any catalogue hazard the list leaves out while keeping full deck
 ownership during DRC classification so omitted decked hazards do not fall back
-onto the DRC row; per decision 27 of `proposals/pdk_packages.md` (2026-12-04),
-no unimplemented entry ever renders as a row among a block's findings, whatever
-legacy reports or exceptions exist — whether or not its key has a counterpart in
-the legacy catalogue — and neither does another family's row keyed by its key,
-such as a DRC guideline deck's output whose guideline ID is that key; its title
-and reason are plain text in the Markdown disclosure. Instead, each applicable
-unimplemented entry on `PdkList` (skipping `reads_layout` entries on a block
-without a layout) is carried apart from `Part.lines` in
-`ProcessTable.unimplemented` (`UnimplementedEntry`) and shown only in a closed
-`<details>` block ("Unchecked by the PDK") at the bottom of the rendered
-Markdown table and inside the closed bottom `details.left-out` disclosure of the
-sign-off view), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a
-check's figures and its readers) and from every report that its checks' actions
-wrote: DRC's, with the KLayout report among its files, LVS's, the sign-off
-checks', the matching, symmetry and electromigration checks', the voltage,
-resistor current, high-voltage wells', poly and hot carrier checks', and the
-spec's before and after layout, compiled to binary; and the circuit that the
-layout drew, by which the guidelines that only a spec's limit holds find the
+onto the DRC row; per decision 27 of `proposals/done/pdk_packages.md`
+(2026-12-04), no unimplemented entry ever renders as a row among a block's
+findings, whatever legacy reports or exceptions exist — whether or not its key
+has a counterpart in the legacy catalogue — and neither does another family's
+row keyed by its key, such as a DRC guideline deck's output whose guideline ID
+is that key; its title and reason are plain text in the Markdown disclosure.
+Instead, each applicable unimplemented entry on `PdkList` (skipping
+`reads_layout` entries on a block without a layout) is carried apart from
+`Part.lines` in `ProcessTable.unimplemented` (`UnimplementedEntry`) and shown
+only in a closed `<details>` block ("Unchecked by the PDK") at the bottom of the
+rendered Markdown table and inside the closed bottom `details.left-out`
+disclosure of the sign-off view), from `ESTIMATES` and `ESTIMATE_READERS` (each
+estimate of a check's figures and its readers) and from every report that its
+checks' actions wrote: DRC's, with the KLayout report among its files, LVS's,
+the sign-off checks', the matching, symmetry and electromigration checks', the
+voltage, resistor current, high-voltage wells', poly and hot carrier checks',
+and the spec's before and after layout, compiled to binary; and the circuit that
+the layout drew, by which the guidelines that only a spec's limit holds find the
 blocks that they are of ("A guideline of the PDK's that only a limit of the
 block's spec can hold ..."). It reads each process's whole catalogue as the
 table's set of answers fills it (pdks_and_tools.md, "A check's figure that the
@@ -8048,10 +8050,10 @@ The user's decisions of 2026-11-27, on its first builds:
   page has a short legend of its own, opened by a button in the bar beside the
   order toggle ("to save screen real estate. It is precious given this will live
   in a chat GUI"), and what isn't listed is said with what the passing checks
-  left out — and, from 2026-12-04 (decision 27 of `proposals/pdk_packages.md`),
-  the PDK's unimplemented entries (`ProcessTable.unimplemented`) under
-  "Unchecked by the PDK" — in one closed panel below the table ("more topically
-  coherent");
+  left out — and, from 2026-12-04 (decision 27 of
+  `proposals/done/pdk_packages.md`), the PDK's unimplemented entries
+  (`ProcessTable.unimplemented`) under "Unchecked by the PDK" — in one closed
+  panel below the table ("more topically coherent");
 - its rows are the verification view's: the margin around the chevron, the group
   rows' text centred, an opened row's detail on the page's background, and the
   bar at a row's left edge on an open row always and on a closed one only while
@@ -9068,8 +9070,8 @@ in their order (`HAZARDS`), which the tool's agreement test holds to
 `SignoffToolConfig` and the crate `signoff_configs`, which the tests' answers
 program links, reads alike (the crate `catalogue`, signoff/catalogue.rs, found
 them by reflection on the catalogue until step 2's 2.18 of
-proposals/pdk_packages.md). The test, the sign-off judge's entry of each hazard
-(signoff/judge/signoff.rs, through signoff/answers_tests/signoff.rs's
+proposals/done/pdk_packages.md). The test, the sign-off judge's entry of each
+hazard (signoff/judge/signoff.rs, through signoff/answers_tests/signoff.rs's
 `judge_report` and the crate `answers_reading`'s `signoff_problems`), reads each
 hazard's extracted exceptions binary under its key:
 

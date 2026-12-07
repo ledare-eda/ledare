@@ -12,7 +12,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # (proposals/done/measurement_api.md, Step 4): the compiler's input messages
 # (`compile.proto`), a framework format, buffa bindings for `session.proto`,
 # and the shared probe walk (`probed`). The compiler itself, the crate `sim_compile`, is the ngspice
-# simulator's, `//ledare/toolbox/ngspice/compile` (proposals/pdk_packages.md,
+# simulator's, `//ledare/toolbox/ngspice/compile` (proposals/done/pdk_packages.md,
 # step 4).
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -63,7 +63,7 @@ buffa_rust_library(
 # Pure probe walk shared by the deck compiler and `spec_decode::lookup`,
 # which reads a module of cards' nodes from its cards' nets and no PDK's
 # vocabulary. The framework's: the runner and the views link it, and step 6
-# of proposals/pdk_packages.md keeps the probe walk Ledare's.
+# of proposals/done/pdk_packages.md keeps the probe walk Ledare's.
 rust_library(
     name = "probed",
     srcs = ["probed.rs"],

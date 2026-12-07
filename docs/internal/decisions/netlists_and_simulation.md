@@ -29,7 +29,7 @@ is its producers' lets them, rather than passing a module's text through.** An
 extracted layout's module is a body of typed cards (circuit.proto's `Cards`),
 the extraction's typed result's cards, each with its name, its element, its cell
 or value, its nets and its parameters (next entry); no format of the circuit
-holds SPICE text since step 6 of proposals/pdk_packages.md, and the ngspice
+holds SPICE text since step 6 of proposals/done/pdk_packages.md, and the ngspice
 simulator writes the SPICE. The extraction reads Magic's ext2spice, as it names
 its nets and gives its transistors their diffusion, by the grammar of Magic's
 netlist (ledare/circuit/magic_netlist.rs), which refuses anything else, naming
@@ -175,8 +175,8 @@ netlists' sums of capacitance would change in them).
 **Code that reads an extracted netlist reads its typed result, and a block made
 of one is a module of its typed cards, which names its module.** The extraction
 writes a typed result (signoff.md, "The extraction writes a typed result, ..."),
-and no text beside it since step 6 of proposals/pdk_packages.md; its readers
-read it:
+and no text beside it since step 6 of proposals/done/pdk_packages.md; its
+readers read it:
 
 - The block under test (ledare/spec/dut/dut.py, `--extraction`) is made of the
   message (ledare/layout/extracted.py, `of_extraction`): it holds the message's
@@ -210,8 +210,8 @@ read it:
   readings record either's cards. The readings record its netlist, the card
   writer's of it, cards and lines.
 - Each PDK resistor's and capacitor's width and length are the message's, in
-  whole nanometres (`Device.size`, proposals/pdk_packages.md, step 6.2): the
-  extraction reads them of the parameters that the class's `SpiceGeometry`
+  whole nanometres (`Device.size`, proposals/done/pdk_packages.md, step 6.2):
+  the extraction reads them of the parameters that the class's `SpiceGeometry`
   names, in its own unit of length (the PDK's cards' facts' `length_unit_m`), as
   a parameter's number, rounded half to even, a fixed-width resistor's width its
   class's, and writes none where they aren't at least 1 nm
@@ -488,8 +488,8 @@ vector's, or `real(<name>)` and `imag(<name>)`, so that a name that a plot
 repeats repeats a field's. Version 2 is a cutover from 1, whose names and kinds
 were ngspice's: the reader refuses 1, and no reader of Ledare's reads it, as
 step 6's gate lists the commit before with that commit's own readers
-(proposals/pdk_packages.md, "Version 2, a cutover"). A record batch is a range
-of consecutive points, every one but the last of
+(proposals/done/pdk_packages.md, "Version 2, a cutover"). A record batch is a
+range of consecutive points, every one but the last of
 `max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, of `C` float64 columns, a
 complex vector's two among them, and the last of the rows left. The writer
 states its options, `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`,
@@ -600,7 +600,7 @@ its Arrow field's name is that label or `real(<label>)` and `imag(<label>)` for
 a complex plot.** Every identity is a function of the lowered deck and the
 simulator's configuration alone, never of simulation-only annotations, so
 simulations that lower to identical decks share one name table
-(`ledare/sim/names`, `ledare/sim/vector.proto`; proposals/pdk_packages.md,
+(`ledare/sim/names`, `ledare/sim/vector.proto`; proposals/done/pdk_packages.md,
 "Ledare's names" and the user's decisions 24 and 26):
 
 - **The plot's role** is `op`, `dc`, `ac`, `tran`, `noise` (spectra), `capture`
@@ -943,11 +943,11 @@ failure).
 `sim_driver`, which the framework's decode extension binds for kernel.py.** A
 call answered alone (data_run.py), measured.py, the testing facade and Ledare's
 tests simulate in their own process through `kernel.execute`, `compile_batch`
-and `solve` (proposals/pdk_packages.md, "In-process callers"), whose work is the
-driver's (ledare/sim/driver.rs, `//ledare/sim:driver`): it writes the batch's
-file of simulations, runs the compile program once on it as a pool's first
-stage, lists each set's sessions of the requests and plots' markers that it
-wrote, and runs the solve program on each, each a process, waiting on them
+and `solve` (proposals/done/pdk_packages.md, "In-process callers"), whose work
+is the driver's (ledare/sim/driver.rs, `//ledare/sim:driver`): it writes the
+batch's file of simulations, runs the compile program once on it as a pool's
+first stage, lists each set's sessions of the requests and plots' markers that
+it wrote, and runs the solve program on each, each a process, waiting on them
 without the GIL, into the directory that the caller gives, which holds what the
 Python adapter of step 6.6 left there to the byte: `simulations.binpb`,
 `compiled.binpb`, `_state.binpb`, `_requests/<set>/`, `_plots/` and

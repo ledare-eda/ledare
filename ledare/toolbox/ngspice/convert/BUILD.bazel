@@ -10,7 +10,7 @@ package(
     default_visibility = ["//ledare:internal"],
 )
 
-# Solve-side conversions for the ngspice simulator (proposals/pdk_packages.md,
+# Solve-side conversions for the ngspice simulator (proposals/done/pdk_packages.md,
 # "The request's table, and the renaming", "The session's result", and "The
 # read-back's record"):
 #   - plot renaming by role tables (ngspice vector names -> Ledare labels,

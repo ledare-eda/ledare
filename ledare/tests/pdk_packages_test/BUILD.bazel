@@ -3,7 +3,7 @@
 
 """Tests for `ledare_pdk`, `PdkInfo`, `pdks = PDKS`, per-reader exceptions
 validation, `ledare_values` process checks, alias/library `_facts`, and
-`no_dependency_test(forbidden_pdks = ...)` (docs/proposals/pdk_packages.md,
+`no_dependency_test(forbidden_pdks = ...)` (docs/proposals/done/pdk_packages.md,
 step 1)."""
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -4790,7 +4790,7 @@ ledare_pdk(
 
 # A PDK that declares an estimate of the matching invariant's figures but no
 # `matching` configuration for it to fill is refused, as nothing would read
-# the estimate (proposals/pdk_packages.md, "Step 2's toolbox split", 2.18).
+# the estimate (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.18).
 ledare_pdk(
     name = "unread_matching_estimate_pdk",
     checks = [":well_bias"],
@@ -5963,7 +5963,7 @@ fails_to_build_test(
 )
 
 # A set's name enters paths and arguments, so it is lower-case letters and
-# digits, beginning with a letter (proposals/pdk_packages.md, "The map of
+# digits, beginning with a letter (proposals/done/pdk_packages.md, "The map of
 # model sets").
 ledare_simulator(
     name = "simulator_misnamed_set",

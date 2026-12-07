@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Gate M of proposals/done/bazel_sweeps.md and step 2 of
-# proposals/pdk_packages.md: a module that uses Ledare declares a `ledare_pdk`
+# proposals/done/pdk_packages.md: a module that uses Ledare declares a `ledare_pdk`
 # of its own (`//pdk:gf180mcuD`, over Ledare's gf180mcuD files, tools,
 # simulator and estimates, with a list that leaves out `poly_currents`), builds
 # a block of its own against it and sweeps it from a package of no special

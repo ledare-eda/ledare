@@ -106,7 +106,7 @@ py_test(
 # by, and the text of it that the extraction's typed result records line for
 # line, which the symmetry check's readings record too
 # (proposals/done/layout_in_rust.md, step 11b; step 6 of
-# proposals/pdk_packages.md, which took SPICE text out of the circuit).
+# proposals/done/pdk_packages.md, which took SPICE text out of the circuit).
 rust_library(
     name = "magic_netlist_rust",
     srcs = [
@@ -175,7 +175,7 @@ rust_test(
 
 # The typed result of a layout's extraction (extraction.proto), a format of
 # the framework's, as the framework's code reads it: the block under test,
-# the deck compiler and the symmetry check (proposals/pdk_packages.md, step
+# the deck compiler and the symmetry check (proposals/done/pdk_packages.md, step
 # 3; decisions/signoff.md, "The extraction writes a typed result, ...").
 proto_library(
     name = "extraction_proto",

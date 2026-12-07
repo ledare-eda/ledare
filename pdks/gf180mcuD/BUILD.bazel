@@ -123,7 +123,7 @@ binary_proto(
 
 # The ngspice simulator's own configuration
 # (ledare/toolbox/ngspice/simulation.proto), which the descriptor held until
-# step 4 of proposals/pdk_packages.md, so that an edit of it reruns no layout
+# step 4 of proposals/done/pdk_packages.md, so that an edit of it reruns no layout
 # drawing, and which states none of the cards' facts, the compile program
 # reading them beside it (decisions/pdks_and_tools.md, "`Simulation` is the
 # ngspice simulator's own format").
@@ -458,7 +458,7 @@ drc_tool(
 # `matched_cuts` copies of the descriptor's, which drawing reads, the hazards
 # that the PDK lists as unimplemented, which every report begins with, and the
 # package's matched-cut guidelines, which `signoff_tool` compiles and fills
-# from the PDK package's estimates (proposals/pdk_packages.md, "Step 2's
+# from the PDK package's estimates (proposals/done/pdk_packages.md, "Step 2's
 # toolbox split", 2.17).
 signoff_tool(
     name = "signoff_tool",
@@ -471,7 +471,7 @@ signoff_tool(
 # keeps its own, as the pool's planning reads them and a pool's identity
 # hashes the descriptor; the tool fills them for each block, from the
 # estimates that the pool's planning reads, as the block takes them, and then
-# from its own (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+# from its own (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.16).
 electromigration_config(
     name = "gf180mcuD_electromigration_config",
     src = "gf180mcuD_electromigration.txtpb",
