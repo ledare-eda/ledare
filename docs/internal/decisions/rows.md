@@ -2105,8 +2105,13 @@ block's and fixture's declared variants on each PDK; parameters outside them can
 change fingers, widths or rows, and with them what the rule takes. Rules 2's
 taps and 8 only keep contacts, so they change none of it. The Python tests'
 modules (rows/testing.py's `module`) state their grounds and the ports that a
-test gives (`ports`), and nothing else; a net there is a series node where rules
-1 to 3 hold of it as of any module's.
+test gives (`ports`), and nothing else. `series_nodes` reads a net there as of
+any module, from the module alone: no port, exactly two terminals, each the
+source or the drain of a different MOSFET of one gate; whether a row draws it
+without a contact is then the placement's, by the rest of the rules (a tap row
+on it, its facing ends, its marks, its width, its dummies, its image, its
+matched groups), which the tap rows' test shows on one pair placed with and
+without a tap on x.
 
 The tests, each of which lists its cases where it begins:
 rows/uncontacted_tests.rs holds the rule case by case on each PDK's descriptor,

@@ -702,9 +702,10 @@ leaves the recorded regions out. Such a region's net has no metal, so the GDS
 writer labels it on its diffusion, by which the extraction names its node where
 it is, in a placed block too. A diagram's expansion and a script's `contacts()`
 refuse a join on its net, naming the region and the `.` that keeps its contact;
-a subcell's refusal says that the net is its port, made by metal outside its
-cut, and names nothing of the parent's; and `finish` gives an open of such a net
-the region's words. [Details](decisions/rows.md#rows),
+a subcell's refusal names nothing of the parent's, and where the net is a port
+of the subcell's part, says so, as metal outside its cut makes it; and `finish`
+gives an open of such a net the region's words.
+[Details](decisions/rows.md#rows),
 [the cut's ports](decisions/routing.md#stick-diagrams),
 [the figures](decisions/pdks_and_tools.md#pdks),
 [the contact coverage](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts),
