@@ -10488,9 +10488,10 @@ the larger, no drawing exists: the band is where both hold, too little overlap
 for one via and too little room for two, and windows that overlap partly but
 stand far enough apart take a via each (expand_tests.rs,
 `gate_straps_that_overlap_by_an_escape_share_one_via`: 225 nm of overlap, a via
-each). The expansion refuses a pair in the band that the rule below doesn't take
-at both joins, with how far apart the vias can stand, what two vias need and
-why, how far the windows overlap against the escape's width, and the remedy:
+each), but for a pair within the hand-off that the rule's second pass takes
+(below). The expansion refuses a pair in the band that the rule below doesn't
+take at both joins, with how far apart the vias can stand, what two vias need
+and why, how far the windows overlap against the escape's width, and the remedy:
 each row's contacts or gate straps on a track of its own, the net's two wires
 joined by its column, which the inverter wrote before facing gate straps shared
 a via. That refusal is a subset of what the lowering refuses, as the bounds are
@@ -10576,72 +10577,74 @@ names the vias of every contact that the wire takes as its envelope, whose cuts
 the lowering chooses together; the kept via is among them, and a reaching
 contact has no access, so nothing more is asked of contacts. The figures that
 part the band from a via each are the descriptor's least, which no drawing
-undercuts, so every pair that reaches is one that drew neither way before, and
-no layout that drew moves: no block's expansion golden or layout golden changed
-(2026-12-06, `//framework_tests/...`). Measured: step 2's sweep drew every 5 nm
-grid point to a space past the figures ("A joint of two rows' joins on one via
-is drawn as one region, ..."); on real rows lowering_cases' reaching_tests.rs
-draws, through the expansion, the downstream latch's wire with its column before
-both joins and the upper join the outer one and the lower, a column on each
-side, an edge's pin, a lower strap reaching the nearer of two upper ones and an
-upper strap reaching beside a third of its own row, neither of whose pairs with
-the third is refused or recorded, stated cuts, the grid points on each side of
-what two vias need (one stack 5 nm under it; from it on a via each and the pair
-recorded, two stacks at 730 nm both marked on gf180mcuD, 400 nm on sky130A and
-530 nm unmarked on gf180mcuD, where 520 and 525 nm fail in the lowering, step
-5's), a reaching strap alone marked with the matched enclosure on m1 and m2, two
-reaches that a `mirror_x` and a `mirror_y` pair, each held to the joint's
-checks, and the pairs that a `half_turn` about their own middle, a `mirror_x` of
-a strap on the axis and a `mirror_y` whose upper joins keep refuse; the
-expansion's reach_tests.rs holds the rest of the rule on moved straps; and
-`gates_reached_diagram` in framework_tests/private, step 2's fixture written as
-a diagram, signs off by finish, DRC, LVS and matching on both PDKs, its six
-variants under the figures reaching and sky130A's two marked ones, whose straps
-stand 450 and 580 nm apart, past 400 nm, taking a via each. Of contacts (step 4,
-2026-12-07): lowering_cases' joints_tests.rs draws the joint of two rows'
-drains, each graph as the expansion emits it, at sampled offsets across the band
-with every marking, the via kept over either row and the reaching drain on
-either side, on both PDKs, held to the joint's checks, and its ignored sweep,
-run with `JOINT_SWEEP_JOINS=contacts`, drew all 4,440 placements of every 5 nm
-grid point to a space past the figures; reaching_contacts_tests.rs draws through
-the expansion two rows' drains with the outer one keeping the via and with a
-column on each side, a `mirror_x` of two reaches, one stack at 5 nm and 5 nm
-under the figure, and a via each from the figure itself, which two drains draw
-at 520 nm on gf180mcuD, where gate straps fail, and refuses as before a drain of
-a matched group's device, one whose mark a `no_matched_enclosures` statement
-clears, and two of a resistance-critical net; the expansion's reach_tests.rs
-holds the rest on moved drains; and the fixture `drains_reached` in
-framework_tests/private, whose two NMOS sink a use's 100 uA through one shared
-via, signs off by finish, DRC, LVS, matching and the electromigration check on
-both PDKs, which qualified the joint of contacts before the rule was on. The
-reaching drain's whole extracted path to the wire's pin is 0.13 and 0.14 Ω
-longer than with a via of its own on gf180mcuD, 1.9 and 2.1%, and 0.24 and 0.41
-Ω on sky130A, 0.6 and 1.1%, across placements whose kept via and m2 run differ
-too, where the keeping drain's path, which no piece joins, measures 6.97 to 9.26
-Ω on gf180mcuD. The metal that the reach adds, from the reaching escape's edge
-to the kept via's nearest cut along the track, is at most 255 nm, 1.1 squares of
-the escape's width. The shared via carries 0.28 of gf180mcuD's via1 limit at 125
-°C and 0.48 of Ledare's estimate of sky130A's, derated to 125 °C (the proposal's
-"What was measured", "Two rows' drains on a piece"). No block's expansion golden
-or layout golden changed (2026-12-07, `//framework_tests/...`), as a block that
-draws has no pair in the band, which the expansion refused before. *Rejected:*
-the exception by `Contact.matched` (it follows the enclosure, as above);
-recording each contact's devices in the placed rows (a change of the rows'
-message and of the devices' terminals, for the pairs of a row that holds a
-matched group's member beside a device of none on one net); a word or a keyword
-that asks for the piece (the offset that it answers isn't in the text, a word
-would be written on one PDK and not the other, and facing joins share a via
-already); the lowering choosing between one via and two (it takes a graph and
-places it, and a second lowering where the first failed costs its time and may
-fail for another cause); one via for every two rows' joins however far apart (a
-long piece blocks the escapes' metal across the track and moves layouts that
-draw, the folded cascode's among them); the via always at the upper join (where
-the lower is the wire's last stop, the run would end short of it, and the pin
-with it); reaching only by the bound before step 1 (matched straps 520 to 720 nm
-apart on gf180mcuD would still fail); the margin past the figures in this step
-(it takes pairs that draw: step 5); the image condition judged by expanding
-again without the pairs that fail it (each such pair is refused either way, as a
-candidate that the rule doesn't take keeps the refusal).
+undercuts, so every pair that the first pass takes is one that drew neither way
+before, and in steps 3 and 4 no layout that drew moved: no block's expansion
+golden or layout golden changed (2026-12-06, `//framework_tests/...`). Step 5's
+second pass, below, takes pairs that drew. Measured: step 2's sweep drew every 5
+nm grid point to a space past the figures ("A joint of two rows' joins on one
+via is drawn as one region, ..."); on real rows lowering_cases'
+reaching_tests.rs draws, through the expansion, the downstream latch's wire with
+its column before both joins and the upper join the outer one and the lower, a
+column on each side, an edge's pin, a lower strap reaching the nearer of two
+upper ones and an upper strap reaching beside a third of its own row, neither of
+whose pairs with the third is refused or recorded, stated cuts, the grid points
+on each side of what two vias need (one stack 5 nm under it; at step 3, from it
+on a via each and the pair recorded, two stacks at 730 nm both marked on
+gf180mcuD, 400 nm on sky130A and 530 nm unmarked on gf180mcuD, where 520 and 525
+nm failed in the lowering, which step 5's second pass takes since), a reaching
+strap alone marked with the matched enclosure on m1 and m2, two reaches that a
+`mirror_x` and a `mirror_y` pair, each held to the joint's checks, and the pairs
+that a `half_turn` about their own middle, a `mirror_x` of a strap on the axis
+and a `mirror_y` whose upper joins keep refuse; the expansion's reach_tests.rs
+holds the rest of the rule on moved straps; and `gates_reached_diagram` in
+framework_tests/private, step 2's fixture written as a diagram, signs off by
+finish, DRC, LVS and matching on both PDKs, its six variants under the figures
+reaching and sky130A's two marked ones, whose straps stand 450 and 580 nm apart,
+past 400 nm, taking a via each. Of contacts (step 4, 2026-12-07):
+lowering_cases' joints_tests.rs draws the joint of two rows' drains, each graph
+as the expansion emits it, at sampled offsets across the band with every
+marking, the via kept over either row and the reaching drain on either side, on
+both PDKs, held to the joint's checks, and its ignored sweep, run with
+`JOINT_SWEEP_JOINS=contacts`, drew all 4,440 placements of every 5 nm grid point
+to a space past the figures; reaching_contacts_tests.rs draws through the
+expansion two rows' drains with the outer one keeping the via and with a column
+on each side, a `mirror_x` of two reaches, one stack at 5 nm and 5 nm under the
+figure, and a via each from the figure itself, which two drains draw at 520 nm
+on gf180mcuD, where gate straps fail, and refuses as before a drain of a matched
+group's device, one whose mark a `no_matched_enclosures` statement clears, and
+two of a resistance-critical net; the expansion's reach_tests.rs holds the rest
+on moved drains; and the fixture `drains_reached` in framework_tests/private,
+whose two NMOS sink a use's 100 uA through one shared via, signs off by finish,
+DRC, LVS, matching and the electromigration check on both PDKs, which qualified
+the joint of contacts before the rule was on. The reaching drain's whole
+extracted path to the wire's pin is 0.13 and 0.14 Ω longer than with a via of
+its own on gf180mcuD, 1.9 and 2.1%, and 0.24 and 0.41 Ω on sky130A, 0.6 and
+1.1%, across placements whose kept via and m2 run differ too, where the keeping
+drain's path, which no piece joins, measures 6.97 to 9.26 Ω on gf180mcuD. The
+metal that the reach adds, from the reaching escape's edge to the kept via's
+nearest cut along the track, is at most 255 nm, 1.1 squares of the escape's
+width. The shared via carries 0.28 of gf180mcuD's via1 limit at 125 °C and 0.48
+of Ledare's estimate of sky130A's, derated to 125 °C (the proposal's "What was
+measured", "Two rows' drains on a piece"). No block's expansion golden or layout
+golden changed (2026-12-07, `//framework_tests/...`), as a block that draws has
+no pair in the band, which the expansion refused before. *Rejected:* the
+exception by `Contact.matched` (it follows the enclosure, as above); recording
+each contact's devices in the placed rows (a change of the rows' message and of
+the devices' terminals, for the pairs of a row that holds a matched group's
+member beside a device of none on one net); a word or a keyword that asks for
+the piece (the offset that it answers isn't in the text, a word would be written
+on one PDK and not the other, and facing joins share a via already); the
+lowering choosing between one via and two (it takes a graph and places it, and a
+second lowering where the first failed costs its time and may fail for another
+cause); one via for every two rows' joins however far apart (a long piece blocks
+the escapes' metal across the track and moves layouts that draw, the folded
+cascode's among them); the via always at the upper join (where the lower is the
+wire's last stop, the run would end short of it, and the pin with it); reaching
+only by the bound before step 1 (matched straps 520 to 720 nm apart on gf180mcuD
+would still fail); the margin past the figures in this step (it takes pairs that
+draw: step 5); the image condition judged by expanding again without the pairs
+that fail it (each such pair is refused either way, as a candidate that the rule
+doesn't take keeps the refusal).
 
 A space past what two vias need, the rule takes pairs in a second pass
 (proposals/shared_via_any_offset.md, step 5, as the user decided on 2026-12-06,
@@ -10659,57 +10662,57 @@ the hand-off, as in one pass with the hand-off a join could have a second
 candidate past what two vias need and a pair that the first takes would be
 refused; a candidate pair too near for a via each that the first doesn't take
 the second doesn't either, as each of its joins has as many candidates or more
-and the other conditions are the same. Two vias can stand on its pairs, and the
-expansion holds the run's stops across as with a via each: the reaching join's
-stop on the wire's metal is a junction, `<wire>/<contact>.stop`, which a
-`Distance` of 0 holds at the turn's place across, and no order holds the stop
-beyond, as an order of the turn's keeps the next stop the turn's shapes' space
-beyond it, 0.31 um on gf180mcuD, which the piece to the reaching join's via
-doesn't: a column beside the pair that the rows' end pressed against it draws
-with two vias and failed with the order, and stands where it did with the
-junction. The run's height across is the lowering's, as any wire's, and one
-stack for two can move it, and with it the wire's and its columns' exported
-shapes: between rows whose two escapes' lengths add up to the same at any
-height, the solve's choice among equal heights changed with the graph (measured
-in review: sky130A's pin at the left edge at 450 nm from y 2100 to 2465 nm;
-`pin = True` with the lower strap right of the upper one down by 430 nm on
-gf180mcuD at 600 nm and by 250 nm on sky130A at 450 nm; a column's pin at the
-bottom edge, which ends at the wire's track, from y 3085 to 2655 nm on gf180mcuD
-at 600 nm). The user decided on 2026-12-07 to accept that move, for a pair on
-any wire, whatever it or its columns export: the rules are to stay as simple as
-they can, layouts that change are acceptable now, as are API breaks, and what
-matters is that drawing blocks gets no harder and that layouts don't fail for
-reasons that the author can't foresee. So a pair of the second pass draws on one
-via wherever the conditions take it, and its pins stand where the lowering puts
-the track. The shared via is drawn as the keeping join's own would be, so that
-join is the one whose via the two would draw otherwise (reach.rs, `kept`): the
-one whose contact is a matched device's metal where the other's isn't, where the
-descriptor's figure widens the via on the escapes' metal or the wire's, as
-gf180mcuD's 120 nm of m1 and of m2 does, which would otherwise widen a pad
-beside metal that the narrower one cleared, such as another net's via on the
-same track or an escape whose place its contact holds; the one whose own `cuts`
-the other's don't state; the one that a `no_end_pads`' `at` names by its label
-where no statement or another names the other. Where they ask for both, a via
-each, and where none asks, the first pass's rule. A wire of the two joins alone
-keeps a via each, by the first pass's condition, as its run would go. And a pair
-whose images under a symmetry statement don't reach the same way, or whose piece
-another net's escape across the track meets, keeps a via each, which the
-expansion makes by running again without it, refusing nothing (expand.rs,
-`expand_freeing`): its record is today's, and the lowering judges the two vias.
-So of the margin's failures it leaves its marked strap nearer the column with a
-`no_end_pads` naming the other, at 610 and 640 nm on gf180mcuD, refused on m1 at
-0.19 and 0.22 um under m1's 0.23 um (reaching_margin_tests.rs). No block's
-expansion golden or layout golden changed (2026-12-07, `//framework_tests/...`
-and the blocks' 31 layout golden tests), as no block of this repository has two
-rows' joins on one wire within a hand-off of each other: the nearest that the
-expansion records, the folded cascode's on gf180mcuD, stand 3745 nm apart.
-Measured on real rows (reaching_margin_tests.rs): one stack at the last 5 nm
-grid point under each hand-off and two from it on, of gate straps by each
-marking on gf180mcuD and on sky130A, and of unexcepted drains, unmarked on both
-PDKs and on gf180mcuD the keeping one's device marked and both, by sources on a
-net stated resistance-critical; the pairs that failed with two vias, refused on
-m1 before the step and drawn on one stack after it, a wire with `pin = True`
-among them; each pin form, the wire's `pin = True`, its pin at the left edge and
+and the other conditions are the same. Of its pairs, the expansion holds the
+run's stops across as with a via each: the reaching join's stop on the wire's
+metal is a junction, `<wire>/<contact>.stop`, which a `Distance` of 0 holds at
+the turn's place across, and no order holds the stop beyond, as an order of the
+turn's keeps the next stop the turn's shapes' space beyond it, 0.31 um on
+gf180mcuD, which the piece to the reaching join's via doesn't: a column beside
+the pair that the rows' end pressed against it draws with two vias and failed
+with the order, and stands where it did with the junction. The run's height
+across is the lowering's, as any wire's, and one stack for two can move it, and
+with it the wire's and its columns' exported shapes: between rows whose two
+escapes' lengths add up to the same at any height, the solve's choice among
+equal heights changed with the graph (measured in review: sky130A's pin at the
+left edge at 450 nm from y 2100 to 2465 nm; `pin = True` with the lower strap
+right of the upper one down by 430 nm on gf180mcuD at 600 nm and by 250 nm on
+sky130A at 450 nm; a column's pin at the bottom edge, which ends at the wire's
+track, from y 3085 to 2655 nm on gf180mcuD at 600 nm). The user decided on
+2026-12-07 to accept that move, for a pair on any wire, whatever it or its
+columns export: the rules are to stay as simple as they can, layouts that change
+are acceptable now, as are API breaks, and what matters is that drawing blocks
+gets no harder and that layouts don't fail for reasons that the author can't
+foresee. So a pair of the second pass draws on one via wherever the conditions
+take it, and its pins stand where the lowering puts the track. The shared via is
+drawn as the keeping join's own would be, so that join is the one whose via the
+two would draw otherwise (reach.rs, `kept`): the one whose contact is a matched
+device's metal where the other's isn't, where the descriptor's figure widens the
+via on the escapes' metal or the wire's, as gf180mcuD's 120 nm of m1 and of m2
+does, which would otherwise widen a pad beside metal that the narrower one
+cleared, such as another net's via on the same track or an escape whose place
+its contact holds; the one whose own `cuts` the other's don't state; the one
+that a `no_end_pads`' `at` names by its label where no statement or another
+names the other. Where they ask for both, a via each, and where none asks, the
+first pass's rule. A wire of the two joins alone keeps a via each, by the first
+pass's condition, as its run would go. And a pair whose images under a symmetry
+statement don't reach the same way, or whose piece another net's escape across
+the track meets, keeps a via each, which the expansion makes by running again
+without it, refusing nothing (expand.rs, `expand_freeing`): its record is
+today's, and the lowering judges the two vias. So of the margin's failures it
+leaves its marked strap nearer the column with a `no_end_pads` naming the other,
+at 610 and 640 nm on gf180mcuD, refused on m1 at 0.19 and 0.22 um under m1's
+0.23 um (reaching_margin_tests.rs). No block's expansion golden or layout golden
+changed (2026-12-07, `//framework_tests/...` and the blocks' 31 layout golden
+tests), as no block of this repository has two rows' joins on one wire within a
+hand-off of each other: the nearest that the expansion records, the folded
+cascode's on gf180mcuD, stand 3745 nm apart. Measured on real rows
+(reaching_margin_tests.rs): one stack at the last 5 nm grid point under each
+hand-off and two from it on, of gate straps by each marking on gf180mcuD and on
+sky130A, and of unexcepted drains, unmarked on both PDKs and on gf180mcuD the
+keeping one's device marked and both, by sources on a net stated
+resistance-critical; the pairs that failed with two vias, refused on m1 before
+the step and drawn on one stack after it, a wire with `pin = True` among them;
+each pin form, the wire's `pin = True`, its pin at the left edge and
 `pin = [c, d]`, and a column's `pin = True` to the top edge and its pin at the
 bottom edge, with either strap on the right, on both PDKs, one stack; the margin
 swept every 10 nm from what two vias need to the last grid point under the

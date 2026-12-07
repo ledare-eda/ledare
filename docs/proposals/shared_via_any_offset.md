@@ -102,10 +102,16 @@ ranges meet, and the farthest apart that the two points can stand, `most`.
 
 - **Aligned,** where the two ranges meet: one via stands on both, as today.
   Nothing of this proposal changes it.
-- **A via each,** where `most` is at least what two vias need: as today.
-- **Reaching,** in every other case, of a pair that the rule takes: one via,
-  which stays at one of the two joins, and the other join's escape joined to it
-  along the track.
+- **Reaching,** where they don't meet and `most` is under the hand-off, of a
+  pair that the rule takes: one via, which stays at one of the two joins, and
+  the other join's escape joined to it along the track. The rule takes such
+  pairs in two passes: under what two vias need (steps 3 and 4), and from it to
+  the hand-off, what two vias need and the escapes' metal's space more, among
+  the joins that the first leaves sharing no via (step 5).
+- **A via each,** where `most` is at least the hand-off, and where it is under
+  it of a pair that the rule doesn't take: under what two vias need the
+  expansion refuses such a pair, as today; from it on the pair takes a via each,
+  and the lowering judges the two vias.
 
 **What two vias need** is the expansion's own bound, as step 1 makes it: the
 larger of the cut's size and space, and half of each via's least pad and the
@@ -123,9 +129,11 @@ cut by the escapes' metal. For a wire on metal 2:
 These are least figures of the descriptor, for two pads that the proof keeps a
 space apart: the lowering may draw a larger pad and never a smaller. So every
 pair under them is one that can't draw with two vias, which the expansion
-refuses today or, between 520 nm and the figure, the lowering does. **The rule
-takes no pair that draws today, and no layout that draws moves.** A reaching
-pair is a drawing where there was none.
+refuses today or, between 520 nm and the figure, the lowering does. **In steps 3
+and 4 the rule takes no pair that draws today, and no layout that draws moves:**
+a reaching pair is a drawing where there was none. Step 5's second pass takes
+pairs that draw today with a via each, and they draw on one via, as the user
+decided ([Decided](#decided), 1 and 3).
 
 Past the figures a few pairs still fail in the lowering, on what the figures
 don't give: gf180mcuD's unmatched straps 520 nm apart did, 10 nm short of the
@@ -270,10 +278,11 @@ has to clear it.
 
 ### What it removes, and what stays
 
-A pair that the rule takes no longer meets the refusal of two vias. Past what
-two vias need, the lowering still checks the geometry that it draws, and says
-the note that it has today where a recorded pair has a matching failure of
-separation.
+A pair that the rule takes no longer meets the refusal of two vias, and from
+step 5 one in the margin draws on one via. Of a pair that takes a via each, past
+the hand-off or in the margin where the rule doesn't take it, the lowering still
+checks the geometry that it draws, and says the note that it has today where a
+recorded pair has a matching failure of separation.
 
 The code that covers the difference between the expansion's figures and the
 lowering's stays, because other pairs still need it:

@@ -403,6 +403,7 @@ fn a_pinned_wire_at_520_nm_draws_on_one_via_where_two_failed() {
     // second pass takes them, the pin or no, and one stack draws.
     let label = "gf180mcuD 520 nm, the latch's wire pinned";
     let case = Case {
+        columns: "                c := column(\"g\", to = \"top\"),\n".to_string(),
         wire: "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), pin = True)".to_string(),
         ..Case::latch("gf180mcuD", 520, true, &[])
     };
@@ -413,7 +414,7 @@ fn a_pinned_wire_at_520_nm_draws_on_one_via_where_two_failed() {
         .unwrap_or_else(|| panic!("{label}: two vias drawn, where they failed before"));
     refused_on_m1(label, &said, "0.222");
     let (placed, upper, lower) = case.placed(label);
-    one_stack(label, placed, &upper, &lower, true, false)
+    one_stack(label, placed, &upper, &lower, true, false, Pin::Whole)
         .unwrap_or_else(|why| panic!("{label}: {why}"));
 }
 
@@ -565,11 +566,113 @@ fn a_wire_of_the_two_joins_alone_keeps_a_via_each_with_its_pin_in_the_margin() {
     }
 }
 
+/// The pin of "g" that a case's wire or column exports, by its contract
+/// (stick_format.md, "Edges and pins").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pin {
+    /// None: the cell exports no pin of "g".
+    None,
+    /// The wire's `pin = True`: its whole run on m2.
+    Whole,
+    /// The wire's pin at the left edge: the piece on m2 from the edge to its
+    /// first stop.
+    LeftEdge,
+    /// The wire's `pin = [c, d]`: its piece on m2 from `c`'s station to
+    /// `d`'s.
+    Between,
+    /// The column's `pin = True` to the top edge: the column on m3 from its
+    /// station on the wire to the edge.
+    ColumnTop,
+    /// The column's pin at the bottom edge: the column on m3 from the edge
+    /// to its station on the wire.
+    ColumnBottom,
+}
+
+/// That `lowered` exports the pin of "g" that `pin` says, by its contract,
+/// as the lowering solved the track: one pin, on its layer, its rectangle a
+/// wire's or a column's own width across the solved track or the column's
+/// station, from where it starts to where it ends along it, each end a
+/// stop's or a station's place and half that width past it or the cell's
+/// edge. `stops` are the wire's stops on its own metal that the lowering
+/// draws, by their names among its points, the kept via first.
+fn assert_pin(label: &str, lowered: &LoweredFixture, pin: Pin, stops: &[&str]) {
+    let pins: Vec<(String, R)> = lowered
+        .drawing
+        .cell
+        .pins
+        .iter()
+        .filter(|p| p.net == "g")
+        .map(|p| {
+            let r = p.rect.as_option().cloned().unwrap_or_default();
+            (p.layer.clone(), (r.x0, r.y0, r.x1, r.y1))
+        })
+        .collect();
+    if pin == Pin::None {
+        assert!(pins.is_empty(), "{label}: no pin of g, {pins:?}");
+        return;
+    }
+    let [(layer, r)] = &pins[..] else {
+        panic!("{label}: one pin of g, {pins:?}");
+    };
+    let points = lowered.points();
+    let at = |name: &str| -> (i64, i64) {
+        *points
+            .get(name)
+            .unwrap_or_else(|| panic!("{label}: no point {name}"))
+    };
+    let edge = lowered.bbox();
+    match pin {
+        Pin::ColumnTop | Pin::ColumnBottom => {
+            assert_eq!(layer, "m3", "{label}: the column's pin's layer");
+            let (x, y) = at("c@t");
+            let h = (r.2 - r.0) / 2;
+            assert_eq!(
+                (r.0 + h, r.2 - h),
+                (x, x),
+                "{label}: {r:?} across the station"
+            );
+            let wanted = if pin == Pin::ColumnTop {
+                (y - h, edge.y1)
+            } else {
+                (edge.y0, y + h)
+            };
+            assert_eq!(
+                (r.1, r.3),
+                wanted,
+                "{label}: {r:?} from the station to the edge"
+            );
+        }
+        _ => {
+            assert_eq!(layer, "m2", "{label}: the wire's pin's layer");
+            let xs: Vec<i64> = stops.iter().map(|s| at(s).0).collect();
+            let (_, y) = at(stops[0]);
+            let h = (r.3 - r.1) / 2;
+            assert_eq!(
+                (r.1 + h, r.3 - h),
+                (y, y),
+                "{label}: {r:?} across the track"
+            );
+            let (first, last) = (
+                *xs.iter().min().expect("a stop"),
+                *xs.iter().max().expect("a stop"),
+            );
+            let wanted = match pin {
+                Pin::Whole => (first - h, last + h),
+                Pin::LeftEdge => (edge.x0, first + h),
+                _ => (at("c@t").0 - h, at("d@t").0 + h),
+            };
+            assert_eq!((r.0, r.2), wanted, "{label}: {r:?} along the track");
+        }
+    }
+}
+
 /// That `placed`, a pair of the second pass of the wire on `t` of "g",
 /// expands to one turn and draws on one stack, held to the joint's checks,
 /// its wire's run on m2 checked to its columns where `column`, the matched
-/// enclosure where `marked`: the join that the turn names reaches the
-/// other's via. Or why not, as a panic's words where a check panics.
+/// enclosure where `marked`, and exports `pin` by its contract: the join
+/// that the turn names reaches the other's via. Or why not, as a panic's
+/// words where a check panics.
+#[allow(clippy::too_many_arguments)]
 fn one_stack(
     label: &str,
     placed: PlacedFixture,
@@ -577,6 +680,7 @@ fn one_stack(
     lower: &(String, Shape),
     column: bool,
     marked: bool,
+    pin: Pin,
 ) -> Result<LoweredFixture, String> {
     let found = reaching::expanded(&placed).map_err(|said| format!("refused: {said}"))?;
     let turns = turns(&found);
@@ -591,6 +695,14 @@ fn one_stack(
     let joint = joint("t.g", &keeping.0, &reaching.0);
     let lowered = reaching::lowered(placed, found)
         .map_err(|e| format!("refused: {}", e.refusal.failure.said()))?;
+    // The wire's stops on m2 that the lowering draws: the kept via and the
+    // reaching join's junction, and the columns', where the wire has them.
+    let stop = format!("t.g/{}.stop", reaching.0);
+    let points = lowered.points();
+    let stops: Vec<&str> = [joint.via.as_str(), stop.as_str(), "c@t", "d@t"]
+        .into_iter()
+        .filter(|s| points.contains_key(s))
+        .collect();
     let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let stacks = assert_joint(
             label,
@@ -602,6 +714,7 @@ fn one_stack(
             marked,
         );
         assert_eq!(stacks.keys().collect::<Vec<_>>(), [&joint.via], "{label}");
+        assert_pin(label, &lowered, pin, &stops);
     }));
     match checked {
         Ok(()) => Ok(lowered),
@@ -613,26 +726,29 @@ fn one_stack(
 }
 
 /// The forms of the latch's wire and its column that the margin's tests
-/// draw, each its words, the column, the wire and whether the wire's run
-/// has a column to check: with no pin; the wire's `pin = True`; the wire's
-/// pin at the left edge; the wire's `pin = [c, d]`, `d` beyond the rows'
-/// right end, as the strap on the right stands next to it; the column's
-/// `pin = True` to the top edge; and its pin at the bottom edge.
-fn forms() -> Vec<(&'static str, String, &'static str, bool)> {
+/// draw, each its words, the column, the wire, whether the wire's run has a
+/// column to check, and the pin that it exports: with no pin; the wire's
+/// `pin = True`; the wire's pin at the left edge; the wire's `pin = [c, d]`,
+/// `d` beyond the rows' right end, as the strap on the right stands next to
+/// it; the column's `pin = True` to the top edge; and its pin at the bottom
+/// edge.
+fn forms() -> Vec<(&'static str, String, &'static str, bool, Pin)> {
     let bare = "                c := column(\"g\", to = \"top\"),\n".to_string();
     vec![
-        ("no pin", bare.clone(), LATCH, true),
+        ("no pin", bare.clone(), LATCH, true, Pin::None),
         (
             "the wire's pin = True",
             bare.clone(),
             "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), pin = True)",
             true,
+            Pin::Whole,
         ),
         (
             "the wire's pin at the left edge",
             String::new(),
             "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), to = [\"left\"], pin = \"left\")",
             false,
+            Pin::LeftEdge,
         ),
         (
             "the wire's pin = [c, d]",
@@ -642,13 +758,21 @@ fn forms() -> Vec<(&'static str, String, &'static str, bool)> {
             ),
             "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), d, pin = [c, d])",
             true,
+            Pin::Between,
         ),
-        ("the column's pin = True", column("g"), LATCH, true),
+        (
+            "the column's pin = True",
+            column("g"),
+            LATCH,
+            true,
+            Pin::ColumnTop,
+        ),
         (
             "the column's pin at the bottom edge",
             "                c := column(\"g\", to = \"bottom\", pin = \"bottom\"),\n".to_string(),
             LATCH,
             true,
+            Pin::ColumnBottom,
         ),
     ]
 }
@@ -671,7 +795,7 @@ fn every_pin_form_draws_on_one_stack_in_the_margin_on_sky130a() {
 /// checks.
 fn pin_forms(pdk: &str, offset: i64) {
     {
-        for (form, columns, wire, column) in forms() {
+        for (form, columns, wire, column, pin) in forms() {
             for upper_right in [true, false] {
                 let label = format!("{pdk} {offset} nm, {form}, upper right {upper_right}");
                 let case = Case {
@@ -680,7 +804,7 @@ fn pin_forms(pdk: &str, offset: i64) {
                     ..Case::latch(pdk, offset, upper_right, &[])
                 };
                 let (placed, upper, lower) = case.placed(&label);
-                one_stack(&label, placed, &upper, &lower, column, false)
+                one_stack(&label, placed, &upper, &lower, column, false, pin)
                     .unwrap_or_else(|why| panic!("{label}: {why}"));
             }
         }
@@ -729,7 +853,7 @@ fn margin(
         for offset in at(figure, hand_off) {
             for upper_right in [true, false] {
                 k += 1;
-                for (f, (form, columns, wire, column)) in forms().into_iter().enumerate() {
+                for (f, (form, columns, wire, column, pin)) in forms().into_iter().enumerate() {
                     if !pick(f, k - 1) {
                         continue;
                     }
@@ -743,7 +867,7 @@ fn margin(
                     };
                     let (placed, upper, lower) = case.placed(&label);
                     let marked = !critical.is_empty();
-                    match one_stack(&label, placed, &upper, &lower, column, marked) {
+                    match one_stack(&label, placed, &upper, &lower, column, marked, pin) {
                         Ok(_) => drawn += 1,
                         Err(why) => {
                             let (placed, upper, lower) = case.placed(&format!("{label} before"));
