@@ -60,8 +60,10 @@ pub fn bbox(tree: &Tree) -> Result<Rect, BboxError> {
     bbox_of(tree, 0)
 }
 
-/// The bounding box of the made cell at `root` in `tree`.
-pub fn bbox_of(tree: &Tree, root: usize) -> Result<Rect, BboxError> {
+/// The bounding box of the made cell at `root` in `tree`, a cell of it:
+/// private, as only the top's is asked for, so that no caller can name a cell
+/// past the tree's.
+fn bbox_of(tree: &Tree, root: usize) -> Result<Rect, BboxError> {
     let mut found: Vec<Option<Rect>> = vec![None; tree.cells().len()];
     let begin = |at: usize| -> Frame {
         let made = &tree.cells()[at];

@@ -12,6 +12,13 @@
 //! with an [`Error`] without panicking rather than mirroring Python's
 //! incidental exceptions or clamped slices.
 //!
+//! Like the net-name walk that it reuses, it refuses a hierarchy deeper than
+//! `net_names::LEVELS`, 300 levels, with Python's RecursionError, where
+//! places.py walked a few hundred levels further. The drawing program refuses
+//! such a hierarchy too (ledare/layout/draw/row_cells.rs, `LEVELS`), so no
+//! cell of one is drawn, and neither the drawn nor the extracted path of a
+//! block under test, both of which read a drawn cell, meets the limit.
+//!
 //! - [`drawn`]: the places of a drawn cell's MOSFET fingers, from the cell's
 //!   centre, without the dummies that the cells report.
 //! - [`extracted`]: each extracted MOSFET card given the drawn finger whose
@@ -43,7 +50,7 @@ use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use tree_fingers::FingerError;
 
 mod bbox;
-pub use bbox::{BboxError, bbox, bbox_of};
+pub use bbox::{BboxError, bbox};
 
 #[cfg(test)]
 #[path = "places_tests.rs"]
