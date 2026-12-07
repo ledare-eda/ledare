@@ -33,8 +33,12 @@ choices, or the missing PDK device classes.
   `mirror_x`, `mirror_y` and `half_turn` go in their frame's `symmetry` in a
   diagram of frames, keeping each frame's own axis and row-gap correspondences.
   The Miller OTA uses this, and [frame symmetry tests][frame-symmetry-tests]
-  exercise two mirrored pairs side by side. A declaration that spans frames is
-  refused.
+  exercise two mirrored pairs side by side. Each frame's strip of the fill is
+  mirrored about its own axes, where its rows mirror a pair or its whole-frame
+  statements ask (proposals/frame_fill.md, step 2;
+  ledare/tests/frame_fill_test). A declaration that spans frames is refused, and
+  one axis across frames, about which frames mirrored about a third's axis would
+  mirror their strips, is left for later.
 - **Matched centroids across movable gaps need a supported proof.** In one
   frame, `mirror_y`/`half_turn` can keep derived row gaps paired. Across frames,
   `draw` rejects groups with unequal member shares on the two sides of a gap

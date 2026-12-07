@@ -3074,6 +3074,8 @@ program sets on the cell (draw/applied.rs), so that a block marks its cell alike
 whichever draws it. A cell of a layout of several frames lists a strip for each
 frame instead, and its fill is mirrored strip by strip, each about its own
 frame's axes ("A cell of a layout of several frames lists its frames' strips,
+..." below), as the drawing program writes them of what each frame's rows and
+statements ask ("The drawing program writes a layout of several frames' strips,
 ..." below). The generator fills the part that is mirrored with the images of
 the rest standing beside it, which may add exclusion but never hide a boundary
 that a rule measures from either side (`FillLayer.boundaries`: on GF180MCU the
@@ -3600,23 +3602,24 @@ a complete fill with every one of its strips' mirrors top to bottom dropped and
 their mirrors left to right kept (`Plan::left_to_right`), its placed children's
 plans as they are, and names the frames (`FillMirrored.frames`; signoff.md, "A
 layout whose top cell's fill is mirrored across its drawn box's middle row
-..."). No layout writes the list yet: the drawing program will, in step 2 of
-proposals/frame_fill.md, so every block's and fixture's filled GDS stayed the
-same when the fill came to read it (toolbox/fill/mirrored_tests.rs,
-fill_tests.rs, pruned_tests.rs, fill_generators_test.rs and fill_pattern_test.rs
-hold it on synthetic cells). *Rejected:* one record for every layout, a layout
-of one frame as a single strip and the flag reserved (it would change nothing
-that the fill writes, but every record and test that reads the flag would move);
-the Python fill's float tests of a box's end in strips (they reproduce a tool
-that never filled one); images of every shape and square, whichever side of a
-line it stands (a square kept from a shape on its own side of the line keeps its
-image from it too, as the generators measure spaces along the axes, so they
-would cost the generator's time alone, and the rings would need every part
-imaged, unlike a layout of one frame's); a part's frame taken from what stands
-beside it, as a layout of one frame's is (the images of earlier squares about a
-strip's lines reach past the box, and a pruning run, beside fewer squares, would
-move the lattice); every shape and square beside every run (each of the `3n + 1`
-runs would read the whole cell's images); a seam left open in the last run where
+..."). The drawing program writes the list ("The drawing program writes a layout
+of several frames' strips, ..." below); step 1 of proposals/frame_fill.md,
+before it did, kept every block's and fixture's filled GDS the same when the
+fill came to read the list (toolbox/fill/mirrored_tests.rs, fill_tests.rs,
+pruned_tests.rs, fill_generators_test.rs and fill_pattern_test.rs hold it on
+synthetic cells). *Rejected:* one record for every layout, a layout of one frame
+as a single strip and the flag reserved (it would change nothing that the fill
+writes, but every record and test that reads the flag would move); the Python
+fill's float tests of a box's end in strips (they reproduce a tool that never
+filled one); images of every shape and square, whichever side of a line it
+stands (a square kept from a shape on its own side of the line keeps its image
+from it too, as the generators measure spaces along the axes, so they would cost
+the generator's time alone, and the rings would need every part imaged, unlike a
+layout of one frame's); a part's frame taken from what stands beside it, as a
+layout of one frame's is (the images of earlier squares about a strip's lines
+reach past the box, and a pruning run, beside fewer squares, would move the
+lattice); every shape and square beside every run (each of the `3n + 1` runs
+would read the whole cell's images); a seam left open in the last run where
 neither neighbour is mirrored (one rule for every square is the proposal's, at
 half a space each side); a seam blocked by the descriptor's half space alone
 (sky130A's layers state none, and Magic kept squares across seams); the last run
@@ -3633,6 +3636,100 @@ images came near); axes accepted whose coordinate, given twice, isn't a multiple
 of the grid (their squares' images land off it, where an axis halfway between
 two grid points keeps them on it); strips clipped to the box where they miss it
 (a box that the drawing and the fill read otherwise would fill silently wrong).
+
+**The drawing program writes a layout of several frames' strips, mirrored or
+not, once what the lowering drew is applied, of the rows as they finally stand:
+each seam in the gap between two envelopes, where a frame mirrored left to right
+keeps its strip as wide on each side of its axis, else at the gap's middle; each
+strip mirrored where its frame's rows mirror a pair or its statements ask, top
+to bottom about the one height that the layout establishes for it.**
+draw/strips.rs cuts the box across in the gaps between neighbouring frames'
+envelopes (placed.proto's `Frame.envelope`), the first strip from the box's left
+edge and the last to its right, so that a frame's end columns and the tracks
+that reach past its rows are mirrored with it (draw_rows/strip_edges.rs). A
+frame mirrored left to right about `a` needs its strip's two edges at `2a`
+together, so that the fill mirrors all of it: its left edge `L`, the box's or
+the seam before, needs the seam after it at `2a - L`, the box's right edge needs
+the last frame's seam at `2a` less it, and a frame between two seams needs the
+first where the next gap can mirror it. A seam is the gap's middle, rounded down
+to the grid, clamped into what its two neighbours' needs allow and then into the
+gap, so that a need the gap can't meet is met as nearly as it allows; where the
+neighbours' needs conflict, the gap's middle clamped into the gap, favouring
+neither. One pass left to right settles them, a seam reading the settled seam on
+its left and of its right only envelopes and the box, which nothing moves. The
+box is the finished cell's, as the GDS holds it and the fill reads it: `finish`
+draws past the box that the lowering left, as GF180MCU's NDMY over a stated
+area's members stood 60 nm left of a frame of capacitor units and the fill
+refused the strips, so the files' writing stands the strips again in the
+finished box, its edges and the needs they set (draw/finishing_files.rs's
+`spanned_strips`), lest the box's margin leave its own unmirrored sliver. A
+strip is mirrored left to right about its frame's placed `offset`, as Stick's
+`mirror_x` takes its axis, where the frame's rows mirror a pair of the
+schematic's, two different devices, about it (rows_inputs's
+`frames_mirroring_pairs`, of the rows that the pairs check holds: rows with a
+`|` of transistors, resistors, cells or capacitor units, and subcells with an
+axis that own a pair), or where its statements include a `mirror_x` without
+`within` (`FrameFill.left_to_right`), which states its wiring mirrored though it
+may hold no pair (the user's decision 7); two rows that a statement makes each
+other's images top to bottom picture their pair about no line across, and count
+for none. It is mirrored top to bottom where a statement asks
+(`FrameFill.top_to_bottom`: a diagram's `mirror_y` without `within`, a script's
+`frame(..., top_to_bottom = True)`), about the height that the statement's
+sources give as finally placed and lowered: its correspondence's centre, the
+midpoint of its `about` pins' windows as the rows stand (placed.proto's
+`Rows.pins`), or, where its centre is free across the lines, the height about
+which the lowering drew each of its pairs (`Drawn.points`), a pair with a
+boundary at the top or bottom edge aside, as the lowering sets aside only a
+boundary's coordinate across its side (graph_rows.rs's `across`), so that a
+boundary at the left or right edge, held about the centre in height as any node
+is, gives it (frame_fill_test's edge_axis.stk.star); each of its own pairs of
+rows of a capacitor, the midpoint of their netted shapes (`Rows.owners`), as the
+placement holds such a pair mirror images as drawn; and each rail that it makes
+its own image, its window's centre. Each height is held twice over, as
+`FillStrip.twice_axis_y` is. The sources must give one height exactly, and every
+such statement of a frame the same one: each source's coordinates stand on the
+grid, so a difference is at least half a grid step, which would mirror the fill
+about a line off the wiring's; the drawing refuses the frame at the statement's
+place, naming each source and its height, a statement with no source, saying
+what to draw, and two statements about two heights, naming both (the user's
+decision 6). Where the statement pairs nodes, the lowering holds its
+correspondence's reflection, the tie's own pins among its pairs, and the gaps
+that it keeps images equal, so sources that would disagree, rows of two heights
+about a tie, are refused there first, as contradictory geometry
+(ledare/tests/frame_fill_test's sources_disagree.stk); and every whole frame's
+`mirror_y` of one frame has the same lines and so the same rails and images, its
+correspondences held about one centre. The drawing's refusals of disagreeing
+sources and of two heights are kept for what the lowering lets through, a frame
+whose statement pairs no node and whose gaps nothing holds equal, which a
+`c1, tie, c2` frame would be if its terminals were joined from beyond it alone,
+which no fixture could route on both PDKs; draw/strips_tests.rs holds them. A
+frame with no source is refused as drawn (frame_fill_test's no_source.stk). A
+layout of one frame writes none and keeps `Cell.top_to_bottom`, to the byte; nor
+does a subcell's own drawing, whose cell its block flattens. The PDK's
+`Fill.mirrored` and the module's mirror images still gate the fill
+(toolbox/fill/fill.rs), as the record says what a layout states, not what a PDK
+fills. *Rejected:* strips of the envelopes alone (end columns and tracks past
+the rows would lose their mirror); each seam at its gap's middle alone (a
+mirrored frame's strip is lopsided where its other edge stands farther out, and
+the part beyond its band is filled unmirrored: the Miller OTA's `core` on
+gf180mcuD, its box edge 12315 nm left of its axis and its gap's middle 11770 nm
+right, moved C(inn,vss) and C(inp,vss) from 0.45 to 0.66 of their limit apart);
+seams iterated to a fixed point, or solved over every gap at once (one pass that
+looks a gap ahead meets every need that the gaps allow but that of a free seam
+before two frames mirrored in a row, which no layout has); the middle of a
+frame's rows as its axis height where nothing establishes one (usually right,
+but unchecked, and a wrong axis fails the symmetry test with no hint why); a
+tolerance of a grid step between sources (a capacitor pair 2.5 nm off its tie
+would mirror its fill about neither); every frame of a module with pairs
+mirrored about its own axis (a frame with no pair and no statement, as a bias
+frame, would only lose squares); a frame's left-right mirror from the module's
+pairs alone, as a layout of one frame's (a pair in another frame would mirror
+every frame); the expansion reading the axis heights (it knows neither where the
+lowering places the rows again nor where a free centre lands); the strips cut
+from the box that `finish` reads, after it draws (the axes and the envelopes are
+the placed rows' and the lowering's, which the drawing holds before it, and only
+the box's edges move, so the files' writing stands the same strips again in the
+finished box).
 
 ## GDS and rendering
 

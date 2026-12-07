@@ -383,11 +383,10 @@ layout(
   as a pin of a net on the axis that `pass_through` makes the block's. The
   flatten drops a subcell's pins, so the symmetry test compares the block's
   wires to them as any, and leaves out only the block's own pins of nets on the
-  axis. The block keeps one axis, its first frame's, about which its one fill is
-  mirrored; a pair about another frame's axis, or a subcell that is its own
-  image top to bottom, gets no fill of its own mirrored so, as in a block
-  without subcells. Ledare's fixture is `ledare/tests/subcell_test`'s
-  `cut_paired`.
+  axis. The block's fill is mirrored about its own frames' axes, each frame's
+  strip about its own where it is one among several; a subcell that is its own
+  image top to bottom gets no fill of its own mirrored so. Ledare's fixture is
+  `ledare/tests/subcell_test`'s `cut_paired`.
 - **Its derived source** is the subcell printed apart as a whole diagram,
   without notes: the top-level formulas that it reads, transitively and in the
   file's order, then its own formulas, then its layout. The block's own layout
@@ -2503,8 +2502,27 @@ What follows from the statements:
   `[-half, +half]` (so invariant there under a half turn about the centre too),
   and across the middle row alone beyond the band. It suits a drawing that is
   its own image top to bottom or by a half turn; nothing checks the drawn
-  geometry against it (see [layout.md, Fill](layout.md#fill)). One with
-  `within`, or one of a frame among several, asks nothing of the fill.
+  geometry against it (see [layout.md, Fill](layout.md#fill)). One with `within`
+  asks nothing of the fill.
+- In a layout of several frames, each frame's strip of the drawn box is filled
+  about that frame's own axes (`Cell.strips`; see
+  [layout.md, Fill](layout.md#fill)). A frame's `mirror_y` without `within` asks
+  for its strip's fill mirrored top to bottom, about the height that the layout
+  establishes, as finally placed and lowered: the centre of the statement's
+  correspondence (its `about` pins' midpoint, or where its centre is free across
+  the lines, the height about which the lowering placed its pairs), the midpoint
+  of each two rows of a capacitor that it makes each other's images, and the
+  centre of a rail that it makes its own image, the middle band of an odd number
+  of its lines. They must all give one height, or the drawing refuses the frame,
+  naming each source and its height: two rows of a capacitor about a tie whose
+  gaps differ stand off the tie, as nothing holds those gaps equal where the
+  statement pairs no node. A statement with none of the three is refused too, as
+  no height is guessed: pair something under it, or draw a rail or a pair of
+  rows of a capacitor on its axis. Two such statements of one frame about two
+  heights are refused. A frame's `mirror_x` without `within` asks for its
+  strip's fill mirrored left to right about its axis, as a pair that its rows
+  mirror about it does, though it holds no pair of devices. A frame that asks
+  neither and holds no pair keeps the generator's own fill.
 
 ### Other statements
 
@@ -3108,10 +3126,11 @@ refused at its place, with why:
   statement whose correspondence comes out empty isn't refused where something
   else of it shows: a cell's pin without an image that it lists
   (`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
-  its own image, or a `mirror_y` without `within` in a layout of one frame,
-  which asks for fill mirrored across the middle row. Only a layout of one frame
-  is so marked, so one in a frame among several marks nothing, nor does one with
-  `within` beside one that marks the fill, and each is refused.
+  its own image, or a `mirror_y` without `within`, which asks for its frame's
+  fill mirrored top to bottom, in any frame. One with `within` beside one that
+  marks the fill marks nothing, and is refused. In a layout of several frames,
+  the drawing refuses a frame whose marking `mirror_y` has nothing that
+  establishes its axis height (see [Symmetry](#symmetry) above).
 
 A statement that compares no point, as a variant's `when` may leave it, is
 accepted.

@@ -18,6 +18,17 @@ and of the reports cited. Built so far across these pull requests:
   run's frame kept by pruning; and the count's comparison with every strip's
   mirror top to bottom dropped, naming the frames (`FillMirrored.frames`,
   `MirroredFill.frames`). No layout writes the list yet.
+- **#277 (step 2):** the drawing writes each frame's strip. Stick's expansion
+  says what each frame asks of its fill (`Expanded.frame_fills`), and a script's
+  frame states `top_to_bottom = True` with its `axis`. The drawing program
+  writes `Cell.strips` for every layout of several frames: each seam where a
+  frame mirrored left to right keeps its strip as wide on each side of its axis
+  as the gaps allow (draw_rows/strip_edges.rs), and each axis height from the
+  placed rows and the lowering, refused where nothing establishes it. The Python
+  `Cell` and the cell fingerprint carry the strips. The fixtures in
+  ledare/tests/frame_fill_test pass on both PDKs. The Miller OTA's and
+  `beside`'s fill changed; every layout of one frame fills as before, to the
+  byte. Built without the `c1, tie, c2` fixture with equal gaps (step 2 below).
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
@@ -121,16 +132,39 @@ check of it, which removed the reason for the limit. The rule stayed.
 ### Each frame's strip
 
 In a layout of several frames, the drawn box is cut across into strips, one per
-frame: from the middle of the gap between its envelope and the envelope on its
-left to the middle of the gap on its right, rounded down to the grid, over the
-box's full height. The first frame's strip starts at the box's left edge, and
-the last frame's ends at its right edge. The envelopes order the strips; the
-frames' shapes and the routing may cross a seam, and the fill reads them
-wherever they stand.
+frame, over the box's full height. The first frame's strip starts at the box's
+left edge, and the last frame's ends at its right edge, of the cell's box as
+finally written, which `finish` may draw past. Between two neighbours, the seam
+stands in the gap between their envelopes, never inside a frame's rows:
 
-A strip spans the gaps' halves rather than its frame's envelope alone, so that a
-frame's end columns and the tracks that reach past its rows are mirrored with
-it.
+- **A frame mirrored left to right needs its strip as wide on each side of its
+  axis** `a`, so that the fill mirrors all of it. Its strip's left edge `L`, the
+  box's edge or the seam before, needs the seam on its right at `2a - L`; the
+  box's right edge `R` needs the last frame's seam on its left at `2a - R`; and
+  a frame between two seams needs the first where the next gap can mirror it.
+- **The seam is the gap's middle, rounded down to the grid, clamped into what
+  both neighbours' needs allow, then into the gap**, so that a need the gap
+  can't meet is met as nearly as it allows. Where the two neighbours' needs
+  conflict, the seam is the gap's middle clamped into the gap. A frame mirrored
+  top to bottom alone needs nothing across.
+- **One pass left to right settles the seams.** A seam's needs read the seam on
+  its left, settled already, and of its right only the envelopes and the box,
+  which nothing moves. It looks one gap ahead, so before two frames mirrored
+  left to right in a row, a seam that no frame on its left fixes stands where
+  the first can mirror it, though perhaps not where the second can then mirror
+  that.
+
+A seam at the gap's middle alone would leave a mirrored frame's strip lopsided
+where its other edge stands farther out, unmirrored beyond its band. The Miller
+OTA's `core` on gf180mcuD shows it: its box edge stands 12315 nm left of its
+axis and its gap's middle 11770 nm right, which left 545 nm of its strip
+unmirrored and moved C(inn,vss) and C(inp,vss) from 0.45 to 0.66 of their limit
+apart. With the seam at 12315 nm, they stand 0.47 of it apart.
+
+The envelopes order the strips; the frames' shapes and the routing may cross a
+seam, and the fill reads them wherever they stand. A strip spans its gaps rather
+than its frame's envelope alone, so that a frame's end columns and the tracks
+that reach past its rows are mirrored with it.
 
 ### A strip's mirrors
 
@@ -170,8 +204,11 @@ lowered:
 - **Its correspondence**, where it writes one: the midpoint of its resolved
   `about` pins' windows, or, where its lines hold no band and its centre is
   free, the height about which the lowering placed its pairs, read from the
-  lowering's final points (`Drawn.points`). This is what the frame's wiring is
-  mirrored about, and so what the symmetry test compares.
+  lowering's final points (`Drawn.points`). A pair with a boundary at the top or
+  bottom edge stands at the edge and gives none, but one at the left or right
+  edge is held about the centre in height as any node is, and gives it. This is
+  what the frame's wiring is mirrored about, and so what the symmetry test
+  compares.
 - **Its pairs of rows of a capacitor or of capacitor units** (its own entries of
   `DeclaredFrame.images`): the midpoint of each pair's netted shapes as placed.
   The placement holds each pair's two rows to be mirror images of each other,
@@ -184,14 +221,16 @@ lowered:
 
 The drawing program's `mark` reads the lowering's result for the first source
 and the placed rows for the other two; today it reads the expansion alone. Every
-source that the statement has must give one height, within the grid, or the
-frame is refused, naming each source and its height: a capacitor pair whose gaps
-to its tie differ, which nothing ties equal where the statement pairs no node
-(gaps.rs's `together`), stands off the tie, and its fill would be wrong either
-way. A frame whose statement has none of the three is refused, naming the frame
-and saying to pair something under the statement, or to draw a rail or a pair of
-capacitor rows on its axis. A frame whose `mirror_y` statements stand about two
-heights is refused, naming both.
+source that the statement has must give exactly the same height, compared twice
+over so that a centre halfway between two points of the grid is exact; two
+sources 2.5 nm apart on a 5 nm grid disagree. Otherwise the frame is refused,
+naming each source and its height: a capacitor pair whose gaps to its tie
+differ, which nothing ties equal where the statement pairs no node (gaps.rs's
+`together`), stands off the tie, and its fill would be wrong either way. A frame
+whose statement has none of the three is refused, naming the frame and saying to
+pair something under the statement, or to draw a rail or a pair of capacitor
+rows on its axis. A frame whose `mirror_y` statements stand about two heights is
+refused, naming both.
 
 A script's frame names its source, as a script names its pins, since a script's
 correspondence belongs to no frame (graph.proto's `Correspondence` has no frame)
@@ -509,7 +548,13 @@ it, but the diagram's rows and tracks are fixed in its text.
    correspondence, as no block's layout does. Each fixture is first run on step
    1's fill, and the pull request gives its couplings before and after. The
    Miller OTA and `beside` run again, and the pull request gives how much of the
-   Miller OTA's whole fill moved.
+   Miller OTA's whole fill moved. As built, the `c1, tie, c2` frame with equal
+   gaps was dropped: neither PDK can draw it, as the wires between its frames
+   conflict with the capacitors' terminals. Nor can a frame whose sources
+   disagree be drawn, or one whose statements stand about two heights: the
+   lowering refuses the first as contradictory constraints before the drawing
+   reads a height, and the refusal fixture asserts that, so the drawing's own
+   two refusals are unit-tested.
 3. **Stick's `capacitor_units`.** The word, its terminals, halves and
    `exclude_fill`, its refusals (a net that is both pads' and feet's, a layout
    with subcells), the feet's stubs, vias and per-foot orders, the feet's rule
@@ -607,7 +652,7 @@ over, as one frame is today.
 - **Fill moves extraction.** Every layout of several frames with a mirrored
   frame changes its fill, its extraction and its post-layout results: in Ledare,
   step 2's fixtures, `beside` and the Miller OTA. The Miller OTA's other frames
-  hold no pair, but its first frame's band now ends at the middle of the gap to
+  hold no pair, but its first frame's band now ends at a seam in the gap to
   `second`, and a generator run's frame and the images beside it set its
   lattice, so its fill can move away from that edge too. Step 2 measures it and
   re-runs its specs. Downstream users re-run theirs.
