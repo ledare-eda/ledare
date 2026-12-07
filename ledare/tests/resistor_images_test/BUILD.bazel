@@ -53,12 +53,18 @@ _FIXTURES = {
     "mirror_y_quarter": ("mirror_y_quarter.stk", "pairs.schi.star"),
 }
 
+_GF180_FIXTURES = {
+    # Single-frame half_turn with 1,005 nm wide gf180mcuD resistors (upright
+    # 0/180 and quarter-turned 90/270), where contact arrays snap off midpoint.
+    "half_turn_odd_width": ("half_turn_pairs.stk", "half_turn_odd_width.schi.star"),
+}
+
 _MULTI_FRAME = ("framed_images", "framed_images_script", "framed_rail")
 
 ledare_exceptions(
     name = "resistor_images_exceptions",
     src = "resistor_images_exceptions.txtpb",
-    targets = [":%s" % name for name in sorted(_FIXTURES)],
+    targets = [":%s" % name for name in sorted(list(_FIXTURES) + list(_GF180_FIXTURES))],
 )
 
 [
@@ -72,6 +78,19 @@ ledare_exceptions(
         schematic = schematic,
     )
     for name, (layout, schematic) in sorted(_FIXTURES.items())
+]
+
+[
+    ledare_block(
+        name = name,
+        exceptions = ":resistor_images_exceptions",
+        layout = layout,
+        parameters_files = {"gf180mcuD": "parameters.txtpb"},
+        parameters_message = _MESSAGE,
+        pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
+        schematic = schematic,
+    )
+    for name, (layout, schematic) in sorted(_GF180_FIXTURES.items())
 ]
 
 _DRAWN = [

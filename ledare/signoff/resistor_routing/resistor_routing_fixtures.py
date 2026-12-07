@@ -77,7 +77,7 @@ def _over(
         tech = Tech(pdk)
         (device,) = block.module.netlist.devices
         drawing = passives.matched_heads(
-            tech, passives.resistors(tech, [("R", device.pdk_resistor)])
+            tech, passives.resistors(tech, [("R", device.pdk_resistor)], tap="down")
         )
         drawn = [(s.layer, s.rect, s.net) for s in drawing.shapes]
 

@@ -1911,19 +1911,23 @@ halves): under `mirror_y` one side, or the other with a half turn, the exact
 image; under a `half_turn` the other side; rows of capacitor units with their
 legs on opposite sides, their places, sizes and turns alike; and rows of
 resistors without a `|` whose `tap` sides are opposite (`"down"` with `"up"`),
-checked by their netted shapes together with their resistor `body` layer and
-same resistor cell, with counts, sizes, multipliers and turns matching (the
-user's decision of 2026-12-02, proposals/done/capacitor_pairs.md, "The
-placement's mirror check", and proposals/frame_fill.md, step 8, where the exact
-image, marker and all, was rejected: a pair would write the other side and a
-half turn for no difference in any conductor). The nets are the rows' pairs'
-check's. A quarter turn stands the cuts above or below and the marker on a
-vertical edge, and swaps the width and the length that Magic reads, which the
-cell records and LVS and the extraction answer (layout_library.md, "A cell
-records each MIM capacitor and resistor that it turns a quarter, ..."). Stick's
-`capacitors` and a procedural layout's take `turned` as `rows/declarations.rs`
-defines it, which each front end checks with the rows' crate
-(`check_turned_capacitors`): `turned_rc_drawn`
+where the paired row's strips, contacts and pads are drawn as the required image
+of its partner (`passives::resistors_as_image` and `resistor_image_partners`)
+while keeping its own terminal names, nets and `Sized` cut ownership so
+off-midpoint contact arrays (such as 1,005 nm wide `gf180mcuD` resistors turned
+90/270 under `half_turn`) mirror onto the PDK's grid, checked by their netted
+shapes together with their resistor `body` layer and same resistor cell, with
+counts, sizes, multipliers and turns matching (the user's decision of
+2026-12-02, proposals/done/capacitor_pairs.md, "The placement's mirror check",
+and proposals/frame_fill.md, step 8, where the exact image, marker and all, was
+rejected: a pair would write the other side and a half turn for no difference in
+any conductor). The nets are the rows' pairs' check's. A quarter turn stands the
+cuts above or below and the marker on a vertical edge, and swaps the width and
+the length that Magic reads, which the cell records and LVS and the extraction
+answer (layout_library.md, "A cell records each MIM capacitor and resistor that
+it turns a quarter, ..."). Stick's `capacitors` and a procedural layout's take
+`turned` as `rows/declarations.rs` defines it, which each front end checks with
+the rows' crate (`check_turned_capacitors`): `turned_rc_drawn`
 (ledare/tests/turned_passives_test), drawn by a diagram, and `turned_rc_script`,
 by a script, each hold a row turned 90 through DRC, LVS and post-layout
 simulation on both PDKs. The middle of its top plates' span stands at x = 0, on
@@ -8244,9 +8248,12 @@ between the frames are the symmetry test's to judge (the user's decision of
 fill follows it (proposals/frame_fill.md): in a layout of several frames, each
 frame's strip of the drawn box is mirrored about its own frame's axes
 (layout_library.md, "The drawing program writes a layout of several frames'
-strips, ..."), so a pair in a frame among several gets its frame's fill mirrored
-left to right; a `mirror_x` without `within` asks for its frame's fill mirrored
-so though the frame holds no pair of devices, as it states the frame's wiring
+strips, ..."), so a pair pictured about its frame's vertical axis (across a
+row's `|` or in a subcell with a vertical axis) gets its frame's fill mirrored
+left to right — whereas a top-to-bottom pair of resistor or capacitor rows alone
+establishes only the frame's horizontal axis height under a whole-frame
+`mirror_y`; a `mirror_x` without `within` asks for its frame's fill mirrored so
+though the frame holds no pair of devices, as it states the frame's wiring
 mirrored; and a `mirror_y` without `within` asks for it mirrored top to bottom
 about the height that its correspondence, its own rows of a capacitor, of
 capacitor units or of resistors' images and a rail that it makes its own image
@@ -12955,13 +12962,13 @@ with zero mismatches and no waivers) and layout goldens on both PDKs, and
 `imaged_refusals_test`; and //ledare/tests/resistor_images_test's flat resistor
 pair fixtures (`mirror_y_inward`, `mirror_y_outward`, `mirror_y_quarter`,
 `half_turn_pairs`, `framed_images`, `framed_images_script`, `framed_rail`) on
-both PDKs. *Rejected:* a separate top-level word such as `row_images(...)`
-(would have to stand before `place_rows` while naming rows of one frame,
-duplicating the frame's own boundary); a helper constructor word
-`row_image(a, b, ...)` (adds a word where plain tuples already state `alike` and
-`correspondence` pairs); a separate `half_turns = [...]` keyword alongside
-`images` (splits one frame field across two keywords and lets the two contradict
-each other).
+both PDKs and `half_turn_odd_width` (`gf180mcuD`, 1,005 nm wide). *Rejected:* a
+separate top-level word such as `row_images(...)` (would have to stand before
+`place_rows` while naming rows of one frame, duplicating the frame's own
+boundary); a helper constructor word `row_image(a, b, ...)` (adds a word where
+plain tuples already state `alike` and `correspondence` pairs); a separate
+`half_turns = [...]` keyword alongside `images` (splits one frame field across
+two keywords and lets the two contradict each other).
 
 **A frame among several states its own fill mirrored top to bottom,
 `frame(..., top_to_bottom = True, axis = ...)`, naming what establishes its axis

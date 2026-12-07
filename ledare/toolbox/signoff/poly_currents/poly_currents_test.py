@@ -158,7 +158,9 @@ def _spec(
 def _cell(block: Block, pdk: pdk_lib.Pdk = GF180) -> Cell:
     """The load, drawn as the passives draw it, a pin over each end's pad."""
     (device,) = block.module.netlist.devices
-    drawing = passives.resistors(Tech(pdk), [("R1", device.pdk_resistor)], ())
+    drawing = passives.resistors(
+        Tech(pdk), [("R1", device.pdk_resistor)], (), tap="down"
+    )
     cell = Cell(block.name)
     for shape in drawing.shapes:
         cell.add(shape.layer, shape.rect, shape.net)

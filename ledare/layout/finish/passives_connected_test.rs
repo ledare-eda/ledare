@@ -85,8 +85,8 @@ fn mim(tech: &Tech, width: i64, length: i64, multiplier: i64) -> Capacitor {
     }
 }
 
-/// `passives.resistors(tech, devices, flipped=flipped)`, on a `Tech` of no
-/// rows at their least, as passives_test.py's was.
+/// `passives.resistors(tech, devices, flipped=flipped, tap="down")`, on a
+/// `Tech` of no rows at their least, as passives_test.py's was.
 fn resistors(tech: &Tech, devices: &[(String, Resistor)], flipped: &[&str]) -> Drawing {
     let flipped: Vec<String> = flipped.iter().map(|f| f.to_string()).collect();
     passives::resistors(

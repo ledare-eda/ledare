@@ -35,6 +35,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
@@ -109,7 +110,7 @@ def resistors(
     flipped: Collection[str] = (),
     matched: Collection[str] = (),
     *,
-    tap: str = "down",
+    tap: Literal["down", "up"],
 ) -> Drawing:
     """`devices`, by name, as a row of strips side by side from x = 0, each
     multiplier a strip of its own, their bodies from y = 0 up to their

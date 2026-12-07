@@ -773,7 +773,8 @@ def routing_over_resistors(pdk: Pdk) -> Fixture:
     tech = Tech(pdk)
     devices = {d.name: d.pdk_resistor for d in block.module.netlist.devices}
     drawing = passives.matched_heads(
-        tech, passives.resistors(tech, [(n, devices[n]) for n in ("R", "R2")])
+        tech,
+        passives.resistors(tech, [(n, devices[n]) for n in ("R", "R2")], tap="down"),
     )
     cell = Cell(block.module.name)
     for shape in drawing.shapes:

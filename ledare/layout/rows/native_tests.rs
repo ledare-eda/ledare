@@ -4005,4 +4005,205 @@ mod resistor_row_images {
             );
         }
     }
+
+    #[test]
+    fn half_turn_accepts_odd_width_gf180_resistors_and_keeps_ownership() {
+        let t = tech("gf180mcuD");
+        let cell = t.pdk().layout.resistors[0].cell.clone();
+        let odd = |a: &str, b: &str, length: i64| Resistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            body: "vss".to_string(),
+            cell: cell.clone(),
+            width: 1005,
+            length,
+            multiplier: 1,
+        };
+        let resistors = BTreeMap::from([
+            ("R1".to_string(), odd("vss", "outn1", 5000)),
+            ("R2".to_string(), odd("vss", "outp1", 5000)),
+            ("R3".to_string(), odd("vss", "outn2", 5005)),
+            ("R4".to_string(), odd("vss", "outp2", 5005)),
+        ]);
+        let pair = [RowImage {
+            a: 0,
+            b: 1,
+            across: true,
+        }];
+
+        // Quarter-turned 90/270 at 1,005 nm wide (2 contacts per head, off
+        // midpoint) passes for both inward and outward taps, keeping R2's
+        // terminal names, nets and head contact locations.
+        for (top_tap, bot_tap) in [("down", "up"), ("up", "down")] {
+            let rows = [
+                row("top", &["R1"], None, top_tap, &[], &[("R1", 90)], "r.stk:1"),
+                row(
+                    "bot",
+                    &["R2"],
+                    None,
+                    bot_tap,
+                    &[],
+                    &[("R2", 270)],
+                    "r.stk:2",
+                ),
+            ];
+            let placed = place_with("gf180mcuD", &resistors, &BTreeMap::new(), &rows, &pair)
+                .unwrap_or_else(|err| {
+                    panic!("{top_tap}/{bot_tap} 1005 nm half_turn failed: {err:?}")
+                });
+            let bot = placed
+                .rows
+                .iter()
+                .find(|r| r.name == "bot")
+                .expect("bot row");
+            let a = bot
+                .contacts
+                .iter()
+                .find(|c| c.name == "bot.R2.a")
+                .expect("bot.R2.a");
+            let b = bot
+                .contacts
+                .iter()
+                .find(|c| c.name == "bot.R2.b")
+                .expect("bot.R2.b");
+            assert_eq!(a.shape.net, "vss");
+            assert_eq!(b.shape.net, "outp1");
+            assert!(a.shape.rect.cx() > b.shape.rect.cx(), "270 puts a on right");
+            let a_cuts: Vec<_> = placed
+                .shapes
+                .iter()
+                .filter(|s| {
+                    s.layer == "contact" && s.net == "vss" && a.shape.rect.contains(&s.rect)
+                })
+                .collect();
+            let b_cuts: Vec<_> = placed
+                .shapes
+                .iter()
+                .filter(|s| {
+                    s.layer == "contact" && s.net == "outp1" && b.shape.rect.contains(&s.rect)
+                })
+                .collect();
+            assert_eq!(a_cuts.len(), 2, "{top_tap}/{bot_tap}: 2 contacts in R2.a");
+            assert_eq!(b_cuts.len(), 2, "{top_tap}/{bot_tap}: 2 contacts in R2.b");
+        }
+
+        // Single-contact head (ppolyf_u at 805 nm wide, off midpoint) populates
+        // `Placement.sized` and keeps R2's device/terminal cut ownership.
+        let lone_resistors = BTreeMap::from([
+            (
+                "R1".to_string(),
+                Resistor {
+                    cell: "ppolyf_u".to_string(),
+                    width: 805,
+                    ..odd("vss", "outn1", 5000)
+                },
+            ),
+            (
+                "R2".to_string(),
+                Resistor {
+                    cell: "ppolyf_u".to_string(),
+                    width: 805,
+                    ..odd("vss", "outp1", 5000)
+                },
+            ),
+        ]);
+        let lone_rows = [
+            row("top", &["R1"], None, "down", &[], &[("R1", 90)], "r.stk:1"),
+            row("bot", &["R2"], None, "up", &[], &[("R2", 270)], "r.stk:2"),
+        ];
+        let lone_placed = place_with(
+            "gf180mcuD",
+            &lone_resistors,
+            &BTreeMap::new(),
+            &lone_rows,
+            &pair,
+        )
+        .expect("805 nm lone-cut half_turn passes");
+        let bot = lone_placed
+            .rows
+            .iter()
+            .find(|r| r.name == "bot")
+            .expect("bot row");
+        let a = bot
+            .contacts
+            .iter()
+            .find(|c| c.name == "bot.R2.a")
+            .expect("bot.R2.a");
+        let b = bot
+            .contacts
+            .iter()
+            .find(|c| c.name == "bot.R2.b")
+            .expect("bot.R2.b");
+        let r2_a_sized: Vec<_> = lone_placed
+            .sized
+            .iter()
+            .filter(|s| s.device == "R2" && s.terminal == "a")
+            .collect();
+        let r2_b_sized: Vec<_> = lone_placed
+            .sized
+            .iter()
+            .filter(|s| s.device == "R2" && s.terminal == "b")
+            .collect();
+        assert_eq!(r2_a_sized.len(), 1, "R2.a lone cut in sized");
+        assert_eq!(r2_b_sized.len(), 1, "R2.b lone cut in sized");
+        assert_eq!(r2_a_sized[0].cut.net, "vss");
+        assert_eq!(r2_b_sized[0].cut.net, "outp1");
+        assert!(a.shape.rect.contains(&r2_a_sized[0].cut.rect));
+        assert!(b.shape.rect.contains(&r2_b_sized[0].cut.rect));
+
+        // Upright 0/180 and odd-length 5,005 nm under half_turn also pass.
+        let upright = [
+            row("top", &["R3"], None, "down", &[], &[], "r.stk:1"),
+            row("bot", &["R4"], None, "up", &["R4"], &[], "r.stk:2"),
+        ];
+        place_with("gf180mcuD", &resistors, &BTreeMap::new(), &upright, &pair)
+            .expect("upright 1005x5005 half_turn passes");
+
+        // Multi-device mixed upright + quarter-turned row at 1,005 nm passes.
+        let mixed_resistors = BTreeMap::from([
+            ("R1".to_string(), odd("vss", "outn1", 5000)),
+            ("R2".to_string(), odd("vss", "outn2", 5000)),
+            ("R3".to_string(), odd("vss", "outp2", 5000)),
+            ("R4".to_string(), odd("vss", "outp1", 5000)),
+        ]);
+        let multi = [
+            row(
+                "top",
+                &["R1", "R2"],
+                None,
+                "down",
+                &[],
+                &[("R2", 90)],
+                "r.stk:1",
+            ),
+            row(
+                "bot",
+                &["R3", "R4"],
+                None,
+                "up",
+                &["R4"],
+                &[("R3", 270)],
+                "r.stk:2",
+            ),
+        ];
+        place_with(
+            "gf180mcuD",
+            &mixed_resistors,
+            &BTreeMap::new(),
+            &multi,
+            &pair,
+        )
+        .expect("multi-device mixed 1005 nm half_turn passes");
+
+        // Mismatched orientation (90 vs upright) is still refused.
+        let bad = [
+            row("top", &["R1"], None, "down", &[], &[("R1", 90)], "r.stk:1"),
+            row("bot", &["R2"], None, "up", &["R2"], &[], "r.stk:2"),
+        ];
+        let err = place_with("gf180mcuD", &resistors, &BTreeMap::new(), &bad, &pair).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("matching quarter turns"),
+            "{err:?}"
+        );
+    }
 }
