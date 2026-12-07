@@ -238,6 +238,7 @@ py_library(
     rules_for_tests.spec_check_report(
         name = "ota_low_offset_%s_quads" % pdk,
         block = ":ota_low_offset",
+        circuit = ":ota_low_offset_%s_schematic_circuit" % pdk,
         layout = ":ota_low_offset_%s_layout" % pdk,
         pdk = pdk,
         process_libraries = [":ota_low_offset_process_library"],
