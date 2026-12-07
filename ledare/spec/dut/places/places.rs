@@ -3,7 +3,7 @@
 
 //! The places of a block's MOSFET fingers and the units of an extracted block's
 //! varying devices, ported from `ledare/layout/places.py` (proposal
-//! `docs/proposals/block_under_test_in_rust.md`, step 1a).
+//! `docs/proposals/done/block_under_test_in_rust.md`, step 1a).
 //!
 //! Inputs are validated circuits (`ledare/circuit/validate.rs`), on which this
 //! crate is held to `ledare/layout/places.py` float for float, wire byte for
@@ -15,20 +15,16 @@
 //! It refuses a circuit nested deeper than `net_names::LEVELS`, 300 levels,
 //! with Python's RecursionError, where places.py walked a few hundred levels
 //! further, to Python's recursion limit: deliberately, as the net-name walk
-//! that it reuses, which the extraction tool and sign-off's symmetry check
-//! read, and the drawing program (ledare/layout/draw/row_cells.rs's `LEVELS`)
-//! refuse one, and as walking deeper here alone would mean a second copy of
-//! the net-name walk (docs/proposals/block_under_test_in_rust.md, "What it
-//! doesn't carry over"). Circuit validation itself takes deeper hierarchies.
-//! No block or fixture of this repository's spec checks nests near it, the
-//! longest chain of children being three targets; a block under test reaches
-//! it only where a test draws and extracts a shallower circuit than the
-//! block's schematic with the same flat netlist, and its check then fails
-//! with that error.
+//! that it reuses (`net_names::schematic_devices_with_paths`), which the
+//! extraction tool and sign-off's symmetry check read, and the drawing program
+//! (ledare/layout/draw/row_cells.rs's `LEVELS`) refuse one
+//! (docs/proposals/done/block_under_test_in_rust.md, "What it doesn't carry
+//! over"). Circuit validation itself takes deeper hierarchies. No block or
+//! fixture of this repository's spec checks nests near it, the longest chain of
+//! children being three targets; a block under test reaches it only where a
+//! test draws and extracts a shallower circuit than the block's schematic with
+//! the same flat netlist, and its check then fails with that error.
 //!
-//! Copy left for step 4b of the proposal, to become one implementation with
-//! the code it came from: `device_cell` and `devices_with_paths`, copies of
-//! `net_names`' cell lookup and walk, in `net_names` as one walk.
 //! `TypedDeviceCard` and `extracted_cells` compute again what other crates
 //! compute, without copying them, and are left for later (the proposal's "Left
 //! for later").
@@ -619,103 +615,6 @@ pub fn extracted(
     Ok(places)
 }
 
-/// The devices of `package`'s top module and of the modules it instantiates,
-/// each with its slash-separated instance path (`"X1/R1"`), matching
-/// `places.py`'s `_devices` in depth-first order.
-fn devices_with_paths(package: &Package) -> Result<Vec<(String, &Device)>, Raised> {
-    let modules: HashMap<&str, &Module> = package
-        .modules
-        .iter()
-        .map(|m| (m.name.as_str(), m))
-        .collect();
-    let module = |name: &str| {
-        modules
-            .get(name)
-            .copied()
-            .ok_or_else(|| Raised::new("KeyError", ledare_literals::quoted(name)))
-    };
-    let top = module(&package.top)?;
-    struct Frame<'a> {
-        module: &'a Module,
-        path: String,
-        next: usize,
-    }
-    let mut found: Vec<(String, &Device)> = Vec::new();
-    let mut active: HashSet<*const Module> = HashSet::new();
-    let mut stack: Vec<Frame<'_>> = Vec::new();
-    let mut entering = Some(Frame {
-        module: top,
-        path: String::new(),
-        next: 0,
-    });
-    loop {
-        if let Some(frame) = entering.take() {
-            if stack.len() >= net_names::LEVELS || !active.insert(std::ptr::from_ref(frame.module))
-            {
-                return Err(Raised::new(
-                    "RecursionError",
-                    "maximum recursion depth exceeded",
-                ));
-            }
-            if let Some(module::Body::Netlist(netlist)) = &frame.module.body {
-                for device in &netlist.devices {
-                    found.push((format!("{}{}", frame.path, device.name), device));
-                }
-            }
-            stack.push(frame);
-        }
-        let Some(frame) = stack.last_mut() else {
-            return Ok(found);
-        };
-        let instances = match &frame.module.body {
-            Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
-            _ => &[],
-        };
-        let Some(instance) = instances.get(frame.next) else {
-            if let Some(done) = stack.pop() {
-                active.remove(&std::ptr::from_ref(done.module));
-            }
-            continue;
-        };
-        frame.next += 1;
-        let inner = module(&instance.module)?;
-        let child_path = format!("{}{}/", frame.path, instance.name);
-        entering = Some(Frame {
-            module: inner,
-            path: child_path,
-            next: 0,
-        });
-    }
-}
-
-/// The PDK cell name of `device`, matching every variant of `device::Kind`
-/// exhaustively (decisions/schematics.md).
-fn device_cell(device: &Device) -> Result<&str, Raised> {
-    match &device.kind {
-        None => Err(Raised::new(
-            "ValueError",
-            format!(
-                "device {} has no kind",
-                ledare_literals::quoted(&device.name)
-            ),
-        )),
-        Some(device::Kind::Mosfet(m)) => Ok(&m.cell),
-        Some(device::Kind::PdkResistor(r)) => Ok(&r.cell),
-        Some(device::Kind::PdkCapacitor(c)) => Ok(&c.cell),
-        Some(device::Kind::PdkDiode(d)) => Ok(&d.cell),
-        Some(
-            device::Kind::IdealResistor(_)
-            | device::Kind::IdealCapacitor(_)
-            | device::Kind::IdealInductor(_)
-            | device::Kind::VoltageSource(_)
-            | device::Kind::CurrentSource(_)
-            | device::Kind::Vcvs(_)
-            | device::Kind::Vccs(_)
-            | device::Kind::Switch(_),
-        ) => Err(Raised::new("AttributeError", "cell")),
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum PassiveKind {
     Capacitor,
@@ -834,36 +733,38 @@ pub fn units(
     let mut varying: HashSet<&str> = facts.mismatch_cells.iter().map(String::as_str).collect();
     varying.extend(estimated.iter().map(String::as_str));
 
-    let walked = devices_with_paths(package).map_err(Error::Names)?;
-
-    let mut cells: HashMap<&str, &str> = HashMap::new();
-    for (path, proto) in &walked {
-        cells.insert(path.as_str(), device_cell(proto).map_err(Error::Names)?);
-    }
+    let walked = net_names::schematic_devices_with_paths(package).map_err(Error::Names)?;
 
     let mut found: Vec<Unit> = Vec::new();
-    let mut by_device: BTreeMap<&str, Vec<&Place>> = BTreeMap::new();
-    for place in places {
-        by_device
-            .entry(place.device.as_str())
-            .or_default()
-            .push(place);
-    }
-    for (device, mut its) in by_device {
-        let cell = *cells.get(device).ok_or_else(|| {
-            Error::Names(Raised::new("KeyError", ledare_literals::quoted(device)))
-        })?;
-        if !varying.contains(cell) {
-            continue;
+    {
+        let mut cells: HashMap<&str, &str> = HashMap::new();
+        for entry in &walked {
+            cells.insert(entry.path.as_str(), entry.device.cell.as_str());
         }
-        its.sort_by(|a, b| cmp_f64_python(a.y, b.y).then_with(|| cmp_f64_python(a.x, b.x)));
-        for (i, place) in its.into_iter().enumerate() {
-            found.push(Unit {
-                instance: place.instance.clone(),
-                device: device.to_string(),
-                index: i32::try_from(i).map_err(|_| Error::Overflow)?,
-                cell: cell.to_string(),
-            });
+
+        let mut by_device: BTreeMap<&str, Vec<&Place>> = BTreeMap::new();
+        for place in places {
+            by_device
+                .entry(place.device.as_str())
+                .or_default()
+                .push(place);
+        }
+        for (device, mut its) in by_device {
+            let cell = *cells.get(device).ok_or_else(|| {
+                Error::Names(Raised::new("KeyError", ledare_literals::quoted(device)))
+            })?;
+            if !varying.contains(cell) {
+                continue;
+            }
+            its.sort_by(|a, b| cmp_f64_python(a.y, b.y).then_with(|| cmp_f64_python(a.x, b.x)));
+            for (i, place) in its.into_iter().enumerate() {
+                found.push(Unit {
+                    instance: place.instance.clone(),
+                    device: device.to_string(),
+                    index: i32::try_from(i).map_err(|_| Error::Overflow)?,
+                    cell: cell.to_string(),
+                });
+            }
         }
     }
 
@@ -882,9 +783,8 @@ pub fn units(
     let mut schematic_passives: HashMap<String, SchematicPassive> = HashMap::new();
     let mut passive_order: Vec<SchematicPassive> = Vec::new();
 
-    let flat_devices = net_names::schematic_devices(package).map_err(Error::Names)?;
-    for ((path, proto), flat) in walked.iter().zip(flat_devices) {
-        let passive = match &proto.kind {
+    for entry in walked {
+        let passive = match &entry.message.kind {
             Some(device::Kind::PdkCapacitor(cap)) => {
                 if !varying.contains(cap.cell.as_str()) {
                     continue;
@@ -892,13 +792,13 @@ pub fn units(
                 let key = PoolKey {
                     kind: PassiveKind::Capacitor,
                     cell: cap.cell.clone(),
-                    nets: flat.nets,
+                    nets: entry.device.nets,
                     width_nm: cap.width_nm,
                     length_nm: cap.length_nm,
                 };
                 SchematicPassive {
-                    path: path.clone(),
-                    flat_name: flat.name,
+                    path: entry.path,
+                    flat_name: entry.device.name,
                     key,
                     multiplier: cap.multiplier,
                 }
@@ -908,7 +808,7 @@ pub fn units(
                     continue;
                 }
                 let [a, b, body]: [String; 3] =
-                    flat.nets.try_into().map_err(|nets: Vec<String>| {
+                    entry.device.nets.try_into().map_err(|nets: Vec<String>| {
                         let msg = if nets.len() < 3 {
                             format!(
                                 "not enough values to unpack (expected 3, got {})",
@@ -928,8 +828,8 @@ pub fn units(
                     length_nm: res.length_nm,
                 };
                 SchematicPassive {
-                    path: path.clone(),
-                    flat_name: flat.name,
+                    path: entry.path,
+                    flat_name: entry.device.name,
                     key,
                     multiplier: res.multiplier,
                 }

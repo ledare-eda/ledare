@@ -3,14 +3,16 @@
 
 //! The schematic's net names in a flat netlist extracted from a layout, as
 //! ledare/layout's names.py reads them (proposals/done/layout_in_rust.md, step
-//! 11c): a node's net (`net`), the schematic's devices flat
-//! (`schematic_devices`) and the dummies that a layout's cells report
-//! (`dummy_devices`), the flat netlist's nets (`flat_nets`), the extracted
-//! devices (`extracted_devices`) and capacitors (`capacitors`), each
-//! extracted device matched with the schematic devices that it can be
-//! (`matched`), and the check that the netlist names its nets as the
-//! schematic does (`check`). The symmetry check reads it
-//! (ledare/signoff/symmetry), and the extraction (ledare/toolbox/extraction).
+//! 11c): a node's net (`net`), a device's PDK cell (`device_cell`), the
+//! schematic's devices flat (`schematic_devices`), with their slash-separated
+//! instance paths and protobuf messages (`schematic_devices_with_paths`), and
+//! the dummies that a layout's cells report (`dummy_devices`), the flat
+//! netlist's nets (`flat_nets`), the extracted devices (`extracted_devices`)
+//! and capacitors (`capacitors`), each extracted device matched with the
+//! schematic devices that it can be (`matched`), and the check that the netlist
+//! names its nets as the schematic does (`check`). The symmetry check reads it
+//! (ledare/signoff/symmetry), the extraction (ledare/toolbox/extraction), and
+//! the block under test (ledare/spec/dut).
 //!
 //! It reads an extracted netlist's element cards through `Card`, whatever
 //! holds them: Magic's netlist's, as the extraction parses it
@@ -191,10 +193,11 @@ impl Device {
     }
 }
 
-/// The cell of `device`, as `getattr(device, devices.kind(device)).cell`
-/// read it: an ideal element's message has none, which protobuf refuses
-/// in an AttributeError of the field's name.
-fn cell(device: &Message) -> Result<String, Raised> {
+/// The PDK cell of `device`, as `getattr(device, devices.kind(device)).cell`
+/// read it: an ideal element's message has none, which protobuf refuses in an
+/// AttributeError of the field's name, and a device without a kind is refused
+/// with ValueError.
+pub fn device_cell(device: &Message) -> Result<&str, Raised> {
     match &device.kind {
         None => Err(Raised::new(
             "ValueError",
@@ -203,10 +206,10 @@ fn cell(device: &Message) -> Result<String, Raised> {
                 ledare_literals::quoted(&device.name)
             ),
         )),
-        Some(Kind::Mosfet(m)) => Ok(m.cell.clone()),
-        Some(Kind::PdkResistor(r)) => Ok(r.cell.clone()),
-        Some(Kind::PdkCapacitor(c)) => Ok(c.cell.clone()),
-        Some(Kind::PdkDiode(d)) => Ok(d.cell.clone()),
+        Some(Kind::Mosfet(m)) => Ok(&m.cell),
+        Some(Kind::PdkResistor(r)) => Ok(&r.cell),
+        Some(Kind::PdkCapacitor(c)) => Ok(&c.cell),
+        Some(Kind::PdkDiode(d)) => Ok(&d.cell),
         Some(
             Kind::IdealResistor(_)
             | Kind::IdealCapacitor(_)
@@ -218,6 +221,16 @@ fn cell(device: &Message) -> Result<String, Raised> {
             | Kind::Switch(_),
         ) => Err(Raised::new("AttributeError", "cell")),
     }
+}
+
+/// A schematic device of a flat hierarchy walk: its slash-separated instance
+/// path (`"M1"`, `"X1/R1"`), its protobuf message, and its flat netlist
+/// [`Device`] (flat name, cell and flat terminal nets).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SchematicDevice<'a> {
+    pub path: String,
+    pub message: &'a Message,
+    pub device: Device,
 }
 
 /// How many levels of modules within modules the walk enters: names.py's
@@ -258,11 +271,12 @@ impl Binding<'_> {
     }
 }
 
-/// A module of the walk: its message, the length of the prefix of its flat
-/// names, and its ports' nets outside it.
+/// A module of the walk: its message, the lengths of the flat and
+/// slash-separated prefixes of its names, and its ports' nets outside it.
 struct Frame<'a> {
     module: &'a Module,
     prefix: usize,
+    slash: usize,
     outer: HashMap<&'a str, Binding<'a>>,
     // The next of its instances to walk.
     next: usize,
@@ -281,7 +295,26 @@ struct Frame<'a> {
 /// modules a set; and a module whose walk gave no devices is walked once,
 /// as it gives none again where it has room for its levels below.
 pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
-    flat(package, None)
+    let mut found = Vec::new();
+    walk::<false>(package, None, |_, _, device| found.push(device))?;
+    Ok(found)
+}
+
+/// The devices of `package`'s top module and of the modules that it
+/// instantiates, each with its slash-separated instance path (`"M1"`,
+/// `"X1/R1"`), its protobuf message, and its flat netlist [`Device`]: the same
+/// depth-first walk, `LEVELS` depth limit, cycle guard, and refusals as
+/// [`schematic_devices`].
+pub fn schematic_devices_with_paths(package: &Package) -> Result<Vec<SchematicDevice<'_>>, Raised> {
+    let mut found = Vec::new();
+    walk::<true>(package, None, |path_prefix, message, device| {
+        found.push(SchematicDevice {
+            path: format!("{path_prefix}{}", message.name),
+            message,
+            device,
+        });
+    })?;
+    Ok(found)
 }
 
 /// The dummies that the cells of `package`'s top module and of the modules
@@ -293,15 +326,18 @@ pub fn dummy_devices(
     package: &Package,
     dummies: &HashMap<String, Vec<Message>>,
 ) -> Result<Vec<Device>, Raised> {
-    flat(package, Some(dummies))
+    let mut found = Vec::new();
+    walk::<false>(package, Some(dummies), |_, _, device| found.push(device))?;
+    Ok(found)
 }
 
 /// The devices of each module of the walk (names.py's `_flat`): its
 /// netlist's, or of `dummies`, those that its cell reports.
-fn flat(
-    package: &Package,
-    dummies: Option<&HashMap<String, Vec<Message>>>,
-) -> Result<Vec<Device>, Raised> {
+fn walk<'a, const TRACK_PATH: bool>(
+    package: &'a Package,
+    dummies: Option<&'a HashMap<String, Vec<Message>>>,
+    mut emit: impl FnMut(&str, &'a Message, Device),
+) -> Result<(), Raised> {
     let modules: HashMap<&str, &Module> = package
         .modules
         .iter()
@@ -327,16 +363,19 @@ fn flat(
             )
         })
         .collect();
-    let mut found = Vec::new();
-    // The path's prefix, its modules, and of each module whose walk gave no
-    // devices, how many levels it went below it.
+    let mut count = 0usize;
+    // The path's flat prefix, its optional slash-separated instance prefix,
+    // its active modules, and of each module whose walk gave no devices, how
+    // many levels it went below it.
     let mut prefix = String::new();
+    let mut slash = String::new();
     let mut active: HashSet<*const Module> = HashSet::new();
     let mut empty: HashMap<*const Module, usize> = HashMap::new();
     let mut stack: Vec<Frame<'_>> = Vec::new();
     let mut entering = Some(Frame {
         module: top,
         prefix: 0,
+        slash: 0,
         outer,
         next: 0,
         found: 0,
@@ -358,10 +397,10 @@ fn flat(
                 Some(dummies) => dummies.get(&frame.module.name).map_or(&[], Vec::as_slice),
             };
             for device in own {
-                let cell = cell(device)?;
+                let cell = device_cell(device)?.to_owned();
                 let terminals = devices::terminals(device)
                     .map_err(|unsupported| Raised::new("ValueError", unsupported.0))?;
-                found.push(Device {
+                let flat = Device {
                     name: format!("{}{}", &prefix[..frame.prefix], device.name),
                     cell,
                     nets: terminals
@@ -369,14 +408,16 @@ fn flat(
                         .map(|(_, net)| bound(&frame, net).flat(&prefix))
                         .collect(),
                     nodes: Vec::new(),
-                });
+                };
+                emit(&slash[..frame.slash], device, flat);
+                count += 1;
             }
             stack.push(frame);
         }
         // The level of an instance of the module on top.
         let level = stack.len();
         let Some(frame) = stack.last_mut() else {
-            return Ok(found);
+            return Ok(());
         };
         let Some(Body::Netlist(netlist)) = &frame.module.body else {
             unreachable!("a frame on the stack has a netlist");
@@ -384,12 +425,15 @@ fn flat(
         let Some(instance) = netlist.instances.get(frame.next) else {
             let done = stack.pop().expect("the frame above");
             active.remove(&std::ptr::from_ref(done.module));
-            if found.len() == done.found {
+            if count == done.found {
                 empty.insert(std::ptr::from_ref(done.module), done.below);
             }
             if let Some(parent) = stack.last_mut() {
                 parent.below = parent.below.max(done.below + 1);
                 prefix.truncate(parent.prefix);
+                if TRACK_PATH {
+                    slash.truncate(parent.slash);
+                }
             }
             continue;
         };
@@ -410,12 +454,17 @@ fn flat(
             .map(|c| (c.port.as_str(), bound(frame, &c.net)))
             .collect();
         prefix.push_str(&inside(&instance.name, ""));
+        if TRACK_PATH {
+            slash.push_str(&instance.name);
+            slash.push('/');
+        }
         entering = Some(Frame {
             module: inner,
             prefix: prefix.len(),
+            slash: slash.len(),
             outer,
             next: 0,
-            found: found.len(),
+            found: count,
             below: 0,
         });
     }

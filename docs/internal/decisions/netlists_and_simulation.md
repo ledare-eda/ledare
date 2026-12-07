@@ -1126,7 +1126,7 @@ test (`LedareBlockUnderTest`) is written by one shared Rust program,
 spec check's block under test, ..."), with no per-check `py_binary` (the three
 test-only custom `dut_module` checks wrap `//ledare/spec/dut:block_under_test`
 via subprocess from runfiles; step 3 of
-`docs/proposals/block_under_test_in_rust.md`). It carries no scipy: the
+`docs/proposals/done/block_under_test_in_rust.md`). It carries no scipy: the
 expectation core holds the quantiles that bound a Monte Carlo statistic,
 scipy's, compiled in (specs.md, "The quantiles that bound a statistic are
 scipy's, ..."), so that no action of a spec check loads scipy or holds it

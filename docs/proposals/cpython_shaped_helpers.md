@@ -402,15 +402,15 @@ for the sweep and the spec's under-test description, which the port ends.
 
 What is left of the port, after measurement_api's step 7 made sign-off's
 planners and readings' actions Rust and
-[block_under_test_in_rust.md](block_under_test_in_rust.md)'s steps 1–3 moved the
-blocks' under-test descriptions (`ledare/spec/dut`) to the shared Rust binary
-`//ledare/spec/dut:block_under_test` (deleting `dut.py`, `places.py`, and
+[done/block_under_test_in_rust.md](done/block_under_test_in_rust.md)'s steps 1–3
+moved the blocks' under-test descriptions (`ledare/spec/dut`) to the shared Rust
+binary `//ledare/spec/dut:block_under_test` (deleting `dut.py`, `places.py`, and
 `block.py`'s builders): the 31 Python files of ledare/signoff that import the
 cell model, which are sign-off's fixtures' generators, its checks' launchers and
 what of the readings' Python the sweep and the tests still read; the sweep; and
 the cell model itself.
 
-[block_under_test_in_rust.md](block_under_test_in_rust.md) (steps 1–3 done) took
+[done/block_under_test_in_rust.md](done/block_under_test_in_rust.md) (done) took
 the blocks' under-test descriptions, which are a sweep's variants' too since the
 sweep's own checking in process went (done/bazel_sweeps.md, step 3), and left
 the rest. On 2026-12-07 the user reopened Decided 3 for the block under test; it

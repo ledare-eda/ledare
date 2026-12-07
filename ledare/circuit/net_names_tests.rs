@@ -422,12 +422,17 @@ fn a_module_that_gave_no_devices_is_walked_once() {
         schematic_devices(&deep).unwrap_err(),
         Raised::new("RecursionError", "maximum recursion depth exceeded")
     );
+    assert_eq!(
+        schematic_devices_with_paths(&deep).unwrap_err(),
+        Raised::new("RecursionError", "maximum recursion depth exceeded")
+    );
     // One level shallower, it fits, and is walked once.
     if let Some(Body::Netlist(netlist)) = &mut deep.modules[last].body {
         netlist.instances.clear();
     }
     instantiate(&mut deep, last - 1);
     assert!(schematic_devices(&deep).unwrap().is_empty());
+    assert!(schematic_devices_with_paths(&deep).unwrap().is_empty());
 }
 
 #[test]
@@ -960,4 +965,273 @@ fn devices_in_parallel_are_one() {
         format!("X1 s.t2 g.t1 d.t1 s.t3 {NFET}"),
     ];
     assert_eq!(names_of(&lines, &package, &[], &HashMap::new()), Ok(()));
+}
+
+#[test]
+fn device_cell_handles_every_kind_and_missing_kind() {
+    use circuit_rust_proto::ledare::PdkCapacitor;
+
+    assert_eq!(device_cell(&mosfet("M1", "a", "g", "b", "vss")), Ok("nfet"));
+    assert_eq!(device_cell(&resistor("R1", "a", "b")), Ok("res"));
+
+    let cap = Device {
+        name: "C1".into(),
+        kind: Some(Kind::PdkCapacitor(Box::new(PdkCapacitor {
+            a: "a".into(),
+            b: "b".into(),
+            cell: "mim_cap".into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    assert_eq!(device_cell(&cap), Ok("mim_cap"));
+
+    let diode = Device {
+        name: "D1".into(),
+        kind: Some(Kind::PdkDiode(Box::new(PdkDiode {
+            a: "a".into(),
+            c: "b".into(),
+            cell: "ndio".into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    assert_eq!(device_cell(&diode), Ok("ndio"));
+
+    let kindless = Device {
+        name: "U1".into(),
+        kind: None,
+        ..Default::default()
+    };
+    assert_eq!(
+        device_cell(&kindless),
+        Err(Raised::new("ValueError", "device 'U1' has no kind"))
+    );
+
+    let ideals: [Kind; 8] = [
+        Kind::IdealResistor(Box::default()),
+        Kind::IdealCapacitor(Box::default()),
+        Kind::IdealInductor(Box::default()),
+        Kind::VoltageSource(Box::default()),
+        Kind::CurrentSource(Box::default()),
+        Kind::Vcvs(Box::default()),
+        Kind::Vccs(Box::default()),
+        Kind::Switch(Box::default()),
+    ];
+    for kind in ideals {
+        let ideal = Device {
+            name: "I1".into(),
+            kind: Some(kind),
+            ..Default::default()
+        };
+        assert_eq!(
+            device_cell(&ideal),
+            Err(Raised::new("AttributeError", "cell"))
+        );
+    }
+}
+
+#[test]
+fn schematic_devices_with_paths_walks_paths_messages_and_flat_devices() {
+    let pkg = package();
+    let walked = schematic_devices_with_paths(&pkg).unwrap();
+    let flat = schematic_devices(&pkg).unwrap();
+    assert_eq!(walked.len(), flat.len());
+    assert_eq!(
+        walked
+            .iter()
+            .map(|e| (
+                e.path.as_str(),
+                e.device.name.as_str(),
+                e.device.cell.as_str(),
+                e.device.nets.iter().map(String::as_str).collect::<Vec<_>>(),
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            ("M1", "M1", "nfet", vec!["a", "g", "b", "vss"]),
+            ("X1/R1", "XX1.R1", "res", vec!["a", "XX1.q", "XX1.vss"]),
+        ]
+    );
+    for (entry, expected_flat) in walked.iter().zip(&flat) {
+        assert_eq!(&entry.device, expected_flat);
+    }
+    // Each message points directly into its module's device slice.
+    let Body::Netlist(top_netlist) = pkg.modules[0].body.as_ref().unwrap() else {
+        panic!("expected netlist");
+    };
+    let Body::Netlist(leaf_netlist) = pkg.modules[1].body.as_ref().unwrap() else {
+        panic!("expected netlist");
+    };
+    assert!(std::ptr::eq(walked[0].message, &top_netlist.devices[0]));
+    assert!(std::ptr::eq(walked[1].message, &leaf_netlist.devices[0]));
+
+    // Multi-level hierarchy with sibling backtracking and UTF-8 instance names.
+    let nested = Package {
+        top: "top".into(),
+        modules: vec![
+            module(
+                "top",
+                &[],
+                Vec::new(),
+                vec![
+                    instance("é", "mid", &[("p", "n")]),
+                    instance("D", "mid", &[("p", "m")]),
+                ],
+            ),
+            module(
+                "mid",
+                &["p"],
+                vec![resistor("R0", "p", "線")],
+                vec![instance("中", "fwd", &[("p", "線")])],
+            ),
+            module(
+                "fwd",
+                &["p"],
+                Vec::new(),
+                vec![instance("L", "leaf", &[("p", "p")])],
+            ),
+            module("leaf", &["p"], vec![resistor("R1", "p", "q")], Vec::new()),
+        ],
+        ..Default::default()
+    };
+    let walked = schematic_devices_with_paths(&nested).unwrap();
+    let flat = schematic_devices(&nested).unwrap();
+    assert_eq!(
+        walked
+            .iter()
+            .map(|e| (e.path.as_str(), e.device.name.as_str()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("é/R0", "Xé.R0"),
+            ("é/中/L/R1", "Xé.X中.XL.R1"),
+            ("D/R0", "XD.R0"),
+            ("D/中/L/R1", "XD.X中.XL.R1"),
+        ]
+    );
+    assert_eq!(
+        walked.into_iter().map(|e| e.device).collect::<Vec<_>>(),
+        flat
+    );
+}
+
+#[test]
+fn schematic_devices_with_paths_refuses_cycles_missing_modules_and_invalid_devices() {
+    // Direct self-cycle.
+    let mut self_cycle = package();
+    if let Some(Body::Netlist(netlist)) = &mut self_cycle.modules[1].body {
+        netlist.instances.push(instance("X2", "leaf", &[]));
+    }
+    assert_eq!(
+        schematic_devices_with_paths(&self_cycle).unwrap_err(),
+        Raised::new("RecursionError", "maximum recursion depth exceeded")
+    );
+
+    // Indirect cycle A -> B -> A.
+    let indirect_cycle = Package {
+        top: "A".into(),
+        modules: vec![
+            module("A", &[], Vec::new(), vec![instance("U1", "B", &[])]),
+            module("B", &[], Vec::new(), vec![instance("U2", "A", &[])]),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        schematic_devices_with_paths(&indirect_cycle).unwrap_err(),
+        Raised::new("RecursionError", "maximum recursion depth exceeded")
+    );
+
+    // Missing top module.
+    let mut missing_top = package();
+    missing_top.top = "missing_top".into();
+    assert_eq!(
+        schematic_devices_with_paths(&missing_top).unwrap_err(),
+        Raised::new("KeyError", "'missing_top'")
+    );
+
+    // Missing child module.
+    let mut missing_child = package();
+    missing_child.modules.pop();
+    assert_eq!(
+        schematic_devices_with_paths(&missing_child).unwrap_err(),
+        Raised::new("KeyError", "'leaf'")
+    );
+
+    // Child module without netlist body.
+    let mut bodiless = package();
+    bodiless.modules[1].body = None;
+    assert_eq!(
+        schematic_devices_with_paths(&bodiless).unwrap_err(),
+        Raised::new(NAMES_ERROR, "leaf has no netlist")
+    );
+
+    // Device without kind.
+    let mut kindless = package();
+    if let Some(Body::Netlist(netlist)) = &mut kindless.modules[1].body {
+        netlist.devices[0].name = "M0".into();
+        netlist.devices[0].kind = None;
+    }
+    assert_eq!(
+        schematic_devices_with_paths(&kindless).unwrap_err(),
+        Raised::new("ValueError", "device 'M0' has no kind")
+    );
+
+    // Ideal element (no cell).
+    let mut ideal = package();
+    if let Some(Body::Netlist(netlist)) = &mut ideal.modules[1].body {
+        netlist.devices[0].kind = Some(Kind::IdealResistor(Box::default()));
+    }
+    assert_eq!(
+        schematic_devices_with_paths(&ideal).unwrap_err(),
+        Raised::new("AttributeError", "cell")
+    );
+}
+
+#[test]
+fn schematic_devices_with_paths_enforces_levels_limit_and_empty_memoization() {
+    // Exactly `LEVELS` levels succeeds with both slash path and flat name.
+    let deep = chain(LEVELS, 1, true, Vec::new());
+    let found = schematic_devices_with_paths(&deep).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].path, format!("{}R", "0/".repeat(LEVELS - 1)));
+    assert_eq!(
+        found[0].device.name,
+        format!("{}R", "X0.".repeat(LEVELS - 1))
+    );
+    assert_eq!(found[0].device.cell, "res");
+    assert_eq!(found[0].device.nets[0], "p");
+
+    // One more level is refused with RecursionError.
+    let too_deep = chain(LEVELS + 1, 1, true, Vec::new());
+    assert_eq!(
+        schematic_devices_with_paths(&too_deep).unwrap_err(),
+        Raised::new("RecursionError", "maximum recursion depth exceeded")
+    );
+
+    // 2^40 DAG of empty modules completes via empty-module memoization.
+    let empty_dag = chain(40, 2, false, Vec::new());
+    assert!(schematic_devices_with_paths(&empty_dag).unwrap().is_empty());
+
+    // Skipping a memoized empty module leaves a following sibling's path intact.
+    let empty_then_leaf = Package {
+        top: "top".into(),
+        modules: vec![
+            module(
+                "top",
+                &[],
+                Vec::new(),
+                vec![
+                    instance("E1", "empty", &[]),
+                    instance("E2", "empty", &[]),
+                    instance("U1", "leaf", &[("p", "n")]),
+                ],
+            ),
+            module("empty", &[], Vec::new(), Vec::new()),
+            module("leaf", &["p"], vec![resistor("R1", "p", "q")], Vec::new()),
+        ],
+        ..Default::default()
+    };
+    let walked = schematic_devices_with_paths(&empty_then_leaf).unwrap();
+    assert_eq!(walked.len(), 1);
+    assert_eq!(walked[0].path, "U1/R1");
+    assert_eq!(walked[0].device.name, "XU1.R1");
 }

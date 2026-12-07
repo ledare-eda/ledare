@@ -4618,7 +4618,7 @@ expressions read, its layout's area, width and wiring coupling and the gradients
 that every spec assumes (`ledare.spec.ProcessGradients`, compiled from
 `ledare_verification`'s `process`).** Every ordinary spec check runs this one
 Rust binary (`LedareBlockUnderTest`), declaring no per-check `py_binary` and
-starting no Python (step 2 of `docs/proposals/block_under_test_in_rust.md`,
+starting no Python (step 2 of `docs/proposals/done/block_under_test_in_rust.md`,
 after step 1 held it byte-for-byte equal to `dut.py` on all 588 runnable checks
 of this repository). The determinism case was dropped at the switch: the program
 reads the built circuit from Ledare's deterministic Rust front ends rather than
@@ -4627,7 +4627,7 @@ the `"places"` case stays. A test declaring a custom `dut_module` through
 `rules_for_tests.spec_check_report` receives the same `circuit` and
 `--process-data` flags and invokes `//ledare/spec/dut:block_under_test` as a
 subprocess from runfiles via `//ledare/spec/dut:program` (step 3 of
-`docs/proposals/block_under_test_in_rust.md`). A spec of data declares no
+`docs/proposals/done/block_under_test_in_rust.md`). A spec of data declares no
 requirements' message, as a Python spec's class did, so its verification names
 `parameters_message` and `requirements_message`, and the gradients data file
 (`process`, e.g. `//blocks:process.txtpb`), as the framework doesn't read
@@ -6076,7 +6076,7 @@ wrote it, in an action of its own after the extractions (`spec_runner report`),
 the check's cases dealt round-robin among its shards by their sorted names, the
 block's Places case among them (the Determinism case was dropped with the move
 to `//ledare/spec/dut:block_under_test`, steps 2 and 3 of
-`docs/proposals/block_under_test_in_rust.md`): the records that the
+`docs/proposals/done/block_under_test_in_rust.md`): the records that the
 block-under-test action wrote; the supply's cap, its kind and sources, and the
 tests that state a supply above it; the mismatches of Ledare's choosing, by its
 plan's sessions; what its sessions simulated and read back of a finger's stress,

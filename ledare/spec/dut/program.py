@@ -7,7 +7,7 @@ Python callers outside the ordinary spec checks (custom `dut_module` checks,
 benches' `bench_calls.py` scripts, and tests) write their inputs to files and
 invoke the shared Rust binary `//ledare/spec/dut:block_under_test` as a
 subprocess from runfiles, matching how `ScriptGenerator` runs the schematic
-programs (docs/proposals/block_under_test_in_rust.md, decision 5).
+programs (docs/proposals/done/block_under_test_in_rust.md, decision 5).
 """
 
 from __future__ import annotations

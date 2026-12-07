@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The extraction check, report records and wiring coupling of a block under
-//! test, in Rust (docs/proposals/block_under_test_in_rust.md, step 1b).
+//! test, in Rust (docs/proposals/done/block_under_test_in_rust.md, step 1b).
 //!
 //! Ports the computation of `ledare/layout/extracted.py` ([`extracted`]),
 //! `ledare/spec/dut/block.py` and `ledare/sim/stress.py`'s `fingers`

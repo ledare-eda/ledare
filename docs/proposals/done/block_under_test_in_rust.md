@@ -5,20 +5,21 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: the block under test built in Rust
 
-Status: proposed on 2026-12-07, at the user's request, together with
-[child_forms.md](child_forms.md), and revised the same day after five reviews of
-#288. On 2026-12-07 the user decided to build it, reopening
-[cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 for the block
-under test, dropped the determinism case, chose a `.txtpb` data file for the
-gradients, and chose running the Rust binary as a subprocess for the remaining
-Python callers in step 3 ([The user's decisions](#the-users-decisions)); step 1
-is done (all 588 runnable parity tests byte-equal, with no variant circuit
-difference), step 2 (the switch) is done, step 3 (the callers, the tests and the
-deletion) is done, and step 4a (the four non-extraction copy folds:
-`upb_maps_rust`, `cell_box_rust`, `capacitances_rust`, and `format_um_rust`) is
-done, leaving only step 4b (folding `device_cell` and `devices_with_paths` into
-`net_names_rust`). child_forms.md does not wait on it ([Why](#why)). The figures
-are of main `8d3e1dd98`.
+Status: done on 2026-12-08. Proposed on 2026-12-07, at the user's request,
+together with [child_forms.md](../child_forms.md), and revised the same day
+after five reviews of #288. On 2026-12-07 the user decided to build it,
+reopening [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s Decided 3
+for the block under test, dropped the determinism case, chose a `.txtpb` data
+file for the gradients, and chose running the Rust binary as a subprocess for
+the remaining Python callers in step 3
+([The user's decisions](#the-users-decisions)). All steps are done: step 1 (all
+588 runnable parity tests byte-equal, with no variant circuit difference), step
+2 (the switch, #313), step 3 (the callers, the tests and the deletion), step 4a
+(the four non-extraction copy folds: `upb_maps_rust`, `cell_box_rust`,
+`capacitances_rust`, and `format_um_rust`), and step 4b (folding `device_cell`
+and `devices_with_paths` into `net_names_rust` as one unified walk).
+child_forms.md did not wait on it ([Why](#why)). The figures are of main
+`8d3e1dd98`.
 
 Before a spec check plans anything, a Python program writes what the runner,
 which is Rust, reads of the check's block: the block under test, from its
@@ -57,10 +58,9 @@ The case is what a spec check's path holds, not its time, which isn't measured
   cpython_shaped_helpers.md lists what read cells as Python's on 2026-12-01:
   sign-off's 31 files, "the blocks' under-test descriptions (ledare/spec/dut)",
   the sweep, and the cell model itself. The sweep's own checking in process has
-  been deleted (proposals/done/bazel_sweeps.md, step 3): a sweep's variants are
-  checked by the ordinary checks' actions, so this program is their reader of
-  cells too. The retirement of `_core`'s registry waits on the groups that are
-  left.
+  been deleted (bazel_sweeps.md, step 3): a sweep's variants are checked by the
+  ordinary checks' actions, so this program is their reader of cells too. The
+  retirement of `_core`'s registry waits on the groups that are left.
 - **The reason that kept it Python has mostly gone.** decisions/specs.md, "What
   only Python builds of a spec check's block, ...", rejected porting "the
   extraction's reader and the places" as "much of the layout's Python". Since
@@ -350,10 +350,10 @@ scripts move.
 
 ## Steps
 
-1. **The program, beside the Python's, held to it.** The crate and its binary
-   (`//ledare/spec/dut:block_under_test`); the pool's rule declares both actions
-   (writing the Rust file into the unread `rust_block_under_test` output group)
-   and keeps the Python's file as the runner's; a per-check parity test
+1. **The program, beside the Python's, held to it (done).** The crate and its
+   binary (`//ledare/spec/dut:block_under_test`); the pool's rule declares both
+   actions (writing the Rust file into the unread `rust_block_under_test` output
+   group) and keeps the Python's file as the runner's; a per-check parity test
    (`<check>_block_under_test_parity_test`, made by `_spec_check_report` via
    `//ledare/spec/dut:parity.bzl` and running the shared Rust comparator
    `//ledare/spec/dut:parity`) holds the two files byte for byte, whole
@@ -382,10 +382,10 @@ scripts move.
    named, with no variant whose two circuits differed
    ([The circuit that it reads](#the-circuit-that-it-reads)).
 
-2. **The switch, for the checks without a program of their own.** The pool's
-   rule runs the Rust program alone for them; their `py_binary`, the parity
-   tests and the sweep's two parts go; `ledare_verification`'s `process` names
-   the `.txtpb` data file directly and the transitional attribute goes;
+2. **The switch, for the checks without a program of their own (done).** The
+   pool's rule runs the Rust program alone for them; their `py_binary`, the
+   parity tests and the sweep's two parts go; `ledare_verification`'s `process`
+   names the `.txtpb` data file directly and the transitional attribute goes;
    decisions/specs.md's entry is rewritten, and docs/bench_format.md where it
    describes `process`. The three checks that name a `dut_module` keep their
    Python programs, and dut.py with them, until step 3; those of them that read
@@ -425,17 +425,17 @@ scripts move.
    and tests are deleted; and cpython_shaped_helpers.md's list of what waits on
    the cell model's port loses this group.
 
-4. **The copies folded.** Step 1's crates were written to rerun no existing
-   action, so where reuse would have meant editing a crate that another program
-   links, they copied its code, most copies listed in their crates' docs with
-   their sources and the rest named here. This step folds the copies: before
-   this proposal closes, each copy and the code it was copied from become one
-   implementation that both read, keeping what each reader gives, its refusals,
-   its limits and its orders. Code of the two crates that computes again what
-   another crate computes, without copying it, is listed with its twins under
-   [Left for later](#left-for-later), as is every twin that no copy came from.
-   The step needs step 1's program, not steps 2 or 3, and may land before or
-   after either.
+4. **The copies folded (done).** Step 1's crates were written to rerun no
+   existing action, so where reuse would have meant editing a crate that another
+   program links, they copied its code, most copies listed in their crates' docs
+   with their sources and the rest named here. This step folds the copies:
+   before this proposal closes, each copy and the code it was copied from become
+   one implementation that both read, keeping what each reader gives, its
+   refusals, its limits and its orders. Code of the two crates that computes
+   again what another crate computes, without copying it, is listed with its
+   twins under [Left for later](#left-for-later), as is every twin that no copy
+   came from. The step needs step 1's program, not steps 2 or 3, and may land
+   before or after either.
 
    Step 1's program, which assembles the two crates, folds what the two crates
    duplicate between them and what a visibility entry reaches, which changes no
@@ -466,16 +466,16 @@ scripts move.
      `//ledare/signoff/measure:upb_maps_rust` is the one crate that sign-off's
      planners and readings, the pool gate and the block under test read, which
      rebuilds those.
-   - **The schematic's devices with their paths and cells (remaining, step
-     4b)**: the places crate's `device_cell`, a copy of `net_names`' cell
-     lookup, and its `devices_with_paths`, which copies the module lookup, the
-     stack and the cycle guard of `net_names`' walk and adds the paths that
-     places.py names devices by and the devices themselves, beside
-     `net_names::schematic_devices`, whose results `units` zips with its own.
-     Into `net_names`, as one walk that gives both, keeping its 300 levels: the
-     one fold that edits a crate that the extraction tool links, so its merge
-     request goes to the merge train when a rerun of every extraction is
-     acceptable.
+   - **The schematic's devices with their paths and cells (done, step 4b)**: the
+     places crate's local `device_cell` and `devices_with_paths` copies are
+     deleted; `//ledare/circuit:net_names_rust` exposes `device_cell` and
+     `schematic_devices_with_paths` (returning `SchematicDevice`) over one
+     unified depth-first walk with `schematic_devices` and `dummy_devices`,
+     keeping the 300-level limit (`LEVELS`), cycle guard, empty-module
+     memoization, and `Raised` refusals; `dut_places::units` calls it once
+     directly instead of walking twice and zipping. Because `net_names_rust` is
+     linked by the extraction tool, this fold rebuilds extraction, the symmetry
+     check, and the block under test.
    - **The cell's bounding box (done, step 4a)**:
      `ledare/spec/dut/places/bbox.rs` and
      `ledare/layout/golden/block_golden.rs`'s `cell_box` are folded into
@@ -542,7 +542,7 @@ On 2026-12-07:
    the proposal is not a decision to build it.
 2. **Build it (reopening Decided 3 for the block under test).** The user asked
    for this proposal to be implemented. That reopens
-   [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 for the
+   [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s Decided 3 for the
    spec's part (and with it a sweep's variants'), while leaving Decided 3
    standing for sign-off's 31 files and the cell model itself.
 3. **The gradients as a data file.** In the end state, `ledare_verification`'s
@@ -654,5 +654,5 @@ None (Open 1 was settled by decision 5 above).
   ledare/schematic/procedural/script.py, script.bzl.
 - docs/internal/decisions/specs.md, "What only Python builds of a spec check's
   block, ...".
-- [cpython_shaped_helpers.md](cpython_shaped_helpers.md), "Decided", 3, and
-  "What waits on the cell model's port"; proposals/done/bazel_sweeps.md, step 3.
+- [cpython_shaped_helpers.md](../cpython_shaped_helpers.md), "Decided", 3, and
+  "What waits on the cell model's port"; bazel_sweeps.md, step 3.
