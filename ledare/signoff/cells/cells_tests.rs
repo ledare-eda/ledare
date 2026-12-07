@@ -1509,20 +1509,24 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
     };
     // X1 and X2 place one layout, `half`, whose statement of g whole
     // covers both placements' cuts and its via, said once.
-    let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or their \
-                    procedural statements: a net stated whole leaves the lowering no cut to \
-                    choose; or make room for a second cut";
+    let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on the \
+                    wires, rails or straps that they inherit them from, or their procedural \
+                    statements: a net stated whole leaves the lowering no cut to choose; or make \
+                    room for a second cut";
+    let partners = "naming too any partner that a symmetry statement of the diagram \
+                    (`mirror_x`, `mirror_y` or `half_turn`) gives those nets, as Stick refuses a \
+                    net of `single_cuts` whose partner under one keeps two cuts";
     assert_eq!(
         answers_reading::unstated_advice(&found[0], &report),
         format!(
             "its 2 single cuts on `g` of the layout of placed blocks X1 and X2, which no via of \
              the routing drew, where the routing's via `t_g.g/m2.1.via` drew another: state that \
              `g` keeps single cuts in that drawing, by `single_cuts([\"g\"])` in its stick \
-             diagram, which covers that via too, so that it takes no statement of its own, as \
-             `single_cuts` refuses a net stated both whole and at its vias; {two_cuts}; its 1 \
-             single cut on `clk` of the top cell's layout, which no via of the routing drew: state \
-             that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in its \
-             stick diagram; {two_cuts}"
+             diagram, {partners}, which covers that via too, so that it takes no statement of its \
+             own, as `single_cuts` refuses a net stated both whole and at its vias; {two_cuts}; \
+             its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew: \
+             state that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in \
+             its stick diagram, {partners}; {two_cuts}"
         )
     );
     for (f, block) in found[1..].iter().zip(["X1", "X2"]) {
@@ -1533,7 +1537,7 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
             format!(
                 "its 1 single cut on `d` of placed block {block}'s layout, which no via of the \
                  routing drew: state that `d` keeps single cuts in that drawing, by \
-                 `single_cuts([\"d\"])` in its stick diagram; {two_cuts}"
+                 `single_cuts([\"d\"])` in its stick diagram, {partners}; {two_cuts}"
             )
         );
     }
@@ -1617,9 +1621,13 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
             ..Default::default()
         }
     };
-    let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or their \
-                    procedural statements: a net stated whole leaves the lowering no cut to \
-                    choose; or make room for a second cut";
+    let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on the \
+                    wires, rails or straps that they inherit them from, or their procedural \
+                    statements: a net stated whole leaves the lowering no cut to choose; or make \
+                    room for a second cut";
+    let partners = "naming too any partner that a symmetry statement of the diagram \
+                    (`mirror_x`, `mirror_y` or `half_turn`) gives those nets, as Stick refuses a \
+                    net of `single_cuts` whose partner under one keeps two cuts";
     let report = found(true);
     let f = &report.findings[0];
     assert_eq!(
@@ -1665,9 +1673,11 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
              it with `cuts = \"one\"` on the join that makes it in that layout's stick diagram \
              (`.stk`), whose block's `:<block>_gf180mcuD_choices` gives the join by the via's \
              name, with its place and written so, a subcell's under its def's name, the last of \
-             its path; its 1 single cut on `clk` of the top cell's layout, which no via of the \
-             routing drew: state that `clk` keeps single cuts in that drawing, by \
-             `single_cuts([\"clk\"])` in its stick diagram; {two_cuts}"
+             its path, and the same on the join of each via's mirror image under the diagram's \
+             symmetry statements, as Stick requires a via and its image to say the same; its 1 \
+             single cut on `clk` of the top cell's layout, which no via of the routing drew: state \
+             that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in its \
+             stick diagram, {partners}; {two_cuts}"
         )
     );
 }

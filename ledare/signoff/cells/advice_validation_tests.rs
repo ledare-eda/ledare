@@ -531,8 +531,9 @@ fn advice_covers_a_net_across_cut_layers() {
         let words = answers_reading::unstated_advice(f, &report);
         assert!(
             words.contains(
-                "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or their \
-                 procedural statements: a net stated whole leaves the lowering no cut to choose"
+                "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on the \
+                 wires, rails or straps that they inherit them from, or their procedural \
+                 statements: a net stated whole leaves the lowering no cut to choose"
             ),
             "{words}"
         );
@@ -714,6 +715,70 @@ fn advice_edits_a_procedural_entry_of_several_nets() {
         assert_eq!(w.entries.len(), 1);
         assert_eq!(w.entries[0].remove_at, ["clk_landing"]);
     }
+}
+
+/// Two nets of one procedural entry, each with a cut that no via drew: both
+/// go whole, and the entry loses both and goes, whichever of the two
+/// statements' edits is made first.
+#[test]
+fn advice_edits_one_entry_for_two_nets_stated_whole() {
+    let mut own = Drawing::default();
+    own.via(0, "clk", "", "via1", Some("clk_landing"));
+    own.via(2000, "data", "", "via1", Some("data_landing"));
+    own.via(4000, "clk", "", "via1", None);
+    own.via(6000, "data", "", "via1", None);
+    let (_, all) = advised(Scenario {
+        cells: vec![CellSpec {
+            name: "top".to_string(),
+            drawings: drawings(vec![("", own)]),
+            placements: vec![],
+            authored: Authored::Procedural(vec![single(
+                &["clk", "data"],
+                &["clk_landing", "data_landing"],
+            )]),
+            netlist: netlist(&["clk", "data"]),
+        }],
+        cuts: vec!["via1"],
+    });
+    assert_eq!(
+        whole_nets(&all),
+        [
+            ("top".to_string(), vec!["clk".to_string()]),
+            ("top".to_string(), vec!["data".to_string()])
+        ]
+    );
+    for e in &all {
+        let Some(Kind::Whole(w)) = &e.edit else {
+            continue;
+        };
+        assert_eq!(w.entries.len(), 1);
+        assert_eq!(w.entries[0].remove_nets, ["clk", "data"]);
+        assert_eq!(w.entries[0].remove_at, ["clk_landing", "data_landing"]);
+    }
+}
+
+/// A via that drew single cuts on two layers, `stack`, and another of one,
+/// `other`: one edit states both alone, which both findings give, so that
+/// the parameters name `stack` once.
+#[test]
+fn advice_names_a_via_of_several_findings_once() {
+    let mut own = Drawing::default();
+    own.via(0, "n", "", "via1", Some("stack"));
+    own.via(0, "n", "", "via2", Some("stack"));
+    own.via(2000, "n", "", "via1", Some("other"));
+    let (found, all) = advised(Scenario {
+        cells: vec![CellSpec {
+            name: "top".to_string(),
+            drawings: drawings(vec![("", own)]),
+            placements: vec![],
+            authored: Authored::Procedural(vec![]),
+            netlist: netlist(&["n"]),
+        }],
+        cuts: vec!["via1", "via2"],
+    });
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(alone_vias(&all), ["other", "stack"]);
 }
 
 /// Two placements of one layout: the parent's own cut beside the child's

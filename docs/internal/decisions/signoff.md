@@ -9572,56 +9572,81 @@ reads the cell flat:
 - what the findings ask of the layouts' statements is one decision, made by the
   check for every finding of a report at once (redundant_cuts/advice.rs,
   `advise`), and written into each finding as structured edits
-  (`SignoffFinding.edits`), which the judge says in words and a test states: a
-  function of each source layout, the cell that every placement of a block's
-  layout places, of its nets with their mirror images under the schematic's
-  symmetry, as `Layout.state` computes them (`symmetry::partial`), and of every
+  (`SignoffFinding.edits`), which the judge says in words. It decides what the
+  flat report can see: each source layout, the cell that every placement of a
+  block's layout places; its nets with their mirror images under the schematic's
+  symmetry, as `Layout.state` computes them (`symmetry::partial`); and every
   statement of single cuts that its drawings record, a procedural layout's
   parameters' entries given back from its drawings' records by their nets and
   reason. A statement of a net whole reaches a stick diagram's drawing, and
   every drawing of a procedural layout, whose parameters state a net whole in
   each (procedural/plan.rs, `own_statements`). Where a cut that no via drew
   stands on a net there, on any cut layer and at any placement, the net is
-  stated whole with its mirror image, and so is a net whose image is stated
-  whole already, as `Layout.state` refuses a net whole whose image keeps two
-  cuts or is stated by its vias; the statement covers those nets' vias, which
-  state nothing of their own, and every statement that names one is edited, as
-  `single_cuts` refuses a net stated both whole and at its vias: a join's
-  `cuts = "one"` goes, and out of each parameters' entry of its nets and reason
-  go the nets stated whole and their vias, the entry dropped where it names no
-  via then, which is exact however entries that share their nets and reason
-  split, so the advice needn't tell them apart. Every other via is stated alone,
-  at its join, a subcell's found in the choices under its def's name, or by its
-  entry in the parameters' `at`, path and name, with its net. A statement of two
-  cuts on a net stated whole is refused too, as the net leaves the lowering no
-  cut to choose there, but the cell records none, so the words of every
-  statement of nets whole say the rule instead of naming each. What the decision
-  can't make exact, a statement's via whose net the cell records no cut of, is a
-  conflict in words with its rule, which prescribes nothing. The test
-  (signoff/cells' advice_validation_tests.rs) applies the edits of each scenario
-  that review raised, a renamed child net, across cut layers, existing
+  stated whole with its schematic mirror image, and so is a net whose image is
+  stated whole already, as `Layout.state` refuses a net whole whose image keeps
+  two cuts or is stated by its vias. The statement covers those nets' vias,
+  which state nothing of their own, and every recorded statement that names one
+  is edited, as `single_cuts` refuses a net stated both whole and at its vias: a
+  stick diagram's statement of the via goes, and out of each parameters' entry
+  go the nets that the reach states whole and their vias, reckoned against all
+  of them at once, so that two nets' statements give one entry the same edit,
+  and the entry goes where it names no via then. Entries of the same nets and
+  reason, which the records can't tell apart, are edited alike. Every other via
+  is stated alone, each via of a source layout in one edit, however many
+  findings, placements and cut layers it drew single cuts at, so that a
+  procedural layout's parameters name it once: at its join, a subcell's found in
+  the choices under its def's name, or in one entry of the parameters' `at`,
+  path and name, with its net. A statement's via whose net the cell records no
+  cut of is a conflict in words with its rule, which prescribes nothing.
+- what the flat report can't see the advice states as rules, worded where they
+  apply, and the layout's own validation, whose words name what it refuses, is
+  the final check of them: of every statement of nets whole, that a statement of
+  two cuts on those nets goes too, on a join or on the wire, rail or strap that
+  the join inherits its `cuts` from, or a procedural layout's, as a net whole
+  leaves the lowering no cut to choose (the cell records no statement of two
+  cuts, so the advice can't name each); of a stick diagram's, that the nets'
+  partners under its symmetry statements (`mirror_x`, `mirror_y`, `half_turn`)
+  go into `single_cuts` too, as Stick refuses a net there whose partner keeps
+  two cuts (stick/frontend/checks.rs), a rule of the diagram's frames apart from
+  the schematic's pairs that `Layout.state` holds and the advice closes over; of
+  a dropped `cuts`, that it may be a wire's, rail's or strap's that the join
+  inherits (a rail's bare landing takes its strap's, stick/frontend/resolve.rs),
+  which the cell doesn't tell; and of every via stated alone, that its mirror
+  images are stated with it, at their joins or in `at`, as Stick requires a via
+  and its image to say the same and the lowering refuses a via named without the
+  mirror images that it takes alike (rules/via_choices.rs), which a parent's
+  extra cut can keep out of the flat findings.
+- the test (signoff/cells' advice_validation_tests.rs) applies the edits of each
+  scenario that review raised, a renamed child net, across cut layers, existing
   statements of vias, a procedural layout across subcells, its `at` paths,
-  mirrored nets, an entry of several nets and two entries alike, and two
-  placements of one layout, to the statements that its cells record, states them
-  through `Layout.state`'s own checks (`stating`, `images_problem`) and checks
-  the cells again, which then hold no single cut. It doesn't reach Stick's own
-  checks of a diagram's statements, the procedural host's split of `at` among
-  drawings, which it makes alike, or what a drawing would draw of the edited
-  statements; naming each statement of two cuts waits on the cell recording
-  them. *Rejected:* the net as the top cell names it (a parent's statement
-  doesn't cover a placed block's cuts, which the block's own layout states); the
-  count alone, "state that its net keeps single cuts" (it named neither the
-  drawing nor the net, as review found); words decided one finding at a time, or
-  one placement at a time (findings are by net, cut layer and placement, so one
-  could ask for a via's `cuts` and another for its net whole, which refuse each
-  other, as review found in three rounds); both forms of statement offered at
-  once (the cell says which kind of layout drew it, `Geometry.procedural`, and a
-  procedural layout's subcell's via needs its path in `at`); a net stated whole
-  without its mirror image (`Layout.state` refuses it); removing a via from a
-  procedural entry's `at` alone (the entry still names its net, which
-  `single_cuts` refuses beside the net whole); recording each statement of two
-  cuts in the cell now (a record as large as the routing vias', which waits for
-  a later change).
+  mirrored nets, an entry of several nets, two entries alike, two nets of one
+  entry stated whole, a via of several findings, and two placements of one
+  layout, to the statements that its cells record, states them through
+  `Layout.state`'s own checks (`stating`, `images_problem`) and checks the cells
+  again, which then hold no single cut; the judge's tests hold that each rule
+  above is said where it applies. It doesn't reach Stick's own checks of a
+  diagram's statements, the procedural host's split of `at` among drawings,
+  which it makes alike, the lowering's via choices, or what a drawing would draw
+  of the edited statements. *Rejected:* the net as the top cell names it (a
+  parent's statement doesn't cover a placed block's cuts, which the block's own
+  layout states); the count alone, "state that its net keeps single cuts" (it
+  named neither the drawing nor the net, as review found); words decided one
+  finding at a time, or one placement at a time (findings are by net, cut layer
+  and placement, so one could ask for a via's `cuts` and another for its net
+  whole, which refuse each other, as review found in three rounds); one group's
+  statement reckoning an entry's edit alone (two nets of one entry gave it two
+  edits, the second finding it changed, as review found); a via's alone
+  statement made per finding (a via of two findings was named twice, as review
+  found); both forms of statement offered at once (the cell says which kind of
+  layout drew it, `Geometry.procedural`, and a procedural layout's subcell's via
+  needs its path in `at`); a net stated whole without its mirror image
+  (`Layout.state` refuses it); removing a via from a procedural entry's `at`
+  alone (the entry still names its net, which `single_cuts` refuses beside the
+  net whole); modelling the diagram's symmetry statements, mirror vias and
+  inherited `cuts` in the report (none of them is in the cell, and each is the
+  layout's to refuse in its own words); recording each statement of two cuts in
+  the cell now (a record as large as the routing vias', which waits for a later
+  change).
 
 A statement takes no maximum count: its single cuts are counted where the
 exceptions file's `guideline_decline` accepts them, whose `at_most` the sign-off

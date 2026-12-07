@@ -2485,11 +2485,18 @@ there needs a net whole, every finding there asks for it, with its image, its
 vias then stating nothing of their own, and names what goes of the statements
 that name a via of those nets: a join's `cuts = "one"`, or of a procedural
 layout's entry its nets and vias, the entry dropped where it names no via then,
-as `single_cuts` refuses a net stated both whole and at its vias. A statement of
-two cuts on those nets goes too, as a net whole leaves the lowering no cut to
-choose; the cell doesn't record those, so the failure says the rule rather than
-naming each. What can't be decided, a statement's via whose net the cell records
-no cut of, the failure says as a conflict and its rule, prescribing nothing.
+as `single_cuts` refuses a net stated both whole and at its vias. A via stated
+alone is in one edit however many findings name it, so a procedural layout's
+parameters name it once. What can't be decided, a statement's via whose net the
+cell records no cut of, the failure says as a conflict and its rule, prescribing
+nothing.
+
+What the report can't see, the failure says as rules where they apply, and the
+layout's own checks hold them: a statement of two cuts on a net stated whole
+goes too, as the net leaves the lowering no cut to choose; a diagram's symmetry
+statements' partners of those nets go into `single_cuts` with them; a `cuts` to
+drop may be one that the join inherits, from a wire, rail or strap; and a via
+stated alone takes its mirror images with it.
 
 The rows fill a tap's strips with as many cuts as fit and give a gate's head two
 contacts and two cuts up its straps, and the lowering makes room for a second

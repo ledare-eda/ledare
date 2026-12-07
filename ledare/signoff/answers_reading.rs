@@ -473,17 +473,32 @@ pub fn unstated_advice(f: &SignoffFinding, report: &SignoffReport) -> String {
         return format!("state that its net keeps single cuts (`single_cuts`), {ROOM}");
     }
     let mut parts: Vec<String> = Vec::new();
+    // The finding's own vias of an edit that states vias alone, which
+    // holds every finding's of its layout.
+    let own = |a: &report_rust_proto::ledare::AloneVias| -> Vec<&FindingVia> {
+        f.vias
+            .iter()
+            .filter(|v| {
+                a.vias
+                    .iter()
+                    .any(|w| w.cell == v.cell && w.subcell == v.subcell && w.name == v.name)
+            })
+            .collect()
+    };
+    let words_of = |named: &[(String, &FindingVia)]| -> String {
+        and_joined(
+            &named
+                .iter()
+                .map(|(words, _)| words.clone())
+                .collect::<Vec<_>>(),
+        )
+    };
     let mut stick: Vec<&FindingVia> = Vec::new();
-    let mut procedural: Vec<&FindingVia> = Vec::new();
     for e in &f.edits {
-        if let Some(Kind::Alone(a)) = &e.edit {
-            for v in &a.vias {
-                if e.procedural {
-                    procedural.push(v);
-                } else {
-                    stick.push(v);
-                }
-            }
+        if let Some(Kind::Alone(a)) = &e.edit
+            && !e.procedural
+        {
+            stick.extend(own(a));
         }
     }
     if !stick.is_empty() {
@@ -501,38 +516,41 @@ pub fn unstated_advice(f: &SignoffFinding, report: &SignoffReport) -> String {
             "the routing's {} {} drew {drew}: state {state} with `cuts = \"one\"` on the join that \
              makes it in that layout's stick diagram (`.stk`), whose block's \
              `:<block>_{}_choices` gives the join by the via's name, with its place and written \
-             so{def}",
+             so{def}, and the same on the join of each via's mirror image under the diagram's \
+             symmetry statements, as Stick requires a via and its image to say the same",
             if named.len() == 1 { "via" } else { "vias" },
-            and_joined(
-                &named
-                    .iter()
-                    .map(|(words, _)| words.clone())
-                    .collect::<Vec<_>>()
-            ),
+            words_of(&named),
             report.pdk
         ));
     }
-    if !procedural.is_empty() {
-        let named = by_source(&procedural);
-        let entries: Vec<String> = named
+    // A procedural layout's vias alone, one entry of its parameters for all
+    // of them, every finding's, so that none is named twice.
+    for e in &f.edits {
+        let Some(Kind::Alone(a)) = &e.edit else {
+            continue;
+        };
+        let mine = own(a);
+        if !e.procedural || mine.is_empty() {
+            continue;
+        }
+        let named = by_source(&mine);
+        let all: Vec<&FindingVia> = a.vias.iter().collect();
+        let entries: Vec<String> = by_source(&all)
             .iter()
             .map(|(_, v)| format!("`{}` (`{}`)", at_entry(&v.subcell, &v.name), v.net))
             .collect();
         let (drew, state) = (
-            if procedural.len() == 1 { "it" } else { "them" },
+            if mine.len() == 1 { "it" } else { "them" },
             if named.len() == 1 { "it" } else { "each" },
         );
         parts.push(format!(
-            "the routing's {} {} drew {drew}: name {state} in the `at` of a `single_cuts` entry of \
-             its procedural layout's parameters (`.stk.star`), its net among the entry's `nets`: \
-             {}",
+            "the routing's {} {} drew {drew}: name {state} in the `at` of one `single_cuts` entry \
+             of its procedural layout's parameters (`.stk.star`) with every via of that layout \
+             that the report states alone, each its net among the entry's `nets`, {}, and each \
+             via's mirror images with it, as the lowering refuses a via named without the mirror \
+             images that it takes alike",
             if named.len() == 1 { "via" } else { "vias" },
-            and_joined(
-                &named
-                    .iter()
-                    .map(|(words, _)| words.clone())
-                    .collect::<Vec<_>>()
-            ),
+            words_of(&named),
             and_joined(&entries)
         ));
     }
@@ -557,9 +575,10 @@ fn whole_words(
 ) -> String {
     const ROOM: &str = "or make room for a second cut";
     const REFUSES: &str = "as `single_cuts` refuses a net stated both whole and at its vias";
-    const TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or \
-                            their procedural statements: a net stated whole leaves the lowering \
-                            no cut to choose";
+    const TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on \
+                            the wires, rails or straps that they inherit them from, or their \
+                            procedural statements: a net stated whole leaves the lowering no cut \
+                            to choose";
     let here = |cell: &str, subcell: &str, net: &str| {
         cell == e.cell && (e.procedural || subcell == e.subcell) && w.nets.iter().any(|n| n == net)
     };
@@ -710,6 +729,13 @@ fn whole_words(
             and_joined(&images)
         ));
     }
+    if !e.procedural {
+        words.push_str(
+            ", naming too any partner that a symmetry statement of the diagram (`mirror_x`, \
+             `mirror_y` or `half_turn`) gives those nets, as Stick refuses a net of \
+             `single_cuts` whose partner under one keeps two cuts",
+        );
+    }
     if !vias.is_empty() {
         words.push_str(&format!(
             ", which covers {} too",
@@ -722,15 +748,14 @@ fn whole_words(
     }
     let mut changes: Vec<String> = Vec::new();
     if !w.dropped.is_empty() {
+        let one = w.dropped.len() == 1;
         changes.push(format!(
-            "drop the `cuts = \"one\"` on the {} of its stated {} {}",
-            if w.dropped.len() == 1 {
-                "join"
-            } else {
-                "joins"
-            },
-            if w.dropped.len() == 1 { "via" } else { "vias" },
-            quoted(&w.dropped)
+            "drop the `cuts = \"one\"` of its stated {} {}, on {} or on the wire, rail or strap \
+             that {} inherits it from",
+            if one { "via" } else { "vias" },
+            quoted(&w.dropped),
+            if one { "its join" } else { "each one's join" },
+            if one { "the join" } else { "a join" }
         ));
     }
     for entry in &w.entries {

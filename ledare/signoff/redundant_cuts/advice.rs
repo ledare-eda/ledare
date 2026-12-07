@@ -20,13 +20,18 @@
 //! statement covers the nets' vias, which then state nothing of their own:
 //! each statement that names one is edited, a stick diagram's join's
 //! `cuts = "one"` dropped, a procedural layout's parameters' entry taken out
-//! of those nets and their vias and dropped where it names no via then, as
+//! of every net that the reach states whole and their vias, reckoned against
+//! them all at once, and dropped where it names no via then, as
 //! `single_cuts` refuses a net stated both whole and at its vias. Every
-//! other via that drew a single cut is stated alone: at its join, or by its
-//! entry in the parameters' `at`, its drawing's path, `/` and its name.
-//! What can't be decided so, a statement's via whose net the cell records
-//! no cut of, is a note of the conflict and its rule, which prescribes
-//! nothing.
+//! other via that drew a single cut is stated alone, each via of a source
+//! layout in one edit across every finding: at its join, or by its entry in
+//! the parameters' `at`, its drawing's path, `/` and its name. What can't be
+//! decided so, a statement's via whose net the cell records no cut of, is a
+//! note of the conflict and its rule, which prescribes nothing. What the
+//! cell doesn't record, statements of two cuts, a diagram's symmetry
+//! statements, mirror images of vias and `cuts` that a join inherits, the
+//! judge states as rules beside these edits (answers_reading.rs,
+//! `unstated_advice`), and the layout's own checks hold.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -226,32 +231,55 @@ pub fn advise(findings: &mut [Finding], sources: &BTreeMap<String, Source>) {
             for n in &group {
                 group_of.insert((r.clone(), n.clone()), first.clone());
             }
-            let edits = whole_edits(r, src, &group, &already, direct);
+            let edits = whole_edits(r, src, &group, nets, &already, direct);
             groups.insert((r.clone(), first), edits);
         }
     }
+    // Each reach's vias that no statement of a net whole covers, across
+    // every finding, each via of the source layout once, by its drawing and
+    // its name, whatever placements and cut layers it drew single cuts at:
+    // one edit that states them alone, which every finding with one of them
+    // gives, so that no via is named twice.
+    let mut alone: BTreeMap<Reach, Vec<Via>> = BTreeMap::new();
+    for v in findings.iter().flat_map(|f| f.vias.iter()) {
+        let r = reach(&v.cell, &v.subcell);
+        if whole.get(&r).is_some_and(|nets| nets.contains(&v.net)) {
+            continue;
+        }
+        let vias = alone.entry(r).or_default();
+        if !vias
+            .iter()
+            .any(|w| w.subcell == v.subcell && w.name == v.name)
+        {
+            vias.push(v.clone());
+        }
+    }
+    let alone: BTreeMap<Reach, Edit> = alone
+        .into_iter()
+        .map(|((cell, subcell), vias)| {
+            let edit = Edit::Alone(Alone {
+                procedural: source(&cell).procedural,
+                cell: cell.clone(),
+                subcell: subcell.clone(),
+                vias,
+            });
+            ((cell, subcell), edit)
+        })
+        .collect();
     for f in findings.iter_mut() {
         let mut edits: Vec<Edit> = Vec::new();
-        // The vias that no statement of a net whole covers, each reach's
-        // stated alone, in the order of their reaches.
-        let mut alone: Vec<(Reach, Vec<Via>)> = Vec::new();
+        // The edits that state its vias alone, in the order of their
+        // reaches.
+        let mut met: Vec<Reach> = Vec::new();
         for v in &f.vias {
             let r = reach(&v.cell, &v.subcell);
-            if whole.get(&r).is_some_and(|nets| nets.contains(&v.net)) {
+            if met.contains(&r) {
                 continue;
             }
-            match alone.iter_mut().find(|(at, _)| *at == r) {
-                Some((_, vias)) => vias.push(v.clone()),
-                None => alone.push((r, vec![v.clone()])),
+            if let Some(edit) = alone.get(&r) {
+                edits.push(edit.clone());
+                met.push(r);
             }
-        }
-        for ((cell, subcell), vias) in alone {
-            edits.push(Edit::Alone(Alone {
-                procedural: source(&cell).procedural,
-                cell,
-                subcell,
-                vias,
-            }));
         }
         // The statements of nets whole that cover its cuts, in their order.
         let cuts = f
@@ -283,11 +311,16 @@ pub fn advise(findings: &mut [Finding], sources: &BTreeMap<String, Source>) {
 /// cuts that no via drew on them ask for, by the items of `direct`, and
 /// what it changes of the statements that name their vias; and a conflict
 /// for each statement whose via the cell records no cut of, beside a net
-/// that it states whole and one that it doesn't.
+/// that the reach states whole and one that it doesn't. What a procedural
+/// layout's entry loses is reckoned against every net of the reach stated
+/// whole (`whole`), not the group's alone, so that the edits of two groups
+/// of one entry give it the same edit, which leaves it right whichever is
+/// made first.
 fn whole_edits(
     r: &Reach,
     src: &Source,
     group: &BTreeSet<String>,
+    whole: &BTreeSet<String>,
     already: &BTreeSet<String>,
     direct: Option<&BTreeMap<String, Vec<String>>>,
 ) -> Vec<Edit> {
@@ -324,10 +357,13 @@ fn whole_edits(
     };
     let mut dropped: Vec<String> = Vec::new();
     let mut entries: Vec<EntryEdit> = Vec::new();
+    // Whether a statement's via goes, its net stated whole in the reach:
+    // None where the cell records no cut of it and the statement states a
+    // net not whole too, so that which of them it holds can't be told.
     let held = |via_net: &Option<String>, nets: &[String]| -> Option<bool> {
         match via_net {
-            Some(n) => Some(group.contains(n)),
-            None if nets.iter().all(|n| group.contains(n)) => Some(true),
+            Some(n) => Some(whole.contains(n)),
+            None if nets.iter().all(|n| whole.contains(n)) => Some(true),
             None => None,
         }
     };
@@ -382,7 +418,7 @@ fn whole_edits(
             entries.push(EntryEdit {
                 remove_nets: entry_nets
                     .iter()
-                    .filter(|n| group.contains(*n))
+                    .filter(|n| whole.contains(*n))
                     .cloned()
                     .collect(),
                 remove_at: at
@@ -401,17 +437,23 @@ fn whole_edits(
             .iter()
             .filter(|s| !s.at.is_empty() && s.subcell == *subcell)
         {
+            // The group's own: a via of one of its nets, or, of no recorded
+            // net, a statement of its nets, the others' left to their own
+            // groups' edits.
+            let touches = s.nets.iter().any(|n| group.contains(n));
             for (via, net) in &s.at {
+                let own = net.as_ref().map_or(touches, |n| group.contains(n));
                 match held(net, &s.nets) {
-                    Some(true) => dropped.push(via.clone()),
-                    Some(false) => {}
-                    None if s.nets.iter().any(|n| group.contains(n)) => conflict(
+                    Some(true) if own => dropped.push(via.clone()),
+                    Some(_) => {}
+                    None if touches => conflict(
                         &s.nets,
                         format!(
                             "the statement of single cuts at `{via}`, of {}, names a via whose \
-                             net the cell records no cut of, so whether its join's \
-                             `cuts = \"one\"` goes can't be told: drop it where its via is of a \
-                             net stated whole, as {BOTH}",
+                             net the cell records no cut of, so whether its `cuts = \"one\"`, on \
+                             its join or on the wire, rail or strap that it inherits them from, \
+                             goes can't be told: drop it where its via is of a net stated whole, \
+                             as {BOTH}",
                             quoted(&s.nets)
                         ),
                     ),

@@ -683,7 +683,9 @@ fn an_unstated_single_cut_fails_listed_or_not() {
              and met2, which no statement covers; the routing's via `t_v.vdd/m2.1.via` of the top \
              cell's layout drew it: state it with `cuts = \"one\"` on the join that makes it in \
              that layout's stick diagram (`.stk`), whose block's `:<block>_gf180mcuD_choices` \
-             gives the join by the via's name, with its place and written so"
+             gives the join by the via's name, with its place and written so, and the same on the \
+             join of each via's mirror image under the diagram's symmetry statements, as Stick \
+             requires a via and its image to say the same"
         ]
     );
     // Beside the item's stated cut, which its entry pins.
@@ -731,18 +733,32 @@ fn strings(items: &[&str]) -> Vec<String> {
 /// redundant_cuts/advice.rs, `advise`, which decides them and whose tests
 /// hold the decisions): vias stated alone, a stick diagram's at their joins,
 /// one of several placements said once, a subcell's under its def's name,
-/// a procedural layout's by their entries in `at`, path and net; nets
+/// a procedural layout's in one entry of the layout's, by their entries in
+/// `at`, path and net, a finding's own vias among every finding's; nets
 /// stated whole with their mirror images, the joins' cuts that they drop
 /// and the parameters' entries that they edit, a finding of another layer
-/// by the items that ask for it; every statement of nets whole with the
-/// rule of the statements of two cuts on them, which the cell doesn't
-/// record; and a conflict in its words.
+/// by the items that ask for it; and a conflict in its words. Each states
+/// the rules that the report can't decide where they apply: of every
+/// statement of nets whole, the statements of two cuts on them, on the
+/// joins or on what the joins inherit their cuts from; of a stick
+/// diagram's, the partners that its symmetry statements give the nets, and
+/// what a dropped `cuts` is inherited from; of every via stated alone, its
+/// mirror images, at their joins or in `at`.
 #[test]
 fn the_advice_says_each_edit() {
-    const TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or \
-                            their procedural statements: a net stated whole leaves the lowering \
-                            no cut to choose; or make room for a second cut";
+    const TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on \
+                            the wires, rails or straps that they inherit them from, or their \
+                            procedural statements: a net stated whole leaves the lowering no cut \
+                            to choose; or make room for a second cut";
     const REFUSES: &str = "as `single_cuts` refuses a net stated both whole and at its vias";
+    const MIRROR_JOIN: &str = "and the same on the join of each via's mirror image under the \
+                               diagram's symmetry statements, as Stick requires a via and its \
+                               image to say the same";
+    const MIRROR_AT: &str = "and each via's mirror images with it, as the lowering refuses a via \
+                             named without the mirror images that it takes alike";
+    const PARTNERS: &str = "naming too any partner that a symmetry statement of the diagram \
+                            (`mirror_x`, `mirror_y` or `half_turn`) gives those nets, as Stick \
+                            refuses a net of `single_cuts` whose partner under one keeps two cuts";
     let via = |name: &str, cell: &str, block: &str, subcell: &str, net: &str| FindingVia {
         name: name.into(),
         block: block.into(),
@@ -766,7 +782,7 @@ fn the_advice_says_each_edit() {
         f
     };
     // Vias alone: two placements of one layout's via, said once, and a
-    // subcell's; a procedural layout's by their `at` entries.
+    // subcell's, each with its mirror images' joins.
     let vias = vec![
         via("t", "half", "X1", "", "g"),
         via("t", "half", "X2", "", "g"),
@@ -780,12 +796,16 @@ fn the_advice_says_each_edit() {
     let report = report_of(vec![f]);
     assert_eq!(
         unstated_advice(&report.findings[0], &report),
-        "the routing's vias `t` of the layout of placed blocks X1 and X2 and `s` of subcell \
-         `first` of the top cell's layout drew them: state each with `cuts = \"one\"` on the \
-         join that makes it in that layout's stick diagram (`.stk`), whose block's \
-         `:<block>_gf180mcuD_choices` gives the join by the via's name, with its place and \
-         written so, a subcell's under its def's name, the last of its path"
+        format!(
+            "the routing's vias `t` of the layout of placed blocks X1 and X2 and `s` of subcell \
+             `first` of the top cell's layout drew them: state each with `cuts = \"one\"` on the \
+             join that makes it in that layout's stick diagram (`.stk`), whose block's \
+             `:<block>_gf180mcuD_choices` gives the join by the via's name, with its place and \
+             written so, a subcell's under its def's name, the last of its path, {MIRROR_JOIN}"
+        )
     );
+    // A procedural layout's vias alone, in one entry by their `at` entries,
+    // with their mirror images.
     let vias = vec![
         via("landing", "top", "", "first", "clk"),
         via("tail", "top", "", "first/inner", "clk"),
@@ -794,17 +814,55 @@ fn the_advice_says_each_edit() {
     let mut f = finding("clk: via1", vias.clone(), vec![]);
     f.edits = vec![alone("top", "", true, vias)];
     let report = report_of(vec![f]);
+    let words = unstated_advice(&report.findings[0], &report);
     assert_eq!(
-        unstated_advice(&report.findings[0], &report),
-        "the routing's vias `landing` of subcell `first` of the top cell's layout, `tail` of \
-         subcell `first/inner` of the top cell's layout and `top` of the top cell's layout drew \
-         them: name each in the `at` of a `single_cuts` entry of its procedural layout's \
-         parameters (`.stk.star`), its net among the entry's `nets`: `first/landing` (`clk`), \
-         `first/inner/tail` (`clk`) and `top` (`clk`)"
+        words,
+        format!(
+            "the routing's vias `landing` of subcell `first` of the top cell's layout, `tail` of \
+             subcell `first/inner` of the top cell's layout and `top` of the top cell's layout \
+             drew them: name each in the `at` of one `single_cuts` entry of its procedural \
+             layout's parameters (`.stk.star`) with every via of that layout that the report \
+             states alone, each its net among the entry's `nets`, `first/landing` (`clk`), \
+             `first/inner/tail` (`clk`) and `top` (`clk`), {MIRROR_AT}"
+        )
+    );
+    assert!(!words.contains(MIRROR_JOIN), "{words}");
+    // One entry for every finding's: `stack`, which drew single cuts on two
+    // layers, and `other`, the via2 finding naming its own `stack` alone.
+    let edit = alone(
+        "top",
+        "",
+        true,
+        vec![
+            via("other", "top", "", "", "n"),
+            via("stack", "top", "", "", "n"),
+        ],
+    );
+    let mut low = finding(
+        "n: via1",
+        vec![
+            via("other", "top", "", "", "n"),
+            via("stack", "top", "", "", "n"),
+        ],
+        vec![],
+    );
+    low.edits = vec![edit.clone()];
+    let mut high = finding("n: via2", vec![via("stack", "top", "", "", "n")], vec![]);
+    high.edits = vec![edit];
+    let report = report_of(vec![low, high]);
+    assert_eq!(
+        unstated_advice(&report.findings[1], &report),
+        format!(
+            "the routing's via `stack` of the top cell's layout drew it: name it in the `at` of \
+             one `single_cuts` entry of its procedural layout's parameters (`.stk.star`) with \
+             every via of that layout that the report states alone, each its net among the \
+             entry's `nets`, `other` (`n`) and `stack` (`n`), {MIRROR_AT}"
+        )
     );
     // Nets whole in a stick diagram's drawing: i1, of a cut that no via
     // drew on via2, with its mirror image i2, whose via v2 the statement
-    // covers and whose stated via v3 drops its join's cuts.
+    // covers and whose stated via v3 drops its cuts, its join's or what it
+    // inherits them from.
     let edit = whole(
         "top",
         "",
@@ -823,10 +881,13 @@ fn the_advice_says_each_edit() {
     let mut drawn = finding("i2: via1", vec![via("v2", "top", "", "", "i2")], vec![]);
     drawn.edits = vec![edit];
     let report = report_of(vec![cut, drawn]);
-    let stated = "state that `i1` and `i2` keep single cuts in that drawing, by \
-                  `single_cuts([\"i1\", \"i2\"])` in its stick diagram, `i2` as `i1`'s mirror \
-                  image under the schematic's symmetry, as mirror images take their cuts alike";
-    let dropped = "drop the `cuts = \"one\"` on the join of its stated via `v3`";
+    let stated = format!(
+        "state that `i1` and `i2` keep single cuts in that drawing, by `single_cuts([\"i1\", \
+         \"i2\"])` in its stick diagram, `i2` as `i1`'s mirror image under the schematic's \
+         symmetry, as mirror images take their cuts alike, {PARTNERS}"
+    );
+    let dropped = "drop the `cuts = \"one\"` of its stated via `v3`, on its join or on the wire, \
+                   rail or strap that the join inherits it from";
     assert_eq!(
         unstated_advice(&report.findings[0], &report),
         format!(
@@ -844,7 +905,8 @@ fn the_advice_says_each_edit() {
     );
     // A procedural layout's parameters state clk in every drawing of X1's
     // layout, and its entries lose clk and its vias: one keeps data's, the
-    // other goes.
+    // other goes. A diagram's symmetry statements are no procedural
+    // layout's.
     let mut f = finding(
         "clk: via1",
         vec![],
@@ -879,8 +941,9 @@ fn the_advice_says_each_edit() {
         },
     )];
     let report = report_of(vec![f]);
+    let words = unstated_advice(&report.findings[0], &report);
     assert_eq!(
-        unstated_advice(&report.findings[0], &report),
+        words,
         format!(
             "its 1 single cut on `clk` of subcell `first` of placed block X1's layout, which no \
              via of the routing drew: state that `clk` keeps single cuts in every drawing of \
@@ -896,6 +959,7 @@ fn the_advice_says_each_edit() {
              it no via: drop it, {REFUSES}; {TWO_CUTS}"
         )
     );
+    assert!(!words.contains(PARTNERS), "{words}");
     // A conflict, in its words, beside its statement.
     let mut f = finding("clk: via1", vec![], vec![unnamed("top", "", "", "clk")]);
     f.edits = vec![
@@ -927,8 +991,8 @@ fn the_advice_says_each_edit() {
         format!(
             "its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew: \
              state that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in \
-             its stick diagram; {TWO_CUTS}; the statement of single cuts at `x` names a via whose \
-             net the cell records no cut of"
+             its stick diagram, {PARTNERS}; {TWO_CUTS}; the statement of single cuts at `x` names \
+             a via whose net the cell records no cut of"
         )
     );
 }

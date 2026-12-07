@@ -1297,8 +1297,10 @@ not the exceptions file lists it, and the failure names the via by its `at`
 entry, a subcell's path, `/` and its name (`first/landing`). Where a single cut
 that no via drew needs its net whole, the failure asks for the net, with its
 mirror image, in an entry's `nets` with no `at`, which states it in every
-drawing, and says what goes of each entry that names the net's vias: the net and
-those vias, the entry dropped where it names no via then. **`same_metal` and
+drawing, and says what goes of each entry that names the net's vias: every net
+stated whole and its vias, the entry dropped where it names no via then. Vias
+stated alone go into one entry, each named once, with their mirror images, which
+the lowering refuses a via named without. **`same_metal` and
 `allow_unrelated_conductors` name a matched group** as a diagram's do
 ([stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)):
 the layout's own devices by their names, or a group of a block that its rows of

@@ -322,3 +322,65 @@ fn a_via_of_no_recorded_net_is_a_conflict() {
     assert_eq!(conflicts.len(), 1);
     assert!(conflicts[0].words.contains("`x`"), "{}", conflicts[0].words);
 }
+
+/// Two nets of one procedural entry stated whole, each by its own cut that
+/// no via drew: both statements give the entry one edit, reckoned against
+/// both nets, which takes both out and leaves it no via.
+#[test]
+fn an_entry_of_two_nets_stated_whole_takes_one_edit() {
+    let source = Source {
+        procedural: true,
+        statements: vec![recorded(
+            "",
+            &["clk", "data"],
+            &[("clk_landing", Some("clk")), ("data_landing", Some("data"))],
+        )],
+        ..Default::default()
+    };
+    let mut found = vec![
+        finding("clk: via1", vec![], vec![unnamed("top", "", "", "clk")]),
+        finding("data: via1", vec![], vec![unnamed("top", "", "", "data")]),
+    ];
+    advise(&mut found, &sources("top", source));
+    let entries: Vec<&EntryEdit> = found
+        .iter()
+        .flat_map(|f| whole(&f.edits))
+        .flat_map(|w| w.entries.iter())
+        .collect();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0], entries[1]);
+    assert_eq!(entries[0].remove_nets, ["clk", "data"]);
+    assert_eq!(entries[0].remove_at, ["clk_landing", "data_landing"]);
+}
+
+/// A via of two findings, which drew single cuts on two layers, is in one
+/// edit that states vias alone, which both findings give.
+#[test]
+fn a_via_of_two_findings_is_stated_alone_once() {
+    let source = Source {
+        procedural: true,
+        ..Default::default()
+    };
+    let mut found = vec![
+        finding(
+            "n: via1",
+            vec![
+                via("other", "top", "", "", "n"),
+                via("stack", "top", "", "", "n"),
+            ],
+            vec![],
+        ),
+        finding("n: via2", vec![via("stack", "top", "", "", "n")], vec![]),
+    ];
+    advise(&mut found, &sources("top", source));
+    assert_eq!(found[0].edits, found[1].edits);
+    let a = alone(&found[0].edits);
+    assert_eq!(a.len(), 1);
+    assert_eq!(
+        a[0].vias
+            .iter()
+            .map(|v| v.name.as_str())
+            .collect::<Vec<_>>(),
+        ["other", "stack"]
+    );
+}
