@@ -231,7 +231,7 @@ fn gap_word<'v>(
 /// another kind, which Python's placement raised as no `ValueError` or
 /// `OverflowError`, said as a fault of Ledare's.
 fn placement_refusal(problems: &message::Problems, declarations: &Declarations) -> String {
-    if !problems.problems.is_empty() {
+    if rows::messages::has_problems(problems) {
         return rows::messages::rendered(problems, declarations);
     }
     let failure = problems.failure.as_option().cloned().unwrap_or_default();

@@ -1698,6 +1698,12 @@ fn leading_row(path: &str) -> Option<(usize, usize)> {
     Some((k, "rows[".len() + digits + 1))
 }
 
+/// Whether `problems` carries structured row problems (for a single frame in
+/// `problems.problems` or for multiple frames in `problems.frames`).
+pub fn has_problems(problems: &message::Problems) -> bool {
+    !problems.problems.is_empty() || !problems.frames.is_empty()
+}
+
 /// The per-frame groups of `problems`: `problems.frames` when multiple frames
 /// failed, otherwise the single frame in fields 1..3.
 fn problem_groups(problems: &message::Problems) -> Vec<(&[message::Problem], &str, i32)> {

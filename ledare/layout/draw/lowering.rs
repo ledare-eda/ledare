@@ -1497,14 +1497,14 @@ fn place_again(
     let moved = match rows::messages::place(&request).result {
         Some(place_result::Result::Placed(found)) => *found,
         Some(place_result::Result::Problems(problems)) => {
-            let words = if problems.problems.is_empty() {
+            let words = if rows::messages::has_problems(&problems) {
+                rows::messages::rendered(&problems, &declarations)
+            } else {
                 problems
                     .failure
                     .as_option()
                     .map(|f| f.words.clone())
                     .unwrap_or_default()
-            } else {
-                rows::messages::rendered(&problems, &declarations)
             };
             return Err(refused(format!("{name}: {words}")));
         }

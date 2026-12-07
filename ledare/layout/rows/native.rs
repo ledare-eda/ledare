@@ -3152,16 +3152,35 @@ fn check_frame_widths(tech: &Tech, prepared: &PreparedFrame<'_>) -> Result<Vec<P
         let planning::Row::Mos(plan) = row else {
             continue;
         };
-        let mut offending: Vec<mos::NarrowFinger> = Vec::new();
-        let mut by_device: BTreeMap<String, usize> = BTreeMap::new();
-        let mut record = |found: mos::NarrowFinger| {
-            if let Some(&idx) = by_device.get(&found.device) {
-                if found.least > offending[idx].least {
-                    offending[idx] = found;
-                }
-            } else {
-                by_device.insert(found.device.clone(), offending.len());
-                offending.push(found);
+        // Record every device's first appearance in left-to-right declaration
+        // order across the full planned row so repeated devices keep their
+        // declaration order even when an earlier occurrence passes and a
+        // later one fails.
+        let mut order: Vec<String> = Vec::new();
+        let mut first_seen: BTreeSet<String> = BTreeSet::new();
+        let mut note = |device: &str| {
+            if first_seen.insert(device.to_string()) {
+                order.push(device.to_string());
+            }
+        };
+        if plan.symmetric {
+            for g in &plan.groups {
+                note(&g.device);
+            }
+            for g in plan.images.iter().rev() {
+                note(&g.device);
+            }
+        } else {
+            for g in &plan.groups {
+                note(&g.device);
+            }
+        }
+        let mut strictest: BTreeMap<String, mos::NarrowFinger> = BTreeMap::new();
+        let mut record = |found: mos::NarrowFinger| match strictest.get_mut(&found.device) {
+            Some(existing) if found.least > existing.least => *existing = found,
+            Some(_) => {}
+            None => {
+                strictest.insert(found.device.clone(), found);
             }
         };
         if plan.symmetric {
@@ -3179,15 +3198,17 @@ fn check_frame_widths(tech: &Tech, prepared: &PreparedFrame<'_>) -> Result<Vec<P
                 record(found);
             }
         }
-        for found in offending {
-            problems.push(Problem {
-                path: format!("rows[{cell_index}]"),
-                wrong: format!(
-                    "{} has fingers {} nm wide, {}",
-                    found.device, found.width, found.reason
-                ),
-                valid: format!("widen its fingers to at least {} nm", found.least),
-            });
+        for device in order {
+            if let Some(found) = strictest.remove(&device) {
+                problems.push(Problem {
+                    path: format!("rows[{cell_index}]"),
+                    wrong: format!(
+                        "{} has fingers {} nm wide, {}",
+                        found.device, found.width, found.reason
+                    ),
+                    valid: format!("widen its fingers to at least {} nm", found.least),
+                });
+            }
         }
     }
     Ok(problems)
@@ -3525,7 +3546,22 @@ fn prepare_frame<'r>(
             current: given.current,
             grounds: given.grounds,
         };
-        planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?
+        let planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
+        // Verify that every butted row has PDK butted-tap rules and an outer
+        // end on its body net before aggregating width problems, so an
+        // ineligible butted row is refused as such rather than given a
+        // widening hint that would still fail.
+        for row in planned.iter().rev() {
+            if let planning::Row::Mos(plan) = row
+                && plan.butted
+            {
+                mos::check_butted_row(tech, &plan.groups, plan.dummies, plan.symmetric)?;
+                if plan.symmetric {
+                    mos::check_butted_row(tech, &plan.images, plan.dummies, true)?;
+                }
+            }
+        }
+        planned
     } else {
         Vec::new()
     };

@@ -4541,7 +4541,11 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         // caught at 420 nm despite passing the middle run.
         ("MREP350".into(), make("p", "vss", 350, 2)),
         ("MREP400".into(), make("q", "vss", 400, 2)),
+        ("M350".into(), make("w", "x", 350, 1)),
         ("MOK".into(), make("r", "vss", 500, 1)),
+        // Narrow device with neither terminal on bulk, for testing an
+        // ineligible butted row.
+        ("MNOBULK".into(), make("u", "v", 350, 1)),
     ]
     .into_iter()
     .collect();
@@ -4702,5 +4706,71 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
             frame: String::new(),
             index: 0,
         }
+    );
+
+    // Repeated device declaration order: MREP400 passes in the middle run,
+    // M350 fails at 360 nm after it, and MREP400 then fails at 420 nm in
+    // the right butted run; MREP400 must still be listed before M350.
+    let order_row = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "order".into(),
+            left: vec![
+                "MOK".into(),
+                "MREP400".into(),
+                "M350".into(),
+                "MREP400".into(),
+            ],
+            right: None,
+            marks: vec!["/".into(), "/".into(), "/".into()],
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(true),
+            source: Some("butted.stk:40".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    let err = place(&given, &order_row, &[], None, &[], &[], &[]).unwrap_err();
+    assert_eq!(
+        err,
+        Failure::Problems {
+            problems: vec![
+                butted_problem("rows[0]", "MREP400", 400),
+                Problem {
+                    path: "rows[0]".into(),
+                    wrong: "M350 has fingers 350 nm wide, too narrow for contacts on gf180mcuD \
+                            (at least 360 nm)"
+                        .into(),
+                    valid: "widen its fingers to at least 360 nm".into(),
+                },
+            ],
+            frame: String::new(),
+            index: 0,
+        }
+    );
+
+    // Ineligible butted row: a narrow (350 nm) device with neither outer end
+    // on bulk must report the outer-end bulk refusal rather than advising
+    // widening to 360 nm.
+    let no_bulk_end = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "nobulk".into(),
+            left: vec!["MNOBULK".into()],
+            right: None,
+            marks: Vec::new(),
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(true),
+            source: Some("butted.stk:45".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    let err = place(&given, &no_bulk_end, &[], None, &[], &[], &[]).unwrap_err();
+    let Failure::Error(Error::Rows(words)) = err else {
+        panic!("expected butted outer-end refusal, got {err:?}");
+    };
+    assert!(
+        words.contains("a butted row's outer ends are")
+            && words.contains("a butted tap butts a source on its body's net, vss"),
+        "unexpected error: {words}"
     );
 }
