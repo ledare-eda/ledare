@@ -1311,3 +1311,48 @@ fn a_boundary_far_from_a_strips_fill_is_no_refusal_of_it() {
         Some((Doubt::NotRectangle, Line::Row))
     );
 }
+
+#[test]
+fn a_strips_axes_are_on_the_grid_and_its_axis_height_on_it_or_halfway() {
+    // A grid of 5 nm: an axis height of 20002.5 nm, halfway between two of
+    // its points, images a square on the grid on it; one of 20000.5 nm
+    // doesn't, nor does an axis left to right off it. No grid, no check.
+    let strips = |axis_x: Option<i64>, twice: Option<i64>| {
+        vec![
+            read_strip("a", -20_000, 0, axis_x, twice),
+            read_strip("b", 0, 20_000, None, None),
+        ]
+    };
+    let box_nm = (-20_000, 0, 20_000, 60_000);
+    assert_eq!(
+        spanning("c", &strips(None, Some(40_005)), box_nm, 5),
+        Ok(())
+    );
+    assert_eq!(
+        spanning("c", &strips(Some(-10_000), None), box_nm, 5),
+        Ok(())
+    );
+    assert_eq!(
+        spanning("c", &strips(None, Some(40_001)), box_nm, 5),
+        Err(FillError(
+            "c's strip of the frame a is mirrored top to bottom about y = 20000.5 nm, off the \
+             PDK's grid of 5 nm and off its half steps, where each image of a square on the grid \
+             would stand off it: a strip's axis height is on the grid or halfway between two of \
+             its points"
+                .to_string()
+        ))
+    );
+    assert_eq!(
+        spanning("c", &strips(Some(-10_001), None), box_nm, 5),
+        Err(FillError(
+            "c's strip of the frame a is mirrored left to right about x = -10001 nm, off the \
+             PDK's grid of 5 nm, where each image of a square on the grid would stand off it: a \
+             strip's axis left to right is on the grid"
+                .to_string()
+        ))
+    );
+    assert_eq!(
+        spanning("c", &strips(Some(-10_001), Some(40_001)), box_nm, 0),
+        Ok(())
+    );
+}

@@ -2985,3 +2985,28 @@ fn an_unmirrored_cells_strips_are_checked_against_its_box_and_filled_whole() {
     assert_eq!(found, [c]);
     assert!(runs_in("unmirrored", "0").is_empty());
 }
+
+#[test]
+fn a_part_runs_the_generator_where_its_region_isnt_empty_however_narrow() {
+    // e's strip, 50 nm wide at the box's left edge, mirrored left to right:
+    // its region, inside the box's 100 nm ring, is empty on every layer, and
+    // runs no generator. f's, 400 nm wide, narrower than any square, leaves
+    // a region of 150 nm on m1 and 200 nm on the diffusion: the generator
+    // runs there, and places what it can.
+    let drawn = library(vec![strips_block()]);
+    let strips = vec![
+        read_strip("e", -20_000, -19_950, Some(-19_975), None),
+        read_strip("f", -19_950, -19_550, Some(-19_750), None),
+        read_strip("g", -19_550, 20_000, None, None),
+    ];
+    let planned = BTreeMap::from([("t".to_string(), by_strips(strips))]);
+    filled_planned("narrow", &drawn, &[], &planned).expect("filled");
+    assert_eq!(runs_in("narrow", "0"), ["rest", "strip1_left_right"]);
+    assert_eq!(
+        given_on("narrow", "0/strip1_left_right", (34, 5)),
+        outside(
+            (-99_500, -40_000, 60_000, 50_000),
+            Some((-19_925, 100, -19_775, 9_900))
+        )
+    );
+}

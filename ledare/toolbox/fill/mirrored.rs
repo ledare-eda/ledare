@@ -1081,87 +1081,36 @@ fn strip_refused(
 }
 
 /// Whether a group of a boundary's region whose box is `group` can reach
-/// the fill of a strip's run within `reach`: the group, or its image by one
-/// of `flips` about the strip's lines, `twice`, meets it, edges included. A
-/// group that neither does stands farther from every square of the run, and
-/// so do its images, than any distance that a generator keeps
-/// (`crate::MARGIN_NM`, by which `reach` is grown): the run is given none of
-/// its shapes, images or rings (`strip_part`), so how the fill would image it
-/// can't matter there.
+/// the fill of a strip's part's run within `reach`, the part's share grown by
+/// `crate::MARGIN_NM`: the group, or its image by one of `flips`, the part's
+/// own, about the strip's lines, `twice`, meets it, edges included. A group
+/// that neither does stands farther from every square of the run, and so do
+/// the images that the run uses, than any distance that a generator keeps
+/// (the bound that `MARGIN_NM` states): the run is given none of their
+/// shapes' images or rings (`strip_part`), so how the fill would image the
+/// group can't matter there. An image by a flip that the part doesn't take,
+/// though it lands in the strip, is no image of the part's.
 fn reaches(group: Rect, reach: BoxNm, twice: Twice, flips: &[(bool, bool)]) -> bool {
     let near = |r: Rect| r.x0 <= reach.2 && reach.0 <= r.x1 && r.y0 <= reach.3 && reach.1 <= r.y1;
     near(group) || (flips.iter()).any(|&(x, y)| near(twice.rect(group, x, y)))
 }
 
-/// The refusal of a boundary that a fill rule measures, of the cell's whole
-/// region before anything is cut to a strip, across a line that `banded`'s
-/// strip is mirrored about, where the fill can't be sure of it
-/// (`unsure_about`, by exact tests): of a group that can reach the strip's
-/// fill (`reaches`), within the strip grown by `MARGIN_NM`, its parts'
-/// shares' reach; a well far from the strip, across the line's extension,
-/// is no refusal of it. The groups are of the whole region, so that a seam
-/// cuts none.
-fn unsure_in(
-    spec: &Fill,
-    cell: &str,
-    shapes: &[Polygon],
-    banded: &Banded<'_>,
-) -> Result<(), RunError> {
-    let twice = banded.twice;
-    let right = |x1: i64| 2 * x1 > twice.x;
-    let above = |y1: i64| 2 * y1 > twice.y;
-    let right = (banded.across.is_some()).then_some(&right as &dyn Fn(i64) -> bool);
-    let above = (banded.up.is_some()).then_some(&above as &dyn Fn(i64) -> bool);
-    if right.is_none() && above.is_none() {
-        return Ok(());
-    }
-    let flips: Vec<(bool, bool)> = [(true, false), (false, true), (true, true)]
-        .into_iter()
-        .filter(|&(x, y)| (!x || right.is_some()) && (!y || above.is_some()))
-        .collect();
-    let (_, by0, _, by1) = banded.box_nm;
-    let reach = grown(
-        (banded.strip.x0, by0, banded.strip.x1, by1),
-        crate::MARGIN_NM,
-    );
-    let relevant = |group: Rect| reaches(group, reach, twice, &flips);
-    for layer in &spec.layers {
-        for boundary in &layer.boundaries {
-            let key = (
-                gds_layer(boundary.gds.layer)?,
-                gds_layer(boundary.gds.datatype)?,
-            );
-            let drawn: Vec<&[(i64, i64)]> = (shapes.iter())
-                .filter(|(l, d, _)| (*l, *d) == key)
-                .map(|(_, _, points)| points.as_slice())
-                .collect();
-            if drawn.is_empty() {
-                continue;
-            }
-            let region = Region::of(rectangles_of(&drawn, cell, key)?);
-            if let Some((points, doubt, line)) =
-                unsure_about(&drawn, &region, right, above, Some(&relevant))
-            {
-                return Err(RunError::Refused(strip_refused(
-                    cell,
-                    banded.strip,
-                    key,
-                    points,
-                    doubt,
-                    line,
-                )));
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Refused where the strips of `cell`, whose drawn box is `box_nm`, don't
-/// start at the box's left edge and end at its right, and where one's axis
-/// height isn't inside the box's height: what of a strip the box alone tells,
-/// as `plans` refuses the rest (fill.rs's `strips_of`). A cell's strips are
-/// checked so whether or not its fill is mirrored (`Run::filled`).
-pub(crate) fn spanning(cell: &str, strips: &[Strip], box_nm: BoxNm) -> Result<(), FillError> {
+/// start at the box's left edge and end at its right, where one's axis
+/// height isn't inside the box's height, and, of a PDK whose manufacturing
+/// grid is `grid` nm (none of 0), where one's axis left to right isn't on the
+/// grid or its axis height isn't on it or halfway between two of its points:
+/// each image of a square on the grid about such an axis would stand off it,
+/// as twice the axis, less the square's coordinate, isn't on it. What of a
+/// strip the box and the PDK tell, as `plans` refuses the rest (fill.rs's
+/// `strips_of`); checked whether or not the cell's fill is mirrored
+/// (`Run::filled`).
+pub(crate) fn spanning(
+    cell: &str,
+    strips: &[Strip],
+    box_nm: BoxNm,
+    grid: i64,
+) -> Result<(), FillError> {
     let (bx0, by0, bx1, by1) = box_nm;
     let (Some(first), Some(last)) = (strips.first(), strips.last()) else {
         return Ok(());
@@ -1185,6 +1134,31 @@ pub(crate) fn spanning(cell: &str, strips: &[Strip], box_nm: BoxNm) -> Result<()
                 halved(twice)
             )));
         }
+        if grid <= 0 {
+            continue;
+        }
+        if let Some(axis) = strip.axis_x
+            && (2 * axis) % grid != 0
+        {
+            return Err(failed(format!(
+                "{cell}'s strip of the frame {} is mirrored left to right about x = {axis} nm, \
+                 off the PDK's grid of {grid} nm, where each image of a square on the grid would \
+                 stand off it: a strip's axis left to right is on the grid",
+                strip.frame
+            )));
+        }
+        if let Some(twice) = strip.twice_axis_y
+            && twice % grid != 0
+        {
+            return Err(failed(format!(
+                "{cell}'s strip of the frame {} is mirrored top to bottom about y = {} nm, off \
+                 the PDK's grid of {grid} nm and off its half steps, where each image of a \
+                 square on the grid would stand off it: a strip's axis height is on the grid or \
+                 halfway between two of its points",
+                strip.frame,
+                halved(twice)
+            )));
+        }
     }
     Ok(())
 }
@@ -1204,13 +1178,14 @@ pub(crate) fn spanning(cell: &str, strips: &[Strip], box_nm: BoxNm) -> Result<()
 /// as a layout of one frame's. The boundaries that the images hide are found
 /// from the cell's whole regions, before anything is cut to a strip, and
 /// blocked per part about its strip's lines; and a boundary across a strip's
-/// line that the fill can't be sure of is refused where it, or its image, can
-/// reach the strip's fill (`unsure_in`, `reaches`).
+/// line that the fill can't be sure of is refused where it, or its image by a
+/// part's own flips, can reach that part's fill (`strip_part`, `reaches`).
 /// The images are chosen by exact tests of the integers (`Twice::past`), as
 /// no Python fill chose them before. Refused where the strips don't start at
 /// the box's left edge and end at its right, and where a strip's axis height
-/// isn't inside the box's height (`spanning`); the rest of what a strip may
-/// be, `plans` refuses (fill.rs's `strips_of`).
+/// isn't inside the box's height or an axis is off the PDK's grid
+/// (`spanning`); the rest of what a strip may be, `plans` refuses (fill.rs's
+/// `strips_of`).
 fn strips_filled(
     run: &Run<'_>,
     library: &Library,
@@ -1219,7 +1194,7 @@ fn strips_filled(
     let (_, by0, _, by1) = run.box_nm;
     let cell = run.cell;
     let strips = &run.plan.strips;
-    spanning(cell, strips, run.box_nm)?;
+    spanning(cell, strips, run.box_nm, run.pdk.grid_nm)?;
     // Each fill layer's figures refused before any region is made of them,
     // as the generator's own run refuses them.
     for f in &run.spec.layers {
@@ -1230,9 +1205,6 @@ fn strips_filled(
     let bandeds: Vec<Banded<'_>> = (strips.iter())
         .map(|strip| Banded::of(strip, run.box_nm))
         .collect();
-    for banded in &bandeds {
-        unsure_in(run.spec, cell, &shapes, banded)?;
-    }
     let mut placed: BTreeSet<Key> = BTreeSet::new();
     let mut mirrored: Vec<BoxNm> = Vec::new();
     for (k, banded) in bandeds.iter().enumerate() {

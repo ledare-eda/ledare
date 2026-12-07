@@ -24,7 +24,9 @@
 //! seam, none in a strip narrower than a square, none nearer a boundary that
 //! crosses a seam than the fill keeps; strips that mirror nothing hold no
 //! square across a seam; a well that no strip's fill reaches is no refusal of
-//! it, and one across a seam beside a mirrored strip is; the count compares
+//! it, nor one whose image only a flip that no part takes would bring near,
+//! and one across a seam beside a mirrored strip is; an axis height off the
+//! grid is refused, and one halfway between its points fills on it; the count compares
 //! two complete fills and names the frames; a cell that also asks for fill
 //! mirrored across its middle row is refused; and a placed block gives way in
 //! pairs under its placer's metal.
@@ -2034,4 +2036,118 @@ fn a_well_that_no_strips_fill_reaches_is_no_strips_refusal() {
             && refused.contains("the frame a's strip is mirrored top to bottom about y = 20000 nm"),
         "{refused}"
     );
+}
+
+#[test]
+fn a_well_whose_image_only_a_flip_that_no_part_takes_would_bring_near_fills() {
+    // The review's case: a's strip from -60 to 0 um mirrored left to right
+    // about x = -5 um and top to bottom about y = 20 um, b's mirroring
+    // nothing; a stepped well across y = 20 um at x = 45 to 50 um, whose
+    // image about x = -5 um lands at -60 to -55 um, in a's strip but in its
+    // part mirrored top to bottom alone, which never takes that image: it
+    // fills. One across the seam beside a's strip is still refused.
+    let pdk = descriptor();
+    let strips = BTreeMap::from([(
+        "blk".to_string(),
+        vec![
+            strip("a", -60_000, 0, Some(-5_000), Some(40_000)),
+            strip("b", 0, 100_000, None, None),
+        ],
+    )]);
+    let plan = plans(&[(
+        "blk",
+        Plan {
+            mirrored: true,
+            ..Plan::default()
+        },
+    )]);
+    let with_well = |points: &[(f64, f64)]| {
+        let mut blk = block(&pdk, "blk", STRIPS_BOX);
+        blk.polygons.extend(stepped(&pdk, points));
+        fill_testing::filled_with_strips(&[blk], "blk", &plan, &strips)
+    };
+    let imaged = [
+        (45.0, 15.0),
+        (50.0, 15.0),
+        (50.0, 25.0),
+        (47.5, 25.0),
+        (47.5, 30.0),
+        (45.0, 30.0),
+    ];
+    with_well(&imaged).expect("a well that no part's image brings near fills");
+    let near = [
+        (-5.0, 15.0),
+        (5.0, 15.0),
+        (5.0, 25.0),
+        (2.0, 25.0),
+        (2.0, 30.0),
+        (-5.0, 30.0),
+    ];
+    let refused = with_well(&near).expect_err("refused");
+    assert!(
+        refused
+            .contains("which isn't a rectangle, joined to shapes across the frame's axis height")
+            && refused.contains("the frame a's strip is mirrored top to bottom about y = 20000 nm"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn an_axis_height_off_the_grid_is_refused_and_one_halfway_on_it_fills_on_it() {
+    // a's strip mirrored top to bottom about y = 20002.5 um, halfway between
+    // two of the grid's points: its fill stands on the grid, its part its own
+    // image; about 20000.5 nm, its images would stand off it, and it is
+    // refused.
+    let pdk = descriptor();
+    let grid = pdk.grid_nm;
+    assert!(grid > 1);
+    let strips = |twice: i64| {
+        BTreeMap::from([(
+            "blk".to_string(),
+            vec![
+                strip("a", -60_000, 0, None, Some(twice)),
+                strip("b", 0, 100_000, None, None),
+            ],
+        )])
+    };
+    let plan = plans(&[(
+        "blk",
+        Plan {
+            mirrored: true,
+            ..Plan::default()
+        },
+    )]);
+    let refused = fill_testing::filled_with_strips(
+        &[block(&pdk, "blk", STRIPS_BOX)],
+        "blk",
+        &plan,
+        &strips(40_001),
+    )
+    .expect_err("refused");
+    assert!(
+        refused.contains(
+            "blk's strip of the frame a is mirrored top to bottom about y = 20000.5 nm, off the \
+             PDK's grid"
+        ),
+        "{refused}"
+    );
+    let (library, _) = fill_testing::filled_with_strips(
+        &[block(&pdk, "blk", STRIPS_BOX)],
+        "blk",
+        &plan,
+        &strips(40_005),
+    )
+    .expect("filled");
+    let found = squares(&pdk, &polygons(holder(&library, "blk")));
+    let off: Vec<&Key> = (found.iter())
+        .filter(|(_, _, (x0, y0, x1, y1))| [x0, y0, x1, y1].iter().any(|v| *v % grid != 0))
+        .collect();
+    assert!(off.is_empty(), "squares off the grid: {off:?}");
+    let part = (-60_000, 0, 0, 40_005);
+    let held: BTreeSet<Key> = found.iter().filter(|k| within(k, part)).copied().collect();
+    assert!(!held.is_empty());
+    let imaged: BTreeSet<Key> = (held.iter())
+        .map(|&k| flipped_about(k, None, Some(40_005)))
+        .collect();
+    assert_eq!(imaged, held, "a's part isn't its own image");
 }

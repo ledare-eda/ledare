@@ -92,17 +92,21 @@ pub const SUFFIX: &str = "_fill";
 
 /// How far beyond a block's box the generator's frame reaches, in nm: past
 /// the spaces that it keeps from what stands outside. It rests on a bound of
-/// the generators: none keeps its fill farther from anything than a few µm
-/// (from metal 3 µm at most, sky130A's; GF180MCU's scripts' scribe ring, 26
-/// µm inside the frame, is the widest of their figures), so what stands
-/// farther than this from every square can't change the fill
-/// (decisions/layout_library.md, "A placed block's fill gives way to the
-/// metal that its placers draw over it, ..."). Two things rely on that bound:
-/// a pruning run cuts its placers' metal to the frame (`Run::generated`), and
-/// a strip's run is given only what meets its share grown by this much, and
-/// refuses only the boundaries that do (mirrored.rs's `strip_part` and
-/// `reaches`). A generator with a wider keepout would break both, and needs
-/// this widened.
+/// the generators: none keeps its fill farther than this from anything that it
+/// reads, the widest keepout being GF180MCU's dummy poly2's 29.7 µm from NDMY
+/// (DPF.11; its scripts read each tile with 30 µm of what stands around it),
+/// and from metal 3 µm at most, sky130A's; so what stands farther from every
+/// square can't change the fill (decisions/layout_library.md, "A placed
+/// block's fill gives way to the metal that its placers draw over it, ...").
+/// What relies on it: a pruning run cuts its placers' metal to the frame
+/// (`Run::generated`); and a strip's part's run (mirrored.rs's `strip_part`)
+/// is given, of the images of the cell's shapes, the rings that they hide,
+/// the squares placed before it and their images, only those that meet the
+/// part's share grown by this much, and refuses only the boundary groups
+/// that, or whose images by its flips, do (`reaches`). Each run still places
+/// the whole drawn cell, and the placers' metal is cut to its frame alone. A
+/// generator with a wider keepout would break all of these, and needs this
+/// widened.
 const MARGIN_NM: i64 = 40_000;
 
 /// The dates that gdstk writes of every structure and of the library, its
@@ -1956,7 +1960,7 @@ impl Run<'_> {
         if !self.plan.mirrored {
             // A cell's strips are checked against its box whether or not they
             // are filled apart.
-            mirrored::spanning(self.cell, &self.plan.strips, self.box_nm)?;
+            mirrored::spanning(self.cell, &self.plan.strips, self.box_nm, self.pdk.grid_nm)?;
             let whole = |f: &FillLayer| self.within(f, (x0, y0, x1, y1));
             return self.generated(library, workdir, &whole, &[], self.over, None);
         }
