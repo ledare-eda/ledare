@@ -65,19 +65,11 @@ pub(crate) struct DrcRunCache {
 /// How `drc_problems` begins a report-level count integrity failure.
 const COUNT_PROBLEM: &str = "the report counts ";
 
-/// Maps a configured `drc.Deck.id` to `DeckRules.Deck` kind, matching
-/// `ledare/signoff/drc/adapter.rs`.
+/// Maps a configured `drc.Deck.id` (or `DeckRules.id`) to `DrcDeck.Deck` kind,
+/// matching `ledare/toolbox/drc/adapter.rs`.
 fn deck_kind(id: &str) -> Result<i32, Raised> {
-    match id {
-        "magic_drc" => Ok(signoff_configs::MAGIC_DRC),
-        "klayout_drc" => Ok(signoff_configs::KLAYOUT_DRC),
-        "magic_antenna" => Ok(signoff_configs::MAGIC_ANTENNA),
-        "own" => Ok(signoff_configs::OWN),
-        _ => Err(Raised::new(
-            "ValueError",
-            format!("unknown DRC deck id: {id}"),
-        )),
-    }
+    signoff_configs::deck_kind(id)
+        .ok_or_else(|| Raised::new("ValueError", format!("unknown DRC deck id: {id}")))
 }
 
 /// Maps a configured `drc.Deck` runner to the `(deck_name, options)` recorded
@@ -187,7 +179,7 @@ fn validate_configured_decks(
                 affected.push(DRC);
             }
             for (hazard, rules) in decked {
-                if rules.deck.to_i32() == expected_kind && !affected.contains(hazard) {
+                if rules.id == configured.id && !affected.contains(hazard) {
                     affected.push(*hazard);
                 }
             }
@@ -466,7 +458,7 @@ pub(crate) fn judge_drc_entry(
                 ));
             }
             Some((_, deck_rules)) => {
-                let wanted_kind = deck_rules.deck.to_i32();
+                let wanted_kind = deck_kind(&deck_rules.id)?;
                 if !run
                     .report
                     .decks

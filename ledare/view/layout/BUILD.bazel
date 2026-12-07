@@ -119,7 +119,6 @@ rust_binary(
         ":layout_view_library",
         "//ledare:build_decode_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/view/layout/gds:gds_view_library",
         "@crates//:buffa",
     ],
 )
@@ -647,16 +646,16 @@ _RENDERS = {
         srcs = [
             "//ledare/view/layout/gds:testdata/klayout_%s.gds" % case,
             PDK_TARGETS[pdk].descriptor_binpb,
-            PDK_TARGETS[pdk].klayout_layer_files,
-        ] + ([lyp] if lyp else []),
+        ] + ([lyp] if lyp else [PDK_TARGETS[pdk].klayout_layer_files]),
         outs = ["klayout_%s.html" % case],
-        cmd = " ".join([
-            "root=; for file in $(execpaths %s); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % PDK_TARGETS[pdk].klayout_layer_files,
+        cmd = " ".join(([
+            "lyp=; for file in $(execpaths %s); do case $$file in *.lyp) lyp=$$file;; esac; done;" % PDK_TARGETS[pdk].klayout_layer_files,
+        ] if not lyp else []) + [
             "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/klayout_%s.gds)" % case,
             "--pdk-descriptor=$(execpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
-            "--pdk-root=$$root",
+            "--layer-properties=" + ("$(execpath %s)" % lyp if lyp else "$$lyp"),
             "--output=$@",
-        ] + (["--layer-properties=$(execpath %s)" % lyp] if lyp else [])),
+        ]),
         tools = [":gds_view"],
     )
     for case, (pdk, lyp) in _COMPARED.items()

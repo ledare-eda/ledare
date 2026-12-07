@@ -447,7 +447,7 @@ class FillResistorCurrentsParityTest(unittest.TestCase):
 
         # Deck-answered PDK.
         deck_own = signoff_pb2.ResistorCurrents(
-            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["R.1"])
+            deck=pdk_pb2.DeckRules(id="klayout_drc", rules=["R.1"])
         )
         self._assert_same_refusal(
             "resistor_currents", deck_own, [whole], "answers by deck"

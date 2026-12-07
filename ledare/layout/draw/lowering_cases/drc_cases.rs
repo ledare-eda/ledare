@@ -14,8 +14,7 @@ use std::path::{Path, PathBuf};
 
 use buffa::Message;
 use cell_rust_proto::ledare::Library;
-use drc_report_rust_proto::ledare::{DrcDeck, DrcReport};
-use pdk_rust_proto::ledare::deck_rules::Deck as Kind;
+use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, drc_deck::Deck as Kind};
 use tech::Tech;
 
 /// The DRC package's program, from the runfiles, by the variable

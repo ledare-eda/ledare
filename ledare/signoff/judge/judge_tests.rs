@@ -133,7 +133,9 @@ impl Workspace {
                 judge.hazards.push(DeckHazard {
                     key: "antenna".into(),
                     deck: MessageField::some(DeckRules {
-                        deck: antenna_deck.into(),
+                        id: signoff_configs::deck_id(antenna_deck)
+                            .unwrap_or("")
+                            .to_owned(),
                         rules: antenna_rules.iter().map(|s| (*s).to_owned()).collect(),
                         ..Default::default()
                     }),

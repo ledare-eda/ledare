@@ -488,7 +488,7 @@ pub fn deck_line(
         .find(|(name, _)| *name == hazard)
         .map(|(_, rules)| rules.clone())
         .unwrap_or_default();
-    let kind = rules.deck.to_i32();
+    let kind = signoff_configs::deck_kind(&rules.id).unwrap_or(0);
     let ran: Vec<&DrcDeck> = report
         .decks
         .iter()

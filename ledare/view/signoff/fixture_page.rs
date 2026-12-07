@@ -144,7 +144,7 @@ fn fixture_answers() -> Fixture {
             hazards: vec![DeckHazard {
                 key: "antenna".into(),
                 deck: DeckRules {
-                    deck: signoff_configs::OWN.into(),
+                    id: "own".into(),
                     rules: vec![".met1.1".into()],
                     ..DeckRules::default()
                 }

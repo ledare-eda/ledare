@@ -1748,16 +1748,9 @@ def _layout_view_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     view = ctx.attr.layout[LedareLayoutViewInfo]
     pdk_info = layout.pdk_info
-    layer_files = pdk_info.layer_properties.to_list()
+    lyp = pdk_info.layer_properties_file
     html = ctx.outputs.html
     summary = ctx.outputs.summary
-    pdk_root = None
-    for f in layer_files:
-        if f.basename == "PDK_ROOT":
-            pdk_root = f.dirname
-            break
-    if pdk_root == None:
-        fail("no PDK_ROOT among %s's layer_properties" % pdk_info.label)
     title = view.block.rpartition(":")[2] or view.block
     probe_group = "%s@%s" % (view.block, view.pdk) if view.pdk else view.block
     mask_only = ctx.attr.mask_only or view.expanded == None
@@ -1766,7 +1759,6 @@ def _layout_view_impl(ctx):
         "--cells=" + view.cells.path,
         "--gds=" + view.gds.path,
         "--pdk-descriptor=" + pdk_info.descriptor.path,
-        "--pdk-root=" + pdk_root,
         "--title=" + title,
         "--pdk=" + view.pdk,
         "--probe-group=" + probe_group,
@@ -1777,7 +1769,10 @@ def _layout_view_impl(ctx):
         view.cells,
         view.gds,
         pdk_info.descriptor,
-    ] + layer_files
+    ]
+    if lyp != None:
+        args.append("--layer-properties=" + lyp.path)
+        inputs.append(lyp)
     outputs = [html]
     if summary != None:
         args.append("--summary=" + summary.path)

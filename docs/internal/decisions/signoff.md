@@ -753,67 +753,70 @@ DRC's says each deck that drc configures, with the options that it runs with and
 what it found (`DrcDeck`), as the sign-off table's line does ("KLayout's
 `sky130A_mr.drc` with `feol`, ...; the package's `own.drc`"). The optional Magic
 runner retains its antenna figure and place (`AntennaViolation`) for older
-reports. A deck's kind is `DeckRules.Deck` of pdk.proto, mapped to the package's
-deck ids, by which a hazard's answer names the deck that checks it. The
-package's `own` deck answers SKY130's antenna hazard. Each rule has its name in
-the deck's report (`DrcRule.name`, a KLayout category, "ANT.1"; Magic names its
-rules by description alone), as the answer's `rules` name them. A deck's rule
-also carries where its violations are, so that the sign-off view can show a
-failing rule on the layout (the owner's decision of 2026-11-28): every place of
-them that has geometry, a KLayout marker's bounds or Magic's rectangle, in nm in
-its cell's frame, without the marker's string (`DrcRule.places`); a rule's item
-in the sign-off table keeps the first 100 (`RULE_PLACES`, signoff/table/drc.rs),
-as a deck can report thousands, and its words count them all; where it leaves
-some out, it says how many places it has in all (`Item.places_in_all`), as
-places can outnumber violations, so the words' count doesn't tell whether all
-are shown (the owner's decision of 2026-11-28). DRC stays hierarchical, and a
-marker that a deck reports in a variant of a cell is shown at the one placement
-of the variant that the package's report lists (the owner's decision of
-2026-11-28): a hierarchical run, as both PDKs' decks run, reports a marker
-inside a cell that the layout places at several orientations, as dac_comparator
-places cdac, in a variant of the cell, which the package's report names
-(`Place.variant`) with one placement of it (`Place.first_placement`) and not the
-others. The table places such a marker's box at that placement, in the top
-cell's frame, and its place names the cell and the variant (`Place.variant_cell`
-and `Place.variant` of signoff_table.proto), so that a view says that it is at
-one placement of a variant that may be placed elsewhere too, where the marker
-holds as well (`deck_place`); one whose report lists no placement has no box,
-and its item counts it without placing it. A marker in a cell with no variant is
-framed in that cell, which a view shows at each of its placements. Counts are
-the hierarchical run's: a violation in a child's cell counts once for each
-variant that the deck reports it in, and a marker that the parent's shapes cause
-near a child may count twice, in the top and in the child's variant, as
-`gf180mcu.drc` writes one (third_party/drc/docs/decisions.md, "A KLayout place
-names the GDS cell of its marker's frame ..."). *Rejected:* checking flattened,
-so that every marker is in the top cell at each placement where it applies (it
-checks a cell once per placement and reports its markers per placement, giving
-up the work that the hierarchy saves at scale; it changes what a violation
-counts; and it defeats a deck's selection of cells by name, a sky130A fuse cell
-having no `791_m1.4` finding deep and four flattened in a review's probe;
-"Hierarchical DRC is really not a bad thing, it can avoid a lot of work", the
-owner); a flat run as a fallback for placing alone, where a report has a marker
-in a variant (machinery for a case that hasn't occurred: no layout's report has
-one); no box, with words alone (a failing rule with no place on the layout,
-where the report gives one); the box framed in the variant's base cell (a view
-would show it at the placements of the cell's other variants, where nothing is
-wrong). The sign-off table, the conformance suite and step 2d match a hazard to
-the rules of the deck that ran it exactly. The electromigration report says the
-spec's reasons for declaring no DC state or no activity (`no_operating_point`,
-`no_activity`), and the symmetry report the typical DC state at which it took
-the groups' drops, or the spec's reason for declaring none (`typical_state`,
-`no_operating_point`). The decks' string (`deck`) stays as it was, for people.
-Of the decks' files, the action keeps KLayout's native reports
-(`<name>_drc_files/drc.lyrdb` for the PDK's deck, `own.lyrdb` for the
-package's), the GDS named by its file's name and each deck by its configured
-path, so that they are the same wherever they ran; the logs, which name the
-run's paths and time, print where a deck fails. *Rejected:* a deck's tool as a
-string ("klayout"), which a reader would map to an answer's deck by a table of
-its own; an enum of the report's own, mirroring `DeckRules.Deck` (two lists of
-decks to keep in step, as step 4 adds `MAGIC_ANTENNA`;
-signoff/drc/drc_report.proto imports pdk.proto instead, which every reader of a
-report loads already); rules by description alone (a hazard's rules would be
-found by their descriptions' prefixes); the decks' whole directory (its logs and
-Magic's script differ from run to run).
+reports. A deck's kind is `DrcDeck.Deck` of
+`ledare/signoff/drc/drc_report.proto`, mapped to the package's deck ids, by
+which a hazard's answer (`DeckRules.id` in `pdk.proto`) names the deck that
+checks it. The package's `own` deck answers SKY130's antenna hazard. Each rule
+has its name in the deck's report (`DrcRule.name`, a KLayout category, "ANT.1";
+Magic names its rules by description alone), as the answer's `rules` name them.
+A deck's rule also carries where its violations are, so that the sign-off view
+can show a failing rule on the layout (the owner's decision of 2026-11-28):
+every place of them that has geometry, a KLayout marker's bounds or Magic's
+rectangle, in nm in its cell's frame, without the marker's string
+(`DrcRule.places`); a rule's item in the sign-off table keeps the first 100
+(`RULE_PLACES`, signoff/table/drc.rs), as a deck can report thousands, and its
+words count them all; where it leaves some out, it says how many places it has
+in all (`Item.places_in_all`), as places can outnumber violations, so the words'
+count doesn't tell whether all are shown (the owner's decision of 2026-11-28).
+DRC stays hierarchical, and a marker that a deck reports in a variant of a cell
+is shown at the one placement of the variant that the package's report lists
+(the owner's decision of 2026-11-28): a hierarchical run, as both PDKs' decks
+run, reports a marker inside a cell that the layout places at several
+orientations, as dac_comparator places cdac, in a variant of the cell, which the
+package's report names (`Place.variant`) with one placement of it
+(`Place.first_placement`) and not the others. The table places such a marker's
+box at that placement, in the top cell's frame, and its place names the cell and
+the variant (`Place.variant_cell` and `Place.variant` of signoff_table.proto),
+so that a view says that it is at one placement of a variant that may be placed
+elsewhere too, where the marker holds as well (`deck_place`); one whose report
+lists no placement has no box, and its item counts it without placing it. A
+marker in a cell with no variant is framed in that cell, which a view shows at
+each of its placements. Counts are the hierarchical run's: a violation in a
+child's cell counts once for each variant that the deck reports it in, and a
+marker that the parent's shapes cause near a child may count twice, in the top
+and in the child's variant, as `gf180mcu.drc` writes one
+(third_party/drc/docs/decisions.md, "A KLayout place names the GDS cell of its
+marker's frame ..."). *Rejected:* checking flattened, so that every marker is in
+the top cell at each placement where it applies (it checks a cell once per
+placement and reports its markers per placement, giving up the work that the
+hierarchy saves at scale; it changes what a violation counts; and it defeats a
+deck's selection of cells by name, a sky130A fuse cell having no `791_m1.4`
+finding deep and four flattened in a review's probe; "Hierarchical DRC is really
+not a bad thing, it can avoid a lot of work", the owner); a flat run as a
+fallback for placing alone, where a report has a marker in a variant (machinery
+for a case that hasn't occurred: no layout's report has one); no box, with words
+alone (a failing rule with no place on the layout, where the report gives one);
+the box framed in the variant's base cell (a view would show it at the
+placements of the cell's other variants, where nothing is wrong). The sign-off
+table, the conformance suite and step 2d match a hazard to the rules of the deck
+that ran it exactly. The electromigration report says the spec's reasons for
+declaring no DC state or no activity (`no_operating_point`, `no_activity`), and
+the symmetry report the typical DC state at which it took the groups' drops, or
+the spec's reason for declaring none (`typical_state`, `no_operating_point`).
+The decks' string (`deck`) stays as it was, for people. Of the decks' files, the
+action keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
+PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's name and
+each deck by its configured path, so that they are the same wherever they ran;
+the logs, which name the run's paths and time, print where a deck fails.
+*Rejected:* a deck's tool as a string ("klayout"), which a reader would map to
+an answer's deck by a table of its own; an enum in `pdk.proto` (originally
+`DeckRules.Deck` lived in `pdk.proto` and `drc_report.proto` imported it, but
+naming tool-specific runners in `pdk.proto` violated "pdk.proto names no tool",
+so `DeckRules` now holds the deck's configuration ID string `id` and
+`DrcDeck.Deck` lives in `drc_report.proto`, mapped by `signoff_configs`, with
+`drc_report.proto` no longer importing `pdk.proto`); rules by description alone
+(a hazard's rules would be found by their descriptions' prefixes); the decks'
+whole directory (its logs and Magic's script differ from run to run).
 
 **A report is in a file that only its readers load.** Each check's report is in
 a file of its own, which its check's program and the readers of reports load:
@@ -1914,38 +1917,38 @@ configures, and a hazard that a deck answers (`antenna`) is a check of its own,
 which the sign-off table gives a line of its own. So a rule that fails is the
 hazard's whose answer claims it (`claims` of the crate `signoff_configs`: a rule
 that the answer names, by its name in the deck's report, of the deck that it
-names, or any of a deck of the hazard alone, `MAGIC_ANTENNA`), and `drc`'s
-otherwise: on gf180mcuD, the `ANT` rules that its answer names are `antenna`'s;
-on sky130A, the named Table Ig outputs of the own deck. Each has its key in
-`CHECKS` (`deck`), which a test holds to the judge configurations: every key
-marked so is a hazard that every PDK answers by a deck, and every hazard that a
-deck answers has one (ledare/signoff's `judge_configs_test`, which gets the keys
-by its environment, as Starlark can't read a configuration); a deck answer names
-a deck that the package runs, with the rules that report its hazard; and no two
-answers claim one rule. An item is a rule as the test prints it: its name in its
-deck's report, a KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's
-description, as Magic names its rules by description alone ("Antenna violation
-detected at plane metal1"). The test (the answers program's DRC test,
-signoff/answers_tests/drc.rs, by the crate `answers_reading`'s `drc_problems`,
-whose failures are by the key that they fail, which the sign-off table's lines
-read too) reads the PDK's answers of the DRC tool's judge configuration, which
-the run's entries give it (`--config`) beside the decks that the run read
-(`--decks`) and which no action's program reads (pdks_and_tools.md, "A sign-off
-answer is in a file that only its readers load, ..."), and gets what the block
-lists for `drc` and for each hazard that `CHECKS` marks `deck`, as every test
-does ("A check's accepted shortfalls and opt-outs live in the target's
-exceptions file; ..."). It is strict both ways: it fails on a rule that fails
-and isn't listed under its key, and, where the block lists it under another,
-says under which; and on a listed one that doesn't fail, which no longer fails
-where its deck lists it among the rules that it checked (a KLayout deck's
-categories, in `drc.lyrdb`), names no rule of the decks where none does and
-every deck that ran names its rules, or either, where Magic's ran, which reports
-only the rules that fail; and on an entry of a hazard that the PDK answers by no
-deck. A listed shortfall of `drc` or of a hazard that a deck answers marks the
-block unfinished ("A block that lists what a foundry or its use rejects is
-unfinished, ..."). The test prints, beside each rule, its key where it is a
-hazard's and why the block accepts it; the report that it writes to its outputs
-isn't marked, as no field of `DrcRule` holds it: one in
+names, or any of a deck of the hazard alone, `"magic_antenna"` /
+`DrcDeck.MAGIC_ANTENNA`), and `drc`'s otherwise: on gf180mcuD, the `ANT` rules
+that its answer names are `antenna`'s; on sky130A, the named Table Ig outputs of
+the own deck. Each has its key in `CHECKS` (`deck`), which a test holds to the
+judge configurations: every key marked so is a hazard that every PDK answers by
+a deck, and every hazard that a deck answers has one (ledare/signoff's
+`judge_configs_test`, which gets the keys by its environment, as Starlark can't
+read a configuration); a deck answer names a deck that the package runs, with
+the rules that report its hazard; and no two answers claim one rule. An item is
+a rule as the test prints it: its name in its deck's report, a KLayout deck's
+category ("M1.1", "ANT.16_i_ANT.2"), or Magic's description, as Magic names its
+rules by description alone ("Antenna violation detected at plane metal1"). The
+test (the answers program's DRC test, signoff/answers_tests/drc.rs, by the crate
+`answers_reading`'s `drc_problems`, whose failures are by the key that they
+fail, which the sign-off table's lines read too) reads the PDK's answers of the
+DRC tool's judge configuration, which the run's entries give it (`--config`)
+beside the decks that the run read (`--decks`) and which no action's program
+reads (pdks_and_tools.md, "A sign-off answer is in a file that only its readers
+load, ..."), and gets what the block lists for `drc` and for each hazard that
+`CHECKS` marks `deck`, as every test does ("A check's accepted shortfalls and
+opt-outs live in the target's exceptions file; ..."). It is strict both ways: it
+fails on a rule that fails and isn't listed under its key, and, where the block
+lists it under another, says under which; and on a listed one that doesn't fail,
+which no longer fails where its deck lists it among the rules that it checked (a
+KLayout deck's categories, in `drc.lyrdb`), names no rule of the decks where
+none does and every deck that ran names its rules, or either, where Magic's ran,
+which reports only the rules that fail; and on an entry of a hazard that the PDK
+answers by no deck. A listed shortfall of `drc` or of a hazard that a deck
+answers marks the block unfinished ("A block that lists what a foundry or its
+use rejects is unfinished, ..."). The test prints, beside each rule, its key
+where it is a hazard's and why the block accepts it; the report that it writes
+to its outputs isn't marked, as no field of `DrcRule` holds it: one in
 signoff/drc/drc_report.proto would rerun every layout's DRC adapting step
 (`LedareDrcAdapt`, "DRC of a layout is two actions: ...") for a mark that only
 the test's outputs carry. The unfinished block of

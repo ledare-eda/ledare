@@ -454,7 +454,7 @@ class FillVoltagesParityTest(unittest.TestCase):
 
         # Deck-answered PDK.
         deck_own = pdk_pb2.Voltages(
-            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["V.1"])
+            deck=pdk_pb2.DeckRules(id="klayout_drc", rules=["V.1"])
         )
         self._assert_same_refusal(deck_own, [dup], "answers by deck")
 

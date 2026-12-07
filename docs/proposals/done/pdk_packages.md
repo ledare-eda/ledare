@@ -1847,6 +1847,7 @@ results.
      deferred `Signoff` → `HazardAnswers` rename and `PdkManifest.signoff`
      removal; its post-layout rerun was all disk-cache hits on the train (0
      `LedareSimulate` executed).
+
    - **Author-facing names confirmed by the user (2026-12-06):**
      `ledare.toolbox.spice.CardFormat` and attribute `spice_card_format` for the
      shared cards' facts; `HazardAnswers` for the estimates-only format;
@@ -1858,6 +1859,7 @@ results.
      `class` to `device_class` on `Device` and `ListedDevice` (avoiding Python's
      keyword), and placed `Kept` in `ledare/sim/kept.proto` to avoid a proto
      import cycle.
+
    - **The configuration split landed in layer (e) (#245):** `Simulation` moved
      out of `ledare/pdk` into `ledare/toolbox/ngspice/simulation.proto`
      (`ledare.toolbox.ngspice.Simulation`) as the ngspice simulator's own
@@ -1865,18 +1867,40 @@ results.
      compile program and model copy tools read `CardFormat` beside it, and
      `reference_netlist` moved onto a cards-only crate (`spice_cards`) that
      links no `Simulation`.
+
    - **The two-current refusal names Ledare's labels, not ngspice's names:** in
      the hot carrier reader (`extract.rs`), a metered device bound to two
      currents is refused in Ledare's labels (`METERED6.m0[channel_current]`)
      rather than ngspice's spelling, because the framework's reader sees the
      simulator's table only through each stage's index (recorded in
      [Left for later](#left-for-later) if the old wording is ever wanted back).
-   - **Acceptance case 5's D1/DD1 pair is two members, not one:** 6.3's card
-     writer emits bare `.ends` while the schematic netlister emits
-     `.ends <name>`, so the schematic diode `D1` and the extracted-cards diode
-     `DD1` lower to distinct decks and two members rather than one; Ledare's
+
+   - **Acceptance case 5's D1/DD1 pair is two members, not one:** the schematic
+     diode `D1` and the extracted-cards diode `DD1` lower to distinct decks and
+     two members rather than one for four reasons:
+
+     1. every deck names its testbench by a SHA-256 of the typed circuit (in the
+        title `* ledare testbench <name>` and `* testbench <name>`, via
+        `structure` in `ledare/toolbox/ngspice/compile/deck.rs` for shared
+        analyses and `module_hash` in `ledare/spec/runner/testbench.rs` for the
+        rest), and a netlist child and a cards child are different protos so
+        they never hash alike (uniting them would change the name in every
+        request—15,802 on `main`—and rerun every session);
+     2. a MOSFET card cannot give `nf`, `m` or `par`/`mult` (which the netlister
+        writes on every schematic MOSFET), and gf180mcuD's MOSFET cards carry
+        `ledare_stress`, so MOSFET children could never share in any case;
+     3. `pdk_passives` counts any module of cards as holding passives, so a
+        passive-free card module uses its condition's passive corner where its
+        schematic uses the typical one; and
+     4. on top of these, 6.3's card writer emits bare `.ends` against the
+        schematic netlister's `.ends <name>`, and schematic PDK-passive cards
+        carry `m=1`.
+
+     The user chose to keep the departure, since fixing it would rerun every
+     simulation while only ever uniting diode and passive children. Ledare's
      card identity (`["DUT", "D1"]`) holds on both, verified end-to-end from
      solve through view join and declined-estimate report in #276.
+
    - **`noisy=0` resistors inside PDK cells are a recorded limitation:**
      `ngspice_compile` reads `noisy=0` of the deck's own cards alone (such as
      switches' control resistors) and holds a PDK cell's pieces noisy because
@@ -1884,6 +1908,7 @@ results.
      PDK's ngspice models write `noisy=0` on a piece today; where one does, the
      solve program fails the session loudly naming the plot role and missing
      total (see [Left for later](#left-for-later)).
+
    - **Compile-program table refusals, `onoise*` scoping, and #253:** in 6.5
      (#209), a survey of all 13,055 requests across 391 active pools at
      `aaaa2a7d9` found 0 bare `save` lines and at least 2 saves per analysis and
@@ -1900,25 +1925,30 @@ results.
      empty plain writes. In 6.6b (#242), merged sessions whose members' captures
      save different inner nets also gained per-member capture tables (keeping
      one shared table where saves match).
+
    - **Acceptance case 14 used the disk cache in place of a remote cache:** this
      machine has a shared disk cache and no remote cache, so the two fresh-base
      minimal-download runs (`--remote_download_outputs=minimal`) ran against the
      disk cache (all 13,055 solves disk-cache hits in each).
+
    - **The estimates cache check allows `LedareElectromigrationConfig` after an
      override of a planned estimate:** the electromigration filler reads
      `planned_estimates.binpb` (`--taken-estimates`) to write the block's
      electromigration configuration, so `tools/estimates_cache` admits
      `LedareElectromigrationConfig` in those steps (verified on `rc_lowpass`).
+
    - **Main moved under the 6.6 stack (#259 and #261 changed extraction):** #259
      (joining extracted resistors under 1 mΩ) and #261 (Magic resistor figures)
      changed every post-layout deck after 6.6's first Phase 2 gate at
      `3733461ca`, leading to a full re-gate at the final base (`df6415a6b` /
      `2d3e33d7c`) and to the merge train's hold policy on simulation-pipeline
      PRs until the stack merged.
+
    - **Step 6.8 (#275) added before the close:** at the user's request, the Rust
      driver of the two programs (`//ledare/sim:driver`) for in-process callers
      landed immediately after 6.6 and before 6.7's close, dropping it from
      [Left for later](#left-for-later).
+
    - **Netlist-modules-once proposed and shelved (#257):** storing each netlist
      module once per stage as a shared solver input (planned as a layer (f) on
      the 6.6 train) was proposed and shelved as #257: saving ~0.5 GiB across 418
@@ -4628,14 +4658,12 @@ optional flag lets it set the flag then.
   ([The user's decisions](#the-users-decisions), 9). One whose models are shaped
   unlike the two here would test the simulator's interface hardest; IHP's SG13G2
   is a candidate, of which nothing was checked.
-- Of step 6's results, what can come after it without breaking its formats:
-  - `pdk.proto` still names tools in comments and field/enum/message names:
-    `klayout_layer_properties` (KLayout), `DeckRules.Deck` (`MAGIC_DRC`,
-    `KLAYOUT_DRC`, `MAGIC_ANTENNA`), `SpiceGeometry` and `DiodeSpice` (SPICE),
-    and comments naming KLayout, Magic, netgen and ngspice — left from
-    [Acceptance](#acceptance)'s "`pdk.proto` names no tool" (step 6 added no
-    tool name, and renaming fields in `pdk.proto` changes compiled descriptor
-    bytes across layouts and sign-off);
+- Of step 6's results, what can come after it without breaking its formats (a
+  follow-up PR on `t3/pdk-proto-names-no-tool` resolved the earlier `pdk.proto`
+  item by removing and reserving `klayout_layer_properties`, replacing
+  `DeckRules.Deck` with `DeckRules.id` while moving `DrcDeck.Deck` to
+  `drc_report.proto`, and neutralizing tool-naming comments; `SpiceGeometry` and
+  `DiodeSpice` stay because SPICE is a format):
   - per-piece noiselessness in the cell devices file (`cell_devices`), for
     `noisy=0` resistors inside PDK subcircuit cells: `ngspice_compile` reads
     `noisy=0` of the deck's own cards alone and holds every PDK cell piece

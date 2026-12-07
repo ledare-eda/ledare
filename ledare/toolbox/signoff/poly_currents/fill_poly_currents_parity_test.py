@@ -518,7 +518,7 @@ class FillPolyCurrentsParityTest(unittest.TestCase):
 
         # Deck-answered PDK.
         deck_own = signoff_pb2.PolyCurrents(
-            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["PL.10"])
+            deck=pdk_pb2.DeckRules(id="klayout_drc", rules=["PL.10"])
         )
         whole_pc = _make_estimate(
             "estimated_pc",

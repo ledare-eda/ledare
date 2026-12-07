@@ -29,10 +29,6 @@ pub struct Arguments {
     /// The PDK's descriptor, in binary, whose fill's marks start hidden and
     /// pin layers shown, as the render shows them, where one is named.
     pub pdk_descriptor: Option<PathBuf>,
-    /// The PDK's root, under which the descriptor names its `.lyp`
-    /// (`klayout_layer_properties`), which the view then shows its layers
-    /// by, as the render does, where no `--layer-properties` is given.
-    pub pdk_root: Option<PathBuf>,
     /// Whether to write the view alone, without a page around it.
     pub fragment: bool,
     pub options: html::Options,
@@ -40,7 +36,7 @@ pub struct Arguments {
 
 /// The usage that `gds_view` prints where its arguments don't read.
 pub const USAGE: &str = "usage: gds_view <file.gds> --output=<page.html> \
-     [--layer-properties=<file.lyp>] [--pdk-descriptor=<pdk.binpb> [--pdk-root=<dir>]] [--fragment] [--id=<id>] [--height=<px>] \
+     [--layer-properties=<file.lyp>] [--pdk-descriptor=<pdk.binpb>] [--fragment] [--id=<id>] [--height=<px>] \
      [--style=klayout]";
 
 /// The height of a view in CSS pixels where `--height` doesn't give one.
@@ -58,7 +54,6 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     let mut output = None;
     let mut layer_properties = None;
     let mut pdk_descriptor = None;
-    let mut pdk_root = None;
     let mut fragment = false;
     let mut id = None;
     let mut height = DEFAULT_HEIGHT;
@@ -70,8 +65,6 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             layer_properties = Some(PathBuf::from(value));
         } else if let Some(value) = argument.strip_prefix("--pdk-descriptor=") {
             pdk_descriptor = Some(PathBuf::from(value));
-        } else if let Some(value) = argument.strip_prefix("--pdk-root=") {
-            pdk_root = Some(PathBuf::from(value));
         } else if argument == "--fragment" {
             fragment = true;
         } else if let Some(value) = argument.strip_prefix("--id=") {
@@ -110,7 +103,6 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
         output,
         layer_properties,
         pdk_descriptor,
-        pdk_root,
         fragment,
         options: html::Options { id, height, style },
     })
@@ -136,8 +128,6 @@ pub struct PdkLayers {
     /// MIM capacitor top-plate layer name (e.g. `"capm"`) to all bottom-plate
     /// metal layer names declared for it in the PDK descriptor.
     pub cap_bottom_by_plate: BTreeMap<String, BTreeSet<String>>,
-    /// The PDK's `.lyp`, under its root, as the descriptor names it.
-    pub layer_properties: String,
 }
 
 impl PdkLayers {
@@ -203,7 +193,6 @@ impl PdkLayers {
                 .collect(),
             cap_bottom_by_cell,
             cap_bottom_by_plate,
-            layer_properties: pdk.klayout_layer_properties.clone(),
         })
     }
 }

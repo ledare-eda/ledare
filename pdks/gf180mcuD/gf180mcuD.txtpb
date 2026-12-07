@@ -353,8 +353,6 @@ verification {
   }
 }
 
-klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
-
 # The rules of the PDK's KLayout signoff deck (gf180mcu.drc, variant D) that
 # Ledare's layout primitives need, for 3.3 V devices ("core"). Rule names are
 # the deck's. On D, Metal5 is the 11 kA top metal (MT rules); MetalTop (53/0)

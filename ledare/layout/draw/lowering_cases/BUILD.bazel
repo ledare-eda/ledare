@@ -983,7 +983,6 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_gds_rust",
         "//ledare/layout/model:tech_rust",
-        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
         "//ledare/toolbox/drc:adapter_rust",
         "//third_party/drc:report_rust_proto",

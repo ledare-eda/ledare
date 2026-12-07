@@ -209,7 +209,7 @@ def _answered(
 
 
 UNCHECKED = signoff_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's"))
-DECK = signoff_pb2.WellBias(deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC))
+DECK = signoff_pb2.WellBias(deck=pdk_pb2.DeckRules(id="klayout_drc"))
 
 
 def _spice(answer: signoff_pb2.WellBias | None) -> fixture_files.Case:
