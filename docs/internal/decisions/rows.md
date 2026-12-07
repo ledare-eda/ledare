@@ -2111,22 +2111,28 @@ doesn't pin, both true and both earlier than the rows; where the subcell exports
 it and joins it to its contacts, the subcell's own expansion refuses its join in
 the region's words and names the parent's wire, as the part carries the metal
 that made the port (routing.md, "A subcell's part is a cut of its block's
-circuit, ..."). The expansion's refusal of two rows' gate straps on one wire,
-too near for a via each and not aligned for one, and what a lowering's failure
-to keep their vias apart says of them (facing.rs's `too_near`, `apart`), add
-each region without a contact in either strap's row, which stands its gates
-nearer than its contacts would, and the `.` that draws the row with its contacts
-and its gates where they were (rows/uncontacted.rs's `gates_moved`), beside a
-track for each row's gate straps. The tests:
-stick/cases/uncontacted_refusals_test\_<pdk> refuses a wire on the series pair's
-node and draws it with `.`, a mirrored row's marks and a `.` where a `~` would
-be refused, a NAND's gate straps, and a parent's wire across a cut, both ways;
-draw/drawers_test.py a script's `contacts()`; rows/uncontacted_tests.rs the
-words. *Rejected:* drawing the contact where a wire names the node (the rows
-would read the routing, "A row draws a shared region without a contact ...",
-above); refusing in a diagram's front end (before the rows decide, and a script
-would need its own); leaving it to `finish` (an open far from the wire, with no
-word of the region or the mark).
+circuit, ..."). Where such a region stands a row's gates off another row's, two
+straps of one gate that one wire takes may stand too near for a via each and not
+aligned for one, which a reach joins where the reach's rule takes them
+(routing.md, "Two rows' contacts, or two rows' gate straps, ..."); the
+expansion's refusal of a pair that the reach's rule doesn't take, or whose reach
+a symmetry statement undoes, and what a lowering's failure to keep two vias
+apart says of them (facing.rs's `too_near`, `apart`; run.rs), add each region
+without a contact in either strap's row, which stands its gates nearer than its
+contacts would, and the `.` that draws the row with its contacts and its gates
+where they were (rows/uncontacted.rs's `gates_moved`), beside a track for each
+row's gate straps. The tests: stick/cases/uncontacted_refusals_test\_<pdk>
+refuses a wire on the series pair's node and draws it with `.`, a mirrored row's
+marks and a `.` where a `~` would be refused, a NAND whose moved gates' straps a
+reach joins on gf180mcuD, where step 1 found them refused, and a parent's wire
+across a cut, both ways; stick/expansion/reach_tests.rs the words of a pair that
+the reach's rule doesn't take, and draw/lowering_cases/reaching_tests.rs those
+of one whose reach a half turn undoes; draw/drawers_test.py a script's
+`contacts()`; rows/uncontacted_tests.rs the words. *Rejected:* drawing the
+contact where a wire names the node (the rows would read the routing, "A row
+draws a shared region without a contact ...", above); refusing in a diagram's
+front end (before the rows decide, and a script would need its own); leaving it
+to `finish` (an open far from the wire, with no word of the region or the mark).
 
 ## Tests
 

@@ -25,13 +25,13 @@ Step 4 is split in two ([Steps](#steps)). Step 4a is built: the rows decide
 which regions they draw without a contact by the rule of
 [Which regions](#which-regions), `.` keeps a region's contact, a join on such a
 region's net is refused where it is resolved, in a diagram, in a script and
-across a subcell's cut, and the refusal of two rows' gate straps offers `.`;
-every fixture of Ledare's whose rows held a region that the rule takes writes
-`.` there and draws as before, and no block of this repository holds one
-(decisions/rows.md, "A row draws a shared region without a contact where its net
-is a series node that nothing else joins, ..." and "A join on the net of a
-region drawn without a contact is refused where it is resolved, ..."). Step 4b,
-the blocks redrawn, is not built. The figures before step 1 are of main
+across a subcell's cut, and the refusal of two rows' gate straps that no reach
+joins offers `.`; every fixture of Ledare's whose rows held a region that the
+rule takes writes `.` there and draws as before, and no block of this repository
+holds one (decisions/rows.md, "A row draws a shared region without a contact
+where its net is a series node that nothing else joins, ..." and "A join on the
+net of a region drawn without a contact is refused where it is resolved, ...").
+Step 4b, the blocks redrawn, is not built. The figures before step 1 are of main
 `3b05805b4`, the commit that merged #228
 ([What was measured](#what-was-measured)).
 
@@ -624,14 +624,14 @@ no longer applied, which step 4 lists with each block's change.
      it is resolved, in a diagram and in a script, and a subcell's join that a
      parent's wire across its cut made a port of its part names that wire, which
      the part carries (`Part.places`); the expansion's refusal of two rows' gate
-     straps names the regions without a contact in their rows and offers `.` on
-     each; the matching test fails a group contacted unalike, as it stood, and
-     passes one contacted alike without contacts, which its tests show. Every
-     fixture whose rows held a region that the rule takes writes `.` there:
-     #228's untaken pads' four diagrams and its script, and the sign-off
-     hazards' speed-critical fanout; no block of this repository holds one. The
-     rule, the mark and the refusals are recorded in rows.md, the part's places
-     in routing.md.
+     straps that no reach joins names the regions without a contact in their
+     rows and offers `.` on each; the matching test fails a group contacted
+     unalike, as it stood, and passes one contacted alike without contacts,
+     which its tests show. Every fixture whose rows held a region that the rule
+     takes writes `.` there: #228's untaken pads' four diagrams and its script,
+     and the sign-off hazards' speed-critical fanout; no block of this
+     repository holds one. The rule, the mark and the refusals are recorded in
+     rows.md, the part's places in routing.md.
    - **4b, the blocks redrawn.** Every block whose rows hold a region that
      qualifies is redrawn without its `.` and its stubs, its golden with it, and
      its stale sign-off declines with it, each listed with its change.

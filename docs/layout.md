@@ -2852,11 +2852,15 @@ a `LayoutError` with its traceback.
   well
   (`` ...; x crosses the cut of the subcell `stack` as the block's own layout's wire of x on the track `t_x` joins it there, ... ``).
   Where the subcell doesn't export the net, the parent's join is refused as any
-  join on a net that a subcell doesn't pin. The expansion's refusal of two rows'
-  gate straps on one wire, too near for a via each and not aligned for one, also
-  names each region without a contact in their rows, which stands the gates
-  nearer, and offers `.` there, which draws the row with its contacts and its
-  gates where they were, beside a track for each row's gate straps.
+  join on a net that a subcell doesn't pin. Where such a region stands a row's
+  gates off another row's, two straps of a gate on one wire, too near for a via
+  each and not aligned for one, share one via that the other reaches where the
+  reach's rule takes them (see
+  [stick_format.md](stick_format.md#wires-and-joins)); the expansion's refusal
+  of a pair that the reach doesn't join also names each region without a contact
+  in their rows, which stands the gates nearer, and offers `.` there, which
+  draws the row with its contacts and its gates where they were, beside a track
+  for each row's gate straps.
 - Raised by the rows, where a net none of whose source and drain contacts in the
   row any routing takes has a contact's pad under its layer's least area that no
   rectangle grows to it within the drawn space of the row's other metal, after

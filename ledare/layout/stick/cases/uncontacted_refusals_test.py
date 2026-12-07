@@ -14,10 +14,11 @@ another row shares"; fixture_goldens.py's `UNCONTACTED`, uncontacted.py):
   today; a `.` where a `~` would be refused, whose neighbours' ends can't
   face on one net, refused in its own words;
 - two rows' gate straps on one wire, a NAND's, whose row's region without a
-  contact stands its gates off the other row's: on gf180mcuD the expansion
-  refuses each pair, as step 1 found, offering `.` on that region beside its
-  own remedy; on sky130A the pairs still align and the NAND draws; marked,
-  it draws on both;
+  contact stands its gates off the other row's: on gf180mcuD each pair
+  joins on one via that the other strap reaches, where step 1 found it
+  refused, and on sky130A they still align; marked, it draws on both (the
+  words of a pair that keeps its refusal, which offer `.`, are reach_tests.rs's
+  and reaching_tests.rs's);
 - a wire of the block's own layout on a subcell's node: refused by the front
   end, in today's words, where the subcell doesn't export the net; and,
   where it does, by the subcell's own expansion at its join, which names the
@@ -140,42 +141,27 @@ class UncontactedRefusalsTest(unittest.TestCase):
             str(refused.exception),
         )
 
-    def test_two_rows_gate_straps_offer_the_mark(self) -> None:
+    def test_a_nands_gate_straps_join_across_its_moved_gates(self) -> None:
+        # x drawn without a contact stands the NMOS row's gates off the PMOS
+        # row's: on gf180mcuD each gate's two straps stand too near for a
+        # via each and too far off for one, which step 1 found refused ("they
+        # overlap by 140 nm"), and which one via joins now, the other strap
+        # reaching it along the track (proposals/shared_via_any_offset.md,
+        # step 3); on sky130A they still share an aligned via. Where a pair
+        # keeps its refusal, it offers `.` (reach_tests.rs and
+        # reaching_tests.rs hold those words).
         nand = fixture_goldens.Fixture(
             "nand", "uncontacted_nand.stk", uncontacted.nand, CaseParameters()
         )
+        drawn = nand.drawn(PDK)
+        recorded = [tuple(r.uncontacted) for r in drawn.cell.transistor_rows]
+        self.assertEqual(recorded, [(), (0,)])
+        self.assertFalse(_contacted(drawn.cell, "x"))
         # With `.` on x, the NMOS row is drawn with its contacts and its
-        # gates where they were, which each gate's two straps share a via at.
+        # gates where they were.
         marked = _edited(nand, "nand_marked.stk", ('"MNA MNB"', '"MNA . MNB"'))
         drawn = marked.drawn(PDK)
         self.assertTrue(_contacted(drawn.cell, "x"))
-        if PDK == "sky130A":
-            # sky130A's heads, moved off their gates' centres, still leave
-            # each gate's straps aligned for one via that both share.
-            drawn = nand.drawn(PDK)
-            recorded = [tuple(r.uncontacted) for r in drawn.cell.transistor_rows]
-            self.assertEqual(recorded, [(), (0,)])
-            self.assertFalse(_contacted(drawn.cell, "x"))
-            return
-        # gf180mcuD's stand off each other too far for one via and too near
-        # for two, as step 1 found ("they overlap by 140 nm"): refused, with
-        # `.` offered beside a track for each row's gate straps.
-        with self.assertRaises(diagram.DiagramError) as refused:
-            nand.drawn(PDK)
-        self.assertIn(
-            "one of `pmos`'s gate straps of \"b\" and one of `nmos`'s gate straps of "
-            '"b", which the wire of "b" on `t_ab` takes, stand too near across for a '
-            "via each and not aligned for one via that both share: their vias can stand at "
-            "most 90 nm apart across, and two vias need 520 nm, as their via1 cuts are 260 "
-            "nm with 260 nm between them; and one via that both share needs their windows "
-            "to overlap across by 230 nm, the width of its escapes on m1, and they overlap "
-            "by 140 nm: put each row's gate straps on a track of its own, and join the two "
-            "tracks' wires of \"b\" by the net's column; or, as the row `nmos` draws a "
-            "region without a contact, between MNA and MNB, of x, which stands its gates "
-            'nearer: write "." there, on it, to draw the row with its contacts and its '
-            "gates where they were",
-            str(refused.exception),
-        )
 
     def test_a_parent_s_wire_on_a_subcell_s_node(self) -> None:
         cut = fixture_goldens.Fixture(
