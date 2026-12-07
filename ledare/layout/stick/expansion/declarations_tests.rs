@@ -257,7 +257,7 @@ fn rows() -> String {
                 load := row(\"M3 ~ M4\", sd = \"down\", dummies = 1, butted = True),
                 t := track(wire(\"outn\", contacts(load, \"outn\"), contacts(pair, \"outn\"))),
                 pair := row(\"M1 M0 | M0 M2\", sd = \"up\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\"), turned = [\"R2\"]),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\", turned = [\"R2\"]),
                 cap := capacitors(\"C1\", contacts = \"left\"),
                 bottom := rail(\"vss\"),
 ",
@@ -308,6 +308,7 @@ fn a_frame_is_place_rows_rows_from_the_top_down() {
     };
     assert_eq!(chain.left, ["R1", "R2"]);
     assert_eq!(value(&chain.name), "chain".into());
+    assert_eq!(value(&chain.tap), "down".into());
     assert_eq!(
         value(&chain.flipped),
         rows::text::Value::Tuple(vec!["R2".into()])
@@ -336,8 +337,8 @@ fn a_dict_of_half_turns_declares_what_a_list_does() {
                 "",
                 "chain, body",
                 &format!(
-                    "                chain := resistors(\"R1 R2\", body := rail(\"vss\"), turned = \
-                     {turned}),\n"
+                    "                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \
+                     \"down\", turned = {turned}),\n"
                 ),
                 "",
             )],
@@ -620,7 +621,7 @@ fn two_frames(core: &str, rest: &str) -> String {
                 if core.is_empty() { "" } else { "side := " },
                 "load, chain, body",
                 "                load := row(\"M3 M4\", sd = \"down\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
 ",
                 "",
             ),
@@ -684,7 +685,7 @@ fn a_gap_at_a_row_of_resistors_body_is_the_rows() {
             "",
             "pair, chain, body, bottom",
             "                pair := row(\"M1 | M2\", sd = \"up\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
                 bottom := rail(\"vdd\"),
 ",
             "",
@@ -879,7 +880,7 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_groups() {
         "",
         "arrays, chain, body, cap",
         "                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
                 cap := capacitors(\"C1\", contacts = \"left\"),
 ",
         "",
@@ -1226,4 +1227,26 @@ fn each_frame_writes_its_own_row_images() {
         "    align = \"bottom\",\n",
     );
     assert_eq!(images(&text), [vec![(0, 2, false)], vec![]]);
+}
+
+#[test]
+fn paired_resistor_rows_write_tap_and_row_images() {
+    let rows = "                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                tie := rail(\"vss\"),
+                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"up\", turned = [\"R2\"]),
+";
+    let text = under("r1, b1, tie, b2, r2", rows, "mirror_y(nets = schematic())");
+    let found = expanded(&text).unwrap();
+    let Some(message::declared_row::Row::Resistors(upper)) = &found.frames[0].rows[0].row else {
+        panic!("expected resistors");
+    };
+    let Some(message::declared_row::Row::Resistors(lower)) = &found.frames[0].rows[2].row else {
+        panic!("expected resistors");
+    };
+    assert_eq!(value(&upper.tap), "down".into());
+    assert_eq!(value(&lower.tap), "up".into());
+    assert_eq!(images(&text), [[(0, 2, false)]]);
+
+    let ht = under("r1, b1, tie, b2, r2", rows, "half_turn(nets = schematic())");
+    assert_eq!(images(&ht), [[(0, 2, true)]]);
 }

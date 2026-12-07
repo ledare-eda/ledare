@@ -385,7 +385,7 @@ def _over_diagram(excluded_rows: str) -> str:
         "            ],\n"
         "            rows = [\n"
         '                cc := capacitors("CC", contacts = "left"),\n'
-        '                rz := resistors("RZ", body := rail("vss", pin = True), turned = ["RZ"]),\n'
+        '                rz := resistors("RZ", body := rail("vss", pin = True), tap = "down", turned = ["RZ"]),\n'
         "            ],\n"
         "            straps = [\n"
         '                strap("out", out_pin, contacts(cc, "out"), layer = top),\n'

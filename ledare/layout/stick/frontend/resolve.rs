@@ -502,6 +502,7 @@ fn checked(
         }
         diagnostics.extend(checks::check(&variant, facts));
         diagnostics.extend(symmetry::unit_images(&variant));
+        diagnostics.extend(symmetry::resistor_images(&variant));
     }
     if diagnostics.is_empty() {
         variant.bound = checks::bound(&variant, facts);
@@ -1214,12 +1215,11 @@ impl<'a> Builder<'a> {
         }
         let parsed = match kind {
             DeviceKind::Mosfet => declarations::parse_row(&text).map(|p| (p.left, p.right)),
-            DeviceKind::Resistor => {
-                declarations::resistors(&text, None).and_then(|(left, right)| {
+            DeviceKind::Resistor => declarations::resistors(&text, None, &Value::from("down"))
+                .and_then(|(left, right)| {
                     declarations::resistor_sides(&left, right.as_deref())?;
                     Ok((left, right))
-                })
-            }
+                }),
             DeviceKind::Instance => declarations::instances(&text).and_then(|(left, right)| {
                 declarations::check_instances(&declarations::Instances {
                     left: left.clone(),
@@ -1299,6 +1299,7 @@ impl<'a> Builder<'a> {
             left: pattern.left.clone(),
             right: pattern.right.clone(),
             name: Value::None,
+            tap: Value::from("down"),
             flipped: Value::None,
             flipped_names: turns.flipped,
             turned: turns.turned,
@@ -1722,6 +1723,10 @@ impl<'a> Builder<'a> {
                     let id = self.defined(row.range);
                     let r = &row.thing;
                     let pattern = self.pattern(&r.pattern, DeviceKind::Resistor);
+                    let tap = match self.value(&r.tap).as_deref() {
+                        Some("up") => Side::Up,
+                        _ => Side::Down,
+                    };
                     // A row of resistors turns its units a half, which
                     // stands one upside down, its `flipped`, or a quarter,
                     // which lays one across, each angle checked at its place
@@ -1738,19 +1743,29 @@ impl<'a> Builder<'a> {
                     self.body_options(&r.body.thing, "a row of resistors'");
                     self.body_net(&pattern, &r.body.thing.net, DeviceKind::Resistor);
                     let body = self.rail(&r.body, Some(index));
-                    rows.push(id);
                     if let Some(body) = body {
                         self.define(
                             id,
                             Def::Resistors(Resistors {
                                 pattern,
                                 body,
+                                tap,
                                 turned,
                             }),
                         );
                         self.bodies.insert(body, "a row of resistors'");
-                        rows.push(body);
+                        match tap {
+                            Side::Up => {
+                                rows.push(body);
+                                rows.push(id);
+                            }
+                            Side::Down => {
+                                rows.push(id);
+                                rows.push(body);
+                            }
+                        }
                     } else {
+                        rows.push(id);
                         let range = r.body.range;
                         self.fail(
                             range,

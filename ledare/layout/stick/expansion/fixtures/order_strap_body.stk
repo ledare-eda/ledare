@@ -12,7 +12,7 @@ layout(
                 vss := column("vss", to = "bottom"),
             ],
             rows = [
-                chain := resistors("R1", body := rail("vss")),
+                chain := resistors("R1", body := rail("vss"), tap = "down"),
                 t := track(wire("outn", a, b, contacts(pair, "outn"))),
                 pair := row("M1 M0 M2", sd = "up"),
                 ground := rail("vss"),

@@ -1868,19 +1868,31 @@ between strips keeps NPC separate, meeting npc.5's maximum enclosure and npc.2's
 space, while RPM and PSDM merge. Each multiplier is a strip, and a device's
 strips are joined at their ends, so it has one shape per terminal. The body
 terminal is the substrate under the resistors, which Magic names `VSUBS` unless
-a tap ties it to a net, so a p-tap below the heads ties it to the resistors'
-body net, with its implant joined to theirs (the gap between them is narrower
-than the implant's space). The body net is then the substrate's, so `finish`
-checks that the substrate, and each n-well, has taps of one net (taps on two
-nets short them, which LVS reports only as netlists that don't match); resistors
-over an n-well, with its net as their body, aren't drawn. *Rejected:* a resistor
-at a time, placed by the block (every block would have to know the spaces at
-which markers merge); a tap ring (more area for nothing LVS or extraction
-needs); taps along the sides (the tap's implant would meet GF180MCU's salicide
-block, which HRES.10 allows to overlap the implant by exactly 0.1 um); refusing
-a body that isn't the block's ground port (rows' taps, and those of blocks
-placed together, short the substrate just the same, so the check is the cell's,
-on its flattened shapes).
+a tap ties it to a net, so a p-tap below (`tap = "down"`) or above
+(`tap = "up"`) the heads ties it to the resistors' body net, with its implant
+joined to theirs (the gap between them is narrower than the implant's space).
+`tap` is required in `passives::resistors` and every row front end (`"down"` or
+`"up"`, no default, as `contacts` on `capacitors` and `legs` on
+`capacitor_units` are); drawing `"up"` inverts `flipped` on upright units before
+building the `"down"` geometry and reflects every shape, terminal (preserving
+its `matched` flag) and sized cut across `y = 0`, so `"up"` is the exact
+top-to-bottom mirror image of `"down"` while keeping `flipped`/`turned` terminal
+orientations in the placed cell (`a` at top unflipped, `b` at top flipped, `a`
+at left turned 90 and at right turned 270). The body net is then the
+substrate's, so `finish` checks that the substrate, and each n-well, has taps of
+one net (taps on two nets short them, which LVS reports only as netlists that
+don't match); resistors over an n-well, with its net as their body, aren't
+drawn. *Rejected:* a resistor at a time, placed by the block (every block would
+have to know the spaces at which markers merge); a tap ring (more area for
+nothing LVS or extraction needs); taps along the sides (the tap's implant would
+meet GF180MCU's salicide block, which HRES.10 allows to overlap the implant by
+exactly 0.1 um); defaulting `tap` to `"down"` (leaves tap orientation implicit,
+unlike `sd`, `contacts` and `legs`); swapping terminals `a` and `b` on upright
+units under `tap = "up"` instead of inverting `flipped` before reflecting (would
+make `turned` mean opposite physical orientations on `"down"` and `"up"` rows);
+refusing a body that isn't the block's ground port (rows' taps, and those of
+blocks placed together, short the substrate just the same, so the check is the
+cell's, on its flattened shapes).
 
 **A cell records each MIM capacitor and resistor that it turns a quarter; LVS's
 reference swaps a turned MIM capacitor's width and length, as Magic reads them,
@@ -3687,53 +3699,53 @@ boundary at the top or bottom edge aside, as the lowering sets aside only a
 boundary's coordinate across its side (graph_rows.rs's `across`), so that a
 boundary at the left or right edge, held about the centre in height as any node
 is, gives it (frame_fill_test's edge_axis.stk.star); each of its own pairs of
-rows of a capacitor, the midpoint of their netted shapes (`Rows.owners`), as the
-placement holds such a pair mirror images as drawn; and each rail that it makes
-its own image, its window's centre. Each height is held twice over, as
-`FillStrip.twice_axis_y` is. The sources must give one height exactly, and every
-such statement of a frame the same one: each source's coordinates stand on the
-grid, so a difference is at least half a grid step, which would mirror the fill
-about a line off the wiring's; the drawing refuses the frame at the statement's
-place, naming each source and its height, a statement with no source, saying
-what to draw, and two statements about two heights, naming both (the user's
-decision 6). Where the statement pairs nodes, the lowering holds its
-correspondence's reflection, the tie's own pins among its pairs, and the gaps
-that it keeps images equal, so sources that would disagree, rows of two heights
-about a tie, are refused there first, as contradictory geometry
-(ledare/tests/frame_fill_test's sources_disagree.stk); and every whole frame's
-`mirror_y` of one frame has the same lines and so the same rails and images, its
-correspondences held about one centre. The drawing's refusals of disagreeing
-sources and of two heights are kept for what the lowering lets through, a frame
-whose statement pairs no node and whose gaps nothing holds equal, which a
-`c1, tie, c2` frame would be if its terminals were joined from beyond it alone,
-which no fixture could route on both PDKs; draw/strips_tests.rs holds them. A
-frame with no source is refused as drawn (frame_fill_test's no_source.stk). A
-layout of one frame writes none and keeps `Cell.top_to_bottom`, to the byte; nor
-does a subcell's own drawing, whose cell its block flattens. The PDK's
-`Fill.mirrored` and the module's mirror images still gate the fill
-(toolbox/fill/fill.rs), as the record says what a layout states, not what a PDK
-fills. *Rejected:* strips of the envelopes alone (end columns and tracks past
-the rows would lose their mirror); each seam at its gap's middle alone (a
-mirrored frame's strip is lopsided where its other edge stands farther out, and
-the part beyond its band is filled unmirrored: the Miller OTA's `core` on
-gf180mcuD, its box edge 12315 nm left of its axis and its gap's middle 11770 nm
-right, moved C(inn,vss) and C(inp,vss) from 0.45 to 0.66 of their limit apart);
-seams iterated to a fixed point, or solved over every gap at once (one pass that
-looks a gap ahead meets every need that the gaps allow but that of a free seam
-before two frames mirrored in a row, which no layout has); the middle of a
-frame's rows as its axis height where nothing establishes one (usually right,
-but unchecked, and a wrong axis fails the symmetry test with no hint why); a
-tolerance of a grid step between sources (a capacitor pair 2.5 nm off its tie
-would mirror its fill about neither); every frame of a module with pairs
-mirrored about its own axis (a frame with no pair and no statement, as a bias
-frame, would only lose squares); a frame's left-right mirror from the module's
-pairs alone, as a layout of one frame's (a pair in another frame would mirror
-every frame); the expansion reading the axis heights (it knows neither where the
-lowering places the rows again nor where a free centre lands); the strips cut
-from the box that `finish` reads, after it draws (the axes and the envelopes are
-the placed rows' and the lowering's, which the drawing holds before it, and only
-the box's edges move, so the files' writing stands the same strips again in the
-finished box).
+rows of a capacitor, of capacitor units or of resistors, the midpoint of their
+netted shapes (`Rows.owners`), as the placement holds such a pair mirror images
+as drawn; and each rail that it makes its own image, its window's centre. Each
+height is held twice over, as `FillStrip.twice_axis_y` is. The sources must give
+one height exactly, and every such statement of a frame the same one: each
+source's coordinates stand on the grid, so a difference is at least half a grid
+step, which would mirror the fill about a line off the wiring's; the drawing
+refuses the frame at the statement's place, naming each source and its height, a
+statement with no source, saying what to draw, and two statements about two
+heights, naming both (the user's decision 6). Where the statement pairs nodes,
+the lowering holds its correspondence's reflection, the tie's own pins among its
+pairs, and the gaps that it keeps images equal, so sources that would disagree,
+rows of two heights about a tie, are refused there first, as contradictory
+geometry (ledare/tests/frame_fill_test's sources_disagree.stk); and every whole
+frame's `mirror_y` of one frame has the same lines and so the same rails and
+images, its correspondences held about one centre. The drawing's refusals of
+disagreeing sources and of two heights are kept for what the lowering lets
+through, a frame whose statement pairs no node and whose gaps nothing holds
+equal, which a `c1, tie, c2` frame would be if its terminals were joined from
+beyond it alone, which no fixture could route on both PDKs; draw/strips_tests.rs
+holds them. A frame with no source is refused as drawn (frame_fill_test's
+no_source.stk). A layout of one frame writes none and keeps
+`Cell.top_to_bottom`, to the byte; nor does a subcell's own drawing, whose cell
+its block flattens. The PDK's `Fill.mirrored` and the module's mirror images
+still gate the fill (toolbox/fill/fill.rs), as the record says what a layout
+states, not what a PDK fills. *Rejected:* strips of the envelopes alone (end
+columns and tracks past the rows would lose their mirror); each seam at its
+gap's middle alone (a mirrored frame's strip is lopsided where its other edge
+stands farther out, and the part beyond its band is filled unmirrored: the
+Miller OTA's `core` on gf180mcuD, its box edge 12315 nm left of its axis and its
+gap's middle 11770 nm right, moved C(inn,vss) and C(inp,vss) from 0.45 to 0.66
+of their limit apart); seams iterated to a fixed point, or solved over every gap
+at once (one pass that looks a gap ahead meets every need that the gaps allow
+but that of a free seam before two frames mirrored in a row, which no layout
+has); the middle of a frame's rows as its axis height where nothing establishes
+one (usually right, but unchecked, and a wrong axis fails the symmetry test with
+no hint why); a tolerance of a grid step between sources (a capacitor pair 2.5
+nm off its tie would mirror its fill about neither); every frame of a module
+with pairs mirrored about its own axis (a frame with no pair and no statement,
+as a bias frame, would only lose squares); a frame's left-right mirror from the
+module's pairs alone, as a layout of one frame's (a pair in another frame would
+mirror every frame); the expansion reading the axis heights (it knows neither
+where the lowering places the rows again nor where a free centre lands); the
+strips cut from the box that `finish` reads, after it draws (the axes and the
+envelopes are the placed rows' and the lowering's, which the drawing holds
+before it, and only the box's edges move, so the files' writing stands the same
+strips again in the finished box).
 
 ## GDS and rendering
 

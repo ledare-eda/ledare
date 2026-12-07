@@ -64,7 +64,7 @@ class ResistorsTest(unittest.TestCase):
                 tech = Tech(pdk)
                 rules = tech.rules.resistors[0]
                 device = _resistor(pdk, 5)
-                drawing = passives.resistors(tech, [("R", device)])
+                drawing = passives.resistors(tech, [("R", device)], tap="down")
                 (body,) = _layers(drawing, rules.body)
                 self.assertEqual(body, Rect(0, 0, device.width_nm, 5000))
                 a, b = _terminal(drawing, "R", "a"), _terminal(drawing, "R", "b")
@@ -89,11 +89,11 @@ class ResistorsTest(unittest.TestCase):
         tech = Tech(pdk)
         device = _resistor(pdk, 5)
         self.assertEqual(
-            passives.resistors(tech, [["R", device]]),  # ty: ignore[invalid-argument-type]
-            passives.resistors(tech, [("R", device)]),
+            passives.resistors(tech, [["R", device]], tap="down"),  # ty: ignore[invalid-argument-type]
+            passives.resistors(tech, [("R", device)], tap="down"),
         )
         with self.assertRaisesRegex(ValueError, "too many values to unpack"):
-            passives.resistors(tech, [["R", device, device]])  # ty: ignore[invalid-argument-type]
+            passives.resistors(tech, [["R", device, device]], tap="down")  # ty: ignore[invalid-argument-type]
 
     def test_markers_meet_their_layers_minimums(self) -> None:
         for name in _PDKS:
@@ -103,7 +103,7 @@ class ResistorsTest(unittest.TestCase):
                 rules = tech.rules.resistors[0]
                 shortest = pdk.resistor_class("poly_high").descriptor.min_length_nm
                 drawing = passives.resistors(
-                    tech, [("R", _resistor(pdk, shortest / 1000))]
+                    tech, [("R", _resistor(pdk, shortest / 1000))], tap="down"
                 )
                 (body,) = _layers(drawing, rules.body)
                 for marker in rules.markers:
@@ -127,7 +127,7 @@ class ResistorsTest(unittest.TestCase):
                 devices = [
                     (f"R{k}", _resistor(pdk, 5, f"a{k}", f"b{k}")) for k in range(3)
                 ]
-                drawing = passives.resistors(tech, devices, flipped=["R1"])
+                drawing = passives.resistors(tech, devices, flipped=["R1"], tap="down")
                 bodies = sorted(_layers(drawing, rules.body))
                 width = devices[0][1].width_nm
                 self.assertEqual(
@@ -153,7 +153,7 @@ class ResistorsTest(unittest.TestCase):
                 pdk = pdk_testing.load(name)
                 tech = Tech(pdk)
                 drawing = passives.resistors(
-                    tech, [("R", _resistor(pdk, 5, multiplier=2))]
+                    tech, [("R", _resistor(pdk, 5, multiplier=2))], tap="down"
                 )
                 rules = tech.rules.resistors[0]
                 bodies = _layers(drawing, rules.body)
@@ -166,7 +166,9 @@ class ResistorsTest(unittest.TestCase):
         """poly.9, licon.2c and npc.5: separate NPC, merged RPM and PSDM."""
         pdk = pdk_testing.load("sky130A")
         tech = Tech(pdk)
-        drawing = passives.resistors(tech, [("R", _resistor(pdk, 5, multiplier=3))])
+        drawing = passives.resistors(
+            tech, [("R", _resistor(pdk, 5, multiplier=3))], tap="down"
+        )
         bodies = sorted(_layers(drawing, "resistor"))
         for left, right in zip(bodies, bodies[1:]):
             self.assertEqual(right.x0 - left.x1, 480)
@@ -197,11 +199,44 @@ class ResistorsTest(unittest.TestCase):
         tech = Tech(pdk)
         other = _resistor(pdk, 6)
         with self.assertRaisesRegex(passives.PassivesError, "differ in size"):
-            passives.resistors(tech, [("R0", _resistor(pdk, 5)), ("R1", other)])
+            passives.resistors(
+                tech, [("R0", _resistor(pdk, 5)), ("R1", other)], tap="down"
+            )
         other = _resistor(pdk, 5)
         other.body = "sub"
         with self.assertRaisesRegex(passives.PassivesError, "body nets"):
-            passives.resistors(tech, [("R0", _resistor(pdk, 5)), ("R1", other)])
+            passives.resistors(
+                tech, [("R0", _resistor(pdk, 5)), ("R1", other)], tap="down"
+            )
+
+    def test_tap_up_puts_tap_above_and_keeps_terminals(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                tech = Tech(pdk)
+                rules = tech.rules.resistors[0]
+                device = _resistor(pdk, 5)
+                drawing = passives.resistors(tech, [("R", device)], tap="up")
+                (body,) = _layers(drawing, rules.body)
+                a, b = _terminal(drawing, "R", "a"), _terminal(drawing, "R", "b")
+                self.assertGreater(a.rect.cy, body.y1)
+                self.assertLess(b.rect.cy, body.y0)
+                tap = _terminal(drawing, "R", "body")
+                self.assertEqual((tap.layer, tap.net), ("m1", "vss"))
+                (diffusion,) = _layers(drawing, "tap")
+                heads = [r for r in _layers(drawing, rules.head)]
+                self.assertEqual(
+                    diffusion.y0 - max(r.y1 for r in heads), rules.tap_space_nm
+                )
+        pdk = pdk_testing.load("sky130A")
+        with self.assertRaisesRegex(TypeError, "tap"):
+            passives.resistors(Tech(pdk), [("R", _resistor(pdk, 5))])  # ty: ignore[missing-argument]
+        with self.assertRaisesRegex(passives.PassivesError, "down or up"):
+            passives.resistors(
+                Tech(pdk),
+                [("R", _resistor(pdk, 5))],
+                tap="left",  # ty: ignore[invalid-argument-type]
+            )
 
 
 class CapacitorTest(unittest.TestCase):

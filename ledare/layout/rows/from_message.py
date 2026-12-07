@@ -178,6 +178,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             tuple(resistors.left),
             tuple(resistors.right.names) if resistors.HasField("right") else None,
             _str(resistors.name, f"{where}'s name"),
+            _tap(resistors.tap, where),
             _names(resistors.flipped, f"{where}'s flipped"),
             tuple((t.instance, t.degrees) for t in resistors.turned),
             source=resistors.source or None,
@@ -295,6 +296,15 @@ def _side(value: declarations_pb2.Value, where: str) -> Literal["left", "right"]
     if found == "right":
         return "right"
     raise RowsError(f"{where}'s contacts is {found!r}, not 'left' or 'right'")
+
+
+def _tap(value: declarations_pb2.Value, where: str) -> Literal["down", "up"]:
+    found = _value(value)
+    if found == "down":
+        return "down"
+    if found == "up":
+        return "up"
+    raise RowsError(f"{where}'s tap is {found!r}, not 'down' or 'up'")
 
 
 def _legs(value: declarations_pb2.Value, where: str) -> Literal["down", "up"]:

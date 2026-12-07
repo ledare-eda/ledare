@@ -2142,7 +2142,7 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_exclusions() {
             ],
             rows = [
                 stages := cells(\"X1 X2\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
                 cap := capacitors(\"C1\", contacts = \"left\"),
             ],
         ),
@@ -3190,4 +3190,80 @@ fn a_straps_landing_over_a_rail_taken_on_records_each_sides_names() {
     for name in record.rail_names.iter().chain(&record.strap_names) {
         assert!(names.contains(&name.as_str()), "{name} in {names:?}");
     }
+}
+
+#[test]
+fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
+    // A column joining `chain` (tap = "up") and its `body` puts `body` ABOVE
+    // `chain`, so the vertical m3 piece runs up from `chain` to `body`.
+    let tap_up_col = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(body, chain),
+                right_end(body, chain),
+                vss_col := column(\"vss\"),
+            ],
+            rows = [
+                chain := resistors(\"R2\", body := rail(\"vss\"), tap = \"up\"),
+            ],
+            straps = [
+                strap(\"vss\", body, vss_col, layer = \"m2\"),
+                strap(\"vss\", contacts(chain, \"vss\"), vss_col, layer = \"m2\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(tap_up_col).unwrap();
+    closed(&found);
+    let graph = found.graph.as_option().expect("graph");
+    assert!(
+        graph
+            .segments
+            .iter()
+            .any(|s| s.name == "vss_col/chain-body"),
+        "expected column piece from chain up to body: {:?}",
+        graph.segments.iter().map(|s| &s.name).collect::<Vec<_>>()
+    );
+
+    // Multi-frame layout with a mirror_y resistor frame records its resistor
+    // row pair in `Expanded.frame_fills[1].top_to_bottom[0].images`.
+    let framed = "layout(
+    frames = [
+        core := frame(
+            columns = [left_end(pair, tie), right_end(pair, tie)],
+            rows = [
+                pair := row(\"M1 M2\", sd = \"up\"),
+                tie := rail(\"vss\"),
+            ],
+        ),
+        res := frame(
+            columns = [left_end(r1, b1, b3, r3), right_end(r1, b1, b3, r3)],
+            rows = [
+                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                r3 := resistors(\"R3\", b3 := rail(\"vss\"), tap = \"up\", turned = [\"R3\"]),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+    ],
+    align = \"bottom\",
+    statements = [least_gap(core, res, 1000)],
+)
+";
+    let found = expanded(framed).unwrap();
+    closed(&found);
+    let [core_fill, res_fill] = &found.frame_fills[..] else {
+        panic!("expected two frame fills: {:?}", found.frame_fills);
+    };
+    assert_eq!(core_fill.frame, "core");
+    assert!(core_fill.top_to_bottom.is_empty());
+    assert_eq!(res_fill.frame, "res");
+    assert_eq!(res_fill.top_to_bottom.len(), 1);
+    let pairs: Vec<(&str, &str)> = res_fill.top_to_bottom[0]
+        .images
+        .iter()
+        .map(|p| (p.upper.as_str(), p.lower.as_str()))
+        .collect();
+    assert_eq!(pairs, [("r1", "r3")]);
 }

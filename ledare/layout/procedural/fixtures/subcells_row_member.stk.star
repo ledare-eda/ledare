@@ -16,7 +16,7 @@ def unit(i, a, b):
       b: the net of its terminal `b`.
     """
     name = "R%d" % i
-    place_rows([resistors("r", name)])
+    place_rows([resistors("r", name, tap = "down")])
     export(a, terminal("a", source = "r.%s.a" % name))
     export(b, terminal("b", source = "r.%s.b" % name))
     export("vss", terminal("body", source = "r.rail"))
@@ -38,6 +38,6 @@ def layout():
         cells("left", [half, subcell(unit, 0, "vdd", "bias")]),
         row("right", "M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        resistors("bias", "R1 R2"),
+        resistors("bias", "R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
     ])

@@ -200,7 +200,7 @@ def compensation():
                 columns = [...],
                 rows = [
                     cc := capacitors("CC", contacts = "left"),
-                    rz := resistors("RZ", ground := rail("vss"), turned = ["RZ"]),
+                    rz := resistors("RZ", ground := rail("vss"), tap = "down", turned = ["RZ"]),
                 ],
                 straps = [strap("n", contacts(cc, "n"), contacts(rz, "n"), layer = layer)],
             ),
@@ -1041,24 +1041,28 @@ rail and a strap take a set whole and take no part.
 #### Passive rows
 
 ```
-resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Resistors
+resistors(pattern: F<Pattern>, body: Rail, *, tap: F<Side>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Resistors
 capacitors(pattern: F<Pattern>, *, contacts: F<HEdge>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Capacitors
 capacitor_units(pattern: F<Pattern>, *, legs: F<Side>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> CapacitorUnits
 diodes(pattern: F<Pattern>, body: Rail) -> Diodes
 ```
 
 A row of resistors holds the pattern's devices side by side, and a row of
-capacitors one capacitor, as today's rows do. A row of capacitors has no axis: a
-symmetric pair of capacitors is two rows that a `mirror_y`, or a `half_turn`
-about the frame's axis, makes each other's images (see [Symmetry](#symmetry)),
-or a row of capacitor units with a `|`, left and right of its axis (below).
-`turned` turns the row's units, each counterclockwise: a literal dict gives each
-unit's turn, 90, 180 or 270 degrees, `turned = {"R1": 180}`, its keys string
-literals, each once, and its values formulas; a list, a formula, turns each unit
-that it names a half, so `turned = ["R1"]` is `{"R1": 180}`, and names each unit
-once, too: a name written twice is refused, never merged. The formatter keeps
-either as written. Each variant refuses a turn other than 90, 180 and 270 at its
-place, and a name that isn't the row's at the `turned`.
+capacitors one capacitor, as today's rows do. A row of resistors without a `|`
+may also pair top to bottom with another row of resistors whose `tap` stands on
+the opposite side, under a `mirror_y` or a `half_turn` about the frame's axis,
+as two rows of capacitors do (see [Symmetry](#symmetry)). A row of capacitors
+has no axis: a symmetric pair of capacitors is two rows that a `mirror_y`, or a
+`half_turn` about the frame's axis, makes each other's images (see
+[Symmetry](#symmetry)), or a row of capacitor units with a `|`, left and right
+of its axis (below). `turned` turns the row's units, each counterclockwise: a
+literal dict gives each unit's turn, 90, 180 or 270 degrees,
+`turned = {"R1": 180}`, its keys string literals, each once, and its values
+formulas; a list, a formula, turns each unit that it names a half, so
+`turned = ["R1"]` is `{"R1": 180}`, and names each unit once, too: a name
+written twice is refused, never merged. The formatter keeps either as written.
+Each variant refuses a turn other than 90, 180 and 270 at its place, and a name
+that isn't the row's at the `turned`.
 
 A resistor turned a half stands upside down, terminal b at the top (today's
 `flipped`); turned a quarter, it lies across, its strips along x and its ends at
@@ -1068,11 +1072,12 @@ turn is the same geometry as its flip top to bottom only because its strip is
 symmetric left to right; `turned` means the turn, which for another kind of unit
 differs from the flip. A mirrored row's pair is turned a quarter both or
 neither, which each variant refuses at the `turned` otherwise, as each lies as
-its image does: `turned = {"R1": 90, "R2": 270}` in `resistors("R1 | R2", ...)`
-lays the pair across with each one's a at the row's outer end, mirror images.
-Which way each turns is the nets', as a half turn's is: the placement checks
-that a turned pair's left end and its image's right end are on nets that are
-each other's mirror images, and says which to turn the other way.
+its image does: `turned = {"R1": 90, "R2": 270}` in
+`resistors("R1 | R2", ..., tap = "down")` lays the pair across with each one's a
+at the row's outer end, mirror images. Which way each turns is the nets', as a
+half turn's is: the placement checks that a turned pair's left end and its
+image's right end are on nets that are each other's mirror images, and says
+which to turn the other way.
 
 `contacts` is the side of the capacitor's top plates on which its bottom plate's
 cuts stand, `"left"` or `"right"`, as drawn before any turn, today's
@@ -1092,16 +1097,21 @@ post-layout simulation reads gives it back the schematic's. A terminal is named
 by its net, `contacts(chain, "out")`, and that names every terminal of the net
 in the row.
 
-A row of resistors brings its own tap, below it, whose metal 1 rail is the
-units' body: `body`, a rail on the body's net, which each variant holds it to,
-that takes joins, `cuts`, `to` and `pin` as any rail does, and none of a tap
-row's own options, `contact_rows`, `width` and `ring`, which each variant
-refuses on it: the row draws its tap, of which today's `resistors(...)` states
-nothing, and a ring's rails are rows of taps, so a body is no ring's top or
-bottom. It is the row's own tap, not a tap row placed beside it, and a band of
-its own, which the frame's `left_end` and `right_end` name. A row of capacitors
-has none. `contacts(chain, net)` names the units' end terminals on `net`, never
-the body.
+A row of resistors brings its own tap, below it (`tap = "down"`) or above it
+(`tap = "up"`), whose metal 1 rail is the units' body. `tap` must be written, as
+a row's `sd`, `contacts` and `legs` must: putting the tap on `"up"` reflects the
+row top to bottom across its strips while keeping `turned`'s terminal
+orientations in the placed cell (terminal a at the top unflipped, b at the top
+turned 180, a at the left turned 90 and at the right turned 270), so two rows of
+resistors with opposite `tap` sides are top-to-bottom mirror images. `body`, a
+rail on the body's net, which each variant holds it to, takes joins, `cuts`,
+`to` and `pin` as any rail does, and none of a tap row's own options,
+`contact_rows`, `width` and `ring`, which each variant refuses on it: the row
+draws its tap, and a ring's rails are rows of taps, so a body is no ring's top
+or bottom. It is the row's own tap, not a tap row placed beside it, and a band
+of its own, below the strips for `tap = "down"` and above them for `tap = "up"`,
+which the frame's `left_end` and `right_end` name. A row of capacitors has none.
+`contacts(chain, net)` names the units' end terminals on `net`, never the body.
 
 A row of a diode holds one diode of the schematic, `pattern` its name alone,
 with no axis or mark, as a row of capacitors holds one capacitor: the diode
@@ -2706,29 +2716,37 @@ What follows from the statements:
   too.
 - In a frame with no symmetry statement nothing else is compared and nothing is
   listed.
-- Two rows of capacitors that a `mirror_y`, or a `half_turn` without `about`,
-  makes each other's images, as its bands pair off, picture their capacitors as
-  a pair, the one the other's image, as a row's `|` pictures its halves': the
-  rows' placement holds the two rows to be mirror images as drawn (of rows that
-  aren't turned, under `mirror_y` two of one `contacts` side, or the other side
-  turned 180; under a `half_turn` the other side; a row turned t has as image
-  under `mirror_y` the same side turned −t or the other side turned 180 − t, and
-  under a `half_turn` the other side turned t or the same side turned t + 180),
-  and checks the pair against the schematic's, and the capacitors' top plates
-  against each other (see
+- Two rows of capacitors, of capacitor units or of resistors that a `mirror_y`,
+  or a `half_turn` without `about`, makes each other's images, as its bands pair
+  off, picture their devices as pairs, the one row's the other's images, as a
+  row's `|` pictures its halves': the rows' placement holds the two rows to be
+  mirror images as drawn (of rows of a capacitor that aren't turned, under
+  `mirror_y` two of one `contacts` side, or the other side turned 180; under a
+  `half_turn` the other side; a row turned t has as image under `mirror_y` the
+  same side turned −t or the other side turned 180 − t, and under a `half_turn`
+  the other side turned t or the same side turned t + 180; of rows of capacitor
+  units, opposite `legs`; of rows of resistors, always opposite `tap`, neither
+  with a `|`, and neither paired with itself, since a row's tap stands on one
+  side of its strips — any `mirror_y`, or `half_turn` without `about`, that
+  pairs two rows of resistors makes them images and refuses two rows whose `tap`
+  stands on the same side, naming which row's `tap` to flip for inward or
+  outward taps; its `within`, when it names a resistor row whose `tap` faces
+  outward, carries that row's outer `body` rail with it), and checks each pair
+  against the schematic's, capacitors' top plates against each other and
+  resistors' ends and body nets against their mirror images (see
   [layout.md, Rows of resistors and of a capacitor](layout.md#rows-of-resistors-and-of-a-capacitor)).
   So the rows' order under the statement states the pair: two rows that it
   doesn't pair, as `c1` and `c2` below rows of transistors under a `mirror_y`
   without `within`, which pairs each with a row of transistors, picture nothing,
-  and a pair that the schematic declares is then refused. A row that the
-  statement pairs with itself, the middle band of an odd number, is its
+  and a pair that the schematic declares is then refused. A row of a capacitor
+  that the statement pairs with itself, the middle band of an odd number, is its
   capacitor's own image. A `half_turn` with `about` turns about two contacts'
-  midpoint, which needn't be the frame's axis on which a row of capacitors is
-  centred, and pictures no pair; a `mirror_x` pictures none, as every band is
-  its own image under it. A subcell's layout pictures no pair so: its cut
+  midpoint, which needn't be the frame's axis on which a passive row is centred,
+  and pictures no pair; a `mirror_x` pictures none, as every band is its own
+  image under it. A subcell's layout pictures no top-to-bottom pair: its cut
   carries one axis, across, which its parent credits with every pair that it
   owns, so each variant refuses a statement there that pairs two rows of a
-  capacitor, or two rows of capacitor units.
+  capacitor, two rows of capacitor units, or two rows of resistors.
 - A `mirror_y` without `within` in a layout of one frame asks for the block's
   fill to be mirrored across the drawn box's middle row as well as across its
   axis (`Cell.top_to_bottom`), for a block whose schematic declares mirror
@@ -2745,18 +2763,19 @@ What follows from the statements:
   establishes, as finally placed and lowered: the centre of the statement's
   correspondence (its `about` pins' midpoint, or where its centre is free across
   the lines, the height about which the lowering placed its pairs), the midpoint
-  of each two rows of a capacitor that it makes each other's images, and the
-  centre of a rail that it makes its own image, the middle band of an odd number
-  of its lines. They must all give one height, or the drawing refuses the frame,
-  naming each source and its height: two rows of a capacitor about a tie whose
-  gaps differ stand off the tie, as nothing holds those gaps equal where the
-  statement pairs no node. A statement with none of the three is refused too, as
-  no height is guessed: pair something under it, or draw a rail or a pair of
-  rows of a capacitor on its axis. Two such statements of one frame about two
-  heights are refused. A frame's `mirror_x` without `within` asks for its
-  strip's fill mirrored left to right about its axis, as a pair that its rows
-  mirror about it does, though it holds no pair of devices. A frame that asks
-  neither and holds no pair keeps the generator's own fill.
+  of each two rows of a capacitor, of capacitor units or of resistors that it
+  makes each other's images, and the centre of a rail that it makes its own
+  image, the middle band of an odd number of its lines. They must all give one
+  height, or the drawing refuses the frame, naming each source and its height:
+  two rows of a capacitor about a tie whose gaps differ stand off the tie, as
+  nothing holds those gaps equal where the statement pairs no node. A statement
+  with none of the three is refused too, as no height is guessed: pair something
+  under it, or draw a rail or a pair of capacitor or resistor rows on its axis.
+  Two such statements of one frame about two heights are refused. A frame's
+  `mirror_x` without `within` asks for its strip's fill mirrored left to right
+  about its axis, as a pair that its rows mirror about it does, though it holds
+  no pair of devices. A frame that asks neither and holds no pair keeps the
+  generator's own fill.
 
 ### Other statements
 

@@ -13,7 +13,7 @@ layout(
                 outp_pin := column("outp", to = "top", pin = True),
             ],
             rows = [
-                loads := resistors("R1 | R2", body := rail("vss", vss_col)),
+                loads := resistors("R1 | R2", body := rail("vss", vss_col), tap = "down"),
                 t_out := track(
                     wire("outn", outn_pin, contacts(pair, "outn")),
                     wire("outp", contacts(pair, "outp"), outp_pin),

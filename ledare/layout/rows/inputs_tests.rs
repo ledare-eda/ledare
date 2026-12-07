@@ -203,6 +203,7 @@ fn resistors(left: &str, right: &str, flipped: &[&str], source: Option<&str>) ->
         left: names(left),
         right: Some(names(right)),
         name: Value::from("loads"),
+        tap: Value::from("down"),
         flipped: Value::Tuple(flipped.iter().map(|f| Value::from(*f)).collect()),
         flipped_names: flipped.iter().map(|f| f.to_string()).collect(),
         turned: Vec::new(),
@@ -1433,8 +1434,8 @@ fn resistors_turned_against_the_symmetry_are_refused_after_their_rows_source() {
     assert_eq!(
         checked(&cell, &rows),
         Err(Failure::Rows(
-            "a.py:4: resistors('R1 | R2', name='loads', flipped=('R2',)): R1 and R2 are \
-             mirror images, but R1's top is on vdd and R2's on outp, which isn't vdd's mirror \
+            "a.py:4: resistors('R1 | R2', name='loads', tap='down', flipped=('R2',)): R1 and R2 \
+             are mirror images, but R1's top is on vdd and R2's on outp, which isn't vdd's mirror \
              image, vdd: turn R2 over (leave it out of flipped), or R1"
                 .to_string()
         ))
@@ -1471,9 +1472,9 @@ fn resistors_laid_across_face_their_images_left_end_to_right_end() {
     assert_eq!(
         checked(&cell, &rows),
         Err(Failure::Rows(
-            "a.py:4: resistors('R1 | R2', name='loads', turned={'R1': 90, 'R2': 90}): R1 and \
-             R2 are mirror images, but R1's left end is on vdd and R2's on outp, which isn't \
-             vdd's mirror image, vdd: turn R2 the other way (270 in turned), or R1"
+            "a.py:4: resistors('R1 | R2', name='loads', tap='down', turned={'R1': 90, 'R2': 90}): \
+             R1 and R2 are mirror images, but R1's left end is on vdd and R2's on outp, which \
+             isn't vdd's mirror image, vdd: turn R2 the other way (270 in turned), or R1"
                 .to_string()
         ))
     );
@@ -2164,4 +2165,229 @@ fn missing_pair_hints_qualify_split_frames_and_subcells() {
         ),
         "{words}"
     );
+}
+
+/// An unaxed row of resistors `left` with `tap`, `flipped`, `turned`, at `source`.
+fn resistor_row(
+    name: &str,
+    left: &str,
+    tap: &str,
+    flipped: &[&str],
+    turned: &[(&str, i64)],
+    source: &str,
+) -> Native {
+    Native::Resistors(Resistors {
+        left: names(left),
+        right: None,
+        name: Value::from(name),
+        tap: Value::from(tap),
+        flipped: Value::Tuple(flipped.iter().map(|f| Value::from(*f)).collect()),
+        flipped_names: flipped.iter().map(|f| f.to_string()).collect(),
+        turned: turned.iter().map(|(n, a)| (n.to_string(), *a)).collect(),
+        source: Some(source.to_string()),
+    })
+}
+
+#[test]
+fn two_resistor_rows_paired_top_to_bottom_picture_and_check_turns() {
+    let cell = pair(vec![sym("M1", "M2"), sym("R1", "R2")]);
+    // Upright under mirror_y: R1 unturned (top=vdd, bottom=outn) pairs with
+    // R2 flipped (top=outp, bottom=vdd).
+    let ok_my = [
+        resistor_row("top", "R1", "down", &[], &[], "r.stk:1"),
+        tap("vss", "r.stk:2"),
+        resistor_row("bot", "R2", "up", &["R2"], &[], "r.stk:3"),
+    ];
+    assert_eq!(checked_framed(&cell, &[(&ok_my, &[(0, 2, false)])]), Ok(()));
+
+    // Transistor rows without an axis stay unchecked beside a top-to-bottom
+    // resistor image (`axis == false`), and `frames_mirroring_pairs` does not
+    // treat the top-to-bottom resistor frame as left-to-right mirrored.
+    let with_mos = [
+        row("m1", "M1", None, "r.stk:1"),
+        resistor_row("top", "R1", "down", &[], &[], "r.stk:2"),
+        resistor_row("bot", "R2", "up", &["R2"], &[], "r.stk:3"),
+        row("m2", "M2", None, "r.stk:4"),
+    ];
+    assert_eq!(
+        checked_framed(&cell, &[(&with_mos, &[(1, 2, false)])]),
+        Ok(())
+    );
+    let mirror_frames =
+        frames_mirroring_pairs(&cell, &framed(&[(&with_mos, &[(1, 2, false)])]), &[])
+            .expect("frames_mirroring_pairs");
+    assert!(mirror_frames.is_empty(), "{mirror_frames:?}");
+
+    // Upright under mirror_y with R2 NOT flipped: R1's top (vdd) faces R2's
+    // bottom (outp), refused with a hint to flip R2.
+    let bad_my = [
+        resistor_row("top", "R1", "down", &[], &[], "r.stk:1"),
+        resistor_row("bot", "R2", "up", &[], &[], "r.stk:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&bad_my, &[(0, 1, false)])]) else {
+        panic!("unflipped lower resistor under mirror_y passes");
+    };
+    assert!(
+        words.contains("R1's top is on vdd and R2's bottom on outp")
+            && words.contains("turn R2 over (name it in flipped), or R1"),
+        "{words}"
+    );
+
+    // Horizontal under mirror_y: 90 paired with 90 keeps left->left (vdd->vdd).
+    let q_my_ok = [
+        resistor_row("top", "R1", "down", &[], &[("R1", 90)], "r.stk:1"),
+        resistor_row("bot", "R2", "up", &[], &[("R2", 90)], "r.stk:2"),
+    ];
+    assert_eq!(
+        checked_framed(&cell, &[(&q_my_ok, &[(0, 1, false)])]),
+        Ok(())
+    );
+    // Horizontal under mirror_y: 90 paired with 270 mismatches left end.
+    let q_my_bad = [
+        resistor_row("top", "R1", "down", &[], &[("R1", 90)], "r.stk:1"),
+        resistor_row("bot", "R2", "up", &[], &[("R2", 270)], "r.stk:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&q_my_bad, &[(0, 1, false)])]) else {
+        panic!("90/270 under mirror_y passes");
+    };
+    assert!(
+        words.contains("R1's left end is on vdd and R2's left end on outp")
+            && words.contains("turn R2 the other way (90 in turned), or R1"),
+        "{words}"
+    );
+
+    // Horizontal under half_turn: 90 paired with 270 maps left->right.
+    assert_eq!(
+        checked_framed(&cell, &[(&q_my_bad, &[(0, 1, true)])]),
+        Ok(())
+    );
+    // Horizontal under half_turn: 90 paired with 90 mismatches left->right.
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&q_my_ok, &[(0, 1, true)])]) else {
+        panic!("90/90 under half_turn passes");
+    };
+    assert!(
+        words.contains("R1's left end is on vdd and R2's right end on outp")
+            && words.contains("turn R2 the other way (270 in turned), or R1"),
+        "{words}"
+    );
+
+    // Quarter-turn parity mismatch: one turned a quarter, the other upright.
+    let mismatch_q = [
+        resistor_row("top", "R1", "down", &[], &[("R1", 90)], "r.stk:1"),
+        resistor_row("bot", "R2", "up", &["R2"], &[], "r.stk:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&mismatch_q, &[(0, 1, false)])])
+    else {
+        panic!("quarter-turned paired with upright passes");
+    };
+    assert!(
+        words.contains("turns R1 a quarter, but not R2, its mirror image"),
+        "{words}"
+    );
+
+    // Multi-resistor rows under half_turn reverse order across x:
+    // upper [R1, R3] pairs R1<->R4 and R3<->R2 in lower [R2, R4].
+    let four = module(
+        &["vdd", "vss", "a", "b", "c", "d"],
+        vec![
+            res("R1", "vdd", "a"),
+            res("R2", "vdd", "c"),
+            res("R3", "vdd", "d"),
+            res("R4", "vdd", "b"),
+        ],
+        vec![sym("R1", "R4"), sym("R3", "R2")],
+    );
+    let ht_rows = [
+        resistor_row("top", "R1 R3", "down", &[], &[], "r.stk:1"),
+        resistor_row("bot", "R2 R4", "up", &["R2", "R4"], &[], "r.stk:2"),
+    ];
+    assert_eq!(
+        checked_framed(&four, &[(&ht_rows, &[(0, 1, true)])]),
+        Ok(())
+    );
+}
+
+#[test]
+fn top_to_bottom_resistor_image_refusals_and_hints() {
+    let cell = pair(vec![sym("M1", "M2"), sym("R1", "R2")]);
+
+    // Self-image resistor row is refused.
+    let single = [resistor_row("only", "R1", "down", &[], &[], "r.stk:1")];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&single, &[(0, 0, false)])]) else {
+        panic!("self-image resistor row passes");
+    };
+    assert!(
+        words.contains("is its own image under its frame's symmetry statement"),
+        "{words}"
+    );
+
+    // Axed (`|`) resistor row paired top to bottom is refused.
+    let axed = [
+        resistors("R1", "R2", &[], Some("r.stk:1")),
+        resistor_row("bot", "R3 R4", "up", &[], &[], "r.stk:2"),
+    ];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&axed, &[(0, 1, false)])]) else {
+        panic!("axed resistor row paired top to bottom passes");
+    };
+    assert!(
+        words.contains("has an axis (`|`) and is also paired top to bottom"),
+        "{words}"
+    );
+
+    // Mismatched body nets on mirrored resistor pair are refused.
+    let res_body = |name: &str, a: &str, b: &str, body: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::from(PdkResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            body: body.to_string(),
+            cell: "ppolyf_u_1k".to_string(),
+            device_class: "poly_high".to_string(),
+            width_nm: 1000,
+            length_nm: 5000,
+            multiplier: 1,
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let bad_body_cell = module(
+        &["inp", "inn", "vdd", "vss", "outp", "outn"],
+        vec![
+            mos("M1", ["outn", "inp", "vss", "vss"]),
+            mos("M2", ["outp", "inn", "vss", "vss"]),
+            res_body("R1", "vdd", "outn", "outn"),
+            res_body("R2", "vdd", "outp", "vss"),
+        ],
+        vec![mirrored("M1", "M2"), mirrored("R1", "R2")],
+    );
+    let body_rows = [
+        row("pair", "M1", Some("M2"), "r.stk:1"),
+        resistor_row("top", "R1", "down", &[], &[], "r.stk:2"),
+        resistor_row("bot", "R2", "up", &["R2"], &[], "r.stk:3"),
+    ];
+    let Err(Failure::Rows(words)) =
+        checked_framed(&bad_body_cell, &[(&body_rows, &[(1, 2, false)])])
+    else {
+        panic!("mismatched resistor body nets pass");
+    };
+    assert!(
+        words.contains("R1's body is on outn and R2's on vss"),
+        "{words}"
+    );
+
+    // Subcell missing-pair hint does not suggest `images` inside a subcell.
+    let sub_rows = [
+        resistor_row("top", "R1", "down", &[], &[], "r.stk:1"),
+        resistor_row("bot", "R2", "up", &["R2"], &[], "r.stk:2"),
+    ];
+    let Err(Failure::Rows(words)) =
+        check_pairs_for(&package(&cell), &cell, &declarations(&sub_rows), &[], true)
+    else {
+        panic!("unpaired resistors in subcell pass");
+    };
+    assert!(
+        words.contains("a subcell can't pair two different resistor rows with `images`"),
+        "{words}"
+    );
+    assert!(!words.contains("`images` on `frame`"), "{words}");
 }

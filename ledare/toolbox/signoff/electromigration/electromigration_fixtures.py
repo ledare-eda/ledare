@@ -644,7 +644,9 @@ def _resistor(name: str) -> Fixture:
     pdk = pdk_testing.load(name)
     block = resistor(NoParameters(), pdk)
     (device,) = block.module.netlist.devices
-    drawing = passives.resistors(Tech(pdk), [("R1", device.pdk_resistor)], ())
+    drawing = passives.resistors(
+        Tech(pdk), [("R1", device.pdk_resistor)], (), tap="down"
+    )
     cell = Cell(block.name)
     for shape in drawing.shapes:
         cell.add(shape.layer, shape.rect, shape.net)
@@ -729,7 +731,9 @@ def _body_resistor(name: str) -> Fixture:
     pdk = pdk_testing.load(name)
     block = body_resistor(units.um(5), pdk)
     (device,) = block.module.netlist.devices
-    drawing = passives.resistors(Tech(pdk), [("R1", device.pdk_resistor)], ())
+    drawing = passives.resistors(
+        Tech(pdk), [("R1", device.pdk_resistor)], (), tap="down"
+    )
     return Fixture(
         _finished(block.name, drawing.shapes).library(name), block.package, pdk
     )
@@ -745,7 +749,7 @@ def _passives_parent(name: str) -> Fixture:
     (r,) = child_r.module.netlist.devices
     (c,) = child_c.module.netlist.devices
     parent = Cell(block.name)
-    resistors = passives.resistors(tech, [("R1", r.pdk_resistor)], ())
+    resistors = passives.resistors(tech, [("R1", r.pdk_resistor)], (), tap="down")
     parent.place("X1", _finished(child_r.name, resistors.shapes))
     plates = passives.capacitor(tech, "C1", c.pdk_capacitor)
     parent.place("X2", _finished(child_c.name, plates.shapes)).move(40000, 0)

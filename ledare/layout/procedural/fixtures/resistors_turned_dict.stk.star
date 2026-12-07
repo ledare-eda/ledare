@@ -5,4 +5,4 @@
 declaration's `flipped` keeps the order written, R1 then R0."""
 
 def layout():
-    place_rows([resistors("divider", "R0 R1", turned = {"R1": 180, "R0": 180})])
+    place_rows([resistors("divider", "R0 R1", tap = "down", turned = {"R1": 180, "R0": 180})])

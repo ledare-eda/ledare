@@ -4,4 +4,4 @@
 """A row of resistors whose list names a unit twice."""
 
 def layout():
-    resistors("divider", "R0 R1", turned = ["R1", "R0", "R1"])
+    resistors("divider", "R0 R1", tap = "down", turned = ["R1", "R0", "R1"])

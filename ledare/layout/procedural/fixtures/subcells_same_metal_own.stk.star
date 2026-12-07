@@ -27,7 +27,7 @@ def layout():
         row("loads", "M3 M4", sd = "down"),
         cells("cores", core),
         row("tail", "M0", sd = "up"),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
     ])
     same_metal(["M1", "M2"], coverage = "none")

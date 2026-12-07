@@ -260,6 +260,7 @@ fn rc_placed(block: &str) -> (Inputs, Drawing) {
                 row: Some(declared_row::Row::Resistors(Box::new(Resistors {
                     left: vec!["R".into()],
                     name: str_value("r"),
+                    tap: str_value("down"),
                     source: Some("rc.stk.star:2".into()),
                     ..Default::default()
                 }))),

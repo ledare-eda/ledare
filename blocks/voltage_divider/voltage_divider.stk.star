@@ -214,7 +214,7 @@ def _chain_on_m2():
     _beside(vin, out, vss)
 
 def layout():
-    place_rows([resistors("chain", " ".join(units), turned = turned)])
+    place_rows([resistors("chain", " ".join(units), tap = "down", turned = turned)])
     if pdk() == "gf180mcuD":
         _chain_on_m2()
     else:

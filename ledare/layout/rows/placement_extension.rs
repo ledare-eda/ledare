@@ -232,6 +232,7 @@ mod _placement {
             left: strs(obj, "left")?,
             right: obj.getattr("right")?.extract()?,
             name: attribute(obj, "name")?,
+            tap: attribute(obj, "tap")?,
             flipped: value(&flipped)?,
             flipped_names,
             turned: obj.getattr("turned")?.extract()?,
@@ -412,20 +413,22 @@ mod _placement {
             })
         }
 
-        /// The sides of `resistors(names, name=..., flipped=...)`, written
-        /// at `source`, or its `RowsError`, after its source.
+        /// The sides of `resistors(names, name=..., tap=..., flipped=...)`,
+        /// written at `source`, or its `RowsError`, after its source.
         fn resistors(
             &self,
             py: Python<'_>,
             names: &str,
             name: &Bound<'_, PyAny>,
             flipped: &Bound<'_, PyAny>,
+            tap: &Bound<'_, PyAny>,
             source: Option<String>,
         ) -> PyResult<(Vec<String>, Option<Vec<String>>)> {
             let name = value(name)?;
+            let tap = value(tap)?;
             let flipped = flipped.cast::<PyString>().ok().map(|f| f.to_string());
-            declared::resistors(names, flipped.as_deref()).map_err(|wrong| {
-                let call = declared::resistors_call(names, &name);
+            declared::resistors(names, flipped.as_deref(), &tap).map_err(|wrong| {
+                let call = declared::resistors_call(names, &name, &tap);
                 self.rows_error(py, declared::located(&source, &format!("{call}: {wrong}")))
             })
         }

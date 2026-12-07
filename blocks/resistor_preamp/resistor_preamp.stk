@@ -45,7 +45,7 @@ layout(
                 vdd_right := column("vdd", to = ["top", "bottom"], pin = True),
             ],
             rows = [
-                loads := resistors("R1 | R2", body := rail("vss")),
+                loads := resistors("R1 | R2", body := rail("vss"), tap = "down"),
                 o3 := track(wire("outp", outp_left, end()), wire("outn", outn_step, outn_right)),
                 o2 := track(wire("outn", outn_left, outn_step), wire("outp", end(), outp_right)),
                 o1 := track(wire("outn", outn_left, end()), wire("outp", outp_step, outp_right)),

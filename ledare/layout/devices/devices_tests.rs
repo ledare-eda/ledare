@@ -2437,8 +2437,16 @@ fn a_narrow_resistor_s_heads_are_recorded_by_its_size() {
         length: 4000,
         multiplier: 2,
     };
-    let drawing =
-        passives::resistors(&t, least_rows(), &[("R1".into(), device)], &[], &[], &[]).unwrap();
+    let drawing = passives::resistors(
+        &t,
+        least_rows(),
+        &[("R1".into(), device)],
+        &[],
+        &[],
+        &[],
+        "down",
+    )
+    .unwrap();
     let heads: Vec<(&str, &str, &str)> = drawing
         .sized
         .iter()
@@ -2464,6 +2472,255 @@ fn a_narrow_resistor_s_heads_are_recorded_by_its_size() {
             .filter(|s| s.terminal == "tap")
             .all(|s| s.device == "rows_r")
     );
+}
+
+/// `tap = "up"` draws the exact top-to-bottom reflection of `tap = "down"`
+/// on shapes, terminals and sized cuts, while keeping `a` at the top of an
+/// unturned unit, `b` at the top of a flipped one, and `a` on the left (90)
+/// or right (270) of a quarter-turned one.
+#[test]
+fn resistor_tap_up_reflects_down_and_keeps_terminal_orientation() {
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let t = tech(pdk);
+        let rules = &t.pdk().layout.resistors[0];
+        let class = &t.pdk().resistor_classes[0];
+        let width = if class.fixed_width_nm != 0 {
+            class.fixed_width_nm
+        } else {
+            class.min_width_nm
+        };
+        let make = |a: &str, b: &str| passives::Resistor {
+            a: a.into(),
+            b: b.into(),
+            body: "vss".into(),
+            cell: rules.cell.clone(),
+            width,
+            length: 5 * class.min_length_nm,
+            multiplier: 2,
+        };
+        let devices = vec![
+            ("R1".to_string(), make("a1", "b1")),
+            ("R2".to_string(), make("a2", "b2")),
+            ("R3".to_string(), make("a3", "b3")),
+        ];
+        let turned = vec![("R2".to_string(), 90), ("R3".to_string(), 270)];
+        let matched = vec!["R1".to_string(), "R2".to_string()];
+        let down = passives::resistors(&t, least_rows(), &devices, &[], &turned, &matched, "down")
+            .unwrap();
+        let up = passives::resistors(
+            &t,
+            least_rows(),
+            &devices,
+            &["R1".to_string()],
+            &turned,
+            &matched,
+            "up",
+        )
+        .unwrap();
+        let reflect = |r: crate::Rect| crate::Rect::new(r.x0, -r.y1, r.x1, -r.y0);
+        // Flipping R1 in `up` draws the exact reflection of unturned `down`,
+        // with every shape's box and every sized cut reflected across y = 0.
+        let down_shapes: std::collections::BTreeSet<(String, crate::Rect)> = down
+            .shapes
+            .iter()
+            .map(|s| (s.layer.clone(), reflect(s.rect)))
+            .collect();
+        let up_shapes: std::collections::BTreeSet<(String, crate::Rect)> = up
+            .shapes
+            .iter()
+            .map(|s| (s.layer.clone(), s.rect))
+            .collect();
+        assert_eq!(down_shapes, up_shapes, "{pdk}");
+        assert_eq!(up.sized.len(), down.sized.len(), "{pdk}");
+        for (d, u) in down.sized.iter().zip(&up.sized) {
+            assert_eq!(u.cut.rect, reflect(d.cut.rect), "{pdk}");
+            assert!(up.shapes.contains(&u.cut), "{pdk}");
+        }
+        // In `up` with R1 unturned, `a` is still at the top, `b` at the
+        // bottom, and the tap is above the heads; R2 (90) still has `a`
+        // left and `b` right, and R3 (270) `a` right and `b` left.
+        let unturned_up =
+            passives::resistors(&t, least_rows(), &devices, &[], &turned, &matched, "up").unwrap();
+        fn term<'a>(d: &'a passives::Drawing, dev: &str, name: &str) -> &'a passives::Terminal {
+            d.terminals
+                .iter()
+                .find(|t| t.device == dev && t.name == name)
+                .unwrap()
+        }
+        assert!(
+            term(&unturned_up, "R1", "a").shape.rect.cy()
+                > term(&unturned_up, "R1", "b").shape.rect.cy()
+        );
+        assert!(
+            term(&unturned_up, "R1", "body").shape.rect.y0
+                > term(&unturned_up, "R1", "a").shape.rect.y1
+        );
+        assert!(
+            term(&unturned_up, "R2", "a").shape.rect.cx()
+                < term(&unturned_up, "R2", "b").shape.rect.cx()
+        );
+        assert!(
+            term(&unturned_up, "R3", "a").shape.rect.cx()
+                > term(&unturned_up, "R3", "b").shape.rect.cx()
+        );
+        assert!(term(&unturned_up, "R1", "a").matched);
+        assert!(term(&unturned_up, "R2", "a").matched);
+        assert!(!term(&unturned_up, "R3", "a").matched);
+
+        let err = passives::resistors(&t, least_rows(), &devices[..1], &[], &[], &[], "left")
+            .unwrap_err();
+        assert!(err.to_string().contains("down or up"), "{err}");
+    }
+}
+
+#[test]
+fn resistors_as_image_mirrors_half_turn_odd_width_cuts_and_ownership() {
+    let t = tech("gf180mcuD");
+    // Exercise both `ppolyf_u_1k` at 1,005 nm (2-contact head array off
+    // midpoint) and `ppolyf_u` at 805 nm (1 lone contact per head off
+    // midpoint, populating `Drawing.sized` for head cut ownership).
+    for (cell, width, expect_head_sized) in [("ppolyf_u_1k", 1005, false), ("ppolyf_u", 805, true)]
+    {
+        let make = |a: &str, b: &str| passives::Resistor {
+            a: a.into(),
+            b: b.into(),
+            body: "vss".into(),
+            cell: cell.to_string(),
+            width,
+            length: 5005,
+            multiplier: 2,
+        };
+        let upper_devices = vec![
+            ("R1".to_string(), make("a1", "b1")),
+            ("R2".to_string(), make("a2", "b2")),
+            ("R3".to_string(), make("a3", "b3")),
+        ];
+        let lower_devices = vec![
+            ("R4".to_string(), make("a4", "b4")),
+            ("R5".to_string(), make("a5", "b5")),
+            ("R6".to_string(), make("a6", "b6")),
+        ];
+        let upper_turned = vec![("R2".to_string(), 90), ("R3".to_string(), 270)];
+        // Under half_turn, R4 mirrors R3 (270 -> 90), R5 mirrors R2 (90 -> 270),
+        // R6 mirrors R1 (upright -> flipped upright).
+        let lower_turned = vec![("R4".to_string(), 90), ("R5".to_string(), 270)];
+        let partner_turned = vec![("R4".to_string(), 270), ("R5".to_string(), 90)];
+        let upper_matched = vec!["R1".to_string(), "R2".to_string()];
+        let lower_matched = vec!["R5".to_string(), "R6".to_string()];
+        let rotate180 = |r: crate::Rect| crate::Rect::new(-r.x1, -r.y1, -r.x0, -r.y0);
+        fn term<'a>(d: &'a passives::Drawing, dev: &str, name: &str) -> &'a passives::Terminal {
+            d.terminals
+                .iter()
+                .find(|t| t.device == dev && t.name == name)
+                .unwrap()
+        }
+
+        for (upper_tap, lower_tap) in [("down", "up"), ("up", "down")] {
+            let upper = passives::resistors(
+                &t,
+                least_rows(),
+                &upper_devices,
+                &[],
+                &upper_turned,
+                &upper_matched,
+                upper_tap,
+            )
+            .unwrap();
+            let lower = passives::resistors_as_image(
+                &t,
+                least_rows(),
+                &lower_devices,
+                &["R6".to_string()],
+                &lower_turned,
+                &lower_matched,
+                lower_tap,
+                &partner_turned,
+                true,
+            )
+            .unwrap();
+            let upper_shapes: std::collections::BTreeSet<(String, crate::Rect)> = upper
+                .shapes
+                .iter()
+                .map(|s| (s.layer.clone(), rotate180(s.rect)))
+                .collect();
+            let lower_shapes: std::collections::BTreeSet<(String, crate::Rect)> = lower
+                .shapes
+                .iter()
+                .map(|s| (s.layer.clone(), s.rect))
+                .collect();
+            assert_eq!(upper_shapes, lower_shapes, "{cell} {upper_tap}/{lower_tap}");
+
+            // Terminals stand left-to-right (R4, R5, R6), with R4's `a` left (90),
+            // R5's `a` right (270), R6's `a` at the bottom (flipped), and tap on
+            // the declared side.
+            assert!(
+                term(&lower, "R4", "a").shape.rect.cx() < term(&lower, "R4", "b").shape.rect.cx()
+            );
+            assert!(
+                term(&lower, "R5", "a").shape.rect.cx() > term(&lower, "R5", "b").shape.rect.cx()
+            );
+            assert!(
+                term(&lower, "R6", "a").shape.rect.cy() < term(&lower, "R6", "b").shape.rect.cy()
+            );
+            assert!(
+                term(&lower, "R4", "a").shape.rect.cx() < term(&lower, "R5", "a").shape.rect.cx()
+            );
+            assert!(
+                term(&lower, "R5", "b").shape.rect.cx() < term(&lower, "R6", "a").shape.rect.cx()
+            );
+            assert!(!term(&lower, "R4", "a").matched);
+            assert!(term(&lower, "R5", "a").matched);
+            assert!(term(&lower, "R6", "a").matched);
+            assert_eq!(term(&lower, "R4", "a").shape.net, "a4");
+            assert_eq!(term(&lower, "R5", "b").shape.net, "b5");
+            assert_eq!(term(&lower, "R6", "a").shape.net, "a6");
+            let rail = term(&lower, "R4", "body").shape.rect;
+            if lower_tap == "up" {
+                assert!(rail.y0 > term(&lower, "R6", "b").shape.rect.y1);
+            } else {
+                assert!(rail.y1 < term(&lower, "R6", "a").shape.rect.y0);
+            }
+
+            // Every sized cut reflects 180 degrees and keeps lower's ownership.
+            assert_eq!(
+                lower.sized.len(),
+                upper.sized.len(),
+                "{cell} {upper_tap}/{lower_tap}"
+            );
+            if expect_head_sized {
+                assert!(
+                    !lower.sized.is_empty(),
+                    "{cell} {upper_tap}/{lower_tap}: expected lone head cuts in sized"
+                );
+            }
+            let upper_cuts: std::collections::BTreeSet<(String, crate::Rect)> = upper
+                .sized
+                .iter()
+                .map(|s| (s.cut.layer.clone(), rotate180(s.cut.rect)))
+                .collect();
+            let lower_cuts: std::collections::BTreeSet<(String, crate::Rect)> = lower
+                .sized
+                .iter()
+                .map(|s| (s.cut.layer.clone(), s.cut.rect))
+                .collect();
+            assert_eq!(upper_cuts, lower_cuts, "{cell} {upper_tap}/{lower_tap}");
+            for s in &lower.sized {
+                assert!(lower.shapes.contains(&s.cut), "{s:?}");
+                assert!(
+                    matches!(s.device.as_str(), "" | "R4" | "R5" | "R6"),
+                    "unexpected owner: {s:?}"
+                );
+                if s.device.is_empty() {
+                    assert_eq!(s.terminal, "");
+                    assert_eq!(s.cut.net, "vss");
+                } else {
+                    let expected = term(&lower, &s.device, &s.terminal);
+                    assert_eq!(s.cut.net, expected.shape.net);
+                    assert!(expected.shape.rect.contains(&s.cut.rect), "{s:?}");
+                }
+            }
+        }
+    }
 }
 
 /// A region that two groups share, stepped from a narrow group to a wider

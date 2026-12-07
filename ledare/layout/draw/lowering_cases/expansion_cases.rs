@@ -162,6 +162,7 @@ pub fn pairs_of(fixture: &str) -> &'static [(&'static str, &'static str)] {
     match fixture {
         "gates_facing_mirrored" => &[("MA", "MB"), ("MC", "MD")],
         "frames_mirrored" => &[("MA", "MB")],
+        "passive_mirror" => &[("R1", "R2")],
         _ => &[],
     }
 }

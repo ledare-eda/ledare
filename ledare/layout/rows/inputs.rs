@@ -559,6 +559,22 @@ pub fn check_pairs_for(
             .entry(device.clone())
             .or_insert((image.clone(), *k));
     }
+    // The resistors pictured top to bottom by frames' symmetry statements
+    // (`DeclaredFrame.images`), added after `axis` so they don't switch on
+    // the `|` pairs check for transistor rows.
+    let (resistor_stated, resistor_row_pairs) =
+        match statement_resistor_images(&frames, &rows, &listed, cells.len()) {
+            Ok(found) => found,
+            Err(conflicts) => {
+                let words: Vec<String> = conflicts.iter().map(|(k, text)| at(*k, text)).collect();
+                return Err(Failure::Rows(words.join("; ")));
+            }
+        };
+    for (device, image, k) in &resistor_stated {
+        pictured
+            .entry(device.clone())
+            .or_insert((image.clone(), *k));
+    }
     for (device, credit) in credits {
         pictured.entry(device).or_insert(credit);
     }
@@ -768,6 +784,56 @@ pub fn check_pairs_for(
                          other's images (`images` on `frame` or single-frame `place_rows`)"
                     )
                 }
+            } else if matches!(listed[k], Native::Resistors(_)) {
+                if in_subcell {
+                    if undrawn {
+                        format!(
+                            "{paired} isn't drawn in the layout: draw it first, in this row with \
+                             an axis (`|`)"
+                        )
+                    } else if different_frames {
+                        format!(
+                            "{device} and {paired} stand in different frames, and a subcell can't \
+                             pair two different resistor rows with `images`: put {device} and \
+                             {paired} in one row with an axis (`|`) in one frame"
+                        )
+                    } else {
+                        format!(
+                            "{device} is in no row with an axis, and a subcell can't pair two \
+                             different resistor rows with `images`: put {device} and {paired} in \
+                             one row with an axis (`|`)"
+                        )
+                    }
+                } else if undrawn {
+                    format!(
+                        "{paired} isn't drawn in the layout: draw it first, in this row with an \
+                         axis (`|`), or in a second resistor row of this frame with the opposite \
+                         `tap` side made this row's image (in a stick diagram, a mirror_y, or a \
+                         half_turn without about; in a script, `images` on `frame` or \
+                         single-frame `place_rows`)"
+                    )
+                } else if different_frames {
+                    format!(
+                        "{device} and {paired} stand in different frames: put {device} and \
+                         {paired} in one row with an axis (`|`), or in two rows of one frame \
+                         with opposite `tap` sides made each other's images"
+                    )
+                } else if same_row_only {
+                    format!(
+                        "{device} is in no row with an axis, and nothing makes its row another's \
+                         image: put {device} and {paired} opposite each other about an axis \
+                         (`|`), or in two rows of one frame with opposite `tap` sides made each \
+                         other's images"
+                    )
+                } else {
+                    format!(
+                        "{device} is in no row with an axis, and nothing makes its row another's \
+                         image: put {device} and {paired} in one row with an axis (`|`), or make \
+                         their rows each other's images with opposite `tap` sides (in a stick \
+                         diagram, a mirror_y, or a half_turn without about; in a script, `images` \
+                         on `frame` or single-frame `place_rows`)"
+                    )
+                }
             } else if matches!(listed[k], Native::Diodes(_)) {
                 "a row of a diode has no axis, so it mirrors no pair".to_string()
             } else {
@@ -797,6 +863,8 @@ pub fn check_pairs_for(
         &modules,
         module,
         &resistor_rows,
+        &resistor_row_pairs,
+        &listed,
         &declared,
         &mirrored_pairs,
     )?);
@@ -997,22 +1065,149 @@ pub fn frames_mirroring_pairs(
     Ok(found)
 }
 
-/// How mirrored rows of resistors turn a pair that `module`, among
-/// `modules`, declares symmetric or mirrored other than as mirror images
-/// (`_turned`): its two resistors' terminals at mirrored places, each at
-/// the top or the bottom as `flipped` turns it, or, a pair that lies across
-/// (`turned` a quarter), one's left end and the other's right, as its turn
+/// A pair of resistor rows that a frame's symmetry statement makes each
+/// other's images top to bottom (`DeclaredFrame.images`): the upper and
+/// lower rows' indices in `listed`, and whether mirrored across x too
+/// (`half_turn`).
+type ResistorRowPair = (usize, usize, bool);
+
+/// The resistors that `frames`' symmetry statements (`DeclaredFrame.images`)
+/// picture, pairing two rows of resistors top to bottom: each resistor at
+/// place `i` of the upper row with the resistor at place `i` of the lower
+/// row (`mirror_y`), or at `n - 1 - i` (`half_turn`, `across`). Returns the
+/// pictured `(device, image, row_index)` triples and the validated row pairs
+/// for [`turned`].
+///
+/// Refused where a statement makes a row of resistors its own image, pairs
+/// a row of resistors that has an axis (`|`) top to bottom, pairs two rows
+/// with different counts of resistors, or assigns a resistor two different
+/// images across statements.
+fn statement_resistor_images(
+    frames: &[&message::DeclaredFrame],
+    rows: &[Native],
+    listed: &[Native],
+    cells: usize,
+) -> Result<(StatementPairs, Vec<ResistorRowPair>), RowProblems> {
+    let numbers = listed_numbers(rows, cells);
+    let mut row_pairs: Vec<ResistorRowPair> = Vec::new();
+    let mut start = 0;
+    for frame in frames {
+        for image in &frame.images {
+            let (a, b) = (image.a as usize, image.b as usize);
+            if a < frame.rows.len()
+                && b < frame.rows.len()
+                && let (Some(ka), Some(kb)) = (numbers[start + a], numbers[start + b])
+                && matches!(listed[ka], Native::Resistors(_))
+                && matches!(listed[kb], Native::Resistors(_))
+            {
+                row_pairs.push((ka, kb, image.across));
+            }
+        }
+        start += frame.rows.len();
+    }
+    if row_pairs.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let mut problems: RowProblems = Vec::new();
+    let mut seen: BTreeMap<String, (String, usize)> = BTreeMap::new();
+    let mut pictured: StatementPairs = Vec::new();
+    for &(ka, kb, across) in &row_pairs {
+        let (Native::Resistors(ra), Native::Resistors(rb)) = (&listed[ka], &listed[kb]) else {
+            continue;
+        };
+        if ka == kb {
+            problems.push((
+                ka,
+                "is its own image under its frame's symmetry statement, but a row of resistors' \
+                 tap stands on one side"
+                    .to_string(),
+            ));
+            continue;
+        }
+        if ra.right.is_some() || rb.right.is_some() {
+            let bad = if ra.right.is_some() { ka } else { kb };
+            problems.push((
+                bad,
+                "has an axis (`|`) and is also paired top to bottom by its frame's symmetry \
+                 statement: a row of resistors with an axis mirrors its resistors left to right, \
+                 and each resistor is drawn once"
+                    .to_string(),
+            ));
+            continue;
+        }
+        let (upper, lower) = (ra.names(), rb.names());
+        if upper.len() != lower.len() {
+            problems.push((
+                ka,
+                format!(
+                    "draws {} {} and {} draws {}, so they can't be top-to-bottom images",
+                    upper.len(),
+                    if upper.len() == 1 {
+                        "resistor"
+                    } else {
+                        "resistors"
+                    },
+                    listed[kb].code(),
+                    lower.len()
+                ),
+            ));
+            continue;
+        }
+        for (i, a) in upper.iter().enumerate() {
+            let j = if across { lower.len() - 1 - i } else { i };
+            let b = &lower[j];
+            for (from, to, k) in [(a, b, ka), (b, a, kb)] {
+                match seen.get(from) {
+                    Some((prev, other)) if prev != to => {
+                        let there = if *other == k {
+                            "here too".to_string()
+                        } else {
+                            format!("in {}", listed[*other].code())
+                        };
+                        problems.push((
+                            k,
+                            format!(
+                                "{from} is mirrored to {prev} {there} and to {to} here: each \
+                                 resistor has one mirror image"
+                            ),
+                        ));
+                    }
+                    Some(_) => {}
+                    None => {
+                        seen.insert(from.clone(), (to.clone(), k));
+                        pictured.push((from.clone(), to.clone(), k));
+                    }
+                }
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok((pictured, row_pairs))
+    } else {
+        Err(problems)
+    }
+}
+
+/// How mirrored rows of resistors, and pairs of resistor rows made each
+/// other's images top to bottom (`row_pairs`), turn a pair that `module`,
+/// among `modules`, declares symmetric or mirrored other than as mirror
+/// images (`_turned`): its two resistors' terminals at mirrored places,
+/// each at the top or the bottom as `flipped` turns it, or, a pair that
+/// lies across (`turned` a quarter), its left and right ends as its turn
 /// puts them (90 stands a at the left, 270 at the right), must be on nets
-/// that are
-/// each other's mirror images where they have one (`symmetry::partial`:
-/// every net, for a symmetric circuit; with mirrored pairs, those that its
-/// pairs map), as a resistor's ends are either way round in the circuit's
-/// symmetry. None, if its pairs aren't a symmetry, which validation
-/// reports. Each problem after its row's source and its code.
+/// that are each other's mirror images where they have one
+/// (`symmetry::partial`: every net, for a symmetric circuit; with mirrored
+/// pairs, those that its pairs map), as a resistor's ends are either way
+/// round in the circuit's symmetry. For top-to-bottom pairs, both resistors
+/// must be turned a quarter or neither, and their body nets must also be
+/// mirror images where mapped. None, if its pairs aren't a symmetry, which
+/// validation reports. Each problem after its row's source and its code.
 fn turned(
     modules: &Modules,
     module: &Module,
     passive: &[&Resistors],
+    row_pairs: &[ResistorRowPair],
+    listed: &[Native],
     declared: &Map,
     mirrored_pairs: &Map,
 ) -> Result<Vec<String>, Failure> {
@@ -1032,6 +1227,12 @@ fn turned(
             .collect(),
         _ => BTreeMap::new(),
     };
+    let resistor = |name: &str| -> Result<&PdkResistor, Failure> {
+        resistors
+            .get(name)
+            .copied()
+            .ok_or_else(|| Failure::Circuit(symmetry::Failure::Missing(Missing(quoted(name)))))
+    };
     // The image of `net`, or `other` where it has none (`images.get(net,
     // other)`).
     let image = |net: &str, other: &str| -> String {
@@ -1040,35 +1241,34 @@ fn turned(
             .cloned()
             .unwrap_or_else(|| other.to_string())
     };
+    // Resistor `name`'s quarter turn in `row`, where it lies across.
+    let quarter =
+        |row: &Resistors, name: &str| row.turned.iter().find(|(n, _)| n == name).map(|(_, a)| *a);
+    // The nets at the top and the bottom of resistor `name` in `row`, or at
+    // its left end and its right where it lies across.
+    let ends = |row: &Resistors, name: &str| -> Result<(String, String), Failure> {
+        let r = resistor(name)?;
+        let a_first = match quarter(row, name) {
+            Some(angle) => angle == 90,
+            None => !row.flipped_names.iter().any(|f| f == name),
+        };
+        Ok(if a_first {
+            (r.a.clone(), r.b.clone())
+        } else {
+            (r.b.clone(), r.a.clone())
+        })
+    };
     let mut problems = Vec::new();
     for row in passive {
-        // Resistor `name`'s quarter turn, where it lies across.
-        let quarter = |name: &str| row.turned.iter().find(|(n, _)| n == name).map(|(_, a)| *a);
-        // The nets at the top and the bottom of resistor `name`, or at its
-        // left end and its right where it lies across.
-        let ends = |name: &str| -> Result<(String, String), Failure> {
-            let r = resistors.get(name).ok_or_else(|| {
-                Failure::Circuit(symmetry::Failure::Missing(Missing(quoted(name))))
-            })?;
-            let a_first = match quarter(name) {
-                Some(angle) => angle == 90,
-                None => !row.flipped_names.iter().any(|f| f == name),
-            };
-            Ok(if a_first {
-                (r.a.clone(), r.b.clone())
-            } else {
-                (r.b.clone(), r.a.clone())
-            })
-        };
         let mut pairs = resistor_images(row);
         pairs.sort();
         for (a, b) in &pairs {
             if a > b || (declared.get(a) != Some(b) && mirrored_pairs.get(a) != Some(b)) {
                 continue;
             }
-            let (here, there) = (ends(a)?, ends(b)?);
+            let (here, there) = (ends(row, a)?, ends(row, b)?);
             // Lying across, the left end faces the right end of the image.
-            let across = quarter(a).is_some();
+            let across = quarter(row, a).is_some();
             let places = if across {
                 [
                     ("left end", &here.0, &there.1),
@@ -1088,7 +1288,7 @@ fn turned(
             } else {
                 image(&here.0, &there.1) == there.1 && image(&here.1, &there.0) == there.0
             };
-            let fix = match (swapped, quarter(b)) {
+            let fix = match (swapped, quarter(row, b)) {
                 (false, _) => String::new(),
                 (true, Some(angle)) => format!(
                     ": turn {b} the other way ({} in turned), or {a}",
@@ -1109,6 +1309,114 @@ fn turned(
                     "{}: {a} and {b} are mirror images, but {a}'s {place} is on {net} and \
                      {b}'s on {other}, which isn't {net}'s mirror image, {}{fix}",
                     resistors_repr(row),
+                    images[net.as_str()]
+                ),
+            ));
+        }
+    }
+    for &(ka, kb, across) in row_pairs {
+        let (Native::Resistors(ra_row), Native::Resistors(rb_row)) = (&listed[ka], &listed[kb])
+        else {
+            continue;
+        };
+        let (upper, lower) = (ra_row.names(), rb_row.names());
+        for (i, a) in upper.iter().enumerate() {
+            let j = if across { lower.len() - 1 - i } else { i };
+            let b = &lower[j];
+            if declared.get(a) != Some(b) && mirrored_pairs.get(a) != Some(b) {
+                continue;
+            }
+            let (qa, qb) = (quarter(ra_row, a), quarter(rb_row, b));
+            if qa.is_some() != qb.is_some() {
+                let (turned_name, other_name) = if qa.is_some() { (a, b) } else { (b, a) };
+                problems.push(located(
+                    &ra_row.source,
+                    &format!(
+                        "{}: turns {turned_name} a quarter, but not {other_name}, its mirror \
+                         image; turn both of a pair alike",
+                        resistors_repr(ra_row)
+                    ),
+                ));
+                continue;
+            }
+            let (ra, rb) = (resistor(a)?, resistor(b)?);
+            let body_mismatch = match images.get(&ra.body) {
+                Some(expected) => expected != &rb.body,
+                None => ra.body != rb.body,
+            };
+            if body_mismatch {
+                let detail = match images.get(&ra.body) {
+                    Some(expected) => format!("which isn't {}'s mirror image, {expected}", ra.body),
+                    None => "which aren't mirror images".to_string(),
+                };
+                problems.push(located(
+                    &ra_row.source,
+                    &format!(
+                        "{}: {a} and {b} are mirror images, but {a}'s body is on {} and {b}'s \
+                         on {}, {detail}",
+                        resistors_repr(ra_row),
+                        ra.body,
+                        rb.body,
+                    ),
+                ));
+                continue;
+            }
+            let (here, there) = (ends(ra_row, a)?, ends(rb_row, b)?);
+            let horizontal = qa.is_some();
+            // Top-to-bottom reflection always swaps top and bottom on
+            // upright units; horizontal units swap left/right under a
+            // half_turn (`across`) and keep left/left under mirror_y.
+            let swap = if horizontal { across } else { true };
+            let places = if horizontal {
+                if swap {
+                    [
+                        ("left end", "right end", &here.0, &there.1),
+                        ("right end", "left end", &here.1, &there.0),
+                    ]
+                } else {
+                    [
+                        ("left end", "left end", &here.0, &there.0),
+                        ("right end", "right end", &here.1, &there.1),
+                    ]
+                }
+            } else {
+                [
+                    ("top", "bottom", &here.0, &there.1),
+                    ("bottom", "top", &here.1, &there.0),
+                ]
+            };
+            let mut wrong = places
+                .into_iter()
+                .filter(|(_, _, net, other)| image(net, other) != **other);
+            let Some((place, other_place, net, other)) = wrong.next() else {
+                continue;
+            };
+            let swapped = if swap {
+                image(&here.0, &there.0) == there.0 && image(&here.1, &there.1) == there.1
+            } else {
+                image(&here.0, &there.1) == there.1 && image(&here.1, &there.0) == there.0
+            };
+            let fix = match (swapped, qb) {
+                (false, _) => String::new(),
+                (true, Some(angle)) => format!(
+                    ": turn {b} the other way ({} in turned), or {a}",
+                    if angle == 90 { 270 } else { 90 }
+                ),
+                (true, None) => {
+                    let named = if rb_row.flipped_names.iter().any(|f| f == b) {
+                        "leave it out of"
+                    } else {
+                        "name it in"
+                    };
+                    format!(": turn {b} over ({named} flipped), or {a}")
+                }
+            };
+            problems.push(located(
+                &ra_row.source,
+                &format!(
+                    "{}: {a} and {b} are mirror images, but {a}'s {place} is on {net} and \
+                     {b}'s {other_place} on {other}, which isn't {net}'s mirror image, {}{fix}",
+                    resistors_repr(ra_row),
                     images[net.as_str()]
                 ),
             ));

@@ -2174,6 +2174,7 @@ fn draw_resistor_rows(bodies: &[&str], tag: &str) -> (Drawing, Inputs) {
             row: Some(declared_row::Row::Resistors(Box::new(Resistors {
                 left: vec![format!("R{k}")],
                 name: str_value(&format!("r{k}")),
+                tap: str_value("down"),
                 ..Default::default()
             }))),
             ..Default::default()
@@ -2288,8 +2289,8 @@ fn the_substrate_is_one_net() {
          6.59)-(0.9, 6.95) um (vdd); tap (-0.9, -1.67)-(0.9, -1.31) um (vss)\n\n\
          Rows:\n\
          Native rows (top to bottom):\n\
-         resistors('R0', name='r0'): active y = 6.58 to 13.88 um\n\
-         resistors('R1', name='r1'): active y = -1.68 to 5.62 um\n\
+         resistors('R0', name='r0', tap='down'): active y = 6.58 to 13.88 um\n\
+         resistors('R1', name='r1', tap='down'): active y = -1.68 to 5.62 um\n\
          gaps (nm): (420,), stated as (auto)"
     );
 }

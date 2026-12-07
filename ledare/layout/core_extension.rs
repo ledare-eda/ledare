@@ -5733,6 +5733,7 @@ mod _core {
         devices: &Bound<'_, PyAny>,
         flipped: &Bound<'_, PyAny>,
         matched: &Bound<'_, PyAny>,
+        tap: &str,
     ) -> PyResult<DrawingOut> {
         let py = tech.py();
         let least = least(least_rows)?;
@@ -5761,6 +5762,7 @@ mod _core {
             &flipped,
             &[],
             &matched,
+            tap,
         )
         .map_err(|e| drawn(tech, Some(mos_error), Some(passives_error), e))?;
         Ok(drawing_out(found))

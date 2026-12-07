@@ -5,7 +5,7 @@
 
 def layout():
     """Place R0 R1 R2 (R1 flipped), join n1 and n2 on m1, and export ports."""
-    place_rows([resistors("r", "R0 R1 R2", turned = ["R1"])])
+    place_rows([resistors("r", "R0 R1 R2", tap = "down", turned = ["R1"])])
     n1 = contacts("r", "n1")
     n2 = contacts("r", "n2")
     segment("join_n1", n1[0], n1[1], layer = "m1", direction = "right")

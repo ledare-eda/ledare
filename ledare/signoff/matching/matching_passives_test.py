@@ -916,7 +916,11 @@ def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
             passives.matched_heads(
                 tech,
                 passives.resistors(
-                    tech, [(name, devices[name].pdk_resistor)], flipped, matched
+                    tech,
+                    [(name, devices[name].pdk_resistor)],
+                    flipped,
+                    matched,
+                    tap="down",
                 ),
             )
             if kind == "resistor"

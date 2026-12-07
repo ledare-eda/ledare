@@ -100,6 +100,10 @@ fn passive_rows_attribute_each_device_individually() {
                             value: Some(value::Value::Str("chain".to_owned())),
                             ..Default::default()
                         }),
+                        tap: MessageField::some(Value {
+                            value: Some(value::Value::Str("down".to_owned())),
+                            ..Default::default()
+                        }),
                         left: vec!["R0".to_owned(), "R1".to_owned(), "R2".to_owned()],
                         ..Default::default()
                     }))),
@@ -672,6 +676,10 @@ fn resistor_fallback_skips_bodies_claimed_by_row_placement() {
                 row: Some(declared_row::Row::Resistors(Box::new(Resistors {
                     name: MessageField::some(Value {
                         value: Some(value::Value::Str("r_row".to_owned())),
+                        ..Default::default()
+                    }),
+                    tap: MessageField::some(Value {
+                        value: Some(value::Value::Str("down".to_owned())),
                         ..Default::default()
                     }),
                     left: vec!["RP0".to_owned()],

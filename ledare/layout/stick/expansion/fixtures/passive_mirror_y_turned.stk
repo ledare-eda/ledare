@@ -11,13 +11,23 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(upper, upper_body, lower, lower_body),
-                right_end(upper, upper_body, lower, lower_body),
+                left_end(upper, upper_body, lower_body, lower),
+                right_end(upper, upper_body, lower_body, lower),
                 mid_col := column("mid"),
             ],
             rows = [
-                upper := resistors("R1", upper_body := rail("vss"), turned = {"R1": 90}),
-                lower := resistors("R2", lower_body := rail("vss"), turned = {"R2": 270}),
+                upper := resistors(
+                    "R1",
+                    upper_body := rail("vss"),
+                    tap = "down",
+                    turned = {"R1": 90},
+                ),
+                lower := resistors(
+                    "R2",
+                    lower_body := rail("vss"),
+                    tap = "up",
+                    turned = {"R2": 270},
+                ),
             ],
             straps = [
                 strap("mid", contacts(upper, "mid"), mid_col, layer = "m2"),

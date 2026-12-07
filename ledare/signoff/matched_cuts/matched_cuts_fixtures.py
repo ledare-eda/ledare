@@ -359,7 +359,7 @@ _CHAIN = """layout(
     frames = [
         frame(
             columns = [left_end(chain, body), right_end(chain, body)],
-            rows = [chain := resistors("R1 R2", body := rail("b"), turned = ["R2"])],
+            rows = [chain := resistors("R1 R2", body := rail("b"), tap = "down", turned = ["R2"])],
         ),
     ],
 )

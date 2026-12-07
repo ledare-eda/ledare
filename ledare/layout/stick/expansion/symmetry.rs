@@ -306,9 +306,12 @@ fn marks_fill(s: &Symmetry) -> bool {
 
 /// Whether a band defined as `def` is a row whose pairs a statement's lines
 /// make row images, as `DeclaredFrame.images` holds them: a row of a
-/// capacitor.
+/// capacitor, of capacitor units or of resistors.
 fn imaged_row(def: &Def) -> bool {
-    matches!(def, Def::Capacitors(_))
+    matches!(
+        def,
+        Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Resistors(_)
+    )
 }
 
 /// Why the gaps that a statement keeps images are held equal, which the

@@ -454,6 +454,7 @@ layout(
                 rz := resistors(
                     "RZ",
                     ground3 := rail("vss"),
+                    tap = "down",
                     turned = {"RZ": 180 if gf180 else 90},
                 ),
             ],

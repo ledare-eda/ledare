@@ -126,6 +126,6 @@ fn finish_names_the_notches_that_nothing_fills() {
          (-0.47, 8.22)-(-0.09, 9.02) um and m2 (0.09, 8.22)-(0.47, 9.02) um face each other \
          0.18 um apart, and the metal between them, (-0.09, 8.22)-(0.09, 9.02) um, isn't all \
          drawn, which DRC finds as a notch or a space\n\nRows:\nNative rows (top to bottom):\n\
-         resistors('R0', name='r0'): active y = -1.68 to 6.62 um\nminimum gaps (nm): ()"
+         resistors('R0', name='r0', tap='down'): active y = -1.68 to 6.62 um\nminimum gaps (nm): ()"
     );
 }

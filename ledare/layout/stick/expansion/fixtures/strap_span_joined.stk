@@ -11,7 +11,7 @@ layout(
                 right_end(chain, body),
             ],
             rows = [
-                chain := resistors("R1 R2", body := rail("vss"), turned = ["R2"]),
+                chain := resistors("R1 R2", body := rail("vss"), tap = "down", turned = ["R2"]),
             ],
             straps = [
                 strap("mid", [contacts(chain, "mid"), a, b], layer = "m2", pin = [a, b]),

@@ -509,6 +509,7 @@ fn resistors(row: &Resistors) -> P {
             labelled(&row.body.label, rail(&row.body.thing)),
         ],
         Keywords::new()
+            .required("tap", &row.tap)
             .p("turned", row.turned.as_ref().map(turned))
             .entry(&row.entry),
     )

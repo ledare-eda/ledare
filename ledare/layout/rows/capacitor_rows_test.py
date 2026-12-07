@@ -248,7 +248,7 @@ class PlacementTest(unittest.TestCase):
                     tech,
                     (
                         native.Capacitors(("CC",), "cc", "left"),
-                        native.resistors("R1", name="r"),
+                        native.resistors("R1", name="r", tap="down"),
                     ),
                 )
                 upper, lower = result.rows
@@ -388,7 +388,7 @@ class PlacementTest(unittest.TestCase):
                 "R1 is no capacitor of the schematic",
             ),
             (
-                (native.resistors("CC", name="x"),),
+                (native.resistors("CC", name="x", tap="down"),),
                 "CC is no resistor of the schematic",
             ),
             (
