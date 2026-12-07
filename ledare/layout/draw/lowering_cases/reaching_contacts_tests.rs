@@ -9,7 +9,9 @@
 //! the pairs that the block's intents except, a matched group's device's or
 //! a resistance-critical net's, which keep today's refusal, a
 //! `no_matched_enclosures` statement notwithstanding; the grid points at
-//! the aligned boundary and on each side of what two vias need; the cuts
+//! the aligned boundary and on each side of what two vias need, both
+//! taken, the second by the rule's second pass (reaching_margin_tests.rs
+//! holds the rest of that pass); the cuts
 //! that either join states, which the kept via draws, and two that differ,
 //! which keep today's refusal; and a `mirror_x` whose images reach the same
 //! way. The expansion's own tests hold the rest of the rule on moved
@@ -304,32 +306,14 @@ fn drains_that_the_blocks_intents_except_keep_todays_refusal() {
     }
 }
 
-/// Of `placed`, expanded, lowered and held: no turn, the two drains a via
-/// each, recorded, and the vias of "d" that it draws, by owner.
-fn a_via_each(label: &str, placed: PlacedFixture) -> Result<Vec<String>, String> {
-    let ((upper, u), (lower, l)) = drains(&placed);
-    let expanded =
-        reaching::expanded(&placed).unwrap_or_else(|said| panic!("{label}: refused: {said}"));
-    assert!(turns(&expanded).is_empty(), "{label}");
-    assert_eq!(expanded.apart.len(), 1, "{label}");
-    let lowered =
-        reaching::lowered(placed, expanded).map_err(|e| e.refusal.failure.said().to_string())?;
-    let found = joints::drawn(&lowered, &u, &l);
-    let vias: Vec<String> = found.stacks.keys().cloned().collect();
-    let mut wanted = vec![format!("t.d/{lower}.via"), format!("t.d/{upper}.via")];
-    wanted.sort();
-    assert_eq!(vias, wanted, "{label}");
-    Ok(vias)
-}
-
 #[test]
-fn drains_reach_under_what_two_vias_need_and_take_a_via_each_from_it_on() {
+fn drains_reach_under_what_two_vias_need_and_at_it() {
     // Aligned, one via that both share, as today; from the first grid point
     // where their points part to the last under what two vias need by the
-    // descriptor, a reach; from it on a via each, as today, recorded, which
-    // draws at the figure itself on both PDKs, 520 nm on gf180mcuD and 400
-    // nm on sky130A, where two rows' gate straps first draw at 530 nm on
-    // gf180mcuD (reaching_tests.rs).
+    // descriptor, a reach of the first pass, and at the figure itself, 520
+    // nm on gf180mcuD and 400 nm on sky130A, one of the second, as the
+    // hand-off stands a space past it (reaching_margin_tests.rs, which draws
+    // its ends).
     for pdk in PDKS {
         let label = format!("{pdk} drains aligned");
         let placed = placed_at(&label, pdk, 0, true, Intents::default(), COLUMN, LATCH);
@@ -346,16 +330,11 @@ fn drains_reach_under_what_two_vias_need_and_take_a_via_each_from_it_on() {
         );
         assert_eq!(found.joined, (true, true), "{label}");
     }
-    for (pdk, under) in [("gf180mcuD", [5, 515]), ("sky130A", [5, 395])] {
+    for (pdk, under) in [("gf180mcuD", [5, 515, 520]), ("sky130A", [5, 395, 400])] {
         for offset in under {
             let label = format!("{pdk} drains {offset} nm");
             reaches(&label, pdk, offset, true, COLUMN, LATCH, "upper");
         }
-    }
-    for (pdk, from) in [("gf180mcuD", 520), ("sky130A", 400)] {
-        let label = format!("{pdk} drains {from} nm");
-        let placed = placed_at(&label, pdk, from, true, Intents::default(), COLUMN, LATCH);
-        a_via_each(&label, placed).unwrap_or_else(|said| panic!("{label}: refused: {said}"));
     }
 }
 

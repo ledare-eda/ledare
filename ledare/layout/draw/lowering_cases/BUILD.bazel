@@ -1248,6 +1248,77 @@ rust_test(
     ],
 )
 
+# The rule's second pass on real rows (reaching_margin_tests.rs;
+# proposals/shared_via_any_offset.md, step 5): two rows' gate straps or
+# contacts past what two vias need and under the hand-off, each drawn on one
+# stack. Nine targets of one test file, each its tests by libtest's filters,
+# so that none runs near its timeout on a loaded machine: the grid points on
+# each side of each hand-off, of gate straps in `reaching_margin_bounds_test`
+# and of drains in `reaching_margin_drains_test`; the pairs that failed with
+# two vias, by PDK, in `reaching_margin_shortfalls_test_<pdk>`; every pin form,
+# by PDK, in `reaching_margin_pins_test_<pdk>`; the margin's sample, by PDK, in
+# `reaching_margin_sweep_test_<pdk>`; and the rest, which a test that no
+# filter names joins, in `reaching_margin_test`. Two at a time at a 1-minute
+# load of 5 on 18 cores (2026-12-07): 6.5 s, 3.8 s, 7.8 s and 4.7 s, 6.6 s and
+# 7.6 s, 9.5 s and 9.8 s, and 9.7 s. In a run of the layout and framework
+# suites at 8 jobs at a load of 30 to 60 from other processes (2026-12-07),
+# eight targets of these tests took up to 97.9 s, the shortfalls of both PDKs
+# together, and 90.4 s, the sweep's sample at three offsets; each of the nine
+# holds at most about half of what one of those held, about 50 s: medium,
+# whose 300 s holds four times it, as small's 60 s doesn't. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+#
+# The margin swept every 10 nm, the ignored tests of the two sweep targets,
+# each pair that the second pass takes by each marking, either strap on the
+# right, of six forms of the wire and its column: run by hand with
+# `--test_arg=--ignored --test_timeout=6600`, two at a time at a load of 11
+# (2026-12-07), gf180mcuD's 1,104 cases in 711.8 s and sky130A's 672 in
+# 547.9 s, every one drawn on one stack and held to the joint's checks.
+_REACHING_MARGIN_GROUPS = {
+    "reaching_margin_bounds_test": ["gate_straps_reach_under_the_hand_off"],
+    "reaching_margin_drains_test": ["contacts_reach_under_the_hand_off"],
+    "reaching_margin_pins_test_gf180mcuD": ["every_pin_form_draws_on_one_stack_in_the_margin_on_gf180mcud"],
+    "reaching_margin_pins_test_sky130A": ["every_pin_form_draws_on_one_stack_in_the_margin_on_sky130a"],
+    "reaching_margin_shortfalls_test_gf180mcuD": [
+        "unmarked_straps_520_nm_apart",
+        "straps_that_failed_with_two_vias_past_the_figures_draw_on_one_on_gf180mcud",
+        "a_mark_and_a_statement",
+        "a_pinned_wire_at_520_nm",
+    ],
+    "reaching_margin_shortfalls_test_sky130A": [
+        "straps_that_failed_with_two_vias_past_the_figures_draw_on_one_on_sky130a",
+    ],
+    "reaching_margin_sweep_test_gf180mcuD": [
+        "the_margin_draws_on_one_stack_sampled_gf180mcud",
+        "the_margin_draws_on_one_stack_every_10_nm_gf180mcud",
+    ],
+    "reaching_margin_sweep_test_sky130A": [
+        "the_margin_draws_on_one_stack_sampled_sky130a",
+        "the_margin_draws_on_one_stack_every_10_nm_sky130a",
+    ],
+}
+
+[
+    rust_test(
+        name = name,
+        size = "medium",
+        srcs = ["reaching_margin_tests.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"] + filters,
+        crate_root = "reaching_margin_tests.rs",
+        data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+        edition = RUST_EDITION,
+        env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+        deps = _JOINTS_DEPS + ["//ledare/layout/stick/expansion:expansion_rust_proto"],
+    )
+    for name, filters in _REACHING_MARGIN_GROUPS.items() + [(
+        "reaching_margin_test",
+        ["--skip=" + f for group in _REACHING_MARGIN_GROUPS.values() for f in group],
+    )]
+]
+
 # The drawn cell of six cases, three a PDK, run through the repository's DRC
 # before `finish`, two of them again without their region. Alone
 # (2026-12-06), 7.0 s at a 1-minute load of 9 on 18 cores and 8.6 s at 21, so

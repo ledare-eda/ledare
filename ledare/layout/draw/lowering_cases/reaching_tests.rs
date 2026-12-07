@@ -8,7 +8,9 @@
 //! keeps the via, by the wire's stops, with a column beside both joins, one
 //! on each side and an edge's pin; a third strap beside the pair; the
 //! stated cuts that the kept via takes and draws; the grid points on each
-//! side of what two vias need; a reaching strap alone marked; and the
+//! side of what two vias need, both taken, the second by the rule's second
+//! pass (reaching_margin_tests.rs holds the rest of that pass); a reaching
+//! strap alone marked; and the
 //! symmetry statements whose images reach the same way, and those that
 //! don't, which keep today's refusal. The expansion's own tests hold the
 //! rest of the rule on moved straps (stick/expansion's reach_tests.rs).
@@ -79,14 +81,6 @@ fn place_paired(
 /// The left edge of `shape`'s window, and its middle.
 fn left(shape: &Shape) -> i64 {
     joints::rect_of(shape).0
-}
-
-/// `placed` expanded and lowered, or a panic with what refused it.
-fn lowered(label: &str, placed: PlacedFixture) -> LoweredFixture {
-    let expanded =
-        reaching::expanded(&placed).unwrap_or_else(|said| panic!("{label}: refused: {said}"));
-    reaching::lowered(placed, expanded)
-        .unwrap_or_else(|e| panic!("{label}: refused: {}", e.refusal.failure.said()))
 }
 
 /// A pair of the latch's wire, placed and held: on `pdk`, the straps
@@ -442,61 +436,24 @@ fn a_wire_two_metals_above_its_straps_keeps_todays_rule() {
 }
 
 #[test]
-fn one_stack_draws_under_what_two_vias_need_and_two_from_it_on() {
-    // Under what two vias need by the descriptor, the pair reaches, one
-    // stack; from it on, a via each, as today, two stacks where two draw
-    // today: at 730 nm with both gf180mcuD straps marked, at 400 nm on
-    // sky130A, and on gf180mcuD unmarked at 530 nm, as 520 and 525 nm fail
-    // in the lowering today (the proposal's step 5).
-    for (pdk, critical, under, from) in [
-        ("gf180mcuD", &["MG0", "MG1"][..], 725, 730),
-        ("gf180mcuD", &[][..], 515, 530),
-        ("sky130A", &[][..], 395, 400),
+fn one_stack_draws_under_what_two_vias_need_and_at_it() {
+    // Under what two vias need by the descriptor the first pass takes the
+    // pair, and at it the second, as the hand-off stands a space past it
+    // (reaching_margin_tests.rs, which draws its ends): one stack on each
+    // side of the figure, at 725 and 730 nm with both gf180mcuD straps
+    // marked, at 515 and 520 nm unmarked, where two stacks failed in the
+    // lowering before the second pass, and at 395 and 400 nm on sky130A.
+    for (pdk, critical, figure) in [
+        ("gf180mcuD", &["MG0", "MG1"][..], 730),
+        ("gf180mcuD", &[][..], 520),
+        ("sky130A", &[][..], 400),
     ] {
-        let label = format!("{pdk} {under} nm, marked {critical:?}");
-        reaches(
-            &label, pdk, under, true, critical, COLUMN, LATCH, "", "upper",
-        );
-        let label = format!("{pdk} {from} nm, marked {critical:?}");
-        let text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(LATCH), "", "");
-        let placed = place("two_stacks", pdk, &text, &two_rows(from, true), critical);
-        let expanded = reaching::expanded(&placed).unwrap();
-        assert!(turns(&expanded).is_empty(), "{label}");
-        assert_eq!(expanded.apart.len(), 1, "{label}");
-        let lowered = lowered(&label, placed);
-        let (u, l) = (
-            straps(&lowered.rows, "upper")[0].clone(),
-            straps(&lowered.rows, "lower")[0].clone(),
-        );
-        let found = joints::drawn(&lowered, &u.1, &l.1);
-        assert_eq!(
-            found.stacks.keys().cloned().collect::<Vec<_>>(),
-            [format!("t.g/{}.via", l.0), format!("t.g/{}.via", u.0)],
-            "{label}"
-        );
-    }
-    // At what two vias need on gf180mcuD unmarked, 520 nm, and a grid point
-    // past it, the rule takes nothing: a via each, no turn, and the pair
-    // recorded, which the lowering refuses, as before, on the metal 1
-    // between one strap's via and the other row's strap, which no figure of
-    // the vias gives.
-    for from in [520, 525] {
-        let label = format!("gf180mcuD {from} nm, unmarked");
-        let text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(LATCH), "", "");
-        let placed = place(
-            "at_the_figure",
-            "gf180mcuD",
-            &text,
-            &two_rows(from, true),
-            &[],
-        );
-        let expanded = reaching::expanded(&placed).unwrap();
-        assert!(turns(&expanded).is_empty(), "{label}");
-        assert_eq!(expanded.apart.len(), 1, "{label}");
-        assert!(
-            reaching::lowered(placed, expanded).is_err(),
-            "{label}: drawn, where it failed before"
-        );
+        for offset in [figure - 5, figure] {
+            let label = format!("{pdk} {offset} nm, marked {critical:?}");
+            reaches(
+                &label, pdk, offset, true, critical, COLUMN, LATCH, "", "upper",
+            );
+        }
     }
 }
 

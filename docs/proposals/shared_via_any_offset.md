@@ -5,15 +5,21 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: two rows' joins on one wire share a via at any offset
 
-Status: proposed on 2026-12-06, and its two choices [decided](#decided) by the
-user on that day; on that day the user also decided which construction
-[the lowering](#the-lowering) takes, the turn's graph drawn as one region, which
-step 2 builds. Steps 1 and 2 are built (#247, #254), step 3 is built: a
-diagram's gate straps reach (#266), and step 4 is built: a diagram's contacts
-reach, but for those that the [decision](#decided) excepts, qualified by
-[Two rows' drains on a piece](#two-rows-drains-on-a-piece). Steps 1 to 4 move no
-layout that draws today; step 5 does. The figures are of main `11413a0ae`, from
-probes run by hand through the lowering's end-to-end fixtures
+Status: proposed on 2026-12-06, and its first two choices [decided](#decided) by
+the user on that day and the third on 2026-12-07; on that day the user also
+decided which construction [the lowering](#the-lowering) takes, the turn's graph
+drawn as one region, which step 2 builds. All steps are built. Steps 1 and 2
+(#247, #254); step 3, a diagram's gate straps reach (#266); step 4, a diagram's
+contacts reach, but for those that the [decision](#decided) excepts, qualified
+by [Two rows' drains on a piece](#two-rows-drains-on-a-piece) (#270); and step
+5, the hand-off a space past the figures, in a second pass that holds the run's
+stops across and keeps the via of the join whose own via the shared one is drawn
+as (#272; [Which join keeps the via](#which-join-keeps-the-via),
+[Steps](#steps), 5). Steps 1 to 4 move no layout that draws today; step 5 draws
+a pair in the margin on one via, and the wire's and its columns' pins where the
+lowering puts the track, as the user decided on 2026-12-07 ([Decided](#decided),
+3); it moved none of this repository's blocks. The figures are of main
+`11413a0ae`, from probes run by hand through the lowering's end-to-end fixtures
 ([What was measured](#what-was-measured)).
 
 A wire that takes a gate strap of the row above and one of the row below,
@@ -96,10 +102,16 @@ ranges meet, and the farthest apart that the two points can stand, `most`.
 
 - **Aligned,** where the two ranges meet: one via stands on both, as today.
   Nothing of this proposal changes it.
-- **A via each,** where `most` is at least what two vias need: as today.
-- **Reaching,** in every other case, of a pair that the rule takes: one via,
-  which stays at one of the two joins, and the other join's escape joined to it
-  along the track.
+- **Reaching,** where they don't meet and `most` is under the hand-off, of a
+  pair that the rule takes: one via, which stays at one of the two joins, and
+  the other join's escape joined to it along the track. The rule takes such
+  pairs in two passes: under what two vias need (steps 3 and 4), and from it to
+  the hand-off, what two vias need and the escapes' metal's space more, among
+  the joins that the first leaves sharing no via (step 5).
+- **A via each,** where `most` is at least the hand-off, and where it is under
+  it of a pair that the rule doesn't take: under what two vias need the
+  expansion refuses such a pair, as today; from it on the pair takes a via each,
+  and the lowering judges the two vias.
 
 **What two vias need** is the expansion's own bound, as step 1 makes it: the
 larger of the cut's size and space, and half of each via's least pad and the
@@ -117,9 +129,11 @@ cut by the escapes' metal. For a wire on metal 2:
 These are least figures of the descriptor, for two pads that the proof keeps a
 space apart: the lowering may draw a larger pad and never a smaller. So every
 pair under them is one that can't draw with two vias, which the expansion
-refuses today or, between 520 nm and the figure, the lowering does. **The rule
-takes no pair that draws today, and no layout that draws moves.** A reaching
-pair is a drawing where there was none.
+refuses today or, between 520 nm and the figure, the lowering does. **In steps 3
+and 4 the rule takes no pair that draws today, and no layout that draws moves:**
+a reaching pair is a drawing where there was none. Step 5's second pass takes
+pairs that draw today with a via each, and they draw on one via, as the user
+decided ([Decided](#decided), 1 and 3).
 
 Past the figures a few pairs still fail in the lowering, on what the figures
 don't give: gf180mcuD's unmatched straps 520 nm apart did, 10 nm short of the
@@ -157,6 +171,17 @@ to the first stop that is left once the two joins share a via: the kept via
 where the pair stands next to the edge, and the stop nearer the edge where one
 does.
 
+As built, that is of the first pass, under what two vias need. The second pass,
+past it and under the hand-off (step 5), keeps the reaching join's stop on the
+run, a junction that its turn holds across, so the run doesn't depend on which
+join keeps the via, and keeps the via of the join whose own via the shared one
+is drawn as: the one whose contact is marked where the other's isn't, where the
+PDK's figure widens the via, the one whose own `cuts` the other's don't state,
+and the one that a `no_end_pads` names by its label where none names the other.
+Where these ask for both, the pair keeps a via each; where none asks, the three
+cases above decide. The lowering chooses the run's height, and with it where the
+wire's and its columns' pins stand ([Decided](#decided), 3).
+
 ### Which pairs it takes
 
 The candidates are found after today's aligned sharing, among the joins that
@@ -167,12 +192,18 @@ group is the joins between which no column, free end or rail of the wire is
 written, as today (expansion/run.rs); a column written beside both, or in
 brackets with them, leaves them in one group.
 
+This is of the first pass, as steps 3 and 4 build it; step 5's second pass takes
+candidates past what two vias need and under the hand-off by the same
+conditions, among the joins that the first leaves sharing no via
+([Steps](#steps), 5).
+
 A pair of candidates reaches where all of these hold. Any other pair keeps what
-it has today, which for candidates is the refusal. That refusal and the record
-are of two joins that each take a via of their own, so once the reaching pairs
-are found they are judged of the pairs whose two joins still do. A join that
-reaches is to a third join what one that shares an aligned via is today: the
-pair of the two is neither refused nor recorded.
+it has today, which for candidates of the first pass is the refusal, and for
+those of the second a via each. That refusal and the record are of two joins
+that each take a via of their own, so once the reaching pairs are found they are
+judged of the pairs whose two joins still do. A join that reaches is to a third
+join what one that shares an aligned via is today: the pair of the two is
+neither refused nor recorded.
 
 - **Each is the other's only candidate.** Several lower joins near one upper, or
   the reverse, keep today's rule. A join that shares a via with an aligned one
@@ -222,12 +253,14 @@ wire's height, and pairs it with its image's.
 
 Two things still fail for a pair that the rule takes. Another net's escape that
 must cross the track between the two straps meets the piece, as it would meet a
-`strap` there; the failure names the piece and says what to write: order the
-tracks so that the other net's track is on its own row's side, or give each row
-a track. And where either terminal is marked, the one via takes the descriptor's
-matched enclosure on each metal of its first cut that the descriptor gives one
-for; where that widens its pad on the wire's metal, as on gf180mcuD and not on
-sky130A, a neighbouring wire has to clear it.
+`strap` there; of a pair of the first pass the failure names the piece and says
+what to write: order the tracks so that the other net's track is on its own
+row's side, or give each row a track. A pair of the second pass keeps a via each
+instead, which the lowering judges, as before the step. And where either
+terminal is marked, the one via takes the descriptor's matched enclosure on each
+metal of its first cut that the descriptor gives one for; where that widens its
+pad on the wire's metal, as on gf180mcuD and not on sky130A, a neighbouring wire
+has to clear it.
 
 ### Why the diagram doesn't write the piece
 
@@ -245,10 +278,11 @@ sky130A, a neighbouring wire has to clear it.
 
 ### What it removes, and what stays
 
-A pair that the rule takes no longer meets the refusal of two vias. Past what
-two vias need, the lowering still checks the geometry that it draws, and says
-the note that it has today where a recorded pair has a matching failure of
-separation.
+A pair that the rule takes no longer meets the refusal of two vias, and from
+step 5 one in the margin draws on one via. Of a pair that takes a via each, past
+the hand-off or in the margin where the rule doesn't take it, the lowering still
+checks the geometry that it draws, and says the note that it has today where a
+recorded pair has a matching failure of separation.
 
 The code that covers the difference between the expansion's figures and the
 lowering's stays, because other pairs still need it:
@@ -349,7 +383,9 @@ this repository's blocks, one holds any: the folded cascode on gf180mcuD, 18
 records, all of `vdd` contacts, the least of those figures 3745 nm, far past a
 space more than any figure above. The record leaves out a pair one of whose vias
 a third join shares, so it is no census of every pair. The expansion's own
-fixtures hold nearer pairs.
+fixtures hold nearer pairs. Built, step 5 changed none of the 47 expansion
+goldens and none of the blocks' 31 layout goldens, which drew from
+byte-identical expansions (2026-12-07).
 
 ### What the expansion can read
 
@@ -611,8 +647,9 @@ prototype the second first.
    - a parent's via lands on an exported run. The rule for which join keeps the
      via keeps the run's first and last stops, but the exported rectangle is of
      the shapes as solved, and a stop that the lowering places, a column's, can
-     shift when the clearances about it change. The test compares the exported
-     rectangle and shows that the parent's via still fits;
+     shift when the clearances about it change. The test was to compare the
+     exported rectangle and show that the parent's via still fits, which the
+     user's decision of 2026-12-07 superseded ([Decided](#decided), 3);
    - the kept via becomes a matched device's on both metals where the reaching
      join alone is marked, wider on the wire's metal, beside a neighbouring wire
      that cleared the plain one;
@@ -628,9 +665,32 @@ prototype the second first.
    be one that the rule means. If a case can't be kept, the margin is narrowed
    for it or the pair keeps a via each.
 
+   As built (#272): the first finding keeps a via each, by the rule above. The
+   run keeps the reaching join's stop, a junction that its turn holds across in
+   place of the first pass's order beyond the turn, which kept the next stop
+   0.31 um past it on gf180mcuD and failed a column that the rows' end pressed
+   against the pair. Its height is the lowering's, and moved with one stack: a
+   pin at an edge 365 nm on sky130A, a whole run's export 430 nm on gf180mcuD
+   and 250 nm on sky130A, and a column's pin that ends at the track 430 nm on
+   gf180mcuD, in review. The second and third findings are taken all the same,
+   as the user decided on 2026-12-07 ([Decided](#decided), 3): no test compares
+   a pin with the layout before the step or lands a parent's via on it. Every
+   pin form draws on one stack, and the tests hold each exported pin to the
+   rectangle that the routing as solved gives it, its layer and all four
+   coordinates: the wire's run as drawn, from an edge's boundary node to the
+   first stop, between two columns' stations, or a column from its station to
+   its edge. The fourth and fifth are taken with the marked join, or the named
+   one, keeping its via, which is drawn as it was, and a pair whose mark and
+   statement ask for both keeps a via each. A pair that a symmetry statement's
+   images or a crossing escape undo keeps a via each, refused nothing. A sweep
+   of the margin, 1,776 cases of the gate straps' fixture on both PDKs at every
+   10 nm, drew every case on one stack (its coverage in the routing decision
+   "Two rows' contacts, or two rows' gate straps, that face each other on one
+   wire share one via, ..."). No golden changed.
+
 ## Decided
 
-By the user, on 2026-12-06.
+By the user, on 2026-12-06, and the third on 2026-12-07.
 
 1. **The hand-off stands the escapes' metal's space past what two vias need by
    the descriptor's figures,** the matched enclosure among them: up to 960 nm on
@@ -669,6 +729,17 @@ By the user, on 2026-12-06.
    of both. It goes by those intents and not by `Contact.matched`, which follows
    the enclosure: a `no_matched_enclosures` statement clears it, and that
    statement says nothing of a piece in one row's leg.
+
+3. **A pair in the margin draws on one via whatever its wire or its columns
+   export, and their pins stand where the lowering puts the track,** which may
+   differ from where two vias put it (2026-12-07). Review of step 5 found the
+   track's height moved with one stack, and pins with it: at an edge, a whole
+   run's and a column's that ends at the track. The user's reason: the rules are
+   to stay as simple as they can, layouts that change are acceptable at this
+   point, as are API breaks, and what matters is that drawing blocks gets no
+   harder and that layouts don't fail for reasons that the author can't foresee.
+   A rule that kept a via each on a wire that exports a pin, built in review,
+   was undone by it.
 
 ## Open
 
