@@ -30,25 +30,31 @@
 //!   where its centre is free across the lines, the height about which the
 //!   lowering placed its pairs (`Drawn.points`); each of its own pairs of
 //!   rows of a capacitor, the midpoint of their netted shapes; each rail
-//!   that it makes its own image, its window's centre. Every source must
-//!   give one height, and every such statement of the frame the same one,
-//!   or the layout is refused naming each source and its height; a
-//!   statement with no source is refused, as no height is guessed (the
-//!   user's decision 6).
+//!   that it makes its own image, its window's centre; and each row of
+//!   cells that it says it relies on, the height that its subcell's cell
+//!   records as its own image top to bottom, moved by its placement, which
+//!   a quarter turn lays across (step 7). Every source must give one
+//!   height, and every such statement of the frame the same one, or the
+//!   layout is refused naming each source and its height; a statement with
+//!   no source is refused, as no height is guessed (the user's decision 6).
 //!
 //! A layout of one frame writes none, and keeps `Cell.top_to_bottom`; nor
-//! does a subcell's own drawing, whose cell its block's flattens. The
-//! fill's gate, the PDK's `Fill.mirrored` and the module's pairs, stays the
-//! fill's.
+//! does a subcell's own drawing, whose cell its block's flattens. A
+//! subcell's own drawing of one frame that says of a height that it is its
+//! own image about it records that height in its cell, or why its sources
+//! give none (`Geometry.twice_axis_y`, `axis_unsettled`), for a frame of its
+//! placer that relies on it. The fill's gate, the PDK's `Fill.mirrored`
+//! and the module's pairs, stays the fill's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::ffi::OsStrExt;
 
 use cell_rust_proto::ledare::FillStrip;
 use draw_inputs::{Failure, Inputs, os_unread, raised};
-use draw_rows::{Drawing, strip_edges};
+use draw_rows::row_cells::{OwnAxis, RowCell};
+use draw_rows::{Drawing, Object, strip_edges};
 use expansion_rust_proto::ledare::stick::{AxisHeight, Expanded};
-use geometry::Rect;
+use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::correspondence::Axis;
@@ -80,8 +86,8 @@ pub fn strips(
     drawn: &Drawn,
     said: &Said<'_>,
 ) -> Result<(), Refusal> {
-    if inputs.part.is_some() {
-        return Ok(());
+    if let Some(part) = &inputs.part {
+        return own_axis(drawing, &part.name, expanded, drawn, said);
     }
     let module = crate::top(inputs)?;
     let found = placed(drawing)?;
@@ -115,11 +121,8 @@ pub fn strips(
         let twice_axis_y = if asked.is_empty() {
             None
         } else {
-            let heights = asked
-                .iter()
-                .map(|axis| Ok((axis, sources(axis, expanded, drawn, rows)?)))
-                .collect::<Result<Vec<_>, Failure>>()?;
-            match height(&frame.name, &heights) {
+            let whose = format!("the frame `{}`'s", frame.name);
+            match settled(&whose, asked, expanded, drawn, rows, drawing)? {
                 Ok(twice) => Some(twice_i64(twice, said)?),
                 Err(Unsettled { at, words }) => {
                     let text = std::fs::read(std::path::Path::new(said.path))
@@ -165,16 +168,22 @@ pub struct Unsettled {
 /// sources give two heights, naming each source and its height; and at the
 /// second statement whose height differs from the first's, naming both.
 pub fn height(frame: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i128, Unsettled> {
+    height_of(&format!("the frame `{frame}`'s"), heights)
+}
+
+/// [`height`] of what `whose` names, "the frame `core`'s" or "the subcell
+/// `stage`'s", which the refusals say.
+fn height_of(whose: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i128, Unsettled> {
     let mut settled: Option<(&AxisHeight, i128)> = None;
     for (axis, sources) in heights {
         let Some(first) = sources.first() else {
             return Err(Unsettled {
                 at: axis.start,
                 words: format!(
-                    "{} asks for the frame `{frame}`'s fill mirrored top to bottom, but nothing \
-                     establishes the height about which: it pairs no node, makes no rail its own \
-                     image, and makes no two passive rows each other's images; pair something \
-                     under it, or draw a rail or a pair of capacitor or resistor rows on its axis",
+                    "{} asks for {whose} fill mirrored top to bottom, but nothing establishes \
+                     the height about which: it pairs no node, makes no rail its own image, and \
+                     makes no two passive rows each other's images; pair something under it, or \
+                     draw a rail or a pair of capacitor or resistor rows on its axis",
                     axis.statement
                 ),
             });
@@ -187,10 +196,9 @@ pub fn height(frame: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i12
             return Err(Unsettled {
                 at: axis.start,
                 words: format!(
-                    "{} asks for the frame `{frame}`'s fill mirrored top to bottom, but what \
-                     establishes its axis gives {} heights: {}; the fill would be mirrored \
-                     about the wrong one, so stand them at one height, as gaps that its \
-                     statement holds equal would",
+                    "{} asks for {whose} fill mirrored top to bottom, but what establishes its \
+                     axis gives {} heights: {}; the fill would be mirrored about the wrong one, \
+                     so stand them at one height, as gaps that its statement holds equal would",
                     axis.statement,
                     distinct.len(),
                     said.join(", ")
@@ -203,9 +211,9 @@ pub fn height(frame: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i12
                 return Err(Unsettled {
                     at: axis.start,
                     words: format!(
-                        "the frame `{frame}`'s statements ask for its fill mirrored top to \
-                         bottom about two heights: {} about y = {} nm, and {} about y = {} nm; \
-                         a frame's fill is mirrored about one",
+                        "{whose} statements ask for its fill mirrored top to bottom about two \
+                         heights: {} about y = {} nm, and {} about y = {} nm; a frame's fill is \
+                         mirrored about one",
                         before.statement,
                         halved(twice),
                         axis.statement,
@@ -217,6 +225,142 @@ pub fn height(frame: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i12
         }
     }
     Ok(settled.map_or(0, |(_, twice)| twice))
+}
+
+/// The one height, twice over, about which `whose` fill is mirrored top
+/// to bottom, of `asked`, its statements that ask for it, each with its
+/// sources where the rows finally stand, `rows`, the lowering drew,
+/// `drawn`, and `drawing` places its rows of cells' subcells ([`sources`],
+/// [`subcells`]); or why there is none, at the statement's place
+/// ([`height_of`]).
+fn settled(
+    whose: &str,
+    asked: &[AxisHeight],
+    expanded: &Expanded,
+    drawn: &Drawn,
+    rows: &Rows,
+    drawing: &Drawing,
+) -> Result<Result<i128, Unsettled>, Failure> {
+    let mut heights = Vec::with_capacity(asked.len());
+    for axis in asked {
+        let mut found = sources(axis, expanded, drawn, rows)?;
+        match subcells(axis, drawing) {
+            Ok(more) => found.extend(more),
+            Err(words) => {
+                return Ok(Err(Unsettled {
+                    at: axis.start,
+                    words,
+                }));
+            }
+        }
+        heights.push((axis, found));
+    }
+    Ok(height_of(whose, &heights))
+}
+
+/// The heights, twice over, of the subcells that `axis` relies on, each in
+/// a row of cells that it names (`AxisHeight.cells`): the height that the
+/// subcell's cell records as its own image top to bottom, in its own
+/// coordinates (`OwnAxis`), moved by its placement in `drawing`, where the
+/// rows finally put it. Refused, in the statement's words: a row that
+/// places no subcell alone, a subcell whose own drawing recorded no
+/// height, saying why, and one that the row turns a quarter, which lays
+/// its axis across (proposals/frame_fill.md, step 7).
+fn subcells(axis: &AxisHeight, drawing: &Drawing) -> Result<Vec<Source>, String> {
+    let mut found = Vec::new();
+    for row in &axis.cells {
+        let placed: Vec<&RowCell> = (drawing.rows.row_cells.iter())
+            .filter_map(|o| match o {
+                Object::RowCell(cell) if cell.row == *row => Some(&**cell),
+                _ => None,
+            })
+            .collect();
+        let relies = format!(
+            "{} relies on the row of cells {row}'s subcell's own axis",
+            axis.statement
+        );
+        let alone = || format!("{relies}, but the row places no subcell alone");
+        let [cell] = placed.as_slice() else {
+            return Err(alone());
+        };
+        let OwnAxis::Subcell {
+            twice_axis_y,
+            unsettled,
+        } = &cell.own_axis
+        else {
+            return Err(alone());
+        };
+        let Some(own) = twice_axis_y else {
+            let why = if unsettled.is_empty() {
+                "its layout says of no height that it is its own image about it: a diagram's \
+                 `mirror_y` without `within` in its one frame, or a script's \
+                 `top_to_bottom(axis = ...)`, says it"
+                    .to_string()
+            } else {
+                unsettled.clone()
+            };
+            return Err(format!(
+                "{relies}, but `{}`'s own drawing records no height: {why}",
+                cell.name
+            ));
+        };
+        let at = (drawing.cell.placements.iter())
+            .find(|p| p.name == cell.name)
+            .map(|p| Transform {
+                x: p.x,
+                y: p.y,
+                rotation: p.rotation,
+                mirror: p.mirror,
+            })
+            .ok_or_else(|| format!("{relies}, but the drawing places no `{}`", cell.name))?;
+        if at.rotation.rem_euclid(180) == 90 {
+            return Err(format!(
+                "{relies}, but the row turns `{}` by {}, which lays its axis across, where no \
+                 height can stand on it",
+                cell.name, at.rotation
+            ));
+        }
+        // Where the placement puts the line y = own / 2: turned 180 or
+        // mirrored, the other way up.
+        let beyond = || format!("{relies}, but its placement moves it past 128 bits");
+        let (_, low) = at.wide_point(0, 0).ok_or_else(beyond)?;
+        let (_, high) = at.wide_point(0, 1).ok_or_else(beyond)?;
+        found.push(Source {
+            what: format!("the subcell `{}`'s own axis, in the row {row}", cell.name),
+            twice: (high - low) * i128::from(*own) + 2 * low,
+        });
+    }
+    Ok(found)
+}
+
+/// Of a subcell's own drawing, named `name`, whose layout of one frame says
+/// of a height that it is its own image about it
+/// (`Expanded.top_to_bottom_axes`), that height twice over, which its cell
+/// records for a frame of its placer that relies on it
+/// (`Geometry.twice_axis_y`), its sources read as a frame's among several
+/// are; or, where they give none or several, why, in a refusal's words
+/// (`Geometry.axis_unsettled`), which that frame quotes, as nothing else
+/// refuses the subcell's own fill, mirrored about its box's middle row.
+fn own_axis(
+    drawing: &mut Drawing,
+    name: &str,
+    expanded: &Expanded,
+    drawn: &Drawn,
+    said: &Said<'_>,
+) -> Result<(), Refusal> {
+    let asked = &expanded.top_to_bottom_axes;
+    if asked.is_empty() {
+        return Ok(());
+    }
+    let found = placed(drawing)?;
+    let none = Rows::default();
+    let rows = found.rows.as_option().unwrap_or(&none);
+    let whose = format!("the subcell `{name}`'s");
+    match settled(&whose, asked, expanded, drawn, rows, drawing)? {
+        Ok(twice) => drawing.cell.twice_axis_y = Some(twice_i64(twice, said)?),
+        Err(Unsettled { words, .. }) => drawing.cell.axis_unsettled = words,
+    }
+    Ok(())
 }
 
 /// The sources of `axis`'s height, twice over, where the rows finally

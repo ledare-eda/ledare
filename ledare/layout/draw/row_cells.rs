@@ -24,13 +24,34 @@ use std::collections::HashMap;
 
 /// A cell that a row of cells placed (layout.py's `_RowCell`): its
 /// instance's name, its row's, its shapes at every depth with the layout's
-/// nets, in its own coordinates, and its box.
+/// nets, in its own coordinates, and its box; and of a subcell's, the axis
+/// height about which it is its own image top to bottom, twice over, in its
+/// own coordinates, or why its own drawing settled none (cell.proto's
+/// `Geometry.twice_axis_y`, `axis_unsettled`), which a frame that relies on
+/// it reads (strips.rs).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RowCell {
     pub name: String,
     pub row: String,
     pub shapes: Vec<Shape>,
     pub bbox: Rect,
+    pub own_axis: OwnAxis,
+}
+
+/// What a subcell's cell records of the height about which it is its own
+/// image top to bottom ([`RowCell::own_axis`]).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum OwnAxis {
+    /// No subcell's cell: a block's.
+    #[default]
+    Block,
+    /// A subcell's cell, its height twice over where its own drawing
+    /// settled one, and why it settled none where it asked for one but its
+    /// sources gave none or several, "" where it asked for none.
+    Subcell {
+        twice_axis_y: Option<i64>,
+        unsettled: String,
+    },
 }
 
 /// The netlist's instances of `module`, none where its body is another.
@@ -232,13 +253,23 @@ pub fn placed_cells(
             let subcell = subcells
                 .iter()
                 .find(|s| s.part.as_option().is_some_and(|p| p.name == at.name));
-            let (shapes, bbox, cell) = match subcell {
+            let (shapes, bbox, cell, own_axis) = match subcell {
                 Some(subcell) => {
                     use buffa::Message;
                     let library = subcell.cells.as_option().cloned().unwrap_or_default();
                     let tree = Tree::read(library.encode_to_vec())?;
                     let shapes = flattened(&tree, 0, module, "", &HashMap::new(), &blocks, 0)?;
-                    (shapes, bounds(&tree, 0, 0)?, tree.name(0).to_string())
+                    let top = tree.name(0).to_string();
+                    // What its top cell records of its own axis.
+                    let geometry = (library.cells.iter()).find_map(|c| match &c.body {
+                        Some(cell::Body::Geometry(g)) if c.name == top => Some(g),
+                        _ => None,
+                    });
+                    let own_axis = OwnAxis::Subcell {
+                        twice_axis_y: geometry.and_then(|g| g.twice_axis_y),
+                        unsettled: geometry.map(|g| g.axis_unsettled.clone()).unwrap_or_default(),
+                    };
+                    (shapes, bounds(&tree, 0, 0)?, top, own_axis)
                 }
                 None => {
                     let of = modules.get(at.name.as_str()).copied().unwrap_or_default();
@@ -255,7 +286,12 @@ pub fn placed_cells(
                     let tree = children.tree(child)?;
                     let prefix = format!("{}/", at.name);
                     let shapes = flattened(tree, 0, block, &prefix, &outer, &blocks, 0)?;
-                    (shapes, bounds(tree, 0, 0)?, tree.name(0).to_string())
+                    (
+                        shapes,
+                        bounds(tree, 0, 0)?,
+                        tree.name(0).to_string(),
+                        OwnAxis::Block,
+                    )
                 }
             };
             found.push((
@@ -273,6 +309,7 @@ pub fn placed_cells(
                     row: row.name.clone(),
                     shapes,
                     bbox,
+                    own_axis,
                 },
             ));
         }

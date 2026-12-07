@@ -735,6 +735,10 @@ pub enum SymmetryKind {
         within: Option<Within>,
         /// The track that the axis lies on.
         about: Option<Ref<kinds::Track>>,
+        /// The row of cells whose subcell is its own image top to bottom,
+        /// whose own axis height the statement relies on for its frame's
+        /// fill.
+        axis: Option<Ref<kinds::Cells>>,
     },
     /// `half_turn(...)`: both.
     HalfTurn {

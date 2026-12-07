@@ -345,9 +345,10 @@ fn a_frame_top_to_bottom_refuses_what_establishes_no_height() {
         ),
         (
             format!("frame(\"other\", {pair}, top_to_bottom = True, axis = \"tail\")"),
-            "`axis` names `tail`, a row of transistors of the frame, not a rail: the frame's \
-             fill is mirrored about the centre of a rail, or about a `mirror_y` \
-             correspondence's centre"
+            "`axis` names `tail`, a row of transistors of the frame, not a rail or a row of \
+             cells: the frame's fill is mirrored about the centre of a rail, about a `mirror_y` \
+             correspondence's centre, or about the axis of a subcell that is its own image top \
+             to bottom"
                 .to_string(),
         ),
         (
@@ -358,8 +359,9 @@ fn a_frame_top_to_bottom_refuses_what_establishes_no_height() {
         ),
         (
             format!("frame(\"other\", {pair}, top_to_bottom = True, axis = 1)"),
-            "`axis` is an int: the name of a rail of the frame, or of a `mirror_y` \
-             correspondence, whose height the frame's fill is mirrored about"
+            "`axis` is an int: the name of a rail of the frame, of a `mirror_y` \
+             correspondence, or of a row of cells whose subcell is its own image top to bottom, \
+             whose height the frame's fill is mirrored about"
                 .to_string(),
         ),
     ] {

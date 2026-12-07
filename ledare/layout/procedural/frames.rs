@@ -334,8 +334,9 @@ fn axis_in(
         None => None,
         Some(value) => Some(value.unpack_str().ok_or_else(|| {
             call.fail(format!(
-                "`axis` is {}: the name of a rail of the frame, or of a `mirror_y` \
-                 correspondence, whose height the frame's fill is mirrored about",
+                "`axis` is {}: the name of a rail of the frame, of a `mirror_y` \
+                 correspondence, or of a row of cells whose subcell is its own image top to \
+                 bottom, whose height the frame's fill is mirrored about",
                 described(value)
             ))
         })?),
@@ -363,17 +364,60 @@ fn axis_in(
     let row = (row_indices.iter())
         .map(|&r| &recorder.rows[r])
         .find(|row| row.name == axis);
+    axis_row(axis, row)
+        .map(Some)
+        .map_err(|words| call.fail(words))
+}
+
+/// What `axis`, naming `row` of a frame or, where it names none, a
+/// correspondence, takes the frame's axis height from (`FrameAxis`): a
+/// rail's centre; a row of cells that places one subcell alone, the height
+/// that the subcell's cell records as its own image top to bottom, where
+/// the row places it; or a correspondence's centre. Refused, in these
+/// words: any other row, a row of cells that places none, or another cell
+/// beside it, and one that turns its subcell a quarter, which lays the
+/// subcell's axis across.
+pub(crate) fn axis_row(
+    axis: &str,
+    row: Option<&crate::recorder::Declared>,
+) -> Result<FrameAxis, String> {
     match row {
-        None => Ok(Some(FrameAxis::Correspondence(axis.to_string()))),
+        None => Ok(FrameAxis::Correspondence(axis.to_string())),
         Some(row) if matches!(row.row, Native::Cell(CellRow::Taps(_))) => {
-            Ok(Some(FrameAxis::Rail(axis.to_string())))
+            Ok(FrameAxis::Rail(axis.to_string()))
         }
-        Some(row) => Err(call.fail(format!(
-            "`axis` names `{axis}`, a {} of the frame, not a rail: the frame's fill is \
-             mirrored about the centre of a rail, or about a `mirror_y` correspondence's \
-             centre",
+        Some(row) if matches!(row.row, Native::Instances(_)) => {
+            let Native::Instances(cells) = &row.row else {
+                unreachable!("a row of cells");
+            };
+            let says = "`axis` names a rail, a `mirror_y` correspondence, or a row of cells that \
+                        places a subcell alone whose own layout is its own image top to bottom, \
+                        whose axis height its cell records";
+            if row.subcells.len() != 1 || cells.names().len() != 1 {
+                return Err(format!(
+                    "`axis` names `{axis}`, a row of cells that places {}: {says}",
+                    if row.subcells.is_empty() {
+                        "no subcell"
+                    } else {
+                        "other cells beside its subcell"
+                    }
+                ));
+            }
+            if let Some((_, turn)) = cells.turned.iter().find(|(_, t)| t.rem_euclid(180) == 90) {
+                return Err(format!(
+                    "`axis` names `{axis}`, whose subcell is turned by {turn}, which lays the \
+                     subcell's own axis across, where no height can stand on it: turn it 180, \
+                     or not at all, or establish the axis height otherwise"
+                ));
+            }
+            Ok(FrameAxis::Cells(axis.to_string()))
+        }
+        Some(row) => Err(format!(
+            "`axis` names `{axis}`, a {} of the frame, not a rail or a row of cells: the frame's \
+             fill is mirrored about the centre of a rail, about a `mirror_y` correspondence's \
+             centre, or about the axis of a subcell that is its own image top to bottom",
             row_kind(&row.row)
-        ))),
+        )),
     }
 }
 
@@ -798,26 +842,43 @@ pub(crate) fn check(recorder: &Recorder) -> Vec<Diagnostic> {
         ));
     }
     let graph = &recorder.routing.graph;
+    // Why `whose` `axis` that names the correspondence `named` names no
+    // `mirror_y`, None where it does.
+    let unmirrored = |whose: &str, named: &str| -> Option<String> {
+        let found = (graph.correspondences.iter()).find(|c| c.name == *named);
+        match found {
+            Some(c) if c.transform.as_known() == Some(Transform::MIRROR_Y) => None,
+            Some(_) => Some(format!(
+                "{whose} `axis` names the correspondence `{named}`, which isn't a `mirror_y`: a \
+                 frame's fill is mirrored top to bottom about a `mirror_y`'s centre"
+            )),
+            None => Some(format!(
+                "{whose} `axis` names `{named}`, which is neither a row of the frame nor a \
+                 correspondence that pairs nodes: name a rail of the frame on its axis, or a \
+                 `mirror_y` correspondence"
+            )),
+        }
+    };
     for frame in recorder.frames.iter().filter(|f| f.taken) {
         let Some(FrameAxis::Correspondence(named)) = &frame.top_to_bottom else {
             continue;
         };
-        let found = (graph.correspondences.iter()).find(|c| c.name == *named);
+        let whose = format!("the frame `{}`'s", frame.name);
+        if let Some(words) = unmirrored(&whose, named) {
+            failures.push(Diagnostic::at(&frame.place, words));
+        }
+    }
+    // A script of one frame's `top_to_bottom(axis = ...)`, held to what it
+    // names as a frame's `axis` is.
+    if let (Some(place), Some(found)) = (&recorder.top_to_bottom, recorder.own_axis()) {
         let words = match found {
-            Some(c) if c.transform.as_known() == Some(Transform::MIRROR_Y) => continue,
-            Some(_) => format!(
-                "the frame `{}`'s `axis` names the correspondence `{named}`, which isn't a \
-                 `mirror_y`: a frame's fill is mirrored top to bottom about a `mirror_y`'s centre",
-                frame.name
-            ),
-            None => format!(
-                "the frame `{}`'s `axis` names `{named}`, which is neither a row of the frame nor \
-                 a correspondence that pairs nodes: name a rail of the frame on its axis, or a \
-                 `mirror_y` correspondence",
-                frame.name
-            ),
+            Err(words) => Some(words),
+            Ok(FrameAxis::Correspondence(named)) => unmirrored("`top_to_bottom`'s", &named),
+            Ok(_) => None,
         };
-        failures.push(Diagnostic::at(&frame.place, words));
+        if let Some(words) = words {
+            failures.push(Diagnostic::at(place, words));
+        }
     }
     failures
 }

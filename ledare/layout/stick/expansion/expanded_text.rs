@@ -367,6 +367,9 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
                     (axis.images.iter())
                         .map(|pair| format!("rows {} and {}", pair.upper, pair.lower)),
                 );
+                sources.extend(
+                    (axis.cells.iter()).map(|row| format!("the subcell of the row of cells {row}")),
+                );
                 let _ = writeln!(
                     out,
                     "  {}: mirrored top to bottom by {} at {}, its axis from {}",

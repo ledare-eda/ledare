@@ -2673,6 +2673,12 @@ impl<'a> Builder<'a> {
             }
             None => None,
         };
+        let axis_cells = match &symmetry.kind {
+            doc::SymmetryKind::MirrorY { axis, .. } => {
+                axis.as_ref().and_then(|row| self.reference(row))
+            }
+            _ => None,
+        };
         let (about_track, about) = match &symmetry.kind {
             doc::SymmetryKind::MirrorY { about, .. } => {
                 (about.as_ref().and_then(|t| self.reference(t)), None)
@@ -2693,6 +2699,7 @@ impl<'a> Builder<'a> {
             columns: pairs,
             within,
             about_track,
+            axis_cells,
             about,
             range: symmetry.range,
             text: crate::print::symmetry_text(symmetry),

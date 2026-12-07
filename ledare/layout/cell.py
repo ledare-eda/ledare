@@ -433,6 +433,11 @@ class Cell(CellBase):
         # Whether a procedural layout drew it, whose parameters state its
         # single cuts for all its drawings (see cell.proto).
         self.procedural = False
+        # Of a subcell's own drawing's cell whose layout is its own image top
+        # to bottom, the height about which, twice over, or why its sources
+        # give none (see cell.proto).
+        self.twice_axis_y: int | None = None
+        self.axis_unsettled = ""
         # The edges at which the block states that the cell abuts its
         # neighbours (see cell.proto).
         self.abutting: frozenset[Edge] = frozenset()
@@ -533,6 +538,9 @@ class Cell(CellBase):
         geometry.top_to_bottom = self.top_to_bottom
         geometry.strips.extend(_strip_proto(strip) for strip in self.strips)
         geometry.procedural = self.procedural
+        if self.twice_axis_y is not None:
+            geometry.twice_axis_y = self.twice_axis_y
+        geometry.axis_unsettled = self.axis_unsettled
         geometry.abutting.extend(
             _EDGES[side] for side in _SIDES if side in self.abutting
         )
@@ -640,6 +648,10 @@ class Cell(CellBase):
         self.top_to_bottom = geometry.top_to_bottom
         self.strips = [_strip_record(strip) for strip in geometry.strips]
         self.procedural = geometry.procedural
+        self.twice_axis_y = (
+            geometry.twice_axis_y if geometry.HasField("twice_axis_y") else None
+        )
+        self.axis_unsettled = geometry.axis_unsettled
         self.abutting = _abutting(self.name, geometry.abutting)
         self.g13_lines = [
             G13Line(

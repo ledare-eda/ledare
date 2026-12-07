@@ -383,6 +383,7 @@ fn expand_once(
     }
     written.statements.extend(expander.alike());
     let frame_fills = expander.frame_fills();
+    let top_to_bottom_axes = expander.top_to_bottom_axes();
     let frames = expander.index();
     let objects = expander.row_objects(rows);
     let provenance = [
@@ -406,6 +407,7 @@ fn expand_once(
         frames,
         top_to_bottom: symmetry::top_to_bottom(variant),
         frame_fills,
+        top_to_bottom_axes,
         passed: written.passed,
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,

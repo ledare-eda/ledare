@@ -644,13 +644,34 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     /// row as well as across its axis (`Expanded.top_to_bottom`, copied to
     /// `Cell.top_to_bottom`), as a one-frame stick diagram does by `mirror_y`
     /// without `within`. Suits a drawing that is its own image top to bottom
-    /// or by a half turn; nothing checks the drawing against it.
+    /// or by a half turn; nothing checks the drawing against it. `axis`, a
+    /// str, names what establishes the height about which the drawing is
+    /// its own image, as a frame among several names it: a rail, a
+    /// `mirror_y` correspondence, or a row of cells whose subcell is its own
+    /// image top to bottom (`Expanded.top_to_bottom_axes`), which a
+    /// subcell's own drawing records in its cell for a frame of its placer
+    /// that relies on it; the checks after the run hold it to the rows.
     fn top_to_bottom<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "top_to_bottom")?;
-        no_keywords(&call, "top_to_bottom", kwargs)?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "top_to_bottom", &keywords, &["axis"])?;
+        let axis = match keywords.get("axis") {
+            None => None,
+            Some(value) => Some(
+                str_of(
+                    &call,
+                    "axis",
+                    value,
+                    "the name of a rail, of a `mirror_y` correspondence, or of a row of cells \
+                     whose subcell is its own image top to bottom, whose height the drawing is \
+                     its own image about",
+                )?
+                .to_string(),
+            ),
+        };
         let layout = Layout::of(call.host);
         let mut recorder = layout.recorder.borrow_mut();
         if let Some(first) = &recorder.top_to_bottom {
@@ -660,6 +681,7 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
             )));
         }
         recorder.top_to_bottom = Some(call.place.clone());
+        recorder.top_to_bottom_axis = axis;
         Ok(Value::new_none())
     }
 

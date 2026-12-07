@@ -239,6 +239,25 @@ message Geometry {
   // its own. The redundant cuts' failure says which statement covers a
   // single cut by it.
   bool procedural = 29;
+  // Of a subcell's own drawing's cell whose layout is its own image top to
+  // bottom and says about which height (a stick diagram of one frame's
+  // `mirror_y` without `within`, whose sources give the height as a frame's
+  // among several do, or a script of one frame's `top_to_bottom(axis = ...)`;
+  // proposals/frame_fill.md, step 7), that height twice over, in the cell's own
+  // frame, where its rows finally stand and its lowering drew
+  // (draw/strips.rs's `own_axis`), so that a height halfway between two grid
+  // points is exact. A frame of its placer whose statement names the row of
+  // cells that places it relies on it as a source of the frame's axis height,
+  // moved by its placement there. Unset where its layout asks for no such fill,
+  // where what establishes the height gives none or several, which
+  // `axis_unsettled` says, and of a block's cell, which nothing places as a
+  // subcell.
+  optional int64 twice_axis_y = 30;
+  // Of a subcell's own drawing's cell whose layout asks for its fill mirrored
+  // top to bottom but whose sources give no one height (`twice_axis_y`), why, in
+  // the words of the drawing's refusal of a frame among several: what a frame of
+  // its placer that relies on it quotes. "" otherwise.
+  string axis_unsettled = 31;
 }
 
 // A frame's strip of a layout of several frames (`Geometry.strips`): its
