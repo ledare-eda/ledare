@@ -551,8 +551,8 @@ the check's tolerances, for the block's design to settle. The ways weighed:
   would make. `SwitchedCapacitorStep`'s edge is a fixed hundredth of the
   settling time, so the spec's steps couldn't take it without a change to the
   type, and their settling would stand 3 ns optimistic.
-- **A clamp** can't hold a summing node within 0.6 mV of `vss`, where no
-  junction conducts.
+- **A clamp** can't hold a summing node within 0.6 mV of `vss`: a rail diode at
+  that bias carries negligible current, far too little to stop the kick.
 - **The inputs' level raised**, to about 0.08 of the supply, would take the
   tail's room at fs, -40 °C and 0.9 of the supply, which set it at 0.05.
 - **The pair's bodies on its tail**, as the folded cascode's, would make V_GB
