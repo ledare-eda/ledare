@@ -2013,9 +2013,9 @@ def _symmetry_simulations_impl(ctx):
 # What the symmetry check's pool's rounds take.
 _SYMMETRY_POOL_ATTRS = dict(POOL_ATTRS, **dict(SYMMETRY_ATTRS, **{
     # The planner: the symmetry test's, a program apart from its
-    # report's, ledare/signoff/symmetry/plan_rust.rs.
+    # report's, ledare/signoff/symmetry/plan.rs.
     "_planner": attr.label(
-        default = "//ledare/signoff/symmetry:plan_rust",
+        default = "//ledare/signoff/symmetry:plan",
         executable = True,
         cfg = "exec",
     ),

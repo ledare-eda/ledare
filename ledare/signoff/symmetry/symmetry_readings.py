@@ -5,7 +5,7 @@
 netlist and of its pool, the calibration, its readings (symmetry_readings.proto's
 `SymmetryReadings`), which it reads in place of them
 (proposals/layout_in_rust.md, step 16c): from the file that the pool's
-readings action writes (`SymmetryReadings.read`; read_rust.rs), or as a sweep or
+readings action writes (`SymmetryReadings.read`; read.rs), or as a sweep or
 a test builds them in process (`in_process`), the operating point and the
 units then of their callables. What the spec says of its typical DC state
 (`typical_state`, `no_operating_point`) and why the drops go unchecked

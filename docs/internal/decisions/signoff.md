@@ -263,49 +263,48 @@ which records what the spec declares and refuses (`declared`,
 circuit; and the symmetry test holds the drops' opt-out to its report's
 `typical_state` and `no_operating_point` (`drops_opt_out_problem`), which its
 action records from the spec's hooks, as its readings give it
-(`check.report_of`; signoff/symmetry:read_rust). The action measures what the
-spec declares, as the pool has simulated it, also where the steered states are
-wrong, which fails the test alone. An action does take what isn't a listing but
-a fact of the build: which cells blocks' own tests check and whose code each
-module is (the matching action's `--tested`, and `--other` of its origins'
-action), and a parent's children (the electromigration action's `--child`, by
-which it names the child whose cell holds a wire over its limit,
-`WireCurrent.child`, which the test marks `inner` where that child lists it).
-What a block takes of Ledare's estimates of a model's data, or of a figure that
-planning reads, is no check's listing (blocks.md, "A block declines one of
-Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
-`unsimulated`'s kinds do (below), or, of a column of the electromigration limits
-above the PDK's hottest, which the pool's planning reads, that planning and the
-actions of the checks that read the pool, which find the use's temperature
-covered by it: the names that it declines and the figures that it gives in their
-place, its extraction's file of them per process and kind (`TakenEstimates`,
-`--taken-estimates`), which holds nothing else, as the samples must deal them
-so, or the pool's conditions and the check's limits follow them; their reasons
-reach the tests, the tables and `name_<pdk>_signoff_data` alone, from files of
-the extraction's own (`EstimateReasons`, `--estimates`), so that an edit of a
-reason changes no byte of what an action reads (proposals/done/estimates.md, "A
-model's data" and "A check's figure"; proposals/done/symbolic_block_macros.md,
-"Exceptions"). What a block takes of Ledare's estimates of a check's figure is a
-listing as any other: the names, the reasons and the block's own figures reach
-the check's test, the table and `name_<pdk>_signoff_data` alone (`--estimates`,
-its extraction's file of what the check reads), as the action measured against
-every estimate and its report keeps each item's value where an estimate holds
-it, so that a decline or an override reruns no check (pdks_and_tools.md, "A
-check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
-block's own figure for its devices' transients reaches the block's sweep too,
-never a check's action ("A block may hold its devices' transients to a figure of
-its own, ..."; specs.md, "A sweep has two sign-off columns, ..."). *Rejected:*
-the listing in the action (each edit would rerun the check, an activity's
-minutes, and step 2d would rerun every check); simulating every block with and
-without each estimate, so that a decline reached the tests alone (twice the
-Monte Carlo work for what few blocks decline); the reasons of a decline or an
-override in the planning's arguments (an edit of a reason would rerun every
-Monte Carlo sample whose plan changed); an action that judges and writes its
-verdict in the report (the report would say what the block lists rather than
-what the layout is; the sign-off table reads the listing from the block's
-LedareBlockInfo beside it); the electromigration test importing the block's spec
-to judge its declarations (a test that reads a report would need the block's
-code, and an edit of it would rerun the test).
+(`check.report_of`; signoff/symmetry:read). The action measures what the spec
+declares, as the pool has simulated it, also where the steered states are wrong,
+which fails the test alone. An action does take what isn't a listing but a fact
+of the build: which cells blocks' own tests check and whose code each module is
+(the matching action's `--tested`, and `--other` of its origins' action), and a
+parent's children (the electromigration action's `--child`, by which it names
+the child whose cell holds a wire over its limit, `WireCurrent.child`, which the
+test marks `inner` where that child lists it). What a block takes of Ledare's
+estimates of a model's data, or of a figure that planning reads, is no check's
+listing (blocks.md, "A block declines one of Ledare's estimates ..."), and
+reaches the spec checks' planning and reports, as `unsimulated`'s kinds do
+(below), or, of a column of the electromigration limits above the PDK's hottest,
+which the pool's planning reads, that planning and the actions of the checks
+that read the pool, which find the use's temperature covered by it: the names
+that it declines and the figures that it gives in their place, its extraction's
+file of them per process and kind (`TakenEstimates`, `--taken-estimates`), which
+holds nothing else, as the samples must deal them so, or the pool's conditions
+and the check's limits follow them; their reasons reach the tests, the tables
+and `name_<pdk>_signoff_data` alone, from files of the extraction's own
+(`EstimateReasons`, `--estimates`), so that an edit of a reason changes no byte
+of what an action reads (proposals/done/estimates.md, "A model's data" and "A
+check's figure"; proposals/done/symbolic_block_macros.md, "Exceptions"). What a
+block takes of Ledare's estimates of a check's figure is a listing as any other:
+the names, the reasons and the block's own figures reach the check's test, the
+table and `name_<pdk>_signoff_data` alone (`--estimates`, its extraction's file
+of what the check reads), as the action measured against every estimate and its
+report keeps each item's value where an estimate holds it, so that a decline or
+an override reruns no check (pdks_and_tools.md, "A check's figure that the PDK
+leaves out is filled from Ledare's estimate ..."). A block's own figure for its
+devices' transients reaches the block's sweep too, never a check's action ("A
+block may hold its devices' transients to a figure of its own, ..."; specs.md,
+"A sweep has two sign-off columns, ..."). *Rejected:* the listing in the action
+(each edit would rerun the check, an activity's minutes, and step 2d would rerun
+every check); simulating every block with and without each estimate, so that a
+decline reached the tests alone (twice the Monte Carlo work for what few blocks
+decline); the reasons of a decline or an override in the planning's arguments
+(an edit of a reason would rerun every Monte Carlo sample whose plan changed);
+an action that judges and writes its verdict in the report (the report would say
+what the block lists rather than what the layout is; the sign-off table reads
+the listing from the block's LedareBlockInfo beside it); the electromigration
+test importing the block's spec to judge its declarations (a test that reads a
+report would need the block's code, and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a layout's
 checks run the tests' Rust programs: signoff/answers_tests for those whose
@@ -2110,44 +2109,44 @@ its requirement files on the process and the symmetry test's schedule
 whose LedareLayoutInfo gives the circuit and the process, and
 `name_<pdk>_extraction`, whose LedareExtractionInfo gives the extracted netlist
 and the layout that it is of. It fails to build if the layout is another
-block's, or the extraction another layout's. Its planner,
-signoff/symmetry:plan_rust, and the program of its readings,
-`name_<pdk>_symmetry_readings` (`_symmetry_readings`),
-signoff/symmetry:read_rust, are Rust programs, each one for every block and PDK,
-which carry none of the block's code (proposals/done/measurement_api.md, step
-7): the rules give them the PDK's descriptor, Ledare's estimates of a mismatch
-on the process, the coefficients of its estimates of each finger's stress,
-against which they hold what each session read back, and the spec's hooks' file,
-whose hooks they build with the runner's crate `spec_fixtures` (specs.md, "The
-checks read a spec of data's DC states and activities ..."). The readings'
-program reads the extracted netlist, the spec and the pool, refuses a netlist
-that doesn't name its nets as the schematic does, and writes what the report
-reads (SymmetryReadings in signoff/symmetry/symmetry_readings.proto;
-proposals/done/layout_in_rust.md, step 16c): the netlist parsed with the PDK's
-vocabulary, what the spec says of its typical DC state, and the calibration
-reduced (symmetry_readings.rs's `reduce` in ledare/signoff/measure); the report,
-`name_<pdk>_symmetry_report`, takes the check's Rust program,
-signoff/symmetry:symmetry_report, one for every block and PDK, which the action
-gives the PDK's descriptor, which reads the readings and the circuit, the
-netlist as the readings' cards, and carries none of the block's code, the
-calibration's benches nor a Python SPICE parser (`report_program_imports_test`),
-so that Bazel keys it on its readings' bytes (proposals/done/layout_in_rust.md,
-step 16h); and, since step 6.2 of proposals/done/pdk_packages.md, the
-extraction's typed result (`--extraction`), of which it reads the passives'
-sizes in nanometres alone, which the readings' cards, the netlist's words, don't
-hold ("The symmetry test's drops attribute each extracted card ..."), so that a
-layout's edit that leaves the readings as they were reruns the report too, where
-the readings recording the sizes would have changed every readings file of a
-block with passives (netlists_and_simulation.md, "Code that reads an extracted
-netlist reads its typed result, ..."). The planner links the crate
-`signoff_symmetry`, the report's, whose comparison of the matched groups finds
-which simulations its comparisons will ask for ("The symmetry calibration is
-planned by the group comparison itself, ..."), so that an edit of the crate
-reruns every block's symmetry planning, as of no other check's. The
-electromigration check's pool and the hot carrier check's
-(`electromigration_simulations` and `channel_simulations`) are planned alike,
-from the same provider and the layout's circuit, by their checks' planners, Rust
-programs, one for every block and PDK, which the PDK's pool entries name
+block's, or the extraction another layout's. Its planner, signoff/symmetry:plan,
+and the program of its readings, `name_<pdk>_symmetry_readings`
+(`_symmetry_readings`), signoff/symmetry:read, are Rust programs, each one for
+every block and PDK, which carry none of the block's code
+(proposals/done/measurement_api.md, step 7): the rules give them the PDK's
+descriptor, Ledare's estimates of a mismatch on the process, the coefficients of
+its estimates of each finger's stress, against which they hold what each session
+read back, and the spec's hooks' file, whose hooks they build with the runner's
+crate `spec_fixtures` (specs.md, "The checks read a spec of data's DC states and
+activities ..."). The readings' program reads the extracted netlist, the spec
+and the pool, refuses a netlist that doesn't name its nets as the schematic
+does, and writes what the report reads (SymmetryReadings in
+signoff/symmetry/symmetry_readings.proto; proposals/done/layout_in_rust.md, step
+16c): the netlist parsed with the PDK's vocabulary, what the spec says of its
+typical DC state, and the calibration reduced (symmetry_readings.rs's `reduce`
+in ledare/signoff/measure); the report, `name_<pdk>_symmetry_report`, takes the
+check's Rust program, signoff/symmetry:symmetry_report, one for every block and
+PDK, which the action gives the PDK's descriptor, which reads the readings and
+the circuit, the netlist as the readings' cards, and carries none of the block's
+code, the calibration's benches nor a Python SPICE parser
+(`report_program_imports_test`), so that Bazel keys it on its readings' bytes
+(proposals/done/layout_in_rust.md, step 16h); and, since step 6.2 of
+proposals/done/pdk_packages.md, the extraction's typed result (`--extraction`),
+of which it reads the passives' sizes in nanometres alone, which the readings'
+cards, the netlist's words, don't hold ("The symmetry test's drops attribute
+each extracted card ..."), so that a layout's edit that leaves the readings as
+they were reruns the report too, where the readings recording the sizes would
+have changed every readings file of a block with passives
+(netlists_and_simulation.md, "Code that reads an extracted netlist reads its
+typed result, ..."). The planner links the crate `signoff_symmetry`, the
+report's, whose comparison of the matched groups finds which simulations its
+comparisons will ask for ("The symmetry calibration is planned by the group
+comparison itself, ..."), so that an edit of the crate reruns every block's
+symmetry planning, as of no other check's. The electromigration check's pool and
+the hot carrier check's (`electromigration_simulations` and
+`channel_simulations`) are planned alike, from the same provider and the
+layout's circuit, by their checks' planners, Rust programs, one for every block
+and PDK, which the PDK's pool entries name
 (`//ledare/toolbox/signoff:electromigration_planner` and `:channel_planner`;
 toolbox/signoff/pools/em_plan.rs and channels_plan.rs) and which the rules give
 the PDK's descriptor, the block's spec's hooks' file (`--spec-file`) and the
@@ -2454,16 +2453,16 @@ ledare/layout/extraction and kept an unrun copy of the steps and of the marks'
 writers until the symmetry check read the message and no longer linked it: LLD
 keeps the exception tables of the functions that `--gc-sections` drops, so an
 edit of any function of a crate that a program links, one that it never calls
-included, changes the program's bytes (editing extract.rs alone moved
-`plan_rust`'s `.gcc_except_table` by 92 bytes), which reran every block's
-symmetry planning and readings. Then the crate moved to the toolbox, the copy
-and the writers went, and only the extraction's program, its tests and probes
-link it. *Rejected:* a message of the typed fields alone, the text's frame left
-to the text (the symmetry check's readings record the parsed netlist whole, its
-head, lines and end comments, so a reader of the message couldn't keep their
-bytes); the message parsed back from the text (the text would be its source, not
-its copy); reading Magic's `.ext` files into the message, past its SPICE (a port
-of Magic's reader and ext2spice, where Ledare writes its own message over the
+included, changes the program's bytes (editing extract.rs alone moved `plan`'s
+`.gcc_except_table` by 92 bytes), which reran every block's symmetry planning
+and readings. Then the crate moved to the toolbox, the copy and the writers
+went, and only the extraction's program, its tests and probes link it.
+*Rejected:* a message of the typed fields alone, the text's frame left to the
+text (the symmetry check's readings record the parsed netlist whole, its head,
+lines and end comments, so a reader of the message couldn't keep their bytes);
+the message parsed back from the text (the text would be its source, not its
+copy); reading Magic's `.ext` files into the message, past its SPICE (a port of
+Magic's reader and ext2spice, where Ledare writes its own message over the
 grammar that it reads Magic's netlist by); the format in `ledare/toolbox`
 (framework code reads it, as DrcReport stays the framework's); a node's name
 read as the schematic's path (the proposal's decision 26); values as floats (a
@@ -4060,7 +4059,7 @@ check's own, which its planner links and asks in one pass, and reduced only from
 complete populations.** Which units and currents per finger need a sigma
 (above), and which units of resistors and capacitors a spread, is found by the
 crate `signoff_symmetry`'s comparison of the matched groups, which the pool's
-planner, signoff/symmetry:plan_rust, links (`report::plan_calibrations`), at the
+planner, signoff/symmetry:plan, links (`report::plan_calibrations`), at the
 operating point's currents: one call collects every request that the comparison
 makes of the calibration, each once, in the order that it asks them, each
 answered with a placeholder (the crate's calibration.rs, `Collecting`;
@@ -4076,12 +4075,12 @@ spread that the groups ask for and the report says why the pairs can't be
 compared (symmetry_plan_tests.rs's `what_the_pairs_refuse_is_the_reports`). An
 edit of the crate reruns every block's symmetry planning, which writes the same
 requests where the edit leaves them. The readings' program,
-signoff/symmetry:read_rust, checks that the plan is bound to this PDK, circuit
-and extracted netlist and that every sample of every request is there, once,
-before computing each sigma from all of them in sample order
-(symmetry_readings.rs's `reduce`). *Rejected:* a second group selector (it can
-drift from the comparison); combining partial deviations or omitting samples
-(changes the limits); the comparison in Python (signoff/symmetry/mirror.py's
+signoff/symmetry:read, checks that the plan is bound to this PDK, circuit and
+extracted netlist and that every sample of every request is there, once, before
+computing each sigma from all of them in sample order (symmetry_readings.rs's
+`reduce`). *Rejected:* a second group selector (it can drift from the
+comparison); combining partial deviations or omitting samples (changes the
+limits); the comparison in Python (signoff/symmetry/mirror.py's
 `compare_groups`, the planner's until 16j's symmetry groups' second MR: two
 implementations of one thing, which only a gate run by hand held alike); the
 check's program run by a Python planner, its comparison alone (`--plan`), its

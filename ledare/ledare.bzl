@@ -5339,9 +5339,9 @@ build action that writes its report, ...").
   unchecked. It reads the SymmetryReport of `name_<pdk>_symmetry_report`,
   which says what the spec declares, which the test holds the opt-out to.
   Rules build the check's simulations (`name_<pdk>_symmetry_simulations`),
-  which its planner plans (ledare/signoff/symmetry:plan_rust), its
+  which its planner plans (ledare/signoff/symmetry:plan), its
   readings (`name_<pdk>_symmetry_readings`, of
-  ledare/signoff/symmetry:read_rust), and its report, which the check's
+  ledare/signoff/symmetry:read), and its report, which the check's
   Rust program writes (ledare/signoff/symmetry:symmetry_report), each
   program one for every block and PDK, from the LedareBlockInfo of
   `name` and the layout's LedareLayoutInfo, and the test's arguments
@@ -8081,7 +8081,7 @@ def _symmetry_readings_impl(ctx):
     return [DefaultInfo(files = depset([readings]))]
 
 # The symmetry check's readings, `<name>.binpb` (ledare/signoff/readings.proto's
-# `SymmetryReadings`), a build action (ledare/signoff/symmetry/read_rust.rs,
+# `SymmetryReadings`), a build action (ledare/signoff/symmetry/read.rs,
 # one program for every block and PDK, which carries none of the block's
 # code) given what the pool's planning is given (`symmetry_inputs`): the
 # netlist extracted from the layout, from its extraction's
@@ -8102,9 +8102,9 @@ _symmetry_readings = rule(
     attrs = dict(SYMMETRY_ATTRS, **{
         # The block's `name_<pdk>_symmetry_simulations`.
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
-        # ledare/signoff/symmetry/read_rust.rs.
+        # ledare/signoff/symmetry/read.rs.
         "_reader": attr.label(
-            default = "//ledare/signoff/symmetry:read_rust",
+            default = "//ledare/signoff/symmetry:read",
             executable = True,
             cfg = "exec",
         ),
@@ -10357,8 +10357,8 @@ def _block_checks(
         # PDK's pool entries', the toolbox's, whose own tests hold them
         # (//ledare/toolbox/signoff/pools).
         symmetry = [
-            Label("//ledare/signoff/symmetry:plan_rust"),
-            Label("//ledare/signoff/symmetry:read_rust"),
+            Label("//ledare/signoff/symmetry:plan"),
+            Label("//ledare/signoff/symmetry:read"),
             Label("//ledare/signoff/symmetry:symmetry_report"),
         ]
         programs += symmetry

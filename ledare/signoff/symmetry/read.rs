@@ -8,7 +8,7 @@
 //! `SymmetryReadings`) in place of the block's spec, its extracted netlist
 //! and its pool:
 //!
-//!     read_rust --block=<target> --pdk=<name> --descriptor=<path>
+//!     read --block=<target> --pdk=<name> --descriptor=<path>
 //!         --facts=<path> --extraction=<path> --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
@@ -20,7 +20,7 @@
 //! The netlist extracted from the layout is the extraction's typed result
 //! (`--extraction`), a block's or a test's fixture's. It
 //! refuses an extracted netlist that doesn't name its nets as the
-//! schematic does, as the pool's planning does (plan_rust.rs); reduces the
+//! schematic does, as the pool's planning does (plan.rs); reduces the
 //! calibration that the pool measured, from its terminal plan,
 //! `--simulation-manifest`, and its results, each session held to what it
 //! read back; records what the spec says of its typical DC state; and
@@ -78,7 +78,7 @@ struct Given {
 
 /// The options of `argv`; why not, its two lines.
 fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
-    let given = parse_with("read_rust", READ, STYLE, argv)?;
+    let given = parse_with("read", READ, STYLE, argv)?;
     let path = |name: &str| given.path(name).map(PathBuf::from).unwrap_or_default();
     Ok(Given {
         files: files(&given),
@@ -132,5 +132,5 @@ fn main() {
 }
 
 #[cfg(test)]
-#[path = "read_rust_tests.rs"]
+#[path = "read_tests.rs"]
 mod tests;

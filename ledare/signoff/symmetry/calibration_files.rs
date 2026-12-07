@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What the symmetry calibration's programs in Rust, its pool's planner
-//! (plan_rust.rs) and its readings' writer (read_rust.rs), read of their
+//! (plan.rs) and its readings' writer (read.rs), read of their
 //! command lines and of their files, each as plan.py and read.py read
 //! theirs, a file named by its path: the block's target, the PDK by its
 //! name, its descriptor and what Ledare's planning reads of its simulator

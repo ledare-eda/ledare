@@ -1516,7 +1516,7 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/symmetry/read_rust",
+    executable = "ledare/signoff/symmetry/read",
     files = [
         "--simulation-results=mismatch=|ledare/sim/sessions/solve/mismatch_results#3",
         "--simulation-results=ordinary=|ledare/sim/sessions/solve/ordinary_results#3",

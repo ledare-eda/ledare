@@ -13,10 +13,10 @@ maps, the same bytes in every process; and symmetry intents that the check
 can't read, refused in process before the netlist is read, as the
 report's program refuses them.
 
-The readings' action's program is Rust, ledare/signoff/symmetry:read_rust,
+The readings' action's program is Rust, ledare/signoff/symmetry:read,
 whose order of refusals, of a netlist not named as the schematic, of a
 calibration that it can't reduce and of intents that the check can't read,
-its own tests hold (read_rust_tests.rs and
+its own tests hold (read_tests.rs and
 ledare/signoff/measure/symmetry_readings_tests.rs)."""
 
 from __future__ import annotations
