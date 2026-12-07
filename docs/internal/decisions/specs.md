@@ -968,61 +968,61 @@ expectation converts the value. Requirements, parameters and PDK files keep the
 ordinary dimension rule (`quantity.check`). A result that isn't what its type
 declares, or has a quantity in another unit than its field states (even of the
 same dimension), is refused with a `ProtocolError` or `QuantityError` (or a
-per-call refusal recorded as the test case's error at the runner's boundary): a
-result of another message type naming both types, and a quantity naming the
-measure or the type and the field's path and, where its unit is one of the
-field's dimension, both units and what to change (return it in the stated unit,
-or state the returned unit as the field's `(ledare.dimension)`; for a level,
-return the field's linear unit and state the limit in the level), which fails
-the test's case at that condition before the test runs, where it failed at
-`expect`, after its pool, or passed where a limit shared the wrong dimension.
-Downstream types that returned another unit of their field's dimension now fail
-at extraction and at the runner's boundary with that message; in this
-repository, only `gain.proto`'s `phase_margin` differed (`"rad"` vs returned
-`"deg"`, updated to `"deg"`). A check costs about 1 us a quantity and 5 us a
-message, against simulations of seconds. Python benches declared their results
-alike until step 8 of proposals/done/measurement_api.md deleted them:
-`@measurement` required `result=`, a message class or `dimension("V")`, a
-`Quantity` of a dimension, which `MeasurementCall.read` checked as it read each
-result (`ResultError`). The sign-off's own measurements, whose results are
-waveforms and per-device figures that a check computes with rather than figures
-that a spec holds, declare messages too: of the package that owns the
-measurement, as signoff/channels.proto's `ActivityChannels`, or the state
-message of its last stage where that holds the result, as the electromigration
-check's `DcTerminalsState` and the symmetry check's `CalibrationState`, which
-their readings programs read in Rust (ledare/signoff/measure). When those
-readings were Python, converting a period's arrays to repeated doubles and back
-cost about 20 ns a double each way under upb, filled from `tolist()` and read by
-`np.fromiter`: reading one of the double tail's activities at a condition, 120
-waveforms of 419 times, took 3.1 rather than 1.9 ms, about half a second of its
-electromigration check's 12 s and its voltage check's 5 s, at 75 conditions. A
-spec's expressions read results as they are, and a limit that it computes is an
-expression, whose units the format combines, `0.95 * condition().vdd`, where a
-Python spec made a quantity of it by hand; the format's checker reads a result's
-schema and types each quantity figure in its exact stated unit. *Rejected:* a
-second option, `(ledare.unit)`, beside `(ledare.dimension)` (every type in the
-repository already returns one fixed unit per field and all but one already
-returned the stated one, a level's dimension can't be read from its unit because
-`dB` is of any ratio, and every reader of the option would learn a second one);
-the unit carried in the type's `Description`, found by running the type (a
-description is made before anything simulates); the unit at the expectation
-(proposals/done/units.md's interim, which left each spec to restate it);
-dataclass results, with a dimension in each field's metadata (a second schema
-beside the proto's, which ty and the data format can't read); `result` optional,
-with a test that scans the source tree's Python for the measurements that omit
-it (a view of every .py file that reruns on any edit, a test that passes
-whatever it finds, and an omission that reads as no one's choice); a declaration
-that checks nothing, `UNDECLARED`, kept for the sign-off's results that no spec
-reads (each reading of them would go unchecked, and a type that only the Python
-states is one that a bench as data can't give); the sign-off's arrays as bytes
-of packed doubles (a schema that doesn't say what they are, for a cost that
-repeated doubles keep small); the sign-off's devices as a repeated entry each,
-in the order in which the reader found them (a list of what is a dict by name,
-for an order that no reader needs); declarations of a list of quantities or a
-dict of messages (forms that a message's repeated fields and maps hold); the
-check where the core reads a figure (only what a test reads, after it starts);
-the check in the Python check's catalog alone (a bench's tests read through the
-bench).
+per-call refusal at the runner's boundary, where the first failed extraction is
+recorded as the test case's error): a result of another message type naming both
+types, and a quantity naming the measure or the type and the field's path and,
+where its unit is one of the field's dimension, both units and what to change
+(return it in the stated unit, or state the returned unit as the field's
+`(ledare.dimension)`; for a level, return the field's linear unit and state the
+limit in the level), which fails the test's case at that condition before the
+test runs, where it failed at `expect`, after its pool, or passed where a limit
+shared the wrong dimension. Downstream types that returned another unit of their
+field's dimension now fail at extraction and at the runner's boundary with that
+message; in this repository, only `gain.proto`'s `phase_margin` differed
+(`"rad"` vs returned `"deg"`, updated to `"deg"`). A check costs about 1 us a
+quantity and 5 us a message, against simulations of seconds. Python benches
+declared their results alike until step 8 of proposals/done/measurement_api.md
+deleted them: `@measurement` required `result=`, a message class or
+`dimension("V")`, a `Quantity` of a dimension, which `MeasurementCall.read`
+checked as it read each result (`ResultError`). The sign-off's own measurements,
+whose results are waveforms and per-device figures that a check computes with
+rather than figures that a spec holds, declare messages too: of the package that
+owns the measurement, as signoff/channels.proto's `ActivityChannels`, or the
+state message of its last stage where that holds the result, as the
+electromigration check's `DcTerminalsState` and the symmetry check's
+`CalibrationState`, which their readings programs read in Rust
+(ledare/signoff/measure). When those readings were Python, converting a period's
+arrays to repeated doubles and back cost about 20 ns a double each way under
+upb, filled from `tolist()` and read by `np.fromiter`: reading one of the double
+tail's activities at a condition, 120 waveforms of 419 times, took 3.1 rather
+than 1.9 ms, about half a second of its electromigration check's 12 s and its
+voltage check's 5 s, at 75 conditions. A spec's expressions read results as they
+are, and a limit that it computes is an expression, whose units the format
+combines, `0.95 * condition().vdd`, where a Python spec made a quantity of it by
+hand; the format's checker reads a result's schema and types each quantity
+figure in its exact stated unit. *Rejected:* a second option, `(ledare.unit)`,
+beside `(ledare.dimension)` (every type in the repository already returns one
+fixed unit per field and all but one already returned the stated one, a level's
+dimension can't be read from its unit because `dB` is of any ratio, and every
+reader of the option would learn a second one); the unit carried in the type's
+`Description`, found by running the type (a description is made before anything
+simulates); the unit at the expectation (proposals/done/units.md's interim,
+which left each spec to restate it); dataclass results, with a dimension in each
+field's metadata (a second schema beside the proto's, which ty and the data
+format can't read); `result` optional, with a test that scans the source tree's
+Python for the measurements that omit it (a view of every .py file that reruns
+on any edit, a test that passes whatever it finds, and an omission that reads as
+no one's choice); a declaration that checks nothing, `UNDECLARED`, kept for the
+sign-off's results that no spec reads (each reading of them would go unchecked,
+and a type that only the Python states is one that a bench as data can't give);
+the sign-off's arrays as bytes of packed doubles (a schema that doesn't say what
+they are, for a cost that repeated doubles keep small); the sign-off's devices
+as a repeated entry each, in the order in which the reader found them (a list of
+what is a dict by name, for an order that no reader needs); declarations of a
+list of quantities or a dict of messages (forms that a message's repeated fields
+and maps hold); the check where the core reads a figure (only what a test reads,
+after it starts); the check in the Python check's catalog alone (a bench's tests
+read through the bench).
 
 **A measurement type's result has no extensions.** Neither the result message
 nor any message reachable through its fields (singular, repeated, or map values)
