@@ -43,6 +43,12 @@ pub fn end_pad_reach(cut: &Rect) -> i128 {
     let span = cut.spans().0.max(cut.spans().1);
     i128::from(end_pads::REMOTE).max(2 * span)
 }
+
+/// How far from `cut` an added same-net shape can directly alter an end-pad
+/// reading (far station, narrow-line width, or opposite-side corridor).
+pub fn end_pad_window(cut: &Rect) -> i128 {
+    end_pad_reach(cut).max(i128::from(end_pads::BESIDE))
+}
 pub const POLY_TO_COMP: &str = "poly-to-diffusion spacing";
 /// Why the same-net fill doesn't close a pad's notch, each a clause that
 /// follows the old relaxed_rules.py's `NOTCH`.

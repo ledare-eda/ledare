@@ -18,7 +18,7 @@ package(
 # diagram of its own, as a specimen of a child's stacked pin.
 exports_files(
     ["inverter.schi"],
-    visibility = ["//framework_tests/private:__pkg__"],
+    visibility = ["//blocks:users"],
 )
 
 proto_library(

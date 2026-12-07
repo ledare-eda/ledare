@@ -2997,6 +2997,7 @@ fn exposed_end_after_withdrawal_is_rejudged_not_stamped_with_unrelated_blocker()
         &ordered_idx,
         &obstacles,
         &added_shapes,
+        &HashSet::new(),
         &mut reading,
     )
     .expect("reconcile_surviving");
@@ -3257,4 +3258,285 @@ fn late_round_pad_acquiring_second_conductor_on_enrolled_foreign_cut_is_judged()
     // Unrelated cuts were read only during the initial 4 rounds (4 * 20 = 80),
     // never rescanned in round 5+ when only `target` was in the affected worklist.
     assert_eq!(cand.unrelated_reads, 80);
+}
+
+#[test]
+fn spacing_blocker_from_disappeared_provisional_pad_is_revalidated() {
+    // Net `a` (as in `a_pad_that_a_withdrawn_pad_covered_goes_without_too`)
+    // draws provisional pads in round 1 (`upper` around y = 485..745, x = -190..190)
+    // and withdraws them in round 2 / `withdrawn_notches`. Cut `b` stands right
+    // beside `upper`'s provisional pad (x = 460, gap < 230 nm to x = 190 + wider
+    // pad edge) and is read in round 2 while `upper`'s provisional pad is present,
+    // so round 2 records `SPACING` on `b`. Once `upper`'s pad disappears,
+    // `reconcile_surviving` revalidates `b` (not an intentional withdrawal) and
+    // draws `b`'s pad against the surviving geometry.
+    struct DelayedCut {
+        inner: Read,
+        delayed_cut: usize,
+        skip_rounds: usize,
+    }
+    impl Candidates<Infallible> for DelayedCut {
+        fn read(
+            &mut self,
+            tech: &Tech,
+            cut: usize,
+            at: &Scoped,
+            shapes: &NetShapes,
+        ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+            if cut == self.delayed_cut && self.skip_rounds > 0 {
+                self.skip_rounds -= 1;
+                return Ok(Vec::new());
+            }
+            self.inner.read(tech, cut, at, shapes)
+        }
+    }
+
+    let gf = gf();
+    let lower = s("via1", -130, -35, 130, 225, "a");
+    let upper = s("via1", -130, 485, 130, 745, "a");
+    let strip = Kept {
+        relaxed_strip: true,
+        ..s("m1", -180, -95, 180, 220, "a")
+    };
+    // `b` is a vertical m1 line [510, 770] x [425, 1400] with via1 [510, 770] x [485, 745]:
+    // - `b_m1` (x0 = 510) clears `upper`'s round-1 pad (x1 = 190) and round-2
+    //   pad (x1 = 250) by >= 260 nm (GF180MCU D relaxed m1 space), so `a` runs
+    //   its full withdrawal sequence;
+    // - `b` is delayed 2 rounds so round 3 judges `b`'s end pad [450, 830] x [425, 805]
+    //   against `upper`'s provisional round-2 pad (x1 = 250 -> gap 200 nm < 260 nm),
+    //   recording `SPACING` on `b`;
+    // - once `withdrawn_notches` withdraws `upper`'s pad, `reconcile_surviving`
+    //   revalidates `b` (not an intentional withdrawal) and draws `b`'s pad
+    //   against `a`'s surviving obstacle (x1 = 130 -> gap 320 nm >= 260 nm).
+    let b_cut = s("via1", 510, 485, 770, 745, "b");
+    let b_m1 = s("m1", 510, 425, 770, 1400, "b");
+    let cuts = [own(lower.clone()), own(upper.clone()), own(b_cut.clone())];
+    let obstacles = ordered(vec![
+        own(strip),
+        own(s("m1", -130, -95, 130, 805, "a")),
+        own(s("m1", 270, -740, 530, -340, "y")),
+        own(lower),
+        own(upper),
+        own(b_cut),
+        own(b_m1),
+    ]);
+    let images = HashMap::new();
+    let mut cand = DelayedCut {
+        inner: Read(Reading::EndPads),
+        delayed_cut: 2,
+        skip_rounds: 2,
+    };
+    let found = end_pads(
+        &gf,
+        &gf,
+        &room(BOX),
+        &cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut cand,
+    )
+    .expect("end_pads");
+    let b_outcome = found.iter().find(|o| o.cut == 2).expect("outcome for b");
+    assert!(
+        b_outcome.pad.is_some() && b_outcome.why.is_empty(),
+        "b must draw its pad once a's provisional pad disappears: {found:?}"
+    );
+    let a_lower = found
+        .iter()
+        .find(|o| o.cut == 0)
+        .expect("outcome for lower");
+    let a_upper = found
+        .iter()
+        .find(|o| o.cut == 1)
+        .expect("outcome for upper");
+    assert_eq!(a_lower.why, SPACING);
+    assert_eq!(a_upper.why, UNCOVERED_NOTCH);
+}
+
+#[test]
+fn late_round_component_bridge_beyond_discovery_radius_schedules_cut() {
+    // Cut 0 (`target`) at (0, 0) has two disconnected m1 pieces:
+    //   - near piece covering the cut: [-190, 190] x [-140, 140] and vertical
+    //     leg [-140, 140] x [-2500, -140];
+    //   - far-station piece at x = -630: [-1000, -400] x [-140, 140] and vertical
+    //     leg [-1000, -720] x [-2500, -140].
+    // The two legs stop 580 nm apart at y = -2500 (2,500 nm below `target`,
+    // well outside `end_pad_window` = 1,000 nm). Four chained cuts cascade
+    // across rounds 1..4, and the round-4 pad bridges [-720, -140] x [-2500, -2220].
+    // Component-merge scheduling must enqueue `target` for round 5 and draw its pad.
+    let gf = gf();
+    let target_cut = own(s("via1", -130, -130, 130, 130, "a"));
+    let chain_x = |k: i64| 3_000 + 2_000 * k;
+    let mut cuts: Vec<Scoped> = vec![target_cut.clone()];
+    for k in 0..4 {
+        let x = chain_x(k);
+        cuts.push(own(s("via1", x - 130, -130, x + 130, 130, "a")));
+    }
+    let bridge_pad = own(s("m1", -720, -2500, -140, -2220, "a"));
+    let bridge_line = own(s("m1", -720, -2500, -140, -2220, "a"));
+    let chain_pad = |k: i64| {
+        if k == 3 {
+            bridge_pad.clone()
+        } else {
+            let x = chain_x(k);
+            own(s("m2", x - 190, -190, x + 190, 190, "a"))
+        }
+    };
+    let chain_line = |k: i64| {
+        if k == 3 {
+            bridge_line.clone()
+        } else {
+            let x = chain_x(k);
+            own(s("m2", x - 140, -190, x + 140, 1000, "a"))
+        }
+    };
+    let mut obstacles = cuts.clone();
+    // Near piece covering `target` + leg down to y = -2500 (right edge stops at 190).
+    obstacles.push(own(s("m1", -190, -140, 190, 140, "a")));
+    obstacles.push(own(s("m1", -140, -2500, 140, -140, "a")));
+    // Far-station piece at x = -630 + leg down to y = -2500 (gap of 210 nm to
+    // near piece at y = 0 would be a notch; keep gap 250 nm: [-1000, -440]).
+    obstacles.push(own(s("m1", -1000, -140, -440, 140, "a")));
+    obstacles.push(own(s("m1", -1000, -2500, -720, -140, "a")));
+    let obstacles = ordered(obstacles);
+
+    struct BridgeCascade {
+        read_target: Read,
+        chain_lines: Vec<Scoped>,
+        chain_pads: Vec<Scoped>,
+    }
+    impl Candidates<Infallible> for BridgeCascade {
+        fn read(
+            &mut self,
+            tech: &Tech,
+            cut: usize,
+            at: &Scoped,
+            shapes: &NetShapes,
+        ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+            if cut == 0 {
+                return self.read_target.read(tech, cut, at, shapes);
+            }
+            let k = cut - 1;
+            let ready = k == 0
+                || shapes
+                    .all()
+                    .iter()
+                    .any(|s| s.shape == self.chain_pads[k - 1].shape);
+            if ready {
+                Ok(vec![(
+                    self.chain_lines[k].clone(),
+                    self.chain_pads[k].clone(),
+                )])
+            } else {
+                Ok(Vec::new())
+            }
+        }
+    }
+
+    let mut cand = BridgeCascade {
+        read_target: Read(Reading::EndPads),
+        chain_lines: (0..4).map(chain_line).collect(),
+        chain_pads: (0..4).map(chain_pad).collect(),
+    };
+    let images = HashMap::new();
+    let big_room = room(Rect::new(-5_000, -5_000, 15_000, 5_000));
+    let found = end_pads(
+        &gf,
+        &gf,
+        &big_room,
+        &cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut cand,
+    )
+    .expect("end_pads");
+    let target_outcome = found
+        .iter()
+        .find(|o| o.cut == 0 && o.line.shape.layer == "m1")
+        .expect("target must be scheduled and judged after round-4 component bridge");
+    assert!(
+        target_outcome.pad.is_some(),
+        "target must draw its m1 pad after round-4 bridge: {target_outcome:?}"
+    );
+}
+
+#[test]
+fn mirror_partner_with_no_image_pad_is_reopened_with_exposed_member() {
+    // Mirror pair `p` (x = -2000) and `q` (x = +2000) across x = 0, alongside
+    // net `a`'s withdrawal. While `p` is suppressed in the initial rounds, `q`
+    // gets `NO_IMAGE_PAD`. Once net `a`'s withdrawal triggers reconciliation and
+    // `p` becomes eligible, retry must reopen `q` together with `p` so the
+    // mirror group draws both pads.
+    struct HiddenPartner {
+        inner: Read,
+        hidden_cut: usize,
+        hide_calls: usize,
+    }
+    impl Candidates<Infallible> for HiddenPartner {
+        fn read(
+            &mut self,
+            tech: &Tech,
+            cut: usize,
+            at: &Scoped,
+            shapes: &NetShapes,
+        ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+            if cut == self.hidden_cut && self.hide_calls > 0 {
+                self.hide_calls -= 1;
+                return Ok(Vec::new());
+            }
+            self.inner.read(tech, cut, at, shapes)
+        }
+    }
+
+    let gf = gf();
+    let lower = s("via1", -130, -35, 130, 225, "a");
+    let upper = s("via1", -130, 485, 130, 745, "a");
+    let strip = Kept {
+        relaxed_strip: true,
+        ..s("m1", -180, -95, 180, 220, "a")
+    };
+    let (p_cut, p_m1) = via1("p", -2000);
+    let (q_cut, q_m1) = via1("q", 2000);
+    let cuts = [
+        own(lower.clone()),
+        own(upper.clone()),
+        p_cut.clone(),
+        q_cut.clone(),
+    ];
+    let obstacles = ordered(vec![
+        own(strip),
+        own(s("m1", -130, -95, 130, 805, "a")),
+        own(s("m1", 270, -740, 530, -340, "y")),
+        own(lower),
+        own(upper),
+        p_cut,
+        p_m1,
+        q_cut,
+        q_m1,
+    ]);
+    let images = HashMap::from([
+        ("p".to_string(), "q".to_string()),
+        ("q".to_string(), "p".to_string()),
+    ]);
+    let mut cand = HiddenPartner {
+        inner: Read(Reading::EndPads),
+        hidden_cut: 2,
+        hide_calls: 2,
+    };
+    let found = end_pads(
+        &gf,
+        &gf,
+        &room(Rect::new(-4000, -4000, 4000, 4000)),
+        &cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut cand,
+    )
+    .expect("end_pads");
+    let p_outcome = found.iter().find(|o| o.cut == 2).expect("outcome for p");
+    let q_outcome = found.iter().find(|o| o.cut == 3).expect("outcome for q");
+    assert!(
+        p_outcome.pad.is_some() && q_outcome.pad.is_some(),
+        "mirror pair (p, q) must reopen and draw both pads together: p={p_outcome:?}, q={q_outcome:?}"
+    );
 }

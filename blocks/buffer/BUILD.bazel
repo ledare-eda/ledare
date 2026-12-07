@@ -20,7 +20,7 @@ package(
 # diagram, as a specimen of a parent landing on its children's stacked pins.
 exports_files(
     ["buffer.schi"],
-    visibility = ["//framework_tests/private:__pkg__"],
+    visibility = ["//blocks:users"],
 )
 
 _PDKS = [
