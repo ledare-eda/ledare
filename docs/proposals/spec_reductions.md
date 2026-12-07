@@ -644,12 +644,18 @@ comparator's owner confirms what the README's one kickback a run is.
    condition: what varies by condition enters through the fixture's sources or
    the instance's parameters"
    ([measurement_types.md](../measurement_types.md#a-type)), so it is a decision
-   of its own, with what wasn't checked here: how a deck states its temperature,
-   whether one DC analysis can sweep it, and that the trim's simulations, alike
-   at every temperature of a test, are simulated once. A trim in a type joins
-   the procedure and the figure that is measured after it; the general form, a
-   bench's instance that reads another's result, is a dependency between calls
-   that a plan doesn't have, and isn't proposed.
+   of its own, to take when a block needs it: a trimmed reference or an RC
+   oscillator, as the next block to build downstream, would ask for it and for
+   the reductions above together. What the deck's compiler shows of it
+   (`ledare/toolbox/ngspice/compile/deck.rs`): a deck states its temperature
+   once, a `.temp` line of its call's condition, so the addition is a
+   simulation's own temperature in that place; it replaces the condition's in
+   the request, so that a trim's simulations, alike at every temperature of a
+   test, are one request and simulated once; and no deck sweeps the temperature
+   inside an analysis, so a search over it is a simulation a temperature. A trim
+   in a type joins the procedure and the figure that is measured after it; the
+   general form, a bench's instance that reads another's result, is a dependency
+   between calls that a plan doesn't have, and isn't proposed.
 2. **A figure at a named point of an axis**, `at(figure, temperature = ...)`,
    for a requirement stated against a reference. Deferred until a requirement
    needs what an instance's `at = pvt(...)` doesn't give: it is a lookup with
