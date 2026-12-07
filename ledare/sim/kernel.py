@@ -1,12 +1,14 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A PDK's simulator run in process, a thin adapter over its two programs
-(proposals/pdk_packages.md, "In-process callers"): `execute` compiles a
+"""A PDK's simulator run in process, through the driver of its two programs
+in Rust (ledare/sim/driver.rs; proposals/pdk_packages.md, "In-process
+callers"), which the framework's decode extension binds: `execute` compiles a
 batch of simulations with the PDK's compile program and solves each of its
 sessions' requests with the PDK's solve program, each a process, as a pool's
 round runs them (ledare/spec/simulation.bzl, `LedareCompile` and the solver
-actions), with ngspice where `ngspice` finds it.
+actions), with ngspice where `ngspice` finds it. This module names what the
+in-process callers import, and finds what the runfiles carry.
 
 The PDK's manifest names both programs, the compile program's own files and
 the directory of each set of models (`PdkManifest.compile_program`,
@@ -26,21 +28,22 @@ plot's Arrow file, which the runner's reader reads through the index
 (ledare/spec/measurements/framework/decode_extension.rs,
 `simulation_results`); no Python reads a plot.
 
-Its failures keep their classes, by the programs' exit statuses: a
-simulation that doesn't compile, the compile program's 1, and a session
-that fails, the solve program's 1, raise SimulationError; a deadline
-passed, the solve program's 3, SimulationTimeout; either's 2, its caller's
-mistake, refused before it simulates, ValueError; and either's 4, or a
-signal that stops it, OSError, the machine's, which says nothing of the
-simulations, so that session_cache doesn't keep it.
+Its failures keep their classes, by the programs' exit statuses, which the
+driver maps (`sim_driver::classified`): a simulation that doesn't compile,
+the compile program's 1, and a session that fails, the solve program's 1,
+raise SimulationError; a deadline passed, the solve program's 3,
+SimulationTimeout; either's 2, its caller's mistake, refused before it
+simulates, ValueError; and either's 4, a signal that stops it, or a status
+that it doesn't define, the compile program's 3 among them, OSError, the
+machine's, which says nothing of the simulations, so that session_cache
+doesn't keep it. The two classes are this module's, which it gives the
+driver at each call.
 """
 
 from __future__ import annotations
 
 import functools
 import hashlib
-import signal
-import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -52,31 +55,14 @@ from python.runfiles import runfiles
 from ledare import runfiles as ledare_runfiles
 from ledare.pdk import pdk as pdk_lib
 from ledare.sim import session_pb2
+from ledare.spec.measurements.framework import _decode
 
 _KERNEL = "ledare/toolbox/ngspice/solver/kernel"
 _NGSPICE = "third_party/ngspice/ngspice"
 
-# The programs' exit statuses where a simulation doesn't compile or a
-# session fails; where their command line is wrong, the caller's mistake;
-# where ngspice ran past its deadline (the solve program's alone); and where
-# their own I/O failed, not the simulations (proposals/pdk_packages.md, "The
-# compile program's batch interface" and "The solver's contract").
-_FAILED = 1
-_USAGE = 2
-_TIMEOUT = 3
-_IO = 4
-
-# The file of a session's protobuf in its directory (solver/lib.rs,
-# `SESSION`).
+# The file of a session's protobuf in its directory (solver/lib.rs and
+# driver.rs, `SESSION`).
 SESSION = "session.binpb"
-
-# The batch's files in its directory, beside each set's directory of
-# sessions, whose names, lower-case letters and digits, none of these is.
-SIMULATIONS = "simulations.binpb"
-COMPILED = "compiled.binpb"
-_STATE = "_state.binpb"
-_REQUESTS = "_requests"
-_PLOTS = "_plots"
 
 
 class SimulationError(RuntimeError):
@@ -86,6 +72,10 @@ class SimulationError(RuntimeError):
 
 class SimulationTimeout(SimulationError):
     """ngspice ran past its deadline, which a busy machine may make."""
+
+
+# What the driver raises of a program's 1 and of the solve program's 3.
+_CLASSES = (SimulationError, SimulationTimeout)
 
 
 def digest(request: bytes) -> str:
@@ -130,44 +120,6 @@ def ngspice() -> tuple[str, dict[str, str]]:
     return path, found.EnvVars()
 
 
-def _signal(number: int) -> str:
-    """The signal's name, or its number where it has none."""
-    try:
-        return signal.Signals(number).name
-    except ValueError:
-        return f"signal {number}"
-
-
-def _ran(command: Sequence[str], what: str, *, deadline: bool = False) -> None:
-    """Runs `command`, the program `what`, mapping its exit status to its
-    class (proposals/pdk_packages.md, "In-process callers"): 1
-    SimulationError, a simulation that doesn't compile or a session that
-    fails; 2 ValueError, its caller's mistake; 3 SimulationTimeout of a
-    program that defines it, one given a `deadline`, the solve program; 4
-    or a signal OSError, the machine's; and any other status, which neither
-    program defines, the compile program's 3 among them, OSError too, as a
-    program that doesn't keep its contract; each in the program's words."""
-    completed = subprocess.run(list(command), capture_output=True, check=False)
-    if completed.returncode < 0:
-        raise OSError(f"{what} was stopped by {_signal(-completed.returncode)}")
-    if completed.returncode:
-        message = completed.stderr.decode(errors="replace").removesuffix("\n")
-        if completed.returncode == _FAILED:
-            raise SimulationError(
-                message or f"{what} failed with status {completed.returncode}"
-            )
-        if completed.returncode == _USAGE:
-            raise ValueError(message)
-        if completed.returncode == _TIMEOUT and deadline:
-            raise SimulationTimeout(message)
-        if completed.returncode == _IO:
-            raise OSError(message)
-        raise OSError(
-            f"{what} exited with status {completed.returncode}, which it doesn't "
-            f"define: {message}"
-        )
-
-
 def solve(
     request: bytes,
     plots: Sequence[str],
@@ -191,26 +143,27 @@ def solve(
     is None, with `ngspice` in `environment` and, given a `timeout` in
     seconds, kills ngspice past that and raises SimulationTimeout; it raises
     SimulationError where the session fails, and OSError where the program's
-    own I/O does or a signal stops it. Returns the session's protobuf."""
-    written = files(plots, directory)
-    with tempfile.TemporaryDirectory(prefix="ledare-solve-") as temporary:
-        given = Path(temporary) / "request.binpb"
-        given.write_bytes(request)
-        _ran(
-            [
-                program or _kernel(),
-                f"--request={given}",
-                f"--output={written[0]}",
-                *(f"--plot={plot}" for plot in written[1:]),
-                f"--model-root={model_root}",
-                f"--ngspice={ngspice}",
-                *(f"--env={name}={value}" for name, value in environment.items()),
-                *([f"--timeout-s={timeout}"] if timeout is not None else []),
-            ],
-            "the solve program",
-            deadline=True,
+    own I/O does or a signal stops it. The request is written in a directory
+    of its own in `tempfile.gettempdir()`, as Python's `tempfile` would make
+    it. Returns the session's protobuf (`sim_driver::solve_request`)."""
+    return session_pb2.SessionResult.FromString(
+        _decode.solve(
+            request,
+            list(plots),
+            model_root,
+            ngspice,
+            environment,
+            timeout,
+            directory,
+            program or _kernel(),
+            tempfile.gettempdir(),
+            _CLASSES,
         )
-    return session_pb2.SessionResult.FromString(written[0].read_bytes())
+    )
+
+
+# The driver's own solve, which `execute` runs in Rust rather than calling.
+_SOLVE = solve
 
 
 class Solve(Protocol):
@@ -292,6 +245,20 @@ class Compiled:
         return dict(self.requests)[set_name].joinpath(f"{session}.binpb").read_bytes()
 
 
+def _listed(
+    found: tuple[
+        Path,
+        Path,
+        list[tuple[str, Path]],
+        list[tuple[str, Path]],
+        dict[str, list[tuple[str, list[str]]]],
+    ],
+) -> tuple[Compiled, dict[str, list[tuple[str, list[str]]]]]:
+    """The batch that the driver gives, and each set's sessions."""
+    simulations, index, results, requests, sessions = found
+    return Compiled(simulations, index, tuple(results), tuple(requests)), sessions
+
+
 def compile_batch(
     simulations: bytes, given: Simulator, directory: Path
 ) -> tuple[Compiled, dict[str, list[tuple[str, list[str]]]]]:
@@ -299,46 +266,19 @@ def compile_batch(
     first stage, with `given`'s compile program, into `directory`, an empty
     directory of the caller's: the batch (`Compiled`), each set's directory
     of sessions not yet made, and each set's sessions, by the set's name,
-    each its name and its plots' files, in their names' order. Raises
-    SimulationError, in the compile program's words, where a simulation
-    doesn't compile."""
-    path = directory / SIMULATIONS
-    path.write_bytes(simulations)
-    requests = directory / _REQUESTS
-    plots = directory / _PLOTS
-    _ran(
-        [
+    each its name and its plots' files, in their names' order
+    (`sim_driver::compile`). Raises SimulationError, in the compile
+    program's words, where a simulation doesn't compile."""
+    return _listed(
+        _decode.compile_batch(
+            simulations,
             given.compile,
-            *given.arguments,
-            f"--simulations={path}",
-            "--stage=0",
-            f"--compiled={directory / COMPILED}",
-            f"--next-state={directory / _STATE}",
-            *(f"--requests={name}={requests / name}" for name, _ in given.sets),
-            f"--plots={plots}",
-        ],
-        "the compile program",
-    )
-    sessions: dict[str, list[tuple[str, list[str]]]] = {}
-    for name, _ in given.sets:
-        found = sorted(requests.joinpath(name).glob("*.binpb"))
-        sessions[name] = [
-            (
-                request.stem,
-                sorted(
-                    marker.name for marker in plots.joinpath(request.stem).glob("*")
-                ),
-            )
-            for request in found
-        ]
-    return (
-        Compiled(
-            simulations=path,
-            index=directory / COMPILED,
-            results=tuple((name, directory / name) for name, _ in given.sets),
-            requests=tuple((name, requests / name) for name, _ in given.sets),
-        ),
-        sessions,
+            list(given.arguments),
+            given.solve,
+            list(given.sets),
+            directory,
+            _CLASSES,
+        )
     )
 
 
@@ -354,26 +294,29 @@ def execute(
 ) -> Compiled:
     """Compiles `simulations`, a `StageSimulations`' bytes, with `pdk`'s
     compile program once (`compile_batch`), and solves each of its sessions'
-    requests with its solve program on its set's models (`solve`, or the
-    `Solve` given), each within `timeout` seconds, into `directory`, its
-    caller's, an empty directory, which it keeps until it has read what it
-    needs of the sessions' files, and which nothing else writes. Raises as
-    `compile_batch` and `solve` do; a failure leaves the sessions solved before
-    it."""
+    requests with its solve program on its set's models (`solve`, which the
+    driver runs itself, each session's protobuf read and decoded as `solve`
+    reads and decodes it, or the `Solve` given, which it calls), each within
+    `timeout` seconds, into `directory`, its caller's, an empty directory,
+    which it keeps until it has read what it needs of the sessions' files,
+    and which nothing else writes (`sim_driver::execute`). Raises as
+    `compile_batch` and `solve` do; a failure leaves the sessions solved
+    before it."""
     given = simulator(pdk)
-    compiled, sessions = compile_batch(simulations, given, directory)
-    for name, model_root in given.sets:
-        results = directory / name
-        results.mkdir()
-        for session, plots in sessions[name]:
-            solve(
-                compiled.request(name, session),
-                plots,
-                model_root,
-                ngspice,
-                environment,
-                timeout=timeout,
-                directory=results / session,
-                program=given.solve,
-            )
+    compiled, _ = _listed(
+        _decode.execute(
+            simulations,
+            given.compile,
+            list(given.arguments),
+            given.solve,
+            list(given.sets),
+            ngspice,
+            environment,
+            timeout,
+            directory,
+            None if solve is _SOLVE else solve,
+            session_pb2.SessionResult.FromString,
+            _CLASSES,
+        )
+    )
     return compiled

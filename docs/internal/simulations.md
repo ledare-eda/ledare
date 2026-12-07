@@ -545,14 +545,15 @@ whereas the actions of Bazel's pools and spec checks' reports have none
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
 "A simulation pool's actions and a spec check's report actions have no deadline
 of their own"). A test that simulates a testbench of its own, as the PDKs'
-conformance tests do, compiles it with the deck compiler at a condition and
-simulates it with the kernel in process
-(`ledare/spec/measurements/framework/measured.py`: `compiled`, `simulated` and
-`analysed`), each session alone, held to its read-back of every seed that it
-simulated, as a script's call is (`sessions.simulated`, beside it); where its
-Monte Carlo samples share sessions, it shares their results
-(`ledare/sim/session_cache.py`), so that each session simulates once. Each finds
-ngspice in its runfiles with `kernel.ngspice`.
+conformance tests do, compiles it with the PDK's compile program at a condition
+and simulates it with its solve program in process, each a process that the
+driver of the two programs runs (`ledare/sim/driver.rs`, through
+`ledare/sim/kernel.py`; `ledare/spec/measurements/framework/measured.py`:
+`compiled`, `simulated` and `analysed`), each session alone, held to its
+read-back of every seed that it simulated, as a script's call is
+(`sessions.simulated`, beside it); where its Monte Carlo samples share sessions,
+it shares their results (`ledare/sim/session_cache.py`), so that each session
+simulates once. Each finds ngspice in its runfiles with `kernel.ngspice`.
 
 ## The sign-off checks' fixtures' pools
 

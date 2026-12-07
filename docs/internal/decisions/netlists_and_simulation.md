@@ -939,6 +939,108 @@ timeout (a build action that fails fails its test to build, whatever ends it);
 writing a result that says so, for the test to report (it would cache the
 failure).
 
+**In-process callers drive a PDK's two programs through a driver in Rust,
+`sim_driver`, which the framework's decode extension binds for kernel.py.** A
+call answered alone (data_run.py), measured.py, the testing facade and Ledare's
+tests simulate in their own process through `kernel.execute`, `compile_batch`
+and `solve` (proposals/pdk_packages.md, "In-process callers"), whose work is the
+driver's (ledare/sim/driver.rs, `//ledare/sim:driver`): it writes the batch's
+file of simulations, runs the compile program once on it as a pool's first
+stage, lists each set's sessions of the requests and plots' markers that it
+wrote, and runs the solve program on each, each a process, waiting on them
+without the GIL, into the directory that the caller gives, which holds what the
+Python adapter of step 6.6 left there to the byte: `simulations.binpb`,
+`compiled.binpb`, `_state.binpb`, `_requests/<set>/`, `_plots/` and
+`<set>/<session>/`; of each session that it solves itself, it reads the
+session's protobuf and has kernel.py decode it before the next, so that one
+missing or that doesn't decode raises `FileNotFoundError` or `DecodeError`, as
+`kernel.solve` raises them. It runs each program as Python's `subprocess.run`
+ran the adapter's, with `close_fds` and `restore_signals`: the caller's standard
+input and environment, every other descriptor marked to close at the exec
+(`close_range`'s `CLOSE_RANGE_CLOEXEC`, or, where the kernel lacks it, each up
+to the highest that the process holds, listed before the fork, and its limit),
+so that the pipe by which Rust's `Command` hears of an exec that fails stays
+open until the exec, and SIGPIPE and SIGXFSZ, which Python ignores, at their
+defaults, in the child before its exec (`pre_exec`). It asks its caller whether
+to stop before each program starts, by a deadline at least every 50 ms as it
+runs (`ASK_EVERY`), whatever comes on its pipes, and once it has exited, which
+runs Python's signal handlers: one that raises, as SIGINT's, stops the batch
+before its next program, a program that runs killed and reaped, and its
+exception raised, as `subprocess.run` raised it, though only the caller was sent
+the signal, and a program that ends before an ask doesn't put it off. Each
+program is a process group of its own, which a cancellation kills whole, so that
+ngspice goes with the solve program that started it, with no change to the solve
+program; and a terminal's interrupt, which its foreground group gets, reaches
+the caller alone, whose handler stops the program. A program then outlives a
+caller killed outright, which takes no handler, as a kill of the caller's group
+no longer reaches it; under Bazel's sandbox the test's own PID namespace ends it
+with the test. A request of `solve`'s bytes is written in a directory of its own
+in Python's `tempfile.gettempdir()`, which kernel.py gives the driver, a
+caller's `tempfile.tempdir` among it. It maps each exit to its class in the
+programs' words (`classified`): a program's 1 `SimulationError`, the solve
+program's 3 `SimulationTimeout`, a 2 `ValueError`, and a 4, a signal by its name
+as Python's `signal.Signals` names it, or a status that the program doesn't
+define, the compile program's 3 among them, `OSError`; a program that can't
+start, or a file of the batch that can't be written, raises the `OSError` of its
+errno and its path, as Python's `subprocess` and its own I/O raised them. The
+deadline is the caller's alone, which it gives the solve program
+(`--timeout-s`), as above. kernel.py keeps every name that its callers import,
+each a binding of the driver's through `_decode`: the two classes stay
+kernel.py's, which each call gives the driver, as no exception that the
+extension defined could reach `ty` through its stubs; a `Solve` that a caller
+gives `execute`, as session_cache's, a stress test's model root of its own or a
+test's stand-in, the driver calls for each session in its place, holding the
+GIL, with the very objects that `execute` was given and the session's directory
+in its set's, where `kernel.solve` itself is solved in Rust; and
+`compile_batch`, which `compile_responses` and `measured.alone` call, is the
+driver's `compile`. The driver knows the programs by what the PDK's manifest
+names and by their interfaces (the compile program's batch interface and the
+solver's contract), links no simulator's format and reaches nothing of the
+toolbox, so the decode extension, which isn't `testonly`, keeps the toolbox's
+rule (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package,
+..."); no action's program links it
+(`//ledare/spec/measurements:programs_link_test`), and Bazel's pools run the two
+programs themselves, so changing it reruns no `LedarePlan`, `LedareCompile`,
+`LedareSimulate` or report action. It holds no lock and no global: a child
+forked of its caller while another thread is in it, waiting on a program or in a
+caller's `Solve`, drives the programs as its parent does (kernel_test.py,
+`ForkTest`), as session_cache and decode's `Kept` serve forked callers. It
+differs from the Python adapter in one way, outside the programs' contracts:
+`execute` hands the solve program each session's request by its file in the
+batch, `_requests/<set>/<session>.binpb`, where the adapter copied its bytes to
+a temporary file first (`solve` of a request's bytes still does). *Rejected:*
+keeping the adapter in Python (the batch's driver, its exit classes and its
+words in a language that Ledare is moving away from, beside the reader of the
+same batch in Rust); an extension of its own (a new module, where the decode
+extension already makes the batch, `batch` and `alone`, and reads its results,
+`simulation_results`, so that the directories that it reads in place are ones
+that the same extension's driver wrote); the runner's extension, `_runner` (it
+plans a spec's first round for data_run.py alone, and neither sessions.py nor
+compile_rust.py loads it); a driver in the toolbox (the driver reads no
+simulator's format, and the framework's own extension may link nothing of the
+toolbox); the classes defined in Rust (`create_exception!` gives the stub
+generator nothing to describe, so the module's stub turns incomplete and `ty`
+can't check the classes' uses); a Rust callback for a `Solve` given (the
+callers' `Solve`s are Python, and wrap `kernel.solve` or share its results
+across a test's threads); a program spawned as Rust's `Command` spawns it by
+default, through `posix_spawn` (it passes every descriptor that the caller holds
+without close-on-exec, as a Python test's inheritable pipe, whose reader then
+waits on the program, and SIGXFSZ ignored, so that a write past `RLIMIT_FSIZE`
+fails where Python's program died of the signal); descriptors closed in the
+child rather than marked (it would close the pipe by which `Command` hears of an
+exec that fails); waiting on the program without asking the caller (a signal
+that only the caller is sent, as a test's timeout or a raising SIGTERM handler,
+waited for the program's end, which a hung program, without a deadline, never
+reaches); asking the caller only as a program runs, once per `ASK_EVERY` (a
+session that ended sooner went unasked, and a batch of short sessions ran to its
+end past the caller's signal); a thread of the driver's own to read the
+program's pipes (`poll` waits on both, and on the caller's asks, in the caller's
+thread); the descriptors marked one by one up to the process's limit alone (one
+held above a lowered soft limit stayed the program's); the solve program killing
+ngspice of a signal of its own (a change of the solve program, which is in every
+solver action's key, reruns every simulation); the order of Python's
+`gettempdir` made again in Rust (it missed a caller's `tempfile.tempdir`).
+
 **A spec check is a build action per shard, which writes its report, and its
 test only reads the reports.** Each schematic or post-layout circuit has one
 check, `<check>_report` (ledare/spec/report.bzl), whose methods at their
