@@ -3326,28 +3326,31 @@ of a layout's needs off the whole nm).
 
 ## Net names
 
-**Layouts label every net with its schematic name.** Magic names a net without a
-label after a corner of it (`a_n2645_2430`), which changes when the layout does,
-so benches couldn't probe internal nets after layout, and reports and netlists
-were hard to read. Every shape of a cell has its net, so the GDS writer labels
-each of a cell's nets once, on one of its shapes on the lowest metal it is on,
-or, of a net without metal, on its diffusion (below, "A net without metal is
-labelled on its diffusion, ..."), and names each reference after its instance
-(GDS property 61, which Magic reads as the instance's name). The nets of pins
-have only their pins' labels: Magic joins the pieces of a net that have one
-name, so a second label, at a device, would hide a break between it and the pin
-from LVS. The labels are on the metal's own layer (SKY130 `met1` 68/20, GF180MCU
-`Metal1` 34/0), which Magic reads as a net's name; only labels on pin shapes
-become pins. Each carries GDS property 1, `net`, which Magic ignores, so that
-extraction tells them from pins. A flat copy for naming leaves out the pin
-shapes of the blocks it places, on the PDK's pin layers, so that a parent's
-label on a block's pin doesn't make a pin of it. DRC and LVS pass as before on
-both PDKs. *Rejected:* recovering the names from netgen's matching after LVS (a
-translation after the fact, which depends on how netgen reports what it
-matched); a side file of labels next to the GDS (the GDS and LVS's netlists
-would still have Magic's names); telling pins from net labels by their geometry,
-as labels centred on a square (a via can be such a square, and a GDS not made by
-`Layout` would lose its pins).
+**Layouts name their nets with their schematic names: a pin's net by its pin's
+label, and every other net by one label, on its metal or, where it has none, on
+its diffusion.** Magic names a net without a label after a corner of it
+(`a_n2645_2430`), which changes when the layout does, so benches couldn't probe
+internal nets after layout, and reports and netlists were hard to read. Every
+shape of a cell has its net, so the GDS writer labels each of a cell's nets
+without a pin once, on one of its shapes on the lowest metal it is on, or, of a
+net without metal, on its diffusion (below, "A net without metal is labelled on
+its diffusion, ..."); a net only of poly or of a well has no label, and no cell
+of a layout target that builds has such a net without a pin (2026-12-07). It
+names each reference after its instance (GDS property 61, which Magic reads as
+the instance's name). The nets of pins have only their pins' labels: Magic joins
+the pieces of a net that have one name, so a second label, at a device, would
+hide a break between it and the pin from LVS. The labels are on the metal's own
+layer (SKY130 `met1` 68/20, GF180MCU `Metal1` 34/0), which Magic reads as a
+net's name; only labels on pin shapes become pins. Each carries GDS property 1,
+`net`, which Magic ignores, so that extraction tells them from pins. A flat copy
+for naming leaves out the pin shapes of the blocks it places, on the PDK's pin
+layers, so that a parent's label on a block's pin doesn't make a pin of it. DRC
+and LVS pass as before on both PDKs. *Rejected:* recovering the names from
+netgen's matching after LVS (a translation after the fact, which depends on how
+netgen reports what it matched); a side file of labels next to the GDS (the GDS
+and LVS's netlists would still have Magic's names); telling pins from net labels
+by their geometry, as labels centred on a square (a via can be such a square,
+and a GDS not made by `Layout` would lose its pins).
 
 **Extraction checks the labels against the schematic.** A label is a claim that
 a wire is on a net, and LVS doesn't check it: it compares connections, not

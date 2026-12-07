@@ -146,9 +146,9 @@ proposal changes layouts only after that is built.
   reaching via for the pairs that its rule takes.
 - **Every internal net is labelled on metal.** The GDS writer labels each
   internal net once, on one of its shapes on the lowest metal that it is on; a
-  port's net has its pins' labels (signoff.md, "Layouts label every net with its
-  schematic name"). The extraction renames the nets of a pins-only extraction by
-  location from a copy with every net labelled
+  port's net has its pins' labels (signoff.md, "Layouts name their nets with
+  their schematic names, ..."). The extraction renames the nets of a pins-only
+  extraction by location from a copy with every net labelled
   (`ledare/toolbox/extraction/named.rs`), and the names check fails a net that
   it can't name (signoff.md, "Extraction checks the labels against the
   schematic"). A node without metal had no shape to label, until step 3 labelled
@@ -428,13 +428,15 @@ shows and one of the joined circuit doesn't.
 
 ### The node's name after extraction
 
-A node without metal gets no label from the GDS writer, Magic names it after a
-corner of it (`a_n26_160#`), and the names check fails. The GDS writer labels
-such a net on its diffusion, on the diffusion's drawing layer, gf180mcuD's COMP
-22/0 and sky130A's diff 65/20. Step 1 found that Magic names the node by it
-under both of each PDK's setups, LVS's and the extraction's, with DRC and LVS
-unchanged, and that the names check passes, on the narrowest pairs, whose
-extraction the grammar took
+Before step 3, a node without metal got no label from the GDS writer, which
+labelled a net only on metal: Magic named it after a corner of it
+(`a_n26_160#`), and the names check failed. Step 3's GDS writer labels such a
+net on its diffusion, on the diffusion's drawing layer, gf180mcuD's COMP 22/0
+and sky130A's diff 65/20, strictly inside a rectangle of it
+(decisions/signoff.md, "A net without metal is labelled on its diffusion, ...").
+Step 1 found that Magic names the node by it under both of each PDK's setups,
+LVS's and the extraction's, with DRC and LVS unchanged, and that the names check
+passes, on the narrowest pairs, whose extraction the grammar took
 ([LVS, parasitics and estimates](#lvs-parasitics-and-estimates)). The label
 datatypes don't serve: gf180mcuD's COMP_Label 22/10 isn't read by Magic's cifin,
 and with sky130A's 65/6 Magic made an unused node of the NMOS pair's net on
@@ -456,10 +458,10 @@ hold:
 - name it inside a placed block as well as in the block that draws it, as a
   parent's extraction flattens its children.
 
-Until the node has its name, the names check finds the two transistors'
-terminals on a net that the schematic doesn't have, the extraction records a
-naming error, and the block's post-layout verification refuses its extraction
-before any bench runs (`ledare/layout/extracted.py`).
+Before the node had its name, the names check found the two transistors'
+terminals on a net that the schematic doesn't have, the extraction recorded a
+naming error, and the block's post-layout verification refused its extraction
+before any bench ran (`ledare/layout/extracted.py`).
 
 ### LVS, parasitics and estimates
 

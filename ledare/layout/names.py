@@ -3,8 +3,11 @@
 
 """The schematic's net names in extracted netlists.
 
-A layout labels every net with its schematic name (see `gds.py`), so
-the netlist extracted from it names nets as the schematic does. In a flat
+A layout's GDS names its nets by their schematic names (see `gds.py`): a
+net with a pin by its pin's label, and every other net by one label, on its
+metal or, where it has none, on its diffusion; a net only of poly or of a
+well has none. So the netlist extracted from it names nets as the schematic
+does. In a flat
 extraction, a net inside a block that the layout places is named with the
 path of its instances (`inside`), and the references to blocks carry their
 instance names in the GDS, as property `INSTANCE_NAME_PROPERTY`.
