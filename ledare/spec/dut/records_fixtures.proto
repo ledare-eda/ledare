@@ -1,0 +1,188 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Test-only fixtures written by `records_fixtures.py` from Python's
+// `extracted.py`, `block.py`, `dut.py`, `stress.py`, and `stress_estimates.py`,
+// and checked by `records_parity_test.rs` against `dut_records` word for word,
+// float for float, and byte for byte.
+
+syntax = "proto3";
+
+package ledare.dut.fixtures;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/circuit/extraction.proto";
+import "ledare/layout/cell.proto";
+import "ledare/pdk/estimate_part.proto";
+import "ledare/pdk/pdk.proto";
+import "ledare/quantity/quantity.proto";
+import "ledare/signoff/lvs/lvs_report.proto";
+import "ledare/sim/simulations.proto";
+import "ledare/spec/dut/dut.proto";
+import "ledare/spec/spec_report.proto";
+
+message Point2 {
+  int64 x_nm = 1;
+  int64 y_nm = 2;
+}
+
+message Size2 {
+  int64 width_nm = 1;
+  int64 length_nm = 2;
+}
+
+message ExtractedOk {
+  ledare.Package package = 1;
+  bytes package_bytes = 2;
+  map<string, Point2> points = 3;
+  map<string, Size2> sizes = 4;
+  bool has_estimated_squares = 5;
+  uint64 estimated_count = 6;
+  uint64 estimated_total = 7;
+  double estimated_ohms = 8;
+  uint64 own_fill_squares = 9;
+  uint64 own_fill_stated = 10;
+}
+
+message ErrorOutcome {
+  // Python error class name: "UnverifiedError", "ExtractedError",
+  // "ValueError", "CircuitError", etc.
+  string kind = 1;
+  string message = 2;
+  // For UnverifiedError: dut.py's "Not simulated: ..." stderr line.
+  string not_simulated = 3;
+}
+
+message ExtractedCase {
+  string name = 1;
+  ledare.Package schematic = 2;
+  ledare.Extraction extraction = 3;
+  ledare.LvsReport lvs = 4;
+  string block_label = 5;
+  string pdk_name = 6;
+  oneof outcome {
+    ExtractedOk ok = 7;
+    ErrorOutcome error = 8;
+  }
+}
+
+message ExtractedSuite {
+  repeated ExtractedCase cases = 1;
+}
+
+message OhmsCase {
+  double value = 1;
+  string words = 2;
+}
+
+message EstimatedSquaresCase {
+  uint64 estimated = 1;
+  uint64 total = 2;
+  double ohms = 3;
+  string words = 4;
+}
+
+message StressFingersCase {
+  string name = 1;
+  ledare.Module module = 2;
+  repeated string cells = 3;
+  uint64 count = 4;
+  string error = 5;
+}
+
+message RestingCase {
+  string name = 1;
+  ledare.Pdk pdk = 2;
+  ledare.Package schematic = 3;
+  ledare.Package dut = 4;
+  bool has_schematic = 5;
+  ledare.SpecReport.Netlist netlist = 6;
+  repeated ledare.EstimatePart stressed = 7;
+  repeated string declined = 8;
+  map<string, double> overrides = 9;
+  bool has_extracted = 10;
+  bool has_estimated_squares = 11;
+  uint64 estimated_count = 12;
+  uint64 estimated_total = 13;
+  double estimated_ohms = 14;
+  uint64 own_fill_squares = 15;
+  uint64 own_fill_stated = 16;
+  ledare.SpecReport report = 17;
+  bytes report_bytes = 18;
+  bool has_stress_scale = 19;
+  double stress_scale = 20;
+  string with_stress_error = 21;
+}
+
+message RestingSuite {
+  repeated OhmsCase ohms_cases = 1;
+  repeated EstimatedSquaresCase estimated_squares_cases = 2;
+  repeated StressFingersCase fingers_cases = 3;
+  repeated RestingCase cases = 4;
+}
+
+message CouplingCase {
+  string name = 1;
+  ledare.Package dut = 2;
+  ledare.Package schematic = 3;
+  bool has_schematic = 4;
+  string net = 5;
+  bool difference = 6;
+  map<string, double> values = 7;
+  string error = 8;
+}
+
+message WiringCouplingCase {
+  string name = 1;
+  ledare.Package dut = 2;
+  ledare.Package schematic = 3;
+  bool has_schematic = 4;
+  map<string, ledare.dut.Coupling> expected = 5;
+  bytes block_bytes = 6;
+  string error = 7;
+}
+
+message CouplingSuite {
+  repeated CouplingCase cases = 1;
+  repeated WiringCouplingCase wiring_cases = 2;
+}
+
+message MismatchCase {
+  string name = 1;
+  repeated ledare.EstimatePart estimated = 2;
+  repeated string declined = 3;
+  map<string, double> overrides = 4;
+  repeated ledare.ChosenMismatch expected = 5;
+  repeated ledare.sim.TakenEstimate expected_taken = 6;
+  repeated string expected_declined = 7;
+  map<string, double> expected_overrides = 8;
+  bytes block_bytes = 9;
+}
+
+message StressCoefficientsCase {
+  string name = 1;
+  ledare.Pdk pdk = 2;
+  repeated ledare.EstimatePart parts = 3;
+  repeated ledare.dut.StressCoefficients expected = 4;
+  bytes block_bytes = 5;
+  string error = 6;
+}
+
+message EstimatesSuite {
+  repeated MismatchCase mismatches = 1;
+  repeated StressCoefficientsCase stress_coefficients = 2;
+}
+
+message LayoutSizeCase {
+  string name = 1;
+  ledare.Library library = 2;
+  ledare.Quantity width = 3 [(ledare.dimension) = "m"];
+  ledare.Quantity height = 4 [(ledare.dimension) = "m"];
+  ledare.Quantity area = 5 [(ledare.dimension) = "m^2"];
+  bytes block_bytes = 6;
+  string error = 7;
+}
+
+message LayoutSizeSuite {
+  repeated LayoutSizeCase cases = 1;
+}
