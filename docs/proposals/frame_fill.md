@@ -625,10 +625,11 @@ it, but the diagram's rows and tracks are fixed in its text.
      and columns of neighbouring frames in the gaps, after two hours of raised
      limits per PDK. Subcells, the remedy for a large layout, can't help yet:
      frames side by side place no row of cells (layout/rows/native.rs,
-     `place_frames`), which step 7 addresses. A simpler diagram, joining the frames only in the gaps rather than
-     by a bus under every frame, is tried first. If it doesn't fit, the user
-     chooses between the lowering proving neighbouring frames' tracks apart and
-     frames side by side placing subcells that hold capacitor units.
+     `place_frames`), which step 7 addresses. A simpler diagram, joining the
+     frames only in the gaps rather than by a bus under every frame, is tried
+     first. If it doesn't fit, the user chooses between the lowering proving
+     neighbouring frames' tracks apart and frames side by side placing subcells
+     that hold capacitor units.
 5. **Diagnosability of frames side by side.** Two problems that step 4b met,
    reproduced on branch `t3/fd-ota-left-to-right-wip` (its
    notes/fd_ota_lowering/README.md and the two diagrams beside it):
