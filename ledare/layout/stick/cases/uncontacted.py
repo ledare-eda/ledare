@@ -15,7 +15,10 @@ least length or `p.length`:
   (uncontacted_chain.stk);
 - `mirrored`: two stacks mirrored about a shared tail, each a switch from
   the tail to its inner node, gated by inp or inn, and a cascode on casc
-  from it to its output (uncontacted_mirrored.stk)."""
+  from it to its output (uncontacted_mirrored.stk);
+- `stacks`: two of `series` side by side, of the same outer nets and gates,
+  through x0 and x1, whose names after extraction step 3's test holds
+  (uncontacted_stacks.stk, fixture_goldens.py's `UNCONTACTED_STACKS`)."""
 
 from __future__ import annotations
 
@@ -71,6 +74,22 @@ def chain(p: CaseParameters, pdk: Pdk) -> str:
     nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
     nmos("MNB", "core", d = "z", g = "b", s = "x", b = "vss", w = {p.width}, l = {length(p, pdk)})
     nmos("MNC", "core", d = "y", g = "c", s = "z", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def stacks(p: CaseParameters, pdk: Pdk) -> str:
+    """Two of `series` side by side, of the same outer nets and gates: MNA0
+    and MNB0 through x0, MNA1 and MNB1 through x1, so that only where each
+    inner node is tells them apart (step 3 of proposals/uncontacted_stacks.md,
+    uncontacted_stacks.stk)."""
+    w, l = p.width, length(p, pdk)
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), ground("vss")])
+    nmos("MNA0", "core", d = "x0", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB0", "core", d = "y", g = "b", s = "x0", b = "vss", w = {w}, l = {l})
+    nmos("MNA1", "core", d = "x1", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB1", "core", d = "y", g = "b", s = "x1", b = "vss", w = {w}, l = {l})
     """
 
 

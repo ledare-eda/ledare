@@ -15,9 +15,14 @@ figures, a row drawing the regions that its plan names without a contact, its
 heads placed as one problem over the row, the cell's record of them and the
 contact coverage's skip, the regions named by Ledare's tests alone, so that no
 block's layout changed (decisions/rows.md, "A row draws the shared regions that
-its plan names without a contact, ..."). Steps 3 and 4 are not built. The
-figures before step 1 are of main `3b05805b4`, the commit that merged #228
-([What was measured](#what-was-measured)).
+its plan names without a contact, ..."). Step 3 is built: the GDS writer labels
+a net without metal on its diffusion, by which the extraction's renaming by
+location, unchanged, names the node, in a placed block too, so that step 2's
+cases, and two identical stacks side by side, extract with a clean names check
+and a probe of the node resolves, and no block's GDS changed
+(decisions/signoff.md, "A net without metal is labelled on its diffusion, ...").
+Step 4 is not built. The figures before step 1 are of main `3b05805b4`, the
+commit that merged #228 ([What was measured](#what-was-measured)).
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -146,7 +151,8 @@ proposal changes layouts only after that is built.
   location from a copy with every net labelled
   (`ledare/toolbox/extraction/named.rs`), and the names check fails a net that
   it can't name (signoff.md, "Extraction checks the labels against the
-  schematic"). A node without metal has no shape to label.
+  schematic"). A node without metal had no shape to label, until step 3 labelled
+  it on its diffusion.
 - **The extraction takes diffusion's resistance out.** It reads a copy of the
   PDK's Magic tech file that gives diffusion a negligible sheet resistance, the
   diffusion's resistance being the models', by the squares that Ledare estimates
@@ -442,8 +448,11 @@ hold:
   their inner nodes apart; the renaming by location from the labelled copy does;
 - rename the extracted netlist that simulation reads, not only satisfy the
   check, so that a bench's probe of the node resolves after layout;
-- still refuse a node that the layout breaks, a region cut in two: the renaming
-  (`named_nets`) refuses two extracted nodes that take one name;
+- still refuse a node that the layout breaks, a region cut in two: one piece
+  takes the label and the other keeps Magic's name of a corner, on which the
+  names check finds a transistor, a net that the schematic hasn't (step 3 found
+  that the renaming, `named_nets`, doesn't refuse it, as no two nets then take
+  one name);
 - name it inside a placed block as well as in the block that draws it, as a
   parent's extraction flattens its children.
 
@@ -577,11 +586,12 @@ no longer applied, which step 4 lists with each block's change.
    chain of three, a mirrored pair and a matched pair, each at the least length
    and a longer one; and the heads' rule's cases one by one. Step 1's prototype
    (`step1/uncontacted-prototype`, not pushed) is a reading, not a base.
-3. **The node's name, in fixtures.** The GDS writer's label on the diffusion's
-   drawing layer; the names check's and the renaming's tests, a probe of the
-   node after layout, a region cut in two refused, and the same node inside a
-   placed block. Its fixtures at wider fingers extract since #259
+3. **The node's name, in fixtures** (built). The GDS writer's label on the
+   diffusion's drawing layer; the names check's and the renaming's tests, a
+   probe of the node after layout, a region cut in two refused, and the same
+   node inside a placed block. Its fixtures at wider fingers extract since #259
    ([above](#lvs-parasitics-and-estimates)).
+   `//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds them.
 4. **The rule, the mark and the refusals,** after shared_via_any_offset.md's
    step 3 has merged. The rows decide by the rule above; `.` is read in a row's
    string; a join on such a node is refused where it is resolved, in a diagram

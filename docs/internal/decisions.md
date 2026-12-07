@@ -653,11 +653,14 @@ problem over the row, and the cell records them, which sign-off reads.** The
 descriptor gives the length and the published widest source or drain without a
 contact; the rows place the heads by one exact rule, which sign-off's drawing
 again repeats from the record; where the contact coverage's figure is Ledare's
-estimate, it leaves the recorded regions out. Only Ledare's tests name such
-regions until step 4 of proposals/uncontacted_stacks.md.
+estimate, it leaves the recorded regions out. Such a region's net has no metal,
+so the GDS writer labels it on its diffusion, by which the extraction names its
+node where it is, in a placed block too. Only Ledare's tests name such regions
+until step 4 of proposals/uncontacted_stacks.md.
 [Details](decisions/rows.md#rows),
 [the figures](decisions/pdks_and_tools.md#pdks),
-[the contact coverage](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts).
+[the contact coverage](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts),
+[the node's name](decisions/signoff.md#net-names).
 
 ## Sign-off
 

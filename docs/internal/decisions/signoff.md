@@ -3331,21 +3331,23 @@ label after a corner of it (`a_n2645_2430`), which changes when the layout does,
 so benches couldn't probe internal nets after layout, and reports and netlists
 were hard to read. Every shape of a cell has its net, so the GDS writer labels
 each of a cell's nets once, on one of its shapes on the lowest metal it is on,
-and names each reference after its instance (GDS property 61, which Magic reads
-as the instance's name). The nets of pins have only their pins' labels: Magic
-joins the pieces of a net that have one name, so a second label, at a device,
-would hide a break between it and the pin from LVS. The labels are on the
-metal's own layer (SKY130 `met1` 68/20, GF180MCU `Metal1` 34/0), which Magic
-reads as a net's name; only labels on pin shapes become pins. Each carries GDS
-property 1, `net`, which Magic ignores, so that extraction tells them from pins.
-A flat copy for naming leaves out the pin shapes of the blocks it places, on the
-PDK's pin layers, so that a parent's label on a block's pin doesn't make a pin
-of it. DRC and LVS pass as before on both PDKs. *Rejected:* recovering the names
-from netgen's matching after LVS (a translation after the fact, which depends on
-how netgen reports what it matched); a side file of labels next to the GDS (the
-GDS and LVS's netlists would still have Magic's names); telling pins from net
-labels by their geometry, as labels centred on a square (a via can be such a
-square, and a GDS not made by `Layout` would lose its pins).
+or, of a net without metal, on its diffusion (below, "A net without metal is
+labelled on its diffusion, ..."), and names each reference after its instance
+(GDS property 61, which Magic reads as the instance's name). The nets of pins
+have only their pins' labels: Magic joins the pieces of a net that have one
+name, so a second label, at a device, would hide a break between it and the pin
+from LVS. The labels are on the metal's own layer (SKY130 `met1` 68/20, GF180MCU
+`Metal1` 34/0), which Magic reads as a net's name; only labels on pin shapes
+become pins. Each carries GDS property 1, `net`, which Magic ignores, so that
+extraction tells them from pins. A flat copy for naming leaves out the pin
+shapes of the blocks it places, on the PDK's pin layers, so that a parent's
+label on a block's pin doesn't make a pin of it. DRC and LVS pass as before on
+both PDKs. *Rejected:* recovering the names from netgen's matching after LVS (a
+translation after the fact, which depends on how netgen reports what it
+matched); a side file of labels next to the GDS (the GDS and LVS's netlists
+would still have Magic's names); telling pins from net labels by their geometry,
+as labels centred on a square (a via can be such a square, and a GDS not made by
+`Layout` would lose its pins).
 
 **Extraction checks the labels against the schematic.** A label is a claim that
 a wire is on a net, and LVS doesn't check it: it compares connections, not
@@ -3388,6 +3390,55 @@ stayed the same, to the last digit, for the inverter, the buffer and the
 StrongARM on both PDKs, and a test checks that a layout's net labels change none
 of its resistors and capacitors. *Rejected:* extracting with the labels (above);
 one label per net, at a chosen place (it would still move the networks).
+
+**A net without metal is labelled on its diffusion, on the diffusion's drawing
+layer, and the extraction names its node by where it is, as it names every
+net.** A region of diffusion that the rows draw without a contact, between two
+transistors in series that nothing else joins (rows.md, "A row draws the shared
+regions that its plan names without a contact, ..."), has no metal, so a label
+on metal gave it none, and Magic named it after a corner (`a_n21_156`): the
+names check found its two transistors on a net that the schematic hasn't, and
+post-layout verification refused the extraction (ledare/layout/extracted.py).
+The GDS writer labels a net without a pin and without metal on the lowest-left
+of its shapes on the rows' diffusion layer, `diff`, at its centre snapped down
+to the grid, on the PDK's drawing layer of it (gf180mcuD's COMP 22/0, sky130A's
+diff 65/20) and with property 1, as every net's label (cell_gds.rs's
+`labelled`). The region is one shape between its two gates, its net its own; its
+centre is inside it and off its edges, where the gates' channels and the
+diffusion's sides meet it, so that Magic finds the region under the label; and
+the lowest-left shape is the metal's rule, which picks one where a cell tiles a
+region in more. Step 1 of proposals/uncontacted_stacks.md found that Magic names
+the node by such a label under both of each PDK's setups, LVS's and the
+extraction's, with DRC and LVS unchanged. A net with metal is labelled on its
+metal as before, a net's diffusion read only where it has none, and no other
+layer is read, so a well's net, on no diffusion, has no label as before. So the
+rule changes no net that a block draws: every net on diffusion but such a
+region's has metal in its cell, its contacts' up to metal 1 (a source's or
+drain's straps, a diode's), as the cells of every layout target that builds
+showed, and every block's GDS is the same, byte for byte (2026-12-07). The
+extraction then names the node as it names every net, by where Magic puts it,
+from the copy with every label (above), not by what it connects: two identical
+stacks side by side, of the same outer nets and gates, and the middle transistor
+of a chain of three, whose source and drain are no ports, have nodes that no
+connectivity tells apart, and each gets its own name, which the netlist that
+simulation reads has, so that a bench's probe of it resolves (`DUT.x`). A block
+placed in a parent has the node named with its instance in the parent's flat
+extraction (`XX1.x`, below), as the flat copy carries the child's labels
+whatever their layer (flat.rs's `inside`). A region that a layout cuts in two
+has the label on one piece, and the other keeps Magic's name, on which the names
+check finds a transistor's source or drain ("... a net without a label, or one
+that is two pieces in the layout"), a naming problem that post-layout
+verification refuses; LVS finds the break too. The renaming doesn't refuse it:
+the unlabelled piece keeps its name in both copies, so no two nets take one
+name. `//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds each of
+these on step 2's cases and two stacks side by side. *Rejected:* the label
+datatypes (gf180mcuD's COMP_Label 22/10, which Magic's cifin doesn't read, and
+sky130A's 65/6, with which Magic left the NMOS pair's terminals on a node named
+after a corner); naming the node by its two terminals (no connectivity tells the
+stacks or the chain's middle apart); a label on each piece of a net's diffusion
+(Magic joins pieces of one name, which would hide a break from LVS, above);
+labelling a net's diffusion where it has metal too (a label more in every
+block's GDS, which names nothing that the metal's doesn't).
 
 **Nets inside blocks are named as ngspice names them in the schematic.** In a
 flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes X1
