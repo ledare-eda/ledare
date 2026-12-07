@@ -144,15 +144,16 @@ proposal changes layouts only after that is built.
   rows' gate straps, that face each other on one wire share one via, ...");
   shared_via_any_offset.md's steps 2 (#254) and 3 replace that refusal by a
   reaching via for the pairs that its rule takes.
-- **Every internal net was labelled on metal.** Before step 3, the GDS writer
-  labelled each internal net once, on one of its shapes on the lowest metal that
-  it is on; a port's net has its pins' labels (signoff.md, "Layouts name their
-  nets with their schematic names, ..."). The extraction renames the nets of a
-  pins-only extraction by location from a copy with every net labelled
-  (`ledare/toolbox/extraction/named.rs`), and the names check fails a net that
-  it can't name (signoff.md, "Extraction checks the labels against the
-  schematic"). A node without metal had no shape to label, until step 3 labelled
-  it on its diffusion.
+- **Internal nets were labelled on metal only.** Before step 3, the GDS writer
+  labelled a net without a pin only where it had metal, once, on one of its
+  shapes on the lowest metal that it is on, and left a net without metal
+  unlabelled, as step 2's regions were; a port's net has its pins' labels
+  (signoff.md, "Layouts name their nets with their schematic names, ..."). The
+  extraction renames the nets of a pins-only extraction by location from a copy
+  with every net labelled (`ledare/toolbox/extraction/named.rs`), and the names
+  check fails a net that it can't name (signoff.md, "Extraction checks the
+  labels against the schematic"). A node without metal had no shape to label,
+  until step 3 labelled it on its diffusion.
 - **The extraction takes diffusion's resistance out.** It reads a copy of the
   PDK's Magic tech file that gives diffusion a negligible sheet resistance, the
   diffusion's resistance being the models', by the squares that Ledare estimates
