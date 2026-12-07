@@ -108,12 +108,15 @@ def resistors(
     devices: Sequence[tuple[str, circuit_pb2.PdkResistor]],
     flipped: Collection[str] = (),
     matched: Collection[str] = (),
+    *,
+    tap: str = "down",
 ) -> Drawing:
     """`devices`, by name, as a row of strips side by side from x = 0, each
     multiplier a strip of its own, their bodies from y = 0 up to their
-    length: a at the top and b at the bottom, or the other way round for
-    the devices in `flipped`. They must be of one size, and share their
-    body net, which the tap below them ties the substrate to. The heads of
+    length (or reflected across y = 0 when `tap` is "up"): a at the top and
+    b at the bottom, or the other way round for the devices in `flipped`.
+    They must be of one size, and share their body net, which the tap on
+    the `tap` side ("down" or "up") ties the substrate to. The heads of
     those in `matched`, the schematic's matched devices, have their
     contacts enclosed on every side as the PDK asks for a matched device's
     cuts (`Tech.matched_enclosure`).
@@ -126,6 +129,7 @@ def resistors(
         devices,
         flipped,
         matched,
+        tap,
     )
     return _drawing(found)
 

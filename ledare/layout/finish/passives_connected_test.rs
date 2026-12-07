@@ -89,7 +89,16 @@ fn mim(tech: &Tech, width: i64, length: i64, multiplier: i64) -> Capacitor {
 /// rows at their least, as passives_test.py's was.
 fn resistors(tech: &Tech, devices: &[(String, Resistor)], flipped: &[&str]) -> Drawing {
     let flipped: Vec<String> = flipped.iter().map(|f| f.to_string()).collect();
-    passives::resistors(tech, LeastRows::default(), devices, &flipped, &[], &[]).expect("a drawing")
+    passives::resistors(
+        tech,
+        LeastRows::default(),
+        devices,
+        &flipped,
+        &[],
+        &[],
+        "down",
+    )
+    .expect("a drawing")
 }
 
 #[test]
@@ -103,6 +112,17 @@ fn a_resistors_strip_heads_terminals_and_tap_connect() {
             &[],
         );
         assert_eq!(problems(&tech, &drawing), [], "{pdk}");
+        let up = passives::resistors(
+            &tech,
+            LeastRows::default(),
+            &[("R".into(), poly_high(&tech, 5000, "a", "b", 1))],
+            &[],
+            &[],
+            &[],
+            "up",
+        )
+        .expect("a drawing");
+        assert_eq!(problems(&tech, &up), [], "{pdk} tap=up");
     }
 }
 

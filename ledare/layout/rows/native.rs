@@ -1339,6 +1339,7 @@ fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> 
         &declaration.flipped_names,
         &declaration.turned,
         &matched,
+        "down",
     )
     .map_err(|e| match e {
         devices::Error::Passives(words) => Error::Rows(format!("{code}: {words}")),

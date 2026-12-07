@@ -115,7 +115,9 @@ fn passives_error(message: String) -> Error {
 }
 
 /// `devices`, by name, as a row of strips side by side from x = 0, as
-/// passives.py's `resistors` says.
+/// passives.py's `resistors` says, with its tap on the `tap` side ("down"
+/// or "up") of the resistors.
+#[allow(clippy::too_many_arguments)]
 pub fn resistors(
     tech: &Tech,
     least: LeastRows,
@@ -123,7 +125,13 @@ pub fn resistors(
     flipped: &[String],
     turned: &[(String, i64)],
     matched: &[String],
+    tap: &str,
 ) -> Result<Drawing> {
+    if tap != "down" && tap != "up" {
+        return Err(Error::Passives(format!(
+            "tap can be down or up, not {tap}"
+        )));
+    }
     let Some((first_name, first)) = devices.first() else {
         return Err(Error::Passives("no resistors to draw".to_string()));
     };
@@ -166,8 +174,44 @@ pub fn resistors(
             )));
         }
     }
-    draw_resistors(tech, least, rules, devices, flipped, turned, matched)
-        .map_err(|error| as_own(error, passives_error))
+    if tap == "down" {
+        return draw_resistors(tech, least, rules, devices, flipped, turned, matched)
+            .map_err(|error| as_own(error, passives_error));
+    }
+    // Draw the canonical tap-below row with `flipped` inverted on upright
+    // units, then reflect every shape, terminal and sized cut across y = 0:
+    // the tap moves above the resistors while `a` stays at the top of an
+    // unturned unit and `b` at the top of a flipped one, quarter-turned
+    // units keep `a` on the left (90) or right (270), and every grid snap
+    // mirrors identically.
+    let draw_flipped: Vec<String> = devices
+        .iter()
+        .filter_map(|(name, _)| {
+            let quarter = turned.iter().any(|(n, _)| n == name);
+            (!quarter && !flipped.contains(name)).then(|| name.clone())
+        })
+        .collect();
+    let drawing = draw_resistors(tech, least, rules, devices, &draw_flipped, turned, matched)
+        .map_err(|error| as_own(error, passives_error))?;
+    let reflect_rect = |r: Rect| Rect::new(r.x0, -r.y1, r.x1, -r.y0);
+    let reflect_shape = |shape: &Shape| Shape {
+        rect: reflect_rect(shape.rect),
+        ..shape.clone()
+    };
+    Ok(Drawing {
+        shapes: drawing.shapes.iter().map(reflect_shape).collect(),
+        terminals: drawing
+            .terminals
+            .iter()
+            .map(|t| Terminal::new(&t.device, &t.name, reflect_shape(&t.shape), t.matched))
+            .collect(),
+        sized: drawing
+            .sized
+            .iter()
+            .map(|s| s.at(reflect_rect(s.cut.rect)))
+            .collect(),
+        ..drawing
+    })
 }
 
 fn draw_resistors(

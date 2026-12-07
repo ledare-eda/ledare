@@ -203,6 +203,29 @@ class ResistorsTest(unittest.TestCase):
         with self.assertRaisesRegex(passives.PassivesError, "body nets"):
             passives.resistors(tech, [("R0", _resistor(pdk, 5)), ("R1", other)])
 
+    def test_tap_up_puts_tap_above_and_keeps_terminals(self) -> None:
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                tech = Tech(pdk)
+                rules = tech.rules.resistors[0]
+                device = _resistor(pdk, 5)
+                drawing = passives.resistors(tech, [("R", device)], tap="up")
+                (body,) = _layers(drawing, rules.body)
+                a, b = _terminal(drawing, "R", "a"), _terminal(drawing, "R", "b")
+                self.assertGreater(a.rect.cy, body.y1)
+                self.assertLess(b.rect.cy, body.y0)
+                tap = _terminal(drawing, "R", "body")
+                self.assertEqual((tap.layer, tap.net), ("m1", "vss"))
+                (diffusion,) = _layers(drawing, "tap")
+                heads = [r for r in _layers(drawing, rules.head)]
+                self.assertEqual(
+                    diffusion.y0 - max(r.y1 for r in heads), rules.tap_space_nm
+                )
+        pdk = pdk_testing.load("sky130A")
+        with self.assertRaisesRegex(passives.PassivesError, "down or up"):
+            passives.resistors(Tech(pdk), [("R", _resistor(pdk, 5))], tap="left")
+
 
 class CapacitorTest(unittest.TestCase):
     def test_plate_and_terminals(self) -> None:
