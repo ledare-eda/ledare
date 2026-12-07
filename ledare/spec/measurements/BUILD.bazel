@@ -349,10 +349,12 @@ _PROGRAMS_FORBIDDEN_PACKAGES = [
 # runner's decoder and the deck compiler, each of which
 # `programs_link_found_test` shows a fixture to reach.
 _DECODER = [
-    # The runner's decoder's crate, `spec_decode`, and the raw plot's reader,
+    # The runner's decoder's crate, `spec_decode`, the raw plot's reader, and
+    # the driver of a PDK's two programs for in-process callers, `sim_driver`,
     # which the framework's extension `_decode` links.
     "//ledare/spec/runner:decode",
     "//ledare/sim:raw_plot",
+    "//ledare/sim:driver",
 ]
 
 _DECK_COMPILER = [

@@ -17,15 +17,20 @@ package(
 # and tests), keeping the decoder out of every measurement type's own program;
 # for an in-process caller to hold, it reads the vectors that a decoded result
 # names of the plot that the decoder opened (`waveforms_read`), as bytes in the
-# programs' reader's way (`measurement_plots`'s `copy_values`).
+# programs' reader's way (`measurement_plots`'s `copy_values`). And it binds
+# the driver of a PDK's two programs (//ledare/sim:driver) for kernel.py, the
+# in-process callers' adapter, the one other package that loads it: so the
+# batch that sessions.py has compiled and solved, and reads, is one
+# extension's from its file of simulations to its results.
 pyo3_module(
     name = "decode_extension",
     srcs = ["decode_extension.rs"],
     module = "_decode",
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/sim:__pkg__"],
     deps = [
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/sim:driver",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/waveforms:reader",
         "//ledare/spec/measurements:plots_rust",

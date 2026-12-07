@@ -126,11 +126,42 @@ buffa_rust_library(
     ],
 )
 
-# The kernel's constants, and `execute`, which runs the Rust kernel, the
-# ngspice simulator's solve program (ledare/toolbox/ngspice/solver), for
-# in-process callers. Testonly, as only tests use it, and the kernel is the
-# toolbox's (decisions/pdks_and_tools.md, "Ledare's non-test code names no
-# PDK or PDK package, ...").
+# The driver of a PDK simulator's two programs for in-process callers
+# (driver.rs): it compiles a batch with the compile program and solves each
+# session with the solve program, each a process, mapping their exits to
+# their classes. It knows the programs by what the PDK's manifest names and
+# their interfaces, and links no simulator's format; the framework's decode
+# extension binds it for kernel.py (decisions/netlists_and_simulation.md,
+# "In-process callers drive a PDK's two programs through a driver in Rust,
+# ..."). Bazel's pools run the programs themselves, never the driver.
+rust_library(
+    name = "driver",
+    srcs = ["driver.rs"],
+    crate_name = "sim_driver",
+    edition = RUST_EDITION,
+    deps = ["@crates//:libc"],
+)
+
+# The driver of stand-ins for the programs: each exit's class and words,
+# the command lines, the batch's listing and where each session is solved.
+rust_test(
+    name = "driver_test",
+    size = "small",
+    srcs = ["driver_tests.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        ":driver",
+        "@crates//:libc",
+    ],
+)
+
+# The kernel's constants, and the in-process callers' bindings of the
+# driver (driver.rs) through the framework's decode extension: `execute`,
+# `compile_batch` and `solve`, which run the PDK's two programs, Ledare's
+# ngspice solve program (ledare/toolbox/ngspice/solver) where a test names
+# none. Testonly, as only tests use it, and the kernel is the toolbox's
+# (decisions/pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
+# package, ...").
 py_library(
     name = "kernel_lib",
     testonly = True,
@@ -140,6 +171,7 @@ py_library(
         ":session_py_pb2",
         "//ledare:runfiles",
         "//ledare/pdk",
+        "//ledare/spec/measurements/framework:decode_extension",
         "@rules_python//python/runfiles",
     ],
 )
@@ -158,6 +190,7 @@ py_test(
         ":kernel_lib",
         ":session_py_pb2",
         ":vector_py_pb2",
+        "//ledare/pdk",
         "//ledare/toolbox/ngspice:request_py_pb2",
     ],
 )

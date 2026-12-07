@@ -6,20 +6,28 @@
 ngspice's raw plots and its failures to the Python kernel's words) for
 in-process callers, of a stand-in for ngspice: what it gives the solve
 program and ngspice, where it writes a session's files, and what it raises;
-and `kernel.ngspice`, where those callers find ngspice. `kernel.execute`
-runs a PDK's compile program before it, which the tests that simulate in
-process run (combined_test.py, sessions_test.py)."""
+and `kernel.ngspice`, where those callers find ngspice. The driver of the
+two programs (ledare/sim/driver.rs) through its bindings, of stand-ins for
+the programs: the class and the words of each exit, a program that can't
+start, how `execute` calls a `Solve` given, and a child forked as another
+thread is in the driver. `kernel.execute` of a PDK's own programs the tests
+that simulate in process run (combined_test.py, sessions_test.py)."""
 
 from __future__ import annotations
 
 import os
+import signal
 import struct
 import tempfile
+import threading
 import time
 import unittest
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import cast
 from unittest import mock
 
+from ledare.pdk import pdk as pdk_lib
 from ledare.sim import kernel, session_pb2, vector_pb2
 from ledare.toolbox.ngspice import request_pb2
 
@@ -103,6 +111,44 @@ def _solve(
         timeout=timeout,
         directory=directory,
     )
+
+
+def _program(path: Path, script: str) -> str:
+    """A stand-in for a program, the shell script `script`, at `path`."""
+    path.write_text(f"#!/bin/sh\n{script}")
+    path.chmod(0o755)
+    return str(path)
+
+
+def _simulator(compile_program: str, solve_program: str) -> kernel.Simulator:
+    """A simulator of stand-ins, of one set of models, `ordinary`."""
+    return kernel.Simulator(
+        compile=compile_program,
+        arguments=("--descriptor=d.binpb",),
+        solve=solve_program,
+        sets=(("ordinary", Path("/models/ordinary")),),
+    )
+
+
+# A stand-in for a compile program that compiles one session, `s1`, of a plot
+# of its own, `point.arrow`.
+_COMPILES_ONE = """\
+for arg in "$@"; do case $arg in
+--requests=ordinary=*) requests=${arg#--requests=ordinary=};;
+--plots=*) plots=${arg#--plots=};;
+--compiled=*) compiled=${arg#--compiled=};;
+esac; done
+mkdir -p "$requests" "$plots/s1"
+printf 'request' > "$requests/s1.binpb"
+touch "$plots/s1/point.arrow" "$compiled"
+"""
+
+# A stand-in for a solve program that writes its session's protobuf, empty.
+_SOLVES = """\
+for arg in "$@"; do case $arg in --output=*) out=${arg#--output=};; esac; done
+mkdir -p "$(dirname "$out")"
+touch "$out"
+"""
 
 
 class KernelTest(unittest.TestCase):
@@ -233,36 +279,114 @@ class KernelTest(unittest.TestCase):
         )
 
     def test_each_exit_status_raises_its_class(self) -> None:
-        """Each program's exit status raises its class: 1 SimulationError,
-        2 ValueError, 3 SimulationTimeout of the solve program alone, which
-        alone defines it, 4 OSError; and a status that neither defines, the
-        compile program's 3 among them, OSError, never SimulationError."""
-        for status, deadline, raised_as in (
-            (1, False, kernel.SimulationError),
-            (1, True, kernel.SimulationError),
-            (2, False, ValueError),
-            (3, True, kernel.SimulationTimeout),
-            (3, False, OSError),
-            (4, True, OSError),
-            (17, True, OSError),
-            (17, False, OSError),
+        """Each program's exit status raises its class, in the program's
+        words, as the adapter in Python raised them (sim_driver::classified):
+        1 SimulationError, 2 ValueError, 3 SimulationTimeout of the solve
+        program alone, which alone defines it, 4 OSError; and a status that
+        neither defines, the compile program's 3 among them, OSError, never
+        SimulationError, naming the program and the status."""
+        for status, solving, raised_as, words in (
+            (1, False, kernel.SimulationError, "said"),
+            (1, True, kernel.SimulationError, "said"),
+            (2, False, ValueError, "said"),
+            (2, True, ValueError, "said"),
+            (3, True, kernel.SimulationTimeout, "said"),
+            (
+                3,
+                False,
+                OSError,
+                "the compile program exited with status 3, which it doesn't "
+                "define: said",
+            ),
+            (4, False, OSError, "said"),
+            (4, True, OSError, "said"),
+            (
+                17,
+                True,
+                OSError,
+                "the solve program exited with status 17, which it doesn't "
+                "define: said",
+            ),
+            (
+                17,
+                False,
+                OSError,
+                "the compile program exited with status 17, which it doesn't "
+                "define: said",
+            ),
         ):
-            with self.subTest(status=status, deadline=deadline):
-                program = self.directory / f"exits_{status}"
-                program.write_text(f"#!/bin/sh\necho 'said' >&2\nexit {status}\n")
-                program.chmod(0o755)
+            with self.subTest(status=status, solving=solving):
+                program = _program(
+                    self.directory / f"exits_{status}",
+                    f"echo 'said' >&2\nexit {status}\n",
+                )
                 with self.assertRaises(raised_as) as raised:
-                    kernel._ran([str(program)], "the program", deadline=deadline)
-                if raised_as is OSError:
-                    self.assertNotIsInstance(raised.exception, kernel.SimulationError)
-                if status == 17 or (status == 3 and not deadline):
-                    self.assertEqual(
-                        str(raised.exception),
-                        f"the program exited with status {status}, which it "
-                        "doesn't define: said",
-                    )
-                else:
-                    self.assertEqual(str(raised.exception), "said")
+                    self.ran(program, solving)
+                self.assertIs(type(raised.exception), raised_as)
+                self.assertEqual(str(raised.exception), words)
+        # A failure that says nothing names its status; a signal that stops
+        # either program is the machine's, by the signal's name.
+        for solving, what in ((False, "compile"), (True, "solve")):
+            with self.subTest(solving=solving):
+                silent = _program(self.directory / "silent", "exit 1\n")
+                with self.assertRaises(kernel.SimulationError) as raised:
+                    self.ran(silent, solving)
+                self.assertEqual(
+                    str(raised.exception), f"the {what} program failed with status 1"
+                )
+                stopped = _program(self.directory / "stopped", "kill -TERM $$\n")
+                with self.assertRaises(OSError) as raised:
+                    self.ran(stopped, solving)
+                self.assertIs(type(raised.exception), OSError)
+                self.assertEqual(
+                    str(raised.exception), f"the {what} program was stopped by SIGTERM"
+                )
+
+    def ran(self, program: str, solving: bool) -> None:
+        """Runs `program` as a solve program where `solving`, of a request
+        and a fresh directory, and as a compile program otherwise, of a
+        batch's directory."""
+        if solving:
+            out = self.directory / "solved"
+            out.mkdir(exist_ok=True)
+            kernel.solve(
+                b"request",
+                [],
+                self.directory,
+                "ngspice",
+                {},
+                timeout=None,
+                directory=out,
+                program=program,
+            )
+        else:
+            batch = Path(tempfile.mkdtemp(dir=self.directory))
+            kernel.compile_batch(b"simulations", _simulator(program, program), batch)
+
+    def test_a_program_that_cant_start_raises_its_os_error(self) -> None:
+        """A program that isn't there raises the OSError of its errno, its
+        class and its words, naming it, as Python's `subprocess.run` raised
+        it; a file of the batch that can't be written raises as Python's own
+        I/O did."""
+        missing = str(self.directory / "missing")
+        with self.assertRaises(FileNotFoundError) as raised:
+            self.ran(missing, False)
+        self.assertEqual(
+            str(raised.exception), f"[Errno 2] No such file or directory: '{missing}'"
+        )
+        self.assertEqual(raised.exception.filename, missing)
+        with self.assertRaises(FileNotFoundError) as raised:
+            self.ran(missing, True)
+        self.assertEqual(
+            str(raised.exception), f"[Errno 2] No such file or directory: '{missing}'"
+        )
+        absent = self.directory / "absent"
+        with self.assertRaises(FileNotFoundError) as raised:
+            kernel.compile_batch(b"", _simulator(missing, missing), absent)
+        self.assertEqual(
+            str(raised.exception),
+            f"[Errno 2] No such file or directory: '{absent / 'simulations.binpb'}'",
+        )
 
     def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
         """Given a deadline, as an in-process caller gives it, the
@@ -305,6 +429,247 @@ class KernelTest(unittest.TestCase):
             str(raised.exception),
             f"ngspice exceeded its {deadline} second timeout:\nstarted",
         )
+
+
+class ExecuteTest(unittest.TestCase):
+    """`execute` of stand-ins for a PDK's programs, its simulator given in
+    the PDK's place."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.batch = self.directory / "batch"
+        self.batch.mkdir()
+        self.given = _simulator(
+            _program(self.directory / "compile", _COMPILES_ONE),
+            _program(self.directory / "solve", _SOLVES),
+        )
+        patched = mock.patch.object(kernel, "simulator", return_value=self.given)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def execute(self, solve: kernel.Solve = kernel.solve) -> kernel.Compiled:
+        return kernel.execute(
+            b"simulations",
+            cast(pdk_lib.Pdk, None),
+            "ngspice",
+            self.environment,
+            timeout=7,
+            directory=self.batch,
+            solve=solve,
+        )
+
+    environment: dict[str, str] = {"A": "1"}
+
+    def test_it_solves_each_session_with_the_solve_program(self) -> None:
+        compiled = self.execute()
+        self.assertEqual(
+            compiled,
+            kernel.Compiled(
+                simulations=self.batch / "simulations.binpb",
+                index=self.batch / "compiled.binpb",
+                results=(("ordinary", self.batch / "ordinary"),),
+                requests=(("ordinary", self.batch / "_requests" / "ordinary"),),
+            ),
+        )
+        self.assertEqual(
+            (self.batch / "simulations.binpb").read_bytes(), b"simulations"
+        )
+        self.assertEqual(compiled.request("ordinary", "s1"), b"request")
+        self.assertTrue((self.batch / "ordinary" / "s1" / kernel.SESSION).is_file())
+
+    def test_a_given_solve_is_called_as_the_adapter_called_it(self) -> None:
+        """A `Solve` given, as session_cache's, solves each session in the
+        driver's place, given the very objects that `execute` was, and the
+        session's directory in its set's."""
+        calls = []
+
+        def solved(
+            request: bytes,
+            plots: Sequence[str],
+            model_root: Path,
+            ngspice: str,
+            environment: Mapping[str, str],
+            *,
+            timeout: int | None,
+            directory: Path,
+            program: str | None = None,
+        ) -> session_pb2.SessionResult:
+            calls.append(
+                (request, plots, model_root, ngspice, environment, timeout, directory)
+            )
+            self.assertIs(model_root, self.given.sets[0][1])
+            self.assertIs(environment, self.environment)
+            self.assertEqual(program, self.given.solve)
+            self.assertTrue(directory.parent.is_dir())
+            return session_pb2.SessionResult()
+
+        self.execute(solved)
+        self.assertEqual(
+            calls,
+            [
+                (
+                    b"request",
+                    ["point.arrow"],
+                    Path("/models/ordinary"),
+                    "ngspice",
+                    {"A": "1"},
+                    7,
+                    self.batch / "ordinary" / "s1",
+                )
+            ],
+        )
+        self.assertFalse((self.batch / "ordinary" / "s1").exists())
+        # What it raises is raised.
+        again = self.directory / "again"
+        again.mkdir()
+
+        def failed(*args: object, **keywords: object) -> session_pb2.SessionResult:
+            raise kernel.SimulationError("the session failed")
+
+        with self.assertRaisesRegex(kernel.SimulationError, "the session failed"):
+            kernel.execute(
+                b"",
+                cast(pdk_lib.Pdk, None),
+                "ngspice",
+                {},
+                timeout=None,
+                directory=again,
+                solve=failed,
+            )
+
+
+class ForkTest(unittest.TestCase):
+    """A child forked of a process while another of its threads is in the
+    driver drives the programs itself: the driver holds no lock and no
+    global that the fork could leave held. Each child's alarm ends it where
+    it would wait on one."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.started = self.directory / "started"
+        self.release = self.directory / "release"
+        self.given = _simulator(
+            _program(self.directory / "compile", _COMPILES_ONE),
+            _program(self.directory / "solve", _SOLVES),
+        )
+
+    def forked(self) -> int:
+        """A child that compiles and solves a batch of the stand-ins and a
+        session alone, through the driver; its exit status."""
+        child = os.fork()
+        if child == 0:
+            code = 1
+            try:
+                signal.alarm(10)
+                own = Path(tempfile.mkdtemp(dir=self.directory))
+                compiled, sessions = kernel.compile_batch(b"", self.given, own)
+                assert sessions == {"ordinary": [("s1", ["point.arrow"])]}, sessions
+                kernel.solve(
+                    compiled.request("ordinary", "s1"),
+                    ["point.arrow"],
+                    Path("/models"),
+                    "ngspice",
+                    {},
+                    timeout=None,
+                    directory=own / "solved",
+                    program=self.given.solve,
+                )
+                with mock.patch.object(kernel, "simulator", return_value=self.given):
+                    kernel.execute(
+                        b"",
+                        cast(pdk_lib.Pdk, None),
+                        "ngspice",
+                        {},
+                        timeout=None,
+                        directory=Path(tempfile.mkdtemp(dir=self.directory)),
+                    )
+                code = 0
+            finally:
+                os._exit(code)
+        _, status = os.waitpid(child, 0)
+        return os.waitstatus_to_exitcode(status)
+
+    def wait_started(self) -> None:
+        deadline = time.monotonic() + 30
+        while not self.started.exists():
+            self.assertLess(
+                time.monotonic(), deadline, "the other thread never started"
+            )
+            time.sleep(0.01)
+
+    def test_a_child_forked_as_a_thread_waits_on_a_program(self) -> None:
+        """The other thread waits on a solve program, outside the GIL."""
+        waits = _program(
+            self.directory / "waits",
+            f"touch {self.started}\n"
+            f"while [ ! -e {self.release} ]; do sleep 0.01; done\n"
+            "echo 'released' >&2\nexit 1\n",
+        )
+        raised: list[BaseException] = []
+
+        def other() -> None:
+            out = self.directory / "other"
+            out.mkdir()
+            try:
+                kernel.solve(
+                    b"request",
+                    [],
+                    self.directory,
+                    "ngspice",
+                    {},
+                    timeout=None,
+                    directory=out,
+                    program=waits,
+                )
+            except kernel.SimulationError as error:
+                raised.append(error)
+
+        thread = threading.Thread(target=other)
+        thread.start()
+        try:
+            self.wait_started()
+            status = self.forked()
+        finally:
+            self.release.touch()
+            thread.join()
+        self.assertEqual(status, 0)
+        self.assertEqual([str(error) for error in raised], ["released"])
+
+    def test_a_child_forked_as_a_thread_is_in_a_given_solve(self) -> None:
+        """The other thread is in the driver's call of its caller's `Solve`,
+        holding the GIL as it runs Python, which waits on an event."""
+        release = threading.Event()
+
+        def solved(*args: object, **keywords: object) -> session_pb2.SessionResult:
+            self.started.touch()
+            release.wait(30)
+            return session_pb2.SessionResult()
+
+        def other() -> None:
+            with mock.patch.object(kernel, "simulator", return_value=self.given):
+                kernel.execute(
+                    b"",
+                    cast(pdk_lib.Pdk, None),
+                    "ngspice",
+                    {},
+                    timeout=None,
+                    directory=Path(tempfile.mkdtemp(dir=self.directory)),
+                    solve=solved,
+                )
+
+        thread = threading.Thread(target=other)
+        thread.start()
+        try:
+            self.wait_started()
+            status = self.forked()
+        finally:
+            release.set()
+            thread.join()
+        self.assertEqual(status, 0)
 
 
 class NgspiceTest(unittest.TestCase):
