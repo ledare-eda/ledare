@@ -82,6 +82,11 @@ cells_contact_set_not_cells.stk.star:9:5: `ground` is a row of taps and no row o
     contact_set("ground", "vss")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_contact_set_unknown_net.stk.star on sky130A
+cells_contact_set_unknown_net.stk.star:11:5: dac has no net 'typo'
+    contact_set(right("arrays"), "typo")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_correspondence.stk.star on sky130A
 declarations:
   frame ""
@@ -666,6 +671,11 @@ provenance:
   row.pair: contacts_reuse_terminal.stk.star:12:9: the bound of the row `pair`, as the rows place it
   row.tail: contacts_reuse_terminal.stk.star:13:9: the bound of the row `tail`, as the rows place it
   row.ground: contacts_reuse_terminal.stk.star:14:9: the bound of the row `ground`, as the rows place it
+
+== contacts_unknown_net.stk.star
+contacts_unknown_net.stk.star:16:5: fixture has no net 'typo'
+    contacts("pair", "typo")
+    ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == correspondence.stk.star
 declarations:
@@ -1325,6 +1335,11 @@ export_run_of_terminal.stk.star:15:5: `run` exports the whole straight run that 
     export("vss", terminal("ground_pin", source = "ground.rail"), run = True)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== export_unknown_net.stk.star
+export_unknown_net.stk.star:16:5: fixture has no net 'typo'
+    export("typo", terminal("ground_pin", source = "ground.rail"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == facing.stk.star
 declarations:
   frame ""
@@ -1535,6 +1550,11 @@ gaps_holds_other.stk.star:7:5: `gaps` holds a row: a list of gaps, each of `leas
 gate_of_passive.stk.star:15:5: `divider` is a row of resistors, which has no gates
     gate("divider", "bias")
     ^^^^^^^^^^^^^^^^^^^^^^^
+
+== gate_unknown_net.stk.star
+gate_unknown_net.stk.star:16:5: fixture has no net 'typo'
+    gate("pair", "typo")
+    ^^^^^^^^^^^^^^^^^^^^
 
 == head_correspondence_alike.stk.star
 declarations:
@@ -2937,6 +2957,11 @@ provenance:
   row.tail: matched_nets_terminals.stk.star:34:9: the bound of the row `tail`, as the rows place it
   row.ground: matched_nets_terminals.stk.star:35:9: the bound of the row `ground`, as the rows place it
 
+== matched_nets_unknown_net.stk.star
+matched_nets_unknown_net.stk.star:9:5: fixture has no net 'typo'
+    matched_nets("typo")
+    ^^^^^^^^^^^^^^^^^^^^
+
 == most_gap.stk.star
 declarations:
   frame ""
@@ -4274,9 +4299,19 @@ segment_width_below_zero.stk.star:16:5: `width` is -10: a segment's width is a w
     segment("s", a, junction("b", layer = "m2"), layer = "m2", direction = "right", width = -10)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== shield_by_unknown_net.stk.star
+shield_by_unknown_net.stk.star:16:5: fixture: shield("bias", by="vsx"): fixture has no net 'vsx'
+    shield("bias", by = "vsx")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == shield_twice.stk.star
 shield_twice.stk.star:17:5: fixture: shield("bias", by="vdd"): bias is already shielded by vss
     shield("bias", by = "vdd")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== shield_unknown_net.stk.star
+shield_unknown_net.stk.star:16:5: fixture: shield("typo", by="vss"): fixture has no net 'typo'
+    shield("typo", by = "vss")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == side_twice.stk.star
@@ -4305,7 +4340,7 @@ spacing_side_empty.stk.star:15:5: spacing((), "outn", times=2): name a net, or n
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == spacing_unknown_net.stk.star
-spacing_unknown_net.stk.star:16:5: fixture: spacing("typo", "vss", times=2): typo is not a net of fixture
+spacing_unknown_net.stk.star:16:5: fixture: spacing("typo", "vss", times=2): fixture has no net 'typo'
     spacing(["typo"], ["vss"], times = 2)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
