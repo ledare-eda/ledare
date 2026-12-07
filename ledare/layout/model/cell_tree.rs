@@ -906,13 +906,18 @@ impl Iterator for Placements<'_> {
 }
 
 /// A shape of the tree where it is in the top: its path, its place among
-/// the cells made and among their shapes, and its rectangle where it is.
+/// the cells made and among their shapes, its rectangle where it is, and
+/// the placement that it is in by the walk's count of the cells that it
+/// entered, depth first, the top 0 (`cell_flat::Entered::serial`), which
+/// tells two placements apart where their paths, joined names that may hold
+/// a "/" or be "", are one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Flat {
     pub path: Rc<str>,
     pub cell: usize,
     pub shape: usize,
     pub rect: Rect,
+    pub serial: u64,
 }
 
 impl Flat {
@@ -970,6 +975,7 @@ impl Iterator for Shapes<'_> {
                 cell,
                 shape,
                 rect: own,
+                serial: 0,
             }));
         }
         let serial = frame.serial();
@@ -992,6 +998,7 @@ impl Iterator for Shapes<'_> {
             cell,
             shape,
             rect,
+            serial,
         }))
     }
 }

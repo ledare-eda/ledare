@@ -168,6 +168,43 @@ def _placed(
     return placed, parents, own
 
 
+def _hierarchy(
+    library: cell_pb2.Library,
+    package: circuit_pb2.Package,
+    placements: list[tuple[str, str, cell_pb2.Placement]],
+) -> tuple[cell_pb2.Library, circuit_pb2.Package]:
+    """`library`'s top, a module of `package`, placed by `placements`, each
+    a cell's name, "parent" or "middle", that places it, and the placement,
+    whose cell is "child" for `library`'s top or "middle": the parent and
+    the middle cell modules of the child's ports, each instance joined to
+    the nets of their names, the parent the top."""
+    placed = cell_pb2.Library()
+    placed.CopyFrom(library)
+    parents = circuit_pb2.Package()
+    parents.CopyFrom(package)
+    (child,) = [m for m in parents.modules if m.name == package.top]
+    names = {"child": child.name, "middle": "middle", "parent": "parent"}
+    for name in ("middle", "parent"):
+        module = parents.modules.add(name=name, kind=child.kind)
+        module.ports.extend(child.ports)
+        module.netlist.nets.extend(sorted(p.name for p in child.ports))
+        placed.cells.add(name=name)
+    cells = {c.name: c for c in placed.cells}
+    modules = {m.name: m for m in parents.modules}
+    for owner, cell, placement in placements:
+        instance = modules[owner].netlist.instances.add(
+            name=placement.name, module=names[cell]
+        )
+        for net in modules[owner].netlist.nets:
+            instance.connections.add(port=net, net=net)
+        added = cells[owner].geometry.placements.add()
+        added.CopyFrom(placement)
+        added.cell = names[cell]
+    parents.top = "parent"
+    placed.top = "parent"
+    return placed, parents
+
+
 def _regions(drawn: diagram_drawer.DrawnLayout, net: str) -> list[Rect]:
     """`net`'s diffusion in `drawn`'s cell."""
     return [s.rect for s in drawn.cell.shapes if s.layer == "diff" and s.net == net]
@@ -401,6 +438,81 @@ class UncontactedCheckTest(unittest.TestCase):
             self.assertGreater(coverage["X2/x: diff"], 1)
         else:
             self.assertTrue(all(ratio <= 1 for ratio in coverage.values()))
+
+    def test_two_placements_of_one_path_leave_out_only_their_own_shapes(
+        self,
+    ) -> None:
+        # The series case's cell drawing a second shape of x, unrecorded, 10
+        # um to the right of its recorded region, placed twice with one
+        # path, "A/B": by an instance named "A/B", where it stands, and by
+        # B in the middle cell that A places, turned about the middle
+        # between its region and that shape, so that each placement's second
+        # shape stands over the other's region. On gf180mcuD the second
+        # shapes are a finding of their item, the two placements' internal x
+        # of one name, which no recorded region of the other placement
+        # leaves out, as a placement is told by the walk's count of its
+        # entries, not by its path.
+        (case, *_) = fixture_goldens.UNCONTACTED
+        drawn = case.drawn(PDK)
+        top = drawn.cell.library(PDK)
+        (child,) = [c for c in top.cells if c.name == top.top]
+        (region,) = [
+            s for s in child.geometry.shapes if s.layer == "diff" and s.net == "x"
+        ]
+        offset = 10_000
+        second = child.geometry.shapes.add()
+        second.CopyFrom(region)
+        second.rect.x0 += offset
+        second.rect.x1 += offset
+        turned = cell_pb2.Placement(
+            name="B",
+            x=region.rect.x0 + region.rect.x1 + offset,
+            y=region.rect.y0 + region.rect.y1,
+            rotation=180,
+        )
+        library, package = _hierarchy(
+            top,
+            case.case.block(PDK).package,
+            [
+                ("parent", "child", cell_pb2.Placement(name="A/B")),
+                ("parent", "middle", cell_pb2.Placement(name="A")),
+                ("middle", "child", turned),
+            ],
+        )
+        report = _report(case.case, library, package)
+        self.assertEqual(
+            [e for e in report.errors if e.hazard == "contact_coverage"], []
+        )
+        coverage = {
+            f.item: f.ratio for f in report.findings if f.hazard == "contact_coverage"
+        }
+        if PDK == "gf180mcuD":
+            self.assertGreater(coverage["A/B/x: diff"], 1)
+        else:
+            self.assertTrue(all(ratio <= 1 for ratio in coverage.values()))
+
+    def test_a_region_below_an_instance_of_no_name_is_left_out(self) -> None:
+        # The series case placed as X1 in a middle cell that the parent
+        # places by an instance of no name: its recorded region is left
+        # out on gf180mcuD as where it is placed by named instances alone.
+        (case, *_) = fixture_goldens.UNCONTACTED
+        drawn = case.drawn(PDK)
+        library, package = _hierarchy(
+            drawn.cell.library(PDK),
+            case.case.block(PDK).package,
+            [
+                ("parent", "middle", cell_pb2.Placement(name="")),
+                ("middle", "child", cell_pb2.Placement(name="X1")),
+            ],
+        )
+        report = _report(case.case, library, package)
+        self.assertEqual(
+            [e for e in report.errors if e.hazard == "contact_coverage"], []
+        )
+        items = [f.item for f in report.findings if f.hazard == "contact_coverage"]
+        if PDK == "gf180mcuD":
+            self.assertTrue(items)
+            self.assertEqual([i for i in items if i.endswith("x: diff")], [])
 
     def test_without_the_record_the_checks_read_the_regions_as_drawn(self) -> None:
         (case, *_) = fixture_goldens.UNCONTACTED

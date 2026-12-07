@@ -763,13 +763,15 @@ thread_local! {
 }
 
 /// A shape of the cell flat, as `Cell.flat` gives it: its path, its cell's
-/// place among the cells made and its shape's among the cell's, and its
-/// rectangle where it is.
+/// place among the cells made and its shape's among the cell's, its
+/// rectangle where it is, and the placement that it is in, by the walk's
+/// count of its entries (`cell_tree::Flat::serial`).
 struct Placed {
     path: Arc<str>,
     cell: usize,
     shape: usize,
     rect: Rect,
+    serial: u64,
 }
 
 impl Placed {
@@ -920,6 +922,7 @@ impl Cells {
                 cell: shape.cell,
                 shape: shape.shape,
                 rect: shape.rect,
+                serial: shape.serial,
             });
         }
         #[cfg(test)]
@@ -993,8 +996,8 @@ impl Cells {
             let shape = reading.shape(k);
             let message = shape.message(&self.tree);
             skipped.iter().any(|r| {
-                r.cell == shape.cell
-                    && *r.path == *shape.path
+                r.serial == shape.serial
+                    && r.cell == shape.cell
                     && r.scope == message.scope
                     && r.net == message.net
                     && r.area.contains(&shape.rect)

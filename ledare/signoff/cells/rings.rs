@@ -390,6 +390,7 @@ impl Cells {
                     cell: shape.cell,
                     shape: shape.shape,
                     rect: shape.rect,
+                    serial: shape.serial,
                 });
             } else if framed {
                 others.push(shape.rect);
