@@ -448,4 +448,81 @@ rust_test(
     ],
 )
 
+# Step 6 acceptance cases 5 (D1/DD1 solve, index, view join, and declined
+# estimate report), 6 (DD1 instance beside D1 diode on gf180mcuD and sky130A
+# through solve, index, and view join), and 11 (real compiled and solved
+# mismatch condition skipped at the view's selection step), each run through
+# the ngspice simulator's two programs (`ngspice_compile` and `kernel`, on
+# pinned `//third_party/ngspice` and real PDK models). Small (default 60 s
+# timeout); ~1.7 s uncached (2026-12-07).
+rust_test(
+    name = "acceptance_e2e_test",
+    size = "small",
+    srcs = ["acceptance_e2e_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":ngspice_compile",
+        "//ledare/toolbox/ngspice/solver:kernel",
+        "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+        "//pdks/gf180mcuD:gf180mcuD_models",
+        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
+        "//pdks/gf180mcuD:ngspice_facts",
+        "//pdks/sky130A:ngspice_facts",
+        "//pdks/sky130A:sky130A_cell_devices_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_models",
+        "//pdks/sky130A:sky130A_simulation_binpb",
+        "//pdks/sky130A:sky130A_spice_card_format_binpb",
+        "//third_party/ngspice",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_CELL_DEVICES": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_cell_devices_binpb)",
+        "GF180MCUD_FACTS": "$(rlocationpath //pdks/gf180mcuD:ngspice_facts)",
+        "GF180MCUD_MISMATCH_MODELS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_mismatch_models)",
+        "GF180MCUD_MODELS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_models)",
+        "GF180MCUD_PDK": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_RES_MISMATCH": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb)",
+        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
+        "GF180MCUD_SPICE_CARD_FORMAT": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb)",
+        "GF180MCUD_STRESS_COEFFS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb)",
+        "KERNEL_BIN": "$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)",
+        "NGSPICE_COMPILE_BIN": "$(rlocationpath :ngspice_compile)",
+        "SKY130A_CELL_DEVICES": "$(rlocationpath //pdks/sky130A:sky130A_cell_devices_binpb)",
+        "SKY130A_FACTS": "$(rlocationpath //pdks/sky130A:ngspice_facts)",
+        "SKY130A_MODELS": "$(rlocationpath //pdks/sky130A:sky130A_models)",
+        "SKY130A_PDK": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_SIMULATION": "$(rlocationpath //pdks/sky130A:sky130A_simulation_binpb)",
+        "SKY130A_SPICE_CARD_FORMAT": "$(rlocationpath //pdks/sky130A:sky130A_spice_card_format_binpb)",
+    },
+    deps = [
+        "//ledare:build_decode_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/format",
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "//ledare/view/spec:bench_view_library",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 license_check(name = "license_query")
