@@ -1358,6 +1358,7 @@ struct Surviving {
     by_net: Nets,
     near: Option<Near>,
     unjudged: Vec<usize>,
+    has_missing_end: bool,
 }
 
 /// Mutable state carried across rounds of `end_pads_core`.
@@ -1550,8 +1551,10 @@ fn run_rounds<E>(
             let cut = &cuts[number];
             let shapes = state.by_net.get(&cut.shape.net);
             for (line, pad) in candidates.read(tech, number, cut, shapes)? {
-                let fresh = match state.decided.get(&key(cut, &line)) {
+                let k = key(cut, &line);
+                let fresh = match state.decided.get(&k) {
                     None => true,
+                    Some(_) if is_retry && state.withdrawn_keys.contains(&k) => false,
                     Some(outcome) => outcome.line.shape != line.shape,
                 };
                 if fresh {
@@ -2011,22 +2014,33 @@ fn end_pads_core<E>(
             }
         }
     }
-    type OutcomeSnapshot = Vec<(usize, String, bool, Option<Rect>, String)>;
-    let outcome_snapshot = |list: &[EndPad]| -> OutcomeSnapshot {
+    type OutcomeEntry = (
+        usize,
+        String,
+        bool,
+        Option<Rect>,
+        Vec<(String, Rect)>,
+        String,
+    );
+    type RetryState = (usize, Vec<OutcomeEntry>, Vec<usize>);
+    let outcome_snapshot = |list: &[EndPad]| -> Vec<OutcomeEntry> {
         list.iter()
             .map(|o| {
+                let mut fills: Vec<(String, Rect)> =
+                    o.fills.iter().map(|f| (f.layer.clone(), f.rect)).collect();
+                fills.sort();
                 (
                     o.cut,
                     o.line.shape.layer.clone(),
                     vertical(&o.line.shape),
                     o.pad.as_ref().map(|p| p.shape.rect),
+                    fills,
                     o.why.clone(),
                 )
             })
             .collect()
     };
-    let mut seen_snapshots: HashSet<OutcomeSnapshot> = HashSet::new();
-    seen_snapshots.insert(outcome_snapshot(&outcomes));
+    let mut seen_states: HashSet<RetryState> = HashSet::new();
     let axes = stated_axes(&room.bbox, images);
     let image_of = |net: &str| -> String { images.get(net).cloned().unwrap_or_else(|| net.into()) };
     let mut added_shapes = state.added_shapes;
@@ -2037,6 +2051,7 @@ fn end_pads_core<E>(
             by_net: surviving_by_net,
             near: surviving_near,
             unjudged: unjudged_cuts,
+            has_missing_end,
         } = reconcile_surviving(
             tech,
             room_tech,
@@ -2050,8 +2065,31 @@ fn end_pads_core<E>(
             &replaced_pads,
             candidates,
         )?;
-        if unjudged_cuts.is_empty() || pass >= 4 + 4 * cuts.len().max(1) {
+        if unjudged_cuts.is_empty() {
             return Ok(kept);
+        }
+        let repeated = !seen_states.insert((
+            cuts.len(),
+            outcome_snapshot(&outcomes),
+            unjudged_cuts.clone(),
+        ));
+        if (repeated && !has_missing_end) || pass >= 4 + 4 * cuts.len().max(1) {
+            let Surviving {
+                kept: finalized, ..
+            } = reconcile_surviving(
+                tech,
+                room_tech,
+                room,
+                &outcomes,
+                cuts,
+                &ordered,
+                obstacles,
+                &HashSet::new(),
+                &withdrawn_keys,
+                &replaced_pads,
+                candidates,
+            )?;
+            return Ok(finalized);
         }
         pass += 1;
         let mut surviving_joined = joined_of(tech, obstacles.iter().map(|o| &o.shape));
@@ -2119,22 +2157,6 @@ fn end_pads_core<E>(
                     withdrawn_keys.insert(k);
                 }
             }
-        }
-        if !seen_snapshots.insert(outcome_snapshot(&outcomes)) {
-            let Surviving { kept, .. } = reconcile_surviving(
-                tech,
-                room_tech,
-                room,
-                &outcomes,
-                cuts,
-                &ordered,
-                obstacles,
-                &HashSet::new(),
-                &withdrawn_keys,
-                &replaced_pads,
-                candidates,
-            )?;
-            return Ok(kept);
         }
     }
 }
@@ -2251,39 +2273,47 @@ fn reconcile_surviving<E>(
             continue;
         }
         if let Some(rejected_pad) = replaced_pads.get(&end_key) {
-            let near = surviving_near
-                .as_ref()
-                .expect("near built when shapes_dropped");
-            let current_why = pad_blocker(room_tech, room, rejected_pad.metal(), near)?;
-            let still_blocked = if !current_why.is_empty() {
-                current_why == outcome.why
-            } else if outcome.why == PLATE_SPACE {
-                near_plate(
-                    room_tech,
-                    room,
-                    &rejected_pad.layer,
-                    &[rejected_pad.rect],
-                    near,
-                )?
-            } else {
-                false
-            };
-            if still_blocked {
-                ensure_read(outcome.cut, &mut read_cache, candidates)?;
-                if let Some((surviving_line, _)) = read_cache[&outcome.cut]
-                    .iter()
-                    .find(|(l, _)| (l.shape.layer.as_str(), vertical(&l.shape)) == want)
-                {
-                    let mut updated = outcome.clone();
-                    updated.line = surviving_line.clone();
-                    kept.push(updated);
+            ensure_read(outcome.cut, &mut read_cache, candidates)?;
+            if let Some((surviving_line, surviving_pad)) = read_cache[&outcome.cut]
+                .iter()
+                .find(|(l, _)| (l.shape.layer.as_str(), vertical(&l.shape)) == want)
+            {
+                let surviving = &surviving_pad.shape;
+                if surviving.rect == rejected_pad.rect {
+                    let near = surviving_near
+                        .as_ref()
+                        .expect("near built when shapes_dropped");
+                    let current_why = pad_blocker(room_tech, room, surviving.metal(), near)?;
+                    let still_blocked = if !current_why.is_empty() {
+                        current_why == outcome.why
+                    } else if outcome.why == PLATE_SPACE {
+                        near_plate(room_tech, room, &surviving.layer, &[surviving.rect], near)?
+                    } else {
+                        false
+                    };
+                    if still_blocked {
+                        let mut updated = outcome.clone();
+                        updated.line = surviving_line.clone();
+                        kept.push(updated);
+                    }
                 }
             }
         }
     }
     let mut unjudged_cuts = Vec::new();
+    let mut has_missing_end = false;
     if shapes_dropped {
         let present: HashSet<EndKey> = kept
+            .iter()
+            .map(|o| {
+                (
+                    cuts[o.cut].shape.clone(),
+                    o.line.shape.layer.clone(),
+                    vertical(&o.line.shape),
+                )
+            })
+            .collect();
+        let in_outcomes: HashSet<EndKey> = outcomes
             .iter()
             .map(|o| {
                 (
@@ -2296,14 +2326,21 @@ fn reconcile_surviving<E>(
         for &number in ordered {
             ensure_read(number, &mut read_cache, candidates)?;
             let cut = &cuts[number];
-            let missing = read_cache[&number].iter().any(|(found_line, _)| {
-                !present.contains(&(
+            let mut cut_missing = false;
+            for (found_line, _) in &read_cache[&number] {
+                let k = (
                     cut.shape.clone(),
                     found_line.shape.layer.clone(),
                     vertical(&found_line.shape),
-                ))
-            });
-            if missing {
+                );
+                if !present.contains(&k) {
+                    cut_missing = true;
+                    if !in_outcomes.contains(&k) {
+                        has_missing_end = true;
+                    }
+                }
+            }
+            if cut_missing {
                 unjudged_cuts.push(number);
             }
         }
@@ -2313,6 +2350,7 @@ fn reconcile_surviving<E>(
         by_net,
         near: surviving_near,
         unjudged: unjudged_cuts,
+        has_missing_end,
     })
 }
 

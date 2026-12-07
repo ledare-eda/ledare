@@ -557,8 +557,86 @@ struct Metal {
     /// Each layer's rectangles, sorted from the left, a tie in the flat
     /// order, packed, with their drawings in that order.
     layers: HashMap<String, (Boxes, Vec<String>)>,
+    /// Global connected-component ID for each rectangle of a layer, built
+    /// lazily on the first `ends` call for that layer so remote bridges
+    /// outside `END_REACH` still connect a cut's landing to its far station,
+    /// matching the merged polygon that the DMF.5 deck reads.
+    components: HashMap<String, Vec<usize>>,
     placers: HashMap<String, String>,
     read: HashMap<(String, Rect, String), Rc<Vec<End>>>,
+}
+
+/// Assigns a connected-component ID to each rectangle in `rects` under edge-
+/// or corner-touching adjacency (`a.x0 <= b.x1 && ...`), deduplicating
+/// coincident rectangles so even dense overlapping layers run in `O(N log N)`.
+fn layer_components(rects: &[Rect]) -> Vec<usize> {
+    let touches = |a: &Rect, b: &Rect| a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+    let inverted = |r: &Rect| r.x0 > r.x1 || r.y0 > r.y1;
+    let mut unique: Vec<Rect> = Vec::new();
+    let mut by_rect: HashMap<Rect, usize> = HashMap::new();
+    let mut of_rect: Vec<usize> = Vec::with_capacity(rects.len());
+    for &r in rects {
+        let id = *by_rect.entry(r).or_insert_with(|| {
+            let id = unique.len();
+            unique.push(r);
+            id
+        });
+        of_rect.push(id);
+    }
+    let m = unique.len();
+    let ordinary: Vec<usize> = (0..m).filter(|&i| !inverted(&unique[i])).collect();
+    let mut ord_id: Vec<Option<usize>> = vec![None; m];
+    for (idx, &u) in ordinary.iter().enumerate() {
+        ord_id[u] = Some(idx);
+    }
+    let boxes: Vec<Rect> = ordinary.iter().map(|&u| unique[u]).collect();
+    let mut taking = meeting::Taking::new(&boxes);
+    let mut apart: Vec<usize> = (0..m).filter(|&i| inverted(&unique[i])).collect();
+    let mut comp_of_unique = vec![usize::MAX; m];
+    let mut next_comp = 0usize;
+    for seed in 0..m {
+        if comp_of_unique[seed] != usize::MAX {
+            continue;
+        }
+        let cid = next_comp;
+        next_comp += 1;
+        comp_of_unique[seed] = cid;
+        if let Some(id) = ord_id[seed] {
+            taking.remove(id);
+        }
+        let mut stack = vec![seed];
+        while let Some(u) = stack.pop() {
+            let r = unique[u];
+            if inverted(&r) {
+                for id in taking.meeting(&meeting::spanned(&r)) {
+                    let v = ordinary[id];
+                    if comp_of_unique[v] == usize::MAX && touches(&unique[v], &r) {
+                        taking.remove(id);
+                        comp_of_unique[v] = cid;
+                        stack.push(v);
+                    }
+                }
+            } else {
+                for id in taking.take(&r) {
+                    let v = ordinary[id];
+                    if comp_of_unique[v] == usize::MAX {
+                        comp_of_unique[v] = cid;
+                        stack.push(v);
+                    }
+                }
+            }
+            apart.retain(|&v| {
+                if comp_of_unique[v] == usize::MAX && touches(&unique[v], &r) {
+                    comp_of_unique[v] = cid;
+                    stack.push(v);
+                    false
+                } else {
+                    comp_of_unique[v] == usize::MAX
+                }
+            });
+        }
+    }
+    of_rect.into_iter().map(|u| comp_of_unique[u]).collect()
 }
 
 impl Metal {
@@ -598,6 +676,7 @@ impl Metal {
             .collect();
         Ok(Metal {
             layers,
+            components: HashMap::new(),
             placers,
             read: HashMap::new(),
         })
@@ -661,27 +740,46 @@ impl Metal {
             Some(Err(empty)) => return Err(Failure::Empty(empty)),
             Some(Ok(around)) => around,
         };
-        let (near, rects, drawers): (Vec<usize>, &[Rect], &[String]) = match self.layers.get(metal)
-        {
-            Some((boxes, drawers)) => {
-                let (near, steps) = boxes.counted(&around);
-                counted(steps);
-                (near, boxes.rects(), drawers)
+        let mut found: Vec<End> = Vec::new();
+        if let Some((boxes, drawers)) = self.layers.get(metal) {
+            let (near, steps) = boxes.counted(&around);
+            counted(steps);
+            let rects = boxes.rects();
+            let comp_ids = self
+                .components
+                .entry(metal.to_string())
+                .or_insert_with(|| layer_components(rects));
+            let overlaps_cut =
+                |r: &Rect| r.x0 < cut.x1 && cut.x0 < r.x1 && r.y0 < cut.y1 && cut.y0 < r.y1;
+            let mut seed_comps: Vec<usize> = Vec::new();
+            let mut seen_comps: HashSet<usize> = HashSet::new();
+            for &k in &near {
+                if overlaps_cut(&rects[k]) {
+                    let cid = comp_ids[k];
+                    if seen_comps.insert(cid) {
+                        seed_comps.push(cid);
+                    }
+                }
             }
-            None => (Vec::new(), &[], &[]),
-        };
-        let connected: Vec<Rect> = near.iter().map(|&k| rects[k]).collect();
-        let found: Vec<End> = end_pads::candidates_at_cut(tech, cut_layer, cut, metal, &connected)?
-            .into_iter()
-            .map(|candidate| {
-                let drawn: BTreeSet<String> = near
+            for cid in seed_comps {
+                let comp_near: Vec<usize> = near
                     .iter()
-                    .filter(|&&k| relaxed_fill::draws_end(&rects[k], &candidate.line, cut))
-                    .map(|&k| drawers[k].clone())
+                    .copied()
+                    .filter(|&k| comp_ids[k] == cid)
                     .collect();
-                (along(&candidate.line), drawn)
-            })
-            .collect();
+                let comp_rects: Vec<Rect> = comp_near.iter().map(|&k| rects[k]).collect();
+                for candidate in
+                    end_pads::candidates_among(tech, cut_layer, cut, metal, || vec![comp_rects])?
+                {
+                    let drawn: BTreeSet<String> = comp_near
+                        .iter()
+                        .filter(|&&k| relaxed_fill::draws_end(&rects[k], &candidate.line, cut))
+                        .map(|&k| drawers[k].clone())
+                        .collect();
+                    found.push((along(&candidate.line), drawn));
+                }
+            }
+        }
         let found = Rc::new(found);
         self.read.insert(key, found.clone());
         Ok(found)

@@ -47,6 +47,14 @@ thread_local! {
     /// Entries inspected by `ForeignCutIndex::discover` on this thread, which
     /// tests count to hold discovery to O(1) expected work per own shape.
     pub(crate) static FOREIGN_CUTS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Component-build and root-deduplication steps taken by `BridgeTracker` on
+    /// this thread, which tests count to guard against quadratic dense-net work.
+    pub(crate) static BRIDGE_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn note_bridge_steps(_steps: usize) {
+    #[cfg(test)]
+    BRIDGE_STEPS.with(|c| c.set(c.get() + _steps));
 }
 
 /// Counts a reading of `counter` (`PLATES_READ`, `REACHES_READ`).
@@ -333,56 +341,96 @@ struct BridgeTracker {
     parent: Vec<usize>,
     has_foreign: Vec<bool>,
     cuts: HashMap<usize, Vec<usize>>,
+    seen_own: HashSet<Rect>,
 }
 
 impl BridgeTracker {
-    fn build(foreign_rects: &[Rect], cut_rects: &[(usize, Rect)]) -> BridgeTracker {
-        let n = foreign_rects.len();
-        if n <= 1 {
-            return BridgeTracker {
-                can_bridge: false,
-                rects: Vec::new(),
-                near: relaxed_room::Near::new(),
-                parent: Vec::new(),
-                has_foreign: Vec::new(),
-                cuts: HashMap::new(),
-            };
+    fn empty() -> BridgeTracker {
+        BridgeTracker {
+            can_bridge: false,
+            rects: Vec::new(),
+            near: relaxed_room::Near::new(),
+            parent: Vec::new(),
+            has_foreign: Vec::new(),
+            cuts: HashMap::new(),
+            seen_own: HashSet::new(),
         }
-        let spans: Vec<Rect> = foreign_rects.iter().map(meeting::spanned).collect();
-        let mut parent: Vec<usize> = (0..n).collect();
-        let find = |parent: &mut Vec<usize>, mut x: usize| -> usize {
-            while parent[x] != x {
-                parent[x] = parent[parent[x]];
-                x = parent[x];
+    }
+
+    fn build(foreign_rects: &[Rect], cut_rects: &[(usize, Rect)]) -> BridgeTracker {
+        let mut unique: Vec<Rect> = Vec::new();
+        let mut seen: HashSet<Rect> = HashSet::new();
+        for &r in foreign_rects {
+            if seen.insert(r) {
+                unique.push(r);
             }
-            x
-        };
-        let mut distinct = n;
-        meeting::each(&spans, &spans, 0, |i, j| {
-            if i < j && within_reach(&foreign_rects[i], &foreign_rects[j], 0) {
-                let ra = find(&mut parent, i);
-                let rb = find(&mut parent, j);
-                if ra != rb {
-                    parent[rb] = ra;
-                    distinct -= 1;
+        }
+        let n = unique.len();
+        if n <= 1 {
+            return BridgeTracker::empty();
+        }
+        let inverted = |r: &Rect| r.x0 > r.x1 || r.y0 > r.y1;
+        let ordinary: Vec<usize> = (0..n).filter(|&i| !inverted(&unique[i])).collect();
+        let mut ord_id: Vec<Option<usize>> = vec![None; n];
+        for (idx, &u) in ordinary.iter().enumerate() {
+            ord_id[u] = Some(idx);
+        }
+        let boxes: Vec<Rect> = ordinary.iter().map(|&u| unique[u]).collect();
+        let mut taking = meeting::Taking::new(&boxes);
+        let mut apart: Vec<usize> = (0..n).filter(|&i| inverted(&unique[i])).collect();
+        let mut parent: Vec<usize> = vec![usize::MAX; n];
+        let mut distinct = 0usize;
+        for seed in 0..n {
+            if parent[seed] != usize::MAX {
+                continue;
+            }
+            distinct += 1;
+            parent[seed] = seed;
+            if let Some(id) = ord_id[seed] {
+                taking.remove(id);
+            }
+            let mut stack = vec![seed];
+            while let Some(u) = stack.pop() {
+                let r = unique[u];
+                if inverted(&r) {
+                    for id in taking.meeting(&meeting::spanned(&r)) {
+                        let v = ordinary[id];
+                        if parent[v] == usize::MAX && within_reach(&unique[v], &r, 0) {
+                            taking.remove(id);
+                            parent[v] = seed;
+                            stack.push(v);
+                        }
+                    }
+                } else {
+                    for id in taking.take(&r) {
+                        let v = ordinary[id];
+                        if parent[v] == usize::MAX {
+                            parent[v] = seed;
+                            stack.push(v);
+                        }
+                    }
                 }
+                note_bridge_steps(apart.len());
+                apart.retain(|&v| {
+                    if parent[v] == usize::MAX && within_reach(&unique[v], &r, 0) {
+                        parent[v] = seed;
+                        stack.push(v);
+                        false
+                    } else {
+                        parent[v] == usize::MAX
+                    }
+                });
             }
-        });
+        }
+        note_bridge_steps(taking.steps());
         if distinct <= 1 {
-            return BridgeTracker {
-                can_bridge: false,
-                rects: Vec::new(),
-                near: relaxed_room::Near::new(),
-                parent: Vec::new(),
-                has_foreign: Vec::new(),
-                cuts: HashMap::new(),
-            };
+            return BridgeTracker::empty();
         }
         let mut near = relaxed_room::Near::new();
-        for &span in &spans {
+        for &r in &unique {
             near.add(Kept {
                 layer: String::new(),
-                rect: span,
+                rect: meeting::spanned(&r),
                 net: String::new(),
                 relaxed_strip: false,
             });
@@ -390,8 +438,8 @@ impl BridgeTracker {
         let mut cuts: HashMap<usize, Vec<usize>> = HashMap::new();
         for &(cut_idx, cut_rect) in cut_rects {
             for hit in near.indices(&[""], &meeting::spanned(&cut_rect), 0) {
-                if foreign_rects[hit].overlaps(&cut_rect) {
-                    let root = find(&mut parent, hit);
+                if unique[hit].overlaps(&cut_rect) {
+                    let root = parent[hit];
                     cuts.entry(root).or_default().push(cut_idx);
                 }
             }
@@ -402,11 +450,12 @@ impl BridgeTracker {
         }
         BridgeTracker {
             can_bridge: true,
-            rects: foreign_rects.to_vec(),
+            rects: unique,
             near,
             parent,
             has_foreign: vec![true; n],
             cuts,
+            seen_own: HashSet::new(),
         }
     }
 
@@ -421,7 +470,7 @@ impl BridgeTracker {
     /// Adds an own rectangle and returns any foreign cut indices whose foreign
     /// component was just bridged to another distinct foreign component.
     fn add_own(&mut self, rect: Rect) -> Vec<usize> {
-        if !self.can_bridge {
+        if !self.can_bridge || !self.seen_own.insert(rect) {
             return Vec::new();
         }
         let id = self.rects.len();
@@ -437,13 +486,15 @@ impl BridgeTracker {
             relaxed_strip: false,
         });
         let mut touched_roots: Vec<usize> = Vec::new();
+        let mut seen_roots: HashSet<usize> = HashSet::new();
         let mut foreign_roots = 0usize;
         for hit in hits {
+            note_bridge_steps(1);
             if !within_reach(&self.rects[hit], &rect, 0) {
                 continue;
             }
             let r = self.root(hit);
-            if !touched_roots.contains(&r) {
+            if seen_roots.insert(r) {
                 if self.has_foreign[r] {
                     foreign_roots += 1;
                 }
@@ -463,7 +514,14 @@ impl BridgeTracker {
             self.parent[rr] = rk;
             self.has_foreign[rk] |= self.has_foreign[rr];
             if let Some(moved) = self.cuts.remove(&rr) {
-                self.cuts.entry(rk).or_default().extend(moved);
+                let target = self.cuts.entry(rk).or_default();
+                if moved.len() > target.len() {
+                    let mut larger = moved;
+                    larger.extend(target.iter().copied());
+                    *target = larger;
+                } else {
+                    target.extend(moved);
+                }
             }
             keep = rk;
         }

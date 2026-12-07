@@ -833,4 +833,81 @@ fn foreign_cut_index_includes_poly_contacts_and_is_linear_on_shared_net() {
     let second = multi.affected("p", "m1", &r(-700, -140, -500, 140));
     assert_eq!(second.len(), 1);
     assert_eq!(second[0].rect, shared_via.rect);
+
+    // 4. Dense foreign metal on a shared net:
+    //    (a) 2,000 coincident/overlapping foreign metal shapes + foreign cuts
+    //        must build the bridge tracker without quadratic pair scans.
+    let mut dense_coincident: Vec<Flat> = Vec::with_capacity(2_002);
+    dense_coincident.push(Flat {
+        source: generated,
+        scope: "X0".into(),
+        ..flat("via1", r(-130, -130, 130, 130), "vss")
+    });
+    for i in 0..2_000_i64 {
+        dense_coincident.push(Flat {
+            source: Source::BLOCK as i32,
+            scope: format!("X{i}"),
+            ..flat("m1", r(-200, -200, 200, 200), "vss")
+        });
+    }
+    // One second distinct foreign piece so the tracker builds its index.
+    dense_coincident.push(Flat {
+        source: Source::BLOCK as i32,
+        scope: "X_far".into(),
+        ..flat("m1", r(10_000, -200, 10_400, 200), "vss")
+    });
+    let mut coincident_idx = ForeignCutIndex::build(
+        &tech,
+        relaxed_fill::Reading::EndPads,
+        &dense_coincident,
+        &Recorded::default(),
+    )
+    .expect("build coincident bridge index");
+    let (_, coincident_steps) = counted(&BRIDGE_STEPS, || {
+        coincident_idx.discover_all(&tech, &[flat("m1", r(200, -140, 10_000, 140), "vss")])
+    });
+    assert!(
+        coincident_steps < 100,
+        "coincident foreign metal should deduplicate before component building, got {coincident_steps}"
+    );
+
+    //    (b) 2,000 disconnected foreign metal strips (each with a cut) touched
+    //        by a single long own rail must deduplicate roots in O(N), not O(N^2).
+    let n_strips = 2_000_i64;
+    let mut dense_strips: Vec<Flat> = Vec::with_capacity((2 * n_strips) as usize);
+    for i in 0..n_strips {
+        let x = i * 2_000;
+        dense_strips.push(Flat {
+            source: generated,
+            scope: format!("X{i}"),
+            ..flat("via1", r(x - 130, 2_500 - 130, x + 130, 2_500 + 130), "vss")
+        });
+        dense_strips.push(Flat {
+            source: Source::BLOCK as i32,
+            scope: format!("X{i}"),
+            ..flat("m1", r(x - 140, 0, x + 140, 2_700), "vss")
+        });
+    }
+    let mut strips_idx = ForeignCutIndex::build(
+        &tech,
+        relaxed_fill::Reading::EndPads,
+        &dense_strips,
+        &Recorded::default(),
+    )
+    .expect("build disconnected-strips bridge index");
+    let (bridged_cuts, bridge_steps) = counted(&BRIDGE_STEPS, || {
+        strips_idx.discover_all(
+            &tech,
+            &[flat("m1", r(-140, -280, n_strips * 2_000, 0), "vss")],
+        )
+    });
+    assert_eq!(
+        bridged_cuts.len(),
+        n_strips as usize,
+        "own rail bridging all 2,000 foreign strips must enroll all 2,000 cuts"
+    );
+    assert!(
+        bridge_steps < 200_000,
+        "expected O(N log N) bridge steps for 2,000 disconnected strips, got {bridge_steps}"
+    );
 }

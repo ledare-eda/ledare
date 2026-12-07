@@ -1762,4 +1762,144 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
         "parent must pad the via1 end created by its remote bridge: {:?}",
         remote_draw.cell.end_pad_outcomes
     );
+
+    // Case D: same remote parent bridge at y = -2500 (outside sign-off's 2 um
+    // local search window), but net `q` blocks `via1`'s pad with spacing.
+    // Finishing records a parent-scoped blocker, `signoff_records::records`
+    // must still see the merged conductor and preserve the blocker, and
+    // `guidelines::problems` must accept the DMF.5 marker with zero errors.
+    let (mut remote_blocked_draw, mut remote_blocked_inputs, rbdx, rbdy) =
+        place_merged_ports_parent(
+            "bridge_remote_blocked",
+            &remote_child_module,
+            &remote_child_library,
+            &remote_child_bytes,
+            &["p1", "p2"],
+            "p",
+            false,
+            parent_statements(),
+        );
+    remote_blocked_inputs.package.modules[0]
+        .ports
+        .push(port_io("q"));
+    if let Some(module::Body::Netlist(netlist)) = &mut remote_blocked_inputs.package.modules[0].body
+    {
+        netlist.nets.push("q".into());
+    }
+    remote_blocked_draw.cell.shapes.push(shape(
+        "m1",
+        "p",
+        rbdx + 270,
+        rbdy - 2500,
+        rbdx + 920,
+        rbdy - 2220,
+        ShapeSource::BLOCK,
+    ));
+    remote_blocked_draw.cell.pins.push(Pin {
+        net: "p".into(),
+        layer: "m1".into(),
+        rect: rect(rbdx + 270, rbdy - 2500, rbdx + 920, rbdy - 2220),
+        ..Default::default()
+    });
+    remote_blocked_draw.cell.shapes.push(shape(
+        "m1",
+        "q",
+        rbdx - 300,
+        rbdy + 400,
+        rbdx + 300,
+        rbdy + 680,
+        ShapeSource::BLOCK,
+    ));
+    remote_blocked_draw.cell.pins.push(Pin {
+        net: "q".into(),
+        layer: "m1".into(),
+        rect: rect(rbdx - 300, rbdy + 400, rbdx + 300, rbdy + 680),
+        ..Default::default()
+    });
+    let (checked, failure) =
+        draw_finishing::checked(&mut remote_blocked_draw, &mut remote_blocked_inputs);
+    assert!(
+        failure.is_none(),
+        "remote blocked bridge failure: {failure:?}"
+    );
+    assert_eq!(
+        checked.terminal, "freeze",
+        "remote blocked bridge refusal: {:?}, steps: {:?}",
+        checked.refusal, checked.steps
+    );
+    assert!(
+        remote_blocked_draw
+            .cell
+            .end_pad_outcomes
+            .iter()
+            .any(|o| o.metal == "m1" && !o.drawn && !o.blocker.is_empty()),
+        "parent must record a blocker on the remotely bridged via1 end: {:?}",
+        remote_blocked_draw.cell.end_pad_outcomes
+    );
+    let written = checked.written.expect("remote blocked written outputs");
+    let cells_bytes = written
+        .files
+        .iter()
+        .find(|(flag, _)| *flag == "--cells")
+        .map(|(_, bytes)| bytes.clone())
+        .expect("--cells output");
+    let tree = Tree::read(cells_bytes).expect("read remote blocked parent Tree");
+    let signoff = signoff_records::records(&tree, &tech).expect("remote signoff records");
+    assert!(
+        signoff
+            .end_pads
+            .iter()
+            .any(|e| e.metal == "m1" && !e.drawn && !e.blocker.is_empty()),
+        "sign-off records must preserve parent blocker across remote bridge: {:?}",
+        signoff.end_pads
+    );
+    let top_cell = tree.name(0).to_string();
+    let drc_report = drc_report_rust_proto::ledare::DrcReport {
+        cell: top_cell.clone(),
+        guidelines: vec![drc_proto::drc::Rule {
+            name: "DMF.5_Via1_Metal1".into(),
+            guideline: "DMF.5".into(),
+            kind: 1.into(),
+            violations: vec![drc_proto::drc::Violation {
+                places: vec![drc_proto::drc::Place {
+                    cell: top_cell,
+                    role: "polygon".into(),
+                    value: "box".into(),
+                    bounds_nm: MessageField::some(drc_proto::drc::Rect {
+                        x0: rbdx - 130,
+                        y0: rbdy - 130,
+                        x1: rbdx + 130,
+                        y1: rbdy + 130,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        guideline_findings: 1,
+        guideline_origins: vec![drc_report_rust_proto::ledare::GuidelineOrigin {
+            source: ShapeSource::GENERATED.into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let problems = guidelines::problems(
+        &drc_report,
+        &[],
+        guidelines::Package {
+            judged: &["DMF.5"],
+            matched: &[],
+            relaxed_widths: &[],
+            end_pads: &["DMF.5"],
+        },
+        Some(&signoff),
+    )
+    .expect("guidelines::problems");
+    assert!(
+        problems.is_empty(),
+        "sign-off must accept parent blocker on remotely bridged via1 end: {problems:?}; end_pads={:?}",
+        signoff.end_pads
+    );
 }

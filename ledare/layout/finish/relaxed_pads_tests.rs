@@ -120,8 +120,11 @@ fn outcomes(found: &[EndPad]) -> Vec<(usize, Option<Rect>, &str)> {
 /// right. The first reading pads both; the second reads the lower cut on
 /// the wider line, whose pad y's metal leaves no room for, and the upper,
 /// whose wider pad faces the enclosure across a gap that nothing fills
-/// without the lower's: both go without, as the old Python said. Without
-/// y's metal, both are drawn.
+/// without the lower's, so `withdrawn_notches` withdraws the upper. Once
+/// the upper is withdrawn, reconciliation revalidates the lower cut's
+/// smaller surviving candidate (-190, -95)..(190, 285), which clears y and
+/// leaves no notch, while the withdrawn upper stays unpadded. Without y's
+/// metal, both are drawn.
 #[test]
 fn a_pad_that_a_withdrawn_pad_covered_goes_without_too() {
     let gf = gf();
@@ -157,7 +160,7 @@ fn a_pad_that_a_withdrawn_pad_covered_goes_without_too() {
     assert_eq!(
         outcomes(&found),
         [
-            (0, None, "metal or cut spacing, or abutment"),
+            (0, Some(r(-190, -95, 190, 285)), ""),
             (
                 1,
                 None,
@@ -3350,8 +3353,19 @@ fn spacing_blocker_from_disappeared_provisional_pad_is_revalidated() {
         .iter()
         .find(|o| o.cut == 1)
         .expect("outcome for upper");
-    assert_eq!(a_lower.why, SPACING);
+    // With `a_upper` kept withdrawn (`UNCOVERED_NOTCH`), `a_lower` recovers
+    // its smaller surviving pad (-190..190) cleanly with zero notches.
+    assert!(
+        a_lower.pad.is_some() && a_lower.why.is_empty(),
+        "a_lower should converge to its smaller surviving pad: {found:?}"
+    );
     assert_eq!(a_upper.why, UNCOVERED_NOTCH);
+    let mut drawn: Vec<Kept> = obstacles.iter().map(|o| o.shape.clone()).collect();
+    for o in &found {
+        drawn.extend(o.pad.iter().map(|p| p.shape.clone()));
+        drawn.extend(o.fills.iter().cloned());
+    }
+    assert_eq!(sites(&drawn), []);
 }
 
 #[test]
@@ -3642,8 +3656,20 @@ fn replacement_pad_blocker_from_disappeared_provisional_pad_is_revalidated() {
         .iter()
         .find(|o| o.cut == 1)
         .expect("outcome for upper");
-    assert_eq!(a_lower.why, SPACING);
+    // With `a_upper` kept withdrawn (`UNCOVERED_NOTCH`), `a_lower` recovers
+    // its smaller surviving pad (-190..190) and `b` converges to `b_pad2`,
+    // with zero notches.
+    assert!(
+        a_lower.pad.is_some() && a_lower.why.is_empty(),
+        "a_lower should converge to its smaller surviving pad: {found:?}"
+    );
     assert_eq!(a_upper.why, UNCOVERED_NOTCH);
+    let mut drawn: Vec<Kept> = obstacles.iter().map(|o| o.shape.clone()).collect();
+    for o in &found {
+        drawn.extend(o.pad.iter().map(|p| p.shape.clone()));
+        drawn.extend(o.fills.iter().cloned());
+    }
+    assert_eq!(sites(&drawn), []);
 }
 
 #[test]
@@ -3825,5 +3851,191 @@ fn retry_pass_converges_past_round_one_on_reopened_twin_vias() {
         outcomes(&found_blocked),
         vec![(0, None, SPACING), (1, None, SPACING)],
         "twin vias blocked in round 3 must not freeze undersized round-1/2 pads: {found_blocked:?}"
+    );
+}
+
+#[test]
+fn stale_replacement_blocker_is_reopened_when_surviving_pad_shrinks() {
+    // Net `a` runs the `a_pad_that_a_withdrawn_pad_covered_goes_without_too`
+    // sequence on `lower` (cut 0) and `upper` (cut 1): in round 1 `upper` draws
+    // a provisional pad on net `a`, and in round 2 / `withdrawn_notches` it is
+    // withdrawn. Cut 2 (`c`, on net `a` at x = 2000) reads a small pad
+    // `c_pad_small` whenever `upper`'s provisional pad is absent, and a wider
+    // replacement pad `c_pad_big` whenever `upper`'s provisional pad is present:
+    //   - Round 1: `c` draws `c_pad_small` (x1 = 2190, clearing permanent
+    //     obstacle `z` at x0 = 2470 by 280 >= 260 nm).
+    //   - Round 2: `upper`'s provisional pad is in net `a`'s shapes, so `c`
+    //     requests `c_pad_big` (x1 = 2250, gap 220 < 260 nm to `z` -> SPACING),
+    //     replacing `Some(c_pad_small)` with `None (SPACING)`.
+    //   - After `upper` is withdrawn, `c_pad_big` STILL hits permanent obstacle
+    //     `z`, while `c`'s surviving candidate shrinks back to `c_pad_small`,
+    //     which fits cleanly. Reconciliation must reopen `c` so it converges to
+    //     `c_pad_small`.
+    struct WidenedByUpper {
+        inner: Read,
+        c_cut: usize,
+        upper_pad_y: i64,
+        c_line_small: Scoped,
+        c_pad_small: Scoped,
+        c_line_big: Scoped,
+        c_pad_big: Scoped,
+        saw_big: bool,
+    }
+    impl Candidates<Infallible> for WidenedByUpper {
+        fn read(
+            &mut self,
+            tech: &Tech,
+            cut: usize,
+            at: &Scoped,
+            shapes: &NetShapes,
+        ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+            if cut != self.c_cut {
+                return self.inner.read(tech, cut, at, shapes);
+            }
+            let upper_padded = shapes.all().iter().any(|s| {
+                s.shape.layer == "m1"
+                    && s.shape.rect.y0 == self.upper_pad_y
+                    && s.shape.rect.width() >= 380
+            });
+            if upper_padded {
+                self.saw_big = true;
+                Ok(vec![(self.c_line_big.clone(), self.c_pad_big.clone())])
+            } else {
+                Ok(vec![(self.c_line_small.clone(), self.c_pad_small.clone())])
+            }
+        }
+    }
+
+    let gf = gf();
+    let lower = s("via1", -130, -35, 130, 225, "a");
+    let upper = s("via1", -130, 485, 130, 745, "a");
+    let c_cut = s("via1", 2000 - 130, -130, 2000 + 130, 130, "a");
+    let strip = Kept {
+        relaxed_strip: true,
+        ..s("m1", -180, -95, 180, 220, "a")
+    };
+    let c_m1 = s("m1", 2000 - 130, -190, 2000 + 130, 800, "a");
+    let c_line_small = own(c_m1.clone());
+    let c_pad_small = own(s("m1", 2000 - 190, -190, 2000 + 190, 190, "a"));
+    let c_line_big = own(s("m1", 2000 - 190, -190, 2000 + 190, 800, "a"));
+    let c_pad_big = own(s("m1", 2000 - 250, -190, 2000 + 250, 190, "a"));
+    let z_obs = s("m1", 2470, -300, 2750, 300, "z");
+    let cuts = [own(lower.clone()), own(upper.clone()), own(c_cut.clone())];
+    let obstacles = ordered(vec![
+        own(strip),
+        own(s("m1", -130, -95, 130, 805, "a")),
+        own(s("m1", 270, -740, 530, -340, "y")),
+        own(c_m1),
+        own(z_obs),
+        own(lower),
+        own(upper),
+        own(c_cut),
+    ]);
+    let images = HashMap::new();
+    let test_room = room(Rect::new(-2000, -2000, 4000, 2500));
+    // Verify `c_pad_big` still hits permanent obstacle `z` on the base geometry.
+    let base_near = index_of(obstacles.iter().map(|o| &o.shape));
+    assert_eq!(
+        pad_blocker(&gf, &test_room, c_pad_big.shape.metal(), &base_near).expect("pad_blocker"),
+        SPACING
+    );
+    let mut cand = WidenedByUpper {
+        inner: Read(Reading::EndPads),
+        c_cut: 2,
+        upper_pad_y: 425,
+        c_line_small,
+        c_pad_small: c_pad_small.clone(),
+        c_line_big,
+        c_pad_big,
+        saw_big: false,
+    };
+    let found = end_pads(
+        &gf,
+        &gf,
+        &test_room,
+        &cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut cand,
+    )
+    .expect("end_pads");
+    assert!(
+        cand.saw_big,
+        "test must exercise c requesting its wider replacement pad while upper's provisional pad is present"
+    );
+    let c_outcome = found.iter().find(|o| o.cut == 2).expect("outcome for c");
+    assert_eq!(
+        c_outcome.pad.as_ref().map(|p| p.shape.rect),
+        Some(c_pad_small.shape.rect),
+        "c must reopen and converge to its smaller surviving pad after upper disappears: {found:?}"
+    );
+    assert!(c_outcome.why.is_empty());
+    let a_lower = found.iter().find(|o| o.cut == 0).expect("lower");
+    let a_upper = found.iter().find(|o| o.cut == 1).expect("upper");
+    assert!(
+        a_lower.pad.is_some() && a_lower.why.is_empty(),
+        "lower also recovers its smaller surviving pad once upper is withdrawn: {found:?}"
+    );
+    assert_eq!(a_upper.why, UNCOVERED_NOTCH);
+    let mut drawn: Vec<Kept> = obstacles.iter().map(|o| o.shape.clone()).collect();
+    for o in &found {
+        drawn.extend(o.pad.iter().map(|p| p.shape.clone()));
+        drawn.extend(o.fills.iter().cloned());
+    }
+    assert_eq!(sites(&drawn), []);
+}
+
+#[test]
+fn retry_cycle_detection_tracks_enrolled_cuts_and_unjudged_ends() {
+    // Cuts 0 and 1 are twin vias blocked in round 3 (`SPACING`), so pass 0
+    // produces [(0, None, SPACING), (1, None, SPACING)]. During retry pass 1,
+    // their temporary round-1 pad discovers a brand-new cut 2 (`cuts.len()`
+    // grows 2 -> 3) while cuts 0 and 1 still end with the exact same
+    // `(None, SPACING)` outcomes. Cycle detection must see the newly enrolled
+    // cut / missing end and judge cut 2 rather than terminating early.
+    let gf = gf();
+    let lower = s("via1", 270, 830, 530, 1090, "y");
+    let upper = s("via1", 270, 1350, 530, 1610, "y");
+    let late = s("via1", 2500 - 130, 830, 2500 + 130, 1090, "b");
+    let mut cuts = vec![own(lower.clone()), own(upper.clone())];
+    let obstacles = ordered(vec![
+        own(s("m1", 270, 770, 530, 1670, "y")),
+        own(s("m1", -440, 770, -160, 1670, "q")),
+        own(s("m1", 2500 - 140, 770, 2500 + 140, 2000, "b")),
+        own(lower),
+        own(upper),
+        own(late.clone()),
+    ]);
+    let images = HashMap::new();
+    let mut discover_calls = 0usize;
+    let mut discover = |_shape: &Kept| -> Vec<Scoped> {
+        discover_calls += 1;
+        // Fire only during retry pass 1 (after pass 0's round-1 and round-2
+        // pads/fills have already been added) so `cuts` grows inside retry.
+        if discover_calls == 7 {
+            vec![own(late.clone())]
+        } else {
+            Vec::new()
+        }
+    };
+    let found = end_pads_discovering(
+        &gf,
+        &gf,
+        &room(Rect::new(-1000, 0, 4000, 3000)),
+        &mut cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+        &mut discover,
+    )
+    .expect("end_pads_discovering");
+    assert_eq!(cuts.len(), 3, "late cut must be discovered during retry");
+    let late_outcome = found
+        .iter()
+        .find(|o| o.cut == 2)
+        .expect("late cut 2 must be judged, not dropped by cycle termination");
+    assert!(
+        late_outcome.pad.is_some() && late_outcome.why.is_empty(),
+        "late cut 2 must draw its pad: {found:?}"
     );
 }
