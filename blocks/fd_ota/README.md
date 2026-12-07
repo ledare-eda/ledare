@@ -1,0 +1,512 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Fully differential Miller OTA
+
+A fully differential two-stage operational transconductance amplifier with
+Miller compensation, a resistive common-mode sense and a common-mode feedback
+(CMFB) amplifier, for the amplifier of a fully differential switched-capacitor
+stage in front of a SAR ADC's fully differential DAC, each output driving one of
+the DAC's two arrays. It is the [Miller OTA](../miller_ota)'s fully differential
+sibling, on both PDKs. Its ports are `inp`, `inn`, `outp`, `outn`, `vcm`, the
+level that its outputs' common mode is held at, `ibias`, a sink that draws the
+bias current out of it, `vdd` and `vss`.
+
+It has no layout yet: its two stick diagrams, one drawn top to bottom and one
+left to right, are planned once Ledare mirrors a layout's fill about each
+frame's own axes and Stick draws a row of capacitor units (see
+[Layout](#layout)). So it has the checks before layout alone.
+
+- `fd_ota.schi`: the schematic
+  ([schematic_format.md](../../docs/schematic_format.md)), drawn: the bias at
+  the left, the first stage on the axis, a second stage and its compensation
+  either side, and the CMFB amplifier with its sense at the right, joined by
+  labelled bias nets.
+- `fd_ota.proto`: the parameters and what a use requires.
+- `fd_ota.bench` and `fd_ota.spec`: the bench and the spec as data
+  ([bench_format.md](../../docs/bench_format.md)), with Ledare's measurement
+  types alone.
+- `parameters/<pdk>.txtpb` and `requirements/<pdk>.txtpb`: the sizes and the
+  use's own figures; what the SAR ADC states about the stage comes from
+  `SAR_ADC` ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)).
+
+## The circuit
+
+The first stage is a PMOS differential pair M1/M2 whose NMOS loads M3/M4 sink
+fixed currents, `load_ratio` units of M10 each, the NMOS bias's diode, which M9
+feeds with a copy of the bias current. Each of its outputs, `xa` and `xb`,
+drives a second stage: the NMOS common-source M6a, whose PMOS source M7a is
+`source_ratio` units of the bias diode M8, gives `outp`, and M6b and M7b give
+`outn`. Each half has a Miller capacitor, CCa or CCb, a MIM capacitor, in series
+with a nulling resistor, RZa or RZb, a poly resistor, from its output back to
+its first-stage output. `outp` rises above `outn` when `inp` rises above `inn`.
+
+The first stage's tail is two PMOS in parallel: M5, `tail_ratio` units of M8,
+and M16, `control_ratio` units of M13, which the CMFB amplifier sets. Two poly
+resistors, RCa and RCb, sense the outputs' common mode at `cm`. The CMFB
+amplifier is an NMOS pair, M11 on `cm` and M12 on `vcm`, with the tail M15,
+`cmfb_ratio` units of M10, and PMOS diode loads M13 and M14. Where the outputs'
+common mode rises above `vcm`, M11 takes more of M15's current, M13's gate
+falls, M16 gives the tail more, both first-stage outputs rise and both outputs
+fall: one loop, through both stages and their Miller capacitors, holds the
+outputs' common mode at `vcm`.
+
+The loads sink what the tail gives where the CMFB pair is balanced, M13 at half
+of M15's current: four `load_ratio` units equal two `tail_ratio` and
+`control_ratio` times `cmfb_ratio`, which the schematic's `require` holds.
+
+## Spec
+
+The use is the switched-capacitor stage in front of the SAR ADC that the
+folded-cascode OTA and the Miller OTA serve, in its fully differential form: two
+sampling capacitors into the two inputs, two feedback capacitors from each input
+to the output of the other sign, and each output driving one of the two arrays
+of a fully differential DAC. So it takes what `SAR_ADC` states about the stage,
+on each process: the load, now on each output; the converter's resolution and
+the settling time; the capacitors, now each side's; the stage's output range,
+whose span is the full scale; the offsets as fractions of the full scale; the
+phase margin; and the lifetime. The stage's full scale is the converter's, so
+the outputs' difference spans it, from minus half of it to plus half, and each
+output swings a quarter of it either side of `vcm`.
+
+**The reset, which the stage's integration must make.** The spec takes it that
+each amplifying phase starts from idle. While the DAC converts, the stage
+isolates the DAC from its outputs and precharges its feedback capacitors for the
+two distinct common modes, the inputs' level, `input_level_per_supply`, on one
+plate and `vcm` on the other, as its sampling capacitors take the next input.
+Each amplifying phase then takes the outputs' difference at most half the full
+scale, to either end. A stage that kept its prior output instead would start
+each phase from the last one's end and could see a full-scale reversal, twice
+the step that the spec judges, which its slew-rate and settling limits don't
+cover. Nothing calibrates the offset, which is the converter's, and its own
+test's: the stage's noise gain multiplies it at the outputs. The bench's stage
+models the reset by the DC level from which it steps.
+
+The spec derives its limits from those figures:
+
+- **The sampling instant.** At the settling time after the step, 50 ns, the
+  outputs' difference is within half an LSB of the full scale's end, which the
+  spec splits in two halves: its settling, within a quarter of an LSB of where
+  it ends, from the settling time on, and where it ends, within a quarter of an
+  LSB of the full scale's end. Where it ends is the bench's reference time, two
+  settling times after the step, 100 ns, where `SwitchedCapacitorStep` reads its
+  `high`: the settling's band is about that value from 50 ns on, so the two
+  limits together bound the error at the sampling instant. The second is the
+  gain's static error, half the full scale over A beta, which the spec measures,
+  the input pair's capacitance in beta, and which bounds the least DC gain, 1 /
+  (accuracy beta), 60.2 dB.
+- **The unity-gain frequency.** 66.2 MHz, from settling linearly to half an LSB
+  in the 60 % of the settling time that slewing leaves.
+- **The slew rate.** Of the outputs' difference, half the full scale in the 40 %
+  of the settling time that slewing takes.
+- **Each output's window.** The DAC that samples the outputs takes each within
+  the stage's range, from `lowest_` to `highest_output_per_supply` of the
+  supply, which `SAR_ADC` states. At the full scale's ends each output stands a
+  quarter of the full scale from `vcm`, and moves from there by the common
+  mode's error, by its half of the outputs' difference's error, and by
+  mismatch's spread of both, of which the offset that the stage's noise gain
+  multiplies is a part. The spec holds each output's Monte Carlo mean within the
+  range less `max_output_3sigma`, and each output's spread, at 3 sigma, to
+  `max_output_3sigma`: two allocations that together fit the range. Ledare holds
+  a mean and a spread to two limits, never their sum (a tolerance interval would
+  mix the two limits that requirements state apart), so the window is split in
+  the two. The mean's allocation takes the common mode's error, the gain's and
+  mismatch's shift of the mean; the spread's takes the common mode's spread,
+  from the CMFB pair's offset and the sense's, and each output's half of the
+  outputs' difference's.
+- **The stage's feedback in the window.** The outputs stand through the stage's
+  feedback factor, Cf / (Cs + Cf), a half, in the follower's DC feedback, so
+  that each output moves by half of the offset that the stage's noise gain, 2,
+  multiplies, as at the end of its amplifying phase: a follower of unit feedback
+  would show half of that. The input pair's capacitance, which a DC operating
+  point has none of, raises the stage's noise gain by a further Cin / (Cs + Cf):
+  4 % on gf180mcuD and 12 % on sky130A, from M1's gate capacitance where the
+  outputs idle at tt, 42 and 118 fF, against 1 pF. It enlarges only the offset's
+  share of each output's spread, which the allocation's quarter more covers.
+
+Its tests:
+
+- `frequency_response`: the differential gain, unity-gain frequency and phase
+  margin where the outputs idle, at every MOSFET and passive corner, temperature
+  and supply. The follower drives the inputs' difference, half on each input and
+  opposite, as `VAC`'s 1 V through two controlled sources, so that the response
+  is the differential one, whatever the stages' operating points.
+- `output_swing`: the gain and the phase margin with the outputs' difference at
+  the full scale's ends.
+- `operating_point`: the supply current against the bias that the parameters
+  give, and against the budget, and the offset without mismatch.
+- `output_range`: each output at each end of the full scale, through the stage's
+  feedback factor, over 50 Monte Carlo samples at every condition: its mean
+  within the range less the spread's allocation, and its spread at 3 sigma
+  within the allocation.
+- `slewing`: the amplifying phase from the reset to each end of the full scale:
+  its slew rate, its settling, and where it ends, which `SwitchedCapacitorStep`
+  reads at the bench's reference time (its `high`), held to the full scale's
+  end.
+- `common_mode_loop`: the CMFB loop's stability against a disturbance of the
+  common mode alone. A quarter of each output's load goes to a kick, which steps
+  by a plate's step, both outputs the same way, as the DAC's switching kicks its
+  arrays, each way. From the settling time on, the common mode stays within half
+  an LSB of the full scale of where it stood before the kick
+  (`SwitchedCapacitorStep`'s `low`), the operating point that the loop holds
+  without one: it settles within a quarter of an LSB of where it ends at the
+  reference time, which is within a quarter of where it stood. A loop that rang,
+  or was slow, would not.
+- `offset`: over 50 Monte Carlo samples at the nominal condition, the offset at
+  3 sigma and its mean.
+
+The spec doesn't measure the CMFB loop's phase margin, because Ledare's LoopGain
+can't read a loop that is closed inside the block. It reads the response at a
+net of its fixture, and this loop runs from `cm` through the CMFB amplifier and
+both stages back to the sense: no fixture reaches `cm`. Driving `vcm` and
+reading the outputs' mean, the nearest that a fixture gets, also moves the CMFB
+pair's inputs together, whose response to that comes out as loop gain, and it
+leaves out the sense's own pole, its resistors with the CMFB pair's gate. Hand
+simulations outside Ledare's runs estimate how far that is from the loop, by
+voltage injection, at the parameter files' sizes, tt, 27 °C and the nominal
+supply:
+
+|  | gf180mcuD | sky130A |
+| -- | -- | -- |
+| Through `vcm`, read at the outputs' mean: crossover, phase margin | 46.7 MHz, 65.6 deg | 43.0 MHz, 51.7 deg |
+| Through `vcm`, read at `cm` itself: DC | 43.6 dB | 34.4 dB |
+| Broken at M11's gate: DC, crossover, phase margin | 78.5 dB, 40.4 MHz, 70.6 deg | 76.1 dB, 31.7 MHz, 69.6 deg |
+
+They are estimates, not the return ratio: broken, a 0 V source with 1 V of AC
+stands between `cm` and M11's gate, and the loop gain read is -v(cm) / v(M11's
+gate), which would be exact only if the gate drew no current, but at the
+crossover its capacitance draws AC current from the source, so a voltage
+injection alone doesn't give the return ratio. Through `vcm`, the gain is T / (1
+\- T) of the response T, as LoopGain makes it. The spec judges the loop by the
+common mode's settling after a kick instead, which reads the loop as it is.
+
+To regenerate them, take the deck that Ledare compiles for the `open_loop`
+measurement, the follower with the outputs where they idle, at tt (gf180mcuD's
+`typical`, with `res_typical` and `mimcap_typical`), 27 °C and the nominal
+supply, and keep its circuit and that point's `alter` lines, then:
+
+- set `VVAC`'s AC to 0, so that no differential drive mixes in;
+- broken: in the block's subcircuit, move M11's gate from `cm` to a net of its
+  own, `cmg`, add `VINJ cmg cm DC 0 AC 1`, run `op` and `ac dec 40 1 10e9`, and
+  read `-v(xdut.cm)/v(xdut.cmg)`: its dB at 1 Hz, where it crosses 0 dB, and 180
+  degrees plus its phase there;
+- through `vcm`: give `VVCM` 1 V of AC instead, run the same analyses, and read
+  T / (1 - T) of the outputs' mean, `(v(outp)+v(outn))/2`, at its 0 dB crossing,
+  and of `v(xdut.cm)` at 1 Hz.
+
+Its own requirements (`requirements/<pdk>.txtpb`):
+
+- `input_level_per_supply`: the inputs' common mode, the stage's virtual
+  grounds, 0.3 of the supply on gf180mcuD, as for the Miller OTA, and 0.05 on
+  sky130A (see [Design](#design)).
+- `common_mode_per_supply`: where the outputs idle, `vcm`, the middle of the
+  stage's range on gf180mcuD and 0.6 of the supply on sky130A (see
+  [Design](#design)).
+- `max_output_3sigma`: each output's spread from mismatch that the window leaves
+  for it, which no use states: what the block took when the limit was set, with
+  a quarter more.
+- `max_supply_current`: the current that the design is for, with 10 % more, as
+  the converter has no power budget that gives a fully differential stage its
+  share. It is more than the single-ended stage's budget in `SAR_ADC`: two
+  outputs each drive an array at the stage's speed.
+
+The latch that the first sizes met on sky130A, the outputs at the supply at fs
+(slow PMOS), -40 C and 0.9 of the supply (see [Sizing](#sizing)), stays a
+regression of the spec: the supply current against the parameters' bias fails
+it, as every test that reads the outputs there.
+
+A block without a layout has no area to measure, so its spec bounds no area
+until it has one, and no gradient across the die, which only a layout's fingers
+give.
+
+## Design
+
+**PMOS input pair, NMOS second stages.** As the Miller OTA: the inputs' common
+mode stays low, where NMOS switches conduct well, and the second stage's driver
+is an NMOS common-source stage, the faster device, whose gate the first stage's
+NMOS loads hold near its V_GS.
+
+**One CMFB loop, on the first stage.** The first stage's outputs need their
+common mode set as much as the outputs do: with current-source loads it is
+defined by nothing else. One loop that acts on the first stage sets both,
+through the second stages, and its gain is both stages', so its error is small;
+the Miller capacitors compensate it as they compensate the differential loop, as
+a current into `xa` and `xb` is what both loops inject. A loop on the second
+stages alone would leave the first stage's common mode free, and two loops would
+need two amplifiers.
+
+**On the tail, in part.** The CMFB amplifier sets the tail rather than the
+loads, through a diode that carries the CMFB pair's current, so its output is a
+low-impedance node whose pole stands far above the loop's crossover. It sets a
+part of the tail, M16, beside M5's fixed part: half on gf180mcuD, two thirds on
+sky130A. In hand simulations a CMFB-set tail whole, eight units of M13, put that
+node's pole at about a ninth of the PMOS's transit frequency, which left the
+loop 22 to 40 degrees of phase margin at ss and 125 C, against more than 60 with
+M16 at half. And M16 needs the range to follow what M5 can't give: on sky130A,
+at fs (slow PMOS), -40 C and 0.9 of the supply, the tail has 0.2 V, M5 falls
+short, and M16 makes up the rest, which with a third of the tail, or with the
+Miller OTA's PMOS unit, it couldn't: the tail fell short of the loads' current,
+and the outputs stayed at the supply (see [Sizing](#sizing)).
+
+**The CMFB amplifier's own PMOS unit.** M13, M14 and M16 are units of
+`cmfb_load`, apart from the bias's unit, `bias`. M13's node carries the gates of
+M13 and of M16's units, and its pole is the CMFB loop's next after the
+compensation's: where sky130A's bias unit grew to 32 um at 1 um, for the gain
+and the tail's room, M13 and M16 at that size put the pole at about 44 MHz, the
+loop's crossover, which left the loop 10 to 17 degrees of phase margin in hand
+simulations, and the common mode, kicked, never settled. At 16 um at 0.5 um the
+loop keeps 60 degrees and more. On gf180mcuD the two units are one size.
+
+**An NMOS CMFB pair, `vcm` at 0.6 of the supply on sky130A.** sky130A's PMOS
+V_GS at the bias's density is 1.1 V at tt and 1.3 V with slow PMOS at -40 C, so
+a PMOS pair at half of 1.62 V has no room for its tail; an NMOS pair, whose V_GS
+reaches 0.75 V with slow NMOS at -40 C, needs its inputs above about 0.9 V. So
+the outputs idle at 0.6 of the supply on sky130A, where each output, 0.15 of the
+supply either side at the full scale's ends, stands from 0.45 to 0.75 of it,
+0.05 inside the stage's range at the top for the common mode's error and spread.
+At 0.65, where the first sizes idled, the top was the range's end, which no
+error fits. On gf180mcuD the outputs idle at the range's middle.
+
+**Each output swings half the full scale.** The stage's full scale is the
+converter's input range, which a fully differential stage spans with each output
+swinging half of it. Swinging each output the stage's whole range instead would
+have doubled the full scale; on sky130A it would have put `vcm` at half the
+supply, where no CMFB pair has room.
+
+**The inputs at 0.05 of the supply on sky130A.** The input pair's |V_GS| reaches
+1.3 V with slow PMOS at -40 C, which leaves the tail 0.13 V at 0.1 of 1.62 V,
+the Miller OTA's level, and 0.2 V at 0.05. The pair is twice the Miller OTA's
+width for the same reason, and the PMOS unit of the bias, which the tail copies,
+four times its area.
+
+**The gain.** On sky130A the second stage's gain is its driver's
+transconductance's, which slow NMOS at 125 C wants: the driver is twice the
+Miller OTA's width, 72 um, and the bias unit 1 um long, so that the second
+stages' sources hold their output resistance. A longer driver lost gain there.
+
+**The sense.** RCa and RCb load each output for the differential signal, through
+`cm`, which stands still for it, so each is about 50 kohm, well above the second
+stage's output resistance; for the common mode they carry nothing. With the CMFB
+pair's gate they make a pole at `cm`, which the CMFB pair's size keeps above the
+loop's crossover: 100 kohm with a CMFB pair twice as wide left the loop 17
+degrees in hand simulations.
+
+## Sizing
+
+The starting sizes are the Miller OTA's for the same stage, its input pair, its
+mirror's length and its bias unit, with the second stage's current, the
+compensation and the CMFB amplifier found by hand simulations of the schematic
+in ngspice. Ledare's spec before layout then judged them on both PDKs, and
+sweeps without layout (`ledare_sweep`, [sweeps.md](../../docs/sweeps.md)) chose
+among their neighbours against the fixed requirements. Each figure below is a
+sweep's, the worst over the spec's conditions before layout; `!n` fails at `n`
+of them.
+
+**gf180mcuD.** A grid of CC's width and each second stage's current
+(`source_ratio`, 20 uA a unit) trades the unity-gain frequency against the phase
+margin:
+
+| CC width | `source_ratio` | Phase margin | Unity-gain frequency | Settling | Common mode's settling | Each output, 3 sigma | Supply current |
+| -- | -- | -- | -- | -- | -- | -- | -- |
+| 6.4 um | 10 | 63.3 deg | 73.8 MHz | 24.1 ns | 22.2 ns | 38.6 mV | 677 uA |
+| 6.4 um | 12 | 66.2 deg | 75.9 MHz | 22.5 ns | 20.4 ns | 38.6 mV | 761 uA |
+| 6.4 um | 14 | 68.5 deg | 77.6 MHz | 23.8 ns | 18.4 ns | 38.7 mV | 845 uA!45 |
+| 7.2 um | 10 | 66.9 deg | 68.0 MHz | 24.8 ns | 21.3 ns | 38.6 mV | 677 uA |
+| 7.2 um | 12 | 69.9 deg | 69.9 MHz | 26.8 ns | 16.3 ns | 38.6 mV | 761 uA |
+| 7.2 um | 14 | 72.2 deg | 71.3 MHz | 27.8 ns | 15.9 ns | 38.7 mV | 845 uA!45 |
+| 8.0 um | 10 | 70.1 deg | 63.0 MHz!4 | 29.3 ns | 17.9 ns | 38.6 mV | 677 uA |
+| 8.0 um | 12 | 73.1 deg | 64.6 MHz!3 | 30.9 ns | 17.4 ns | 38.6 mV | 761 uA |
+| 8.0 um | 14 | 75.4 deg | 65.9 MHz!1 | 31.8 ns | 17.1 ns | 38.7 mV | 845 uA!45 |
+
+The parameter file takes 6.4 um and 12, which leave each of the two a tenth or
+more above its least; 14 costs a current beyond the budget that 12 sets. Every
+variant passes the rest: the gain, where each step ends, the common mode's
+return after a kick, each output's mean within the stage's range and the offset.
+
+**sky130A.** The starting sizes, the Miller OTA's PMOS unit of 8 um and half of
+the tail set by M16, latched at fs (slow PMOS), -40 C and 0.9 of the supply,
+with the outputs at the supply and 194 uA from it: the tail had 0.13 to 0.2 V,
+and M5 and M16 together couldn't give the loads' current. The first sweep, of
+what gives the tail room, ran under the spec's first form, before its tests of
+where a step ends, of each output's range and of a kick of the common mode, so
+its figures hold for that form alone, its common mode's spread among them:
+
+| Variant | DC gain | Unity-gain frequency | Phase margin | Gain at the ends | Settling | Common mode, 3 sigma |
+| -- | -- | -- | -- | -- | -- | -- |
+| Starting sizes | 5.2 dB!5 | 2.1 MHz!5 | 61.7 deg | 43.5 dB!5 | 60.9 ns!3 | 30.6 mV |
+| PMOS unit 16 um | 57.6 dB | 71.1 MHz | 62.0 deg | 56.7 dB | 40.2 ns | 30.6 mV |
+| Input pair 96 um | 24.7 dB!5 | 19.4 MHz!5 | 44.9 deg!30 | 43.7 dB!5 | 51.6 ns!1 | 30.4 mV |
+| Two thirds of the tail M16's | 37.5 dB!5 | 49.0 MHz!4 | 61.7 deg | 39.3 dB!5 | 51.3 ns!1 | 22.8 mV |
+| PMOS unit 16 um, input pair 96 um | 57.7 dB | 89.0 MHz | 45.2 deg!31 | 56.8 dB | 37.3 ns | 30.3 mV |
+| PMOS unit 16 um, two thirds M16's | 57.6 dB | 71.2 MHz | 62.0 deg | 56.8 dB | 40.3 ns | 22.6 mV |
+
+It took the 16 um unit with two thirds of the tail M16's, whose common mode
+spread least. The spec's present tests then asked for more. The gain that bounds
+where a step ends, 60.2 dB, at sf (slow NMOS) and 125 C, took the driver to 72
+um at 1 um and the bias unit to 32 um at 1 um, with the compensation that hand
+simulations found for them: three units of CC, 16.4 by 10.5 um, shorter than the
+Miller OTA's for the unity-gain frequency at ss and 125 C, and three strips of
+RZ, 2.5 um long, as the wider driver's transconductance takes a smaller resistor
+for its zero. The kick then found the CMFB loop short: with M13 and M16 at the
+bias unit's size, a sense of 100 kohm and a CMFB pair 32 um wide, the common
+mode, kicked, took up to 98.8 ns to settle, against 50, and ended up to 8.3 mV
+from where it stood, against 2.3 mV. The CMFB amplifier's own unit, `cmfb_load`,
+at 16 um at 0.5 um, a sense of 45 um and a CMFB pair 16 um wide gave the loop 64
+to 79 degrees of phase margin in hand simulations at the corners, and the
+figures below.
+
+**What ngspice's error line stopped.** Some sky130A variants gave no result,
+and, at the parameter file's sizes, two Monte Carlo sessions of the spec's
+earlier test of the common mode's spread stopped, which held sky130A's spec
+report back. Each stopped on a line of the same form,
+`Error: 1.07508e+104, 3 out of range for pow` or
+`Error: 6.81802e+167, 2 out of range for ^`, which the ngspice kernel takes for
+an error, as it takes any line that begins as ngspice's errors do, though
+ngspice went on and exited 0. The variants: in the first sweep, a PMOS unit of
+32 um, alone and with two thirds of the tail M16's; and about the sizes then, RZ
+at 3.0 um with CC 12.5 um long, and RZ at 3.6 um and at 6.0 um with
+`source_ratio` 11.
+
+The two sessions at the parameter file's sizes, taken apart by hand with the
+pinned ngspice, show what the line is. ngspice evaluates the body of SKY130's
+`res_high_po` cell, a resistance that is a polynomial in the voltage across it,
+`rbody * (1 + |V| vc1 + |V|^2 vc2 + |V|^3 vc3)`, which no clamp bounds, at a
+Newton iterate whose voltages have run away:
+
+- At sf (slow NMOS), -40 C, 1.95 V and the full scale's low end, the plain
+  Newton solve of seed 6's operating point from the initial guess met a singular
+  matrix, and its next iterate put RZb's nodes at about -1.5e112 V, whose
+  rounding, 1.1e104 V across RZb, overflowed in the cube. At ss, seed 49, the
+  high end, RCb's square overflowed at 6.8e167 V.
+- ngspice discards that iterate, and its gmin stepping, which starts again from
+  0 V, converges, and states that the analysis completed. The operating point is
+  the one that three solves without the line give, within 7e-11 V on every node
+  at sf and 7.4e-10 V at ss: gmin stepping alone, source stepping alone, and
+  Newton from the neighbouring seed's solution.
+- The samples are not marginal: every MOSFET there is saturated, 0.2 V or more
+  beyond its V_DSAT, and each sample's common mode stands among its neighbours'.
+  Plain Newton fails at 48 of the sf session's 48 points and 38 of the ss
+  session's, and gmin stepping converges at each, with the line at these two
+  alone.
+
+So the line points to the solver's numerics and the model's unclamped
+polynomial, not to the sizes, and the earlier variants' figures are unknown
+rather than infeasible, as no sweep reran them. The present spec's sessions of
+the outputs, through the stage's feedback factor, are other decks, and none of
+them prints the line, so sky130A's report builds and its spread's allocation is
+measured. Another deck may meet the line again until Ledare takes such a line
+from a discarded iterate for what it is, or clamps the polynomial.
+
+At the parameter files' sizes, the spec before layout passes on both PDKs. The
+worst over its conditions, against each limit:
+
+| Test, figure | gf180mcuD | sky130A | Limit, gf180mcuD / sky130A |
+| -- | -- | -- | -- |
+| DC gain | 70.2 dB | 64.9 dB | at least 60.2 dB |
+| Unity-gain frequency | 75.9 MHz | 72.6 MHz | at least 66.2 MHz |
+| Phase margin | 66.2 deg | 66.1 deg | at least 60 deg |
+| Gain at the full scale's ends | 70.0 dB | 64.3 dB | at least 60.2 dB |
+| Phase margin there | 66.2 deg | 66.0 deg | at least 60 deg |
+| Slew rate | 159 V/us | 88.9 V/us | at least 45.4 / 29.3 V/us |
+| Settling | 22.5 ns | 29.6 ns | at most 50 ns |
+| Where a step ends, from the full scale's end | 0.79 mV | 0.81 mV | at most 1.45 / 0.95 mV |
+| Common mode's settling after a kick | 20.4 ns | 28.1 ns | at most 50 ns |
+| Where it ends, from where it stood | under 1 uV | under 1 uV | at most 1.77 / 1.14 mV |
+| Each output's mean, room within the range less the allocation | 293 mV | 19.8 mV | at least 0 |
+| Each output, 3 sigma | 38.6 mV | 26.9 mV | at most 48.3 / 33.6 mV |
+| Offset, 3 sigma | 10.9 mV | 8.62 mV | at most 16.5 / 10.8 mV |
+| Offset, mean | 1.11 mV | 0.65 mV | at most 1.65 / 1.08 mV |
+| Supply current | 761 uA | 559 uA | at most 792 / 616 uA |
+
+Monte Carlo figures are the 95 % bounds of 50 samples' statistics. Each output's
+room is the nearer limit's, at the condition nearest it: on sky130A the top, at
+ss (slow NMOS and PMOS), -40 C and 0.9 of the supply, with the outputs'
+difference at a full scale's end. Each output's allocation is what the block
+took, with a quarter more (see [Spec](#spec)). The supply current's limits are
+the currents that the designs are for, 720 and 560 uA, with 10 % more: the bias
+current times two, M8's and M9's, and the units of the loads, the second stages'
+sources and the CMFB tail. sky130A's figures are its spec report's, as no sweep
+about its last sizes was needed.
+
+The sweeps were BUILD files in a package of the checkout's own, git-ignored
+`scratch/sweeps/fd_ota`; gf180mcuD's last:
+
+```python
+load("//ledare/sweep:sweep.bzl", "grid", "ledare_sweep")
+
+ledare_sweep(
+    name = "gf180mcuD",
+    block = "//blocks/fd_ota",
+    has_layout = False,
+    pdk = "gf180mcuD",
+    variants = grid(
+        source_ratio = [10, 12, 14],
+        cc_width = [{"um": 6.4}, {"um": 7.2}, {"um": 8.0}],
+    ),
+)
+```
+
+```sh
+bazel build --keep_going --build_event_json_file=/tmp/fd_ota.json \
+  //scratch/sweeps/fd_ota:gf180mcuD
+bazel run //scratch/sweeps/fd_ota:gf180mcuD_table -- --events=/tmp/fd_ota.json \
+  --table=/tmp/fd_ota_gf180mcuD.txt
+```
+
+A grid's variants are relative to the parameter files at the time, so rerun
+after a change of them they sweep about the new sizes.
+
+## Matching
+
+The circuit is symmetric about its axis: the halves are symmetric pairs, the
+input pair, the loads, the second stages' drivers and sources, the nulling
+resistors, the Miller capacitors and the sense, each of which `symmetric`
+declares, and the tail, the bias and the CMFB amplifier are their own mirror
+images. The CMFB amplifier's pair and its loads are no symmetry of the circuit,
+as M11 is on `cm` and M12 on `vcm`, so they are mirrored pairs, which a layout
+mirrors about the CMFB amplifier's own axis. `parasitic_symmetry()` asks that
+the wiring's capacitances and resistances match their mirror images.
+
+The matched groups, each at the level that its part of an error asks:
+
+- The input pair and the loads, precise: each sets the offset, the loads as two
+  fixed currents whose difference over the pair's transconductance is an
+  input-referred offset.
+- The CMFB pair, moderate: its offset is the outputs' common mode's error.
+- The Miller capacitors, moderate: their difference turns a differential step
+  into a common-mode one and splits the halves' poles.
+- The CMFB loads, the second stages' drivers, the nulling resistors and the
+  sense, minimal: their mismatch reaches what the spec measures divided by a
+  gain or as a part of a difference.
+- The bias mirrors, minimal: M8 and M9, which feed the NMOS bias; and the copies
+  of the bias current, PMOS and NMOS, and M16 of M13, drawn of their units, one
+  direction and their contacts alike, without `proximity`, and the PMOS without
+  `same_well`, as each stands in the stage that it feeds: their errors are the
+  CMFB loop's to take up, or set a current that no figure needs to a percent.
+
+## Layout
+
+None yet. A block's layout may wait (see
+[writing_a_block.md](../../docs/writing_a_block.md#variants), "Its block's
+layout"): without one, it has its checks before layout, its schematic, its spec
+before layout, its purity and its parameters' and requirements' targets, and
+none of a layout's, no DRC, LVS, extraction, spec after layout, symmetry,
+matching or sign-off, which its exceptions file could list none of, so it has
+none. Its sign-off table says that its layout's checks don't apply.
+
+Two stick diagrams are planned, each a frame per part: the input stage, the
+output stages, the CMFB amplifier and its sense, the compensation capacitors,
+and the bias, which holds no pair.
+
+- **Drawn top to bottom.** Each stage's two halves above and below one
+  horizontal axis, every frame but the bias's mirrored top to bottom, the
+  capacitors above and below a tie, and a `vss` rail on the shared axis in every
+  frame, the bias's too, at which the frames align and strap.
+- **Drawn left to right.** Each stage's pair about its own frame's vertical
+  axis, and the Miller capacitors as one row of capacitor units with an axis,
+  `capacitor_units("CCa | CCb", legs = "down")`.
+
+They wait for Ledare to mirror each frame's fill about that frame's own axes, in
+a layout of several frames, and for Stick to draw a row of capacitor units.

@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: blocks/fd_ota/fd_ota.proto
+# proto-message: blocks.fd_ota.FdOtaParameters
+
+# Sized for the stage's 1 pF on each output, before layout, from the Miller
+# OTA's sizes for the same stage, and checked against the spec by sweeps
+# (README.md, "Sizing").
+
+# 60 uA per side. 48 um, twice the Miller OTA's, for the tail's room: at
+# fs (slow PMOS), -40 C and 0.9 of the supply its |V_GS| is what leaves the
+# tail room to work (README.md, "Design"). Sixteen fingers of 3 um.
+input {
+  w { um: 48 }
+  l { um: 0.5 }
+  fingers: 16
+}
+# The NMOS unit: 20 uA in M10, three units of it in each load, two in the
+# CMFB amplifier's tail. 1 um long, as the Miller OTA's mirror.
+load {
+  w { um: 8 }
+  l { um: 1 }
+  fingers: 2
+}
+# The PMOS unit of the 20 uA bias diode, and its copies at the same current
+# density: 32 um at 1 um. Twice the Miller OTA's W/L, so that the tail M5
+# and the second stages' sources work with less voltage across them: at the
+# Miller OTA's 8 um at 0.5 um the tail couldn't give the loads' current at
+# fs (slow PMOS), -40 C and 0.9 of the supply, and the outputs stayed at the
+# supply. 1 um long, so that the second stages' sources hold the gain at the
+# full scale's ends (README.md, "Sizing").
+bias {
+  w { um: 32 }
+  l { um: 1 }
+  fingers: 8
+}
+# The tail: 40 uA of M5, a third of the loads' 120 uA, and 80 uA of M16,
+# four units of M13 at its 20 uA (4 x 3 = 2 x 2 + 4 x 2): with M16 the
+# larger part, the CMFB amplifier follows what M5 can't give, and the
+# outputs' common mode spreads less over Monte Carlo (README.md, "Sizing").
+tail_ratio: 2
+load_ratio: 3
+cmfb_ratio: 2
+control_ratio: 4
+# 180 uA in each second stage, as the Miller OTA's one.
+source_ratio: 9
+# 72 um at 1 um, sixteen fingers of 4.5 um, twice the Miller OTA's M6: the
+# second stage's gain is its transconductance's, which the gain at the full
+# scale's ends needs at sf (slow NMOS) and 125 C (README.md, "Sizing").
+driver {
+  w { um: 72 }
+  l { um: 1 }
+  fingers: 16
+}
+# 20 uA per side, 16 um at 1 um.
+cmfb_input {
+  w { um: 16 }
+  l { um: 1 }
+  fingers: 4
+}
+# The CMFB amplifier's diodes and M16, 16 um at 0.5 um, at a quarter of the
+# bias unit's area: M13's node carries M13's and M16's gates, whose pole the
+# bias unit's size would put at the CMFB loop's crossover (README.md,
+# "Design").
+cmfb_load {
+  w { um: 16 }
+  l { um: 0.5 }
+  fingers: 4
+}
+# About 0.89 pF a side, three units of 16.4 x 10.5 um on one bottom plate:
+# shorter than the Miller OTA's 11.51 um, for the unity-gain frequency at ss
+# and 125 C (README.md, "Sizing").
+cc_width { um: 16.4 }
+cc_length { um: 10.5 }
+cc_multiplier: 3
+# About 1.2 kohm a side, three strips of 2.5 um: the wider driver's
+# transconductance takes a smaller resistor for its zero (README.md,
+# "Sizing").
+rz_length { um: 2.5 }
+rz_multiplier: 3
+# About 50 kohm a side, one strip of 45 um (387 ohm/sq, plus 610 ohm of
+# heads): it loads each output for the differential signal, so it stands
+# well above the second stage's output resistance, and with the CMFB pair's
+# gate keeps its pole above the CMFB loop's crossover (README.md, "Design").
+sense_length { um: 45 }
+bias_current { value: 20e-6 unit: "A" }

@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: blocks/fd_ota/fd_ota.proto
+# proto-message: blocks.fd_ota.FdOtaRequirements
+#
+# What a use of the fully differential Miller OTA requires on sky130A, as the
+# amplifier of a fully differential switched-capacitor stage in front of the
+# SAR ADC's fully differential DAC, each output driving one of its two arrays
+# (README.md, "Spec"). What the SAR ADC states about the stage, load,
+# converter_bits, max_settling_time, sampling_capacitance,
+# feedback_capacitance, the output's range, the offset's fractions of it,
+# min_phase_margin and lifetime, is SAR_ADC's
+# (blocks/cdac/requirements/sar_adc.bzl), which BUILD merges over this file.
+# These are the amplifier's levels and costs.
+
+# The inputs' common mode, the stages' virtual grounds: 0.05 of the supply,
+# lower than the Miller OTA's 0.1, as the PMOS input pair's |V_GS| reaches
+# 1.3 V with slow PMOS at -40 C, which leaves its tail 0.13 V at 0.1 of 1.62 V
+# (README.md, "Design").
+input_level_per_supply { value: 0.05 unit: "1" }
+
+# Where the outputs idle, vcm: 0.6 of the supply, so that each output, a
+# quarter of the full scale, 0.15 of the supply, either side of it, stands
+# from 0.45 to 0.75 of the supply at the full scale's ends, 0.05 inside the
+# stage's range at the top for the common mode's error and spread, and the
+# CMFB amplifier's NMOS pair, whose V_GS reaches 0.75 V with slow NMOS at
+# -40 C, still has its tail room at 0.9 of the supply, which half the
+# supply wouldn't leave it (README.md, "Design").
+common_mode_per_supply { value: 0.6 unit: "1" }
+
+# Each output's spread from mismatch, at 3 sigma, that the DAC's range leaves
+# room for: the common mode's, and the output's half of the outputs'
+# difference's. The DAC that samples the outputs takes each within the
+# stage's range, and the spec holds each output's mean this far inside it at
+# the full scale's ends. What the block took when the limit was set, with a
+# quarter more: 26.9 mV, the 95 % bound of 50 samples' spread of outp with the
+# outputs' difference at the full scale's low end, at ss, 125 C and 0.9 of the
+# supply (README.md, "Spec"). It stood at a provisional 40 mV while the
+# sessions of the outputs' spread stopped on a line of ngspice's that the
+# kernel takes for an error (README.md, "Sizing").
+max_output_3sigma { value: 33.6e-3 unit: "V" }
+
+# What the amplifier may draw from the supply: the current that its design
+# is for, 560 uA at 20 uA of bias (README.md, "Sizing"), with 10 % more, as
+# no power budget of the converter gives the stage's fully differential
+# amplifier its share.
+max_supply_current { value: 616e-6 unit: "A" }
