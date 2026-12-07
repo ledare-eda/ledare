@@ -2252,13 +2252,6 @@ def _bench_view_impl(ctx):
     # `name_<pdk>_requirements_binary` (`binary_proto`).
     requirements = ctx.file.requirements_binary
     pdk_descriptor = info.pdks[pdk].descriptor
-
-    # The PDK's simulator's configuration, by which the view names a
-    # MOSFET's card as the netlister writes it.
-    simulator = info.pdks[pdk].simulator
-    if simulator == None:
-        fail("%s: PDK %r names no simulator, whose configuration the bench view reads" % (ctx.label, pdk))
-    simulation = simulator.config
     out = ctx.outputs
     block = ctx.label.name.removesuffix(ctx.attr.suffix).removesuffix("_" + pdk)
     checked = _view_checks(ctx)
@@ -2275,7 +2268,6 @@ def _bench_view_impl(ctx):
         "--parameters=" + ctx.file.parameters_binary.path,
         "--requirements=" + requirements.path,
         "--pdk-descriptor=" + pdk_descriptor.path,
-        "--simulation=" + simulation.path,
         "--scenes-dir=" + scenes.scenes_dir.path,
         "--block=" + block,
         "--pdk=" + pdk,
@@ -2319,7 +2311,6 @@ def _bench_view_impl(ctx):
         ctx.file.parameters_binary,
         requirements,
         pdk_descriptor,
-        simulation,
         scenes.scenes_dir,
     ] + [found.description for found in data.types] + checked.inputs + layout + scene
     single_cpu_action(
@@ -2450,6 +2441,7 @@ def _view_checks(ctx):
         for compile_inputs in pool[RunnerPoolInfo].first_inputs.values():
             args.append("--first=%s=%s" % (check, compile_inputs.path))
             inputs.append(compile_inputs)
+
         # Each stage's index and simulations, of which the view takes each
         # simulation's fixture, condition, analyses and bindings, and each
         # set's results directories, in the simulator's order.

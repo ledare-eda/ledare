@@ -3744,10 +3744,29 @@ fn equivalence_post_layout_pool_both_pdks_stress_mc_gradient_merged_diode_and_mi
             "missing X1 resistor in ListedDevice: {:?}",
             req.devices
         );
+        // Each extracted card named by the schematic device that its place
+        // or unit names: X2 by its unit's `X1.CMIM`, and X0 by its place's
+        // `X1.MN1`, before its unit's.
+        assert!(
+            !b.parts
+                .iter()
+                .any(|p| p.name == ["DUT", "X0"] || p.name == ["DUT", "X2"]),
+            "{}: an extracted card named by its card: {:?}",
+            pdk.name(),
+            b.parts
+        );
         assert!(
             b.parts
                 .iter()
-                .any(|p| p.name == ["DUT", "X2"] && p.path == ["DUT", "X2"]),
+                .any(|p| p.name == ["DUT", "X1", "MN1"] && p.path == ["DUT", "X0"]),
+            "{}: missing X0 placed as X1.MN1 in Bindings.parts: {:?}",
+            pdk.name(),
+            b.parts
+        );
+        assert!(
+            b.parts
+                .iter()
+                .any(|p| p.name == ["DUT", "X1", "CMIM"] && p.path == ["DUT", "X2"]),
             "{}: missing X2 extracted MIM cap in Bindings.parts: {:?}",
             pdk.name(),
             b.parts

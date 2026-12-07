@@ -677,37 +677,51 @@ fn collect_parts_and_nets(
             Ok(())
         }
         Some(module::Body::Cards(_)) => {
-            // After layout: bind the unique non-empty card names that this
-            // module's places and units name (matching `Join::extracted` in
-            // `ledare/view/spec/op.rs`).
-            let mut seen_cards: HashSet<String> = HashSet::new();
-            let mut card_names_in_order: Vec<&str> = Vec::new();
+            // After layout: bind each card that this module's places and
+            // units name to the schematic device that they name, its
+            // instances and then its own name (`X1.MN`, `X1` and `MN`), so
+            // that the views join a card by Ledare's identity of the
+            // device, several cards of one device among them: a place's
+            // device, the last place of a card's, before a unit's, as the
+            // views joined them before step 6 (`Join::extracted`). Cards in
+            // the order that the places and then the units first name them.
+            let mut order: Vec<&str> = Vec::new();
+            let mut devices: HashMap<String, &str> = HashMap::new();
             if let Some((_, places)) = fixture.places.iter().find(|(m, _)| m == &module.name) {
-                for place in places {
-                    if !place.instance.is_empty()
-                        && seen_cards.insert(place.instance.to_ascii_lowercase())
-                    {
-                        card_names_in_order.push(place.instance.as_str());
+                for place in places.iter().filter(|place| !place.instance.is_empty()) {
+                    let card = place.instance.to_ascii_lowercase();
+                    if !devices.contains_key(&card) {
+                        order.push(place.instance.as_str());
                     }
+                    devices.insert(card, place.device.as_str());
                 }
             }
             if let Some(units) = fixture.units.get(&module.name) {
-                for unit in units {
-                    if !unit.instance.is_empty()
-                        && seen_cards.insert(unit.instance.to_ascii_lowercase())
-                    {
-                        card_names_in_order.push(unit.instance.as_str());
+                for unit in units.iter().filter(|unit| !unit.instance.is_empty()) {
+                    let card = unit.instance.to_ascii_lowercase();
+                    if !devices.contains_key(&card) {
+                        order.push(unit.instance.as_str());
+                        devices.insert(card, unit.device.as_str());
                     }
                 }
             }
-            for card_name in card_names_in_order {
+            for card_name in order {
                 if let Some(card) = scope.find_card(card_name) {
                     let comp = scope
                         .card_names
                         .get(&card.name)
                         .ok_or_else(|| format!("missing card component for {:?}", card.name))?;
+                    let device = devices[&card_name.to_ascii_lowercase()];
+                    if device.is_empty() || device.split('.').any(str::is_empty) {
+                        return Err(format!(
+                            "the card {} of {} names no schematic device ({})",
+                            quoted(card_name),
+                            quoted(&module.name),
+                            quoted(device)
+                        ));
+                    }
                     let mut name = name_prefix.to_vec();
-                    name.push(card_name.to_string());
+                    name.extend(device.split('.').map(str::to_string));
                     let mut path = path_prefix.to_vec();
                     path.push(comp.to_string());
                     parts.push(Bound {
