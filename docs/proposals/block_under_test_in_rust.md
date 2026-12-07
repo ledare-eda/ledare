@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: the block under test built in Rust
 
 Status: proposed on 2026-12-07, at the user's request, together with
-[child_forms.md](child_forms.md), and revised the same day after a review of
+[child_forms.md](child_forms.md), and revised the same day after two reviews of
 #288. Nothing is built, and whether to build it is open ([Open](#open), 1): it
 takes the spec's part of the cell model's port, which
 [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 put off on
@@ -99,7 +99,8 @@ caller.
   (ledare/spec/simulation.bzl, mnemonic `LedareBlockUnderTest`) and gives its
   file to the runner's planning (`spec_runner plan --block=...`). A test may
   give a check a program of its own, `dut_module`, which takes dut.py's
-  arguments; two do ([The other callers](#the-other-callers)).
+  arguments; three checks do, of two programs
+  ([The other callers](#the-other-callers)).
 - **Its inputs are files already.** The generator file, the parameters and the
   requirements as deterministic binary (`LedareBlockInfo.parameters_files`,
   `requirements_files`), the verification's descriptors, the PDK's manifest and
@@ -154,12 +155,14 @@ it names the runner. It takes dut.py's arguments, with these differences:
 - `--circuit=<path>`, the target's `<name>_<pdk>_schematic_circuit.binpb`, in
   place of `--generator`. It runs no generator
   ([The circuit that it reads](#the-circuit-that-it-reads)).
+- `--parameters-type=<message>`, as the runner's planning is given it
+  (`data.parameters_message`): the generator gave the parameters' class, and a
+  circuit names none. `--requirements-type` stays.
 - The parameters and the requirements are decoded by the descriptors and checked
-  as `parameters.read_binary` checks them, by `//ledare/params:params_rust`.
-  `--requirements-type` names the message; nothing is imported. The Python
-  writes each again from the decoded message. Whether that is always the bytes
-  as read is for step 1's comparison to show; until it does, the program writes
-  them again as the Python does.
+  as `parameters.read_binary` checks them, by `//ledare/params:params_rust`;
+  nothing is imported. The Python writes each again from the decoded message.
+  Whether that is always the bytes as read is for step 1's comparison to show;
+  until it does, the program writes them again as the Python does.
 - The gradients come as data ([Open](#open), 3).
 
 It stays an action of its own, before the planning, so that an edit of the
@@ -220,11 +223,11 @@ About 1,500 lines of Python have no Rust counterpart:
   layout's size.
 - **The fingers that an estimate of the stress shifts** (ledare/sim/stress.py,
   `fingers`): the cards of the estimate's cells whose lengths are above 0, a
-  card without its lengths refused. The compile program's count
-  (ledare/toolbox/ngspice/compile/writer/stress.rs, `count_mosfets`) shares the
-  arithmetic of a finger's shift but not the count: it is of the PDK's MOSFET
-  classes, on the writer's lowered cards, takes a missing length as 0 and reads
-  `nf`.
+  card without its lengths refused. The compile program has the same count
+  (ledare/toolbox/ngspice/compile/writer/stress.rs, `fingers`), but of the
+  writer's lowered cards; the port needs it of the typed cards, or the lowering
+  where it can reach it. `count_mosfets` there is another count, of the PDK's
+  MOSFET classes.
 - **The message** (dut.py, about 500 lines): the coupling by aggressor, the
   record of each estimate of a mismatch, what the block takes of them, the
   stress's coefficients by cell, the simulator's facts, the gradients, the
@@ -234,16 +237,22 @@ About 1,500 lines of Python have no Rust counterpart:
 
 The message is deterministic protobuf. The floats that the program computes are
 few: a place, half of a sum of whole nanometres; a size, whole nanometres made
-metres; a coefficient converted to `%*um`; an estimate's ohms rounded to six
-figures; and the coupling, femtofarads summed in the cards' order, scaled and
-differenced, which the symmetry check's Rust already sums as the Python does.
-The rest are read from a message and written back. The words that hold numbers
-are written by Python's `.2g` and `g`, which the crate `python_format` writes
-for other programs. Step 1 holds every ordinary check's two files to each other,
-so a difference shows where it is, before anything reads the Rust program's.
+metres, and the area, the product of two; a coefficient converted to `%*um`; an
+estimate's ohms rounded to six figures; and the coupling, femtofarads summed in
+the cards' order, scaled and differenced, which the symmetry check's Rust
+already sums as the Python does. The rest are read from a message and written
+back. The words that hold numbers are written by Python's `.2g` and `g`, which
+the crate `python_format` writes for other programs. Step 1 holds every ordinary
+check's two files to each other, so a difference shows where it is, before
+anything reads the Rust program's.
 
-Two things are not held alike, and are decided, not found: what [Open](#open),
-2, makes of the determinism case, and what a failure prints.
+The determinism case doesn't stand in the way of comparing whole messages. Its
+entry in `cases` says that the case exists; what it finds is an error in the
+report. In step 1 the Rust program writes the entry as the Python does and runs
+nothing, so the two messages of a check whose generator is deterministic are
+equal whole, and a check whose generator isn't differs by the Python's error and
+fails as it does today. What [Open](#open), 2, makes of the case is step 2's.
+What a failure prints is not held alike either: it is decided, not found.
 
 ### What it doesn't carry over
 
@@ -260,12 +269,13 @@ Two things are not held alike, and are decided, not found: what [Open](#open),
 
 Python that calls this code outside the ordinary checks' actions:
 
-- **Two checks' own programs** (`dut_module`). blocks/ota/plain_pair_dut.py runs
-  dut.py's `main` and then deals the fingers' places anew in the message that it
-  wrote, which it could do after any program. The miller OTA's,
-  blocks/miller_ota/sky130_overlap_sensitivity.py, builds the block under test
-  of cards that it changed, with no LVS, no places, no coupling and no cases,
-  which the usual program's arguments can't say.
+- **Two programs of checks' own** (`dut_module`), of three checks: the OTA's
+  plain pair on both PDKs and the miller OTA's on sky130A.
+  blocks/ota/plain_pair_dut.py runs dut.py's `main` and then deals the fingers'
+  places anew in the message that it wrote, which it could do after any program.
+  The miller OTA's, blocks/miller_ota/sky130_overlap_sensitivity.py, builds the
+  block under test of cards that it changed, with no LVS, no places, no coupling
+  and no cases, which the usual program's arguments can't say.
 - **Three benches' scripts** (blocks/double_tail/bench_calls.py,
   blocks/strongarm/bench_calls.py, blocks/current_dac/bench_calls.py) call
   `block_under_test(...)` for calls that they make and answer in process
@@ -288,22 +298,25 @@ extracted.py and that helper until those scripts move.
 1. **The program, beside the Python's, held to it.** The crate and its binary;
    the pool's rule runs both and keeps the Python's file as the runner's; a test
    of each check that names no program of its own holds the two files byte for
-   byte, made by the macro for the length of this step. The Python tests' cases
-   that pin words and refusals are written as Rust tests, the places' cases over
-   cells that a test-only Python program writes as libraries, as sign-off's
-   fixtures are written. No check's output changes. A variant whose two circuits
-   differ is found here and settled
+   byte, whole ([Held byte for byte](#held-byte-for-byte)), made by the macro
+   for the length of this step. The Python tests' cases that pin words and
+   refusals are written as Rust tests, the places' cases over cells that a
+   test-only Python program writes as libraries, as sign-off's fixtures are
+   written. No check's output changes. A variant whose two circuits differ is
+   found here and settled
    ([The circuit that it reads](#the-circuit-that-it-reads)).
 2. **The switch, for the checks without a program of their own.** The pool's
    rule runs the Rust program alone for them; their `py_binary`, the parity
    tests and the sweep's two parts go; the gradients are named as data;
    decisions/specs.md's entry is rewritten, and docs/bench_format.md where it
-   describes `process`. The two checks that name a `dut_module` keep their
-   Python programs, and dut.py with them, until step 3. Whatever [Open](#open),
-   2, decides of the determinism case changes every check's message once, and so
-   reruns every check's planning, so this step goes to the merge train when no
-   other rerun of the pools is queued.
-3. **The callers, the tests and the deletion.** The two checks' programs, the
+   describes `process`. The three checks that name a `dut_module` keep their
+   Python programs, and dut.py with them, until step 3; dut.py's `gradients`
+   then reads the same data in place of importing a module, so that both paths
+   take one file's figures. Whatever [Open](#open), 2, decides of the
+   determinism case changes every check's message once, and so reruns every
+   check's planning, so this step goes to the merge train when no other rerun of
+   the pools is queued.
+3. **The callers, the tests and the deletion.** The three checks' programs, the
    benches' scripts and the tests that call this code move as [Open](#open), 4,
    decides; `chosen_records` is written anew or its files kept; dut.py,
    places.py and block.py's builders go, with their tests;
@@ -312,10 +325,10 @@ extracted.py and that helper until those scripts move.
 
 ## Acceptance
 
-- After step 1, the two files are equal for every spec check of this repository
-  that names no program of its own, before and after layout, on both PDKs,
-  variants' and sweeps' among them.
-- After step 2, `bazel query 'kind(py_binary, //...)'` names only the two
+- After step 1, the two files are equal, whole, for every spec check of this
+  repository that names no program of its own, before and after layout, on both
+  PDKs, variants' and sweeps' among them.
+- After step 2, `bazel query 'kind(py_binary, //...)'` names only the three
   checks' own programs among `_block_under_test`, the `LedareBlockUnderTest`
   action of every other check starts no Python, and every check's report is the
   report that it was, but for what [Open](#open), 2, changes.
@@ -355,8 +368,8 @@ On 2026-12-07:
    they are. Making them actions over the program's output adds none:
    plain_pair_dut.py already only edits the message. The miller OTA's needs the
    program to take changed cards without their LVS, or a binding. This is
-   settled before step 3, and the two checks' programs before their `py_binary`
-   can go.
+   settled before step 3, and the three checks' programs before their
+   `py_binary` can go.
 
 ## Rejected
 

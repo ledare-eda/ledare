@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-07, from two downstream reports and a discussion
 with the user that day ([The user's direction](#the-users-direction)), and
-revised the same day after a review of #288, which read the simulator's side
+revised the same day after two reviews of #288, which read the simulator's side
 ([Where the code stands](#where-the-code-stands)). Nothing is built; whether and
 when to build it is open ([Open](#open), 1). It does not wait on
 [block_under_test_in_rust.md](block_under_test_in_rust.md), written the same day
@@ -160,16 +160,25 @@ drawn ([Left for later](#left-for-later)).
   gives each placement of a module that varies a module of its own, and of a
   module of cards it says that it "is placed N times, but a Monte Carlo sample
   deals each instance's random values on its devices' lines"
-  (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). A fixture's
-  driver places its gate's module again: the buffer's bench chains its first
-  stage, `driver(dut(), child = "X1")`. No check here meets the refusal today,
-  as neither the inverter's nor the buffer's spec has a Monte Carlo test.
+  (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). It copies a
+  module's scale of the stress to each copy and keeps the original's entry, and
+  refuses a scale that is left without a module. A fixture's driver places its
+  gate's module again, the block under test's top or, of `child`, the module
+  that the top places as that instance (ledare/spec/runner/testbench.rs,
+  `gate_module`): the inverter's bench drives with the inverter,
+  `driver(dut())`, the buffer's with its first stage,
+  `driver(dut(), child = "X1")`. No spec check here meets the refusal, as
+  neither spec has a Monte Carlo test; a test of the compile program asserts it
+  (netlister_tests.rs).
 - **The read-back of the stress holds one scale a session.** A netlist that
   carries two is a problem, "which the read-back can't tell apart"
   (ledare/toolbox/ngspice/convert/readback.rs). The runner fills the report's
   records of the stress with what was netlisted and read back, and skips the
   read-back where the report starts with none (ledare/spec/runner/report.rs), as
-  a schematic's does.
+  a schematic's does. The spec test holds the scales read back to the record's
+  own choice, 0 where it declines, its own scale where it has one, else 1, and
+  words a decline or a scale as the reporting block's exceptions file's
+  (ledare/spec/words.rs, `estimate_problems`).
 - **Every check's block under test is a build output**, a binary
   `BlockUnderTest` that its pool's rule declares
   (`RunnerPoolInfo.block_under_test`) and that its first action writes, before
@@ -227,12 +236,18 @@ On a `ledare_variant` that states `layout = False`, and nowhere else at first
   extracts everything flat, and a check before layout that the tables read as
   the schematic's.
 
-A target carries forms where it states them or names a child that carries them.
-Only a variant without a layout may: a block, or a variant with a layout, that
-names such a child is refused when it is analysed, naming the child and the fix,
-a variant of its own without a layout. So a target that carries none builds what
-it built, byte for byte, and nothing becomes a spliced check by what a child's
-package changes.
+A target *states* forms in its `child_forms`, and *carries* them where it states
+any or one of its effective children carries them: its own `children` in place
+of its block's, and its block's for the rest, as a variant has them today. Only
+a variant without a layout may carry forms. Anything else whose effective
+children include one that carries them is refused when it is analysed, naming
+the child and the fix: a block, a variant with a layout, and a `ledare_sweep`,
+whose variants' forms are left for later. A variant of a variant that carries
+forms has its children, so it carries theirs and must be without a layout too;
+`child_forms` itself isn't inherited, as a variant's other facts aren't, so it
+states its own. So a target that carries none builds what it built, byte for
+byte, and none becomes a spliced check unasked: a parent that may not carry
+forms is refused instead.
 
 A form that isn't one of the three, and `"schematic"` stated, are refused when
 the BUILD file loads; a field that the block's children don't have, when the
@@ -287,8 +302,10 @@ the message that the runner reads.
    and gives in its place its own top, `X.dut`'s: `<module>_extracted`, or a
    spliced child's module. Each swapped instance's module must be the one that
    `X` stands for. Where it isn't, the parent places the child as another
-   circuit than the child's target's, which the children test fails too; the
-   splice refuses it, naming the field and both modules. Both names are of
+   circuit than the child's target's, and the splice refuses it, naming the
+   field and both modules. This is a check of its own, of the two built files:
+   the children test holds a module's generator and parameters to a declared
+   child's, not which module a field's instance places. Both names are of
    circuits that the block under test's programs built, the parent's and the
    child's, so they are compared like with like.
 3. **What comes along.** `X`'s modules are added, and its `Annotated`s whole.
@@ -333,8 +350,8 @@ simulated as its own target's check is given it.
 
 - **Extracted means the whole subtree.** A child's extraction is flat. Nothing
   below it can be chosen.
-- **A schematic child carries its target's forms.** A block or a variant that
-  states none is schematics all the way down, as today.
+- **A schematic child carries its target's forms.** A target that carries none
+  is schematics all the way down, as today.
 - **A parent opts in by naming the target**, with the `children` that a variant
   already has.
 
@@ -376,10 +393,17 @@ comparator's children and among the converter's. The report says so of each.
   every extracted module that a check's fixtures place, a driver's gate among
   them, must carry the same one; the splice refuses a check whose children
   differ, naming them ([Open](#open), 6). The parent's report starts with no
-  record of the stress, as a schematic's does, so the splice writes one for each
-  estimate that the children's fingers take, with their count, or the runner
-  would skip the read-back. The parent's own devices are a schematic's, without
-  the stress, and the report says so as today.
+  record of the stress, as a schematic's does, and the runner would then skip
+  the read-back, so the splice writes one for each estimate that the children's
+  fingers take. It holds three things. The children's one choice, as they made
+  it, declined or their own scale: the spec test holds the scales read back to
+  the record's choice, and two children at 0.5 must not be held to 1. The
+  fingers of the extracted modules, each as often as the block under test places
+  it. And the children's targets, whose choice it is, a field that the record
+  gains: the spec test then words a decline or a scale as the child's exceptions
+  file's, not the parent's, and leaves whether the choice has anything to rest
+  on to the child's own check, which judged it. The parent's own devices are a
+  schematic's, without the stress, and the report says so as today.
 - **Monte Carlo.** The estimates of a mismatch that a sample deals are the
   check's, so the parent's, as they are for a child's devices in a schematic
   today. An extracted child's devices are dealt by its units, which come with
@@ -388,10 +412,11 @@ comparator's children and among the converter's. The report says so of each.
   placed more than once wherever the parent's schematic places its field twice,
   a schematic child that is placed twice holds it, or a fixture's driver chains
   it. Step 2 gives each placement of a module of cards a module of its own, as a
-  netlist's module has, with its units found by the module that it was made of.
-  It comes before the attribute: a variant runs its block's whole suite, Monte
-  Carlo tests among them, so without it a variant as declared fails wherever a
-  child is placed twice or a bench drives with one.
+  netlist's module has, and moves to it what the module carries: its units and
+  its places, found by the module that it was made of, and its scale of the
+  stress. It comes before the attribute: a variant runs its block's whole suite,
+  Monte Carlo tests among them, so without it a variant as declared fails
+  wherever a child is placed twice or a bench drives with one.
 - **Gradients.** A gradient places fingers in the parent's cell, which doesn't
   exist. The pool's rule already leaves the gradients' cases to a check that
   reads cells, by whether the target gives it any, so they stay Unchecked though
@@ -476,13 +501,15 @@ network, good for gain and power and approximate for 12-bit settling.
 
 ## Steps
 
-1. **The experiments,** with a prototype, not production code: a `dut_module`
-   program in a framework test that splices the inverter's two extracted blocks
-   into the buffer's message. It finds:
+1. **The experiments,** with prototypes, not production code: `dut_module`
+   programs in framework tests. One splices the inverter's two extracted blocks
+   into the buffer's message; the other splices the buffer's extracted block
+   into the message of a fixture that places it, as the inverter's four nets are
+   all its ports and the buffer's `mid` is a net of its own. They find:
 
    - whether the top hashes and validates with its intents, and without;
-   - that the deck compiles and simulates, and a probe of a net inside an
-     extracted child resolves;
+   - that the deck compiles and simulates, and a probe of `mid` inside the
+     extracted buffer resolves by its schematic's name;
    - that a Monte Carlo sample deals a child's units where each is placed once,
      and what it says of the buffer's driver, which places the first stage
      again, by a Monte Carlo test of the prototype's own, as the buffer's spec
@@ -494,30 +521,40 @@ network, good for gain and power and approximate for 12-bit settling.
 
    Downstream, the same splice of the capacitor array into the converter times
    one simulation of one test, the sine test's, against the same simulation of
-   the schematic, which decides whether the reduced form is needed
-   ([Open](#open), 7).
+   the schematic. That ratio, times what the tests that the array's layout moves
+   take on schematics, is the estimate that [Open](#open), 7, holds to its rule;
+   where the estimate is near the line, those tests are timed themselves, at two
+   jobs.
 
 2. **A module of cards placed more than once, under Monte Carlo.** The compile
-   program gives each placement of a module of cards a module of its own, with
-   its units. This is the one step that changes the simulation pipeline
-   (`ledare/toolbox/ngspice/compile`), and it stands without the rest: the same
-   refusal meets a check after layout whose bench drives the block with copies
-   of itself, as the inverter's and the buffer's do, once its spec has a Monte
-   Carlo test, which neither has. A fixture of that shape holds it, on both
-   PDKs.
+   program gives each placement of a module of cards a module of its own, and
+   moves to it what the module carries: its units and its places, found by the
+   module that it was made of, and its scale of the stress, which today is
+   copied to a copy while the original's entry stays and is then refused as a
+   scale without a module. This is the one step that changes the simulation
+   pipeline (`ledare/toolbox/ngspice/compile`), and it stands without the rest:
+   the refusal meets a check after layout whose bench drives the block with
+   copies of itself, `driver(dut())`, as the inverter's does, once its spec has
+   a Monte Carlo test, which it hasn't. A fixture of that shape holds it on both
+   PDKs: each copy's draws its own, and on the PDK whose stress is Ledare's
+   estimate, the stress read back. The compile program's test that asserts the
+   refusal changes on purpose, and every netlist that the program writes today
+   is held as it is.
 
 3. **A block's files reach its parents.** The target of files by process, and
    its provider. No check changes.
 
 4. **The attribute, the splice and the report.** `child_forms` on a variant
    without a layout, with its refusals; the splice's program and the pool's
-   action; the report's record, its words and the spec test's lines; a specimen
-   in `framework_tests/private`, the buffer with both stages extracted, on both
-   PDKs, whose own verification adds a Monte Carlo test of the fixture that its
-   driver is in. Recorded in decisions/specs.md, whose entry on the check before
-   layout gains that such a variant's reads its children's layouts, and in
-   decisions/blocks.md, and written in docs/writing_a_block.md's "Variants" and
-   "Blocks of blocks".
+   action; the report's record of the forms, its words, its record of the stress
+   with whose choice it is, and the spec test's lines. Two specimens in
+   `framework_tests/private`, on both PDKs: the buffer with both stages
+   extracted, whose own verification adds a Monte Carlo test of the fixture that
+   its driver is in; and a parent of the buffer with the buffer extracted, whose
+   bench probes `mid`. Recorded in decisions/specs.md, whose entry on the check
+   before layout gains that such a variant's reads its children's layouts, and
+   in decisions/blocks.md, and written in docs/writing_a_block.md's "Variants"
+   and "Blocks of blocks".
 
 5. **The view and the summary.** The toggle, the box, the badges and the tree,
    described in docs/bench_format.md.
@@ -536,21 +573,23 @@ rerun; the step's merge request says what did.
 
 ## Acceptance
 
-- The specimen's check runs on both PDKs, and each child's subcircuit in a
-  nominal deck of it is, line for line, the one that the child's own check after
+- The specimens' checks run on both PDKs, and each extracted child's subcircuit
+  in a nominal deck is, line for line, the one that the child's own check after
   layout simulates.
-- A probe of a net inside an extracted child resolves, the operating point's
-  table lists its devices, and a Monte Carlo test of the specimen deals each
+- A probe of `mid`, a net of the extracted buffer's own, resolves in its
+  parent's check; the operating point's table lists an extracted child's
+  devices; and a Monte Carlo test of the buffer's specimen deals each
   placement's units, its driver's among them.
-- On the PDK whose stress is Ledare's estimate, the specimen's report records
-  the estimate and what was read back of it.
+- On the PDK whose stress is Ledare's estimate, the specimens' reports record
+  the estimate, the children's choice and what was read back of it.
 - A child without a layout is refused at analysis, naming its field, its target
   and the process; a child that fails LVS fails with its own message; and a
   block that names a child that carries forms is refused, naming the fix.
 - The report, the spec test's output, the summary and the page name each child's
   form and what isn't drawn.
-- Every target of this repository, none of which carries forms, builds the same
-  block under test, decks, reports and pages, byte for byte.
+- Every target that this repository has before a step, none of which carries
+  forms, builds after it the block under test, decks, reports and pages that it
+  built at the commit before it, byte for byte.
 - Downstream, the converter with its array extracted runs as a target with a
   report, without the MIM stand-in and without a figure typed by hand, and the
   comparator's tuning on hand-edited decks is a variant's check.
@@ -593,11 +632,11 @@ On 2026-12-07, in discussion. None of it is a decision to build.
 6. **Extracted children at two scales of the stress.** Refused, as written.
    Allowing them takes a read-back that tells a session's scales apart, by
    module, and then a record of the stress for each.
-7. **How heavy is too heavy.** Step 1 times the converter with its array
-   extracted. A rule to hold the figure to: the reduced form is worth designing
-   if the tests that the array's layout moves, run on the extracted array, take
-   longer than the converter's whole check takes on schematics today, about
-   seven hours at two jobs downstream.
+7. **How heavy is too heavy.** A rule: the reduced form is worth designing if
+   the tests that the array's layout moves, run on the extracted array, would
+   take longer than the converter's whole check takes on schematics today, about
+   seven hours at two jobs downstream. Step 1 estimates their time from one
+   simulation run both ways, and times them where the estimate is near the line.
 
 ## Rejected
 
