@@ -2113,12 +2113,9 @@ units_patterns_refused.stk:23:79: `capacitor_units`' `turned` turns CCa a quarte
 
 == units_subcells_refused.stk
 passes on: 
-units_subcells_refused.stk:17:21: a diagram with subcells draws no row of capacitor units yet: its cuts count each passive device whole and read no row of units' axis, so draw the units in a diagram without subcells, or in a script, whose subcells may each draw some of a capacitor's units (in gf180mcuD, sky130A)
-                    cc := capacitor_units("CCa CCa | CCb CCb", legs = "down"),
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-units_subcells_refused.stk:33:17: a diagram with subcells draws no row of capacitor units yet: its cuts count each passive device whole and read no row of units' axis, so draw the units in a diagram without subcells, or in a script, whose subcells may each draw some of a capacitor's units (in gf180mcuD, sky130A)
-                spare := capacitor_units("CS", legs = "down"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_subcells_refused.stk:25:21: this `mirror_y` makes the rows of capacitor units `upper` and `lower` each other's images in a subcell, which can't picture a pair of them yet: a subcell's cut carries one axis, across at its x = 0, which its parent credits with every pair that it owns, not each pair's top to bottom; draw the two rows in the block's own layout, or the pair in a row of units with an axis (`|`) (in gf180mcuD, sky130A)
+                    mirror_y(),
+                    ^^^^^^^^^^
 
 == unordered.stk
 passes on: gf180mcuD, sky130A

@@ -386,6 +386,13 @@ pub struct Facts {
     /// and a capacitor's units, its multiplier, as the procedural host's
     /// guard counts them (layout/procedural/centroids.rs).
     pub units: BTreeMap<String, i64>,
+    /// Of each PDK capacitor, by its name, what the rules of a call tree
+    /// read of it, its multiplier and whether it is square: a capacitor
+    /// that rows of capacitor units draw may stand in part in several
+    /// diagrams, each some of its units, which the call tree holds to its
+    /// multiplier and to one turn where it isn't square (the crate `cuts`'
+    /// `Tree::capacitors`).
+    pub capacitors: BTreeMap<String, cuts::Capacitor>,
 }
 
 impl Facts {
@@ -406,6 +413,7 @@ impl Facts {
         let mut devices = BTreeMap::new();
         let mut diode_bodies = BTreeMap::new();
         let mut units = BTreeMap::new();
+        let mut capacitors = BTreeMap::new();
         for device in &netlist.devices {
             match &device.kind {
                 Some(device::Kind::Mosfet(m)) => {
@@ -416,6 +424,13 @@ impl Facts {
                 }
                 Some(device::Kind::PdkCapacitor(c)) => {
                     units.insert(device.name.clone(), i64::from(c.multiplier));
+                    capacitors.insert(
+                        device.name.clone(),
+                        cuts::Capacitor {
+                            multiplier: i64::from(c.multiplier),
+                            square: c.width_nm == c.length_nm,
+                        },
+                    );
                 }
                 Some(
                     device::Kind::PdkResistor(_)
@@ -544,6 +559,7 @@ impl Facts {
             cut: false,
             diode_bodies,
             units,
+            capacitors,
         })
     }
 

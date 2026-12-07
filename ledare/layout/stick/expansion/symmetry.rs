@@ -1414,10 +1414,11 @@ impl Expander<'_> {
         // Each row's count of each device, as the procedural host's guard
         // counts it (layout/procedural/centroids.rs): a row of transistors'
         // places; a row of capacitor units' its occupied places; a row of a
-        // capacitor its units; and a row of cells that
-        // places a subcell, its part's subtree's, a MOSFET's fingers and a
-        // capacitor's units, as a diagram draws each device whole in one
-        // drawing and the guard reads each member's share of its own count.
+        // capacitor its units; and a row of cells that places a subcell,
+        // its part's subtree's, a MOSFET's fingers and a capacitor's units,
+        // its part's count of one that it draws in part, some units and not
+        // all, and every unit of one that it draws whole, as the guard reads
+        // each member's share of its own count.
         let places: Vec<BTreeMap<String, i64>> = placed
             .iter()
             .map(|row| {
@@ -1449,9 +1450,15 @@ impl Expander<'_> {
                     }
                     Some(Def::Cells(cells)) => {
                         let part = cells.subcell.as_deref().and_then(|s| variant.callee(s));
-                        for device in part.iter().flat_map(|p| &p.devices) {
-                            if let Some(&whole) = facts.units.get(device) {
-                                *counts.entry(device.clone()).or_insert(0) += whole;
+                        if let Some(part) = part {
+                            for device in &part.devices {
+                                let Some(&whole) = facts.units.get(device) else {
+                                    continue;
+                                };
+                                let held = part.holds(device, whole);
+                                if held > 0 {
+                                    *counts.entry(device.clone()).or_insert(0) += held;
+                                }
                             }
                         }
                     }
@@ -1581,9 +1588,10 @@ impl Expander<'_> {
     /// (layout/procedural/centroids.rs, `partial`), both by the shared
     /// guard's calculation (`placed::centroids::partial`): its own guard can't
     /// judge a gap that moves its rows and every row beyond it in its
-    /// placer, which it doesn't see, and its placer sees it as one count. A
-    /// diagram draws each device whole, so its part's devices are what it
-    /// holds.
+    /// placer, which it doesn't see, and its placer sees it as one count.
+    /// What its subtree holds of a member is its part's count of a
+    /// capacitor that it draws in part, some units and not all, and every
+    /// unit or finger of one that its part names whole (`Part::holds`).
     fn check_partial(&mut self, rows: &Rows, facts: &Facts, free: &[bool]) {
         let variant = self.variant;
         let Some(part) = variant.part.as_ref() else {
@@ -1597,15 +1605,7 @@ impl Expander<'_> {
             .filter(|g| g.common_centroid || g.equal_second_moments)
             .map(|g| g.members.as_slice())
             .collect();
-        // A diagram draws each device whole, so its part's devices are what
-        // it holds.
-        let held = |device: &str, whole: i64| {
-            if part.devices.iter().any(|d| d == device) {
-                whole
-            } else {
-                0
-            }
-        };
+        let held = |device: &str, whole: i64| part.holds(device, whole);
         let range = variant
             .frames
             .first()

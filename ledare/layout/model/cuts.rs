@@ -235,8 +235,8 @@ pub struct Tree<S> {
     pub devices: BTreeMap<String, String>,
     /// The capacitors of the block's circuit that rows of capacitor units
     /// may draw, by name, each with what the rules read of it: those that
-    /// several layouts draw in part are held to it ([`Capacitor`]). Stick's
-    /// front end gives none, as no diagram draws rows of units.
+    /// several layouts draw in part are held to it ([`Capacitor`]), a
+    /// diagram's and a script's alike.
     pub capacitors: BTreeMap<String, Capacitor>,
     /// The circuit's pairs of devices or instances, symmetric and mirrored,
     /// each as declared, in the order declared: the schematic's, which no

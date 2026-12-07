@@ -61,6 +61,11 @@ and of the reports cited. Built so far across these pull requests:
   another rail too, the rail of its PDK's height), and elsewhere the lowering's
   failure that names them says what to write. Both say to move the join to the
   strap. No layout moved.
+- **#298 (step 6):** subcells hold rows of capacitor units: a diagram's subcell
+  may draw some of a capacitor's units, its part counting its share and the
+  pairs that it pictures as a script's does; the front end's refusal is gone.
+  `diagram_paired` and `diagram_paired_through` in ledare/tests/
+  paired_tiles_test pass DRC, LVS and the symmetry test on both PDKs.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
@@ -433,9 +438,10 @@ the rows' words in theirs:
 - `left(units)`, `right(units)`, `inner` and `outer` name halves and parts of a
   row of units as of a row of transistors, and parts stay a wire's joins alone.
 - `exclude_fill` takes rows of units, as it takes rows of a capacitor.
-- A layout with subcells refuses the word for now: the cuts' builder counts
-  every passive device whole and reads no unit row's axis (parts.rs), so a
-  subcell's share of a capacitor's units needs those paths first.
+- A layout with subcells refused the word at first: the cuts' builder counted
+  every passive device whole and read no unit row's axis (parts.rs), so a
+  subcell's share of a capacitor's units needed those paths first. Step 6 gives
+  them.
 
 ### Joining it
 
@@ -619,11 +625,11 @@ it, but the diagram's rows and tracks are fixed in its text.
      and columns of neighbouring frames in the gaps, after two hours of raised
      limits per PDK. Subcells, the remedy for a large layout, can't help yet:
      frames side by side place no row of cells (layout/rows/native.rs,
-     `place_frames`), and a diagram with subcells draws no row of capacitor
-     units. A simpler diagram, joining the frames only in the gaps rather than
-     by a bus under every frame, is tried first. If it doesn't fit, the user
-     chooses between the lowering proving neighbouring frames' tracks apart and
-     frames side by side placing subcells that hold capacitor units.
+     `place_frames`), which step 7 addresses. A simpler diagram, joining the
+     frames only in the gaps rather than by a bus under every frame, is tried
+     first. If it doesn't fit, the user chooses between the lowering proving
+     neighbouring frames' tracks apart and frames side by side placing subcells
+     that hold capacitor units.
 5. **Diagnosability of frames side by side.** Two problems that step 4b met,
    reproduced on branch `t3/fd-ota-left-to-right-wip` (its
    notes/fd_ota_lowering/README.md and the two diagrams beside it):
@@ -644,6 +650,48 @@ it, but the diagram's rows and tracks are fixed in its text.
      why they meet or what to write. The diagram is told so where it writes it,
      with the fix (list the column in the strap, or don't take the rail on to
      it), or the routing joins them.
+6. **Subcells hold rows of capacitor units.** A diagram's subcell may draw some
+   of a capacitor's units, as a script's may, so that subcells, the remedy for a
+   layout too large to lower flat, may hold a capacitor pair drawn as one row of
+   units with an axis, as `fd_ota`'s compensation pair is drawn left to right
+   (the user's decision 12). Stick's front end counts each subcell's share of
+   each capacitor that rows of units draw in part, its own rows' occupied places
+   and its callees' counts, where they are fewer than the multiplier
+   (`Part.units`), and the pairs that it pictures about its axis so
+   (`Part.pictured`), as the host's plan counts a script's (procedural/plan.rs);
+   the capacitor stands outside the cut too, so both of its nets cross it. A row
+   of units' `|` gives a subcell of one frame its axis, which the front end read
+   already. The summary that it gives the crate `cuts` carries each diagram's
+   rows of units, their counts, turns and places, and the block's capacitors, so
+   that the tree's rules hold a diagram's units as a script's: every diagram's
+   count together the multiplier, one quarter turn's parity of a capacitor that
+   isn't square, no capacitor whole in one diagram and in units in another, and
+   a pair in tiles of as many units of each member in each. The parent's pairs
+   check credits a tile with the pairs that its part pictures, and Stick's
+   centroid guard counts a row of cells by its subcell's part's count of a
+   capacitor drawn in part, as the host's guard does. The front end's refusal of
+   a row of units in a diagram with subcells goes; a `mirror_y`, or a
+   `half_turn` without `about`, that makes two rows of units images in a subcell
+   is refused, as two rows of a capacitor are there and as a script's subcell's
+   `images` is. The units' feet, stubs, vias and orders work inside a subcell as
+   at the top level (step 3). Fixtures in ledare/tests/paired_tiles_test,
+   diagrams of the script's `paired` and `paired_through`: two tiles, each a
+   subcell of one unit of each member of a symmetric pair in a mirrored row of
+   units, standing on the block's axis, and placed by a subcell that does,
+   through DRC, LVS and the symmetry test, which compares the pair's parasitics,
+   on both PDKs (the schematic asks for no matched group);
+   procedural_comparisons_test holds their parts byte for byte, and each tile's
+   rows, to the script's on gf180mcuD, the script's `tile(g)` named by the
+   diagram's def at its place. Each tile's pins are one of each net, bn's and
+   bp's columns at its sides and its pads' strap, top's, and its placer stands a
+   column of each net on its pins in both tiles, on their own layers, as the
+   script joins its tiles' columns straight down. A first draft joined each tile
+   by tracks below it on m4, which neither PDK lowered: m4 is gf180mcuD's bottom
+   plates' layer and sky130A's pads', and a tile's pins reach no farther than
+   its box. Front-end tests cover the parts' counts and what stays refused, and
+   an expansion test the centroid guard's count. Frames side by side still place
+   no row of cells (`place_frames`), so a tile still stands in no frame among
+   several.
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
@@ -692,6 +740,13 @@ moves its Ledare pin. That is unverified until it does.
   the per-foot order of the bound and the via.
 - capacitor_pairs.md's "Left for later" item, `capacitor_units` as a word of
   Stick's, is done.
+- routing.md, "A subcell's part is a cut of its block's circuit, ...", its
+  bullet "A capacitor drawn in part": a diagram's parts count a capacitor's
+  units drawn in part and the pairs that they picture, as a script's do, and the
+  entry on rows of capacitor units drops their refusal in a diagram with
+  subcells, refusing a subcell's statement that makes two rows of units images
+  instead (step 6); rows.md's entries on a subcell's pictured pairs and its own
+  count of units name a diagram's subcell beside a script's.
 - signoff.md, "A layout whose top cell's fill is mirrored across its drawn box's
   middle row ...": the count's comparison, and the frames that
   fill_mirrored.proto and the line name.
@@ -776,6 +831,10 @@ Of 2026-12-07:
     lowering.
 11. **Two points are left to discuss with the user** when the steps are done
     ([Open, to discuss](#open-to-discuss)).
+12. **Subcells hold rows of capacitor units** (step 6), whatever any one block
+    needs: "It doesn't take much to convince me that adding this feature to
+    subcells is worth it. It's already something that I'd be inclined to do even
+    if nobody had run into the issue."
 
 ## Open, to discuss
 
@@ -845,7 +904,7 @@ Of 2026-12-07:
   box's middle row, if the two ever differ.
 - A selector of a unit's terminal, for a row where one net is both pads' and
   feet's.
-- Rows of capacitor units in a diagram with subcells, once the cuts' builder
-  counts a subcell's share of a capacitor's units and reads a unit row's axis.
-  Frames side by side place no row of cells, so subcells would still not stand
-  in frames side by side.
+- Subcells in frames side by side: a diagram's subcells hold rows of capacitor
+  units now (step 6), but frames side by side place no row of cells
+  (`place_frames` in ledare/layout/rows/native.rs), so a subcell, one that holds
+  units among them, still stands in no frame among several.

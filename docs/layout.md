@@ -397,20 +397,27 @@ naming the ring that its sign-off reads. `cut_paired_nested` places
 `cut_paired`'s subcells, mirrored, in `both`, each of `load`'s and `both`'s
 boxes asymmetric about its axis, so that `cut_paired_nested_test` holds that
 each placer stands its callee by its axis, composed level by level up to the
-block's, about which the fill is mirrored. A tool such as a sweep or standalone
-golden test runs the Rust steps as subprocesses through `DiagramLayout`, drawing
-each level's subcells first, the deepest first, and then the block, at the depth
-that the block's reference gives, which each fixture's `_drawn_golden` and
-`_goldens_alike_test` hold to the cells that its build's actions drew. A block's
-`name` with a `subcell_depth` below 1 fails, saying so (`no_levels_test`), and a
-call deeper than the block's depth fails its front end, naming the depth that
-the block needs, in the build and through `DiagramLayout` alike. A procedural
-layout draws subcells too, each a function of its script's top level that a row
-of cells places, its cut read from its declarations, a subcell that draws some
-units of a capacitor in rows of capacitor units among them, and the build draws
-them by the same templates, at the block's `subcell_depth`: the host's plan in
-step 1's place, which writes the parts, and each level's chains of the host's
-run and the drawing in place of the rows, the expansion and the drawing, under
+block's, about which the fill is mirrored. A subcell may hold rows of capacitor
+units, drawing some of a capacitor's units, the rest drawn by other diagrams of
+the call tree, its part counting its share: `ledare/tests/paired_tiles_test`'s
+`diagram_paired` draws a symmetric pair of MIM capacitors in two tiles, each a
+subcell of one unit of each member in a mirrored row of units, standing on the
+block's axis, and `diagram_paired_through` places them in a subcell, both
+through DRC, LVS and the symmetry test, which compares the pair's parasitics, on
+both PDKs. A tool such as a sweep or standalone golden test runs the Rust steps
+as subprocesses through `DiagramLayout`, drawing each level's subcells first,
+the deepest first, and then the block, at the depth that the block's reference
+gives, which each fixture's `_drawn_golden` and `_goldens_alike_test` hold to
+the cells that its build's actions drew. A block's `name` with a `subcell_depth`
+below 1 fails, saying so (`no_levels_test`), and a call deeper than the block's
+depth fails its front end, naming the depth that the block needs, in the build
+and through `DiagramLayout` alike. A procedural layout draws subcells too, each
+a function of its script's top level that a row of cells places, its cut read
+from its declarations, a subcell that draws some units of a capacitor in rows of
+capacitor units among them, and the build draws them by the same templates, at
+the block's `subcell_depth`: the host's plan in step 1's place, which writes the
+parts, and each level's chains of the host's run and the drawing in place of the
+rows, the expansion and the drawing, under
 `<block>_<pdk>_layout_script_level_<k>_*`, as a tool draws them alike through
 `ScriptLayout`
 ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
@@ -1078,11 +1085,12 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
   (`capacitors`): the placement refuses the rows otherwise, naming the
   capacitor, its count and the rows, and placing frames side by side refuses a
   capacitor's units in two frames, as it refuses any passive device drawn in
-  two. A script's subcells may each draw some of a capacitor's units, the
-  layout's rows then as many as its own count of them
-  ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
-  `NativeRows.plates` gives each one's units, and `finish` counts a capacitor's
-  units by the top plates among the drawing's shapes, not by its rows' patterns.
+  two. A layout's subcells, a script's or a diagram's, may each draw some of a
+  capacitor's units, the layout's rows then as many as its own count of them
+  ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells),
+  [stick_format.md, Subcells](stick_format.md#subcells)). `NativeRows.plates`
+  gives each one's units, and `finish` counts a capacitor's units by the top
+  plates among the drawing's shapes, not by its rows' patterns.
 - Each unit has a leg of the bottom plate's metal, on the row's `legs` side,
   "down" or "up", towards the channel that its net's track stands in: centred
   under the unit, as wide as a via's pad of one cut between the bottom plate's

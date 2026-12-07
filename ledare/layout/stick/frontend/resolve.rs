@@ -103,11 +103,6 @@ pub fn resolve(
     }
     let (mut variant, found) = checked(&document.layout, switches.block(), values, facts, &exports);
     diagnostics.extend(found);
-    if !document.subcells.is_empty() {
-        for v in std::iter::once(&variant).chain(subcells.iter().map(|s| &s.variant)) {
-            diagnostics.extend(units_in_subcells(v));
-        }
-    }
     diagnostics.extend(parts::unrowed_same_metal(&variant, &subcells, facts));
     if diagnostics.is_empty() {
         diagnostics.extend(parts::check_tree(document, &variant, &subcells, facts));
@@ -122,27 +117,6 @@ pub fn resolve(
         return Ok(variant);
     }
     Err(sorted(diagnostics))
-}
-
-/// Each row of capacitor units of `variant`, a layout of a diagram with
-/// subcells, refused at its place: the cuts' builder counts each passive
-/// device whole and reads no row of units' axis, so a subcell's share of a
-/// capacitor's units needs those first (stick_format.md, "Subcells").
-fn units_in_subcells(variant: &Variant) -> Vec<Diagnostic> {
-    variant
-        .things
-        .iter()
-        .filter(|thing| matches!(thing.def, Def::CapacitorUnits(_)))
-        .map(|thing| {
-            Diagnostic::new(
-                thing.range,
-                "a diagram with subcells draws no row of capacitor units yet: its cuts count \
-                 each passive device whole and read no row of units' axis, so draw the units in \
-                 a diagram without subcells, or in a script, whose subcells may each draw some \
-                 of a capacitor's units",
-            )
-        })
-        .collect()
 }
 
 /// Of `parts`, those of the subcells `names`, sorted by name.
@@ -351,9 +325,10 @@ fn ungiven(variant: &Variant, exports: &BTreeMap<String, Vec<String>>) -> Vec<Di
 /// their callees' pins. Or every check that it fails there, each a
 /// diagnostic at its place in the derived source. A subcell's derived
 /// source that draws other devices or instances than its part owns, its
-/// callees' among them, or calls other subcells, or has another axis, or
-/// pins other nets than its part's ports, is refused too, as the two would
-/// be different cuts.
+/// callees' among them, or other units of a capacitor that it draws in
+/// part, or pictures other pairs so, or calls other subcells, or has
+/// another axis, or pins other nets than its part's ports, is refused too,
+/// as the two would be different cuts.
 pub fn resolve_derived(
     document: &Document,
     switches: &Switches,
@@ -418,8 +393,10 @@ pub fn resolve_derived(
                 &part.instances,
             ));
             if diagnostics.is_empty() {
-                // What it owns and its axis, which its drawing and its
-                // callees' parts alone give.
+                // What it owns and its axis, and the units that it draws of
+                // each capacitor drawn in part and the pairs that it
+                // pictures so, which its drawing and its callees' parts
+                // alone give.
                 let callees: Vec<&parts::Part> = callees.iter().collect();
                 let drawn =
                     parts::Part::of(&part.name, &variant, &callees, facts, &BTreeMap::new());
@@ -429,6 +406,8 @@ pub fn resolve_derived(
                         p.instances.clone(),
                         p.subcells.clone(),
                         p.axis,
+                        p.units.clone(),
+                        p.pictured.clone(),
                     )
                 };
                 if owned(&drawn) != owned(part) {

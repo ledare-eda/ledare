@@ -108,7 +108,17 @@
 //! whose parameters pin the gap between its rows (`channel`), the host and
 //! the expansion refuse the same matched group across the gap that the
 //! lowering derives, once the parameters leave it unset, each in its own
-//! words of what to state.
+//! words of what to state. A diagram of a `--units` flag that defines
+//! subcells, whose subcells hold its rows of units, //ledare/tests/
+//! paired_tiles_test's (proposals/frame_fill.md, step 6), is compared as a
+//! case `subcells_*` is: its parts, each tile's part counting its units of
+//! each capacitor and the pair that it pictures, and each leaf subcell's
+//! rows, placed with the units that its part counts. A script's subcell
+//! placed as a call of its function with arguments is named by the call,
+//! `tile(0)`, which no `def` can be named: the diagram's subcell at its
+//! place in the order of their subcells stands for it. Such a flag may name
+//! the diagram's block's PDKs after its own fields, which its schema types
+//! its formulas by, where its script, and so the case, is of fewer.
 //!
 //! A test of Ledare's in this package, which may see Stick's expansion,
 //! where the host's package may not.
@@ -194,6 +204,16 @@ fn without_field(bytes: &[u8], number: u64) -> Vec<u8> {
 /// (`Process::pdks`).
 fn schema_pdks(process: &Process) -> Vec<stick_frontend::Pdk> {
     process.pdks.iter().map(stick_frontend::Pdk::new).collect()
+}
+
+/// Whether `diagram`, a diagram's text typed on `process`, defines a
+/// subcell.
+fn with_subcells(process: &Process, diagram: &str) -> bool {
+    let schema =
+        Schema::new(&process.pool, &process.message, &schema_pdks(process)).expect("the schema");
+    let document = stick_frontend::read(diagram, &schema)
+        .unwrap_or_else(|e| panic!("a diagram that reads: {e:?}"));
+    !document.subcells.is_empty()
 }
 
 /// The rows of capacitor units of `declarations`, each by its name with
@@ -960,8 +980,9 @@ struct Process {
     unpinned: Option<DynamicMessage>,
     /// The PDKs that the diagram's schema types its formulas by, as its
     /// block's parameters files are keyed by them: this process's alone
-    /// but of a case of rows of capacitor units, which takes each PDK that
-    /// a `--units` flag names for its diagram, as its tables name them.
+    /// but of a case of rows of capacitor units, which takes its block's
+    /// PDKs where its `--units` flag names them, else each PDK that a
+    /// `--units` flag names for its diagram, as its tables name them.
     pdks: Vec<String>,
 }
 
@@ -1307,12 +1328,18 @@ fn main() {
         found
     });
     // The processes of the cases of rows of capacitor units, each with the
-    // name of its diagram's file.
-    let mut units_processes: Vec<(String, Process)> = args
+    // name of its diagram's file, and the PDKs of its diagram's block where
+    // the flag names them, which may be more than it is compared on.
+    let mut units_processes: Vec<(String, Process, Option<Vec<String>>)> = args
         .iter()
         .filter_map(|arg| arg.strip_prefix("--units="))
         .map(|given| {
             let parts: Vec<&str> = given.split(':').collect();
+            // The diagram's block's PDKs, where the flag names them.
+            let (fields, block) = match parts.len() {
+                9 => (&parts[..8], Some(parts[8])),
+                _ => (&parts[..], None),
+            };
             let [
                 diagram,
                 message,
@@ -1322,11 +1349,11 @@ fn main() {
                 circuit,
                 images,
                 parameters,
-            ] = parts[..]
+            ] = fields[..]
             else {
                 panic!(
                     "--units={given}: not --units=<diagram>:<message>:<descriptors>:<pdk>:\
-                     <descriptor>:<circuit>:<images>:<parameters>"
+                     <descriptor>:<circuit>:<images>:<parameters>[:<pdk>,...]"
                 );
             };
             let pool =
@@ -1356,19 +1383,23 @@ fn main() {
                 unpinned,
                 pdks: Vec::new(),
             };
-            (diagram.to_string(), found)
+            let block = block.map(|pdks| pdks.split(',').map(String::from).collect());
+            (diagram.to_string(), found, block)
         })
         .collect();
-    // Each diagram's PDKs, every one that a flag names for it.
+    // Each diagram's PDKs: its block's, where a flag names them, else every
+    // one that a flag compares it on.
     let units_pdks: Vec<(String, String)> = units_processes
         .iter()
-        .map(|(diagram, process)| (diagram.clone(), process.name.clone()))
+        .map(|(diagram, process, _)| (diagram.clone(), process.name.clone()))
         .collect();
-    for (diagram, process) in &mut units_processes {
-        process.pdks = (units_pdks.iter())
-            .filter(|(d, _)| d == diagram)
-            .map(|(_, pdk)| pdk.clone())
-            .collect();
+    for (diagram, process, block) in &mut units_processes {
+        process.pdks = block.take().unwrap_or_else(|| {
+            (units_pdks.iter())
+                .filter(|(d, _)| d == diagram)
+                .map(|(_, pdk)| pdk.clone())
+                .collect()
+        });
     }
     for case in &cases {
         let (script_path, diagram_path) = case.split_once(':').expect("a script and a diagram");
@@ -1381,12 +1412,21 @@ fn main() {
             .and_then(|n| n.to_str())
             .expect("a file's name");
         let units: Vec<&Process> = (units_processes.iter())
-            .filter(|(diagram, _)| diagram == diagram_name)
-            .map(|(_, process)| process)
+            .filter(|(diagram, _, _)| diagram == diagram_name)
+            .map(|(_, process, _)| process)
             .collect();
         if !units.is_empty() {
+            // A diagram with subcells, whose rows of units its subcells
+            // hold, is compared as a case of subcells is.
             for process in units {
-                compare(case, process, &read, Of::Units);
+                if with_subcells(
+                    process,
+                    &String::from_utf8(read(diagram_path)).expect("UTF-8"),
+                ) {
+                    compare_subcells(case, process, &read);
+                } else {
+                    compare(case, process, &read, Of::Units);
+                }
             }
             continue;
         }
@@ -1487,6 +1527,14 @@ fn compare_subcells(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8
     let script = String::from_utf8(read(script_path)).expect("UTF-8");
     let diagram = String::from_utf8(read(diagram_path)).expect("UTF-8");
     let label = format!("{script_name} on {name}");
+    let document =
+        stick_frontend::read(&diagram, &schema).unwrap_or_else(|e| panic!("{diagram_name}: {e:?}"));
+    // The block's `subcell_depth`, which both are drawn at: as deep as the
+    // diagram's call tree nests.
+    let depth = (stick_frontend::levels(&document).values())
+        .map(|&(level, _)| level)
+        .max()
+        .unwrap_or(1);
     let inputs = || {
         Inputs::new(
             &script_name,
@@ -1497,6 +1545,7 @@ fn compare_subcells(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8
         )
         .expect("the host's inputs")
         .with_cells(children.clone())
+        .with_depth(depth)
     };
     let shown = |errors: Vec<procedural_layout::Diagnostic>| -> String {
         errors
@@ -1506,15 +1555,44 @@ fn compare_subcells(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8
     };
     let planned = procedural_layout::plan(&inputs())
         .unwrap_or_else(|errors| panic!("{label}: the host's plan fails:\n{}", shown(errors)));
-    let document =
-        stick_frontend::read(&diagram, &schema).unwrap_or_else(|e| panic!("{diagram_name}: {e:?}"));
     let values = stick_frontend::evaluate(&document, parameters, stick_pdk.clone())
         .unwrap_or_else(|e| panic!("{diagram_name}: {e:?}"));
     let switches = stick_frontend::switches(&document, parameters, stick_pdk.clone());
     let variant = stick_frontend::resolve(&document, &switches, &values, &facts)
         .unwrap_or_else(|e| panic!("{diagram_name} on {name}: {e:?}"));
+    // Each script's subcell's name as the diagram names it: a script's
+    // subcell placed as a call of its function with arguments is named by
+    // the call, `tile(0)`, which no `def` can be named, so the diagram's
+    // subcell at its place in the order of each's subcells, the defs' order
+    // and the calls' (a diagram's subcells stand in its defs' order), stands
+    // for it; any other is named alike in both.
+    assert_eq!(
+        planned.subcells.len(),
+        variant.subcells.len(),
+        "{label}: the script and the diagram have as many subcells"
+    );
+    let named: BTreeMap<String, String> = (planned.subcells.iter().zip(&variant.subcells))
+        .map(|((_, ours), theirs)| {
+            let name = if ours.function.is_empty() {
+                ours.name.clone()
+            } else {
+                theirs.name.clone()
+            };
+            (ours.name.clone(), name)
+        })
+        .collect();
     let mut ours: Vec<(String, usize, Vec<u8>)> = (planned.subcells.iter())
-        .map(|(level, part)| (part.name.clone(), *level, part.encode_to_vec()))
+        .map(|(level, part)| {
+            let mut renamed = part.clone();
+            renamed.name = named[&part.name].clone();
+            renamed.subcells = (part.subcells.iter())
+                .map(|callee| named[callee].clone())
+                .collect();
+            renamed.subcells.sort();
+            renamed.function.clear();
+            renamed.arguments.clear();
+            (renamed.name.clone(), *level, renamed.encode_to_vec())
+        })
         .collect();
     let mut theirs: Vec<(String, usize, Vec<u8>)> = (variant.subcells.iter())
         .map(|s| (s.name.clone(), s.level, s.part.message().encode_to_vec()))
@@ -1535,10 +1613,11 @@ fn compare_subcells(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8
                 shown(errors)
             )
         });
+        let theirs = &named[&part.name];
         let subcell = (variant.subcells.iter())
-            .find(|s| s.name == part.name)
+            .find(|s| s.name == *theirs)
             .expect("the diagram's subcell");
-        let text = stick_frontend::derived(&document, Some(&part.name)).expect("a derived source");
+        let text = stick_frontend::derived(&document, Some(theirs)).expect("a derived source");
         let derived = stick_frontend::read_resolved(
             &text,
             &schema,
@@ -1547,13 +1626,13 @@ fn compare_subcells(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8
             &facts,
             Some(stick_frontend::Scope::Subcell(&subcell.part, &[])),
         )
-        .unwrap_or_else(|e| panic!("{diagram_name}'s {}: {e:?}", part.name));
-        let declared = stick_expansion::declarations(&derived, &part.name, &text)
-            .unwrap_or_else(|e| panic!("{diagram_name}'s {}: {e:?}", part.name));
+        .unwrap_or_else(|e| panic!("{diagram_name}'s {theirs}: {e:?}"));
+        let declared = stick_expansion::declarations(&derived, theirs, &text)
+            .unwrap_or_else(|e| panic!("{diagram_name}'s {theirs}: {e:?}"));
         assert_eq!(
             without_sources(outputs.declarations.clone()),
             without_sources(declared.clone()),
-            "{label}: the subcell {}'s rows' declarations differ from the diagram's",
+            "{label}: the subcell {}'s rows' declarations differ from the diagram's {theirs}'s",
             part.name
         );
         let stated: Vec<statements::Stated> = (outputs.statements.statements.iter())
@@ -1562,16 +1641,17 @@ fn compare_subcells(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8
         let mut request = rows_inputs::request(pdk, &declared, module, &stated);
         request.cells = children.clone();
         request.modules = rows_inputs::modules(package, module);
+        // Of a capacitor that the subcell draws in part, the units that its
+        // rows are to draw, its part's count, as the build's rows step
+        // gives them (rows/placing.rs).
+        request.units = rows_inputs::own_units(module, Some(part), &[]);
         let Some(place_result::Result::Placed(placed)) = rows::messages::place(&request).result
         else {
-            panic!(
-                "{label}: the diagram's subcell {}'s rows don't place",
-                part.name
-            );
+            panic!("{label}: the diagram's subcell {theirs}'s rows don't place");
         };
         assert!(
             Some(&outputs.rows) == placed.rows.as_option(),
-            "{label}: the subcell {}'s rows placed differ from the diagram's",
+            "{label}: the subcell {}'s rows placed differ from the diagram's {theirs}'s",
             part.name
         );
     }

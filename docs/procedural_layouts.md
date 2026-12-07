@@ -646,13 +646,15 @@ def layout():
   capacitor units draw may stand in several layouts of the call tree, the
   block's own and its subcells', each some of its units, as each unit is a top
   plate on a bottom plate of its own; every other device, and a capacitor that a
-  row of its own (`capacitors`) draws, stays whole in one layout. A large array
-  is drawn so in tiles, each a subcell of its own `exclude_fill`, one capacitor
-  a bit in the schematic whatever the layout.
-  `@ledare//ledare/tests/tiled_array_test`'s `tiled.stk.star` draws an 8-bit
-  array, 256 units on gf180mcuD, in four tiles, each `tile(g)` some units of
-  every bit under a fill exclusion of its own, which the block stands in a
-  column, 20 µm apart, and whose columns it joins across the gaps, abridged:
+  row of its own (`capacitors`) draws, stays whole in one layout. A diagram's
+  subcell may too ([stick_format.md, Subcells](stick_format.md#subcells)), under
+  the same rules, which one crate holds of both. A large array is drawn so in
+  tiles, each a subcell of its own `exclude_fill`, one capacitor a bit in the
+  schematic whatever the layout. `@ledare//ledare/tests/tiled_array_test`'s
+  `tiled.stk.star` draws an 8-bit array, 256 units on gf180mcuD, in four tiles,
+  each `tile(g)` some units of every bit under a fill exclusion of its own,
+  which the block stands in a column, 20 µm apart, and whose columns it joins
+  across the gaps, abridged:
 
   ```python
   def tile(g):

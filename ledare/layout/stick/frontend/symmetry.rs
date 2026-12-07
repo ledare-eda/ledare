@@ -2174,18 +2174,21 @@ fn own_tracks(v: &Variant, band: Id) -> Option<(&[Id], &[Id])> {
 }
 
 /// What a subcell's layout, `variant`, can't state yet: two rows of a
-/// capacitor that a `mirror_y`, or a `half_turn` without `about`, of its
-/// frame makes each other's images, which the rows' placement takes as a
-/// pair pictured top to bottom (stick_declarations' `DeclaredFrame.images`):
-/// a subcell's part carries one axis, across at its x = 0, which its
-/// parent's pairs' check credits with every pair that the part owns, so
-/// that a pair pictured top to bottom inside it would pass as one mirrored
-/// about that axis, where a row with a `|` gives the part one
-/// (proposals/done/capacitor_pairs.md, "Left for later"). Each refused at the
-/// statement, once for each two rows; a row that a statement pairs with
-/// itself is its capacitor's own image, which a part holds alike.
+/// capacitor, or of capacitor units, that a `mirror_y`, or a `half_turn`
+/// without `about`, of its frame makes each other's images, which the rows'
+/// placement takes as a pair pictured top to bottom (stick_declarations'
+/// `DeclaredFrame.images`): a subcell's part carries one axis, across at its
+/// x = 0, which its parent's pairs' check credits with every pair that the
+/// part owns, so that a pair pictured top to bottom inside it would pass as
+/// one mirrored about that axis, where a row with a `|` gives the part one
+/// (proposals/done/capacitor_pairs.md, "Left for later"), as a script's
+/// subcell's `images` is refused (procedural/frames.rs). Each refused at
+/// the statement, once for each two rows; a row that a statement pairs with
+/// itself is its capacitor's own image, which a part holds alike, and the
+/// front end refuses a row of units so.
 pub(crate) fn subcell_capacitor_pairs(variant: &Variant) -> Vec<Diagnostic> {
     let capacitor = |id: Id| matches!(variant.thing(id).def, Def::Capacitors(_));
+    let units = |id: Id| matches!(variant.thing(id).def, Def::CapacitorUnits(_));
     let label = |id: Id| {
         variant
             .thing(id)
@@ -2214,6 +2217,21 @@ pub(crate) fn subcell_capacitor_pairs(variant: &Variant) -> Vec<Diagnostic> {
                              subcell's cut carries one axis, across at its x = 0, which its \
                              parent credits with every pair that it owns, not each pair's top \
                              to bottom; draw the two rows in the block's own layout",
+                            s.kind.word(),
+                            label(a),
+                            label(b)
+                        ),
+                    ));
+                } else if a != b && units(a) && units(b) {
+                    found.push(Diagnostic::new(
+                        s.range,
+                        format!(
+                            "this `{}` makes the rows of capacitor units `{}` and `{}` each \
+                             other's images in a subcell, which can't picture a pair of them \
+                             yet: a subcell's cut carries one axis, across at its x = 0, which \
+                             its parent credits with every pair that it owns, not each pair's \
+                             top to bottom; draw the two rows in the block's own layout, or the \
+                             pair in a row of units with an axis (`|`)",
                             s.kind.word(),
                             label(a),
                             label(b)
