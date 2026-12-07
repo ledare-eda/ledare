@@ -4,11 +4,11 @@
 """
     A symmetric pair of MIM capacitors, C1 | C2, drawn as one row of capacitor units over a
     substrate tie, as pair_units.stk.star draws `pair_single`, from a diagram: its legs leave down
-    into a channel, whose one track takes bn's feet left to bn's column and bp's right to bp's,
-    each foot by a stub to a via beyond the row's bound, which the expansion holds there; the top
-    plates' pads are strapped across the row to a column of top on each side, and the tie's rail is
-    taken on to a column of vss on each side, every column a pin from edge to edge. A `mirror_x`
-    pairs the two sides. procedural_comparisons_test holds it to the script.
+    into a channel, whose one track takes bn's feet left to bn's column and bp's right to bp's, each
+    foot by a stub to a via beyond the row's bound, which the expansion holds there; the top plates'
+    pads are strapped across the row to a column of top on each side, and the tie's rail is taken on
+    to a column of vss on each side, every column a pin from edge to edge. A `mirror_x` pairs the
+    two sides. procedural_comparisons_test holds it to the script.
 """
 
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]

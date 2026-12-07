@@ -442,11 +442,7 @@ impl Expansion<'_> {
             source: self.source(id),
         };
         if let Err(wrong) = rows_declarations::check_capacitor_units(&found) {
-            self.refused(
-                id,
-                &rows_declarations::capacitor_units_repr(&found),
-                wrong,
-            );
+            self.refused(id, &rows_declarations::capacitor_units_repr(&found), wrong);
         }
         Native::CapacitorUnits(found)
     }

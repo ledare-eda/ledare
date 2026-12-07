@@ -23,13 +23,25 @@ layout(
             ],
             rows = [
                 t_bn := track(
-                    wire("bn", contacts(upper, "bn"), to = "right", layer = above_plate, pin = True),
+                    wire(
+                        "bn",
+                        contacts(upper, "bn"),
+                        layer = above_plate,
+                        to = "right",
+                        pin = True,
+                    ),
                 ),
                 upper := capacitor_units("C1", legs = "up"),
                 tie := rail("vss", to = "right", pin = True),
                 lower := capacitor_units("C2", legs = "down"),
                 t_bp := track(
-                    wire("bp", contacts(lower, "bp"), to = "right", layer = above_plate, pin = True),
+                    wire(
+                        "bp",
+                        contacts(lower, "bp"),
+                        layer = above_plate,
+                        to = "right",
+                        pin = True,
+                    ),
                 ),
             ],
             straps = [

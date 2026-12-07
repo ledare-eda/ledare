@@ -1001,8 +1001,8 @@ plate on a bottom plate of its own, with the PDK's markers and its own fill
 exclusion, and nothing at a `-`, for an array whose units are dealt over a grid,
 as a common centroid's are, or for a symmetric pair about a vertical axis (`|`).
 A script writes it
-([procedural_layouts.md](procedural_layouts.md#rows-of-capacitor-units)), and
-so does a diagram without subcells
+([procedural_layouts.md](procedural_layouts.md#rows-of-capacitor-units)), and so
+does a diagram without subcells
 ([stick_format.md, Passive rows](stick_format.md#passive-rows)), whose wire of a
 track in the row's channel takes its feet. A script's rows:
 

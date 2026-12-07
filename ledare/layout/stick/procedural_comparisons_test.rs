@@ -177,7 +177,9 @@ fn without_field(bytes: &[u8], number: u64) -> Vec<u8> {
                 at += length;
             }
             5 => at += 4,
-            wire => panic!("a record of wire type {wire}, which a message's encoding holds none of"),
+            wire => {
+                panic!("a record of wire type {wire}, which a message's encoding holds none of")
+            }
         }
         if tag >> 3 != number {
             kept.extend_from_slice(&bytes[start..at]);
@@ -189,11 +191,7 @@ fn without_field(bytes: &[u8], number: u64) -> Vec<u8> {
 /// The PDKs that `process`'s diagram's schema types its formulas by
 /// (`Process::pdks`).
 fn schema_pdks(process: &Process) -> Vec<stick_frontend::Pdk> {
-    process
-        .pdks
-        .iter()
-        .map(|name| stick_frontend::Pdk::new(name))
-        .collect()
+    process.pdks.iter().map(stick_frontend::Pdk::new).collect()
 }
 
 /// The rows of capacitor units of `declarations`, each by its name with
@@ -227,7 +225,10 @@ fn is_foot(name: &str) -> bool {
 }
 
 /// The node named `name` of `graph`.
-fn node_of<'g>(graph: &'g Graph, name: &str) -> Option<&'g graph_rust_proto::ledare::routing::Node> {
+fn node_of<'g>(
+    graph: &'g Graph,
+    name: &str,
+) -> Option<&'g graph_rust_proto::ledare::routing::Node> {
     use graph_rust_proto::ledare::routing::node::Kind;
     graph.nodes.iter().find(|n| match &n.kind {
         Some(Kind::Pin(p)) => p.name == name,
@@ -305,7 +306,10 @@ fn connectivity(graph: &Graph) -> Vec<Vec<String>> {
         sets.entry(root).or_default().insert(source.clone());
     }
     for export in &graph.exports {
-        let at = ends.get(export.segment.as_str()).copied().unwrap_or(&export.segment);
+        let at = ends
+            .get(export.segment.as_str())
+            .copied()
+            .unwrap_or(&export.segment);
         let root = find(&mut parent, at);
         sets.entry(root)
             .or_default()
@@ -427,7 +431,12 @@ fn compare_units(
     expanded: &expansion_rust_proto::ledare::stick::Expanded,
     pdk: &Pdk,
 ) {
-    let ours = outputs.expanded.graph.as_option().cloned().unwrap_or_default();
+    let ours = outputs
+        .expanded
+        .graph
+        .as_option()
+        .cloned()
+        .unwrap_or_default();
     let theirs = expanded.graph.as_option().cloned().unwrap_or_default();
     let units = unit_rows(&outputs.declarations);
     assert!(!units.is_empty(), "{label}: the case draws no row of units");
@@ -463,7 +472,12 @@ fn compare_units(
     assert!(!feet.is_empty(), "{label}: the rows place no foot");
     assert_eq!(held_feet, feet, "{label}: a foot that no order holds");
     let layers: BTreeMap<&str, &str> = contacts
-        .map(|c| (c.name.as_str(), c.shape.as_option().map_or("", |s| s.layer.as_str())))
+        .map(|c| {
+            (
+                c.name.as_str(),
+                c.shape.as_option().map_or("", |s| s.layer.as_str()),
+            )
+        })
         .collect();
     let foot = |source: &str| {
         let row = source.split('.').next().unwrap_or_default();
@@ -1105,8 +1119,16 @@ fn main() {
         .filter_map(|arg| arg.strip_prefix("--units="))
         .map(|given| {
             let parts: Vec<&str> = given.split(':').collect();
-            let [diagram, message, descriptors, name, descriptor, circuit, images, parameters] =
-                parts[..]
+            let [
+                diagram,
+                message,
+                descriptors,
+                name,
+                descriptor,
+                circuit,
+                images,
+                parameters,
+            ] = parts[..]
             else {
                 panic!(
                     "--units={given}: not --units=<diagram>:<message>:<descriptors>:<pdk>:\
@@ -1258,8 +1280,7 @@ fn compare_subcells(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8
         .expect("the top module");
     let facts = facts_of(package, images, pdk);
     let stick_pdk = stick_frontend::Pdk::new(name);
-    let schema =
-        Schema::new(pool, message, &schema_pdks(process)).expect("the schema");
+    let schema = Schema::new(pool, message, &schema_pdks(process)).expect("the schema");
     let (script_path, diagram_path) = case.split_once(':').expect("a script and a diagram");
     let file = |path: &str| {
         Path::new(path)
@@ -1384,8 +1405,7 @@ fn compare(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8>, of: Of
         .expect("the top module");
     let facts = facts_of(package, images, pdk);
     let stick_pdk = stick_frontend::Pdk::new(name);
-    let schema =
-        Schema::new(pool, message, &schema_pdks(process)).expect("the schema");
+    let schema = Schema::new(pool, message, &schema_pdks(process)).expect("the schema");
     let (script_path, diagram_path) = case.split_once(':').expect("a script and a diagram");
     let file = |path: &str| {
         Path::new(path)
@@ -1704,7 +1724,15 @@ fn compare(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8>, of: Of
     if of == Of::Units {
         compare_units(&label, &outputs, &expanded, pdk);
         if script_name == "units.stk.star" {
-            derived_gap(&label, process, &script_name, &script, &diagram, &schema, &facts);
+            derived_gap(
+                &label,
+                process,
+                &script_name,
+                &script,
+                &diagram,
+                &schema,
+                &facts,
+            );
         }
     }
     if of == Of::Cells {

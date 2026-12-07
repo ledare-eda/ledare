@@ -390,7 +390,10 @@ rust_test(
     ] + [
         "%s:%s" % (_UNITS, file)
         for diagram, (script, _) in _UNITS_COMPARISONS.items()
-        for file in (diagram + ".stk", script + ".stk.star")
+        for file in (
+            diagram + ".stk",
+            script + ".stk.star",
+        )
     ] + [
         "%s:%s_parameters_descriptors_for_comparisons" % (_UNITS, fixture)
         for _, fixture in _UNITS_COMPARISONS.values()

@@ -225,7 +225,8 @@ pub fn check(graph: &Graph, metals: &[String], foot: impl Fn(&str) -> Option<Foo
                 continue;
             }
             for via in vias {
-                if let Some(message) = unheld(graph, &segment.name, &pin.name, other, word, via, &found)
+                if let Some(message) =
+                    unheld(graph, &segment.name, &pin.name, other, word, via, &found)
                 {
                     failures.push(Unheld {
                         stub: segment.name.clone(),

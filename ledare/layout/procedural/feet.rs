@@ -102,7 +102,10 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         })
         .collect();
     placed.sort_by_key(|(index, _)| *index);
-    placed.into_iter().map(|(_, diagnostic)| diagnostic).collect()
+    placed
+        .into_iter()
+        .map(|(_, diagnostic)| diagnostic)
+        .collect()
 }
 
 #[cfg(test)]

@@ -15388,6 +15388,7 @@ orders:
   above(feet, tie)/feet.vss/units.C1.b.0-units.C2.b.0/row.tie: feet.vss/units.C1.b.0-units.C2.b.0 above row.tie, own, labelled above(feet, tie)
   above(units, feet)/row.units/feet.vss/units.C1.b.0.via: row.units above feet.vss/units.C1.b.0.via, labelled above(units, feet)
   above(units, feet)/row.units/feet.vss/units.C2.b.0.via: row.units above feet.vss/units.C2.b.0.via, labelled above(units, feet)
+  above(units, feet)/row.units/vss_col@feet: row.units above vss_col@feet, labelled above(units, feet)
 provenance:
   p_col.top: units_feet.stk:16:17: the end of `p_col` at the cell's top edge
   n_col.top: units_feet.stk:19:17: the end of `n_col` at the cell's top edge
@@ -15422,6 +15423,7 @@ provenance:
   above(feet, tie)/feet.vss/units.C1.b.0-units.C2.b.0/row.tie: units_feet.stk:24:17: the order of `feet` above `tie`, the nearest band below it in `rows`
   above(units, feet)/row.units/feet.vss/units.C1.b.0.via: units_feet.stk:24:43: the order of the via of one of `units`'s feet of "vss" below `units`'s bound, next to it, which holds the via's pad the plate's space from its plate
   above(units, feet)/row.units/feet.vss/units.C2.b.0.via: units_feet.stk:24:43: the order of the via of one of `units`'s feet of "vss" below `units`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(units, feet)/row.units/vss_col@feet: units_feet.stk:24:43: the order of the via vss_col@feet of the wire of "vss" on `feet`, which takes `units`'s feet, below its bound, next to it, which holds the via's pad the plate's space from the plate, as the track's order holds the wire's pieces alone
   native.units.C1.a.0: units_feet.stk:23:17: the support of one of `units`'s pads of "outp", as the rows place it
   native.units.C1.b.0: units_feet.stk:23:17: the support of one of `units`'s feet of "vss", as the rows place it
   native.units.C2.a.0: units_feet.stk:23:17: the support of one of `units`'s pads of "outn", as the rows place it
@@ -15472,6 +15474,7 @@ orders:
   above(feet, units)/feet.vss/units.C1.b.0-units.C2.b.0/row.units: feet.vss/units.C1.b.0-units.C2.b.0 above row.units, own, labelled above(feet, units)
   above(feet, units)/feet.vss/units.C1.b.0.via/row.units: feet.vss/units.C1.b.0.via above row.units, labelled above(feet, units)
   above(feet, units)/feet.vss/units.C2.b.0.via/row.units: feet.vss/units.C2.b.0.via above row.units, labelled above(feet, units)
+  above(feet, units)/vss_col@feet/row.units: vss_col@feet above row.units, labelled above(feet, units)
 provenance:
   p_col.bottom: units_legs_up.stk:13:17: the end of `p_col` at the cell's bottom edge
   n_col.bottom: units_legs_up.stk:16:17: the end of `n_col` at the cell's bottom edge
@@ -15506,6 +15509,7 @@ provenance:
   above(feet, units)/feet.vss/units.C1.b.0-units.C2.b.0/row.units: units_legs_up.stk:21:17: the order of `feet` above `units`, the nearest band below it in `rows`
   above(feet, units)/feet.vss/units.C1.b.0.via/row.units: units_legs_up.stk:21:43: the order of the via of one of `units`'s feet of "vss" above `units`'s bound, next to it, which holds the via's pad the plate's space from its plate
   above(feet, units)/feet.vss/units.C2.b.0.via/row.units: units_legs_up.stk:21:43: the order of the via of one of `units`'s feet of "vss" above `units`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(feet, units)/vss_col@feet/row.units: units_legs_up.stk:21:43: the order of the via vss_col@feet of the wire of "vss" on `feet`, which takes `units`'s feet, above its bound, next to it, which holds the via's pad the plate's space from the plate, as the track's order holds the wire's pieces alone
   native.tie.rail: units_legs_up.stk:20:17: the rail of `tie`, as the rows place it
   row.tie: units_legs_up.stk:20:17: the bound of `tie`, as the rows place it
   metal.tie.vss: units_legs_up.stk:20:17: the metal on "vss" of `tie`, as the rows place it
@@ -15561,6 +15565,8 @@ orders:
   above(c2, t_down)/row.c2/t_down.vss/c2.C2.b.0-vss_col: row.c2 above t_down.vss/c2.C2.b.0-vss_col, own, labelled above(c2, t_down)
   above(t_up, c1)/t_up.vss/c1.C1.b.0.via/row.c1: t_up.vss/c1.C1.b.0.via above row.c1, labelled above(t_up, c1)
   above(c2, t_down)/row.c2/t_down.vss/c2.C2.b.0.via: row.c2 above t_down.vss/c2.C2.b.0.via, labelled above(c2, t_down)
+  above(t_up, c1)/vss_col@t_up/row.c1: vss_col@t_up above row.c1, labelled above(t_up, c1)
+  above(c2, t_down)/row.c2/vss_col@t_down: row.c2 above vss_col@t_down, labelled above(c2, t_down)
 correspondences:
   mirror_y(nets = schematic()): mirror_y about c1.C1.b.0, c2.C2.b.0
     vss_col@t_up ~ vss_col@t_down
@@ -15608,6 +15614,8 @@ provenance:
   above(c2, t_down)/row.c2/t_down.vss/c2.C2.b.0-vss_col: units_mirror_y.stk:26:17: the order of `t_down` below `c2`, the nearest band above it in `rows`
   above(t_up, c1)/t_up.vss/c1.C1.b.0.via/row.c1: units_mirror_y.stk:22:43: the order of the via of one of `c1`'s feet of "vss" above `c1`'s bound, next to it, which holds the via's pad the plate's space from its plate
   above(c2, t_down)/row.c2/t_down.vss/c2.C2.b.0.via: units_mirror_y.stk:26:45: the order of the via of one of `c2`'s feet of "vss" below `c2`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(t_up, c1)/vss_col@t_up/row.c1: units_mirror_y.stk:22:43: the order of the via vss_col@t_up of the wire of "vss" on `t_up`, which takes `c1`'s feet, above its bound, next to it, which holds the via's pad the plate's space from the plate, as the track's order holds the wire's pieces alone
+  above(c2, t_down)/row.c2/vss_col@t_down: units_mirror_y.stk:26:45: the order of the via vss_col@t_down of the wire of "vss" on `t_down`, which takes `c2`'s feet, below its bound, next to it, which holds the via's pad the plate's space from the plate, as the track's order holds the wire's pieces alone
   mirror_y(nets = schematic()): units_mirror_y.stk:33:17: the correspondence of a mirror_y
   native.c1.C1.a.0: units_mirror_y.stk:23:17: the support of one of `c1`'s pads of "outp", as the rows place it
   native.c1.C1.b.0: units_mirror_y.stk:23:17: the support of one of `c1`'s feet of "vss", as the rows place it

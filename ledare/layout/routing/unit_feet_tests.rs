@@ -99,7 +99,12 @@ fn a_stub_whose_via_an_order_holds_below_the_bound_passes() {
 
 #[test]
 fn an_order_on_the_plates_metal_alone_holds_it() {
-    let graph = stub_graph(vec![order("held", &["row.upper", "landing"], &["m3"], false)]);
+    let graph = stub_graph(vec![order(
+        "held",
+        &["row.upper", "landing"],
+        &["m3"],
+        false,
+    )]);
     assert_eq!(check(&graph, &metals(), feet), Vec::new());
 }
 
@@ -176,7 +181,11 @@ fn a_stub_to_a_point_holds_each_via_there_whose_stack_takes_the_plates_metal() {
     // has no pad on m3.
     let found = check(&graph, &metals(), feet);
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].message.contains("to the via `over`, at the junction `point`"));
+    assert!(
+        found[0]
+            .message
+            .contains("to the via `over`, at the junction `point`")
+    );
 }
 
 #[test]
@@ -229,5 +238,9 @@ fn legs_up_hold_the_via_above_the_bound() {
         "{}",
         found[0].message
     );
-    assert!(found[0].message.contains("state `above(landing, bound(\"upper\"))`"));
+    assert!(
+        found[0]
+            .message
+            .contains("state `above(landing, bound(\"upper\"))`")
+    );
 }

@@ -3634,7 +3634,10 @@ impl<'a> Checker<'a> {
                 Def::Rail(rail) => {
                     allowed.insert(rail.net.clone());
                 }
-                Def::Resistors(_) | Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Diodes(_) => {
+                Def::Resistors(_)
+                | Def::Capacitors(_)
+                | Def::CapacitorUnits(_)
+                | Def::Diodes(_) => {
                     self.fail(
                         range,
                         format!(

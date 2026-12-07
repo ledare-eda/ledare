@@ -469,10 +469,10 @@ rust_test(
         "check_fixtures/circuit.binpb",
         "check_fixtures/diodes_circuit.binpb",
         "check_fixtures/empty_net_images.binpb",
-        "check_fixtures/units_circuit.binpb",
-        "check_fixtures/units_net_images.binpb",
         "check_fixtures/net_images.binpb",
         "check_fixtures/pdk.binpb",
+        "check_fixtures/units_circuit.binpb",
+        "check_fixtures/units_net_images.binpb",
         "check_fixtures_golden.commented.txt",
         ":pdk_descriptors",
         ":stick_test_descriptors",
@@ -691,6 +691,13 @@ _EDIT_CASES = {
     "subcell_mirror": [
         "merge t1 t2 --order=lower,upper; merge t3 t4 --order=upper,lower",
     ],
+    # Two tracks of a row of capacitor units' feet in its channel, which an
+    # edit swaps or merges, as either still stands in the channel on the
+    # row's legs' side.
+    "units_channel": [
+        "move t_outb --above=t_outa",
+        "merge t_outa t_outb --order=upper,lower",
+    ],
     # `a` and `b` are unordered against `pair`, so the written order doesn't
     # stand them right of its contacts: `t2`'s wire may stand left of
     # `t1`'s, and the merge keeps both. `e`, `t2`'s first join, after
@@ -717,13 +724,6 @@ _EDIT_CASES = {
     ],
     "unpaired_before": [
         "merge t1 t2 --order=upper,lower",
-    ],
-    # Two tracks of a row of capacitor units' feet in its channel, which an
-    # edit swaps or merges, as either still stands in the channel on the
-    # row's legs' side.
-    "units_channel": [
-        "move t_outb --above=t_outa",
-        "merge t_outa t_outb --order=upper,lower",
     ],
 }
 

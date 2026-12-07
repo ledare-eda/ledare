@@ -769,7 +769,13 @@ impl<'a> Builder<'a> {
                     }
                     doc::RowsEntry::CapacitorUnits(row) => {
                         let exists = self.exists(&row.thing.entry);
-                        self.slot(Kind::CapacitorUnits, &row.label, row.range, exists, Some(index));
+                        self.slot(
+                            Kind::CapacitorUnits,
+                            &row.label,
+                            row.range,
+                            exists,
+                            Some(index),
+                        );
                     }
                     doc::RowsEntry::Diodes(row) => {
                         let exists = self.exists(&row.thing.entry);
@@ -1357,11 +1363,9 @@ impl<'a> Builder<'a> {
         }
         let (left, right) = declarations::unit_places(&text).unwrap_or_else(|wrong| {
             self.fail(range, format!("{row} pattern {text:?}: {wrong}"));
-            let mut sides = words.split(|&word| word == "|").map(|side| {
-                side.iter()
-                    .map(|word| word.to_string())
-                    .collect::<Vec<_>>()
-            });
+            let mut sides = words
+                .split(|&word| word == "|")
+                .map(|side| side.iter().map(|word| word.to_string()).collect::<Vec<_>>());
             (sides.next().unwrap_or_default(), sides.next())
         });
         Pattern { text, left, right }

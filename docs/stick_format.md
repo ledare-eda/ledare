@@ -280,11 +280,11 @@ layout(
   of `vss` in a subcell crosses its cut so, as `vss` is a port of the block, and
   so does a net that the subcell's devices alone join where the block's own
   layout draws a tap rail of it. Moving a cut changes neither the netlist nor a
-  device's name. A diagram with subcells draws no rows of capacitor units,
-  which each variant refuses at the row, as its cuts count each passive device
-  whole and read no row of units' axis, so a diagram's subcell owns each device
-  whole; a script's subcell may draw some units of a capacitor, which its part
-  counts ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
+  device's name. A diagram with subcells draws no rows of capacitor units, which
+  each variant refuses at the row, as its cuts count each passive device whole
+  and read no row of units' axis, so a diagram's subcell owns each device whole;
+  a script's subcell may draw some units of a capacitor, which its part counts
+  ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
 - **In each variant** ([Each variant checks](#each-variant-checks)), each
   subcell of the call tree there, those that the block's layout calls and those
   that they call, is resolved in its own scope, its `when`s by its own formulas,
@@ -901,8 +901,9 @@ right(row: Ref<Row | Cells | CapacitorUnits>) -> Half
 ```
 
 The part of a row, of a row of cells or of a row of capacitor units, left or
-right of the `|` of its pattern. A half stands where a row's name stands in `contacts`, `gate` and
-`contact_set`, and nowhere else. A row whose pattern has no `|` has no halves.
+right of the `|` of its pattern. A half stands where a row's name stands in
+`contacts`, `gate` and `contact_set`, and nowhere else. A row whose pattern has
+no `|` has no halves.
 
 | Written | Says |
 | -- | -- |
@@ -1095,8 +1096,8 @@ plate on a bottom plate of its own, with a leg of the bottom plate's metal on
 the row's `legs` side, every place at one pitch. Its pattern is the script's,
 unchanged: a capacitor's name or `-` at each place, and at most one `|`, its
 halves of as many places, `-` mirroring `-`. A capacitor may stand at many
-places, and in several rows of units of one frame, its units together as many
-as its multiplier, which the rows' placement checks. `legs`, `"down"` or `"up"`,
+places, and in several rows of units of one frame, its units together as many as
+its multiplier, which the rows' placement checks. `legs`, `"down"` or `"up"`,
 must be written, as a row's `sd` must: it is the side of the channel where the
 feet's track stands, which the diagram writes. `turned` turns a capacitor's
 units, each about its own centre, its leg on the row's side whatever the turn,
@@ -1106,9 +1107,9 @@ quarter unalike.
 `contacts(units, net)` names every terminal of the net in a row of units, left
 to right: the pads over the top plates, the units' terminals a, or the legs'
 feet, their terminals b. A net is the pads' or the feet's in a row, never both,
-which each variant refuses at the row, as the two are joined apart and may
-stand at one x. `left`, `right`, `inner` and `outer` name the row's halves and
-their parts as a row of transistors', a part being a wire's join alone, and
+which each variant refuses at the row, as the two are joined apart and may stand
+at one x. `left`, `right`, `inner` and `outer` name the row's halves and their
+parts as a row of transistors', a part being a wire's join alone, and
 `exclude_fill` takes the row.
 
 The pads are joined by straps on the metal above the plates, as any passive
@@ -1120,11 +1121,11 @@ plates' metal, and each foot leaves by a stub on the plates' metal to a via onto
 the wire's layer beyond the row's bound, which an order of its own holds there
 (see [What the order binds](#what-the-order-binds)). Each variant refuses, at
 its place, a wire that takes feet from a track elsewhere, on the row's other
-side, beyond another band or in another frame, and a strap, a rail or a
-column's `over` that takes feet: a strap stands at its terminals' height, within
-the row's bound, where the plates' space keeps metal off, and a via on a foot
-stands within its own plate's space. This is a compensation pair's frame, its
-columns beyond the row's ends, so that their lower metal crosses no plate:
+side, beyond another band or in another frame, and a strap, a rail or a column's
+`over` that takes feet: a strap stands at its terminals' height, within the
+row's bound, where the plates' space keeps metal off, and a via on a foot stands
+within its own plate's space. This is a compensation pair's frame, its columns
+beyond the row's ends, so that their lower metal crosses no plate:
 
 ```python
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
@@ -1156,14 +1157,14 @@ compensation := frame(
 ),
 ```
 
-A `mirror_y`, or a `half_turn` without `about`, that makes two rows of units each
-other's images pairs them as it pairs two rows of a capacitor (see
+A `mirror_y`, or a `half_turn` without `about`, that makes two rows of units
+each other's images pairs them as it pairs two rows of a capacitor (see
 [Symmetry](#symmetry)): their legs leave on opposite sides, which each variant
 refuses otherwise, as it refuses a row of units that a statement makes its own
 image, or the image of a row of another kind. A `half_turn` with `about` pairs
-points alone. The statements read a row of units' pads and feet as its
-contacts, a foot at the via at its stub's end, and list a unit's terminal that
-has no image with their unpaired points. A diagram with subcells draws no row of
+points alone. The statements read a row of units' pads and feet as its contacts,
+a foot at the via at its stub's end, and list a unit's terminal that has no
+image with their unpaired points. A diagram with subcells draws no row of
 capacitor units yet (see [Subcells](#subcells)).
 
 A passive row has no tracks of its own. Its terminals are joined by straps, each
@@ -2104,7 +2105,9 @@ Top to bottom, the lowering keeps the written order between
   its pads, holds nothing of where a via's pad stands, which the plates' space
   must keep from its own plate, so each foot's via has this order beside it, as
   a script states one of each piece that ends at a foot's via; it holds a via on
-  a track farther out in the channel too.
+  a track farther out in the channel too. So has every other via on that wire, a
+  column's where it joins the wire among them, whose pad may stand on the
+  plates' metal, as an `m3` column's does on SKY130.
 
 Two tracks never stand the other way round, nor side by side: runs that are to
 share a place in the order are one track, and two tracks that a better layout

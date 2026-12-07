@@ -18,7 +18,12 @@
 //! and above it where they leave up, with their pads, on every layer
 //! ([`Expander::feet_orders`]), beside the channel's ordinary order, as a
 //! script states `above(bound(row), track)` of each piece. It holds a via
-//! on a track farther out in the channel too. The graph is then held to the
+//! on a track farther out in the channel too. So does every other via on
+//! the wire's metal, a column's where it joins the wire, whose pad may stand
+//! on the plates' metal, as a column of it does on SKY130, beside the row's
+//! end, where the column's order against the row's end, by its piece alone,
+//! holds the pad no more than the track's does, and a script's order of the
+//! piece that ends at the via holds it. The graph is then held to the
 //! rule that a script's is held to after its run, the crate `unit_feet`'s
 //! ([`Expander::hold_feet`]), which none of these should fail.
 
@@ -36,15 +41,25 @@ use super::{Expander, Taken};
 use crate::contacts::layer_of;
 
 /// A foot's via that a run made beyond its row's bound: the via, the row's
-/// band, the run's track, the side that the row's legs leave from, the
-/// join's place and the foot's set in the diagram's words.
+/// band, the run's track and its wire, the side that the row's legs leave
+/// from, the join's place and the foot's set in the diagram's words.
 pub(crate) struct Made {
     via: String,
     band: Id,
     track: Id,
+    wire: Option<Id>,
     legs: Side,
     range: Span,
     set: String,
+}
+
+/// Where a via stands from a row of units' bound, whose legs leave on
+/// `legs`' side.
+fn beyond(legs: Side) -> &'static str {
+    match legs {
+        Side::Down => "below",
+        Side::Up => "above",
+    }
 }
 
 impl Expander<'_> {
@@ -120,6 +135,7 @@ impl Expander<'_> {
             via: via.clone(),
             band: t.band,
             track,
+            wire: run.wire,
             legs,
             range: t.range,
             set: t.set.clone(),
@@ -132,44 +148,79 @@ impl Expander<'_> {
     /// leave down and above it where they leave up, next to each other,
     /// with their pads, on every layer, labelled by the statement that would
     /// state the track's side of the row, `above(row, track)` or
-    /// `above(track, row)`.
+    /// `above(track, row)`; and so of every other via on the metal of a
+    /// wire that takes feet, a column's where it joins the wire among them,
+    /// once for each row whose feet the wire takes.
     pub(super) fn feet_orders(&mut self) {
         let made = std::mem::take(&mut self.feet);
         for foot in &made {
-            let Some(bound) = self.row_object(foot.band, Role::BOUND, foot.range, "a foot's order")
-            else {
-                continue;
-            };
-            let (row, track) = (self.label(foot.band), self.label(foot.track));
-            let (label, items, side) = match foot.legs {
-                Side::Down => (
-                    format!("above({row}, {track})"),
-                    [bound, foot.via.clone()],
-                    "below",
-                ),
-                Side::Up => (
-                    format!("above({track}, {row})"),
-                    [foot.via.clone(), bound],
-                    "above",
-                ),
-            };
             let what = format!(
-                "the order of the via of one of {} {side} {}'s bound, next to it, which holds the \
+                "the order of the via of one of {} {} {}'s bound, next to it, which holds the \
                  via's pad the plate's space from its plate",
                 foot.set,
+                beyond(foot.legs),
                 self.variant.name(foot.band)
             );
-            self.order(
-                Direction::TOP_TO_BOTTOM,
-                &label,
-                items,
-                &[],
-                false,
-                foot.range,
-                what,
-            );
+            self.via_beyond(foot, &foot.via, what);
+        }
+        // Each wire's other vias, once for each row whose feet it takes.
+        let mut seen: Vec<(Id, Id)> = Vec::new();
+        for foot in &made {
+            let Some(wire) = foot.wire else { continue };
+            if seen.contains(&(wire, foot.band)) {
+                continue;
+            }
+            seen.push((wire, foot.band));
+            let feet: Vec<&str> = made.iter().map(|f| f.via.as_str()).collect();
+            let others: Vec<String> = self
+                .wires_made
+                .get(&wire)
+                .map(|run| {
+                    run.metal
+                        .iter()
+                        .filter(|n| self.vias.contains(*n) && !feet.contains(&n.as_str()))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            for via in others {
+                let w = self.variant.wire(wire);
+                let what = format!(
+                    "the order of the via {via} of the wire of {:?} on {}, which takes {}'s \
+                     feet, {} its bound, next to it, which holds the via's pad the plate's space \
+                     from the plate, as the track's order holds the wire's pieces alone",
+                    w.net,
+                    self.variant.name(w.track),
+                    self.variant.name(foot.band),
+                    beyond(foot.legs)
+                );
+                self.via_beyond(foot, &via, what);
+            }
         }
         self.feet = made;
+    }
+
+    /// The order of `via` beyond the bound of `foot`'s row, on its legs'
+    /// side, next to it, with their pads, on every layer, which `what` says.
+    fn via_beyond(&mut self, foot: &Made, via: &str, what: String) {
+        let Some(bound) = self.row_object(foot.band, Role::BOUND, foot.range, "a foot's order")
+        else {
+            return;
+        };
+        let (row, track) = (self.label(foot.band), self.label(foot.track));
+        let (label, items) = match foot.legs {
+            Side::Down => (format!("above({row}, {track})"), [bound, via.to_string()]),
+            Side::Up => (format!("above({track}, {row})"), [via.to_string(), bound]),
+        };
+        self.order(
+            Direction::TOP_TO_BOTTOM,
+            &label,
+            items,
+            &[],
+            false,
+            foot.range,
+            what,
+        );
     }
 
     /// Holds the graph made to the rule that a script's graph is held to
@@ -204,9 +255,7 @@ impl Expander<'_> {
         if feet.is_empty() {
             return;
         }
-        let found = unit_feet::check(&self.graph, self.metals, |source| {
-            feet.get(source).cloned()
-        });
+        let found = unit_feet::check(&self.graph, self.metals, |source| feet.get(source).cloned());
         for unheld in found {
             let range = self
                 .segments

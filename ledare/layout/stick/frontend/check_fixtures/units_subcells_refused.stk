@@ -1,9 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""
-    A row of capacitor units in a diagram with subcells, which the cuts can't count yet.
-"""
+"""A row of capacitor units in a diagram with subcells, which the cuts can't count yet."""
 
 
 def pair():
