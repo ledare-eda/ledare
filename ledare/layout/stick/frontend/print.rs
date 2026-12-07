@@ -431,6 +431,7 @@ fn frame(frame: &Frame) -> P {
             RowsEntry::Row(row) => labelled(&row.label, self::row(&row.thing)),
             RowsEntry::Resistors(row) => labelled(&row.label, resistors(&row.thing)),
             RowsEntry::Capacitors(row) => labelled(&row.label, capacitors(&row.thing)),
+            RowsEntry::CapacitorUnits(row) => labelled(&row.label, capacitor_units(&row.thing)),
             RowsEntry::Diodes(row) => labelled(&row.label, diodes(&row.thing)),
             RowsEntry::Cells(row) => labelled(&row.label, cells(&row.thing)),
             RowsEntry::Rail(rail) => labelled(&rail.label, self::rail(&rail.thing)),
@@ -532,6 +533,17 @@ fn capacitors(row: &Capacitors) -> P {
         vec![P::Formula(row.pattern.node.clone())],
         Keywords::new()
             .required("contacts", &row.contacts)
+            .p("turned", row.turned.as_ref().map(turned))
+            .entry(&row.entry),
+    )
+}
+
+fn capacitor_units(row: &CapacitorUnits) -> P {
+    call(
+        "capacitor_units",
+        vec![P::Formula(row.pattern.node.clone())],
+        Keywords::new()
+            .required("legs", &row.legs)
             .p("turned", row.turned.as_ref().map(turned))
             .entry(&row.entry),
     )

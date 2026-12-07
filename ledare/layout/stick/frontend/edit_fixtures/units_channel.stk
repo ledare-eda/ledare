@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                xa_col := column("xa", to = "top", pin = True),
+                outa_col := column("outa", to = "top", pin = True),
+                left_end(cc, ground),
+                right_end(cc, ground),
+                outb_col := column("outb", to = "top", pin = True),
+                xb_col := column("xb", to = "top", pin = True),
+            ],
+            rows = [
+                cc := capacitor_units("CCa CCa | CCb CCb", legs = "down"),
+                t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
+                t_outb := track(wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate)),
+                ground := rail("vss", pin = True),
+            ],
+            straps = [
+                strap("xa", xa_col, contacts(left(cc), "xa"), layer = above_plate),
+                strap("xb", contacts(right(cc), "xb"), xb_col, layer = above_plate),
+            ],
+        ),
+    ],
+)

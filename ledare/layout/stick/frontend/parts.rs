@@ -296,7 +296,9 @@ fn drawing(variant: &Variant, at: Span) -> cuts::Drawing<Span> {
     let mut drawn = cuts::Drawing {
         at,
         devices: Vec::new(),
-        // No diagram draws rows of capacitor units.
+        // No diagram with subcells draws rows of capacitor units, which
+        // `resolve` refuses; one without leaves its units to the rows'
+        // placement, which counts a capacitor's units across its rows.
         units: Vec::new(),
         instances: Vec::new(),
         calls: Vec::new(),
@@ -367,7 +369,10 @@ fn axis(variant: &Variant, callees: &[&Part]) -> bool {
         .iter()
         .any(|&id| match &variant.thing(id).def {
             Def::Row(variant::Row { pattern, .. })
-            | Def::Resistors(variant::Resistors { pattern, .. }) => pattern.right.is_some(),
+            | Def::Resistors(variant::Resistors { pattern, .. })
+            | Def::CapacitorUnits(variant::CapacitorUnits { pattern, .. }) => {
+                pattern.right.is_some()
+            }
             Def::Cells(cells) => match &cells.subcell {
                 None => cells.pattern.right.is_some(),
                 Some(subcell) => {
@@ -903,7 +908,8 @@ fn summary(
             .iter()
             .map(|(name, device)| (name.clone(), device.kind.what().to_string()))
             .collect(),
-        // No diagram draws rows of capacitor units, so none stands in part.
+        // No diagram with subcells draws rows of capacitor units, which
+        // `resolve` refuses, so none stands in part.
         capacitors: BTreeMap::new(),
         pairs: facts.pairs.clone(),
         block: drawing(block, document.layout.range),

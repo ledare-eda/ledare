@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/circuit/net_images.proto
+# proto-message: ledare.NetImages
+# The images of units_circuit.txtpb's nets under its pair, CCa and CCb.
+images { net: "outa" image: "outb" }
+images { net: "outb" image: "outa" }
+images { net: "xa" image: "xb" }
+images { net: "xb" image: "xa" }

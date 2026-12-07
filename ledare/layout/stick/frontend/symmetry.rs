@@ -193,6 +193,7 @@ impl<'a> Points<'a> {
         let halves = match &self.ix.variant.thing(of.band).def {
             Def::Row(row) => row.pattern.right.is_some(),
             Def::Resistors(r) => r.pattern.right.is_some(),
+            Def::CapacitorUnits(u) => u.pattern.right.is_some(),
             Def::Cells(c) => c.pattern.right.is_some(),
             _ => false,
         };
@@ -301,6 +302,7 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
                 Def::Row(row) => (&row.pattern, &["d", "s"], row.dummies),
                 Def::Resistors(r) => (&r.pattern, &["a", "b"], 0),
                 Def::Capacitors(c) => (&c.pattern, &["a", "b"], 0),
+                Def::CapacitorUnits(u) => (&u.pattern, &["a", "b"], 0),
                 Def::Diodes(d) => (&d.pattern, &["a", "c"], 0),
                 Def::Cells(c) => (&c.pattern, &[], 0),
                 _ => continue,
@@ -2092,6 +2094,68 @@ pub(crate) fn subcell_capacitor_pairs(variant: &Variant) -> Vec<Diagnostic> {
                         ),
                     ));
                 }
+            }
+        }
+    }
+    found
+}
+
+/// What a `mirror_y`, or a `half_turn` without `about`, of `variant`'s frames
+/// can't make of a row of capacitor units: an image that the rows' placement
+/// can't take as one row of units pictured top to bottom from another
+/// (stick_declarations' `DeclaredFrame.images`): a row of units its own
+/// image, whose legs would leave both ways; two whose legs leave on one
+/// side, which a turn top to bottom sends the other way; and a row of units
+/// and a row of another kind, a row of a capacitor's among them, as two
+/// rows that are images are drawn alike. Each refused at the statement,
+/// once for each two rows (stick_format.md, "Passive rows").
+pub(crate) fn unit_images(variant: &Variant) -> Vec<Diagnostic> {
+    let units = |id: Id| match &variant.thing(id).def {
+        Def::CapacitorUnits(u) => Some(u),
+        _ => None,
+    };
+    let mut found = Vec::new();
+    for &frame in &variant.frames {
+        for s in &variant.frame(frame).symmetry {
+            let pictures = match s.kind {
+                SymmetryKind::MirrorY => true,
+                SymmetryKind::HalfTurn => s.about.is_none(),
+                SymmetryKind::MirrorX => false,
+            };
+            if !pictures {
+                continue;
+            }
+            for &(a, b) in &s.judged.lines {
+                let why = match (units(a), units(b)) {
+                    (None, None) => continue,
+                    (Some(_), Some(_)) if a == b => format!(
+                        "{} its own image, whose legs, which leave it on one side, would leave \
+                         it on both",
+                        variant.name(a)
+                    ),
+                    (Some(x), Some(y)) if x.legs == y.legs => format!(
+                        "{} and {} each other's images, whose legs both leave {}, where a turn \
+                         top to bottom sends one row's legs to the other side: write the one's \
+                         `legs` the other way",
+                        variant.name(a),
+                        variant.name(b),
+                        match x.legs {
+                            Side::Up => "up",
+                            Side::Down => "down",
+                        }
+                    ),
+                    (Some(_), Some(_)) => continue,
+                    _ => format!(
+                        "{} and {} each other's images, a row of capacitor units and a row of \
+                         another kind, which aren't drawn alike",
+                        variant.name(a),
+                        variant.name(b)
+                    ),
+                };
+                found.push(Diagnostic::new(
+                    s.range,
+                    format!("this `{}` makes {why}", s.kind.word()),
+                ));
             }
         }
     }

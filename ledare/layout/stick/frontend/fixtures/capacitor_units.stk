@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+two = p().doubled
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                xa_col := column("xa", to = "top"),
+                outa_col := column("outa", to = "top"),
+                left_end(cc, upper, ground),
+                right_end(cc, upper, ground),
+                outb_col := column("outb", to = "top"),
+                xb_col := column("xb", to = "top"),
+            ],
+            rows = [
+                upper := capacitor_units(
+                    "C1 - C2",
+                    legs = "up",
+                    turned = {"C1": 90, "C2": 270},
+                    when = two,
+                ),
+                cc := capacitor_units("CCa | CCb", legs = "down", turned = ["CCa", "CCb"]),
+                feet := track(
+                    wire("outa", outa_col, outer(contacts(left(cc), "outa")), layer = above_plate),
+                    wire("outb", contacts(right(cc), "outb"), outb_col, layer = above_plate),
+                ),
+                ground := rail("vss"),
+            ],
+            straps = [
+                strap("xa", xa_col, contacts(left(cc), "xa"), layer = above_plate),
+                strap("xb", contacts(right(cc), "xb"), xb_col, layer = above_plate),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(cc, upper, why = "the units' exclusions, merged over both rows (DE.4)"),
+    ],
+)

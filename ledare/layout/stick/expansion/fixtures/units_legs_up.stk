@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A row of capacitor units, C1 C2, its legs up into a channel above it, whose track's wire takes
+    its feet: each foot's via is held above the row's bound, the order's items the via first.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                p_col := column("outp", to = "bottom", pin = "bottom"),
+                left_end(tie, units),
+                right_end(tie, units),
+                n_col := column("outn", to = "bottom", pin = "bottom"),
+                vss_col := column("vss"),
+            ],
+            rows = [
+                tie := rail("vss", vss_col),
+                feet := track(wire("vss", contacts(units, "vss"), vss_col, layer = "m5")),
+                units := capacitor_units("C1 C2", legs = "up"),
+            ],
+            straps = [
+                strap("outp", p_col, contacts(units, "outp"), layer = "m5"),
+                strap("outn", contacts(units, "outn"), n_col, layer = "m5"),
+            ],
+        ),
+    ],
+)

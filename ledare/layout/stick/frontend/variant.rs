@@ -235,6 +235,8 @@ pub enum Def {
     Resistors(Resistors),
     /// `capacitors(...)`.
     Capacitors(Capacitors),
+    /// `capacitor_units(...)`.
+    CapacitorUnits(CapacitorUnits),
     /// `diodes(...)`.
     Diodes(Diodes),
     /// `cells(...)`.
@@ -259,6 +261,7 @@ impl Def {
             Def::Row(_) => "row",
             Def::Resistors(_) => "resistors",
             Def::Capacitors(_) => "capacitors",
+            Def::CapacitorUnits(_) => "capacitor_units",
             Def::Diodes(_) => "diodes",
             Def::Cells(_) => "cells",
             Def::Rail(_) => "rail",
@@ -372,6 +375,33 @@ pub struct Capacitors {
     /// Its capacitor's turn, once at most, 90, 180 or 270, the side of its
     /// cuts turning with it.
     pub turned: Turned,
+}
+
+/// `capacitor_units(...)`: a row of capacitor units.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CapacitorUnits {
+    /// Its pattern: its places, a capacitor's name or `-` at each, left to
+    /// right, `|` the axis.
+    pub pattern: Pattern,
+    /// The side that its units' legs leave from, towards the channel where
+    /// its feet's track stands.
+    pub legs: Side,
+    /// Its capacitors' turns, each once, 90, 180 or 270: every unit of one
+    /// turned so about its own centre, its leg on the row's `legs` side.
+    pub turned: Turned,
+    /// Each net of its pads, the units' terminals a over their top plates,
+    /// each once, sorted.
+    pub pads: Vec<String>,
+    /// Each net of its feet, the ends of the units' legs, their terminals
+    /// b, each once, sorted.
+    pub feet: Vec<String>,
+}
+
+impl CapacitorUnits {
+    /// Whether its terminals of `net` are its units' feet.
+    pub fn feet_of(&self, net: &str) -> bool {
+        self.feet.iter().any(|n| n == net)
+    }
 }
 
 /// `diodes(...)`: a row of one diode.

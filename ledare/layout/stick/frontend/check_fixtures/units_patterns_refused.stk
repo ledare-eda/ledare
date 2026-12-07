@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Rows of capacitor units that each variant refuses as it builds them: halves of different
+    lengths, a capacitor opposite an empty place, a resistor's units, two axes, a net that is the
+    pads' and the feet's of one row, and a pair turned a quarter unalike.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(halves, opposite, kind, twice, both, turns, ground),
+                right_end(halves, opposite, kind, twice, both, turns, ground),
+            ],
+            rows = [
+                halves := capacitor_units("CCa | CCb CCb", legs = "down"),
+                opposite := capacitor_units("CCa - | CCb CCb", legs = "down"),
+                kind := capacitor_units("R1", legs = "up"),
+                twice := capacitor_units("CCa | CCb | CCa", legs = "down"),
+                both := capacitor_units("CCa CS", legs = "down"),
+                turns := capacitor_units("CCa | CCb", legs = "down", turned = {"CCa": 90}),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

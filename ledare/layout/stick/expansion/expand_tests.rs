@@ -2322,7 +2322,7 @@ fn an_unexpected_row_kind_in_exclude_fill_fails_expansion() {
         super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages),
         Err(vec![
             "`exclude_fill` names `ground`, a `rail`: the statement takes rows of cells, \
-             resistors or capacitors alone, a fault of Ledare's"
+             resistors, capacitors or capacitor units alone, a fault of Ledare's"
                 .to_string()
         ])
     );

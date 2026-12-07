@@ -22,7 +22,7 @@ argument_left_out.stk:22:9: `same_metal` takes `coverage = `, which is left out
 argument_left_out.stk:23:9: `exclude_fill` takes `why = `, which is left out
         exclude_fill(pair),
         ^^^^^^^^^^^^^^^^^^
-argument_left_out.stk:23:22: `pair` is a row, and this position takes a Cells | Resistors | Capacitors
+argument_left_out.stk:23:22: `pair` is a row, and this position takes a Cells | Resistors | Capacitors | CapacitorUnits
         exclude_fill(pair),
                      ^^^^
 
@@ -46,7 +46,7 @@ f += 1
 ^^^^^^
 
 == bare_name_at_a_definition.stk
-bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
 bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
@@ -61,6 +61,20 @@ blank_why.stk:12:45: a blank `why`: a `why` says why, which a reader of the diag
         least_spaces(layers = ["m2"], why = ""),
                                             ^^
 
+== capacitor_units.stk
+reads, and prints back to itself
+
+== capacitor_units_refused.stk
+capacitor_units_refused.stk:12:23: `capacitor_units` takes `legs = `, which is left out
+                cc := capacitor_units("CCa | CCb"),
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+capacitor_units_refused.stk:13:63: unknown keyword: `capacitor_units` has no `contacts`
+                other := capacitor_units("C1", legs = "down", contacts = "left"),
+                                                              ^^^^^^^^^^^^^^^^^
+capacitor_units_refused.stk:14:82: `capacitor_units`' `turned` names "C1" twice: it turns each name once
+                twice := capacitor_units("C1 | C2", legs = "up", turned = ["C1", "C1"]),
+                                                                                 ^^^^
+
 == capacitors_turned.stk
 reads, and prints back to itself
 
@@ -71,7 +85,7 @@ reads, and prints back to itself
 cells_refused.stk:12:75: unknown keyword: `cells` has no `sd`
                 arrays := cells("XP | XN", mirrored = ["XP", "XN", "XP"], sd = "up"),
                                                                           ^^^^^^^^^
-cells_refused.stk:13:52: `chain` is a resistors, and this position takes a Row | Cells
+cells_refused.stk:13:52: `chain` is a resistors, and this position takes a Row | Cells | CapacitorUnits
                 t := track(wire("x", contacts(left(chain), "x"))),
                                                    ^^^^^
 
@@ -125,7 +139,7 @@ diodes_refused.stk:12:66: unknown keyword: `diodes` has no `turned`
 diodes_refused.stk:13:39: `track(...)` can't stand here: `diodes`' `body` takes `rail(...)`
                 other := diodes("D2", track()),
                                       ^^^^^^^
-diodes_refused.stk:14:52: `guard` is a diodes, and this position takes a Row | Cells
+diodes_refused.stk:14:52: `guard` is a diodes, and this position takes a Row | Cells | CapacitorUnits
                 t := track(wire("g", contacts(left(guard), "g"))),
                                                    ^^^^^
 
@@ -147,19 +161,19 @@ reads, and prints back to itself
 reads, and prints back to itself
 
 == exclude_fill_refused.stk
-exclude_fill_refused.stk:20:9: this `exclude_fill` names no row of cells, resistors or capacitors
+exclude_fill_refused.stk:20:9: this `exclude_fill` names no row of cells, resistors, capacitors or capacitor units
         exclude_fill(why = "no row"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-exclude_fill_refused.stk:21:22: `pair` is a row, and this position takes a Cells | Resistors | Capacitors
+exclude_fill_refused.stk:21:22: `pair` is a row, and this position takes a Cells | Resistors | Capacitors | CapacitorUnits
         exclude_fill(pair, why = "a row of transistors"),
                      ^^^^
-exclude_fill_refused.stk:22:22: `ground` is a rail, and this position takes a Cells | Resistors | Capacitors
+exclude_fill_refused.stk:22:22: `ground` is a rail, and this position takes a Cells | Resistors | Capacitors | CapacitorUnits
         exclude_fill(ground, why = "a rail"),
                      ^^^^^^
-exclude_fill_refused.stk:23:22: `t` is a track, and this position takes a Cells | Resistors | Capacitors
+exclude_fill_refused.stk:23:22: `t` is a track, and this position takes a Cells | Resistors | Capacitors | CapacitorUnits
         exclude_fill(t, why = "a track"),
                      ^
-exclude_fill_refused.stk:24:22: `guard` is a diodes, and this position takes a Cells | Resistors | Capacitors
+exclude_fill_refused.stk:24:22: `guard` is a diodes, and this position takes a Cells | Resistors | Capacitors | CapacitorUnits
         exclude_fill(guard, why = "a row of a diode"),
                      ^^^^^
 
@@ -368,7 +382,7 @@ joins.stk:16:65: `end(...)` can't stand here: a rail's joins takes `via(...)`, `
 joins.stk:19:30: `end(...)` can't stand here: a strap's joins takes `via(...)`, `contacts(...)` or `gate(...)`
                 strap("vss", end(), contacts(left(top), "vss")),
                              ^^^^^
-joins.stk:19:51: `top` is a rail, and this position takes a Row | Cells
+joins.stk:19:51: `top` is a rail, and this position takes a Row | Cells | CapacitorUnits
                 strap("vss", end(), contacts(left(top), "vss")),
                                                   ^^^
 
@@ -904,7 +918,7 @@ subcell_calls.stk:47:32: `once(...)` takes arguments: a subcell takes none, `cel
 subcell_calls.stk:47:44: `once` is a subcell: a formula names formulas, and a row of cells calls a subcell, `cells(once())`
                 e := cells(once(1), when = once),
                                            ^^^^
-subcell_calls.stk:50:37: `once` is a subcell, and this position takes a reference to a Row | Resistors | Capacitors | Diodes | Cells: name the row of cells that calls it by its label
+subcell_calls.stk:50:37: `once` is a subcell, and this position takes a reference to a Row | Resistors | Capacitors | CapacitorUnits | Diodes | Cells: name the row of cells that calls it by its label
                 strap("y", contacts(once, "y")),
                                     ^^^^
 
@@ -989,7 +1003,7 @@ subcell_scopes.stk:14:5: the formula `clash` is used nowhere
 subcell_scopes.stk:25:21: `clash` is bound as a formula, and labels share one namespace with formulas
                     clash := rail("vss", c),
                     ^^^^^
-subcell_scopes.stk:29:41: `m_block` is bound nowhere: no label names a Row | Resistors | Capacitors | Diodes | Cells
+subcell_scopes.stk:29:41: `m_block` is bound nowhere: no label names a Row | Resistors | Capacitors | CapacitorUnits | Diodes | Cells
                     strap("a", contacts(m_block, "a")),
                                         ^^^^^^^
 subcell_scopes.stk:44:17: `stage` is a subcell's name, and the block's labels share one namespace with its subcells and formulas
@@ -1214,7 +1228,7 @@ when_not_switches.stk:17:51: `missing` is bound nowhere
                                                   ^^^^^^^
 
 == word_out_of_place.stk
-word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`
+word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`
                 c := column("vss"),
                      ^^^^^^^^^^^^^
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`

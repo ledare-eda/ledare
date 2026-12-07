@@ -840,6 +840,26 @@ impl<'a> Expander<'a> {
                     );
                     continue;
                 }
+                // A row of capacitor units' foot: a stub on its metal to a
+                // via beyond the row's bound, which an order holds there,
+                // never a via at the foot ([`Expander::foot`]).
+                if let Some(legs) = t.foot {
+                    let Some(via) = self.foot(run, t, &base, legs) else {
+                        refused.insert(t.range.start);
+                        stop_of[k] = None;
+                        continue;
+                    };
+                    stop_of[k] = Some(Stop {
+                        node: via,
+                        key: contact.clone(),
+                        x,
+                        range: t.range,
+                        rail: None,
+                        lands: None,
+                        pin: false,
+                    });
+                    continue;
+                }
                 if top == bottom && rise.is_none() {
                     stop_of[k] = Some(Stop {
                         node: contact.clone(),
@@ -1788,13 +1808,14 @@ impl<'a> Expander<'a> {
         let halves = match def {
             Def::Row(row) => row.pattern.right.is_some(),
             Def::Resistors(row) => row.pattern.right.is_some(),
+            Def::CapacitorUnits(row) => row.pattern.right.is_some(),
             Def::Cells(row) => row.pattern.right.is_some(),
             _ => false,
         };
         if t.of.half.is_some() || !halves {
             return vec![(t.of.band, t.of)];
         }
-        let (kinds, _) = super::kinds(def, t.gate);
+        let (kinds, _) = super::kinds(def, &t.net, t.gate);
         let name = variant.thing(t.of.band).label.clone().unwrap_or_default();
         let Some(row) = self.placed.row(&name) else {
             return Vec::new();

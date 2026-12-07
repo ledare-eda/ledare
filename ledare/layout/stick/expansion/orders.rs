@@ -298,7 +298,7 @@ impl<'a> Expander<'a> {
     /// name the same items on the same layers, the one that holds their
     /// pads too (not `own`) keeps, with its label and its provenance.
     #[allow(clippy::too_many_arguments)]
-    fn order(
+    pub(super) fn order(
         &mut self,
         direction: Direction,
         label: &str,

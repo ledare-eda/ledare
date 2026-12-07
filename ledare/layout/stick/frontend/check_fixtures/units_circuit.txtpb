@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures of rows of capacitor units, units_*.stk,
+# apart from circuit.txtpb's, so that the other fixtures check as they did:
+# CCa and CCb, a compensation pair of two units each, their top plates on
+# xa and xb and their bottom plates on outa and outb; CS, a unit from outa
+# to xb, whose top plate is on a net of CCa's feet; and R1, a resistor,
+# which no row of units takes. CCa and CCb are a symmetric pair.
+top: "units"
+modules {
+  name: "units"
+  kind: MANUFACTURABLE
+  ports { name: "xa" direction: INOUT role: SIGNAL }
+  ports { name: "xb" direction: INOUT role: SIGNAL }
+  ports { name: "outa" direction: INOUT role: SIGNAL }
+  ports { name: "outb" direction: INOUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "outa", "outb", "vss", "xa", "xb" ]
+    devices {
+      name: "CCa"
+      pdk_capacitor {
+        a: "xa"
+        b: "outa"
+        cell: "cap"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "CCb"
+      pdk_capacitor {
+        a: "xb"
+        b: "outb"
+        cell: "cap"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 2
+      }
+    }
+    devices {
+      name: "CS"
+      pdk_capacitor {
+        a: "outa"
+        b: "xb"
+        cell: "cap"
+        device_class: "mim"
+        width_nm: 5000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "xa"
+        b: "xb"
+        body: "vss"
+        cell: "res"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    intents { symmetry { a: "CCa" b: "CCb" } }
+  }
+}

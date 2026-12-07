@@ -21,6 +21,9 @@
 //!   which is no row of its own and states none of a tap row's options, as
 //!   the front end refuses them, a `capacitors` a row of one capacitor
 //!   (`capacitors(...)`), with the side of its contacts and its turn, a
+//!   `capacitor_units` a row of capacitor units
+//!   (`capacitor_units(...)`, declarations.proto's `CapacitorUnits`), its
+//!   places, its halves, its legs' side and its capacitors' turns, a
 //!   `diodes` a row of one diode (declarations.proto's `Diodes`), whose
 //!   `body` is its own tap, as a row of resistors' is, and
 //!   a `cells` a row of
@@ -60,10 +63,11 @@
 //!   placement keeps no fill marker's space between, as the drawing merges
 //!   their fill exclusions over the gaps between them
 //!   (`Expanded.fill_exclusions`).
-//! - Each two rows of a capacitor that a frame's `mirror_y`, or its
-//!   `half_turn` about the frame's axis, makes each other's images, as the
-//!   front end judges the statement's lines (`Judged.lines`: the bands
-//!   between its `first` and `last` pair off in reverse order), are a
+//! - Each two rows of a capacitor, or two rows of capacitor units, that a
+//!   frame's `mirror_y`, or its `half_turn` about the frame's axis, makes
+//!   each other's images, as the front end judges the statement's lines
+//!   (`Judged.lines`: the bands between its `first` and `last` pair off in
+//!   reverse order), are a
 //!   `RowImage` of the frame's (`DeclaredFrame.images`), by their places
 //!   among its rows, each two once in the order of the statements and
 //!   their lines, a row that a statement pairs with itself its own image,
@@ -81,7 +85,9 @@
 //! and check theirs, so that a diagram's declaration and Python's agree by
 //! construction: a row's pattern by `row`, a ring by `ring`, a row of
 //! resistors' sides by `resistors`, a row of a capacitor's by
-//! `capacitors`, a row of a diode's by `diodes`, a row of cells' by `instances`. What it refuses, the front end has refused already
+//! `capacitors`, a row of capacitor units' by `capacitor_units`, a row of a
+//! diode's by `diodes`, a row of cells' by `instances`. What it refuses, the
+//! front end has refused already
 //! in a variant that resolves, but for what no check of the front end's
 //! reads: a frame's name and rows, and the frames' alignment.
 //!
@@ -94,8 +100,8 @@ use std::collections::BTreeSet;
 use buffa::MessageField;
 use placement_rust_proto::ledare::rows as message;
 use rows::declarations::{
-    self as rows_declarations, Capacitors, CellRow, Diodes, Instances, Item, Resistors, RowImage,
-    Taps, Transistors, Wrong,
+    self as rows_declarations, CapacitorUnits, Capacitors, CellRow, Diodes, Instances, Item,
+    Resistors, RowImage, Taps, Transistors, Wrong,
 };
 use rows::declarations::{Half as PinsHalf, Meet, Pins};
 use rows::messages::{gap_message, image_message, meet_message, row_message, value_message};
@@ -269,6 +275,7 @@ impl Expansion<'_> {
                 Def::Rail(rail) => self.taps(id, rail),
                 Def::Resistors(row) => self.resistors(id, row),
                 Def::Capacitors(row) => self.capacitors(id, row),
+                Def::CapacitorUnits(row) => self.capacitor_units(id, row),
                 Def::Diodes(row) => self.diodes(id, row),
                 Def::Cells(row) => self.instances(id, row),
                 _ => continue,
@@ -410,6 +417,40 @@ impl Expansion<'_> {
         Native::Capacitors(found)
     }
 
+    /// `capacitor_units(...)`: its places as `capacitor_units` reads them,
+    /// its halves where it has an axis, the side that its legs leave from
+    /// and its capacitors' turns, as `CapacitorUnits` holds them.
+    fn capacitor_units(&mut self, id: Id, row: &stick_frontend::variant::CapacitorUnits) -> Native {
+        let name = Value::Str(self.label(id));
+        let legs = Value::from(match row.legs {
+            Side::Up => "up",
+            Side::Down => "down",
+        });
+        let text = &row.pattern.text;
+        let (places, right) =
+            rows_declarations::capacitor_units(text, &legs).unwrap_or_else(|wrong| {
+                let code = rows_declarations::capacitor_units_call(text, &name, &legs);
+                self.refused(id, &code, wrong);
+                (row.pattern.left.clone(), row.pattern.right.clone())
+            });
+        let found = CapacitorUnits {
+            places,
+            right,
+            name,
+            legs,
+            turned: row.turned.clone(),
+            source: self.source(id),
+        };
+        if let Err(wrong) = rows_declarations::check_capacitor_units(&found) {
+            self.refused(
+                id,
+                &rows_declarations::capacitor_units_repr(&found),
+                wrong,
+            );
+        }
+        Native::CapacitorUnits(found)
+    }
+
     /// `diodes(...)`: its diode as `diodes` reads it; its body is its own
     /// tap, as a row of resistors' is.
     fn diodes(&mut self, id: Id, row: &stick_frontend::variant::Diodes) -> Native {
@@ -539,19 +580,24 @@ impl Expansion<'_> {
             .collect()
     }
 
-    /// The rows of a capacitor of frame `frame`, of `rows`, that its
-    /// symmetry statements make each other's images top to bottom
-    /// (`DeclaredFrame.images`): of each `mirror_y`, and of each
+    /// The rows of a capacitor or of capacitor units of frame `frame`, of
+    /// `rows`, that its symmetry statements make each other's images top to
+    /// bottom (`DeclaredFrame.images`): of each `mirror_y`, and of each
     /// `half_turn` without a written `about`, across, the pairs of its lines
-    /// (`Judged.lines`) that are both rows of a capacitor, by their places
-    /// among `rows`, each two once.
+    /// (`Judged.lines`) that are both rows of a capacitor or both rows of
+    /// units, by their places among `rows`, each two once. The front end
+    /// holds two rows of units that a statement pairs to legs that leave
+    /// them on opposite sides, and refuses one paired with itself or with a
+    /// row of another kind (frontend/symmetry.rs, `unit_images`).
     fn images(&self, frame: Id, rows: &Rows) -> Vec<RowImage> {
         let variant = self.variant;
         let at = |band: Id| {
-            rows.bands
-                .iter()
-                .position(|&b| b == band)
-                .filter(|&k| matches!(rows.rows[k], Native::Capacitors(_)))
+            rows.bands.iter().position(|&b| b == band).filter(|&k| {
+                matches!(
+                    rows.rows[k],
+                    Native::Capacitors(_) | Native::CapacitorUnits(_)
+                )
+            })
         };
         let mut found: Vec<RowImage> = Vec::new();
         for statement in &variant.frame(frame).symmetry {
@@ -746,8 +792,8 @@ impl Expansion<'_> {
 
 /// The block members and passive rows of `rows`, an `exclude_fill`
 /// statement's rows, in the order written, each once: a row of cells'
-/// instances in `members`, and a passive row's label (a row of resistors' or
-/// of a capacitor's) in `passive_rows`. A row of cells that places a subcell
+/// instances in `members`, and a passive row's label (a row of resistors', of
+/// a capacitor's or of capacitor units') in `passive_rows`. A row of cells that places a subcell
 /// has an empty pattern and contributes nothing, keeping existing diagrams'
 /// behaviour unchanged. Calls `fail` if a row of a kind the statement does
 /// not take reaches the expansion.
@@ -770,7 +816,7 @@ pub(crate) fn fill_members(
                 .pattern
                 .devices()
                 .for_each(|name| push(&mut members, name)),
-            Def::Resistors(_) | Def::Capacitors(_) => {
+            Def::Resistors(_) | Def::Capacitors(_) | Def::CapacitorUnits(_) => {
                 let label = thing.label.clone().unwrap_or_default();
                 push(&mut passive_rows, &label);
             }
@@ -782,8 +828,8 @@ pub(crate) fn fill_members(
             | Def::Track(_)
             | Def::Wire(_)
             | Def::Via(_) => fail(format!(
-                "`exclude_fill` names {}, a `{}`: the statement takes rows of cells, resistors or \
-                 capacitors alone, a fault of Ledare's",
+                "`exclude_fill` names {}, a `{}`: the statement takes rows of cells, resistors, \
+                 capacitors or capacitor units alone, a fault of Ledare's",
                 variant.name(row),
                 thing.def.word(),
             )),
