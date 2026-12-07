@@ -70,7 +70,6 @@ fn described(error: &Error) -> (&'static str, String) {
         Error::Refused(why) => ("refused", why.clone()),
         Error::Machine(why) => ("machine", why.clone()),
         Error::Io { error, path } => ("io", format!("{}: {error}", path.display())),
-        Error::NoTemporary(directories) => ("no temporary", format!("{directories:?}")),
         Error::Interrupted => ("interrupted", String::new()),
     }
 }
@@ -401,7 +400,7 @@ fn solve_gives_the_program_the_solvers_contract() {
     // and the session's protobuf given.
     fs::remove_file(&seen).unwrap();
     fs::remove_dir_all(&directory).unwrap();
-    let written = solve_request(b"bytes", &solving, &mut never).unwrap();
+    let written = solve_request(b"bytes", &solving, &here, &mut never).unwrap();
     assert_eq!(written, b"bytes");
     let given = fs::read_to_string(&seen).unwrap();
     let file = given
@@ -717,10 +716,9 @@ fn a_program_gets_sigxfsz_at_its_default_where_its_caller_ignores_it() {
 }
 
 #[test]
-fn a_temporary_directory_is_made_in_the_first_directory_that_takes_it() {
+fn a_temporary_directory_is_made_in_the_callers_directory() {
     let here = scratch("temporary");
-    let missing = here.join("missing");
-    let made = temporary_in(&[missing.clone(), here.clone()]).unwrap();
+    let made = temporary_in(&here).unwrap();
     assert_eq!(made.parent(), Some(here.as_path()));
     assert!(made.is_dir());
     assert!(
@@ -730,8 +728,109 @@ fn a_temporary_directory_is_made_in_the_first_directory_that_takes_it() {
             .unwrap()
             .starts_with("ledare-solve-")
     );
-    match temporary_in(std::slice::from_ref(&missing)).unwrap_err() {
-        Error::NoTemporary(tried) => assert_eq!(tried, vec![missing]),
+    // A second, of the same call's instant, takes the next try.
+    assert_ne!(temporary_in(&here).unwrap(), made);
+    let missing = here.join("missing");
+    match temporary_in(&missing).unwrap_err() {
+        Error::Io { error, path } => {
+            assert_eq!(error.kind(), ErrorKind::NotFound);
+            assert_eq!(path.parent(), Some(missing.as_path()));
+        }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_caller_that_asks_to_stop_before_a_program_gets_none_run() {
+    let here = scratch("before");
+    let ran = here.join("ran");
+    let marks = program(&here.join("marks"), &format!("touch {}\n", ran.display()));
+    let given = simulator(marks.clone(), marks, &here);
+    let error = compile(b"", &given, &here, &mut || true).unwrap_err();
+    assert_eq!(described(&error).0, "interrupted");
+    assert!(!ran.exists());
+}
+
+#[test]
+fn a_program_that_exits_before_the_first_ask_is_asked_after() {
+    // A program that ends at once, before `ASK_EVERY`: the caller, asked
+    // before it starts and once it has exited, stops the batch after it,
+    // before any program that would follow.
+    let here = scratch("after");
+    let ran = here.join("ran");
+    let marks = program(&here.join("marks"), &format!("touch {}\n", ran.display()));
+    let given = simulator(marks.clone(), marks, &here);
+    let mut asked = 0;
+    let error = compile(b"", &given, &here, &mut || {
+        asked += 1;
+        asked > 1
+    })
+    .unwrap_err();
+    assert_eq!(described(&error).0, "interrupted");
+    assert!(ran.exists());
+    assert_eq!(asked, 2);
+}
+
+#[test]
+fn a_program_stopped_takes_its_group_with_it() {
+    // A program that starts a child of its own, as the solve program starts
+    // ngspice, which the cancellation kills with it, in its group.
+    let here = scratch("group");
+    let pid = here.join("pid");
+    let child = here.join("child");
+    let parent = program(
+        &here.join("parent"),
+        &format!(
+            "sleep 30 &\necho \"$!\" > {child}\necho \"$$\" > {pid}\nwait\n",
+            child = child.display(),
+            pid = pid.display()
+        ),
+    );
+    let started = |path: &Path| path.exists() && fs::read_to_string(path).unwrap().ends_with('\n');
+    let given = simulator(parent.clone(), parent, &here);
+    let error = compile(b"", &given, &here, &mut || started(&pid) && started(&child)).unwrap_err();
+    assert_eq!(described(&error).0, "interrupted");
+    for found in [&pid, &child] {
+        let killed: i32 = fs::read_to_string(found).unwrap().trim().parse().unwrap();
+        // The child, reparented, is reaped by its new parent, at once.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !gone(killed) {
+            assert!(
+                Instant::now() < deadline,
+                "{killed} outlived its program's cancellation"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+#[test]
+fn the_caller_is_asked_by_a_deadline_whatever_comes_on_the_pipes() {
+    // A program that writes a line every 40 ms, which would put off an ask
+    // that waited for a quiet poll to 80 ms and more.
+    let here = scratch("deadline");
+    let chatty = program(
+        &here.join("chatty"),
+        "i=0\nwhile [ $i -lt 20 ]; do echo line; sleep 0.04; i=$((i+1)); done\n",
+    );
+    let given = simulator(chatty.clone(), chatty, &here);
+    let mut asks = Vec::new();
+    compile(b"", &given, &here, &mut || {
+        asks.push(Instant::now());
+        false
+    })
+    .unwrap();
+    // The asks as it ran: not the one before it started, nor the one after.
+    let during = &asks[1..asks.len() - 1];
+    let gaps: Vec<Duration> = during.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    assert!(gaps.len() >= 8, "{gaps:?}");
+    let late = gaps
+        .iter()
+        .filter(|gap| **gap > ASK_EVERY + Duration::from_millis(15))
+        .count();
+    assert!(
+        late * 5 <= gaps.len(),
+        "{late} of {} gaps late: {gaps:?}",
+        gaps.len()
+    );
 }

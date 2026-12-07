@@ -179,11 +179,12 @@ class _Kept(_Directory):
 
 @dataclass(frozen=True)
 class _Held:
-    """A simulation that the test held equal: its stage, whether its
-    pool's session merged several members, and whether its member is an
-    earlier stage's."""
+    """A simulation that the test held equal: its stage, its member's
+    session, by its set and its name, whether that session merged several
+    members of its stage, and whether its member is an earlier stage's."""
 
     stage: int
+    session: tuple[str, str]
     merged: bool
     reused: bool
 
@@ -238,6 +239,7 @@ class FacadePoolTest(unittest.TestCase):
                     held.append(
                         _Held(
                             stage=number,
+                            session=(member.set, member.session),
                             merged=members[member.set, member.session] > 1,
                             reused=member.stage != number,
                         )
@@ -309,8 +311,16 @@ class FacadePoolTest(unittest.TestCase):
                 for number in range(len(stages.simulations))
             },
         )
-        self.assertTrue(any(found.merged for found in held))
-        self.assertTrue(any(found.reused and found.stage == 1 for found in held))
+        # The second stage reuses a member of the first stage's merged
+        # session, the very session.
+        merged = {found.session for found in held if found.stage == 0 and found.merged}
+        self.assertTrue(merged)
+        self.assertTrue(
+            any(
+                found.stage == 1 and found.reused and found.session in merged
+                for found in held
+            )
+        )
         print(f"facade_pool: the given stages' {len(held)} simulations")
 
 

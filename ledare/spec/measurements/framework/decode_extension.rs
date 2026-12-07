@@ -309,23 +309,9 @@ mod _decode {
     /// and the driver's own I/O, of a file or of a program that doesn't
     /// start, `OSError` of its errno, its words and its file, which Python
     /// makes the errno's own class, as `FileNotFoundError`, as Python's own
-    /// I/O raised it; no usable temporary directory `FileNotFoundError`, in
-    /// the words of Python's `tempfile.gettempdir()`.
+    /// I/O raised it.
     fn driven(error: driver::Error, classes: &Classes<'_>) -> PyErr {
         match error {
-            driver::Error::NoTemporary(tried) => {
-                let listed: Vec<String> = tried
-                    .iter()
-                    .map(|directory| format!("'{}'", directory.display()))
-                    .collect();
-                PyOSError::new_err((
-                    libc::ENOENT,
-                    format!(
-                        "No usable temporary directory found in [{}]",
-                        listed.join(", ")
-                    ),
-                ))
-            }
             // The driver stops only where `Signals` says so, which raises
             // its handler's exception in this one's place.
             driver::Error::Interrupted => PyKeyboardInterrupt::new_err(()),
@@ -507,11 +493,13 @@ mod _decode {
     /// format, with the solve program `program` on the models in
     /// `model_root`, with `ngspice` in `environment` and, given one, within
     /// `timeout` seconds, into `directory`, writing its protobuf and each of
-    /// `plots`, its plots' files (`sim_driver::solve_request`); gives the
+    /// `plots`, its plots' files (`sim_driver::solve_request`), the request
+    /// written in a directory of its own in `temporary`, the caller's
+    /// temporary directory, Python's `tempfile.gettempdir()`; gives the
     /// protobuf's bytes. Raises the second of `classes` past the deadline,
     /// the first where the session fails, and as `driven` says otherwise.
     #[pyfunction]
-    #[pyo3(signature = (request, plots, model_root, ngspice, environment, timeout, directory, program, classes))]
+    #[pyo3(signature = (request, plots, model_root, ngspice, environment, timeout, directory, program, temporary, classes))]
     #[allow(clippy::too_many_arguments)]
     fn solve<'py>(
         py: Python<'py>,
@@ -523,6 +511,7 @@ mod _decode {
         timeout: Option<Bound<'py, PyAny>>,
         directory: PathBuf,
         program: OsString,
+        temporary: PathBuf,
         classes: Classes<'py>,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let ngspice = spelled(&ngspice)?;
@@ -539,8 +528,9 @@ mod _decode {
             program: &program,
         };
         let mut signals = Signals::default();
-        let outcome =
-            py.detach(|| driver::solve_request(request, &solving, &mut || signals.stop()));
+        let outcome = py.detach(|| {
+            driver::solve_request(request, &solving, &temporary, &mut || signals.stop())
+        });
         let written = outcome.map_err(|error| signals.raised(error, &classes))?;
         Ok(PyBytes::new(py, &written))
     }

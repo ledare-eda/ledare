@@ -159,6 +159,18 @@ rust_test(
     ],
 )
 
+# The driver's own path of a kernel that can't mark a child's descriptors at
+# once: each descriptor that the caller holds open marked, above its limit
+# too.
+rust_test(
+    name = "driver_unit_test",
+    size = "small",
+    # One thread, as its test changes the process's limit and descriptors.
+    args = ["--test-threads=1"],
+    crate = ":driver",
+    edition = RUST_EDITION,
+)
+
 # The kernel's constants, and the in-process callers' bindings of the
 # driver (driver.rs) through the framework's decode extension: `execute`,
 # `compile_batch` and `solve`, which run the PDK's two programs, Ledare's

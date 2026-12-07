@@ -957,26 +957,35 @@ missing or that doesn't decode raises `FileNotFoundError` or `DecodeError`, as
 `kernel.solve` raises them. It runs each program as Python's `subprocess.run`
 ran the adapter's, with `close_fds` and `restore_signals`: the caller's standard
 input and environment, every other descriptor marked to close at the exec
-(`close_range`'s `CLOSE_RANGE_CLOEXEC`, or each below the limit where the kernel
-lacks it), so that the pipe by which Rust's `Command` hears of an exec that
-fails stays open until the exec, and SIGPIPE and SIGXFSZ, which Python ignores,
-at their defaults, in the child before its exec (`pre_exec`). As a program runs,
-it asks its caller at least every 50 ms whether to stop (`ASK_EVERY`), which
-runs Python's signal handlers: one that raises, as SIGINT's, stops it, the
-program killed and reaped, and its exception raised, as `subprocess.run` raised
-it, though only the caller was sent the signal and the program runs on. A
-request of `solve`'s bytes is written in a directory of its own in the first
-directory that Python's `tempfile.gettempdir()` would take (`TMPDIR`, `TEMP`,
-`TMP`, `/tmp`, `/var/tmp`, `/usr/tmp`, the current directory). It maps each exit
-to its class in the programs' words (`classified`): a program's 1
-`SimulationError`, the solve program's 3 `SimulationTimeout`, a 2 `ValueError`,
-and a 4, a signal by its name as Python's `signal.Signals` names it, or a status
-that the program doesn't define, the compile program's 3 among them, `OSError`;
-a program that can't start, or a file of the batch that can't be written, raises
-the `OSError` of its errno and its path, as Python's `subprocess` and its own
-I/O raised them. The deadline is the caller's alone, which it gives the solve
-program (`--timeout-s`), as above. kernel.py keeps every name that its callers
-import, each a binding of the driver's through `_decode`: the two classes stay
+(`close_range`'s `CLOSE_RANGE_CLOEXEC`, or, where the kernel lacks it, each up
+to the highest that the process holds, listed before the fork, and its limit),
+so that the pipe by which Rust's `Command` hears of an exec that fails stays
+open until the exec, and SIGPIPE and SIGXFSZ, which Python ignores, at their
+defaults, in the child before its exec (`pre_exec`). It asks its caller whether
+to stop before each program starts, by a deadline at least every 50 ms as it
+runs (`ASK_EVERY`), whatever comes on its pipes, and once it has exited, which
+runs Python's signal handlers: one that raises, as SIGINT's, stops the batch
+before its next program, a program that runs killed and reaped, and its
+exception raised, as `subprocess.run` raised it, though only the caller was sent
+the signal, and a program that ends before an ask doesn't put it off. Each
+program is a process group of its own, which a cancellation kills whole, so that
+ngspice goes with the solve program that started it, with no change to the solve
+program; and a terminal's interrupt, which its foreground group gets, reaches
+the caller alone, whose handler stops the program. A program then outlives a
+caller killed outright, which takes no handler, as a kill of the caller's group
+no longer reaches it; under Bazel's sandbox the test's own PID namespace ends it
+with the test. A request of `solve`'s bytes is written in a directory of its own
+in Python's `tempfile.gettempdir()`, which kernel.py gives the driver, a
+caller's `tempfile.tempdir` among it. It maps each exit to its class in the
+programs' words (`classified`): a program's 1 `SimulationError`, the solve
+program's 3 `SimulationTimeout`, a 2 `ValueError`, and a 4, a signal by its name
+as Python's `signal.Signals` names it, or a status that the program doesn't
+define, the compile program's 3 among them, `OSError`; a program that can't
+start, or a file of the batch that can't be written, raises the `OSError` of its
+errno and its path, as Python's `subprocess` and its own I/O raised them. The
+deadline is the caller's alone, which it gives the solve program
+(`--timeout-s`), as above. kernel.py keeps every name that its callers import,
+each a binding of the driver's through `_decode`: the two classes stay
 kernel.py's, which each call gives the driver, as no exception that the
 extension defined could reach `ty` through its stubs; a `Solve` that a caller
 gives `execute`, as session_cache's, a stress test's model root of its own or a
@@ -1022,8 +1031,15 @@ child rather than marked (it would close the pipe by which `Command` hears of an
 exec that fails); waiting on the program without asking the caller (a signal
 that only the caller is sent, as a test's timeout or a raising SIGTERM handler,
 waited for the program's end, which a hung program, without a deadline, never
-reaches); a thread of the driver's own to read the program's pipes (`poll` waits
-on both, and on the caller's asks, in the caller's thread).
+reaches); asking the caller only as a program runs, once per `ASK_EVERY` (a
+session that ended sooner went unasked, and a batch of short sessions ran to its
+end past the caller's signal); a thread of the driver's own to read the
+program's pipes (`poll` waits on both, and on the caller's asks, in the caller's
+thread); the descriptors marked one by one up to the process's limit alone (one
+held above a lowered soft limit stayed the program's); the solve program killing
+ngspice of a signal of its own (a change of the solve program, which is in every
+solver action's key, reruns every simulation); the order of Python's
+`gettempdir` made again in Rust (it missed a caller's `tempfile.tempdir`).
 
 **A spec check is a build action per shard, which writes its report, and its
 test only reads the reports.** Each schematic or post-layout circuit has one

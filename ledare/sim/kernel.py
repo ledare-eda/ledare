@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -142,8 +143,9 @@ def solve(
     is None, with `ngspice` in `environment` and, given a `timeout` in
     seconds, kills ngspice past that and raises SimulationTimeout; it raises
     SimulationError where the session fails, and OSError where the program's
-    own I/O does or a signal stops it. Returns the session's protobuf
-    (`sim_driver::solve_request`)."""
+    own I/O does or a signal stops it. The request is written in a directory
+    of its own in `tempfile.gettempdir()`, as Python's `tempfile` would make
+    it. Returns the session's protobuf (`sim_driver::solve_request`)."""
     return session_pb2.SessionResult.FromString(
         _decode.solve(
             request,
@@ -154,6 +156,7 @@ def solve(
             timeout,
             directory,
             program or _kernel(),
+            tempfile.gettempdir(),
             _CLASSES,
         )
     )

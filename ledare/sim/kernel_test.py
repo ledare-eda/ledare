@@ -593,18 +593,23 @@ class CancellationTest(unittest.TestCase):
     """A signal that the caller alone is sent as a program runs, not the
     program's process group, runs its Python handler within the driver's
     asks (`sim_driver::ASK_EVERY`, 50 ms); where the handler raises, the
-    program is killed and reaped and the handler's exception raised at
+    program is killed, with every process of its group, as the solve
+    program's ngspice, and reaped, and the handler's exception raised at
     once, as `subprocess.run` raised it for the adapter in Python: SIGINT's
     `KeyboardInterrupt`, and a SIGTERM handler's own exception, each of a
-    program that would run 30 s."""
+    program that would run 30 s, and a child of its own as long. And a
+    signal sent as a session that ends at once ran stops the batch before
+    its next session."""
 
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
         self.pid = self.directory / "pid"
+        self.child = self.directory / "child"
         self.sleeper = _program(
-            self.directory / "sleeper", f'echo "$$" > {self.pid}\nexec sleep 30\n'
+            self.directory / "sleeper",
+            f'sleep 30 &\necho "$!" > {self.child}\necho "$$" > {self.pid}\nwait\n',
         )
         for number, handler in (
             (signal.SIGINT, signal.default_int_handler),
@@ -637,9 +642,18 @@ class CancellationTest(unittest.TestCase):
         finally:
             sender.join()
         self.assertLess(time.monotonic() - started, 10)
-        killed = int(self.pid.read_text())
         with self.assertRaises(ProcessLookupError):
-            os.kill(killed, 0)
+            os.kill(int(self.pid.read_text()), 0)
+        # The program's child, which its new parent reaps.
+        child = int(self.child.read_text())
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                break
+            self.assertLess(time.monotonic(), deadline, "the program's child lives on")
+            time.sleep(0.01)
         return raised
 
     def test_a_signal_that_raises_stops_the_program_at_once(self) -> None:
@@ -687,6 +701,50 @@ class CancellationTest(unittest.TestCase):
                 raised = self.interrupted(signal.SIGTERM, run)
                 self.assertIsInstance(raised, _Stopped)
                 self.assertEqual(str(raised), f"signal {int(signal.SIGTERM)}")
+
+    def test_a_signal_as_a_short_session_runs_stops_the_next(self) -> None:
+        """A batch of 30 sessions, each of which ends at once, its first
+        sending SIGTERM to the caller alone: the handler's exception is
+        raised once the first has exited, and no other session runs, as the
+        adapter in Python raised it as `subprocess.run` returned."""
+        log = self.directory / "log"
+        sent = self.directory / "sent"
+        compiles = _program(
+            self.directory / "compile",
+            """for arg in "$@"; do case $arg in
+--requests=ordinary=*) requests=${arg#--requests=ordinary=};;
+--compiled=*) compiled=${arg#--compiled=};;
+--plots=*) plots=${arg#--plots=};;
+esac; done
+mkdir -p "$requests" "$plots"
+i=10
+while [ $i -lt 40 ]; do printf 'request' > "$requests/s$i.binpb"; i=$((i+1)); done
+touch "$compiled"
+""",
+        )
+        solves = _program(
+            self.directory / "solve",
+            f"echo ran >> {log}\n"
+            f"if [ ! -e {sent} ]; then touch {sent}; kill -TERM $PPID; fi\n" + _SOLVES,
+        )
+        given = _simulator(compiles, solves)
+        batch = Path(tempfile.mkdtemp(dir=self.directory))
+        with (
+            mock.patch.object(kernel, "simulator", return_value=given),
+            self.assertRaises(_Stopped),
+        ):
+            kernel.execute(
+                b"",
+                cast(pdk_lib.Pdk, None),
+                "ngspice",
+                {},
+                timeout=None,
+                directory=batch,
+            )
+        self.assertEqual(log.read_text(), "ran\n")
+        self.assertEqual(
+            [path.name for path in (batch / "ordinary").iterdir()], ["s10"]
+        )
 
 
 class InheritedTest(unittest.TestCase):
@@ -765,38 +823,58 @@ class InheritedTest(unittest.TestCase):
 
 
 class TemporaryTest(unittest.TestCase):
-    def test_a_request_goes_where_tempfile_would_put_it(self) -> None:
-        """`solve` writes a request's bytes in a directory of its own in the
-        first directory that Python's `tempfile.gettempdir()` would take:
-        past a `TMPDIR` that isn't there, and `TEMP` and `TMP` empty, /tmp."""
+    """`solve` writes a request's bytes in a directory of its own in
+    Python's `tempfile.gettempdir()`, as the adapter in Python made it
+    there: `tempfile.tempdir` where a caller sets it, and otherwise the first
+    directory that `gettempdir` takes."""
+
+    def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        directory = Path(temporary.name)
-        seen = directory / "seen"
-        program = _program(
-            directory / "solve", f"printf '%s\\n' \"$@\" > {seen}\n" + _SOLVES
+        self.directory = Path(temporary.name)
+        self.seen = self.directory / "seen"
+        self.program = _program(
+            self.directory / "solve", f"printf '%s\\n' \"$@\" > {self.seen}\n" + _SOLVES
         )
-        with mock.patch.dict(
-            os.environ,
-            {"TMPDIR": str(directory / "missing"), "TEMP": "", "TMP": ""},
-        ):
-            kernel.solve(
-                b"request",
-                [],
-                directory,
-                "ngspice",
-                {},
-                timeout=None,
-                directory=directory / "out",
-                program=program,
-            )
+
+    def request(self) -> str:
+        """Where `solve` wrote its request's bytes."""
+        out = Path(tempfile.mkdtemp(dir=self.directory)) / "out"
+        kernel.solve(
+            b"request",
+            [],
+            self.directory,
+            "ngspice",
+            {},
+            timeout=None,
+            directory=out,
+            program=self.program,
+        )
         (request,) = [
             line.removeprefix("--request=")
-            for line in seen.read_text().splitlines()
+            for line in self.seen.read_text().splitlines()
             if line.startswith("--request=")
         ]
-        self.assertTrue(request.startswith("/tmp/ledare-solve-"), request)
         self.assertFalse(Path(request).exists())
+        return request
+
+    def test_a_callers_tempdir_takes_it(self) -> None:
+        own = self.directory / "own"
+        own.mkdir()
+        with mock.patch.object(tempfile, "tempdir", str(own)):
+            request = self.request()
+        self.assertTrue(request.startswith(f"{own}/ledare-solve-"), request)
+
+    def test_past_a_tmpdir_that_isnt_there(self) -> None:
+        with (
+            mock.patch.object(tempfile, "tempdir", None),
+            mock.patch.dict(
+                os.environ,
+                {"TMPDIR": str(self.directory / "missing"), "TEMP": "", "TMP": ""},
+            ),
+        ):
+            request = self.request()
+        self.assertTrue(request.startswith("/tmp/ledare-solve-"), request)
 
 
 class ForkTest(unittest.TestCase):

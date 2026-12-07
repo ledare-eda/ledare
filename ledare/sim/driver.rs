@@ -35,18 +35,19 @@
 //! that this replaces ([`ran`]): with the caller's standard input and
 //! environment, every other descriptor closed at its exec and the signals
 //! that Python ignores, SIGPIPE and SIGXFSZ, at their defaults
-//! (`close_fds`, `restore_signals`); and while it runs, it asks its caller
-//! at least every [`ASK_EVERY`] whether to stop, so that a signal that the
-//! caller alone is sent, which a Python handler raises of, stops it as it
-//! stopped `subprocess.run`: the program killed and reaped, and the
-//! handler's exception raised ([`Error::Interrupted`]).
+//! (`close_fds`, `restore_signals`), in a process group of its own. It asks
+//! its caller whether to stop before each program starts, at least every
+//! [`ASK_EVERY`] as it runs, and once it has exited, so that a signal that
+//! the caller alone is sent, which a Python handler raises of, stops the
+//! batch as it stopped `subprocess.run`, before the next program: a program
+//! that runs killed, with every process of its group, as ngspice, and
+//! reaped, and the handler's exception raised ([`Error::Interrupted`]).
 //!
 //! It holds no lock and no global, so that a process forked of its caller
 //! while another thread is in it drives the programs as its parent does: each
 //! call's state is its own, and a request's temporary directory is named by
-//! the process, the clock and a try, made exclusively, in the first
-//! directory that takes it of those that Python's `tempfile.gettempdir()`
-//! tries ([`temporary_directories`]).
+//! the process, the clock and a try, made exclusively, in the directory that
+//! its caller gives, Python's `tempfile.gettempdir()` ([`temporary_in`]).
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -94,9 +95,10 @@ pub const SOLVE_PROGRAM: &str = "the solve program";
 /// caller whether to stop it: a signal's Python handler runs within it.
 pub const ASK_EVERY: Duration = Duration::from_millis(50);
 
-/// The most descriptors that a child marks to close at its exec one by one,
-/// on a kernel that can't mark them all at once (`close_range`'s
-/// `CLOSE_RANGE_CLOEXEC`, Linux 5.11).
+/// The most descriptors below the process's limit that a child marks to
+/// close at its exec one by one, on a kernel that can't mark them all at
+/// once (`close_range`'s `CLOSE_RANGE_CLOEXEC`, Linux 5.11), beside every one
+/// that the process holds open.
 const MARKED_ONE_BY_ONE: libc::c_int = 1 << 20;
 
 /// How the driver asks its caller whether to stop the program that runs:
@@ -120,11 +122,8 @@ pub enum Error {
     /// The driver's own I/O, of the file `path`, or a program that it
     /// couldn't start, or wait on, `path` the program.
     Io { error: io::Error, path: PathBuf },
-    /// No directory of those that Python's `tempfile.gettempdir()` tries
-    /// took a temporary directory, each of them listed.
-    NoTemporary(Vec<PathBuf>),
-    /// Its caller asked it to stop, as a program ran, which it killed and
-    /// reaped.
+    /// Its caller asked it to stop: before a program started, as it ran,
+    /// which it killed, with its group, and reaped, or once it had exited.
     Interrupted,
 }
 
@@ -315,83 +314,143 @@ pub fn classified(
 /// adapter's programs: with its caller's standard input and environment,
 /// what it writes on its standard output and error held, every other
 /// descriptor closed at its exec and SIGPIPE and SIGXFSZ at their defaults
-/// ([`restored`]). While it runs, `stop` is asked at least every
-/// [`ASK_EVERY`] whether to stop it; where it says so, the program is killed
-/// and reaped, and this is [`Error::Interrupted`].
+/// ([`restored`]), in a process group of its own. `stop` is asked whether to
+/// stop before it starts, at least every [`ASK_EVERY`] as it runs, and once
+/// it has exited: where it says so, a program that runs is killed, with its
+/// group, and reaped, and this is [`Error::Interrupted`].
 fn ran(
-    mut command: Command,
+    command: Command,
     program: &OsStr,
     what: &str,
     deadline: bool,
     stop: Stop<'_>,
 ) -> Result<(), Error> {
+    ran_with(command, program, what, deadline, stop, true)
+}
+
+/// [`ran`], marking the child's descriptors at once (`close_range`) where
+/// `at_once` and the kernel can, and else each that [`highest_open`]
+/// bounds: a test's way to the path of a kernel that can't.
+fn ran_with(
+    mut command: Command,
+    program: &OsStr,
+    what: &str,
+    deadline: bool,
+    stop: Stop<'_>,
+    at_once: bool,
+) -> Result<(), Error> {
+    // A signal that the caller was sent since its last program, which
+    // exited before it was asked, stops the batch before this one.
+    if stop() {
+        return Err(Error::Interrupted);
+    }
     command
         .stdin(Stdio::inherit())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        // A group of its own, which a cancellation kills whole, ngspice
+        // with the solve program, and which a terminal's interrupt, sent to
+        // the caller's group, doesn't reach: the caller's handler stops it.
+        .process_group(0);
     // Read before the fork, as the child may call only what is safe in a
     // signal's handler.
-    let limit = open_max();
+    let highest = highest_open();
     // SAFETY: `restored` runs in the child between its fork and its exec,
     // and calls only functions that are safe in a signal's handler
     // (`syscall`, `fcntl`, `signal`), allocating nothing and touching no
     // lock.
     unsafe {
         command.pre_exec(move || {
-            restored(limit);
+            restored(highest, at_once);
             Ok(())
         });
     }
     let failed = |error: io::Error| Error::io(error, Path::new(program));
     let mut child = command.spawn().map_err(failed)?;
     match waited(&mut child, stop) {
-        Ok(Some((status, said))) => classified(status, &said, what, deadline),
+        Ok(Some((status, said))) => {
+            // A signal sent as it ran, which it exited before the driver
+            // asked, stops the batch before the next program, as Python
+            // raised it as `subprocess.run` returned.
+            if stop() {
+                return Err(Error::Interrupted);
+            }
+            classified(status, &said, what, deadline)
+        }
         Ok(None) => Err(Error::Interrupted),
         Err(error) => {
             // The program goes with its caller's failure, as
             // `subprocess.run` killed it.
-            let _ = child.kill();
-            let _ = child.wait();
+            let _ = killed(&mut child);
             Err(failed(error))
         }
     }
 }
 
-/// The most descriptors that a process may hold, of which the child marks
-/// each to close at its exec where its kernel can't mark them all at once.
-fn open_max() -> libc::c_int {
+/// `child`, a program in a group of its own, killed with every process of
+/// its group, which it may already be, and reaped.
+fn killed(child: &mut Child) -> io::Result<()> {
+    if let Ok(group) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: `kill` sends a signal to the group that the program
+        // leads, which, not yet reaped, no other group can be.
+        unsafe { libc::kill(-group, libc::SIGKILL) };
+    }
+    let _ = child.kill();
+    child.wait().map(drop)
+}
+
+/// The highest descriptor that the child marks to close at its exec one by
+/// one, where its kernel can't mark them all at once: the highest that this
+/// process holds open, which it lists before the fork (`/proc/self/fd`),
+/// and at least its limit's, but [`MARKED_ONE_BY_ONE`], for one opened
+/// since by another thread.
+fn highest_open() -> libc::c_int {
     // SAFETY: `sysconf` reads a limit.
-    let found = unsafe { libc::sysconf(libc::_SC_OPEN_MAX) };
-    if found <= 0 {
+    let limit = unsafe { libc::sysconf(libc::_SC_OPEN_MAX) };
+    let limit = if limit <= 0 {
         1024
     } else {
-        libc::c_int::try_from(found).map_or(MARKED_ONE_BY_ONE, |found| found.min(MARKED_ONE_BY_ONE))
-    }
+        libc::c_int::try_from(limit).map_or(MARKED_ONE_BY_ONE, |found| found.min(MARKED_ONE_BY_ONE))
+    };
+    let listed = fs::read_dir("/proc/self/fd").ok().and_then(|found| {
+        found
+            .filter_map(|entry| {
+                entry
+                    .ok()?
+                    .file_name()
+                    .to_str()?
+                    .parse::<libc::c_int>()
+                    .ok()
+            })
+            .max()
+    });
+    listed.map_or(limit, |highest| highest.max(limit))
 }
 
 /// In the child, between its fork and its exec, what Python's
 /// `subprocess` gave a program (`close_fds`, `restore_signals`): every
 /// descriptor above the standard streams marked to close at the exec, at once
-/// where the kernel can (`close_range`), else each below `limit`; and
-/// SIGPIPE and SIGXFSZ, which Python ignores, at their defaults. Marked, not
-/// closed, so that the pipe by which Rust's `Command` hears of an exec that
-/// fails stays open until the exec. Calls only what is safe in a signal's
-/// handler.
-fn restored(limit: libc::c_int) {
+/// where `at_once` and the kernel can (`close_range`), else each up to
+/// `highest`; and SIGPIPE and SIGXFSZ, which Python ignores, at their
+/// defaults. Marked, not closed, so that the pipe by which Rust's `Command`
+/// hears of an exec that fails stays open until the exec. Calls only what is
+/// safe in a signal's handler.
+fn restored(highest: libc::c_int, at_once: bool) {
     #[cfg(target_os = "linux")]
     // SAFETY: `close_range` takes three integers and touches no memory.
-    let marked = unsafe {
-        libc::syscall(
-            libc::SYS_close_range,
-            3 as libc::c_uint,
-            libc::c_uint::MAX,
-            libc::CLOSE_RANGE_CLOEXEC,
-        )
-    } == 0;
+    let marked = at_once
+        && unsafe {
+            libc::syscall(
+                libc::SYS_close_range,
+                3 as libc::c_uint,
+                libc::c_uint::MAX,
+                libc::CLOSE_RANGE_CLOEXEC,
+            )
+        } == 0;
     #[cfg(not(target_os = "linux"))]
     let marked = false;
     if !marked {
-        for descriptor in 3..limit {
+        for descriptor in 3..=highest {
             // SAFETY: `fcntl` of a descriptor that isn't open fails, and
             // changes nothing.
             unsafe { libc::fcntl(descriptor, libc::F_SETFD, libc::FD_CLOEXEC) };
@@ -405,25 +464,24 @@ fn restored(limit: libc::c_int) {
 
 /// What `child` wrote on its standard error, and its exit, once both of its
 /// pipes have ended and it has exited, its standard output read and dropped
-/// as it comes; asking `stop` at least every [`ASK_EVERY`] whether to stop,
-/// and None where it says so, `child` killed and reaped.
+/// as it comes; asking `stop` whether to stop by a deadline, every
+/// [`ASK_EVERY`] whatever comes on its pipes, and None where it says so,
+/// `child` killed, with its group, and reaped.
 fn waited(child: &mut Child, stop: Stop<'_>) -> io::Result<Option<(ExitStatus, Vec<u8>)>> {
     let mut output = child.stdout.take();
     let mut error = child.stderr.take();
     let mut said = Vec::new();
     let mut buffer = vec![0u8; 1 << 16];
-    let mut asked = Instant::now();
-    let mut stopped = |child: &mut Child, asked: &mut Instant| -> io::Result<bool> {
-        if asked.elapsed() < ASK_EVERY {
+    let mut next = Instant::now() + ASK_EVERY;
+    let mut stopped = |child: &mut Child, next: &mut Instant| -> io::Result<bool> {
+        if Instant::now() < *next {
             return Ok(false);
         }
-        *asked = Instant::now();
+        *next = Instant::now() + ASK_EVERY;
         if !stop() {
             return Ok(false);
         }
-        // Killed, which it may already be, and reaped.
-        let _ = child.kill();
-        child.wait()?;
+        killed(child)?;
         Ok(true)
     };
     while output.is_some() || error.is_some() {
@@ -440,7 +498,10 @@ fn waited(child: &mut Child, stop: Stop<'_>) -> io::Result<Option<(ExitStatus, V
         })
         .collect();
         let count = libc::nfds_t::try_from(descriptors.len()).expect("two descriptors");
-        let wait = libc::c_int::try_from(ASK_EVERY.as_millis()).expect("a short wait");
+        // Until the next ask, rounded up, so that what comes on the pipes
+        // puts it off no further.
+        let left = next.saturating_duration_since(Instant::now());
+        let wait = libc::c_int::try_from(left.as_micros().div_ceil(1000)).expect("a short wait");
         // SAFETY: `descriptors` holds `count` descriptors, which `poll`
         // writes the events of.
         if unsafe { libc::poll(descriptors.as_mut_ptr(), count, wait) } < 0 {
@@ -465,22 +526,22 @@ fn waited(child: &mut Child, stop: Stop<'_>) -> io::Result<Option<(ExitStatus, V
                 Some(Err(failed)) => return Err(failed),
             }
         }
-        if stopped(child, &mut asked)? {
+        if stopped(child, &mut next)? {
             return Ok(None);
         }
     }
     // Both pipes have ended, as a program's do as it exits: its exit comes
-    // at once, and the waits between asks grow to [`ASK_EVERY`] for one that
-    // closed them and runs on.
+    // at once, and the waits between tries grow, to the next ask at most,
+    // for one that closed them and runs on.
     let mut pause = Duration::from_millis(1);
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(Some((status, said)));
         }
-        if stopped(child, &mut asked)? {
+        if stopped(child, &mut next)? {
             return Ok(None);
         }
-        std::thread::sleep(pause);
+        std::thread::sleep(pause.min(next.saturating_duration_since(Instant::now())));
         pause = (pause * 2).min(ASK_EVERY);
     }
 }
@@ -609,62 +670,44 @@ pub fn solve(solving: &Solving, stop: Stop<'_>) -> Result<(), Error> {
     ran(command, solving.program, SOLVE_PROGRAM, true, stop)
 }
 
-/// The directories that a request's temporary directory may be made in, in
-/// the order in which Python's `tempfile.gettempdir()` tries them, which the
-/// adapter that this replaces made its own in: those that the environment's
-/// `TMPDIR`, `TEMP` and `TMP` name, each where it is set and not empty, made
-/// absolute; `/tmp`, `/var/tmp` and `/usr/tmp`; and the current directory.
-pub fn temporary_directories() -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for name in ["TMPDIR", "TEMP", "TMP"] {
-        if let Some(value) = std::env::var_os(name)
-            && !value.is_empty()
-        {
-            found.push(std::path::absolute(&value).unwrap_or_else(|_| PathBuf::from(value)));
-        }
-    }
-    found.extend(["/tmp", "/var/tmp", "/usr/tmp"].map(PathBuf::from));
-    found.push(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    found
-}
-
-/// A new directory of this call's own in the first of `directories` that
-/// takes it, `ledare-solve-<pid>-<nanoseconds>-<try>`, mode 0700, made
-/// exclusively: a name that is taken, by another thread or process, takes
-/// the next try, and a directory that doesn't take it, absent or not
-/// writable, the next directory, as `gettempdir` passes over one; where none
-/// does, [`Error::NoTemporary`].
-pub fn temporary_in(directories: &[PathBuf]) -> Result<PathBuf, Error> {
+/// A new directory of this call's own in `parent`, the caller's temporary
+/// directory, which Python's `tempfile.gettempdir()` gives, as the adapter
+/// that this replaces made its own there: `ledare-solve-<pid>-<nanoseconds>-
+/// <try>`, mode 0700, made exclusively, a name that is taken, by another
+/// thread or process, taking the next try.
+pub fn temporary_in(parent: &Path) -> Result<PathBuf, Error> {
     let process = std::process::id();
     let started = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
     let mut builder = fs::DirBuilder::new();
     builder.mode(0o700);
-    for parent in directories {
-        let mut attempt = 0u32;
-        loop {
-            let path = parent.join(format!("ledare-solve-{process}-{started}-{attempt}"));
-            match builder.create(&path) {
-                Ok(()) => return Ok(path),
-                Err(error) if error.kind() == ErrorKind::AlreadyExists && attempt < 1000 => {
-                    attempt += 1;
-                }
-                Err(_) => break,
+    let mut attempt = 0u32;
+    loop {
+        let path = parent.join(format!("ledare-solve-{process}-{started}-{attempt}"));
+        match builder.create(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists && attempt < 1000 => {
+                attempt += 1;
             }
+            Err(error) => return Err(Error::io(error, &path)),
         }
     }
-    Err(Error::NoTemporary(directories.to_vec()))
 }
 
 /// Solves `request`, a session's request's bytes in the simulator's format,
 /// as [`solve`] solves the file `solving.request`, which it writes in a
-/// directory of its own (`request.binpb`, [`temporary_in`] of
-/// [`temporary_directories`]) and removes after, and gives its directory's
-/// protobuf's bytes. Where the session fails, it fails as [`solve`] does;
-/// where only the removal does, it fails as the driver's own I/O.
-pub fn solve_request(request: &[u8], solving: &Solving, stop: Stop<'_>) -> Result<Vec<u8>, Error> {
-    let own = temporary_in(&temporary_directories())?;
+/// directory of its own in `temporary` (`request.binpb`, [`temporary_in`])
+/// and removes after, and gives its directory's protobuf's bytes. Where the
+/// session fails, it fails as [`solve`] does; where only the removal does,
+/// it fails as the driver's own I/O.
+pub fn solve_request(
+    request: &[u8],
+    solving: &Solving,
+    temporary: &Path,
+    stop: Stop<'_>,
+) -> Result<Vec<u8>, Error> {
+    let own = temporary_in(temporary)?;
     let given = own.join("request.binpb");
     let solved = fs::write(&given, request)
         .map_err(|error| Error::io(error, &given))
@@ -739,4 +782,54 @@ pub fn execute<E: From<Error>>(
     let batch = compile(simulations, simulator, directory, stop)?;
     solved(&batch, simulator, solve)?;
     Ok(batch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program run with its descriptors marked one by one, as on a kernel
+    /// without `CLOSE_RANGE_CLOEXEC`, holds no descriptor of its caller's
+    /// above the caller's limit: the caller's limit lowered to 64, below a
+    /// descriptor that it holds, 200, which a child would inherit.
+    #[test]
+    fn one_by_one_marks_a_descriptor_above_the_limit() {
+        let held = fs::File::open("/dev/null").unwrap();
+        // SAFETY: `dup2` of a descriptor that `held` holds open.
+        assert_eq!(unsafe { libc::dup2(held.as_raw_fd(), 200) }, 200);
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: `getrlimit` writes `limit`.
+        assert_eq!(
+            unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) },
+            0
+        );
+        let lowered = libc::rlimit {
+            rlim_cur: 64,
+            rlim_max: limit.rlim_max,
+        };
+        // SAFETY: `setrlimit` reads `lowered`.
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lowered) }, 0);
+        let mut command = Command::new("/bin/sh");
+        command.args([
+            "-c",
+            "if [ -e /proc/self/fd/200 ]; then echo 'held 200' >&2; exit 1; fi",
+        ]);
+        let outcome = ran_with(
+            command,
+            OsStr::new("/bin/sh"),
+            "the program",
+            false,
+            &mut || false,
+            false,
+        );
+        // SAFETY: restores the limit and closes the descriptor that it made.
+        unsafe {
+            libc::setrlimit(libc::RLIMIT_NOFILE, &limit);
+            libc::close(200);
+        }
+        assert!(outcome.is_ok(), "{outcome:?}");
+    }
 }
