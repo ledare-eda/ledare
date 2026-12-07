@@ -216,7 +216,10 @@ pub const COUPLING_FIELD: u32 = 15;
 ///
 /// The returned bytes are the exact wire encoding of field 15 (empty when
 /// `coupling` is empty), so the assembling program can write them in field
-/// 15's place without re-encoding `coupling` through buffa.
+/// 15's place, after field 14 and before field 17, without re-encoding
+/// `coupling` through buffa. It takes `Coupling` values built fresh, as
+/// [`wiring_coupling`] builds them: a `Coupling` decoded from bytes loses its
+/// unknown fields here, which upb would keep.
 #[must_use]
 pub fn coupling_field_bytes(coupling: &BTreeMap<String, Coupling>) -> Vec<u8> {
     let mut out = Vec::new();
