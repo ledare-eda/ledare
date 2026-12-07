@@ -9,8 +9,9 @@ the free lowering chose, under `pinned`, which it binds, draws the same
 cell with them, and a run again writes the same text; a switch that is
 false in the variant drawn is refused, and leaves the file as it was; a
 save meanwhile, even of line ends alone, or the file's deletion, keeps the
-run from writing; a drawing past its deadline is stopped, and so is a
-step on the text, which is given the run's deadline; a source that isn't the
+run from writing; the free drawing and each step on the text are given
+the run's deadline, and stopped where a process of theirs times out at it
+(timing_out.py); a source that isn't the
 workspace's, and a run outside `bazel run`, which has no workspace, exit
 2. The pins' stripping and writing are //ledare/layout/stick/pin:pin_test's."""
 
@@ -34,6 +35,7 @@ from python.runfiles import runfiles
 from ledare.layout import child_cells
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick.pin import pin
+from ledare.layout.stick.pin.timing_out import timing_out
 
 _SOURCE = "ledare/tests/stick_block_test/drawn.stk"
 
@@ -54,7 +56,6 @@ def _pinned(
     saved: str | None = None,
     moved: bool = False,
     deleted: bool = False,
-    bounded: bool = True,
 ) -> tuple[int, str, str]:
     """The exit status, the run's output, and the diagram's copy's text
     after a run on `text` with the user's `words`. Where `saved` is given,
@@ -62,8 +63,7 @@ def _pinned(
     steps on the text; and where `moved`, its directory is moved aside
     first, out of its place, so that `saved` stands in a new directory at
     the declared path. Where `deleted`, the copy is deleted then instead,
-    and must still be gone after the run, its text then empty. Where not
-    `bounded`, the steps on the text run without the run's deadline."""
+    and must still be gone after the run, its text then empty."""
     with tempfile.TemporaryDirectory() as workspace:
         copy = Path(workspace, _SOURCE)
         copy.parent.mkdir(parents=True)
@@ -73,7 +73,7 @@ def _pinned(
         def saving(
             argv: Sequence[str], deadline: float
         ) -> subprocess.CompletedProcess[str]:
-            found = ran(argv, deadline if bounded else 3600.0)
+            found = ran(argv, deadline)
             if argv[1] == "pin" and deleted:
                 copy.unlink()
             elif saved is not None and argv[1] == "pin":
@@ -118,6 +118,20 @@ def _source(mode: int) -> Iterator[tuple[pin.Source, Path, Path]]:
             yield source, directory, outside
         finally:
             source.close()
+
+
+def _step(argv: list[str]) -> str | None:
+    """The step on the text that a process's `argv` runs, `strip` or
+    `pin`; None where it is none, but a drawing's."""
+    if Path(argv[0]).name == "stick_pin":
+        return argv[1]
+    return None
+
+
+def _front_end(argv: list[str]) -> bool:
+    """Whether a process's `argv` runs Stick's front end, a drawing's
+    first process."""
+    return Path(argv[0]).name == "stick_declarations"
 
 
 def _names(directory: Path) -> list[str]:
@@ -174,25 +188,28 @@ class PinTest(unittest.TestCase):
         self.assertIn("changed or moved since the run read it", said)
 
     def test_a_drawing_past_its_deadline_is_stopped(self) -> None:
-        # The steps on the text left their own deadline, so that the free
-        # drawing's is the one that stops the run.
+        # The free drawing's first process, Stick's front end, times out at
+        # the run's deadline.
         text = _diagram()
-        code, said, after = _pinned(
-            text, "--pdk=gf180mcuD", "--deadline=0.001", bounded=False
-        )
+        with timing_out(_front_end) as given:
+            code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=900")
+        self.assertEqual(given, [900.0])
         self.assertEqual(code, 1, said)
         self.assertIn("The free lowering was stopped, so nothing is pinned", said)
+        self.assertIn("was stopped at its deadline, 900 s of wall-clock time", said)
         self.assertEqual(after, text)
         code, said, _ = _pinned(text, "--pdk=gf180mcuD", "--deadline=0")
         self.assertEqual(code, 2, said)
 
     def test_a_step_on_the_text_past_its_deadline_is_stopped(self) -> None:
         text = _diagram()
-        code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=0.001")
+        with timing_out(lambda argv: _step(argv) == "strip") as given:
+            code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=900")
+        self.assertEqual(given, [900.0])
         self.assertEqual(code, 1, said)
         self.assertIn(
             "Nothing is pinned: `stick_pin strip` was stopped at its deadline, "
-            "0.001 s of wall-clock time",
+            "900 s of wall-clock time",
             said,
         )
         self.assertEqual(after, text)
@@ -200,29 +217,10 @@ class PinTest(unittest.TestCase):
     def test_the_step_that_writes_the_pins_past_its_deadline_is_stopped(
         self,
     ) -> None:
-        # The free drawing finishes, and `stick_pin pin`, started as the
-        # run starts it, with the run's deadline, times out at it there.
+        # The free drawing finishes, and `stick_pin pin` times out at the
+        # run's deadline.
         text = _diagram()
-        given: list[float | None] = []
-        communicate = subprocess.Popen.communicate
-
-        def timing_out(
-            process: subprocess.Popen[str],
-            input: str | None = None,
-            timeout: float | None = None,
-        ) -> tuple[str, str]:
-            argv = process.args
-            if (
-                isinstance(argv, list)
-                and Path(os.fsdecode(argv[0])).name == "stick_pin"
-                and argv[1] == "pin"
-                and timeout is not None
-            ):
-                given.append(timeout)
-                raise subprocess.TimeoutExpired(argv, timeout)
-            return communicate(process, input, timeout)
-
-        with mock.patch.object(subprocess.Popen, "communicate", timing_out):
+        with timing_out(lambda argv: _step(argv) == "pin") as given:
             code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=900")
         self.assertEqual(given, [900.0])
         self.assertEqual(code, 1, said)

@@ -134,4 +134,14 @@ py_library(
     ],
 )
 
+# A run's process, picked by its arguments, started as a stand-in that
+# times out at its deadline at once (timing_out.py), for the tests of a run
+# stopped at its deadline, which a real deadline of a millisecond leaves to
+# the machine's load.
+py_library(
+    name = "timing_out",
+    testonly = True,
+    srcs = ["timing_out.py"],
+)
+
 license_check(name = "license_query")

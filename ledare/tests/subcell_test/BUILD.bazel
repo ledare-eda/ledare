@@ -286,6 +286,7 @@ py_test(
     deps = [
         ":cut",
         "//ledare/layout/stick/pin:pin_main",
+        "//ledare/layout/stick/pin:timing_out",
         "@rules_python//python/runfiles",
     ],
 )
