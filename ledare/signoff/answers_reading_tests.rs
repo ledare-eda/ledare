@@ -12,7 +12,7 @@ use super::*;
 
 fn deck(kind: i32, rules: &[&str]) -> DeckRules {
     DeckRules {
-        deck: kind.into(),
+        id: signoff_configs::deck_id(kind).unwrap_or("").to_string(),
         rules: rules.iter().map(|r| r.to_string()).collect(),
         ..Default::default()
     }
@@ -1082,14 +1082,14 @@ fn a_refusal_gives_its_python_class_and_words() {
     }
 }
 
-/// A deck's words name its kind as pdk.proto's `DeckRules.Deck` names it,
+/// A deck's words name its kind as drc_report.proto's `DrcDeck.Deck` names it,
 /// lower-cased, of every kind that the enum has, so that a kind added to it
 /// fails here until `deck_name` names it (answers_reading_test.py held the
 /// Python's words to the enum until 16i-15i deleted the binding).
 #[test]
-fn every_deck_is_named_as_pdk_proto_names_it() {
+fn every_deck_is_named_as_drc_report_proto_names_it() {
     use buffa::Enumeration;
-    use pdk_rust_proto::ledare::deck_rules::Deck as Kind;
+    use drc_report_rust_proto::ledare::drc_deck::Deck as Kind;
     assert!(!Kind::values().is_empty());
     let decked = [("antenna", deck(signoff_configs::KLAYOUT_DRC, &["ANT.1"]))];
     let m1 = rule("M1.1", "", 1);

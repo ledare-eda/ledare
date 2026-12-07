@@ -120,16 +120,6 @@ fn the_descriptors_pin_layers_and_fill_marks() {
         assert!(gf180.fill_marks.contains(&mark), "{mark:?} in {gf180:?}");
     }
     assert!(gf180.pins.contains(&(34, 10)), "{gf180:?}");
-    // The .lyp that each descriptor names under its PDK's root, which the
-    // render reads and each block's view.
-    assert_eq!(
-        sky130.layer_properties,
-        "sky130A/libs.tech/klayout/tech/sky130A.lyp"
-    );
-    assert_eq!(
-        gf180.layer_properties,
-        "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
-    );
     // Logical Ledare layer names resolve to GDS numbers on both PDKs and feed
     // cleanly into `data::look` with the PDK's `.lyp`.
     assert_eq!(sky130.named.get("m1"), Some(&(68, 20)));

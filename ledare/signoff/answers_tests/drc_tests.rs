@@ -557,7 +557,7 @@ fn the_drc_test_says_what_fails() {
         hazards: vec![judge_config_rust_proto::ledare::DeckHazard {
             key: "antenna".into(),
             deck: buffa::MessageField::some(DeckRules {
-                deck: signoff_configs::KLAYOUT_DRC.into(),
+                id: "klayout_drc".into(),
                 rules: vec!["ANT.1".into()],
                 ..Default::default()
             }),

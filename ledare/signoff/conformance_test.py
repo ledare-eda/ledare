@@ -167,7 +167,7 @@ def _item(rule: reports_pb2.DrcRule) -> str:
 def _deck(deck: reports_pb2.DrcDeck) -> str:
     """A deck that ran, as the DRC test words it: its kind's name and its
     file or style (answers_reading.rs's `deck_words`)."""
-    return f"{pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()} {deck.deck}"
+    return f"{reports_pb2.DrcDeck.Deck.Name(deck.kind).lower()} {deck.deck}"
 
 
 def attributed(drc: reports_pb2.DrcReport, files: Path) -> list[tuple[str, str, str]]:
@@ -460,7 +460,7 @@ def problems(
     lists it under (`attributed`)."""
     kind = answer.WhichOneof("answer")
     if kind == "deck":
-        deck = pdk_pb2.DeckRules.Deck.Name(answer.deck.deck)
+        deck = answer.deck.id
         unknown = [
             r for r in answer.deck.rules if checked is not None and r not in checked
         ]
@@ -509,14 +509,14 @@ class ProblemsTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.klayout = signoff_pb2.Hazard(
-            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["A.1"])
+            deck=pdk_pb2.DeckRules(id="klayout_drc", rules=["A.1"])
         )
         self.drc = reports_pb2.DrcReport(
             cell="fixture",
             decks=[
-                reports_pb2.DrcDeck(kind=pdk_pb2.DeckRules.MAGIC_DRC),
+                reports_pb2.DrcDeck(kind=reports_pb2.DrcDeck.MAGIC_DRC),
                 reports_pb2.DrcDeck(
-                    kind=pdk_pb2.DeckRules.KLAYOUT_DRC,
+                    kind=reports_pb2.DrcDeck.KLAYOUT_DRC,
                     rules=[
                         reports_pb2.DrcRule(
                             name="A.1", description="A.1: the ratio", violations=1
@@ -543,14 +543,12 @@ class ProblemsTest(unittest.TestCase):
                 keys=[("klayout_drc ", "A.1", "drc")],
             ),
             [
-                "KLAYOUT_DRC reports none of A.1",
+                "klayout_drc reports none of A.1",
                 "it breaks other rules too: A.1: the ratio",
             ],
         )
         # A deck of the hazard alone names no rules.
-        alone = signoff_pb2.Hazard(
-            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_ANTENNA)
-        )
+        alone = signoff_pb2.Hazard(deck=pdk_pb2.DeckRules(id="magic_antenna"))
         self.assertEqual(
             problems("antenna", alone, self.drc, self.signoff, keys=caught),
             [],
@@ -564,7 +562,7 @@ class ProblemsTest(unittest.TestCase):
                 keys=[("klayout_drc ", "A.1", "drc")],
             ),
             [
-                "MAGIC_ANTENNA reports none of its rules",
+                "magic_antenna reports none of its rules",
                 "it breaks other rules too: A.1: the ratio",
             ],
         )
@@ -589,7 +587,7 @@ class ProblemsTest(unittest.TestCase):
             cell="fixture",
             decks=[
                 reports_pb2.DrcDeck(
-                    kind=pdk_pb2.DeckRules.KLAYOUT_DRC,
+                    kind=reports_pb2.DrcDeck.KLAYOUT_DRC,
                     rules=[reports_pb2.DrcRule(name="A.1", violations=1)],
                 )
             ],
@@ -618,8 +616,8 @@ class ProblemsTest(unittest.TestCase):
                     rules=[reports_pb2.DrcRule(name="A.1", violations=1)],
                 )
                 for kind in (
-                    pdk_pb2.DeckRules.MAGIC_DRC,
-                    pdk_pb2.DeckRules.KLAYOUT_DRC,
+                    reports_pb2.DrcDeck.MAGIC_DRC,
+                    reports_pb2.DrcDeck.KLAYOUT_DRC,
                 )
             ],
         )
@@ -651,7 +649,7 @@ class ProblemsTest(unittest.TestCase):
             problems(
                 "antenna", both, self.drc, self.signoff, ["A.1", "B.2"], keys=caught
             ),
-            ["KLAYOUT_DRC checks no A.2"],
+            ["klayout_drc checks no A.2"],
         )
 
     def test_an_unchecked_hazard_is_reported_with_its_reason(self) -> None:
@@ -1062,7 +1060,7 @@ class ConformanceTest(unittest.TestCase):
                 lyrdb = workdir / "klayout_drc" / "drc.lyrdb"
                 checked = (
                     klayout_report.read_klayout_categories(lyrdb)
-                    if answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
+                    if answer.deck.id == "klayout_drc"
                     else None
                 )
                 # The rules that the DRC test lists under the hazard's key,
@@ -1105,10 +1103,11 @@ class ConformanceTest(unittest.TestCase):
         if answer.WhichOneof("answer") != "deck" or not answer.deck.rules:
             self.skipTest(f"{self.pdk.name} answers the antenna by no named rule")
         rule = answer.deck.rules[0]
+        wanted = reports_pb2.DrcDeck.Deck.Value(answer.deck.id.upper())
         other = (
-            pdk_pb2.DeckRules.MAGIC_DRC
-            if answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
-            else pdk_pb2.DeckRules.KLAYOUT_DRC
+            reports_pb2.DrcDeck.MAGIC_DRC
+            if wanted == reports_pb2.DrcDeck.KLAYOUT_DRC
+            else reports_pb2.DrcDeck.KLAYOUT_DRC
         )
         drc = reports_pb2.DrcReport(
             cell="fixture",
@@ -1123,7 +1122,7 @@ class ConformanceTest(unittest.TestCase):
                         )
                     ],
                 )
-                for kind in (other, answer.deck.deck)
+                for kind in (other, wanted)
             ],
         )
         self.assertEqual(

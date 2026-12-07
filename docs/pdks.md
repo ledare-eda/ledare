@@ -852,7 +852,7 @@ drc_tool(
   ```textproto
   hazards {
     key: "antenna"
-    deck { deck: KLAYOUT_DRC rules: ["ANT.1", "ANT.8"] }
+    deck { id: "klayout_drc" rules: ["ANT.1", "ANT.8"] }
     source: "My PDK's design manual, the antenna rules"
   }
   package_guidelines {

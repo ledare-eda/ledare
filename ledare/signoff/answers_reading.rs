@@ -75,7 +75,7 @@ pub type Items = Dict<(String, Option<f64>)>;
 /// What a target lists, by key, then item.
 pub type Known = Dict<Items>;
 
-/// The names of `DeckRules.Deck`'s values, lower-cased, as `Deck.Name`
+/// The names of `DrcDeck.Deck`'s values, lower-cased, as `Deck.Name`
 /// gives them: a ValueError of a value that it doesn't name.
 pub fn deck_name(kind: i32) -> Result<&'static str, Raised> {
     Ok(match kind {

@@ -32,7 +32,7 @@ message DeckHazard {
   string key = 1;
   // The deck and the rules of it that report the hazard, by the names that
   // the DRC report gives them (`DrcRule.name`); none for a deck of the
-  // hazard alone (MAGIC_ANTENNA).
+  // hazard alone ("magic_antenna").
   DeckRules deck = 2;
   // The document that the rules come from, which the table quotes.
   string source = 3;

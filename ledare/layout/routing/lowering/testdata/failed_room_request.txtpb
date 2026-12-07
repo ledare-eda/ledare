@@ -224,7 +224,6 @@ request {
       }
     }
     source_drain { shared_nm: 520 end_nm: 440 uncontacted_nm: 260 }
-    klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
     layout {
       layers {
         name: "cap_mk"

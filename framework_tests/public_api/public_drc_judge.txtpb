@@ -10,7 +10,7 @@
 hazards {
   key: "antenna"
   deck {
-    deck: KLAYOUT_DRC
+    id: "klayout_drc"
     rules: [ "ANT.1", "ANT.8" ]
   }
   source: "GF180MCU design manual, 8.0"

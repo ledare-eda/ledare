@@ -50,7 +50,6 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
@@ -507,7 +506,9 @@ class CheckTest(unittest.TestCase):
         adapted = drc_check.adapt(report)
         self.assertEqual(adapted.violations, 1)
         self.assertEqual([rule.name for rule in adapted.rules], ["mandatory"])
-        self.assertEqual([deck.kind for deck in adapted.decks], [pdk_pb2.DeckRules.OWN])
+        self.assertEqual(
+            [deck.kind for deck in adapted.decks], [reports_pb2.DrcDeck.OWN]
+        )
         self.assertEqual([rule.name for rule in adapted.decks[0].rules], ["mandatory"])
 
     def test_drc_finds_a_narrow_wire(self) -> None:
@@ -636,17 +637,17 @@ class CheckTest(unittest.TestCase):
         configured = load_configuration(locate_package(f"{self.pdk.name}/decks.binpb"))
         ids = {deck.id for deck in configured.decks}
         kinds = (
-            (pdk_pb2.DeckRules.MAGIC_DRC, "magic_drc"),
-            (pdk_pb2.DeckRules.KLAYOUT_DRC, "klayout_drc"),
-            (pdk_pb2.DeckRules.MAGIC_ANTENNA, "magic_antenna"),
-            (pdk_pb2.DeckRules.OWN, "own"),
+            (reports_pb2.DrcDeck.MAGIC_DRC, "magic_drc"),
+            (reports_pb2.DrcDeck.KLAYOUT_DRC, "klayout_drc"),
+            (reports_pb2.DrcDeck.MAGIC_ANTENNA, "magic_antenna"),
+            (reports_pb2.DrcDeck.OWN, "own"),
         )
         self.assertEqual(
             [deck.kind for deck in written.decks],
             [kind for kind, field in kinds if field in ids],
         )
         for deck in written.decks:
-            if deck.kind == pdk_pb2.DeckRules.OWN:
+            if deck.kind == reports_pb2.DrcDeck.OWN:
                 self.assertTrue(deck.rules)
                 self.assertTrue(all(rule.violations == 0 for rule in deck.rules))
             else:
@@ -669,7 +670,7 @@ class CheckTest(unittest.TestCase):
             (klayout,) = [
                 deck
                 for deck in written.decks
-                if deck.kind == pdk_pb2.DeckRules.KLAYOUT_DRC
+                if deck.kind == reports_pb2.DrcDeck.KLAYOUT_DRC
             ]
             self.assertEqual(
                 list(klayout.options),
@@ -701,7 +702,10 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(code, 1, printed)
         self.assertIn(f"DRC of dirty on {self.pdk.name}: {written.violations}", printed)
         for deck in written.decks:
-            named = deck.kind in (pdk_pb2.DeckRules.KLAYOUT_DRC, pdk_pb2.DeckRules.OWN)
+            named = deck.kind in (
+                reports_pb2.DrcDeck.KLAYOUT_DRC,
+                reports_pb2.DrcDeck.OWN,
+            )
             self.assertTrue(all(bool(rule.name) == named for rule in deck.rules))
 
     def test_drc_checks_the_antennas(self) -> None:
@@ -711,7 +715,9 @@ class CheckTest(unittest.TestCase):
         cell = hazard_fixtures.antenna(self.pdk)
         report, files = self._drc_action(self._write(cell, "antenna.gds"), "antenna")
         written = reports_pb2.DrcReport.FromString(report.read_bytes())
-        (deck,) = [deck for deck in written.decks if deck.kind == pdk_pb2.DeckRules.OWN]
+        (deck,) = [
+            deck for deck in written.decks if deck.kind == reports_pb2.DrcDeck.OWN
+        ]
         rule = ".met1.1"
         self.assertTrue(any(r.name == rule and r.violations for r in deck.rules))
         code, printed = self._drc_test(report, files)

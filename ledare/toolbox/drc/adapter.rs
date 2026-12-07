@@ -16,10 +16,9 @@ use std::collections::HashMap;
 use cell_rust_proto::ledare::{Shape, shape::Source};
 use cell_tree::Tree;
 use drc_report_rust_proto::ledare::{
-    AntennaViolation, DrcDeck, DrcReport, DrcRule, GuidelineOrigin,
+    AntennaViolation, DrcDeck, DrcReport, DrcRule, GuidelineOrigin, drc_deck::Deck as Kind,
 };
 use geometry::Rect;
-use pdk_rust_proto::ledare::deck_rules::Deck as Kind;
 use report_rust_proto::drc::{self, Report, Violation};
 
 #[cfg(test)]

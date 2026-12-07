@@ -15,14 +15,57 @@ to select entries and follow references.
 
 ## PDKs
 
-**A removed PDK descriptor field reserves its number, not its name.** Protobuf's
-C++ text-format reader silently skips reserved names, so reserving one would
-hide a stale descriptor field instead of rejecting it. pdk.proto's removed
-`max_tap_distance_nm`, `electromigration` and `Verification`'s DRC deck fields
-reserve numbers alone. *Rejected:* reserving their names too (silently loses the
-stale values in a C++ reader). Block layout-choice parameters follow their
-separate deletion rule in blocks.md, "A parameter that no layout of the block
-draws is deleted from its proto, with no `reserved` entry".
+**A removed PDK descriptor field reserves its number and its name.** Early
+removed fields in `pdk.proto` (`max_tap_distance_nm`, `electromigration` and
+`Verification`'s DRC/extraction/LVS fields) reserved numbers alone because raw
+C++ `TextFormat` silently skipped reserved names; `binary_proto` now strips
+`reserved_name` entries before text-format parsing (`ForgetReservedNames` in
+`tools/proto/binary_proto.cc`) so stale reserved field names fail to compile, as
+Python's `text_format.Parse` also rejects them. Newly removed fields
+(`Pdk.klayout_layer_properties`, `DeckRules.deck`) reserve both number and name
+so neither can be reused silently or reappear in stale textprotos. *Rejected:*
+reserving numbers alone on newly removed fields (allows the old name to be
+reused later for an incompatible field); omitting `reserved` (breaks wire
+compatibility). Block layout-choice parameters follow their separate deletion
+rule in blocks.md, "A parameter that no layout of the block draws is deleted
+from its proto, with no `reserved` entry".
+
+**`pdk.proto` names no tool: `DeckRules` names a deck by its configuration ID
+(`id`), `DrcDeck.Deck` lives in `drc_report.proto`, and layout views take their
+`.lyp` file from `PdkInfo.layer_properties_file`.** `ledare/pdk/pdk.proto`
+defines the tool-agnostic PDK descriptor format (proposals/done/pdk_packages.md,
+"Acceptance"):
+
+- `Pdk.klayout_layer_properties` (field 10) is removed and reserved by number
+  and name; `_layout_view_impl` (`ledare/layout/layout.bzl`) passes
+  `PdkInfo.layer_properties_file` directly via `--layer-properties`, matching
+  `render` (`ledare/ledare.bzl`), and `layout_view` / `gds_view` drop
+  `--pdk-root`.
+- `DeckRules` removes `enum Deck` and `Deck deck = 1` (reserving both `1` and
+  `"deck"`) and adds `string id = 3`, naming the deck by its ID in the DRC tool
+  configuration (`drc.Deck.id`, such as `"klayout_drc"` or `"own"`).
+- `enum Deck` (`DECK_UNSPECIFIED`, `MAGIC_DRC`, `KLAYOUT_DRC`, `MAGIC_ANTENNA`,
+  `OWN`) moves into `DrcDeck` in `ledare/signoff/drc/drc_report.proto`, which
+  already owns Ledare's DRC report format and drops its import of `pdk.proto`
+  (and `ledare/toolbox/drc:adapter_rust` drops its dependency on
+  `pdk_rust_proto`). `signoff_configs` (`ledare/signoff/configs.rs`) maps
+  between `DeckRules.id` and `DrcDeck.Deck`. Keeping `DrcDeck.kind = 1` as the
+  same enum preserves wire compatibility and keeps all compiled `DrcReport`
+  binaries byte-identical.
+- Comments in `pdk.proto` refer neutrally to "the extraction tool", "the LVS
+  tool", and "the simulator". `SpiceGeometry` and `DiodeSpice` stay because
+  SPICE is a netlist format, not a tool. *Rejected:* moving `enum Deck` into a
+  proto under `ledare/toolbox/drc` (violates `ledare/lint/pdk_names.bzl`, which
+  forbids non-test targets outside `ledare/toolbox/` from transitively depending
+  on `//ledare/toolbox/...`, and `pdk.proto`, `signoff.proto`,
+  `drc_report.proto`, `judge_config.proto`, `signoff/configs`, `judge`, and
+  `table` are all framework targets); moving `DeckRules` with its tool-naming
+  enum into another framework proto imported by `pdk.proto` (pulls DRC report
+  types into `pdk_proto` and leaves `DeckRules` closed to `third_party/drc`'s
+  runner set); replacing `DrcDeck.kind` in `drc_report.proto` with a string
+  field too (breaks wire compatibility and rewrites every `*_drc_report.binpb`
+  without removing any tool name from `pdk.proto`); reusing field number `1` on
+  `DeckRules` with type `string` (invalid protobuf wire-type change).
 
 **A descriptor holds the PDK's figures as the PDK states them; Ledare's own
 figures are derived from them in `Tech`, never written into it.** A
@@ -203,55 +246,56 @@ found. `PdkManifest` records the PDK's `layer_properties` (`.lyp`) path from
 forms, and `render.py` resolves it through the manifest
 (`pdk.layer_properties_path`) rather than beside `PDK_ROOT`, so the PNG
 renderer, the block's `_render` and the bound one, finds no `.lyp` file relative
-to the root marker. The GDS view (`_layout_view_impl` in
-`ledare/layout/layout.bzl`) still takes the marker with the layer properties
-until it reads the manifest too. `ledare_pdk`'s `DefaultInfo` carries only the
-compiled descriptor in its `files` and `default_runfiles` (keeping installed
-trees and models out of default runfiles), while `OutputGroupInfo` exposes
-`descriptor`, `manifest`, and `runfiles_manifest` (`//pdks/<pdk>:descriptor`,
-`:manifest`, `:runfiles_manifest`). Each manifest records file paths alone—never
-file contents—so editing one PDK file neither rewrites the manifest nor
-invalidates actions that do not declare that file as an input; every rule
-declares only the `PdkInfo` files its action reads. As a step-1 departure from
-the proposal's per-block-and-PDK manifest, `ledare_pdk` writes one manifest per
-PDK because the check list, check configurations and tools do not move onto
-`PdkInfo` until steps 2 to 4; block-specific files (such as answers compiled for
-a variant's chosen estimates) stay separate explicit arguments rather than
-fields on `PdkManifest` (so `PdkManifest` intentionally has no `answers` map
-that could mislead a reader about variant-specific estimates), and a
-per-block-and-PDK manifest arrives in step 2. `pdk.load(name)` and by-name path
-construction are removed from production Python and Rust (`pdk.py`,
-`signoff.py`, `estimates.py`, `stress_estimates.py`, `model_bins.py`,
-`compile_rust.py`, `answers_reading`, `fill_program`, `fill_mirrored_program`,
-`extract_program`, `lvs_program`, `signoff`), Python CLI parsers moved to
-`--pdk-manifest` set `allow_abbrev=False` so a stale `--pdk=<name>` fails as
-unrecognized, and `_spec_check_report`'s `block_under_test` no longer calls
-`estimates_of` at loading time—it reads mismatch and stress estimates from
-`PdkInfo` at analysis. Tests that exercise real PDKs call
-`ledare.pdk.testing.load(name)` (`//ledare/pdk:testing`, `testonly = True`),
-which resolves the PDK's `runfiles_manifest` through a generated `PdkCatalog`
-built from `PdkInfo`; each `pdks/<pdk>:test_library` stays minimal
-(`:descriptor` and `:runfiles_manifest` only) so lightweight tests do not pull
-in models or installed trees. *Rejected:* using `EXEC_PATH` manifests under
-`bazel run` or finding the execution root from the manifest's canonicalized
-location (via a `manifest_exec_path` field, a `"bazel-out"` search, or
-`BUILD_WORKING_DIRECTORY`): inside a sandbox, canonicalizing the manifest
-follows its input link out to the real execution root and reads undeclared
-inputs (failing remotely or leaving cached outputs stale), and outside a build
-action the execution root's symlinks to external repositories do not survive
-subsequent `bazel run` builds that do not depend on them; embedding file
-contents in the manifest (would invalidate unrelated actions on any PDK edit);
-keeping `pdk.load(name)` in production code (couples `ledare/` to
-`ledare/pdk/<name>.*` paths); carrying PDK-level `answers` in `PdkManifest`
-(variants can decline or override estimates differently, so answers are
-block-specific and passed directly); bundling every PDK file into `test_library`
-(bloats lightweight unit tests and breaks minimal-sandbox tests, as the deck
-compiler's extension's test that it carried no cells' devices was until step 6);
-carrying every file named by `PdkManifest` in `ledare_pdk_render`'s runfiles
-(copies simulator model trees and runs model-bin extraction for a layout-only
-command); resolving `.lyp` relative to `PDK_ROOT` in `render.py` (fails under
-`RUNFILES_MANIFEST_FILE` when a PDK's `PDK_ROOT` marker is generated under
-`bazel-out` while its `.lyp` is a checked-in source file in another directory).
+to the root marker. The layout views (`_layout_view_impl` in
+`ledare/layout/layout.bzl`) likewise take `PdkInfo.layer_properties_file`
+directly via `--layer-properties` rather than `PDK_ROOT` and a descriptor field.
+`ledare_pdk`'s `DefaultInfo` carries only the compiled descriptor in its `files`
+and `default_runfiles` (keeping installed trees and models out of default
+runfiles), while `OutputGroupInfo` exposes `descriptor`, `manifest`, and
+`runfiles_manifest` (`//pdks/<pdk>:descriptor`, `:manifest`,
+`:runfiles_manifest`). Each manifest records file paths alone—never file
+contents—so editing one PDK file neither rewrites the manifest nor invalidates
+actions that do not declare that file as an input; every rule declares only the
+`PdkInfo` files its action reads. As a step-1 departure from the proposal's
+per-block-and-PDK manifest, `ledare_pdk` writes one manifest per PDK because the
+check list, check configurations and tools do not move onto `PdkInfo` until
+steps 2 to 4; block-specific files (such as answers compiled for a variant's
+chosen estimates) stay separate explicit arguments rather than fields on
+`PdkManifest` (so `PdkManifest` intentionally has no `answers` map that could
+mislead a reader about variant-specific estimates), and a per-block-and-PDK
+manifest arrives in step 2. `pdk.load(name)` and by-name path construction are
+removed from production Python and Rust (`pdk.py`, `signoff.py`, `estimates.py`,
+`stress_estimates.py`, `model_bins.py`, `compile_rust.py`, `answers_reading`,
+`fill_program`, `fill_mirrored_program`, `extract_program`, `lvs_program`,
+`signoff`), Python CLI parsers moved to `--pdk-manifest` set
+`allow_abbrev=False` so a stale `--pdk=<name>` fails as unrecognized, and
+`_spec_check_report`'s `block_under_test` no longer calls `estimates_of` at
+loading time—it reads mismatch and stress estimates from `PdkInfo` at analysis.
+Tests that exercise real PDKs call `ledare.pdk.testing.load(name)`
+(`//ledare/pdk:testing`, `testonly = True`), which resolves the PDK's
+`runfiles_manifest` through a generated `PdkCatalog` built from `PdkInfo`; each
+`pdks/<pdk>:test_library` stays minimal (`:descriptor` and `:runfiles_manifest`
+only) so lightweight tests do not pull in models or installed trees. *Rejected:*
+using `EXEC_PATH` manifests under `bazel run` or finding the execution root from
+the manifest's canonicalized location (via a `manifest_exec_path` field, a
+`"bazel-out"` search, or `BUILD_WORKING_DIRECTORY`): inside a sandbox,
+canonicalizing the manifest follows its input link out to the real execution
+root and reads undeclared inputs (failing remotely or leaving cached outputs
+stale), and outside a build action the execution root's symlinks to external
+repositories do not survive subsequent `bazel run` builds that do not depend on
+them; embedding file contents in the manifest (would invalidate unrelated
+actions on any PDK edit); keeping `pdk.load(name)` in production code (couples
+`ledare/` to `ledare/pdk/<name>.*` paths); carrying PDK-level `answers` in
+`PdkManifest` (variants can decline or override estimates differently, so
+answers are block-specific and passed directly); bundling every PDK file into
+`test_library` (bloats lightweight unit tests and breaks minimal-sandbox tests,
+as the deck compiler's extension's test that it carried no cells' devices was
+until step 6); carrying every file named by `PdkManifest` in
+`ledare_pdk_render`'s runfiles (copies simulator model trees and runs model-bin
+extraction for a layout-only command); resolving `.lyp` relative to `PDK_ROOT`
+in `render.py` (fails under `RUNFILES_MANIFEST_FILE` when a PDK's `PDK_ROOT`
+marker is generated under `bazel-out` while its `.lyp` is a checked-in source
+file in another directory).
 
 **Ledare's non-test code names no PDK or PDK package, and only `testonly`
 targets of `ledare` may depend on a PDK package, or, outside `ledare/toolbox`,

@@ -43,7 +43,6 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
-        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
         "//third_party/drc:decks_rust_proto",
         "//third_party/drc:report_rust_proto",

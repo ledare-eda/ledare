@@ -274,9 +274,7 @@ def _no_supply_scale(pdk: pdk_lib.Pdk) -> signoff_pb2.HighVoltageWells:
 
 
 def _decked(pdk: pdk_lib.Pdk) -> signoff_pb2.HighVoltageWells:
-    return signoff_pb2.HighVoltageWells(
-        deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_DRC)
-    )
+    return signoff_pb2.HighVoltageWells(deck=pdk_pb2.DeckRules(id="magic_drc"))
 
 
 def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:

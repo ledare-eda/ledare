@@ -4108,11 +4108,11 @@ views embedded in verification tables.
   own, so that no depth overflows either's. *Rejected:* a stipple anchored to
   the canvas, as KLayout's is (shapes slid over a still pattern as the view
   panned).
-- **The look:** the PDK's `.lyp`, as the render's. Each block's target gives the
-  `.lyp` that its descriptor names (`klayout_layer_properties`) under its PDK's
-  root (`--pdk-root`), the file that the render reads; any `.lyp` can be given
-  (`--layer-properties`). Each entry draws the layers that its source selects,
-  in the `.lyp`'s order, the last on top, as KLayout draws them, so that a layer
+- **The look:** the PDK's `.lyp`, as the render's. Each block's target passes
+  `PdkInfo.layer_properties_file` directly via `--layer-properties`, the file
+  that the render reads; standalone invocations can pass any `.lyp` with
+  `--layer-properties`. Each entry draws the layers that its source selects, in
+  the `.lyp`'s order, the last on top, as KLayout draws them, so that a layer
   that two entries select, as gf180mcuD's two `IND_MK` entries select `151/5`,
   draws twice. A source selects by layer and datatype, each a number, a range or
   `*`, in the first layout (`@1` or `@*`); one of another layout (`@2` and on)

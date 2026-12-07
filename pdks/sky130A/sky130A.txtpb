@@ -294,8 +294,6 @@ verification {
   }
 }
 
-klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"
-
 # The rules of Magic's drc(full) style (the PDK's signoff deck) that Ledare's
 # layout primitives need, for 1.8 V devices ("core"), with the rule names of
 # the tech file. Magic ignores NPC, which the KLayout deck above checks;
