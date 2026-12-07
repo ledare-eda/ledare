@@ -38,6 +38,7 @@ package_group(
         "//framework_tests/private/...",
         "//ledare/layout/...",
         "//ledare/signoff/...",
+        "//ledare/spec/dut/places",
         "//ledare/sweep/...",
         "//ledare/tests/...",
         "//ledare/toolbox/drc/...",
