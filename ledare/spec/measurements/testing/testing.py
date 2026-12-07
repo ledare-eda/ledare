@@ -142,11 +142,11 @@ _Series = Sequence[int | float | complex] | np.ndarray[Any, Any]
 _ProbeKey = TypeVar("_ProbeKey", bound=tuple[str, ...])
 
 _PLOT_METADATA: dict[_AnalysisKind, tuple[str, str, str]] = {
-    "op": ("Operating Point", "v-sweep", "voltage"),
-    "dc": ("DC transfer characteristic", "v(v-sweep)", "voltage"),
-    "ac": ("AC Analysis", "frequency", "frequency"),
-    "tran": ("Transient Analysis", "time", "time"),
-    "noise": ("Noise Spectral Density Curves", "frequency", "frequency"),
+    "op": ("op", "sweep", "voltage"),
+    "dc": ("dc", "sweep", "voltage"),
+    "ac": ("ac", "frequency", "frequency"),
+    "tran": ("tran", "time", "time"),
+    "noise": ("noise", "frequency", "frequency"),
 }
 
 
@@ -281,8 +281,13 @@ def _coerce_series(values: object, *, label: str) -> tuple[int, bytes, bytes | N
 
 
 def _voltage_key(net: str, inside: Sequence[str] = ()) -> str:
-    """Lowercased ngspice voltage interior matching `measurement_type._voltage_key`."""
-    return ".".join([*(f"x{instance}" for instance in inside), net]).lower()
+    """The key by which two voltages of a synthetic plot collide: Ledare's
+    label of the voltage (`_writer.label`), which a reader finds it by, with
+    ASCII letters folded, as no two nets differ in their case alone. A
+    top-level net `xDUT.mid` and a probe `("DUT", "mid")`, which ngspice
+    would flatten alike, are labelled apart (`v(xDUT\\.mid)` and
+    `v(DUT.mid)`)."""
+    return _writer.label("voltage", [*inside, net]).lower()
 
 
 def analysis_result(
@@ -316,21 +321,23 @@ def analysis_result(
     `complex(-0.0, -0.0)` loses its imaginary sign, and a real sweep `[-0.0]`
     reads as `[+0.0]` when the plot is complex).
 
-    Plot metadata follows these of ngspice's conventions, and no others: the
-    plot's name for the analysis kind; the sweep's vector, its name and kind,
-    at index 0 (`time`, `frequency`, or a DC sweep's `v(v-sweep)` of kind
-    `voltage`); a net's voltage as `v(<net>)` of kind `voltage`, a probe's by
-    its path, and a source's current as `i(v<source>)` of kind `current`; and
-    a noise analysis's two spectra, `inoise_spectrum` then `onoise_spectrum`,
-    both of kind `voltage-density`. The vectors after the sweep are in the
-    order that the test gives them, voltages, then currents, then probes,
-    which needn't be the order in which ngspice would save the same circuit's;
-    and every net is written as `v(<net>)`, a net named as one of ngspice's
-    own vectors, as `time`, too. Nothing reads a hand-built plot by its
-    vectors' order: the returned result names each by its position. Unlike
-    ngspice — where an operating point has no separate sweep vector and puts
-    its first saved voltage at index 0 — a synthetic `"op"` plot keeps a
-    1-point `v-sweep` vector at index 0 so `Result.x` and zero-net operating
+    Plot metadata follows these of the conventions by which a solve program
+    names a plot (Ledare's names, version 2 of the Arrow format), and no
+    others: the plot's name is the analysis kind, its role; the sweep's
+    vector, its label and kind, at index 0 (`time`, `frequency`, or a DC
+    sweep's `sweep` of kind `voltage`); a net's voltage labelled `v(<net>)`
+    of kind `voltage`, a probe's by its path, `v(<inside>.<net>)`, and a
+    source's current `i(<source>)` of kind `current`, each name as the test
+    gives it, escaped as a label escapes it; and a noise analysis's two
+    spectra, `input_noise_spectrum` then `output_noise_spectrum`, both of
+    kind `voltage_density`; each vector's unit its kind's. The vectors after
+    the sweep are in the order that the test gives them, voltages, then
+    currents, then probes, which needn't be the order in which ngspice would
+    save the same circuit's. Nothing reads a hand-built plot by its vectors'
+    order: the returned result names each by its position. Unlike a solve
+    program's — where an operating point has no separate sweep vector and
+    puts its first saved voltage at index 0 — a synthetic `"op"` plot keeps
+    a 1-point `sweep` vector at index 0 so `Result.x` and zero-net operating
     point fixtures work uniformly.
 
     Args:
@@ -340,8 +347,8 @@ def analysis_result(
             length. NumPy arrays must be 1-D, unmasked, and of a real integer,
             real floating, or (for complex analyses) complex floating dtype.
         voltages: Top-level net voltages keyed by net name. Net names must be
-            non-empty, case-insensitively distinct, distinct from `ground`, and
-            (for `"dc"`) distinct from `"v-sweep"`.
+            non-empty, case-insensitively distinct, and distinct from
+            `ground`.
         currents: Voltage-source currents keyed by source name (case-insensitively
             distinct).
         probes: Internal net voltages keyed by a tuple `(*inside, net)` of at
@@ -407,7 +414,7 @@ def analysis_result(
             )
         if imag is not None and first_complex_label is None:
             first_complex_label = label
-        voltage_entries.append((net, f"v({key})", real, imag))
+        voltage_entries.append((net, _writer.label("voltage", [net]), real, imag))
 
     seen_currents: dict[str, str] = {}
     current_entries: list[tuple[str, str, bytes, bytes | None]] = []
@@ -431,7 +438,9 @@ def analysis_result(
             )
         if imag is not None and first_complex_label is None:
             first_complex_label = label
-        current_entries.append((source, f"i(v{key})", real, imag))
+        current_entries.append(
+            (source, _writer.label("current", [source]), real, imag)
+        )
 
     probe_entries: list[tuple[tuple[str, ...], str, str, bytes, bytes | None]] = []
     for probe_key, series in (probes or {}).items():
@@ -460,7 +469,9 @@ def analysis_result(
             )
         if imag is not None and first_complex_label is None:
             first_complex_label = label
-        probe_entries.append((inside, net, f"v({key})", real, imag))
+        probe_entries.append(
+            (inside, net, _writer.label("voltage", [*inside, net]), real, imag)
+        )
 
     out_noise_real = b""
     in_noise_real = b""
@@ -549,13 +560,14 @@ def analysis_result(
     out_noise_idx = 0
     in_noise_idx = 0
     if has_noise:
-        # Match ngspice's Noise Spectral Density Curves order and kind:
-        # `inoise_spectrum` before `onoise_spectrum`, both `voltage-density`.
+        # Match a solve program's noise plot's order and kind:
+        # `input_noise_spectrum` before `output_noise_spectrum`, both
+        # `voltage_density`.
         in_noise_idx = add_vector(
-            "inoise_spectrum", "voltage-density", in_noise_real, None
+            "input_noise_spectrum", "voltage_density", in_noise_real, None
         )
         out_noise_idx = add_vector(
-            "onoise_spectrum", "voltage-density", out_noise_real, None
+            "output_noise_spectrum", "voltage_density", out_noise_real, None
         )
     else:
         for net, vector_name, real, imag in voltage_entries:

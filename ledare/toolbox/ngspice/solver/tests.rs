@@ -13,7 +13,84 @@ use std::cell::Cell;
 use std::os::unix::fs::PermissionsExt;
 use std::time::SystemTime;
 
-use session_proto::ledare::sim::Output;
+use buffa::{EnumValue, MessageField};
+use request_rust_proto::ledare::toolbox::ngspice::{ListedDevice, Named, ReadBack, Table};
+use result_rust_proto::ledare::sim::{Device, DeviceValue, Devices};
+use vector_rust_proto::ledare::sim::Vector as Labelled;
+
+/// The table of a plot's vectors `names`, as ngspice names them, each once:
+/// `time` and `frequency` as themselves, and each other a net's voltage, its
+/// path the name within `v(...)`, or the name itself.
+fn table_of<'a>(names: impl IntoIterator<Item = &'a str>) -> Table {
+    let mut seen = std::collections::BTreeSet::new();
+    let vectors = names
+        .into_iter()
+        .filter(|name| seen.insert(name.to_string()))
+        .map(|name| {
+            let (quantity, path, kind, unit) = match name {
+                "time" => ("time", Vec::new(), "time", "s"),
+                "frequency" => ("frequency", Vec::new(), "frequency", "Hz"),
+                _ => {
+                    let net = name
+                        .strip_prefix("v(")
+                        .and_then(|rest| rest.strip_suffix(')'))
+                        .unwrap_or(name);
+                    ("voltage", vec![net.to_string()], "voltage", "V")
+                }
+            };
+            Named {
+                ngspice: name.to_string(),
+                vector: MessageField::some(Labelled {
+                    quantity: quantity.to_string(),
+                    path,
+                    kind: kind.to_string(),
+                    unit: unit.to_string(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+        })
+        .collect();
+    Table {
+        vectors,
+        ..Default::default()
+    }
+}
+
+/// A plot output `name` of `role`, whose plot's name begins with `prefix`,
+/// of the request's first table, its file its name with `.raw` replaced by
+/// `.arrow`.
+fn plot_output(name: &str, prefix: &str, role: &str) -> Output {
+    Output {
+        name: name.to_string(),
+        kind: EnumValue::from(output::Kind::PLOT),
+        plot_prefix: prefix.to_string(),
+        role: role.to_string(),
+        table: 0,
+        result: name.replace(".raw", ".arrow"),
+        ..Default::default()
+    }
+}
+
+/// A listing `name` of the devices that its result `result` names.
+fn listing_output(name: &str, result: &str) -> Output {
+    Output {
+        name: name.to_string(),
+        kind: EnumValue::from(output::Kind::LISTING),
+        result: result.to_string(),
+        ..Default::default()
+    }
+}
+
+/// `execute` of `request`'s encoding.
+fn executed(
+    request: &SessionRequest,
+    model_root: &Path,
+    solver: &Solver,
+    files: &Files,
+) -> Result<(), Error> {
+    execute(&request.encode_to_vec(), model_root, solver, files)
+}
 
 fn raw(date: &str, command: &str) -> Vec<u8> {
     let mut raw = format!(
@@ -28,19 +105,30 @@ fn raw(date: &str, command: &str) -> Vec<u8> {
 
 #[test]
 fn digests_are_sha256_in_lowercase_hex() {
-    // SHA-256 of the empty string: an empty request encodes as no bytes.
+    // SHA-256 of the empty string, as an empty request encodes as no bytes.
     assert_eq!(
-        digest(&SessionRequest::default()),
+        digest(&SessionRequest::default().encode_to_vec()),
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     );
 }
 
 #[test]
-fn a_plots_file_is_its_outputs_name_with_raw_replaced_by_arrow() {
-    assert_eq!(plot_file("m0_7_0.raw"), Some("m0_7_0.arrow".to_string()));
-    assert_eq!(plot_file("0_op.raw"), Some("0_op.arrow".to_string()));
-    assert_eq!(plot_file("0_devices.show"), None);
-    assert_eq!(plot_file("raw"), None);
+fn a_plots_file_is_its_outputs_result_a_basename_ending_with_arrow() {
+    let plot = |result: &str| Output {
+        result: result.to_string(),
+        ..plot_output("0_0.raw", "transient", "tran")
+    };
+    assert_eq!(plot_file(&plot("m0_7_0.arrow")), Some("m0_7_0.arrow"));
+    assert_eq!(plot_file(&plot("0_op.arrow")), Some("0_op.arrow"));
+    assert_eq!(plot_file(&plot(".arrow")), None);
+    assert_eq!(plot_file(&plot("arrow")), None);
+    assert_eq!(plot_file(&plot("0_op.raw")), None);
+    assert_eq!(plot_file(&plot("plots/0_op.arrow")), None);
+    assert_eq!(plot_file(&plot("..arrow")), Some("..arrow"));
+    assert_eq!(
+        plot_file(&listing_output("0_devices.show", "0_devices.arrow")),
+        None
+    );
 }
 
 #[test]
@@ -62,6 +150,7 @@ fn a_header_gives_its_plots_name_and_vectors_as_raw_plot_reads_them() {
             vectors: vec![Vector {
                 name: "v(out)".to_string(),
                 kind: "voltage".to_string(),
+                unit: String::new(),
             }],
         }
     );
@@ -226,6 +315,7 @@ fn oracle(header: &[u8], payload: u64, prefix: &str) -> Result<(Plot, usize), St
         vectors.push(Vector {
             name: name.to_ascii_lowercase(),
             kind: rest.first().copied().unwrap_or("").to_string(),
+            unit: String::new(),
         });
     }
     let points = usize::try_from(points).map_err(|_| invalid())?;
@@ -432,7 +522,13 @@ fn converted(name: &str, data: &[u8]) -> (Result<Vec<u8>, String>, usize) {
     let path = directory.join("0_0.raw");
     fs::write(&path, data).unwrap();
     let written = directory.join("0_0.arrow");
-    let (found, held) = held_at_most(|| convert(&path, "transient", || create(&written)));
+    // The table of the plot's vectors, made before what it holds is counted.
+    let table = parsed_header(data).map_or_else(Table::default, |header| {
+        table_of(header.vectors.iter().map(|vector| vector.name.as_str()))
+    });
+    let output = plot_output("0_0.raw", "transient", "tran");
+    let tables = [table];
+    let (found, held) = held_at_most(|| convert(&path, &output, &tables, || create(&written)));
     let found = match found {
         Ok(()) => Ok(fs::read(&written).unwrap()),
         Err(PlotError::Failed(why)) => Err(why),
@@ -643,7 +739,9 @@ fn headers_that_ngspice_never_writes_are_refused_with_the_kernels_words() {
         let path = directory.join("0_0.raw");
         fs::write(&path, data).unwrap();
         let written = directory.join("0_0.arrow");
-        let found = match convert(&path, "operating point", || create(&written)) {
+        let output = plot_output("0_0.raw", "operating point", "op");
+        let tables = [table_of(["v(out)"])];
+        let found = match convert(&path, &output, &tables, || create(&written)) {
             Err(PlotError::Failed(why)) => why,
             Err(PlotError::Io(cause)) => panic!("{cause}"),
             Err(PlotError::Kernel(error)) => panic!("{error}"),
@@ -912,15 +1010,15 @@ fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
     (directory, ngspice)
 }
 
+/// A request of `deck`, of one operating point's plot, `point.raw`, of a
+/// net's voltage, `v(out)`.
 fn request(deck: &str) -> SessionRequest {
     SessionRequest {
         deck: deck.to_string(),
         spiceinit: vec!["set ngbehavior=hsa".to_string()],
-        outputs: vec![Output {
-            name: "point.raw".to_string(),
-            plot_prefix: "operating point".to_string(),
-            text: false,
-        }],
+        outputs: vec![plot_output("point.raw", "operating point", "op")],
+        tables: vec![table_of(["v(out)"])],
+        ..Default::default()
     }
 }
 
@@ -936,7 +1034,7 @@ fn files_in(directory: &Path, plots: &[&str]) -> Files {
 
 /// The session's protobuf in `files`, which the kernel wrote.
 fn session_of(files: &Files) -> SessionResult {
-    SessionResult::decode(fs::read(&files.session).unwrap().as_slice()).unwrap()
+    SessionResult::decode_from_slice(fs::read(&files.session).unwrap().as_slice()).unwrap()
 }
 
 /// The names of the files in `directory`, sorted.
@@ -977,11 +1075,13 @@ fn execution_substitutes_paths_and_gives_ngspice_its_environment() {
         ".include {MODELS}/model.spice\nwrite {OUTPUT}/point.raw\n"
     ));
     let files = files_in(&directory.join("session"), &["point.arrow"]);
-    execute(&request, Path::new("/models"), &solver, &files).unwrap();
-    // Its protobuf, of its digest and no text output, and its plot's file.
+    executed(&request, Path::new("/models"), &solver, &files).unwrap();
+    // Its protobuf, of its digest and no devices or records, and its plot's
+    // file, its vector named by its role's table.
     let result = session_of(&files);
-    assert_eq!(result.request_digest, digest(&request));
-    assert_eq!(result.waveforms, Vec::new());
+    assert_eq!(result.request_digest, digest(&request.encode_to_vec()));
+    assert_eq!(result.devices, Vec::new());
+    assert_eq!(result.records, Vec::new());
     assert_eq!(
         listed(&directory.join("session")),
         ["point.arrow", "session.binpb"]
@@ -1431,11 +1531,7 @@ fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_wi
     let mut request = request(&format!("write {OUTPUT}/1_0.raw\nwrite {OUTPUT}/2_0.raw\n"));
     request.outputs = ["1_0.raw", "2_0.raw"]
         .iter()
-        .map(|name| Output {
-            name: name.to_string(),
-            plot_prefix: "operating point".to_string(),
-            text: false,
-        })
+        .map(|name| plot_output(name, "operating point", "op"))
         .collect();
     let session = directory.join("session");
     let printed = "Circuit: tran simulation(s) aborted\nbinary raw file \"./1_0.raw\"\n";
@@ -1446,7 +1542,7 @@ fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_wi
     for status in ["0", "1"] {
         fs::write(directory.join("status"), status).unwrap();
         let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
-        let error = execute(&request, &directory, &solver, &files).unwrap_err();
+        let error = executed(&request, &directory, &solver, &files).unwrap_err();
         assert_eq!(
             error,
             Error::Failed(format!("{}\n{log}", incomplete(&errors).unwrap())),
@@ -1474,7 +1570,7 @@ fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_wi
         fs::write(directory.join("printed"), &printed).unwrap();
         fs::write(directory.join("errors"), &errors).unwrap();
         let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
-        execute(&request, &directory, &solver, &files).unwrap();
+        executed(&request, &directory, &solver, &files).unwrap();
         assert_eq!(
             listed(&session),
             ["1_0.arrow", "2_0.arrow", "session.binpb"]
@@ -1650,13 +1746,9 @@ const STARTUP: &str = "set ngbehavior=hsa";
 /// A request of `deck`, of the PDKs' startup lines but where `spiceinit`.
 fn deck_request(deck: &str, spiceinit: &[&str]) -> SessionRequest {
     SessionRequest {
-        deck: deck.to_string(),
         spiceinit: spiceinit.iter().map(|line| line.to_string()).collect(),
-        outputs: vec![Output {
-            name: "one.raw".to_string(),
-            plot_prefix: "transient".to_string(),
-            text: false,
-        }],
+        outputs: vec![plot_output("one.raw", "operating point", "op")],
+        ..request(deck)
     }
 }
 
@@ -1937,7 +2029,7 @@ fn a_refused_deck_is_refused_before_ngspice_runs_publishing_nothing() {
     let session = directory.join("session");
     let files = files_in(&session, &["one.arrow"]);
     assert_eq!(
-        execute(&deck_request(deck, &[]), &directory, &solver, &files).unwrap_err(),
+        executed(&deck_request(deck, &[]), &directory, &solver, &files).unwrap_err(),
         Error::Failed(refusal("the deck's control section", "stop after 500").unwrap())
     );
     assert!(!directory.join("ran").exists());
@@ -1945,25 +2037,31 @@ fn a_refused_deck_is_refused_before_ngspice_runs_publishing_nothing() {
     fs::remove_dir_all(&directory).unwrap();
 }
 
-/// `request(deck)` with one more output, a text one, `name`.
-fn with_text(deck: &str, name: &str, prefix: &str) -> SessionRequest {
+/// `request(deck)` with one more output, a listing, `name`, of the devices
+/// of a voltage source `vvdd`, and with `prefix` its plot prefix.
+fn with_listing(deck: &str, name: &str, prefix: &str) -> SessionRequest {
     let mut request = request(deck);
     request.outputs.push(Output {
-        name: name.to_string(),
         plot_prefix: prefix.to_string(),
-        text: true,
+        ..listing_output(name, "0_devices")
     });
+    request.devices = vec![ListedDevice {
+        ngspice: "vvdd".to_string(),
+        card: vec!["VDD".to_string()],
+        device_class: "source".to_string(),
+        ..Default::default()
+    }];
     request
 }
 
 #[test]
-fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
-    // The stand-in writes the plot and the text that the case gives, and
+fn a_listing_is_returned_as_its_devices_where_it_is_utf8() {
+    // The stand-in writes the plot and the listing that the case gives, and
     // prints what it gives.
     let (directory, ngspice) = stand_in(
         "kernel-text",
         "#!/bin/sh\ncp \"$WHERE/plot.raw\" point.raw\n\
-         if [ -e \"$WHERE/text\" ]; then cp \"$WHERE/text\" readback.txt; fi\n\
+         if [ -e \"$WHERE/text\" ]; then cp \"$WHERE/text\" devices.show; fi\n\
          cat \"$WHERE/printed\"\n",
     );
     fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
@@ -1975,46 +2073,69 @@ fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
         ],
         deadline: Some(60),
     };
-    let deck = format!("show m > {OUTPUT}/readback.txt\n");
-    let shown =
-        "     device m.xdut.x0.m0\n      model nfet_03v3.9\n     delvto -0.018635401198551532\n";
+    let deck = format!("show all > {OUTPUT}/devices.show\n");
+    let shown = " Vsource: Independent voltage source\n     device            vvdd\n         \
+                 dc      1.8000e+00\n";
     fs::write(directory.join("text"), shown).unwrap();
     fs::write(directory.join("printed"), "Note: done\n").unwrap();
-    let request = with_text(&deck, "readback.txt", "");
+    let request = with_listing(&deck, "devices.show", "");
     let session = directory.join("session");
     let files = files_in(&session, &["point.arrow"]);
-    execute(&request, &directory, &solver, &files).unwrap();
-    // The protobuf holds the text outputs alone.
+    executed(&request, &directory, &solver, &files).unwrap();
+    // The protobuf holds the listing's devices, by its result's name.
     let result = session_of(&files);
-    assert_eq!(result.waveforms.len(), 1);
-    assert_eq!(result.waveforms[0].name, "readback.txt");
-    assert_eq!(result.waveforms[0].raw, shown.as_bytes());
-    // A text output that isn't UTF-8, or that isn't there, fails its session,
-    // which leaves none of its files.
+    assert_eq!(
+        result.devices,
+        vec![Devices {
+            name: "0_devices".to_string(),
+            solved: true,
+            devices: vec![Device {
+                card: vec!["VDD".to_string()],
+                device_class: "source".to_string(),
+                kind: "Vsource".to_string(),
+                values: vec![DeviceValue {
+                    quantity: "dc".to_string(),
+                    value: Some(1.8),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }]
+    );
+    // A listing that isn't UTF-8, that isn't there, or that names a device
+    // that the request doesn't fails its session, which leaves none of its
+    // files.
     fs::remove_dir_all(&session).unwrap();
     let files = files_in(&session, &["point.arrow"]);
-    fs::write(directory.join("text"), b"delvto \xff\n").unwrap();
+    fs::write(directory.join("text"), b"dc \xff\n").unwrap();
     assert_eq!(
-        execute(&request, &directory, &solver, &files).unwrap_err(),
-        Error::Failed("readback.txt is not UTF-8 text:\nNote: done".to_string())
+        executed(&request, &directory, &solver, &files).unwrap_err(),
+        Error::Failed("devices.show is not UTF-8 text:\nNote: done".to_string())
     );
     assert_eq!(listed(&session), Vec::<String>::new());
     fs::remove_file(directory.join("text")).unwrap();
     assert_eq!(
-        execute(&request, &directory, &solver, &files).unwrap_err(),
-        Error::Failed("missing readback.txt:\nNote: done".to_string())
+        executed(&request, &directory, &solver, &files).unwrap_err(),
+        Error::Failed("missing devices.show:\nNote: done".to_string())
     );
     assert_eq!(listed(&session), Vec::<String>::new());
-    // A text output has no plot prefix.
+    fs::write(directory.join("text"), shown.replace("vvdd", "vvss")).unwrap();
+    assert!(matches!(
+        executed(&request, &directory, &solver, &files).unwrap_err(),
+        Error::Failed(why) if why.starts_with("devices.show: ") && why.contains("vvss")
+    ));
+    assert_eq!(listed(&session), Vec::<String>::new());
+    // A listing has no plot prefix.
     assert_eq!(
-        execute(
-            &with_text(&deck, "readback.txt", "operating point"),
+        executed(
+            &with_listing(&deck, "devices.show", "operating point"),
             &directory,
             &solver,
             &files
         )
         .unwrap_err(),
-        Error::Failed("readback.txt is a text output, which has no plot prefix".to_string())
+        Error::Usage("devices.show is a text output, which has no plot prefix".to_string())
     );
     // A session whose ngspice printed an error fails, though it exited 0
     // and wrote its outputs; its warnings are none.
@@ -2025,7 +2146,7 @@ fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
         ("Warning: Dynamic gmin stepping failed\n", false),
     ] {
         fs::write(directory.join("printed"), printed).unwrap();
-        let found = execute(&request, &directory, &solver, &files);
+        let found = executed(&request, &directory, &solver, &files);
         if error {
             let line = printed.trim_end();
             assert_eq!(
@@ -2040,6 +2161,164 @@ fn a_text_output_is_returned_as_it_is_where_it_is_utf8() {
 }
 
 #[test]
+fn a_plots_vector_that_its_table_doesnt_name_fails_the_session() {
+    // The stand-in writes an operating point of `v(out)`, which a table of
+    // `v(other)` doesn't name; the session fails before it publishes.
+    let (directory, ngspice) = stand_in(
+        "kernel-unnamed",
+        "#!/bin/sh\ncp \"$WHERE/plot.raw\" point.raw\n",
+    );
+    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let mut given = request("* deck\n");
+    given.tables = vec![table_of(["v(other)"])];
+    let session = directory.join("session");
+    let files = files_in(&session, &["point.arrow"]);
+    assert_eq!(
+        executed(&given, &directory, &solver, &files).unwrap_err(),
+        Error::Failed(
+            "point.raw: plot \"Operating Point\" (op): vector \"v(out)\" is not in the \
+             request's table\n"
+                .to_string()
+        )
+    );
+    assert_eq!(listed(&session), Vec::<String>::new());
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_request_that_its_compile_program_got_wrong_fails_before_ngspice_runs() {
+    // Checked before ngspice runs: no ngspice is there.
+    let solver = Solver {
+        ngspice: PathBuf::from("/no/ngspice"),
+        environment: Vec::new(),
+        deadline: Some(60),
+    };
+    let directory = scratch("kernel-refused");
+    let files = files_in(&directory, &["point.arrow"]);
+    let failed = |given: &SessionRequest| match executed(given, &directory, &solver, &files) {
+        Err(Error::Usage(why)) => why,
+        found => panic!("{found:?}"),
+    };
+    assert_eq!(
+        execute(b"\xff", &directory, &solver, &files).unwrap_err(),
+        Error::Usage(
+            "the request doesn't read: ".to_string()
+                + &SessionRequest::decode_from_slice(b"\xff")
+                    .unwrap_err()
+                    .to_string()
+        )
+    );
+    let mut given = request("* deck\n");
+    given.outputs.clear();
+    assert_eq!(
+        failed(&given),
+        "a simulation must request at least one output"
+    );
+    let mut given = request("* deck\n");
+    given.outputs[0].kind = EnumValue::from(output::Kind::KIND_UNSPECIFIED);
+    assert_eq!(failed(&given), "point.raw is an output of no kind");
+    let mut given = request("* deck\n");
+    given.outputs[0].result = "plots/point.arrow".to_string();
+    assert_eq!(
+        failed(&given),
+        "point.raw: its plot's file \"plots/point.arrow\" isn't a basename ending with .arrow"
+    );
+    let mut given = request("* deck\n");
+    given.outputs[0].table = 1;
+    assert_eq!(
+        failed(&given),
+        "point.raw: its table 1 is past the request's 1"
+    );
+    let mut given = request("* deck\n");
+    given.outputs[0].role = "transient".to_string();
+    assert_eq!(failed(&given), "point.raw: unknown plot role \"transient\"");
+    let mut given = request("* deck\n");
+    given.outputs.push(Output {
+        name: "other.raw".to_string(),
+        ..given.outputs[0].clone()
+    });
+    assert_eq!(failed(&given), "the plots' files must be unique");
+    let mut given = with_listing("* deck\n", "devices.show", "");
+    given.outputs[1].result = String::new();
+    assert_eq!(failed(&given), "devices.show names no result");
+    let mut given = with_listing("* deck\n", "devices.show", "");
+    given.devices[0].ngspice = "VVDD".to_string();
+    assert!(failed(&given).contains("VVDD"));
+    let mut given = request("* deck\n");
+    given.outputs.push(Output {
+        name: "stress_1.show".to_string(),
+        kind: EnumValue::from(output::Kind::READ_BACK),
+        seed: 1,
+        result: "read_back_1".to_string(),
+        ..Default::default()
+    });
+    assert_eq!(
+        failed(&given),
+        "the request reads back without what its read-backs are held to"
+    );
+    let mut given = request("* deck\n");
+    given.read_back = MessageField::some(Default::default());
+    assert_eq!(
+        failed(&given),
+        "the request holds read-backs to what it reads nothing back of"
+    );
+    // Read-backs declared wrongly are refused before ngspice runs, as the
+    // missing ngspice shows, never after it: what they are held to empty,
+    // and a seed's negated read-back without its own.
+    let read_back = |name: &str, negated: bool| Output {
+        name: name.to_string(),
+        kind: EnumValue::from(output::Kind::READ_BACK),
+        seed: 1,
+        negated,
+        result: "read_back_1".to_string(),
+        ..Default::default()
+    };
+    let mut given = request("* deck\n");
+    given.outputs.push(read_back("stress_1.show", false));
+    given.read_back = MessageField::some(Default::default());
+    assert_eq!(failed(&given), "read_back.whole must be non-empty");
+    let mut given = request("* deck\n");
+    given.outputs.push(read_back("stress_1n.show", true));
+    given.read_back = MessageField::some(ReadBack {
+        whole: "read_back".to_string(),
+        ..Default::default()
+    });
+    assert_eq!(
+        failed(&given),
+        "read-back record \"read_back_1\" (seed 1) has a negated read-back without its \
+         non-negated read-back"
+    );
+    // A result's name that two outputs publish: two listings', and a
+    // listing's and a read-back's record.
+    let mut given = with_listing("* deck\n", "a.show", "");
+    given.outputs.push(listing_output("b.show", "0_devices"));
+    assert_eq!(
+        failed(&given),
+        "b.show: its result \"0_devices\" is another output's too"
+    );
+    let mut given = with_listing("* deck\n", "a.show", "");
+    given.outputs[1].result = "read_back_1".to_string();
+    given.outputs.push(read_back("stress_1.show", false));
+    given.read_back = MessageField::some(ReadBack {
+        whole: "read_back".to_string(),
+        ..Default::default()
+    });
+    assert_eq!(
+        failed(&given),
+        "a.show: its result \"read_back_1\" is another output's too"
+    );
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
 fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
     // Checked before ngspice runs: no ngspice is there.
     let solver = Solver {
@@ -2049,13 +2328,11 @@ fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
     };
     let directory = scratch("kernel-files");
     let mut given = request("* deck\n");
-    given.outputs.push(Output {
-        name: "0_devices.show".to_string(),
-        plot_prefix: String::new(),
-        text: true,
-    });
+    given
+        .outputs
+        .push(listing_output("0_devices.show", "0_devices"));
     let usage = |given: &SessionRequest, files: &Files| {
-        execute(given, &directory, &solver, files).unwrap_err()
+        executed(given, &directory, &solver, files).unwrap_err()
     };
     // A plot without its file, a file of no plot, and a file of a text
     // output.
@@ -2088,7 +2365,7 @@ fn the_files_given_are_the_requests_plots_beside_its_protobuf() {
     given.outputs[0].name = "point.plot".to_string();
     assert_eq!(
         usage(&given, &files_in(&directory, &[])),
-        Error::Failed("point.plot is a plot, whose output's name ends with .raw".to_string())
+        Error::Usage("point.plot is a plot, whose output's name ends with .raw".to_string())
     );
     // The right files pass the check, and the missing ngspice fails.
     given.outputs[0].name = "point.raw".to_string();
@@ -2113,7 +2390,7 @@ fn files_given_other_than_the_kernel_derives_them_are_a_wrong_command_line() {
     let session = directory.join("run");
     fs::create_dir_all(&session).unwrap();
     let refused = |given: &SessionRequest, files: &Files| {
-        let found = execute(given, &directory, &solver, files).unwrap_err();
+        let found = executed(given, &directory, &solver, files).unwrap_err();
         // Nothing written, in the session's directory or beside it.
         assert_eq!(listed(&session), Vec::<String>::new());
         assert_eq!(listed(&directory), ["run"]);
@@ -2175,11 +2452,7 @@ fn files_given_other_than_the_kernel_derives_them_are_a_wrong_command_line() {
     let mut two = request("* deck\n");
     two.outputs = ["Point.raw", "point.raw"]
         .into_iter()
-        .map(|name| Output {
-            name: name.to_string(),
-            plot_prefix: "operating point".to_string(),
-            text: false,
-        })
+        .map(|name| plot_output(name, "operating point", "op"))
         .collect();
     let upper = format!("{run}/Point.arrow");
     assert_eq!(
@@ -2201,7 +2474,7 @@ fn two_files_of_a_session_that_a_filesystem_takes_for_one_fail_it_publishing_not
     let _ = fs::remove_dir_all(&directory);
     let (given, ran, files) = two_plots(&directory);
     let target = files.directory().to_path_buf();
-    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let targets = files.of(&["0_0.arrow", "0_1.arrow"]).unwrap();
     let beside = || -> Vec<String> {
         listed(&directory)
             .into_iter()
@@ -2211,7 +2484,7 @@ fn two_files_of_a_session_that_a_filesystem_takes_for_one_fail_it_publishing_not
     for taken in ["0_1.arrow", SESSION] {
         let session = Session::create(&target).unwrap();
         fs::write(session.file(OsStr::new(taken)), b"another").unwrap();
-        let found = outputs(&given, &ran, &targets, "", &session)
+        let found = outputs(&given, "", &ran, &targets, "", &session)
             .and_then(|result| published(session, &result))
             .unwrap_err();
         let path = target.join(taken);
@@ -2240,11 +2513,7 @@ fn two_plots(directory: &Path) -> (SessionRequest, PathBuf, Files) {
     let mut given = request("* deck\n");
     given.outputs = ["0_0.raw", "0_1.raw"]
         .into_iter()
-        .map(|name| Output {
-            name: name.to_string(),
-            plot_prefix: "operating point".to_string(),
-            text: false,
-        })
+        .map(|name| plot_output(name, "operating point", "op"))
         .collect();
     let target = directory.join("session");
     let files = Files {
@@ -2266,11 +2535,11 @@ fn a_published_file_that_doesnt_open_where_it_was_asked_for_fails_the_session_as
     fs::create_dir_all(&directory).unwrap();
     let (given, ran, files) = two_plots(&directory);
     let target = files.directory().to_path_buf();
-    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let targets = files.of(&["0_0.arrow", "0_1.arrow"]).unwrap();
     let simulated = |open: &dyn Fn(&Path) -> io::Result<File>| {
         let _ = fs::remove_dir_all(&target);
         let session = Session::create(&target).unwrap();
-        outputs(&given, &ran, &targets, "", &session)
+        outputs(&given, "", &ran, &targets, "", &session)
             .and_then(|result| published(session, &result))
             .and_then(|()| opened(&files, open))
     };
@@ -2320,13 +2589,13 @@ fn a_session_named_as_the_directory_that_the_kernel_would_write_is_published_by_
         session: target.join(SESSION),
         plots: vec![target.join("0_0.arrow"), target.join("0_1.arrow")],
     };
-    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let targets = files.of(&["0_0.arrow", "0_1.arrow"]).unwrap();
     let mut numbers = 0..;
     let session = Session::numbered(&target, || numbers.next().unwrap(), one_directory).unwrap();
     let next = directory.join(format!(".{process}-1.writing"));
     assert_eq!(session.written, next);
     assert!(!target.exists());
-    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    let result = outputs(&given, "", &ran, &targets, "", &session).unwrap();
     assert!(!target.exists());
     assert_eq!(listed(&next), ["0_0.arrow", "0_1.arrow"]);
     published(session, &result).unwrap();
@@ -2357,7 +2626,7 @@ fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_anoth
     fs::create_dir_all(&directory).unwrap();
     let (given, ran, files) = two_plots(&directory);
     let target = files.directory().to_path_buf();
-    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let targets = files.of(&["0_0.arrow", "0_1.arrow"]).unwrap();
     let process = std::process::id();
     let made = |n: u64| directory.join(format!(".{process}-{n}.writing"));
     let beside = || -> Vec<String> {
@@ -2382,7 +2651,7 @@ fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_anoth
     assert_eq!(session.written, made(1));
     assert_eq!(beside(), [format!(".{process}-1.writing")]);
     assert!(!target.exists());
-    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    let result = outputs(&given, "", &ran, &targets, "", &session).unwrap();
     assert!(!target.exists());
     published(session, &result).unwrap();
     opened(&files, |path| File::open(path)).unwrap();
@@ -2489,7 +2758,7 @@ fn a_name_that_is_taken_is_passed_over_and_its_directory_left_as_it_is() {
     fs::create_dir_all(&directory).unwrap();
     let (given, ran, files) = two_plots(&directory);
     let target = files.directory().to_path_buf();
-    let targets = files.of(&["0_0.raw", "0_1.raw"]).unwrap();
+    let targets = files.of(&["0_0.arrow", "0_1.arrow"]).unwrap();
     let process = std::process::id();
     let made = |n: u64| directory.join(format!(".{process}-{n}.writing"));
     let leave = |n: u64| {
@@ -2517,7 +2786,7 @@ fn a_name_that_is_taken_is_passed_over_and_its_directory_left_as_it_is() {
     let mut numbers = 0..;
     let session = Session::numbered(&target, || numbers.next().unwrap(), one_directory).unwrap();
     assert_eq!(session.written, made(1));
-    let result = outputs(&given, &ran, &targets, "", &session).unwrap();
+    let result = outputs(&given, "", &ran, &targets, "", &session).unwrap();
     published(session, &result).unwrap();
     opened(&files, |path| File::open(path)).unwrap();
     assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
@@ -2603,11 +2872,7 @@ fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
     let mut given = request("* deck\n");
     given.outputs = ["0_0.raw", "0_1.raw"]
         .into_iter()
-        .map(|name| Output {
-            name: name.to_string(),
-            plot_prefix: "operating point".to_string(),
-            text: false,
-        })
+        .map(|name| plot_output(name, "operating point", "op"))
         .collect();
     let session = directory.join("session");
     let files = files_in(&session, &["0_0.arrow", "0_1.arrow"]);
@@ -2637,7 +2902,7 @@ fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
     .unwrap();
     // Into an empty directory, as Bazel makes the parent of an action's
     // outputs: published whole.
-    execute(&given, &directory, &solver, &files).unwrap();
+    executed(&given, &directory, &solver, &files).unwrap();
     let complete = contents();
     let names: Vec<&str> = complete.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["0_0.arrow", "0_1.arrow", "session.binpb"]);
@@ -2655,7 +2920,7 @@ fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
         ))
     };
     assert_eq!(
-        execute(&given, &directory, &solver, &files).unwrap_err(),
+        executed(&given, &directory, &solver, &files).unwrap_err(),
         refused("holds files")
     );
     assert_eq!(contents(), complete);
@@ -2663,14 +2928,14 @@ fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
     fs::create_dir(&session).unwrap();
     fs::write(session.join("other"), b"kept").unwrap();
     assert_eq!(
-        execute(&given, &directory, &solver, &files).unwrap_err(),
+        executed(&given, &directory, &solver, &files).unwrap_err(),
         refused("holds files")
     );
     assert_eq!(contents(), [("other".to_string(), b"kept".to_vec())]);
     fs::remove_dir_all(&session).unwrap();
     fs::write(&session, b"a file").unwrap();
     assert_eq!(
-        execute(&given, &directory, &solver, &files).unwrap_err(),
+        executed(&given, &directory, &solver, &files).unwrap_err(),
         refused("isn't a directory")
     );
     assert_eq!(fs::read(&session).unwrap(), b"a file");
@@ -2688,18 +2953,18 @@ fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
     fs::create_dir(&stopped).unwrap();
     fs::write(directory.join("second.raw"), plot_of("AC Analysis", 4.5)).unwrap();
     assert_eq!(
-        execute(&given, &directory, &solver, &files).unwrap_err(),
+        executed(&given, &directory, &solver, &files).unwrap_err(),
         Error::Failed("0_1.raw: expected 'operating point', received 'AC Analysis'\n".to_string())
     );
     assert_eq!(contents(), Vec::new());
     fs::remove_dir(&session).unwrap();
-    assert!(execute(&given, &directory, &solver, &files).is_err());
+    assert!(executed(&given, &directory, &solver, &files).is_err());
     assert!(!session.exists());
     let mut long = format!("Title: {}\n", "x".repeat(1 << 20)).into_bytes();
     long.extend_from_slice(&plot_of("Operating Point", 2.5));
     fs::write(directory.join("second.raw"), long).unwrap();
     fs::write(directory.join("first.raw"), plot_of("Operating Point", 1.5)).unwrap();
-    execute(&given, &directory, &solver, &files).unwrap();
+    executed(&given, &directory, &solver, &files).unwrap();
     assert_eq!(contents(), complete);
     assert_eq!(beside(), [".1-0.writing"]);
     assert!(stopped.is_dir());
@@ -2779,7 +3044,7 @@ fn past_deadline(
         };
         let (started, began) = (SystemTime::now(), Instant::now());
         let files = files_in(&directory.join("session"), &["point.arrow"]);
-        let error = execute(&request("* deck\n"), directory, &solver, &files).unwrap_err();
+        let error = executed(&request("* deck\n"), directory, &solver, &files).unwrap_err();
         let elapsed = began.elapsed();
         drop(release);
         let reached = in_time(marker, started, deadline);
@@ -2862,7 +3127,7 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
         deadline: Some(60),
     };
     let files = files_in(&directory.join("session"), &["point.arrow"]);
-    let error = execute(
+    let error = executed(
         &request("* deck\n"),
         &directory,
         &solver(directory.join("missing")),
@@ -2877,7 +3142,7 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
         "kernel-io-output",
         "#!/bin/sh\n: > point.raw\nchmod 000 point.raw\n",
     );
-    let error = execute(
+    let error = executed(
         &request("* deck\n"),
         &directory,
         &solver(unreadable),
@@ -2889,7 +3154,7 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
         "{error:?}"
     );
     let (_, silent) = stand_in("kernel-io-missing", "#!/bin/sh\nexit 0\n");
-    let error = execute(&request("* deck\n"), &directory, &solver(silent), &files).unwrap_err();
+    let error = executed(&request("* deck\n"), &directory, &solver(silent), &files).unwrap_err();
     assert_eq!(error, Error::Failed("missing point.raw:\n".to_string()));
     for name in ["kernel-io", "kernel-io-output", "kernel-io-missing"] {
         fs::remove_dir_all(scratch(name)).unwrap();

@@ -21,11 +21,13 @@ rust_library(
     crate_name = "solver_kernel",
     edition = RUST_EDITION,
     deps = [
-        "//ledare/sim:session_rust_proto",
+        "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/waveforms:writer",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "//ledare/toolbox/ngspice/convert",
         "//ledare/toolbox/ngspice/words",
+        "@crates//:buffa",
         "@crates//:sha2",
-        "@rrprd//:prost",
     ],
 )
 
@@ -40,7 +42,11 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":solver",
     edition = RUST_EDITION,
-    deps = ["@crates//:libc"],
+    deps = [
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim:vector_rust_proto",
+        "@crates//:libc",
+    ],
 )
 
 # The solver kernel, the ngspice simulator's solve program
@@ -57,8 +63,6 @@ rust_binary(
     rustc_env = {"NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)"},
     deps = [
         ":solver",
-        "//ledare/sim:session_rust_proto",
-        "@rrprd//:prost",
         "@rules_rust//rust/runfiles",
     ],
 )

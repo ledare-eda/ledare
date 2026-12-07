@@ -72,6 +72,7 @@ fn stored_channel_beside(
             .map(|name| Vector {
                 name: name.clone(),
                 kind: "voltage".to_string(),
+                unit: "V".to_string(),
             })
             .collect(),
     };

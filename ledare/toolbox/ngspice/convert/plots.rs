@@ -11,6 +11,11 @@ use sim_label::{Identity, Kind, Role, kind_of_quantity, quantities};
 
 use crate::ConvertError;
 
+/// The vector of a capture's mark of no operating point, as ngspice writes
+/// the deck's `write $ledare_point no_operating_point`, which the capture's
+/// plot holds alone where the operating point fails.
+const NO_POINT: &str = "no_operating_point";
+
 /// One renamed vector of a plot: its canonical escaped Ledare label
 /// (`sim_label::label`), its Ledare kind, and its unit from Ledare's unit
 /// registry.
@@ -172,12 +177,18 @@ impl CompiledTable {
         self.by_ngspice.get(&lower)
     }
 
-    /// Renames every vector of a raw plot in order, preserving duplicates.
+    /// Renames every vector of a raw plot in order, preserving duplicates,
+    /// the plot's vectors being the table's exactly, in both directions:
+    /// each of the plot's is the table's, and each of the table's is the
+    /// plot's, once or more. A capture's plot is the table's but its mark of
+    /// no operating point, or that mark alone, which the deck writes where
+    /// the operating point fails (`no_operating_point`).
     ///
     /// # Errors
     ///
-    /// Returns [`ConvertError`] naming the unmapped vector and the plot if
-    /// any vector of `ngspice_names` is absent from the table.
+    /// Returns [`ConvertError`] naming the vector and the plot if any vector
+    /// of `ngspice_names` is absent from the table, or a vector of the table
+    /// from the plot.
     pub fn rename_plot<S: AsRef<str>>(
         &self,
         plot_name: &str,
@@ -185,6 +196,7 @@ impl CompiledTable {
         ngspice_names: impl IntoIterator<Item = S>,
     ) -> Result<RenamedPlot, ConvertError> {
         let mut vectors = Vec::new();
+        let mut written: BTreeSet<String> = BTreeSet::new();
         for name in ngspice_names {
             let raw = name.as_ref();
             let lower = raw.to_ascii_lowercase();
@@ -195,6 +207,29 @@ impl CompiledTable {
                 ))
             })?;
             vectors.push(renamed.clone());
+            written.insert(lower);
+        }
+        let mark = NO_POINT;
+        let expected: BTreeSet<&str> = if self.role == Role::Capture && written.contains(mark) {
+            BTreeSet::from([mark])
+        } else {
+            self.by_ngspice
+                .keys()
+                .map(String::as_str)
+                .filter(|name| self.role != Role::Capture || *name != mark)
+                .collect()
+        };
+        if let Some(missing) = expected.iter().find(|name| !written.contains(**name)) {
+            return Err(ConvertError(format!(
+                "plot {plot_name:?} ({}): the request's table's vector {missing:?} is not in the plot",
+                self.role
+            )));
+        }
+        if let Some(extra) = written.iter().find(|name| !expected.contains(name.as_str())) {
+            return Err(ConvertError(format!(
+                "plot {plot_name:?} ({}): vector {extra:?} is not in the plot that the table names",
+                self.role
+            )));
         }
         Ok(RenamedPlot {
             role: self.role,

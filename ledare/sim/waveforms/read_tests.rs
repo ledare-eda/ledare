@@ -37,7 +37,7 @@ use arrow_schema::{DataType, Field, Metadata, Schema};
 use flatbuffers::{FlatBufferBuilder, WIPOffset};
 use waveforms_read::{ReadError, Values, Waveforms};
 use waveforms_write::{
-    KIND_KEY, NAME_KEY, PLOT_KEY, Plot, VERSION, VERSION_KEY, Vector, write_points,
+    KIND_KEY, NAME_KEY, PLOT_KEY, Plot, UNIT_KEY, VERSION, VERSION_KEY, Vector, write_points,
 };
 
 /// A path for a test's file, in the test's temporary directory.
@@ -78,14 +78,20 @@ fn small(names: &[&str]) -> (Plot, Vec<u8>) {
 /// `names`' voltages, each value its column, its point and `base`, so that
 /// two files of other bases hold other values.
 fn plot_file(complex: bool, names: &[&str], base: f64) -> (Plot, Vec<u8>) {
-    let sweep = if complex { "frequency" } else { "time" };
+    let (sweep, unit) = if complex {
+        ("frequency", "Hz")
+    } else {
+        ("time", "s")
+    };
     let mut vectors = vec![Vector {
         name: sweep.to_string(),
         kind: sweep.to_string(),
+        unit: unit.to_string(),
     }];
     vectors.extend(names.iter().map(|name| Vector {
         name: name.to_string(),
         kind: "voltage".to_string(),
+        unit: "V".to_string(),
     }));
     let plot = Plot {
         name: if complex {
@@ -111,7 +117,7 @@ fn plot_file(complex: bool, names: &[&str], base: f64) -> (Plot, Vec<u8>) {
 /// format's metadata, written with `options`.
 fn arrow_file(field: Field, array: ArrayRef, version: &str, options: IpcWriteOptions) -> Vec<u8> {
     let field = field.with_metadata(
-        [(NAME_KEY, "v(a)"), (KIND_KEY, "voltage")]
+        [(NAME_KEY, "v(a)"), (KIND_KEY, "voltage"), (UNIT_KEY, "V")]
             .into_iter()
             .collect::<Metadata>(),
     );
@@ -160,6 +166,7 @@ fn a_vector_is_found_by_position_metadata_or_name() {
     let other = Vector {
         name: "v(a)".to_string(),
         kind: "current".to_string(),
+        unit: "A".to_string(),
     };
     assert_eq!(file.find(&other), None);
     let Values::Real(series) = file.vector(3).expect("vector 3") else {
@@ -220,10 +227,11 @@ fn a_dictionary_is_refused() {
 #[test]
 fn another_version_is_refused() {
     let (field, array) = doubles(&[1.0, 2.0]);
-    let file = arrow_file(field.clone(), array.clone(), "2", options());
+    // Version 1, whose names were ngspice's, is another version.
+    let file = arrow_file(field.clone(), array.clone(), "1", options());
     let error = refused("version.arrow", &file);
     assert!(
-        error.contains("of the format's version Some(\"2\")"),
+        error.contains("of the format's version Some(\"1\")"),
         "{error}"
     );
     let v4 = IpcWriteOptions::try_new(64, false, MetadataVersion::V4).expect("V4");
@@ -342,6 +350,7 @@ fn columns_values_at_points_are_their_values() {
             .map(|name| Vector {
                 name: name.clone(),
                 kind: "voltage".to_string(),
+                unit: "V".to_string(),
             })
             .collect(),
     };
@@ -685,7 +694,7 @@ fn a_buffer_aligned_to_8_bytes_not_64_is_refused() {
     // at a multiple of 64, the buffer's place is what is wrong.
     let field = |name: &str| {
         Field::new(name, DataType::Float64, false).with_metadata(
-            [(NAME_KEY, name), (KIND_KEY, "voltage")]
+            [(NAME_KEY, name), (KIND_KEY, "voltage"), (UNIT_KEY, "V")]
                 .into_iter()
                 .collect::<Metadata>(),
         )
@@ -1158,6 +1167,7 @@ fn a_schema_that_shares_much_verifies_though_its_charge_exceeds_its_size() {
             .map(|_| Vector {
                 name: "x".to_string(),
                 kind: "v".to_string(),
+                unit: "V".to_string(),
             })
             .collect(),
     };

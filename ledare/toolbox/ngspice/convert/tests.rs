@@ -240,6 +240,104 @@ fn same_ngspice_name_maps_differently_across_roles() {
     );
 }
 
+/// A plot's vectors are its table's exactly, in both directions: a vector
+/// of the table that the plot lacks fails it, repeated vectors are kept, and
+/// a capture is its table but the mark of no operating point, or the mark
+/// alone.
+#[test]
+fn a_plot_is_its_tables_vectors_in_both_directions() {
+    let table = Table {
+        vectors: vec![
+            named("time", "time", &[], "time", "s"),
+            named("v(out)", "voltage", &["out"], "voltage", "V"),
+            named("v(ghost)", "voltage", &["ghost"], "voltage", "V"),
+        ],
+        ..Default::default()
+    };
+    let compiled = CompiledTable::from_proto("tran", &table).expect("table");
+    let err = compiled
+        .rename_plot("Transient Analysis", false, ["time", "v(out)"])
+        .expect_err("a vector of the table that the plot lacks");
+    assert_eq!(
+        err.0,
+        "plot \"Transient Analysis\" (tran): the request's table's vector \"v(ghost)\" is not in the plot"
+    );
+    let renamed = compiled
+        .rename_plot(
+            "Transient Analysis",
+            false,
+            ["time", "v(out)", "v(ghost)", "v(out)"],
+        )
+        .expect("each of the table's, one twice");
+    assert_eq!(renamed.vectors.len(), 4);
+    assert_eq!(renamed.vectors[1], renamed.vectors[3]);
+
+    // A device's noise total that ngspice didn't write, as of a PDK cell's
+    // piece written `noisy=0`, which the compile program holds noisy: the
+    // words name the plot's role and the missing total by its name, which
+    // holds its device's.
+    let totals = Table {
+        vectors: vec![
+            named("v(onoise_total)", "output_noise_total", &[], "voltage", "V"),
+            named("v(inoise_total)", "input_noise_total", &[], "voltage", "V"),
+            named(
+                "v(onoise_total.r.xdut.xr1.r0)",
+                "noise_total",
+                &["DUT", "R1"],
+                "voltage",
+                "V",
+            ),
+        ],
+        ..Default::default()
+    };
+    let compiled = CompiledTable::from_proto("noise_totals", &totals).expect("totals' table");
+    let err = compiled
+        .rename_plot(
+            "Integrated Noise",
+            false,
+            ["v(onoise_total)", "v(inoise_total)"],
+        )
+        .expect_err("a device's total missing");
+    assert_eq!(
+        err.0,
+        "plot \"Integrated Noise\" (noise_totals): the request's table's vector \
+         \"v(onoise_total.r.xdut.xr1.r0)\" is not in the plot"
+    );
+
+    let capture = Table {
+        vectors: vec![
+            named(
+                "no_operating_point",
+                "no_operating_point",
+                &[],
+                "none",
+                "1",
+            ),
+            named("v(out)", "voltage", &["out"], "voltage", "V"),
+            named("v(in)", "voltage", &["in"], "voltage", "V"),
+        ],
+        ..Default::default()
+    };
+    let compiled = CompiledTable::from_proto("capture", &capture).expect("capture table");
+    compiled
+        .rename_plot("Operating Point", false, ["v(in)", "v(out)"])
+        .expect("an operating point");
+    compiled
+        .rename_plot("Operating Point", false, ["no_operating_point"])
+        .expect("no operating point");
+    let err = compiled
+        .rename_plot("Operating Point", false, ["v(out)"])
+        .expect_err("a saved vector missing");
+    assert!(err.0.contains("\"v(in)\" is not in the plot"), "{err}");
+    let err = compiled
+        .rename_plot("Operating Point", false, ["no_operating_point", "v(out)"])
+        .expect_err("the mark beside a saved vector");
+    assert!(
+        err.0.contains("\"v(out)\" is not in the plot that the table names"),
+        "{err}"
+    );
+}
+
 #[test]
 fn unmapped_vector_fails_naming_vector_and_plot() {
     let table = Table {

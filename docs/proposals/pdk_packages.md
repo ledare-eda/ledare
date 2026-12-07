@@ -3093,7 +3093,10 @@ not columns: a complex plot's two parts of a vector are its two columns.
 - **A table is a role's.** Each plot names its role's table, so that one name of
   ngspice's is one vector in the plots of one role, and may be another vector in
   another role's. A session of several members has one table of each role, which
-  they share, as members differ only in their sources' values.
+  they share, as members differ only in their sources' values and in the nets
+  inside instances that their captures keep; where the captures keep different
+  ones, each member's capture names a capture table of its own, as one of every
+  member's would name nets that a member's plot lacks (step 6.6's review).
 - **A table is its deck's,** by the rules of [Ledare's names](#ledares-names),
   and names every vector that the deck makes ngspice save.
 - **No name of ngspice's is two vectors.** The compile program refuses a table

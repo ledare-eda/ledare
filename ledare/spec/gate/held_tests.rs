@@ -77,6 +77,7 @@ fn vector(name: &str, kind: &str) -> Vector {
     Vector {
         name: name.to_string(),
         kind: kind.to_string(),
+        unit: String::new(),
     }
 }
 

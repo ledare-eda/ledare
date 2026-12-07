@@ -191,7 +191,10 @@ pyo3_module(
     testonly = True,
     srcs = ["writer_extension.rs"],
     module = "_writer",
-    deps = [":writer"],
+    deps = [
+        ":writer",
+        "//ledare/sim/names:label",
+    ],
 )
 
 # The test-only writer binding: real, complex and empty plots, bit-exact

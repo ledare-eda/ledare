@@ -26,6 +26,7 @@ use compile_rust_proto::ledare::sim::{
 use estimate_part_rust_proto::ledare::{ClassStress, DiffusionStress, EstimatePart, estimate_part};
 use index_rust_proto::ledare::sim::{Bindings, Bound, Compiled, Vectors};
 use kept_rust_proto::ledare::sim::Kept;
+use lowered_proto::ledare::toolbox::ngspice::LoweredRequest as LegacyProstRequest;
 use ngspice_convert::{
     CompiledTable, DeviceTable, convert_listing, convert_read_backs, rename_output_plot,
 };
@@ -49,7 +50,6 @@ use request_rust_proto::ledare::toolbox::ngspice::{
     SessionRequest as NgspiceSessionRequest, Table, output as ngspice_output,
 };
 use result_rust_proto::ledare::sim::{Count, Record, Values};
-use session_proto::ledare::sim::SessionRequest as LegacyProstRequest;
 use sim_compile::deck;
 use sim_names::Role;
 use simulation_rust_proto::ledare::{
@@ -4583,6 +4583,48 @@ fn gate_case_one_member_from_two_fixtures_probes_units_and_declined_estimate() {
     let err = compile_stage(&config, &conflict_sim, 0, None)
         .expect_err("one simulation referencing two choices for the same estimate name");
     assert_eq!(err.exit_code(), 2);
+}
+
+/// A noise analysis's totals' table names no total of a resistor written
+/// `noisy=0`, a switch's control's, which the deck saves as it saves every
+/// resistor's but of which ngspice's noise analysis writes none (pinned
+/// ngspice-47 writes `v(onoise_total_rr1)` and no `v(onoise_total_rs1#control)`
+/// of this deck), so that the plot of the totals is the table's exactly.
+#[test]
+fn a_noise_tables_totals_name_no_noiseless_resistor() {
+    let deck = concat!(
+        "* ledare testbench switch_noise\n",
+        "Rs1#control s1#control 0 1.0 noisy=0\n",
+        "Gs1#control 0 s1#control 0 0 1.0\n",
+        "RR1 in out 1000.0\n",
+        "BS1 out 0 I = 0\n",
+        "VVIN in 0 DC 1.0 AC 1.0 0.0\n",
+        ".control\n",
+        "set filetype=binary\n",
+        "optran 1 1 1 0 0 0\n",
+        "save v(in) v(out) i(VVIN) onoise_spectrum inoise_spectrum onoise_total inoise_total\n",
+        "save onoise_total_rs1#control onoise_total_rr1\n",
+        "destroy all\n",
+        "noise v(out) VVIN dec 10 1.0 1000000.0 1\n",
+        "setplot previous\n",
+        "write /out/0_0.raw all\n",
+        "setplot next\n",
+        "write /out/0_0_noise.raw all\n",
+        "destroy all\n",
+        ".endc\n",
+        ".end\n",
+    );
+    let model = DeckModel::parse(deck, &Pdk::default(), &HashMap::new()).expect("the deck");
+    let table = model
+        .table_for(Role::NoiseTotals)
+        .expect("the totals' table");
+    let names: Vec<&str> = table.vectors.iter().map(|n| n.ngspice.as_str()).collect();
+    assert_eq!(
+        names,
+        ["v(inoise_total)", "v(onoise_total)", "v(onoise_total_rr1)"],
+        "{:?}",
+        table.vectors
+    );
 }
 
 #[test]
