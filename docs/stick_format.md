@@ -280,11 +280,29 @@ layout(
   of `vss` in a subcell crosses its cut so, as `vss` is a port of the block, and
   so does a net that the subcell's devices alone join where the block's own
   layout draws a tap rail of it. Moving a cut changes neither the netlist nor a
-  device's name. A diagram with subcells draws no rows of capacitor units, which
-  each variant refuses at the row, as its cuts count each passive device whole
-  and read no row of units' axis, so a diagram's subcell owns each device whole;
-  a script's subcell may draw some units of a capacitor, which its part counts
-  ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
+  device's name.
+- **A subcell may draw some of a capacitor's units,** in rows of capacitor units
+  (see [Passive rows](#passive-rows)), as a script's subcell may
+  ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)): a
+  capacitor that rows of units draw may stand in several diagrams of the call
+  tree, the block's own layout and its subcells, each some of its units, as each
+  unit is a top plate on a bottom plate of its own. Every other device, and a
+  capacitor that a row of its own (`capacitors`) draws, stays whole in one
+  diagram. The subcell's part owns such a capacitor and counts the units that it
+  and its callees draw of it where they are fewer than its multiplier
+  (part.proto's `units`); the capacitor stands outside its cut too, as the rest
+  of it does, so both of its nets cross the cut. Each diagram's rows hold as
+  many units of it as its own count, its part's less its callees', which the
+  rows' placement checks, and `finish` counts each drawing's units by the top
+  plates among its shapes. A pair whose members rows of units alone draw may
+  stand in tiles, each subcell drawing as many units of one member as of the
+  other about its own axis: a mirrored row of units, whose pattern has a `|`,
+  `"C1 | C2"`, gives a subcell of one frame its axis, as a row of transistors'
+  `|` does, on which its row of cells stands it on its placer's, and its placer
+  credits it with the pair (part.proto's `pictured`).
+  `ledare/tests/paired_tiles_test`'s `diagram_paired` draws a symmetric pair in
+  two tiles so, one unit of each member in each, in a column on the block's
+  axis, and `diagram_paired_through` in a subcell that places the two.
 - **In each variant** ([Each variant checks](#each-variant-checks)), each
   subcell of the call tree there, those that the block's layout calls and those
   that they call, is resolved in its own scope, its `when`s by its own formulas,
@@ -306,17 +324,29 @@ layout(
     instance, of the block's circuit exactly once between them: a second is
     refused at its row, and one that none draws at the block's layout. A diagram
     without subcells leaves the latter to `finish`, as before;
+  - but a capacitor that rows of capacitor units draw may stand in part in
+    several diagrams, its units in all, every diagram's count together, as many
+    as its multiplier, refused at the block's layout otherwise, naming each
+    diagram's count; one that isn't square stands turned a quarter in the
+    block's frame in every diagram that draws it or in none, each diagram's
+    rows' turn composed with the turns of the rows of cells that place it,
+    refused at the later diagram's row otherwise; and one that a row of its own
+    draws in one diagram and rows of units in another is refused;
   - a subcell isn't named after a device or an instance of the block's circuit,
     as the row that calls it places it as an instance of its name;
   - a subcell pins each net that crosses its cut, or passes it through
     (`pass_through`), and pins no other, as no parent would join that pin;
   - no pair of the schematic's, symmetric or mirrored, is split between two
     diagrams, as nothing holds a point of one solve against one of another, a
-    subcell and one that it calls among them;
+    subcell and one that it calls among them; but a pair whose members rows of
+    units alone draw stands in tiles, each diagram that draws units of a member
+    drawing as many of the other, refused at its row otherwise, naming both
+    counts;
   - a subcell that draws a pair, itself or through the subcells that it calls,
-    has a real axis at its x = 0, which its rows align on: one frame, with a row
-    whose pattern has a `|`, or a row of cells that calls a subcell with one,
-    not turned a quarter, which the row stands on its own axis, so that a
+    some units of each member among it, has a real axis at its x = 0, which its
+    rows align on: one frame, with a row, a passive row or a row of capacitor
+    units whose pattern has a `|`, or a row of cells that calls a subcell with
+    one, not turned a quarter, which the row stands on its own axis, so that a
     callee's axis is its caller's, level by level up to the block's;
   - a subcell states no `pins_at`;
   - a subcell turned 90 or 270, in a row of cells of the block's or of a
@@ -1181,8 +1211,13 @@ refuses otherwise, as it refuses a row of units that a statement makes its own
 image, or the image of a row of another kind. A `half_turn` with `about` pairs
 points alone. The statements read a row of units' pads and feet as its contacts,
 a foot at the via at its stub's end, and list a unit's terminal that has no
-image with their unpaired points. A diagram with subcells draws no row of
-capacitor units yet (see [Subcells](#subcells)).
+image with their unpaired points. A subcell's rows of units are drawn, joined
+and stated as the block's own are, and may draw some of a capacitor's units, the
+rest of it drawn by other diagrams (see [Subcells](#subcells)); but in a subcell
+each variant refuses a statement that makes two rows of units each other's
+images, as it refuses one of two rows of a capacitor (see
+[Symmetry](#symmetry)): draw such a pair about the subcell's axis in a row with
+a `|`, or its two rows in the block's own layout.
 
 A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
@@ -2689,9 +2724,10 @@ What follows from the statements:
   capacitor's own image. A `half_turn` with `about` turns about two contacts'
   midpoint, which needn't be the frame's axis on which a row of capacitors is
   centred, and pictures no pair; a `mirror_x` pictures none, as every band is
-  its own image under it. A subcell's layout pictures no pair: its cut carries
-  one axis, across, which its parent credits with every pair that it owns, so
-  each variant refuses a statement there that pairs two rows of capacitors.
+  its own image under it. A subcell's layout pictures no pair so: its cut
+  carries one axis, across, which its parent credits with every pair that it
+  owns, so each variant refuses a statement there that pairs two rows of a
+  capacitor, or two rows of capacitor units.
 - A `mirror_y` without `within` in a layout of one frame asks for the block's
   fill to be mirrored across the drawn box's middle row as well as across its
   axis (`Cell.top_to_bottom`), for a block whose schematic declares mirror
@@ -3360,15 +3396,16 @@ refuses a statement that pairs nodes and has no centre, a written `about` that
 the graph doesn't take, pinned images that the rows place at different widths or
 another image wider than a pinned one, and a matched group whose centroids the
 gaps that the lowering derives could move apart, a row of cells counting its
-subcell's MOSFETs' fingers and capacitors' units and a row of a capacitor its
-units; and, of a subcell whose part holds some of a group of MOSFETs or of
-capacitors and not all, a gap between its rows that the lowering derives, or
-frames side by side, as its placer can't see what such a gap moves (see
-[Subcells](#subcells)). The lowering holds each pair at mirror places, and a
-point that is its own image on the axis; where the contacts keep one off the
-axis, its conflict says where the axis stands. It holds the gaps held equal as
-wide as each other, and refuses images that can't stand. `finish` checks no
-correspondence. The symmetry test compares the extraction through the
+subcell's MOSFETs' fingers and capacitors' units, its part's count of a
+capacitor that it draws in part, and a row of a capacitor its units, and a row
+of capacitor units its occupied places; and, of a subcell whose part holds some
+of a group of MOSFETs or of capacitors and not all, a gap between its rows that
+the lowering derives, or frames side by side, as its placer can't see what such
+a gap moves (see [Subcells](#subcells)). The lowering holds each pair at mirror
+places, and a point that is its own image on the axis; where the contacts keep
+one off the axis, its conflict says where the axis stands. It holds the gaps
+held equal as wide as each other, and refuses images that can't stand. `finish`
+checks no correspondence. The symmetry test compares the extraction through the
 schematic's mirror map, where its `ParasiticSymmetry` asks, and each matched
 group's wiring by the electrical properties that the group asks for; the
 matching test measures the groups' geometry. Neither reads the diagram's

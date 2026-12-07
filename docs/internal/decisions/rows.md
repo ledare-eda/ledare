@@ -144,13 +144,14 @@ schematic's validation do once they are declared. A paired capacitor in a row of
 its own that nothing pictures is refused with what to write: a `mirror_y`, or a
 `half_turn` without `about`, of its frame whose band order pairs its row with
 the row that draws its pair. A subcell pictures no top-to-bottom pair of
-capacitor rows: its part carries one axis, across at its x = 0, only in a layout
-of one frame (a subcell of frames side by side has no one axis, in both Stick's
-`parts::axis` and a script's `plan.rs`), which its parent's check credits with
-every pair that the part owns (as of a one-frame part with a row of transistors,
-resistors, capacitor units or cells with a `|`, or a lone callee with an axis,
-whose vertical axis is the cut's own axis), so a pair pictured top to bottom
-inside it would pass as one mirrored about that axis; both Stick's front end
+capacitor rows, of a capacitor or of capacitor units, a diagram's or a script's:
+its part carries one axis, across at its x = 0, only in a layout of one frame (a
+subcell of frames side by side has no one axis, in both Stick's `parts::axis`
+and a script's `plan.rs`), which its parent's check credits with every pair that
+the part owns (as of a one-frame part with a row of transistors, resistors,
+capacitor units or cells with a `|`, or a lone callee with an axis, whose
+vertical axis is the cut's own axis), so a pair pictured top to bottom inside it
+would pass as one mirrored about that axis; both Stick's front end
 (symmetry.rs's `subcell_capacitor_pairs`) and a script's `images`
 (procedural/frames.rs's `images_in`) refuse the statement that pictures it in a
 subcell's layout, until a cut carries each pair's axis
@@ -477,49 +478,50 @@ open question 2); a capacitor named in several places and several rows, its
 units together as many as its multiplier, in rows of units of one frame alone,
 which the placement checks against the rows that it takes (rows/units.rs,
 native.rs's `units_counted`; `place_frames` refuses any passive device in two
-frames); of a capacitor that the layout and its subcells draw in part, as many
-as its own count, the units that its part counts, or the block's multiplier,
-less those that the parts of the subcells that it places count, which the
-placement's request carries (`PlaceRequest.units`, `rows_inputs::own_units`),
-each frame's rows held to it where they draw some, as a capacitor's units stand
-in one frame, and a count that no frame's rows draw refused of the whole layout,
-the call tree holding the drawings' counts to the multiplier and one quarter
-turn's parity across them (routing.md, "A subcell's part is a cut of its block's
-circuit, ...", its bullet "A capacitor drawn in part"); and `finish` counts a
-drawing's units by the top plates among its shapes, not by its rows' patterns
-(layout_library.md, "A layout flattens each subcell of its stick diagram as
-`finish`'s last step, ..."); a row's units of one capacitor class, which one
-rule draws. A tie beside passive rows alone stands on the frame's axis, as far
-either side of it as their farther edge, as a passive row is centred by its
-places or plates, not its box; beside rows of cells, it spans their cells as
-before, whatever passive row stands by. Each unit's leg is as wide as a via's
-pad of one cut between the bottom plate's metal and the metal above, centred
-under the unit, on the `legs` side, and as long as the descriptor's
-`plate_reach_nm` less the bottom plate's enclosure of the top plate, at least as
-long as it is wide: 0.46 um on gf180mcuD, whose decks take the plate as the top
-plate grown by 1.06 um within the metal that touches it (MIMTM.1), and 0.32 um,
-its width, on sky130A, whose decks don't grow it (`units::leg`); a shorter leg
-is refused. Its terminals are each unit's pad over its top plate, `a`, and its
-leg's foot, `b`, a window as wide as the leg and as long, at its end,
-`<row>.<C>.<a or b>.<k>`, k counting C's units in the row from the left. Its
-bound is the box of its conductors and cuts, the legs among them, so it ends at
-the feet, and keeps the plate's space on the plate's layer as a capacitor row's
-bound does: the feet stand where the decks' plate ends or beyond, so a pad that
-an order holds the bound's space beyond the bound stands the space from the
-decks' plate, whatever its net, which the lowering, taking a pad and its plate
-as one conductor, proves nothing of (proposals/done/expressivity_gaps.md, R66).
-The probe on a placed row (draw/lowering_cases/capacitor_units_tests.rs) draws a
-channel of two nets' tracks between shields below the row, clean on both PDKs,
-and on gf180mcuD the shortest leg with its pad at the bound's space, of units
-upright and of units 5 um by 8 um turned a quarter, clean too, where the
-proposal's probe found MIMTM.1 with a leg 40 nm shorter; of the misses that a
-script's host is to refuse, the lowering refuses a track ordered above a
-legs-down row's bound, and on the probe's graphs completes the order of a pad
-below the bound itself where no order, or one of the tracks' metal alone, holds
-it, as of any route's shape and an object that the proof doesn't take as one
-conductor (docs/lowering.md, "Orders, withins and correspondences"). That holds
-of those graphs alone: one pinned too near was refused, and the final proof
-keeps no space between a route's shape and a netless bound that it overlaps
+frames); of a capacitor that the layout and its subcells draw in part, a
+script's or a diagram's, as many as its own count, the units that its part
+counts, or the block's multiplier, less those that the parts of the subcells
+that it places count, which the placement's request carries
+(`PlaceRequest.units`, `rows_inputs::own_units`), each frame's rows held to it
+where they draw some, as a capacitor's units stand in one frame, and a count
+that no frame's rows draw refused of the whole layout, the call tree holding the
+drawings' counts to the multiplier and one quarter turn's parity across them
+(routing.md, "A subcell's part is a cut of its block's circuit, ...", its bullet
+"A capacitor drawn in part"); and `finish` counts a drawing's units by the top
+plates among its shapes, not by its rows' patterns (layout_library.md, "A layout
+flattens each subcell of its stick diagram as `finish`'s last step, ..."); a
+row's units of one capacitor class, which one rule draws. A tie beside passive
+rows alone stands on the frame's axis, as far either side of it as their farther
+edge, as a passive row is centred by its places or plates, not its box; beside
+rows of cells, it spans their cells as before, whatever passive row stands by.
+Each unit's leg is as wide as a via's pad of one cut between the bottom plate's
+metal and the metal above, centred under the unit, on the `legs` side, and as
+long as the descriptor's `plate_reach_nm` less the bottom plate's enclosure of
+the top plate, at least as long as it is wide: 0.46 um on gf180mcuD, whose decks
+take the plate as the top plate grown by 1.06 um within the metal that touches
+it (MIMTM.1), and 0.32 um, its width, on sky130A, whose decks don't grow it
+(`units::leg`); a shorter leg is refused. Its terminals are each unit's pad over
+its top plate, `a`, and its leg's foot, `b`, a window as wide as the leg and as
+long, at its end, `<row>.<C>.<a or b>.<k>`, k counting C's units in the row from
+the left. Its bound is the box of its conductors and cuts, the legs among them,
+so it ends at the feet, and keeps the plate's space on the plate's layer as a
+capacitor row's bound does: the feet stand where the decks' plate ends or
+beyond, so a pad that an order holds the bound's space beyond the bound stands
+the space from the decks' plate, whatever its net, which the lowering, taking a
+pad and its plate as one conductor, proves nothing of
+(proposals/done/expressivity_gaps.md, R66). The probe on a placed row
+(draw/lowering_cases/capacitor_units_tests.rs) draws a channel of two nets'
+tracks between shields below the row, clean on both PDKs, and on gf180mcuD the
+shortest leg with its pad at the bound's space, of units upright and of units 5
+um by 8 um turned a quarter, clean too, where the proposal's probe found MIMTM.1
+with a leg 40 nm shorter; of the misses that a script's host is to refuse, the
+lowering refuses a track ordered above a legs-down row's bound, and on the
+probe's graphs completes the order of a pad below the bound itself where no
+order, or one of the tracks' metal alone, holds it, as of any route's shape and
+an object that the proof doesn't take as one conductor (docs/lowering.md,
+"Orders, withins and correspondences"). That holds of those graphs alone: one
+pinned too near was refused, and the final proof keeps no space between a
+route's shape and a netless bound that it overlaps
 (routing/lowering/passes/proofs.rs), so a script's host still refuses a stub
 whose via no order holds off its row's bound (step 3). `turned` turns a
 capacitor's units, each about its own centre, 90, 180 or 270 (the user's
