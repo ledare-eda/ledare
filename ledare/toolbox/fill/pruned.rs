@@ -21,6 +21,15 @@
 //! diffusion or GF180MCU's dummy poly2, which stands on its dummy COMP, the
 //! fill refuses the layout, naming the layer (`kept_whole`).
 //!
+//! A block whose fill is mirrored strip by strip, a layout of several
+//! frames' (mirrored.rs's `strips_filled`), is pruned the same way: each
+//! pruning run goes through the block's strips' parts as the block's own run
+//! does, each part's run in the frame of the block's own run of that part
+//! (mirrored.rs's `framed`), which the box and the strip's lines alone set,
+//! so that the squares beside it, fewer where a square gave way, don't move
+//! the generator's lattice; and as each part's fill is its own image in both
+//! runs, the squares that a placement keeps there stay in pairs.
+//!
 //! What the fill writes: no drawn cell but the top's places a fill cell. The
 //! top's fill cell holds the top's own squares and marks, and places, for
 //! each placement of a block below the top at any depth, at that

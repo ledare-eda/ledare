@@ -125,7 +125,9 @@ message Geometry {
   // `within` or a script's `top_to_bottom()`: mirrored across both x = 0 and
   // the middle row inside the symmetric band `[-half, +half]`, and across the
   // middle row alone beyond it. Suits a drawing that is its own image top to
-  // bottom or by a half turn; nothing checks the drawing against it.
+  // bottom or by a half turn; nothing checks the drawing against it. Of a
+  // layout of one frame alone: a layout of several frames lists its strips
+  // instead (`strips`), and the fill refuses a cell that holds both.
   bool top_to_bottom = 16;
   // The rows' tap rows, each as the rows finally stand: the source's
   // distance to its taps' check rebuilds a tap of the rows as they draw it,
@@ -204,6 +206,35 @@ message Geometry {
   // subcell with it. None in a block's cell, which nothing places as a
   // subcell.
   repeated DrawnUnits units = 26;
+  // Of a layout of several frames side by side, the drawn box cut across
+  // into a strip for each frame, left to right, each mirrored about its own
+  // frame's axes where it has them (`FillStrip`), which a block's mirrored
+  // fill reads (`ledare/toolbox/fill/fill.rs`, `mirrored.rs`; the PDK's
+  // `Fill.mirrored` and the module's mirror images still gate it). Empty of
+  // a layout of one frame, which keeps `top_to_bottom`; the fill refuses a
+  // cell that sets both. No layout writes it yet: the drawing program will
+  // (proposals/frame_fill.md, step 2).
+  repeated FillStrip strips = 27;
+}
+
+// A frame's strip of a layout of several frames (`Geometry.strips`): its
+// frame's name, its span across, x0 < x1 in nm in the cell's frame, over the
+// drawn box's full height, the first starting at the box's left edge, each
+// next where the one before it ends, the last ending at the box's right edge;
+// and, where its fill is mirrored, its axes. Left to right about x =
+// `axis_x`, its frame's axis, strictly inside the strip: within the band that
+// the strip spans on both sides of it, `[axis_x - h, axis_x + h]`, `h` the
+// nearer of its edges. Top to bottom about y = `twice_axis_y` / 2, its
+// frame's axis height, strictly inside the drawn box's height, given twice so
+// that an axis halfway between two grid points is exact: within the band
+// that the box spans above and below it. Both within both bands. A strip
+// with neither keeps the generator's own fill.
+message FillStrip {
+  string frame = 1;
+  int64 x0 = 2;
+  int64 x1 = 3;
+  optional int64 axis_x = 4;
+  optional int64 twice_axis_y = 5;
 }
 
 // The top plates that a subcell's finished drawing draws of capacitors that

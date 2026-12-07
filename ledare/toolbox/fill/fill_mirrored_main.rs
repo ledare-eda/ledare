@@ -3,7 +3,9 @@
 
 //! Counts the top cell's own fill polygons when its fill is mirrored across its
 //! drawn box's middle row as well as across its axis, against mirroring across
-//! its axis alone (fill.rs's `count_mirrored`, fill_mirrored.proto): a separate
+//! its axis alone, or, of a layout of several frames whose strips are mirrored
+//! top to bottom, against no strip mirrored top to bottom, naming those
+//! strips' frames (fill.rs's `count_mirrored`, fill_mirrored.proto): a separate
 //! build action (`LedareFillMirrored`, ledare/layout/layout.bzl) consumed only
 //! by the sign-off report. If the axis-only comparison run fails, the program
 //! still exits 0 and writes a record with the top cell's actual counts beside
@@ -19,9 +21,10 @@
 //! `--config` is a binary `ledare.toolbox.fill.FillConfig`
 //! (`ledare/toolbox/fill/config.proto`) naming the PDK's fill generator, with
 //! paths relative to `PDK_ROOT`; empty, absolute, or `..` paths are refused.
-//! Where the top cell's plan does not mirror its fill across the middle row,
-//! writes an empty `FillMirrored` (0 bytes) immediately after validating
-//! `--config` without reading either GDS or running any generator.
+//! Where the top cell's plan mirrors none of its fill top to bottom
+//! (`Plan::top_to_bottom`), writes an empty `FillMirrored` (0 bytes)
+//! immediately after validating `--config` without reading either GDS or
+//! running any generator.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -189,9 +192,12 @@ fn run() -> Result<(), Stop> {
         .map_err(|error| format!("{}: {error}", Path::new(&given["circuit"]).display()))?;
     let planned =
         fill::plans(&cells, &package, pdk.verification.fill.mirrored).map_err(Stop::Fill)?;
-    // Unflagged top cell: write an empty record without reading either GDS or
-    // spawning a generator.
-    if !planned.get(&cells.top).is_some_and(|p| p.across_middle) {
+    // A top cell whose fill nothing mirrors top to bottom: write an empty
+    // record without reading either GDS or spawning a generator.
+    if !planned
+        .get(&cells.top)
+        .is_some_and(fill::Plan::top_to_bottom)
+    {
         return write_file(&given["mirrored"], &FillMirrored::default().encode_to_vec());
     }
     let pdk_root = match &loaded_manifest {

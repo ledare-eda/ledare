@@ -3,7 +3,9 @@
 
 // Tests of mirrored.rs: the regions of rectangles, their parts, growing
 // and shrinking them, the rings, the rectangles of a rectilinear polygon,
-// and the refusal of one that isn't; the images of a polygon's key.
+// and the refusal of one that isn't; the images of a polygon's key; and of a
+// layout of several frames, a strip's parts, their regions, its images about
+// its own lines, its runs' frames, its refusals and its hidden rings.
 // fill_generators_test.rs and fill_pattern_test.rs hold the mirrored fill
 // on the PDKs' own generators.
 
@@ -871,4 +873,359 @@ fn a_huge_array_past_2_31_units_is_refused_before_its_placements_are_made() {
                 .to_string()
         ))
     );
+}
+
+/// The strip of the frame `frame`, from `x0` to `x1` nm, with its lines.
+fn read_strip(
+    frame: &str,
+    x0: i64,
+    x1: i64,
+    axis_x: Option<i64>,
+    twice_axis_y: Option<i64>,
+) -> Strip {
+    Strip {
+        frame: frame.to_string(),
+        x0,
+        x1,
+        axis_x,
+        twice_axis_y,
+    }
+}
+
+/// The strips' tests' drawn box, 40 by 10 um.
+const STRIPS_BOX: BoxNm = (-20_000, 0, 20_000, 10_000);
+
+/// A fill layer whose ring is `edge_nm` wide and whose squares stand
+/// `space_nm` apart.
+fn spaced(edge_nm: i64, space_nm: i64) -> FillLayer {
+    FillLayer {
+        edge_nm,
+        space_nm,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_strips_parts_are_its_bands_about_its_own_axes_and_beyond_them() {
+    // Both ways, each band from the strip's left edge and the box's bottom:
+    // beyond the band top to bottom, mirrored left to right alone, above; and
+    // beyond the band left to right, mirrored top to bottom alone, right.
+    let b = read_strip("b", 0, 12_000, Some(4_000), Some(8_000));
+    let banded = Banded::of(&b, STRIPS_BOX);
+    assert_eq!(
+        (banded.across, banded.up),
+        (Some((0, 8_000)), Some((0, 8_000)))
+    );
+    assert_eq!(
+        banded.parts(),
+        [
+            (Way::Both, (0, 0, 8_000, 8_000)),
+            (Way::LeftRight, (0, 8_000, 8_000, 10_000)),
+            (Way::TopBottom, (8_000, 0, 12_000, 8_000)),
+        ]
+    );
+    // Unequal bands the other way round, the axis height half a nm off the
+    // grid, at 7500.5 nm: each band reaches the strip's right edge and the
+    // box's top, and what lies beyond each stands left and below.
+    let b = read_strip("b", 0, 12_000, Some(10_000), Some(15_001));
+    let banded = Banded::of(&b, STRIPS_BOX);
+    assert_eq!(
+        (banded.across, banded.up),
+        (Some((8_000, 12_000)), Some((5_001, 10_000)))
+    );
+    assert_eq!(
+        banded.parts(),
+        [
+            (Way::Both, (8_000, 5_001, 12_000, 10_000)),
+            (Way::LeftRight, (8_000, 0, 12_000, 5_001)),
+            (Way::TopBottom, (0, 5_001, 8_000, 10_000)),
+        ]
+    );
+    // A band that spans the whole strip leaves no part beyond it; one way
+    // alone is one part; a strip mirrored neither way has none.
+    let centred = read_strip("a", -20_000, 0, Some(-10_000), Some(10_000));
+    assert_eq!(
+        Banded::of(&centred, STRIPS_BOX).parts(),
+        [(Way::Both, (-20_000, 0, 0, 10_000))]
+    );
+    let across = read_strip("a", -20_000, 0, Some(-12_000), None);
+    assert_eq!(
+        Banded::of(&across, STRIPS_BOX).parts(),
+        [(Way::LeftRight, (-20_000, 0, -4_000, 10_000))]
+    );
+    let up = read_strip("c", 12_000, 20_000, None, Some(9_999));
+    assert_eq!(
+        Banded::of(&up, STRIPS_BOX).parts(),
+        [(Way::TopBottom, (12_000, 0, 20_000, 9_999))]
+    );
+    let neither = read_strip("c", 12_000, 20_000, None, None);
+    assert!(Banded::of(&neither, STRIPS_BOX).parts().is_empty());
+}
+
+#[test]
+fn a_parts_region_keeps_the_ring_at_the_box_half_the_space_at_a_seam_and_from_its_lines() {
+    // The ring 100 nm wide, the squares 50 nm apart: 25 nm from a seam and
+    // from an axis.
+    let f = spaced(100, 50);
+    // At the box's left edge and a seam on its right, about its middle: the
+    // ring's width at the left, which is more than the seam's.
+    let a = read_strip("a", -20_000, 0, Some(-10_000), None);
+    let banded = Banded::of(&a, STRIPS_BOX);
+    let [(way, part)] = banded.parts()[..] else {
+        panic!("one part");
+    };
+    assert_eq!(
+        banded.region(way, part, &f),
+        Ok((-19_900, 100, -10_025, 9_900))
+    );
+    // Both ways, at seams on both sides: inside both bands, 25 nm from the
+    // left seam, 25 nm short of each line, the ring's width off the box's
+    // bottom, whose image is the band's top; beyond the band top to bottom,
+    // from the band's top, where the first part's squares stand, to the ring;
+    // beyond the band left to right, from the band's end to 25 nm short of
+    // the right seam.
+    let b = read_strip("b", 0, 12_000, Some(4_000), Some(8_000));
+    let banded = Banded::of(&b, STRIPS_BOX);
+    let regions: Vec<BoxNm> = (banded.parts().into_iter())
+        .map(|(way, part)| banded.region(way, part, &f).unwrap())
+        .collect();
+    assert_eq!(
+        regions,
+        [
+            (25, 100, 3_975, 3_975),
+            (25, 8_000, 3_975, 9_900),
+            (8_000, 100, 11_975, 3_975),
+        ]
+    );
+    // Of the band's end inside the strip whose image is the strip's right
+    // seam: the seam's 25 nm, so that the image keeps it too.
+    let right = read_strip("b", 0, 12_000, Some(10_000), None);
+    let banded = Banded::of(&right, STRIPS_BOX);
+    let [(way, part)] = banded.parts()[..] else {
+        panic!("one part");
+    };
+    assert_eq!(banded.region(way, part, &f), Ok((8_025, 100, 9_975, 9_900)));
+    // An axis height half a nm off the grid: below it by the gap from the
+    // whole nm below it, its image 51 nm from the region, more than the space.
+    let e = read_strip("e", 0, 12_000, None, Some(9_999));
+    let banded = Banded::of(&e, STRIPS_BOX);
+    let [(way, part)] = banded.parts()[..] else {
+        panic!("one part");
+    };
+    let region = banded.region(way, part, &f).unwrap();
+    assert_eq!(region, (25, 100, 11_975, 4_974));
+    assert_eq!((9_999 - region.3) - region.3, 51);
+    // A strip narrower than a square, 400 nm: 150 nm of room, which no square
+    // of the PDKs' fills.
+    let d = read_strip("d", 12_000, 12_400, Some(12_200), None);
+    let banded = Banded::of(&d, STRIPS_BOX);
+    let [(way, part)] = banded.parts()[..] else {
+        panic!("one part");
+    };
+    assert_eq!(
+        banded.region(way, part, &f),
+        Ok((12_025, 100, 12_175, 9_900))
+    );
+    // Figures that pass the box leave no room, with no overflow.
+    let huge = spaced(i64::MAX / 2, 50);
+    let (x0, y0, x1, y1) = Banded::of(&a, STRIPS_BOX)
+        .region(Way::LeftRight, (-20_000, 0, 0, 10_000), &huge)
+        .unwrap();
+    assert!(x0 >= x1 && y0 >= y1);
+}
+
+#[test]
+fn a_strips_images_and_frames_are_about_its_own_lines() {
+    let twice = Twice {
+        x: -20_000,
+        y: 9_999,
+    };
+    assert_eq!(twice.point((-15_000, 1_000), true, false), (-5_000, 1_000));
+    assert_eq!(twice.point((-15_000, 1_000), false, true), (-15_000, 8_999));
+    assert_eq!(
+        twice.rect(rect(-15_000, 1_000, -14_000, 2_000), true, true),
+        rect(-6_000, 7_999, -5_000, 8_999)
+    );
+    let key: Key = (34, 4, rect(-15_000, 1_000, -14_000, 2_000).points());
+    assert_eq!(
+        twice.key(&key, true, false),
+        (34, 4, rect(-6_000, 1_000, -5_000, 2_000).points())
+    );
+    // Exact tests: a box that ends on a line isn't past it.
+    let lines = Twice { x: 0, y: 10_000 };
+    assert!(!lines.past((0, 5_000), false, true) && lines.past((0, 5_001), false, true));
+    assert!(!lines.past((0, 0), true, false) && lines.past((1, 0), true, false));
+    assert!(lines.past((1, 5_001), true, true) && !lines.past((1, 5_000), true, true));
+    assert_eq!(halved(9_999), "4999.5");
+    assert_eq!(halved(10_000), "5000");
+    assert_eq!(halved(-3), "-1.5");
+    assert_eq!(halved(-1), "-0.5");
+    // A run's frame: around the box and its images by the part's flips, 40
+    // um past them, whatever the squares beside it.
+    assert_eq!(
+        framed(STRIPS_BOX, Twice { x: -20_000, y: 0 }, &[(true, false)]),
+        (-80_000, -40_000, 60_000, 50_000)
+    );
+    assert_eq!(
+        framed(STRIPS_BOX, Twice { x: 0, y: 30_000 }, &[(false, true)]),
+        (-60_000, -40_000, 60_000, 70_000)
+    );
+    assert_eq!(
+        framed(STRIPS_BOX, Twice { x: 8_000, y: 8_000 }, Way::Both.flips()),
+        (-60_000, -42_000, 68_000, 50_000)
+    );
+}
+
+#[test]
+fn a_boundary_across_a_strips_line_is_sure_only_as_rectangles_that_reach_past_it() {
+    let r = |x0, y0, x1, y1| rect(x0, y0, x1, y1).points();
+    let found = |shapes: &[Vec<(i64, i64)>], twice: Twice, across: bool, up: bool| {
+        let drawn: Vec<&[(i64, i64)]> = shapes.iter().map(Vec::as_slice).collect();
+        let region = Region::of(rectangles_of(&drawn, "c", (21, 0)).unwrap());
+        let right = |x1: i64| 2 * x1 > twice.x;
+        let above = |y1: i64| 2 * y1 > twice.y;
+        let (points, doubt, line) = unsure_about(
+            &drawn,
+            &region,
+            across.then_some(&right as &dyn Fn(i64) -> bool),
+            up.then_some(&above as &dyn Fn(i64) -> bool),
+        )?;
+        let k = drawn.iter().position(|d| std::ptr::eq(*d, points)).unwrap();
+        Some((k, doubt, line))
+    };
+    let lines = Twice {
+        x: 20_000,
+        y: 10_001,
+    };
+    // Two squares that meet on the axis at x = 10 um, and one rectangle
+    // across it.
+    let meeting = [r(10_000, 0, 12_000, 2_000), r(8_000, 0, 10_000, 2_000)];
+    assert_eq!(
+        found(&meeting, lines, true, false),
+        Some((1, Doubt::EndsShort, Line::Axis))
+    );
+    assert_eq!(
+        found(&[r(8_000, 0, 12_000, 2_000)], lines, true, false),
+        None
+    );
+    // Across no line that the strip is mirrored about, as across a seam:
+    // sure.
+    assert_eq!(found(&meeting, lines, false, false), None);
+    // Two rectangles that meet at y = 5 um, under an axis height of 5000.5
+    // nm: the lower ends below it.
+    let rows = [r(0, 5_000, 1_000, 9_000), r(0, 1_000, 1_000, 5_000)];
+    assert_eq!(
+        found(&rows, lines, false, true),
+        Some((1, Doubt::EndsShort, Line::Row))
+    );
+    // An L across the axis isn't a rectangle.
+    let ell = vec![
+        (8_000, 0),
+        (12_000, 0),
+        (12_000, 1_000),
+        (9_000, 1_000),
+        (9_000, 2_000),
+        (8_000, 2_000),
+    ];
+    assert_eq!(
+        found(&[ell], lines, true, true),
+        Some((0, Doubt::NotRectangle, Line::Axis))
+    );
+    let strip = read_strip("b", 0, 30_000, Some(10_000), Some(10_001));
+    assert_eq!(
+        strip_refused(
+            "c",
+            &strip,
+            (21, 0),
+            &meeting[1],
+            Doubt::EndsShort,
+            Line::Axis
+        ),
+        FillError(
+            "c's mirrored fill: a shape on 21/0, a boundary that a fill rule measures, which ends \
+             at or left of the frame's axis, joined to shapes across it, where the fill would \
+             image the shape apart from the part of the boundary that it joins; the frame b's \
+             strip is mirrored left to right about x = 10000 nm; draw each shape there as a \
+             rectangle that reaches past the line, one across it or two that overlap past it: \
+             [(8000, 0), (10000, 0), (10000, 2000), (8000, 2000)]"
+                .to_string()
+        )
+    );
+    assert!(
+        strip_refused(
+            "c",
+            &strip,
+            (21, 0),
+            &meeting[1],
+            Doubt::NotRectangle,
+            Line::Row
+        )
+        .0
+        .contains(
+            "which isn't a rectangle, joined to shapes across the frame's axis height, where \
+             the fill would image the shape apart from the part of the boundary that it joins; \
+             the frame b's strip is mirrored top to bottom about y = 5000.5 nm"
+        )
+    );
+}
+
+/// `polygons` moved `dx` nm along x.
+fn moved_by(polygons: &[Polygon], dx: i64) -> Vec<Polygon> {
+    (polygons.iter())
+        .map(|(l, d, points)| (*l, *d, points.iter().map(|&(x, y)| (x + dx, y)).collect()))
+        .collect()
+}
+
+/// The images about x = `twice` / 2 of the `shapes` whose boxes reach past
+/// it, as the generator reads them.
+fn images_past(shapes: &[Polygon], twice: i64) -> Vec<Polygon> {
+    (shapes.iter())
+        .filter(|(_, _, points)| 2 * top_right(points).0 > twice)
+        .map(|(l, d, points)| {
+            (
+                *l,
+                *d,
+                points.iter().map(|&(x, y)| (twice - x, y)).collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_strips_hidden_rings_are_those_about_its_own_axis_found_of_the_whole_region() {
+    // A well across the axis and not its own image there: of a strip
+    // mirrored left to right about x = 123 um, the rings that a layout of one
+    // frame's fill blocks about x = 0, moved there.
+    let spec = bounded(1_300, 1_300);
+    let shapes = vec![(21, 0, rect(-10_000, 50_000, 40_000, 90_000).points())];
+    let one = hidden_rings(&spec, "c", &shapes, &images_past(&shapes, 0), 0, false).unwrap();
+    assert!(!one.is_empty());
+    let axis = 123_000;
+    let twice = Twice { x: 2 * axis, y: 0 };
+    let right = |x1: i64| 2 * x1 > twice.x;
+    let flip = |r: Rect, x: bool, y: bool| twice.rect(r, x, y);
+    let across = Across {
+        flips: Way::LeftRight.flips(),
+        flip: &flip,
+        right: Some(&right as &dyn Fn(i64) -> bool),
+        above: None,
+    };
+    let refused = |_: (u16, u16), _: &[(i64, i64)], _: Doubt, _: Line| failed("refused");
+    let hidden = |shapes: &[Polygon]| match hidden_rings_across(
+        &spec,
+        "c",
+        shapes,
+        &images_past(shapes, twice.x),
+        &across,
+        &refused,
+    ) {
+        Ok(found) => found,
+        Err(_) => panic!("refused"),
+    };
+    let strips = moved_by(&shapes, axis);
+    assert_eq!(hidden(&strips), moved_by(&one, axis));
+    // A well that crosses the seam at x = 100 um, left of the axis, which no
+    // image meets: nothing blocked, the seam no edge of it.
+    let crossing = vec![(21, 0, rect(95_000, 50_000, 105_000, 90_000).points())];
+    assert!(hidden(&crossing).is_empty());
 }

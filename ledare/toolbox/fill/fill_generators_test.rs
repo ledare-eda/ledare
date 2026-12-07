@@ -18,13 +18,20 @@
 //! singly beyond, a cell whose every placement is pruned is written pruned
 //! alone, in a GDS of one top cell, and a parent's wire takes a block's
 //! squares on its own metal and on the metals beside it, the marks staying
-//! whole.
+//! whole. And of a layout of several frames that lists its strips
+//! (`Cell.strips`): each strip's mirrored parts are their own images about
+//! its lines, every square stands inside its strip, half the space from a
+//! seam, none in a strip narrower than a square, none nearer a boundary that
+//! crosses a seam than the fill keeps; the count compares two complete fills
+//! and names the frames; a cell that also asks for fill mirrored across its
+//! middle row is refused; and a placed block gives way in pairs under its
+//! placer's metal.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fill_testing::{
-    Box4, CountTools, Drawn, Plan, Rect, descriptor, fill_config, filled, filled_all,
-    filled_and_counted, gds_layer as layer, holder, nm, nm_box, polygons,
+    Box4, CountTools, Drawn, Plan, Rect, Strips, descriptor, fill_config, filled, filled_all,
+    filled_and_counted, gds_layer as layer, holder, nm, nm_box, polygons, strip,
 };
 use pdk_rust_proto::ledare::{FillBoundary, Pdk};
 
@@ -1557,4 +1564,369 @@ fn flagged_parent_counts_only_its_own_fill_not_its_children() {
     let (_, _, parent_unflagged) =
         filled_all(&[tight_top, blk], "top", &child_only_flagged).expect("child-only flagged");
     assert!(!parent_unflagged.across_middle && parent_unflagged.layers.is_empty());
+}
+
+/// The strips' fixtures' box, in µm: 160 wide and 60 tall, cut into four
+/// strips (`the_strips`).
+const STRIPS_BOX: (f64, f64, f64, f64) = (-60.0, 0.0, 100.0, 60.0);
+
+/// The strips of the strips' fixtures, in nm, left to right: a's, mirrored
+/// left to right about its middle; b's, left to right about x = 30 um and,
+/// where `twice_b` gives it, top to bottom about y = `twice_b` / 2, its bands
+/// reaching its left edge and the box's bottom; d's, 1 um wide, narrower than
+/// a square, about its middle; and c's, mirrored neither way.
+fn the_strips(twice_b: Option<i64>) -> Strips {
+    BTreeMap::from([(
+        "blk".to_string(),
+        vec![
+            strip("a", -60_000, 0, Some(-30_000), None),
+            strip("b", 0, 70_000, Some(30_000), twice_b),
+            strip("d", 70_000, 71_000, Some(70_500), None),
+            strip("c", 71_000, 100_000, None, None),
+        ],
+    )])
+}
+
+/// The seams between the strips' fixtures' strips, in nm.
+const SEAMS: [i64; 3] = [0, 70_000, 71_000];
+
+/// A strip's mirrored part, of the strips' fixtures with b's strip mirrored
+/// top to bottom about y = 20 um: its rectangle in nm, and its lines, each
+/// twice its coordinate, where it is mirrored about them.
+struct Part {
+    rect: Box4,
+    x: Option<i64>,
+    y: Option<i64>,
+}
+
+/// The mirrored parts of the strips' fixtures: a's band; b's inside both
+/// bands, beyond its band top to bottom, and beyond its band left to right;
+/// and d's band.
+fn parts_of_the_strips() -> [Part; 5] {
+    [
+        Part {
+            rect: (-60_000, 0, 0, 60_000),
+            x: Some(-60_000),
+            y: None,
+        },
+        Part {
+            rect: (0, 0, 60_000, 40_000),
+            x: Some(60_000),
+            y: Some(40_000),
+        },
+        Part {
+            rect: (0, 40_000, 60_000, 60_000),
+            x: Some(60_000),
+            y: None,
+        },
+        Part {
+            rect: (60_000, 0, 70_000, 40_000),
+            x: None,
+            y: Some(40_000),
+        },
+        Part {
+            rect: (70_000, 0, 71_000, 60_000),
+            x: Some(141_000),
+            y: None,
+        },
+    ]
+}
+
+/// `key` flipped left to right about x = `x` / 2 where given, and top to
+/// bottom about y = `y` / 2 where given.
+fn flipped_about(key: Key, x: Option<i64>, y: Option<i64>) -> Key {
+    let (layer, datatype, (mut x0, mut y0, mut x1, mut y1)) = key;
+    if let Some(x) = x {
+        (x0, x1) = (x - x1, x - x0);
+    }
+    if let Some(y) = y {
+        (y0, y1) = (y - y1, y - y0);
+    }
+    (layer, datatype, (x0, y0, x1, y1))
+}
+
+/// Whether `key`'s square stands wholly inside `rect`.
+fn within(key: &Key, rect: Box4) -> bool {
+    let (_, _, (x0, y0, x1, y1)) = *key;
+    rect.0 <= x0 && x1 <= rect.2 && rect.1 <= y0 && y1 <= rect.3
+}
+
+/// Of each strip's mirrored part, the squares of `found` that it holds,
+/// each part's its own image about its lines; and each square inside the
+/// box's ring, inside its strip, half the generator's space from each seam,
+/// and none in d's strip, narrower than a square.
+fn check_strips(pdk: &Pdk, found: &BTreeSet<Key>, parts: &[Part]) -> Vec<BTreeSet<Key>> {
+    let by_layer: HashMap<(u16, u16), (i64, i64)> = (pdk.verification.fill.layers.iter())
+        .map(|f| {
+            (
+                (f.gds.layer as u16, f.gds.datatype as u16),
+                (f.edge_nm, (f.space_nm + 1).div_euclid(2)),
+            )
+        })
+        .collect();
+    let (bx0, by0, bx1, by1) = nm_box(STRIPS_BOX);
+    let strips = &the_strips(None)["blk"];
+    for key in found {
+        let &(layer, datatype, (x0, y0, x1, y1)) = key;
+        let (edge, gap) = by_layer[&(layer, datatype)];
+        assert!(
+            bx0 + edge <= x0 && x1 <= bx1 - edge && by0 + edge <= y0 && y1 <= by1 - edge,
+            "{key:?} stands within the box's ring"
+        );
+        assert!(
+            strips.iter().any(|s| s.x0 <= x0 && x1 <= s.x1),
+            "{key:?} stands in no strip"
+        );
+        for seam in SEAMS {
+            assert!(
+                x1 <= seam - gap || seam + gap <= x0,
+                "{key:?} stands within {gap} nm of the seam at {seam} nm"
+            );
+        }
+    }
+    (parts.iter())
+        .map(|part| {
+            let held: BTreeSet<Key> = found
+                .iter()
+                .filter(|k| within(k, part.rect))
+                .copied()
+                .collect();
+            for (x, y) in [(part.x, None), (None, part.y)] {
+                if x.is_none() && y.is_none() {
+                    continue;
+                }
+                let imaged: BTreeSet<Key> = held.iter().map(|&k| flipped_about(k, x, y)).collect();
+                assert_eq!(
+                    imaged, held,
+                    "the squares in {:?} aren't their own image about {x:?}, {y:?}",
+                    part.rect
+                );
+            }
+            held
+        })
+        .collect()
+}
+
+/// The strips' fixture: the block in STRIPS_BOX, an m1 wire across the seam
+/// at x = 0, and, of the boundary's layer of each fill layer that keeps from
+/// one on either side, a rectangle across that seam too.
+fn strips_block(pdk: &Pdk) -> (Drawn, Box4) {
+    let mut blk = block(pdk, "blk", STRIPS_BOX);
+    blk.rects
+        .push(rect(layer(pdk, "m1"), nm_box((-5.0, 50.0, 5.0, 51.0))));
+    let well = nm_box((-10.0, 25.0, 10.0, 45.0));
+    let mut on: BTreeSet<(u16, u16)> = BTreeSet::new();
+    for f in &pdk.verification.fill.layers {
+        for b in &f.boundaries {
+            on.insert((b.gds.layer as u16, b.gds.datatype as u16));
+        }
+    }
+    blk.rects.extend(on.into_iter().map(|on| rect(on, well)));
+    (blk, well)
+}
+
+/// How many of `found` stand on each fill layer, by the layer that it fills,
+/// in the descriptor's order.
+fn counts(pdk: &Pdk, found: &BTreeSet<Key>) -> Vec<(String, u64)> {
+    (pdk.verification.fill.layers.iter())
+        .map(|f| {
+            let on = (f.gds.layer as u16, f.gds.datatype as u16);
+            let n = found.iter().filter(|&&(l, d, _)| (l, d) == on).count() as u64;
+            (f.layer.clone(), n)
+        })
+        .collect()
+}
+
+#[test]
+fn strips_each_mirrored_about_their_own_lines_and_counted_against_none_top_to_bottom() {
+    // A layout of several frames: a's strip mirrored left to right about its
+    // middle, b's both ways about lines off its middle, so that its bands are
+    // unequal, d's narrower than a square, and c's neither way; an m1 wire
+    // and a boundary's rectangle cross the seam between a's and b's.
+    let pdk = descriptor();
+    let spec = &pdk.verification.fill;
+    let (blk, well) = strips_block(&pdk);
+    let plan = Plan {
+        mirrored: true,
+        ..Plan::default()
+    };
+    let planned = plans(&[("blk", plan)]);
+    let (library, _, record) = fill_testing::filled_all_with_strips(
+        std::slice::from_ref(&blk),
+        "blk",
+        &planned,
+        &the_strips(Some(40_000)),
+    )
+    .expect("filled");
+    let found = squares(&pdk, &polygons(holder(&library, "blk")));
+    let held = check_strips(&pdk, &found, &parts_of_the_strips());
+    // Squares in a's band, in each of b's three parts, none in d's, and the
+    // generator's own in c's strip.
+    for (k, part) in held.iter().enumerate() {
+        assert_eq!(part.is_empty(), k == 4, "part {k}: {} squares", part.len());
+    }
+    assert!(
+        found.iter().any(|k| k.2.0 >= 71_000),
+        "no square in c's strip"
+    );
+    // None on the wire across the seam, and so, as each part is its own
+    // image, none on its images.
+    let wire = nm_box((-5.0, 50.0, 5.0, 51.0));
+    let m1: BTreeSet<(u16, u16)> = (spec.layers.iter())
+        .filter(|f| f.layer == "m1")
+        .map(|f| (f.gds.layer as u16, f.gds.datatype as u16))
+        .collect();
+    for &(l, d, (x0, y0, x1, y1)) in &found {
+        assert!(
+            !(m1.contains(&(l, d)) && x0 < wire.2 && wire.0 < x1 && y0 < wire.3 && wire.1 < y1),
+            "a square at ({x0}, {y0}) stands on the wire"
+        );
+    }
+    // None nearer the boundary across the seam than the fill keeps, on
+    // either side of it.
+    for f in &spec.layers {
+        let on = (f.gds.layer as u16, f.gds.datatype as u16);
+        for boundary in &f.boundaries {
+            for &(l, d, corners) in &found {
+                if (l, d) != on {
+                    continue;
+                }
+                let (gap, inside) = to_boundary(corners, well);
+                let keeps = if inside {
+                    boundary.inside_nm
+                } else {
+                    boundary.outside_nm
+                };
+                assert!(
+                    gap >= keeps,
+                    "{}: a square at {corners:?} stands {gap} nm from {}",
+                    f.layer,
+                    boundary.name
+                );
+            }
+        }
+    }
+    // The count: the top cell's own squares as drawn, against a complete
+    // fill with b's mirror top to bottom dropped, its mirrors left to right
+    // kept, by layer; b's frame named.
+    let (dropped, _) = fill_testing::filled_with_strips(
+        std::slice::from_ref(&blk),
+        "blk",
+        &planned,
+        &the_strips(None),
+    )
+    .expect("filled without b's mirror top to bottom");
+    let without = squares(&pdk, &polygons(holder(&dropped, "blk")));
+    assert!(record.across_middle);
+    assert_eq!(record.frames, ["b"]);
+    assert!(record.comparison_error.is_empty());
+    let as_drawn = counts(&pdk, &found);
+    let expected: Vec<(&str, u64, u64)> = (as_drawn.iter())
+        .zip(counts(&pdk, &without))
+        .filter(|((_, m), (_, a))| *m > 0 || *a > 0)
+        .map(|((layer, m), (_, a))| (layer.as_str(), *m, a))
+        .collect();
+    let recorded: Vec<(&str, u64, u64)> = (record.layers.iter())
+        .map(|l| (l.layer.as_str(), l.across_middle, l.across_axis))
+        .collect();
+    assert_eq!(recorded, expected);
+    // Without b's mirror top to bottom, b's band left to right is its own
+    // image about its axis over the box's height, and nothing counts.
+    let [a, _, _, _, d] = parts_of_the_strips();
+    let across = [
+        a,
+        Part {
+            rect: (0, 0, 60_000, 60_000),
+            x: Some(60_000),
+            y: None,
+        },
+        d,
+    ];
+    let held = check_strips(&pdk, &without, &across);
+    assert!(!held[0].is_empty() && !held[1].is_empty() && held[2].is_empty());
+    let (_, _, none) = fill_testing::filled_all_with_strips(
+        std::slice::from_ref(&blk),
+        "blk",
+        &planned,
+        &the_strips(None),
+    )
+    .expect("filled");
+    assert!(!none.across_middle && none.layers.is_empty() && none.frames.is_empty());
+}
+
+#[test]
+fn a_cell_that_lists_strips_and_asks_for_fill_across_its_middle_row_is_refused() {
+    let pdk = descriptor();
+    let (blk, _) = strips_block(&pdk);
+    let both = Plan {
+        mirrored: true,
+        across_middle: true,
+    };
+    let refused = fill_testing::filled_with_strips(
+        &[blk],
+        "blk",
+        &plans(&[("blk", both)]),
+        &the_strips(Some(40_000)),
+    )
+    .expect_err("refused");
+    assert!(
+        refused.contains(
+            "blk asks for its fill to be mirrored across its drawn box's middle row \
+             (`Cell.top_to_bottom`, of a layout of one frame) and lists the strips of a layout \
+             of several frames (`Cell.strips`)"
+        ),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_block_mirrored_strip_by_strip_gives_way_in_pairs_under_its_placers_metal() {
+    // p places the strips' block and draws an m3 wire across b's part that
+    // is mirrored both ways, left of b's axis and below its axis height, clear
+    // of the block's own m2 wire (LOW), under which the block holds no m3: the
+    // placement keeps none of the block's squares that its own fill hasn't,
+    // the wire takes some on its metal, and each mirrored part's squares stay
+    // their own image, so that each square that gives way goes with its three
+    // images.
+    let pdk = descriptor();
+    let (blk, _) = strips_block(&pdk);
+    let p = Drawn {
+        name: "p".to_string(),
+        rects: vec![rect(layer(&pdk, "m3"), nm_box((5.0, 16.0, 25.0, 17.0)))],
+        placed: vec![("blk".to_string(), 0, 0)],
+        polygons: Vec::new(),
+    };
+    let strips = the_strips(Some(40_000));
+    let mirrored = Plan {
+        mirrored: true,
+        ..Plan::default()
+    };
+    let (alone, _) = fill_testing::filled_with_strips(
+        std::slice::from_ref(&blk),
+        "blk",
+        &plans(&[("blk", mirrored.clone())]),
+        &strips,
+    )
+    .expect("blk filled");
+    let own = fill_of(&pdk, &alone, "blk_fill");
+    let (library, removed) = fill_testing::filled_with_strips(
+        &[p, blk],
+        "p",
+        &plans(&[("blk", mirrored), ("p", Plan::default())]),
+        &strips,
+    )
+    .expect("p filled");
+    let [placement] = &removed.placements[..] else {
+        panic!("one placement");
+    };
+    let kept = fill_of(&pdk, &library, &placement.fill_cell);
+    assert!(kept.is_subset(&own), "{:?}", kept.difference(&own));
+    let lost: BTreeMap<&str, u64> = (placement.removed.iter())
+        .map(|count| (count.layer.as_str(), count.polygons))
+        .collect();
+    assert!(lost.get("m3").is_some_and(|&n| n > 0), "{lost:?}");
+    assert!(lost.values().all(|&n| n % 4 == 0), "{lost:?}");
+    let held = check_strips(&pdk, &kept, &parts_of_the_strips());
+    let whole = check_strips(&pdk, &own, &parts_of_the_strips());
+    assert!(held[1].len() < whole[1].len(), "the wire takes b's squares");
 }

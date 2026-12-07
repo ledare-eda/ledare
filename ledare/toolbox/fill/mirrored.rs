@@ -23,6 +23,14 @@
 //! that it misses (decisions/layout_library.md, "A block carries its own fill,
 //! ...").
 //!
+//! A layout of several frames lists its strips instead (`Plan::strips`, from
+//! `Cell.strips`), one for each frame across the box's full height: each strip
+//! is mirrored about its own frame's axes where it has them, inside the bands
+//! that it spans about them, and the generator's own fill stands where no
+//! strip mirrors (`strips_filled`). There the images are chosen by exact
+//! tests of the integers, as no Python fill chose them, and every square
+//! keeps inside its strip, half the generator's space from a seam.
+//!
 //! The rings are regions of rectangles, as the generator reads only their
 //! region: a boundary's shapes grown by its outside space less them shrunk by
 //! its inside one, each with square corners, as a mitred offset of a
@@ -49,7 +57,7 @@
 //! would choose otherwise is refused. A part's float is a product alone, the
 //! same on every build.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use gds::{ElementKind, Library, Reference};
@@ -57,8 +65,8 @@ use pdk_rust_proto::ledare::{Fill, FillBoundary, FillLayer};
 
 use crate::region_rects::{parts, union};
 use crate::{
-    BoxNm, FillError, Key, Placed, Polygon, Run, RunError, canonical, corners, failed, gds_layer,
-    gdstk_real, holds_a_path, open_points, placements,
+    BoxNm, FillError, Key, Placed, Polygon, Run, RunError, Strip, canonical, corners, failed,
+    gds_layer, gdstk_real, holds_a_path, open_points, placements,
 };
 
 #[cfg(test)]
@@ -577,12 +585,60 @@ fn top_right(points: &[(i64, i64)]) -> (i64, i64) {
     })
 }
 
-/// The fill of a mirrored block's cell (`Run::filled` of a mirrored plan).
+/// The metal that a placer draws over a mirrored block, `over`, where its
+/// fill gives way to it (pruned.rs), given as the block's own shapes are,
+/// beside the part that the generator fills, as it isn't the cell's: of each
+/// metal's union, each part, what its rectangles join into along their edges
+/// (`region_rects::parts`), imaged as a whole by each of `flips`, `flip`
+/// giving the image of a rectangle, where its box reaches right of the axis
+/// (`right` of its largest x) for a flip left to right and above the row
+/// (`above` of its largest y) for a flip top to bottom, so that how the union
+/// is cut into rectangles changes nothing; the union and its images given to
+/// the generator as their union's rectangles (`region_rects::union`), apart
+/// from the images of the block's own shapes, so that they never widen the
+/// frame that the block's own run fills (`Run::generated`).
+fn view_of(
+    over: &[Polygon],
+    flips: &[(bool, bool)],
+    right: &dyn Fn(i64) -> bool,
+    above: &dyn Fn(i64) -> bool,
+    flip: &dyn Fn(Rect, bool, bool) -> Rect,
+) -> Vec<Polygon> {
+    let mut by_layer: BTreeMap<(u16, u16), Vec<Rect>> = BTreeMap::new();
+    for (layer, datatype, points) in over {
+        (by_layer.entry((*layer, *datatype)).or_default()).push(Rect::around(points));
+    }
+    let mut view: Vec<Polygon> = Vec::new();
+    for ((layer, datatype), rects) in by_layer {
+        let region = union(&rects);
+        let mut all = region.clone();
+        for part in parts(&region) {
+            let (px1, py1) =
+                (part.iter()).fold((i64::MIN, i64::MIN), |(x, y), r| (x.max(r.x1), y.max(r.y1)));
+            let (past_axis, past_row) = (right(px1), above(py1));
+            for &(x, y) in flips {
+                if (x && !past_axis) || (y && !past_row) {
+                    continue;
+                }
+                all.extend(part.iter().map(|r| flip(*r, x, y)));
+            }
+        }
+        view.extend((union(&all).into_iter()).map(|r| (layer, datatype, r.points())));
+    }
+    view
+}
+
+/// The fill of a mirrored block's cell (`Run::filled` of a mirrored plan):
+/// strip by strip where the plan has strips (`strips_filled`), else about
+/// x = 0 and, where the plan says, the drawn box's middle row.
 pub(crate) fn filled(
     run: &Run<'_>,
     library: &Library,
     workdir: &Path,
 ) -> Result<BTreeSet<Key>, RunError> {
+    if !run.plan.strips.is_empty() {
+        return strips_filled(run, library, workdir);
+    }
     let (x0, y0, x1, y1) = run.box_nm;
     let plan = run.plan;
     let half = (-x0).min(x1);
@@ -625,40 +681,17 @@ pub(crate) fn filled(
     images.extend(hidden);
     // The metal that a placer draws over the block, where its fill gives way
     // to it (pruned.rs), given as the block's own shapes are, beside the part
-    // that the generator fills, as it isn't the cell's: of each metal's
-    // union, each part, what its rectangles join into along their edges
-    // (`region_rects::parts`), imaged as a whole where its box reaches right
-    // of the axis, and above the middle row where the block mirrors across
-    // it, by the tests that image the block's own shapes and a boundary's
-    // parts (`right_of_axis`, `above_row`), so that how the union is cut into
-    // rectangles changes nothing; the union and its images given to the
-    // generator as their union's rectangles (`region_rects::union`), apart
-    // from `images`, so that they never widen the frame that the block's own
-    // run fills (`Run::generated`).
-    let mut over: std::collections::BTreeMap<(u16, u16), Vec<Rect>> = Default::default();
-    for (layer, datatype, points) in run.over {
-        over.entry((*layer, *datatype))
-            .or_default()
-            .push(Rect::around(points));
-    }
-    let mut view: Vec<Polygon> = Vec::new();
-    for ((layer, datatype), rects) in over {
-        let region = union(&rects);
-        let mut all = region.clone();
-        for part in parts(&region) {
-            let (px1, py1) =
-                (part.iter()).fold((i64::MIN, i64::MIN), |(x, y), r| (x.max(r.x1), y.max(r.y1)));
-            let right = right_of_axis(INVSCALING * px1 as f64);
-            let above = plan.across_middle && above_row(INVSCALING * py1 as f64, middle);
-            for (x, y) in [(true, false), (false, true), (true, true)] {
-                if (x && !right) || (y && !above) {
-                    continue;
-                }
-                all.extend(part.iter().map(|r| r.flipped(middle, x, y)));
-            }
-        }
-        view.extend((union(&all).into_iter()).map(|r| (layer, datatype, r.points())));
-    }
+    // that the generator fills, as it isn't the cell's (`view_of`), imaged
+    // where its parts reach right of the axis, and above the middle row where
+    // the block mirrors across it, by the tests that image the block's own
+    // shapes and a boundary's parts (`right_of_axis`, `above_row`).
+    let view = view_of(
+        run.over,
+        &[(true, false), (false, true), (true, true)],
+        &|px1: i64| right_of_axis(INVSCALING * px1 as f64),
+        &|py1: i64| plan.across_middle && above_row(INVSCALING * py1 as f64, middle),
+        &|r: Rect, x: bool, y: bool| r.flipped(middle, x, y),
+    );
     let rows: &[bool] = if plan.across_middle {
         &[false, true]
     } else {
@@ -717,6 +750,591 @@ pub(crate) fn filled(
     Ok(found)
 }
 
+/// A strip's lines, each twice its coordinate, so that a line halfway between
+/// two grid points is exact: left to right about x = `x` / 2, top to bottom
+/// about y = `y` / 2; a line that the strip isn't mirrored about is 0 and
+/// never read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Twice {
+    x: i64,
+    y: i64,
+}
+
+impl Twice {
+    /// `point` flipped left to right where `x`, and top to bottom where `y`.
+    fn point(self, (px, py): (i64, i64), x: bool, y: bool) -> (i64, i64) {
+        (
+            if x { self.x - px } else { px },
+            if y { self.y - py } else { py },
+        )
+    }
+
+    /// `points` flipped so.
+    fn points(self, points: &[(i64, i64)], x: bool, y: bool) -> Vec<(i64, i64)> {
+        points.iter().map(|&p| self.point(p, x, y)).collect()
+    }
+
+    /// `r` flipped so.
+    fn rect(self, r: Rect, x: bool, y: bool) -> Rect {
+        let (ax, ay) = self.point((r.x0, r.y0), x, y);
+        let (bx, by) = self.point((r.x1, r.y1), x, y);
+        Rect {
+            x0: ax.min(bx),
+            y0: ay.min(by),
+            x1: ax.max(bx),
+            y1: ay.max(by),
+        }
+    }
+
+    /// `key`'s polygon flipped so, its key.
+    fn key(self, (layer, datatype, points): &Key, x: bool, y: bool) -> Key {
+        (*layer, *datatype, canonical(&self.points(points, x, y)))
+    }
+
+    /// Whether a polygon whose largest x and y are `top` is imaged by the flip
+    /// so, exactly: its largest x past the axis where the flip is left to
+    /// right, and its largest y past the row where it is top to bottom.
+    fn past(self, (x1, y1): (i64, i64), x: bool, y: bool) -> bool {
+        (!x || 2 * x1 > self.x) && (!y || 2 * y1 > self.y)
+    }
+}
+
+/// Half of `twice`, in nm, in words: a whole number, or one and a half.
+fn halved(twice: i64) -> String {
+    if twice % 2 == 0 {
+        (twice / 2).to_string()
+    } else {
+        format!(
+            "{}{}.5",
+            if twice < 0 { "-" } else { "" },
+            (twice / 2).abs()
+        )
+    }
+}
+
+/// How a part of a strip is mirrored: both ways, left to right alone, or top
+/// to bottom alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    Both,
+    LeftRight,
+    TopBottom,
+}
+
+impl Way {
+    /// The flips that the part takes besides itself, each one left to right
+    /// and one top to bottom.
+    fn flips(self) -> &'static [(bool, bool)] {
+        match self {
+            Way::Both => &[(true, false), (false, true), (true, true)],
+            Way::LeftRight => &[(true, false)],
+            Way::TopBottom => &[(false, true)],
+        }
+    }
+
+    /// Whether it is mirrored left to right.
+    fn across(self) -> bool {
+        self != Way::TopBottom
+    }
+
+    /// Whether it is mirrored top to bottom.
+    fn up(self) -> bool {
+        self != Way::LeftRight
+    }
+
+    /// The name of its run's working directory, after its strip's.
+    fn name(self) -> &'static str {
+        match self {
+            Way::Both => "both",
+            Way::LeftRight => "left_right",
+            Way::TopBottom => "top_bottom",
+        }
+    }
+}
+
+/// A strip as the fill fills it, in its cell's drawn box `box_nm`: its band
+/// left to right, `[axis - h, axis + h]`, `h` the nearer of its edges, where it
+/// is mirrored so (`across`); its band top to bottom, the part of the box's
+/// height that the box spans above and below the axis height, where it is
+/// mirrored so (`up`), each band's ends whole nm, as a strip's axis height
+/// is half a whole number; and its lines (`twice`).
+struct Banded<'s> {
+    strip: &'s Strip,
+    box_nm: BoxNm,
+    across: Option<(i64, i64)>,
+    up: Option<(i64, i64)>,
+    twice: Twice,
+}
+
+impl<'s> Banded<'s> {
+    fn of(strip: &'s Strip, box_nm: BoxNm) -> Banded<'s> {
+        let (_, y0, _, y1) = box_nm;
+        Banded {
+            strip,
+            box_nm,
+            across: strip.axis_x.map(|axis| {
+                let h = (axis - strip.x0).min(strip.x1 - axis);
+                (axis - h, axis + h)
+            }),
+            up: (strip.twice_axis_y).map(|twice| (y0.max(twice - y1), y1.min(twice - y0))),
+            twice: Twice {
+                x: strip.axis_x.map_or(0, |axis| 2 * axis),
+                y: strip.twice_axis_y.unwrap_or(0),
+            },
+        }
+    }
+
+    /// Its mirrored parts, each its way and its rectangle, in the order that
+    /// the fill fills them: inside both bands, mirrored both ways; inside the
+    /// band left to right beyond the band top to bottom, mirrored left to
+    /// right alone; and inside the band top to bottom beyond the band left to
+    /// right, mirrored top to bottom alone. Beyond both bands, and in a strip
+    /// that isn't mirrored, none: the last run's (`strips_filled`). As each
+    /// band reaches an edge of its strip or of the box, beyond it is one side
+    /// alone, or nothing.
+    fn parts(&self) -> Vec<(Way, BoxNm)> {
+        let (_, by0, _, by1) = self.box_nm;
+        let (sx0, sx1) = (self.strip.x0, self.strip.x1);
+        let mut found = Vec::new();
+        match (self.across, self.up) {
+            (Some((l, r)), Some((b, t))) => {
+                found.push((Way::Both, (l, b, r, t)));
+                if t < by1 {
+                    found.push((Way::LeftRight, (l, t, r, by1)));
+                } else if by0 < b {
+                    found.push((Way::LeftRight, (l, by0, r, b)));
+                }
+                if r < sx1 {
+                    found.push((Way::TopBottom, (r, b, sx1, t)));
+                } else if sx0 < l {
+                    found.push((Way::TopBottom, (sx0, b, l, t)));
+                }
+            }
+            (Some((l, r)), None) => found.push((Way::LeftRight, (l, by0, r, by1))),
+            (None, Some((b, t))) => found.push((Way::TopBottom, (sx0, b, sx1, t))),
+            (None, None) => {}
+        }
+        found
+    }
+
+    /// How far a square keeps from the strip's left edge (`left`) or its
+    /// right on the fill layer `f`: the layer's edge where it is the box's
+    /// (`FillLayer.edge_nm`), and half the generator's space where it is a
+    /// seam with another strip (`gap`), as a square keeps from an axis.
+    fn inset(&self, f: &FillLayer, left: bool) -> Result<i64, FillError> {
+        let at_box = if left {
+            self.strip.x0 == self.box_nm.0
+        } else {
+            self.strip.x1 == self.box_nm.2
+        };
+        if at_box { Ok(f.edge_nm) } else { gap(f) }
+    }
+
+    /// Where the generator may fill the part `part`, mirrored `way`, on the
+    /// fill layer `f`: its share left of the axis, up to half the generator's
+    /// space from it, where it is mirrored left to right, and below the row,
+    /// as far from it, where it is mirrored top to bottom; at a band's end
+    /// that stands at an edge of the strip, or whose image does, that edge's
+    /// inset (`inset`), and at the box's top or bottom, or a band's end whose
+    /// image is, the layer's edge, so that each image keeps it too; at an end
+    /// inside the strip, where an earlier part's squares stand beside it,
+    /// none. Each sum saturates, so that a layer whose figures pass the box
+    /// leaves no room.
+    fn region(&self, way: Way, part: BoxNm, f: &FillLayer) -> Result<BoxNm, FillError> {
+        let gap = gap(f)?;
+        let edge = f.edge_nm;
+        let (_, by0, _, by1) = self.box_nm;
+        let (sx0, sx1) = (self.strip.x0, self.strip.x1);
+        let (x0, x1) = match (way.across(), self.across) {
+            (true, Some((l, r))) => {
+                let mut inset = 0;
+                if l == sx0 {
+                    inset = inset.max(self.inset(f, true)?);
+                }
+                if r == sx1 {
+                    inset = inset.max(self.inset(f, false)?);
+                }
+                (
+                    l.saturating_add(inset),
+                    (self.twice.x / 2).saturating_sub(gap),
+                )
+            }
+            _ => (
+                if part.0 == sx0 {
+                    part.0.saturating_add(self.inset(f, true)?)
+                } else {
+                    part.0
+                },
+                if part.2 == sx1 {
+                    part.2.saturating_sub(self.inset(f, false)?)
+                } else {
+                    part.2
+                },
+            ),
+        };
+        let (y0, y1) = match (way.up(), self.up) {
+            (true, Some((b, _))) => (
+                b.saturating_add(edge),
+                self.twice.y.div_euclid(2).saturating_sub(gap),
+            ),
+            _ => (
+                if part.1 == by0 {
+                    part.1.saturating_add(edge)
+                } else {
+                    part.1
+                },
+                if part.3 == by1 {
+                    part.3.saturating_sub(edge)
+                } else {
+                    part.3
+                },
+            ),
+        };
+        Ok((x0, y0, x1, y1))
+    }
+
+    /// What the part `part`, mirrored `way`, fills from: its share left of
+    /// the axis and below the row, where it is mirrored so.
+    fn share(&self, way: Way, part: BoxNm) -> BoxNm {
+        (
+            part.0,
+            part.1,
+            if way.across() {
+                self.twice.x / 2
+            } else {
+                part.2
+            },
+            if way.up() {
+                (self.twice.y + 1).div_euclid(2)
+            } else {
+                part.3
+            },
+        )
+    }
+}
+
+/// `box_nm` grown by `by` on every side.
+fn grown(box_nm: BoxNm, by: i64) -> BoxNm {
+    (box_nm.0 - by, box_nm.1 - by, box_nm.2 + by, box_nm.3 + by)
+}
+
+/// The frame of a strip's part's run: around the box and its images by the
+/// part's `flips` about its lines, `MARGIN_NM` past them, as the box and its
+/// images hold every shape and square that the run gives the generator and
+/// their images. So it depends on the box and the strip's lines alone, and a
+/// pruning run, beside fewer squares, fills the frame of the block's own run
+/// (decisions/layout_library.md, "A placed block's fill gives way to the
+/// metal that its placers draw over it, ...").
+fn framed(box_nm: BoxNm, twice: Twice, flips: &[(bool, bool)]) -> BoxNm {
+    let (x0, y0, x1, y1) = box_nm;
+    let whole = Rect { x0, y0, x1, y1 };
+    let hull = (flips.iter()).fold(whole, |hull, &(x, y)| {
+        let r = twice.rect(whole, x, y);
+        Rect {
+            x0: hull.x0.min(r.x0),
+            y0: hull.y0.min(r.y0),
+            x1: hull.x1.max(r.x1),
+            y1: hull.y1.max(r.y1),
+        }
+    });
+    grown((hull.x0, hull.y0, hull.x1, hull.y1), crate::MARGIN_NM)
+}
+
+/// Whether `points`' box meets `reach`, edges included.
+fn meets(points: &[(i64, i64)], reach: BoxNm) -> bool {
+    let r = Rect::around(points);
+    r.x0 <= reach.2 && reach.0 <= r.x1 && r.y0 <= reach.3 && reach.1 <= r.y1
+}
+
+/// The refusal of a shape that `unsure_about` finds across a strip's line, on
+/// the boundary layer `(l, d)`: what is wrong of it, across which line, and
+/// how the strip is mirrored.
+fn strip_refused(
+    cell: &str,
+    strip: &Strip,
+    (l, d): (u16, u16),
+    points: &[(i64, i64)],
+    doubt: Doubt,
+    line: Line,
+) -> FillError {
+    let (why, across) = match (doubt, line) {
+        (Doubt::NotRectangle, Line::Axis) => ("which isn't a rectangle", "the frame's axis"),
+        (Doubt::EndsShort, Line::Axis) => ("which ends at or left of the frame's axis", "it"),
+        (Doubt::NotRectangle, Line::Row) => ("which isn't a rectangle", "the frame's axis height"),
+        (Doubt::EndsShort, Line::Row) => ("which ends at or below the frame's axis height", "it"),
+    };
+    let how = match line {
+        Line::Axis => format!("left to right about x = {} nm", strip.axis_x.unwrap_or(0)),
+        Line::Row => format!(
+            "top to bottom about y = {} nm",
+            halved(strip.twice_axis_y.unwrap_or(0))
+        ),
+    };
+    failed(format!(
+        "{cell}'s mirrored fill: a shape on {l}/{d}, a boundary that a fill rule measures, {why}, \
+         joined to shapes across {across}, where the fill would image the shape apart from the \
+         part of the boundary that it joins; the frame {}'s strip is mirrored {how}; draw each \
+         shape there as a rectangle that reaches past the line, one across it or two that \
+         overlap past it: {points:?}",
+        strip.frame
+    ))
+}
+
+/// The refusal of a boundary that a fill rule measures, of the cell's whole
+/// region before anything is cut to a strip, across a line that `banded`'s
+/// strip is mirrored about, where the fill can't be sure of it
+/// (`unsure_about`, by exact tests).
+fn unsure_in(
+    spec: &Fill,
+    cell: &str,
+    shapes: &[Polygon],
+    banded: &Banded<'_>,
+) -> Result<(), RunError> {
+    let twice = banded.twice;
+    let right = |x1: i64| 2 * x1 > twice.x;
+    let above = |y1: i64| 2 * y1 > twice.y;
+    let right = (banded.across.is_some()).then_some(&right as &dyn Fn(i64) -> bool);
+    let above = (banded.up.is_some()).then_some(&above as &dyn Fn(i64) -> bool);
+    if right.is_none() && above.is_none() {
+        return Ok(());
+    }
+    for layer in &spec.layers {
+        for boundary in &layer.boundaries {
+            let key = (
+                gds_layer(boundary.gds.layer)?,
+                gds_layer(boundary.gds.datatype)?,
+            );
+            let drawn: Vec<&[(i64, i64)]> = (shapes.iter())
+                .filter(|(l, d, _)| (*l, *d) == key)
+                .map(|(_, _, points)| points.as_slice())
+                .collect();
+            if drawn.is_empty() {
+                continue;
+            }
+            let region = Region::of(rectangles_of(&drawn, cell, key)?);
+            if let Some((points, doubt, line)) = unsure_about(&drawn, &region, right, above) {
+                return Err(RunError::Refused(strip_refused(
+                    cell,
+                    banded.strip,
+                    key,
+                    points,
+                    doubt,
+                    line,
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The fill of a mirrored block's cell that lists its strips, a layout of
+/// several frames' (`Plan::strips`; decisions/layout_library.md, "A block
+/// carries its own fill, ..."). The strips are filled left to right, and each
+/// strip's mirrored parts in turn (`Banded::parts`), each as `filled` fills
+/// its band, about the strip's own lines (`strip_part`): one run of the
+/// generator over the part's share left of the axis and below the row
+/// (`Banded::region`), with the images of the cell's shapes, every square
+/// placed so far and their images beside it, then mirrored. A last run fills
+/// what no strip mirrors, the mirrored parts blocked, beside every mirrored
+/// square. Every square stands inside its strip, half the generator's space
+/// from a seam with another strip (`gap`), as from an axis; at the box's edge,
+/// its ring, as a layout of one frame's. The boundaries that the images hide
+/// are found from the cell's whole regions, before anything is cut to a
+/// strip, and blocked per part about its strip's lines; and a boundary across
+/// a strip's line that the fill can't be sure of is refused (`unsure_in`).
+/// The images are chosen by exact tests of the integers (`Twice::past`), as
+/// no Python fill chose them before. Refused where the strips don't start at
+/// the box's left edge and end at its right, and where a strip's axis height
+/// isn't inside the box's height; the rest of what a strip may be, `plans`
+/// refuses (fill.rs's `strips_of`).
+fn strips_filled(
+    run: &Run<'_>,
+    library: &Library,
+    workdir: &Path,
+) -> Result<BTreeSet<Key>, RunError> {
+    let (bx0, by0, bx1, by1) = run.box_nm;
+    let cell = run.cell;
+    let strips = &run.plan.strips;
+    let (Some(first), Some(last)) = (strips.first(), strips.last()) else {
+        return Err(failed(format!(
+            "{cell}'s fill is mirrored strip by strip, of no strip"
+        ))
+        .into());
+    };
+    if first.x0 != bx0 || last.x1 != bx1 {
+        return Err(failed(format!(
+            "{cell}'s strips span from {} to {} nm, where its drawn box spans from {bx0} to \
+             {bx1} nm: the first strip starts at the box's left edge and the last ends at its \
+             right edge",
+            first.x0, last.x1
+        ))
+        .into());
+    }
+    for strip in strips {
+        if let Some(twice) = strip.twice_axis_y
+            && (twice <= 2 * by0 || 2 * by1 <= twice)
+        {
+            return Err(failed(format!(
+                "{cell}'s strip of the frame {} is mirrored top to bottom about y = {} nm, which \
+                 isn't inside its drawn box's height, from {by0} to {by1} nm",
+                strip.frame,
+                halved(twice)
+            ))
+            .into());
+        }
+    }
+    // Each fill layer's figures refused before any region is made of them,
+    // as the generator's own run refuses them.
+    for f in &run.spec.layers {
+        run.within(f, run.box_nm)?;
+        gap(f)?;
+    }
+    let shapes = crate::flat(library, cell, None)?;
+    let bandeds: Vec<Banded<'_>> = (strips.iter())
+        .map(|strip| Banded::of(strip, run.box_nm))
+        .collect();
+    for banded in &bandeds {
+        unsure_in(run.spec, cell, &shapes, banded)?;
+    }
+    let mut placed: BTreeSet<Key> = BTreeSet::new();
+    let mut mirrored: Vec<BoxNm> = Vec::new();
+    for (k, banded) in bandeds.iter().enumerate() {
+        for (way, part) in banded.parts() {
+            mirrored.push(part);
+            // A part where no layer has room, as of a strip narrower than a
+            // square, runs no generator.
+            let mut room = false;
+            for f in &run.spec.layers {
+                let (x0, y0, x1, y1) = banded.region(way, part, f)?;
+                room |= x0 < x1 && y0 < y1;
+            }
+            if !room {
+                continue;
+            }
+            let at = workdir.join(format!("strip{k}_{}", way.name()));
+            let squares = strip_part(run, library, &at, &shapes, &placed, banded, way, part)?;
+            placed.extend(squares);
+        }
+    }
+    // What no strip mirrors: the box less its ring, less each mirrored part
+    // and half the generator's space on each side of each seam, beside every
+    // mirrored square, the placers' metal in view unimaged, in the frame of
+    // the box.
+    let seams: Vec<i64> = strips.windows(2).map(|pair| pair[0].x1).collect();
+    let allowed = |f: &FillLayer| run.within(f, run.box_nm);
+    let excluded = |f: &FillLayer| -> Result<Vec<BoxNm>, FillError> {
+        let gap = gap(f)?;
+        let mut boxes = mirrored.clone();
+        boxes.extend(
+            (seams.iter()).map(|&x| (x.saturating_sub(gap), by0, x.saturating_add(gap), by1)),
+        );
+        Ok(boxes)
+    };
+    let beside: Vec<Polygon> = placed.iter().cloned().collect();
+    let view = view_of(
+        run.over,
+        &[],
+        &|_: i64| false,
+        &|_: i64| false,
+        &|r: Rect, _: bool, _: bool| r,
+    );
+    let rest = run.generated_in(
+        library,
+        &workdir.join("rest"),
+        &allowed,
+        &beside,
+        &view,
+        Some(grown(run.box_nm, crate::MARGIN_NM)),
+        &excluded,
+    )?;
+    placed.extend(rest);
+    Ok(placed)
+}
+
+/// The squares of `banded`'s part `part`, mirrored `way`, and their images:
+/// the generator's fill of its region (`Banded::region`) with, beside it, the
+/// images of the cell's `shapes` that reach past the strip's lines, the
+/// boundaries' rings that they hide (`hidden_rings_across`), and the squares
+/// `placed` so far with their images that do, each that meets the part's
+/// share grown by `MARGIN_NM`, as what stands farther stands farther from
+/// every square than any distance that a generator keeps; the placers' metal
+/// in view, imaged as a layout of one frame's is (`view_of`); in the frame of
+/// the box and its images (`framed`).
+#[allow(clippy::too_many_arguments)]
+fn strip_part(
+    run: &Run<'_>,
+    library: &Library,
+    workdir: &Path,
+    shapes: &[Polygon],
+    placed: &BTreeSet<Key>,
+    banded: &Banded<'_>,
+    way: Way,
+    part: BoxNm,
+) -> Result<BTreeSet<Key>, RunError> {
+    let twice = banded.twice;
+    let flips = way.flips();
+    let reach = grown(banded.share(way, part), crate::MARGIN_NM);
+    let mut images: Vec<Polygon> = Vec::new();
+    for (layer, datatype, points) in shapes {
+        let top = top_right(points);
+        for &(x, y) in flips {
+            if twice.past(top, x, y) {
+                images.push((*layer, *datatype, twice.points(points, x, y)));
+            }
+        }
+    }
+    let right = |x1: i64| 2 * x1 > twice.x;
+    let above = |y1: i64| 2 * y1 > twice.y;
+    let flip = |r: Rect, x: bool, y: bool| twice.rect(r, x, y);
+    let across = Across {
+        flips,
+        flip: &flip,
+        right: way.across().then_some(&right as &dyn Fn(i64) -> bool),
+        above: way.up().then_some(&above as &dyn Fn(i64) -> bool),
+    };
+    let refused = |key: (u16, u16), points: &[(i64, i64)], doubt: Doubt, line: Line| {
+        strip_refused(run.cell, banded.strip, key, points, doubt, line)
+    };
+    let hidden = hidden_rings_across(run.spec, run.cell, shapes, &images, &across, &refused)?;
+    let mut beside: Vec<Polygon> = (images.into_iter().chain(hidden))
+        .filter(|(_, _, points)| meets(points, reach))
+        .collect();
+    for key in placed {
+        if meets(&key.2, reach) {
+            beside.push(key.clone());
+        }
+        let top = top_right(&key.2);
+        for &(x, y) in flips {
+            if twice.past(top, x, y) {
+                let image = twice.key(key, x, y);
+                if meets(&image.2, reach) {
+                    beside.push(image);
+                }
+            }
+        }
+    }
+    let view = view_of(run.over, flips, &right, &above, &flip);
+    let allowed = |f: &FillLayer| banded.region(way, part, f);
+    let none = |_: &FillLayer| -> Result<Vec<BoxNm>, FillError> { Ok(Vec::new()) };
+    let generated = run.generated_in(
+        library,
+        workdir,
+        &allowed,
+        &beside,
+        &view,
+        Some(framed(run.box_nm, twice, flips)),
+        &none,
+    )?;
+    let mut found = BTreeSet::new();
+    for key in &generated {
+        found.insert(key.clone());
+        for &(x, y) in flips {
+            found.insert(twice.key(key, x, y));
+        }
+    }
+    Ok(found)
+}
+
 /// What a mirrored fill blocks, on each fill layer's `block`, while the
 /// generator fills its part with a cell's `shapes` and their `images` beside
 /// it, mirrored across the axis, and where `across_middle` across the middle
@@ -735,11 +1353,73 @@ fn hidden_rings_checked(
     middle: i64,
     across_middle: bool,
 ) -> Result<Vec<Polygon>, RunError> {
-    let mut found = Vec::new();
     let mut flips = vec![(true, false)];
     if across_middle {
         flips.extend([(false, true), (true, true)]);
     }
+    // As the Python fill tested gdstk's polygon of a part.
+    let right = |px1: i64| right_of_axis(INVSCALING * px1 as f64);
+    let above = |py1: i64| above_row(INVSCALING * py1 as f64, middle);
+    let across = Across {
+        flips: &flips,
+        flip: &|r: Rect, x: bool, y: bool| r.flipped(middle, x, y),
+        right: Some(&right as &dyn Fn(i64) -> bool),
+        above: across_middle.then_some(&above as &dyn Fn(i64) -> bool),
+    };
+    let refused = |(l, d): (u16, u16), points: &[(i64, i64)], doubt: Doubt, line: Line| {
+        let (why, across, on_middle) = worded(doubt, line);
+        let asked = if on_middle {
+            "; the layout asked for its fill to be mirrored across the middle (by a \
+             `mirror_y` without `within` in a one-frame stick diagram, or \
+             `top_to_bottom()` in a script)"
+        } else {
+            ""
+        };
+        failed(format!(
+            "{cell}'s mirrored fill: a shape on {l}/{d}, a boundary that a fill rule measures, \
+             {why}, joined to shapes across {across}, which gdstk may cut into polygons otherwise \
+             than at their parts, and the fill doesn't read which it mirrored{asked}; draw each \
+             shape there as a rectangle that reaches past the line, one across it or two that \
+             overlap past it: {points:?}"
+        ))
+    };
+    hidden_rings_across(spec, cell, shapes, images, &across, &refused)
+}
+
+/// The lines that a part of a mirrored fill is mirrored across, as the fill
+/// images a boundary's parts across them: the flips that the part takes
+/// besides itself, each a flip left to right and one top to bottom; how a
+/// rectangle is flipped so (`flip`); and which parts reach past each line
+/// that the part is mirrored across, of a part's largest x (`right`) and of
+/// its largest y (`above`), none of a line that it isn't mirrored across.
+struct Across<'a> {
+    flips: &'a [(bool, bool)],
+    flip: &'a dyn Fn(Rect, bool, bool) -> Rect,
+    right: Option<&'a dyn Fn(i64) -> bool>,
+    above: Option<&'a dyn Fn(i64) -> bool>,
+}
+
+/// The words of a refusal of a boundary's shape that `unsure_about` finds:
+/// of the boundary's layer, the shape's points, what is wrong of it and
+/// across which line.
+type Refusal<'a> = dyn Fn((u16, u16), &[(i64, i64)], Doubt, Line) -> FillError + 'a;
+
+/// What `hidden_rings_checked` blocks, of a part mirrored as `across` says,
+/// the cell's `shapes` and their `images` that the generator reads: of a
+/// boundary that a rule measures from either side, the rings of its merged
+/// region, from the cell's whole region, and of each of its images, that the
+/// rings of the region that the generator reads miss. A shape that
+/// `unsure_about` finds is refused, in the words that `refused` gives of its
+/// boundary's layer, its points, what is wrong of it and across which line.
+fn hidden_rings_across(
+    spec: &Fill,
+    cell: &str,
+    shapes: &[Polygon],
+    images: &[Polygon],
+    across: &Across<'_>,
+    refused: &Refusal<'_>,
+) -> Result<Vec<Polygon>, RunError> {
+    let mut found = Vec::new();
     for layer in &spec.layers {
         for boundary in &layer.boundaries {
             let key = (
@@ -754,24 +1434,10 @@ fn hidden_rings_checked(
                 continue;
             }
             let region = Region::of(rectangles_of(&drawn, cell, key)?);
-            if let Some((points, why, across, on_middle)) =
-                unsure(&drawn, &region, middle, across_middle)
+            if let Some((points, doubt, line)) =
+                unsure_about(&drawn, &region, across.right, across.above)
             {
-                let asked = if on_middle {
-                    "; the layout asked for its fill to be mirrored across the middle (by a \
-                     `mirror_y` without `within` in a one-frame stick diagram, or \
-                     `top_to_bottom()` in a script)"
-                } else {
-                    ""
-                };
-                return Err(RunError::Refused(failed(format!(
-                    "{cell}'s mirrored fill: a shape on {}/{}, a boundary that a fill rule \
-                     measures, {why}, joined to shapes across {across}, which gdstk may cut into \
-                     polygons otherwise than at their parts, and the fill doesn't read which it \
-                     mirrored{asked}; draw each shape there as a rectangle that reaches past the \
-                     line, one across it or two that overlap past it: {points:?}",
-                    key.0, key.1
-                ))));
+                return Err(RunError::Refused(refused(key, points, doubt, line)));
             }
             let sized = |region: &Region| {
                 ring(region, boundary).ok_or_else(|| {
@@ -783,16 +1449,14 @@ fn hidden_rings_checked(
                 })
             };
             let mut groups: Vec<Region> = vec![region.clone()];
-            for &(x, y) in &flips {
+            for &(x, y) in across.flips {
                 let mirrored: Vec<Rect> = (region.parts().iter())
                     .filter(|part| {
-                        // As the Python fill tested gdstk's polygon of the
-                        // part.
                         let (px1, py1) = part.top_right();
-                        (!x || right_of_axis(INVSCALING * px1 as f64))
-                            && (!y || above_row(INVSCALING * py1 as f64, middle))
+                        (!x || across.right.is_some_and(|right| right(px1)))
+                            && (!y || across.above.is_some_and(|above| above(py1)))
                     })
-                    .flat_map(|part| part.rects.iter().map(|r| r.flipped(middle, x, y)))
+                    .flat_map(|part| part.rects.iter().map(|r| (across.flip)(*r, x, y)))
                     .collect();
                 if !mirrored.is_empty() {
                     groups.push(Region::of(mirrored));
@@ -844,23 +1508,94 @@ fn hidden_rings(
 
 /// A shape's points that `unsure` refuses, why, across what, and whether the
 /// refusal is across the middle row (as opposed to the axis).
+#[cfg(test)]
 type Unsure<'a> = (&'a [(i64, i64)], &'static str, &'static str, bool);
 
+/// What `unsure_about` finds of a layout of one frame, in its words
+/// (`worded`): across the axis, x = 0, and, where `across_middle`, across the
+/// row at half `middle` nm, by the Python fill's tests of a polygon of gdstk's
+/// union (`right_of_axis` and `above_row` of its largest x and y, each
+/// `INVSCALING` times an integer): a top on the row may be above it, as the
+/// Python fill's floating point has it.
+#[cfg(test)]
+fn unsure<'a>(
+    drawn: &[&'a [(i64, i64)]],
+    region: &Region,
+    middle: i64,
+    across_middle: bool,
+) -> Option<Unsure<'a>> {
+    // Of a top or a rightmost edge at an integer, whether the Python fill's
+    // test of a polygon of gdstk's would put it past the line.
+    let right = |x: i64| right_of_axis(INVSCALING * x as f64);
+    let above = |y: i64| above_row(INVSCALING * y as f64, middle);
+    let (points, doubt, line) = unsure_about(
+        drawn,
+        region,
+        Some(&right as &dyn Fn(i64) -> bool),
+        across_middle.then_some(&above as &dyn Fn(i64) -> bool),
+    )?;
+    let (why, across, on_middle) = worded(doubt, line);
+    Some((points, why, across, on_middle))
+}
+
+/// What `unsure_about` finds wrong of a shape: it isn't a rectangle, or it
+/// ends at or short of the line, left of an axis or below a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Doubt {
+    NotRectangle,
+    EndsShort,
+}
+
+/// The line across which `unsure_about` finds a shape: an axis, which the
+/// fill is mirrored left to right about, or a row, which it is mirrored top
+/// to bottom about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Line {
+    Axis,
+    Row,
+}
+
+/// A shape that `unsure_about` finds, its points, what is wrong of it, and
+/// across which line.
+type Doubted<'a> = (&'a [(i64, i64)], Doubt, Line);
+
+/// A layout of one frame's words of what `unsure_about` finds: why, across
+/// what, and whether across the middle row.
+fn worded(doubt: Doubt, line: Line) -> (&'static str, &'static str, bool) {
+    match (doubt, line) {
+        (Doubt::NotRectangle, Line::Axis) => ("which isn't a rectangle", "the axis", false),
+        (Doubt::EndsShort, Line::Axis) => ("which ends at or left of the axis", "it", false),
+        (Doubt::NotRectangle, Line::Row) => ("which isn't a rectangle", "the middle row", true),
+        (Doubt::EndsShort, Line::Row) => ("which ends at or below the middle row", "it", true),
+    }
+}
+
 /// A shape of `drawn`, a boundary's whose shapes cover `region`, that may make
-/// the Python fill's selection of gdstk's polygons other than that of their
-/// parts, why, and across what: in a group of the parts joined at their corners
-/// that reaches across the axis, x = 0, a shape that isn't a rectangle or that
-/// ends at or left of the axis; or, where `across_middle`, in a group across
-/// the row at half `middle` nm, one that isn't a rectangle or that ends at or
-/// below that row. None where there is none, and then each polygon is mirrored
-/// where its part is. "Left of the axis" and "below the row" are the Python
-/// fill's tests of a polygon of gdstk's union (`right_of_axis` and `above_row`
-/// of its largest x and y, each `INVSCALING` times an integer): a top on the
-/// row may be above it, as the Python fill's floating point has it.
+/// the selection of the polygons that the generator reads imaged other than
+/// that of their parts, which the rings read, what is wrong of it, and across
+/// which line: in a group of the parts joined at their corners that reaches
+/// across a line that the fill is mirrored across, a shape that isn't a
+/// rectangle or that ends at or short of the line, left of an axis or below a
+/// row. The lines are those that `right` and `above` test where given, each of
+/// a rightmost edge's or a top's integer, whether it stands past the line, a
+/// test false up to some integer and true past it; the axis tested before the
+/// row, shape by shape. None where there is none, and then each polygon is
+/// imaged where its part is. A layout of one frame's lines are its axis, x =
+/// 0, and its middle row, by the Python fill's tests of a polygon of gdstk's
+/// union (`hidden_rings_checked`); a strip's, its frame's axis and axis
+/// height, by exact tests of the integers (`strips_filled`).
 ///
-/// Why that holds. The Python fill that this replaced mirrored each polygon of
-/// gdstk's union of the shapes whose box reaches right of the axis, and above
-/// the middle row for the images across it (`hidden_rings`). gdstk gives
+/// Why that holds of a strip: the fill images each shape whose own box
+/// reaches past the line, and each part of the boundary's region whose box
+/// does. In a group across the line whose shapes are each a rectangle that
+/// reaches past it, every shape is imaged, as every part is; in a group to one
+/// side of it, every shape and every part, or none. So the shapes' images make
+/// the parts' images, the region whose rings the fill takes.
+///
+/// Why that holds of a layout of one frame. The Python fill that this
+/// replaced mirrored each polygon of gdstk's union of the shapes whose box
+/// reaches right of the axis, and above the middle row for the images across
+/// it (`hidden_rings`). gdstk gives
 /// Clipper each shape turning anticlockwise, so that a shape's winding is 1
 /// inside it, and unions them by the nonzero rule. Clipper's sweep keeps an
 /// edge of a shape only where the winding on the shape's side of it is 1 and on
@@ -884,12 +1619,12 @@ type Unsure<'a> = (&'a [(i64, i64)], &'static str, &'static str, bool);
 /// least one past the group's bottom, is above it. gdstk may cut a group so: it
 /// gave two squares under a row as polygons of their own, though each shares an
 /// edge with the row, where the row's squares and theirs were drawn apart.
-fn unsure<'a>(
+fn unsure_about<'a>(
     drawn: &[&'a [(i64, i64)]],
     region: &Region,
-    middle: i64,
-    across_middle: bool,
-) -> Option<Unsure<'a>> {
+    right: Option<&dyn Fn(i64) -> bool>,
+    above: Option<&dyn Fn(i64) -> bool>,
+) -> Option<Doubted<'a>> {
     let groups = region.joined(true);
     let rows = region.rows();
     let mut boxes: std::collections::HashMap<usize, Rect> = Default::default();
@@ -915,25 +1650,23 @@ fn unsure<'a>(
         // Its box, where it is a rectangle.
         let rectangle = Region::of(cells.clone()).rects;
         let rectangle = (rectangle.len() == 1).then(|| rectangle[0]);
-        // Of a top or a rightmost edge at an integer, whether the Python fill's
-        // test of a polygon of gdstk's would put it past the line.
-        let right = |x: i64| right_of_axis(INVSCALING * x as f64);
-        let above = |y: i64| above_row(INVSCALING * y as f64, middle);
-        if !right(group.x0.saturating_add(1)) && right(group.x1) {
+        if let Some(right) = right
+            && !right(group.x0.saturating_add(1))
+            && right(group.x1)
+        {
             match rectangle {
-                None => return Some((points, "which isn't a rectangle", "the axis", false)),
-                Some(r) if !right(r.x1) => {
-                    return Some((points, "which ends at or left of the axis", "it", false));
-                }
+                None => return Some((points, Doubt::NotRectangle, Line::Axis)),
+                Some(r) if !right(r.x1) => return Some((points, Doubt::EndsShort, Line::Axis)),
                 Some(_) => {}
             }
         }
-        if across_middle && !above(group.y0.saturating_add(1)) && above(group.y1) {
+        if let Some(above) = above
+            && !above(group.y0.saturating_add(1))
+            && above(group.y1)
+        {
             match rectangle {
-                None => return Some((points, "which isn't a rectangle", "the middle row", true)),
-                Some(r) if !above(r.y1) => {
-                    return Some((points, "which ends at or below the middle row", "it", true));
-                }
+                None => return Some((points, Doubt::NotRectangle, Line::Row)),
+                Some(r) if !above(r.y1) => return Some((points, Doubt::EndsShort, Line::Row)),
                 Some(_) => {}
             }
         }
