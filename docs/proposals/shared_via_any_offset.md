@@ -683,9 +683,10 @@ prototype the second first.
    one, keeping its via, which is drawn as it was, and a pair whose mark and
    statement ask for both keeps a via each. A pair that a symmetry statement's
    images or a crossing escape undo keeps a via each, refused nothing. A sweep
-   of the margin drew every pair that the second pass takes on one stack (the
-   routing decision "Two rows' contacts, or two rows' gate straps, that face
-   each other on one wire share one via, ..."). No golden changed.
+   of the margin, 1,776 cases of the gate straps' fixture on both PDKs at every
+   10 nm, drew every case on one stack (its coverage in the routing decision
+   "Two rows' contacts, or two rows' gate straps, that face each other on one
+   wire share one via, ..."). No golden changed.
 
 ## Decided
 
