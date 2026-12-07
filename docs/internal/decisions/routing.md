@@ -1761,11 +1761,13 @@ drawing that it makes of a capacitor ("A row of a capacitor is drawn as
 a lowering's caller places them again ("A gap between native rows is pinned, or
 at least a value, ..."), which placing them again refuses once anything else is
 drawn before the routing (draw/lowering.rs's `again`), and their place would
-otherwise be coordinates in block code; as the rows', it is placement's rule. It
-is `resistors("R1 | R2", name="loads", flipped=(...))`, a row string of the
-schematic's resistors, each named once, `|` a mirrored row's axis, and the
-resistors turned over by name, as `passives.resistors` takes them: one form,
-which the voltage divider's alternate turns need. Its terminals are the rows'
+otherwise be coordinates in block code; as the rows', it is placement's rule.
+It is `resistors("R1 | R2", name="loads", tap="down", flipped=(...))`, a row
+string of the schematic's resistors, each named once, `|` a mirrored row's axis,
+`tap` (`"down"` or `"up"`, required, no default) stating which side of the
+strips carries the substrate tap, and the resistors turned over by name, as
+`passives.resistors` takes them: one form, which the voltage divider's alternate
+turns need. Its terminals are the rows'
 contacts of a kind of their own (`"terminal"`), their windows the terminals'
 metal, and its tap's rail its `rail`; its resistors' strips are
 `NativeRows.strips`. The rows engine took none, and its proto held none. Rows so
@@ -1791,8 +1793,9 @@ as rows are centred on the axis; a mirrored one's exactly, which it refuses
 where the grid keeps the middle off a grid point, and it checks that the halves'
 strips, heads, contacts and terminals are mirror images, so that `check_pairs`
 (rows/inputs.py) checks the schematic's pairs against it as against a row of
-transistors (and how each pair is turned, "A mirrored row of resistors turns
-each pair by its nets"). It stacks by the rules between its shapes and the other
+transistors (and how each pair is turned, "A mirrored row of resistors, or two
+rows of resistors paired top to bottom, turns each pair by its nets."). It
+stacks by the rules between its shapes and the other
 row's, every layer that has one, the other row's implant and well among them, as
 far as they reach past its diffusion; and the other row's shapes, those
 included, keep the drawing's clearance from its bounding box
@@ -1844,15 +1847,21 @@ either side into one, which the stacking would have to draw past its clearance,
 its taps reaching rows across a plate that may be tens of µm tall, and the
 bottom plate's capacitance to the substrate would return to the well's net).
 
-**A mirrored row of resistors turns each pair by its nets.** A resistor's two
-ends are either way round in the circuit's symmetry (`symmetry.py`), so which
-end of each of a pair stands at the top, `flipped` says, and `place_rows` checks
-it against the nets: of a pair that the schematic declares symmetric or
-mirrored, the two resistors' terminals at mirrored places, the tops and the
-bottoms, are on nets that are each other's mirror images, where they have one
-(`symmetry.partial`: under a symmetry every net, with mirrored pairs those that
-the pairs map, a net that they leave without one standing anywhere). Its error
-says which one to turn over. *Rejected:* both of a pair turned alike, by the
+**A mirrored row of resistors, or two rows of resistors paired top to bottom,
+turns each pair by its nets.** A resistor's two ends are either way round in the
+circuit's symmetry (`symmetry.py`), so which end of each of a pair stands at the
+top, `flipped` says, and `place_rows` checks it against the nets: of a pair that
+the schematic declares symmetric or mirrored, the two resistors' terminals at
+mirrored places are on nets that are each other's mirror images, where they have
+one (`symmetry.partial`: under a symmetry every net, with mirrored pairs those
+that the pairs map, a net that they leave without one standing anywhere). In a
+mirrored row (`|`), the tops and the bottoms (or a quarter-turned pair's left
+end and its image's right end) are checked across x. In two rows paired top to
+bottom (`DeclaredFrame.images`), each pair's body nets must also be mirror
+images, upright units' top of the upper row is checked against bottom of the
+lower (and vice versa), and quarter-turned units are checked left to left under
+`mirror_y` and left to right under `half_turn`. Its error says which one to turn
+over or turn the other way. *Rejected:* both of a pair turned alike, by the
 letters a and b, as the first build had it (a pair whose schematic writes one
 the other way round passed with vdd facing an output, and the right drawing was
 refused); comparing the drawing's shapes (a turned resistor's shapes are the
@@ -1900,11 +1909,15 @@ middle of their box, and across x about the axis under a `half_turn`, as the
 other's (native.rs's `check_images`, which refuses after the rows' sources and
 says on which layers they differ, as `check_mirrored` holds a row of resistors'
 halves): under `mirror_y` one side, or the other with a half turn, the exact
-image; under a `half_turn` the other side; and rows of capacitor units with
-their legs on opposite sides, their places, sizes and turns alike (the user's
-decision of 2026-12-02, proposals/done/capacitor_pairs.md, "The placement's
-mirror check", where the exact image, marker and all, was rejected: a pair would
-write the other side and a half turn for no difference in any conductor). The
+image; under a `half_turn` the other side; rows of capacitor units with
+their legs on opposite sides, their places, sizes and turns alike; and rows of
+resistors without a `|` whose `tap` sides are opposite (`"down"` with `"up"`),
+checked by their netted shapes together with their resistor `body` layer and
+same resistor cell, with counts, sizes, multipliers and turns matching (the
+user's decision of 2026-12-02, proposals/done/capacitor_pairs.md, "The
+placement's mirror check", and proposals/frame_fill.md, step 8, where the exact
+image, marker and all, was rejected: a pair would write the other side and a
+half turn for no difference in any conductor). The
 nets are the rows' pairs' check's. A quarter turn stands the cuts above or below
 and the marker on a vertical edge, and swaps the width and the length that Magic
 reads, which the cell records and LVS and the extraction answer
@@ -7732,9 +7745,11 @@ formatter keeps a list a list. A dict's keys are string literals, each once, as
 `nets`' are, and its values formulas; a list names each unit once too, and a
 name written twice is refused, never merged, so that what is declared is what is
 written. A row of resistors' quarter turn,
-`resistors("R1 | R2", body, turned = {"R1": 90, "R2": 270})` in a diagram, its
-script's `resistors("loads", "R1 | R2", turned = ...)` and Python's
-`resistors(..., turned={"R1": 90, "R2": 270})`, lays each named unit across, its
+`resistors("R1 | R2", body, tap = "down", turned = {"R1": 90, "R2": 270})` in a
+diagram, its script's
+`resistors("loads", "R1 | R2", tap = "down", turned = ...)` and Python's
+`resistors(..., tap="down", turned={"R1": 90, "R2": 270})`, lays each named unit
+across, its
 box, its ends at its left and its right (turned 90, terminal a at its left), and
 so the row's height and its clearance, `passives.resistors` drawing each unit in
 its own frame and turning it; a unit is turned or flipped, not both; a mirrored
@@ -8208,31 +8223,38 @@ and a point that is its own image is held on the axis ("A point that is its own
 image is held on the axis"). A diagram's length isn't a cost to cut in itself:
 what matters is that an agent can write and edit it, which is the tools' work
 (`stick_edit`, and the search for a better track order). A top-to-bottom
-statement's pairs of rows of a capacitor reach the rows' placement too: each two
-that a `mirror_y`, or a `half_turn` about the frame's axis, makes each other's
-images by its band order (`Judged.lines`) are a row image of the frame's
+statement's pairs of rows of a capacitor, of capacitor units or of resistors
+reach the rows' placement too: each two that a `mirror_y`, or a `half_turn`
+about the frame's axis, makes each other's images by its band order
+(`Judged.lines`, carrying an outward-facing resistor row's `body` rail into
+`within` and ordering a resistor row's `body` band above its strips when
+`tap = "up"` and below when `tap = "down"`) are a row image of the frame's
 declarations (`DeclaredFrame.images`), which the placement holds to be mirror
-images as drawn and the rows' pairs' check takes as a pictured pair (rows.md, "A
+images as drawn and the rows' pairs' check takes as pictured pairs (rows.md, "A
 row's axis mirrors the schematic's pairs."), so one statement says what the
-routing and the rows hold; a `half_turn` with a written `about`, which turns
-about two contacts' midpoint that the text can't place on the axis about which a
-row of a capacitor is centred, writes none, nor does a `mirror_x`, and the
-expansion and the lowering read the statement as before. A statement speaks of
-its frame, so a pair in a frame among several is its frame's image and no more:
-nothing but the frames' rails' alignment puts its axis at another frame's
-height, and the wires between the frames are the symmetry test's to judge (the
-user's decision of 2026-12-02, proposals/done/capacitor_pairs.md, "Several
-frames"). Its frame's fill follows it (proposals/frame_fill.md): in a layout of
-several frames, each frame's strip of the drawn box is mirrored about its own
-frame's axes (layout_library.md, "The drawing program writes a layout of several
-frames' strips, ..."), so a pair in a frame among several gets its frame's fill
-mirrored left to right; a `mirror_x` without `within` asks for its frame's fill
-mirrored so though the frame holds no pair of devices, as it states the frame's
-wiring mirrored; and a `mirror_y` without `within` asks for it mirrored top to
-bottom about the height that its correspondence, its own rows of a capacitor's
-images and a rail that it makes its own image establish, which the expansion
-carries to the drawing by name (`Expanded.frame_fills`), and which the drawing
-refuses where none does or they disagree. `resolve` refuses a free end without
+routing and the rows hold; `frontend/symmetry.rs`'s `resistor_images` refuses a
+resistor row paired with itself, with its own body rail, with a row of the same
+`tap` side (noting the shifted `body` rail), with a row carrying `|`, or with a
+row of another kind; a `half_turn` with a written `about`, which turns about two
+contacts' midpoint that the text can't place on the axis about which a passive
+row is centred, writes none, nor does a `mirror_x`, and the expansion and the
+lowering read the statement as before. A statement speaks of its frame, so a
+pair in a frame among several is its frame's image and no more: nothing but the
+frames' rails' alignment puts its axis at another frame's height, and the wires
+between the frames are the symmetry test's to judge (the user's decision of
+2026-12-02, proposals/done/capacitor_pairs.md, "Several frames"). Its frame's
+fill follows it (proposals/frame_fill.md): in a layout of several frames, each
+frame's strip of the drawn box is mirrored about its own frame's axes
+(layout_library.md, "The drawing program writes a layout of several frames'
+strips, ..."), so a pair in a frame among several gets its frame's fill mirrored
+left to right; a `mirror_x` without `within` asks for its frame's fill mirrored
+so though the frame holds no pair of devices, as it states the frame's wiring
+mirrored; and a `mirror_y` without `within` asks for it mirrored top to bottom
+about the height that its correspondence, its own rows of a capacitor, of
+capacitor units or of resistors' images and a rail that it makes its own image
+establish, which the expansion carries to the drawing by name
+(`Expanded.frame_fills`), and which the drawing refuses where none does or they
+disagree. `resolve` refuses a free end without
 an image, as it has no place of its own, and lists the other points that no
 statement gives one in its `Variant`, which `stick_check` prints. It lists as
 well each free end that the statements pair only with free ends, which places
@@ -12188,10 +12210,10 @@ diagram's file and line (`mirror_bank.stk:12`). A layout of one frame is
 - A row of resistors' body takes none of a tap row's options, which its row of
   Python's states none of either: `resolve` refuses `contact_rows`, `width` and
   `ring` on it, and the expansion refuses them rather than drop them.
-- A frame's rows of a capacitor that a symmetry statement of it makes each
-  other's images, by its band order, are its row images
-  (`DeclaredFrame.images`), each two once, by their places among its rows
-  ("Everything in a stick diagram is written out, ...").
+- A frame's rows of a capacitor, of capacitor units or of resistors that a
+  symmetry statement of it makes each other's images, by its band order, are its
+  row images (`DeclaredFrame.images`), each two once, by their places among its
+  rows ("Everything in a stick diagram is written out, ...").
 - A rail is a tap row, whichever its net: a rail of a ground port that no
   transistor of its frame's rows has as its bulk is declared as any other, and
   the rows' crate takes it as a substrate tie or refuses it (rows.md, "Taps are
@@ -12897,10 +12919,10 @@ things (above), and the chain of its neighbours checked pair by pair and metal
 by metal to hold the plate's space (the neighbours are simpler, and no fixture
 needs a chain).
 
-**A procedural layout states that two capacitor rows are each other's images
-with `images` on `frame` or single-frame `place_rows`, writing
-`DeclaredFrame.images` as Stick's expansion writes it, and saying nothing about
-row positions, gaps, a frame-wide axis, or wires.**
+**A procedural layout states that two passive rows are each other's images with
+`images` on `frame` or single-frame `place_rows`, writing `DeclaredFrame.images`
+as Stick's expansion writes it, and saying nothing about row positions, gaps, a
+frame-wide axis, or wires.**
 `frame(name, rows, gaps = ..., images = ...)` and single-frame
 `place_rows(rows, gaps = ..., align = ..., images = ...)` take `images`, a list
 of 2-tuples `(a, b)` for `"mirror_y"` (`across = false`) or 3-tuples
@@ -12908,13 +12930,16 @@ of 2-tuples `(a, b)` for `"mirror_y"` (`across = false`) or 3-tuples
 `"half_turn"` (`across = true`; `across = true` is a `half_turn`'s alone), each
 normalized upper-first (`a <= b`) by the rows' places in the frame
 (procedural/frames.rs, `images_in`, and procedural/rows.rs;
-proposals/done/capacitor_pairs.md, step 2, open question 1). The host checks
-every entry at the call (in both plan and draw modes): `images` on `place_rows`
-of frames is refused (each frame states its own); bad shape, non-string values
-or an unknown kind (`"mirror_x"` included: a row of units uses `|` for a
-vertical axis) is refused; an unknown row name or a row that isn't a row of a
-capacitor or of capacitor units is refused; a duplicate pair or a row paired
-with two different rows is refused; and pairing two different capacitor rows
+proposals/done/capacitor_pairs.md, step 2, open question 1; and
+proposals/frame_fill.md, step 8). The host checks every entry at the call (in
+both plan and draw modes): `images` on `place_rows` of frames is refused (each
+frame states its own); bad shape, non-string values or an unknown kind
+(`"mirror_x"` included: a row of units or of resistors uses `|` for a vertical
+axis) is refused; an unknown row name, rows of different kinds, or rows that
+aren't rows of a capacitor, of capacitor units or of resistors are refused; for
+resistor rows, self-pairing (`upper == lower`), a row with `|`, and two rows
+with the same `tap` side are refused; a duplicate pair or a row paired with two
+different rows is refused; and pairing two different capacitor or resistor rows
 inside a subcell (`subcell && upper != lower`) is refused, matching Stick's
 `subcell_capacitor_pairs` (rows.md, "A row's axis mirrors the schematic's
 pairs."). Each pair is held as two rows that are images of each other as drawn,
@@ -12930,9 +12955,12 @@ its own fill mirrored top to bottom, ..." below). Fixtures:
 (`pair_imaged_single`, `pair_imaged` and `pair_half_turn`), through DRC, LVS,
 matching, symmetry (`imaged_symmetry_test`: 3, 6 and 6 comparisons on each PDK
 with zero mismatches and no waivers) and layout goldens on both PDKs, and
-`imaged_refusals_test`. *Rejected:* a separate top-level word such as
-`row_images(...)` (would have to stand before `place_rows` while naming rows of
-one frame, duplicating the frame's own boundary); a helper constructor word
+`imaged_refusals_test`; and //ledare/tests/resistor_images_test's flat resistor
+pair fixtures (`mirror_y_inward`, `mirror_y_outward`, `mirror_y_quarter`,
+`half_turn_pairs`, `framed_images`, `framed_images_script`, `framed_rail`) on
+both PDKs. *Rejected:* a separate top-level word such as `row_images(...)`
+(would have to stand before `place_rows` while naming rows of one frame,
+duplicating the frame's own boundary); a helper constructor word
 `row_image(a, b, ...)` (adds a word where plain tuples already state `alike` and
 `correspondence` pairs); a separate `half_turns = [...]` keyword alongside
 `images` (splits one frame field across two keywords and lets the two contradict

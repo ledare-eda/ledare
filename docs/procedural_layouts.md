@@ -166,7 +166,7 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | -- | -- | -- |
 | `row` | the row's name, its pattern | `sd`, `dummies = 0`, `butted = False` |
 | `rail` | the row's name, its net | `contact_rows = 1`, `width = None`, `ring = None` |
-| `resistors` | the row's name, its pattern | `turned = []` |
+| `resistors` | the row's name, its pattern | `tap`, `turned = []` |
 | `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
 | `capacitor_units` | the row's name, its pattern | `legs`, `turned = []` |
 | `diodes` | the row's name, its pattern |  |
@@ -180,14 +180,16 @@ neighbours, `~`, `/` and `.` ([layout.md](layout.md#rows)), as Python's and a
 diagram's; a row's name is a name as Python reads one. A region that the rows
 draw without a contact has none for `contacts` to give: `contacts` on its net is
 refused, naming the region, its two transistors and the `.` that keeps its
-contact ([layout.md](layout.md#when-a-layout-fails)). `turned` is a diagram's: a
-dict of each unit to its counterclockwise turn, `{"R0": 180}`, or a list of
-units each turned a half. A resistor turned a half stands upside down, and one
-turned a quarter, 90 or 270, lies across, its ends at its left and its right; a
-mirrored row's pair is turned a quarter both or neither. A capacitor turns 90,
-180 or 270, the side of its cuts that `contacts` states turning with it
+contact ([layout.md](layout.md#when-a-layout-fails)). `turned` is a diagram's: a dict of each unit to its counterclockwise turn,
+`{"R0": 180}`, or a list of units each turned a half. A row of resistors also
+requires `tap`, `"down"` or `"up"`, which puts its body tap below or above its
+strips while keeping `turned`'s terminal orientations. A resistor turned a half
+stands upside down, and one turned a quarter, 90 or 270, lies across, its ends
+at its left and its right; a mirrored row's pair is turned a quarter both or
+neither. A capacitor turns 90, 180 or 270, the side of its cuts that `contacts`
+states turning with it
 ([stick_format.md, Passive rows](stick_format.md#passive-rows)):
-`resistors("loads", "R1 | R2", turned = {"R1": 90, "R2": 270})`,
+`resistors("loads", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270})`,
 `capacitors("cap", "C1", contacts = "left", turned = {"C1": 90})`, as
 `ledare/tests/turned_passives_test`'s `turned_rc_script` draws them. A row of a
 diode holds one diode of the schematic, drawn with its own tap as a diagram's
@@ -234,17 +236,20 @@ fill-exclusion space (DE.4 on gf180mcuD), `finish` refuses them; widen the gap
 between the frames in `place_rows`' `gaps`.
 
 **Row images** (`images = [...]` on `frame`, or on a single-frame `place_rows`)
-state that two rows of a capacitor or of capacitor units of that frame are each
-other's top-to-bottom images, writing the same `DeclaredFrame.images` that a
-stick diagram's `mirror_y` or `half_turn` writes
+state that two rows of a capacitor, of capacitor units or of resistors of that
+frame are each other's top-to-bottom images, writing the same
+`DeclaredFrame.images` that a stick diagram's `mirror_y` or `half_turn` writes
 ([layout.md, Rows of resistors and of a capacitor](layout.md#rows-of-resistors-and-of-a-capacitor)).
 Each entry is a 2-tuple `(upper, lower)` for `"mirror_y"`, or a 3-tuple
 `(upper, lower, kind)` with `kind` one of `"mirror_y"` and `"half_turn"` (order
-of the two row names doesn't matter; a row may also be paired with itself as the
-middle band of an odd number). `images` on `place_rows` of frames (each frame
-states its own), `"mirror_x"` (a row of capacitor units uses `|` for a vertical
-axis), unknown or non-capacitor rows, duplicate or conflicting pairs, and
-pairing two different capacitor rows inside a subcell are refused at the call.
+of the two row names doesn't matter; a row of a capacitor may also be paired
+with itself as the middle band of an odd number, while two paired resistor rows
+must be distinct rows without a `|` whose `tap` sides are opposite). `images` on
+`place_rows` of frames (each frame states its own), `"mirror_x"` (a row of
+capacitor units or of resistors uses `|` for a vertical axis), unknown rows,
+rows of different or non-passive kinds, a resistor row paired with itself, with
+a `|` or with the same `tap` side, duplicate or conflicting pairs, and pairing
+two different rows inside a subcell are refused at the call.
 Each pair is held as two rows that are images of each other as drawn, about
 their own midline: the keyword places no row, holds no gap equal, and states
 nothing of a frame-wide axis, wires, or cell fill. Where rows either side of a

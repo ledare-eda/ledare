@@ -608,8 +608,9 @@ placed = place_rows([
   refuses a layout where a group of a dummy switch's fingers shares no diffusion
   of its node with a finger of its switch. It is no dummy of `dummies=`: its
   gate is on a clock, not on the bulk.
-- `resistors("loads", "R1 | R2")`, `capacitors("cc", "CC", contacts = "left")`
-  and `capacitor_units("units", "C1 C2 C1 C2", legs = "down")` are rows of the
+- `resistors("loads", "R1 | R2", tap = "down")`,
+  `capacitors("cc", "CC", contacts = "left")` and
+  `capacitor_units("units", "C1 C2 C1 C2", legs = "down")` are rows of the
   schematic's resistors, of a MIM capacitor and of MIM capacitors' units among
   the others (see [Resistors and capacitors](#resistors-and-capacitors),
   [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
@@ -853,19 +854,20 @@ placed = place_rows([
 ### Rows of resistors and of a capacitor
 
 A row of resistors (`resistors` in a stick diagram or procedural layout;
-`resistors("R1 | R2", name="loads")` from `ledare.layout.rows.native` in Python
-rows tests) stands among the rows that placement places, as a row and a tap do.
-It draws the schematic's resistors that it names, left to right, each once, as
-the device library draws matched resistors (one size, side by side at the
-descriptor's strip space, merging each marker where its gap is narrower than its
-layer's minimum space, each multiplier a strip, a substrate tap below them whose
-`m1` rail is their body terminal), with those flipped (turned 180° in Stick or a
-script) turned over, terminal b at the top, and those turned a quarter
-counterclockwise (90 or 270) laid across:
+`resistors("R1 | R2", name="loads", tap="down")` from `ledare.layout.rows.native`
+in Python rows tests) stands among the rows that placement places, as a row and
+a tap do. It draws the schematic's resistors that it names, left to right, each
+once, as the device library draws matched resistors (one size, side by side at
+the descriptor's strip space, merging each marker where its gap is narrower than
+its layer's minimum space, each multiplier a strip, a substrate tap below them
+when `tap = "down"` or above them when `tap = "up"` whose `m1` rail is their
+body terminal), with those flipped (turned 180° in Stick or a script) turned
+over, terminal b at the top, and those turned a quarter counterclockwise (90 or
+270) laid across:
 
 ```python
 placed = place_rows([
-    resistors("loads", "R1 | R2"),
+    resistors("loads", "R1 | R2", tap = "down"),
     row("pair", "M1 | M2", sd = "up"),
     rail("vss", "vss"),
 ])
@@ -878,13 +880,28 @@ To lay a mirrored pair of resistors across, declare `turned` before
 
 ```python
 placed = place_rows([
-    resistors("across", "R1 | R2", turned = {"R1": 90, "R2": 270}),
+    resistors("across", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270}),
     row("pair", "M1 | M2", sd = "up"),
     rail("vss", "vss"),
 ])
 # R1's a at its left end, R2's a at its right end: mirror images
 ```
 
+- `tap` (`"down"` or `"up"`) states which side of the strips carries the row's
+  substrate tap, with no default: `"down"` puts the tap below the strips, and
+  `"up"` reflects the row top to bottom so the tap stands above them while
+  preserving each resistor's `turned` orientation in the placed cell (terminal a
+  at the top unflipped, b at the top turned 180, a at the left turned 90 and at
+  the right turned 270). Two rows of resistors without a `|`, one with
+  `tap = "down"` and the other with `tap = "up"`, may be paired as top-to-bottom
+  images by a frame's `mirror_y`, by a `half_turn` about the frame's axis, or by
+  a procedural script's `images`, as two rows of a capacitor are (below):
+  placement checks that their netted shapes and resistor bodies are mirror
+  images as drawn, and `place_rows` checks each paired resistor's ends and body
+  nets against the schematic's symmetry (under `mirror_y`, matching positions
+  left to right with upright ends swapped top for bottom and quarter-turned ends
+  matched left to left; under `half_turn`, reversed positions with upright ends
+  swapped top for bottom and quarter-turned ends matched left to right).
 - It is centred on the axis, x = 0, the middle of its strips. With `|`, as in a
   row of transistors, the resistors at mirrored places are mirror images, of as
   many strips, and the row's halves are mirror images about the axis, which
@@ -934,7 +951,7 @@ and which `turned` turns, 90, 180 or 270, counterclockwise:
 ```python
 placed = place_rows([
     capacitors("cc", "CC", contacts = "left"),
-    resistors("rz", "RZ"),
+    resistors("rz", "RZ", tap = "down"),
 ])
 a = placed.pins["cc.CC.a"]  # over the top plates
 ```
@@ -945,7 +962,7 @@ terminal b, below the top plates), declare `turned` before `place_rows`:
 ```python
 placed = place_rows([
     capacitors("cc", "CC", contacts = "left", turned = {"CC": 90}),
-    resistors("rz", "RZ"),
+    resistors("rz", "RZ", tap = "down"),
 ])
 ```
 
@@ -1419,7 +1436,7 @@ second = frame("second", [
 ])
 compensation = frame("compensation", [
     capacitors("cc", "CC", contacts = "left"),
-    resistors("rz", "RZ", turned = ["RZ"]),
+    resistors("rz", "RZ", tap = "down", turned = ["RZ"]),
 ])
 placed = place_rows([first, second, compensation], align = "top")
 ```
@@ -1789,9 +1806,9 @@ resistors on a row of them by a script instead (see
 
 Resistors that stand among a block's rows, or that a diagram routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are a
-row of `place_rows` instead, `resistors("loads", "R1 | R2")` in a procedural
-layout (or `loads := resistors("R1 | R2", body := rail("vss"))` in a stick
-diagram), drawn as the device library draws them, centred on the axis and
+row of `place_rows` instead, `resistors("loads", "R1 | R2", tap = "down")` in a
+procedural layout (or `loads := resistors("R1 | R2", body := rail("vss"), tap = "down")`
+in a stick diagram), drawn as the device library draws them, centred on the axis and
 stacked among the other rows by the rules between their shapes and the drawing's
 clearance, which a lowering places again with them; a stick diagram names their
 terminals by net (`contacts(chain, "out")`, see
@@ -1955,9 +1972,10 @@ mirrored:
   include a `mirror_y` without `within`, or where a procedural layout's frame
   states `top_to_bottom = True`; the height is what the layout establishes,
   never a guess: the statement's correspondence's centre, the midpoint of each
-  two rows of a capacitor that it makes each other's images, and the centre of a
-  rail that it makes its own image (a procedural frame names its rail or its
-  correspondence as `axis`, or takes its `images`). The drawing refuses a frame
+  two rows of a capacitor, of capacitor units or of resistors that it makes each
+  other's images, and the centre of a rail that it makes its own image (a
+  procedural frame names its rail or its correspondence as `axis`, or takes its
+  `images`). The drawing refuses a frame
   whose sources give two heights, naming each, one with none, and one whose
   statements stand about two heights;
 - **both ways** inside both of its bands, so that its fill there is invariant

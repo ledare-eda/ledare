@@ -1866,21 +1866,32 @@ gap narrower than their layer's minimum space. Without merging, GF180MCU's
 strips 0.4 to 1.2 um apart would fail PP.2, SB.2 or HRES.1. On SKY130, 0.48 um
 between strips keeps NPC separate, meeting npc.5's maximum enclosure and npc.2's
 space, while RPM and PSDM merge. Each multiplier is a strip, and a device's
-strips are joined at their ends, so it has one shape per terminal. The body
-terminal is the substrate under the resistors, which Magic names `VSUBS` unless
-a tap ties it to a net, so a p-tap below the heads ties it to the resistors'
-body net, with its implant joined to theirs (the gap between them is narrower
-than the implant's space). The body net is then the substrate's, so `finish`
-checks that the substrate, and each n-well, has taps of one net (taps on two
-nets short them, which LVS reports only as netlists that don't match); resistors
-over an n-well, with its net as their body, aren't drawn. *Rejected:* a resistor
-at a time, placed by the block (every block would have to know the spaces at
-which markers merge); a tap ring (more area for nothing LVS or extraction
-needs); taps along the sides (the tap's implant would meet GF180MCU's salicide
-block, which HRES.10 allows to overlap the implant by exactly 0.1 um); refusing
-a body that isn't the block's ground port (rows' taps, and those of blocks
-placed together, short the substrate just the same, so the check is the cell's,
-on its flattened shapes).
+strips are joined at their ends, so it has one shape per terminal. The body terminal is the substrate under the resistors, which Magic names
+`VSUBS` unless a tap ties it to a net, so a p-tap below (`tap = "down"`) or
+above (`tap = "up"`) the heads ties it to the resistors' body net, with its
+implant joined to theirs (the gap between them is narrower than the implant's
+space). `tap` is required in `passives::resistors` and every row front end
+(`"down"` or `"up"`, no default, as `contacts` on `capacitors` and `legs` on
+`capacitor_units` are); drawing `"up"` inverts `flipped` on upright units before
+building the `"down"` geometry and reflects every shape, terminal (preserving
+its `matched` flag) and sized cut across `y = 0`, so `"up"` is the exact
+top-to-bottom mirror image of `"down"` while keeping `flipped`/`turned` terminal
+orientations in the placed cell (`a` at top unflipped, `b` at top flipped, `a`
+at left turned 90 and at right turned 270). The body net is then the
+substrate's, so `finish` checks that the substrate, and each n-well, has taps of
+one net (taps on two nets short them, which LVS reports only as netlists that
+don't match); resistors over an n-well, with its net as their body, aren't
+drawn. *Rejected:* a resistor at a time, placed by the block (every block would
+have to know the spaces at which markers merge); a tap ring (more area for
+nothing LVS or extraction needs); taps along the sides (the tap's implant would
+meet GF180MCU's salicide block, which HRES.10 allows to overlap the implant by
+exactly 0.1 um); defaulting `tap` to `"down"` (leaves tap orientation implicit,
+unlike `sd`, `contacts` and `legs`); swapping terminals `a` and `b` on upright
+units under `tap = "up"` instead of inverting `flipped` before reflecting (would
+make `turned` mean opposite physical orientations on `"down"` and `"up"` rows);
+refusing a body that isn't the block's ground port (rows' taps, and those of
+blocks placed together, short the substrate just the same, so the check is the
+cell's, on its flattened shapes).
 
 **A cell records each MIM capacitor and resistor that it turns a quarter; LVS's
 reference swaps a turned MIM capacitor's width and length, as Magic reads them,
@@ -3687,9 +3698,9 @@ boundary at the top or bottom edge aside, as the lowering sets aside only a
 boundary's coordinate across its side (graph_rows.rs's `across`), so that a
 boundary at the left or right edge, held about the centre in height as any node
 is, gives it (frame_fill_test's edge_axis.stk.star); each of its own pairs of
-rows of a capacitor, the midpoint of their netted shapes (`Rows.owners`), as the
-placement holds such a pair mirror images as drawn; and each rail that it makes
-its own image, its window's centre. Each height is held twice over, as
+rows of a capacitor, of capacitor units or of resistors, the midpoint of their
+netted shapes (`Rows.owners`), as the placement holds such a pair mirror images
+as drawn; and each rail that it makes its own image, its window's centre. Each height is held twice over, as
 `FillStrip.twice_axis_y` is. The sources must give one height exactly, and every
 such statement of a frame the same one: each source's coordinates stand on the
 grid, so a difference is at least half a grid step, which would mirror the fill
