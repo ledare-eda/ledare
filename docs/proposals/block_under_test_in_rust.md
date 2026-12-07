@@ -11,7 +11,7 @@ Status: proposed on 2026-12-07, at the user's request, together with
 [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 for the block
 under test, dropped the determinism case, and chose a `.txtpb` data file for the
 gradients ([The user's decisions](#the-users-decisions)); step 1 is done (all
-588 runnable checks byte-equal, with no variant circuit difference).
+588 runnable parity tests byte-equal, with no variant circuit difference).
 child_forms.md does not wait on it ([Why](#why)). The figures are of main
 `8d3e1dd98`.
 
@@ -369,9 +369,11 @@ extracted.py and that helper until those scripts move.
    cases that pin words and refusals are written as Rust tests, the places'
    cases over cells that a test-only Python program writes as libraries, as
    sign-off's fixtures are written. No check's output changes. Every runnable
-   check in this repository (588 of 589; the 589th is `layout_manual` with an
-   undrawable layout by design) passed byte-for-byte equal, with no variant
-   whose two circuits differed
+   parity test in this repository (588 of 589; the 589th is a `layout_manual`
+   check's, whose layout is undrawable by design) passed byte for byte equal;
+   the low-offset OTA's two `quads` checks, which test the gradients before
+   layout with `--cells`, inherit `manual` from their checks and run only when
+   named, with no variant whose two circuits differed
    ([The circuit that it reads](#the-circuit-that-it-reads)).
 
 2. **The switch, for the checks without a program of their own.** The pool's

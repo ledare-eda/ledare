@@ -161,7 +161,17 @@ fn first_scalar_diff(
         (ValueRef::F32(a), ValueRef::F32(b)) => same_f32(*a, *b),
         (ValueRef::F64(a), ValueRef::F64(b)) => same_f64(*a, *b),
         (ValueRef::String(a), ValueRef::String(b)) => a == b,
-        (ValueRef::Bytes(a), ValueRef::Bytes(b)) => a == b,
+        (ValueRef::Bytes(a), ValueRef::Bytes(b)) => {
+            if a == b {
+                return None;
+            }
+            // Past the preview's length, both previews could be the same:
+            // show the window around the first changed byte instead.
+            if a.len() > 64 || b.len() > 64 {
+                return Some(format!("{path}: {}", byte_window(a, b)));
+            }
+            false
+        }
         (ValueRef::EnumNumber(a), ValueRef::EnumNumber(b)) => a == b,
         _ => false,
     };
@@ -381,7 +391,8 @@ fn first_difference(
     None
 }
 
-fn first_byte_diff(py_bytes: &[u8], rs_bytes: &[u8]) -> String {
+/// Where two byte strings first differ, with a window of each around it.
+fn byte_window(py_bytes: &[u8], rs_bytes: &[u8]) -> String {
     let limit = py_bytes.len().min(rs_bytes.len());
     let offset = py_bytes[..limit]
         .iter()
@@ -392,7 +403,7 @@ fn first_byte_diff(py_bytes: &[u8], rs_bytes: &[u8]) -> String {
     let py_end = (offset + 32).min(py_bytes.len());
     let rs_end = (offset + 32).min(rs_bytes.len());
     format!(
-        "decoded messages match, but wire bytes differ at offset {offset} \
+        "bytes differ at offset {offset} \
          (python len={}, rust len={}):\n  python[{start}:{py_end}]: {}\n  rust  [{start}:{rs_end}]: {}",
         py_bytes.len(),
         rs_bytes.len(),
@@ -418,7 +429,7 @@ fn compare_bytes(pool_label: &str, py_bytes: &[u8], rs_bytes: &[u8]) -> Result<(
     .map_err(|e| {
         format!(
             "{pool_label}: BlockUnderTest mismatch (failed to decode python bytes: {e}):\n{}",
-            first_byte_diff(py_bytes, rs_bytes)
+            byte_window(py_bytes, rs_bytes)
         )
     })?;
     let rs_msg = DynamicMessage::decode_with_options(
@@ -430,11 +441,15 @@ fn compare_bytes(pool_label: &str, py_bytes: &[u8], rs_bytes: &[u8]) -> Result<(
     .map_err(|e| {
         format!(
             "{pool_label}: BlockUnderTest mismatch (failed to decode rust bytes: {e}):\n{}",
-            first_byte_diff(py_bytes, rs_bytes)
+            byte_window(py_bytes, rs_bytes)
         )
     })?;
-    let diff = first_difference(&pool, &py_msg, &rs_msg, "")
-        .unwrap_or_else(|| first_byte_diff(py_bytes, rs_bytes));
+    let diff = first_difference(&pool, &py_msg, &rs_msg, "").unwrap_or_else(|| {
+        format!(
+            "decoded messages match, but wire {}",
+            byte_window(py_bytes, rs_bytes)
+        )
+    });
     Err(format!("{pool_label}: BlockUnderTest mismatch:\n{diff}"))
 }
 

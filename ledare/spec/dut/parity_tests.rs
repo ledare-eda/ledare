@@ -204,3 +204,35 @@ fn reports_wire_byte_diff_when_decoded_messages_match() {
         "{err}"
     );
 }
+
+#[test]
+fn reports_the_window_of_a_late_change_in_a_long_bytes_field() {
+    let mut bytes = vec![0u8; 100];
+    let a = BlockUnderTest {
+        parameters: bytes.clone(),
+        ..Default::default()
+    };
+    bytes[90] = 7;
+    let b = BlockUnderTest {
+        parameters: bytes,
+        ..Default::default()
+    };
+    let diff = first_difference(&POOL, &dynamic(&a), &dynamic(&b), "").expect("a difference");
+    assert!(diff.starts_with("parameters: "), "{diff}");
+    assert!(diff.contains("at offset 90"), "{diff}");
+    assert!(diff.contains("07"), "{diff}");
+}
+
+#[test]
+fn a_message_that_does_not_decode_is_not_said_to_match() {
+    let a = BlockUnderTest {
+        parameters: vec![1],
+        ..Default::default()
+    };
+    let malformed = [0xff_u8, 0xff, 0xff];
+    let report = compare_bytes("//pkg:pool", &a.encode_to_vec(), &malformed)
+        .expect_err("different bytes fail");
+    assert!(report.contains("failed to decode rust bytes"), "{report}");
+    assert!(!report.contains("decoded messages match"), "{report}");
+    assert!(report.contains("bytes differ at offset 0"), "{report}");
+}
