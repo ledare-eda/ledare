@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Multi-frame diagram with a `mirror_y` resistor frame (`res`, no middle rail: establishing its
+    strip axis height from its resistor row images alone and its correspondence) beside an
+    unmirrored capacitor frame (`side`).
+"""
+
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        res := frame(
+            columns = [
+                com_col := column("com", to = ["top", "bottom"], pin = True),
+                left_end(r1, b1, b2, r2),
+                right_end(r1, b1, b2, r2),
+                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                r1 := resistors("R1", b1 := rail("vss"), tap = "down"),
+                r2 := resistors("R2", b2 := rail("vss"), tap = "up", turned = ["R2"]),
+            ],
+            straps = [
+                strap("com", com_col, contacts(r1, "com")),
+                strap("com", com_col, contacts(r2, "com")),
+                strap("outn", contacts(r1, "outn"), pin = True),
+                strap("outp", contacts(r2, "outp"), pin = True),
+                strap("vss", b1, vss_col, layer = "m2"),
+                strap("vss", b2, vss_col, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+        side := frame(
+            columns = [
+                left_end(cb),
+                right_end(cb),
+            ],
+            rows = [
+                cb := capacitors("CB", contacts = "right"),
+            ],
+            straps = [
+                strap("cb_a", contacts(cb, "cb_a"), layer = top, pin = True),
+                strap("cb_b", contacts(cb, "cb_b"), layer = top, pin = True),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        least_gap(res, side, 6000),
+    ],
+)

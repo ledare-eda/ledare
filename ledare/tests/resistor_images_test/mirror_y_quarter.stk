@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Quarter-turned variant of `mirror_y_inward.stk`: R1/R2 both lie across at 90 degrees (`com1`
+    on the left, `outn1`/`outp1` on the right) and R3/R4 both at 270 degrees (`outn2`/`outp2` on
+    the left, `com2` on the right), with opposite `tap` sides across the middle `vss` rail.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                com1_col := column("com1", to = ["top", "bottom"], pin = True),
+                left_end(upper, upper_body, mid, lower_body, lower),
+                right_end(upper, upper_body, mid, lower_body, lower),
+                com2_col := column("com2", to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                upper := resistors(
+                    "R1 R3",
+                    upper_body := rail("vss"),
+                    tap = "down",
+                    turned = {"R1": 90, "R3": 270},
+                ),
+                mid := rail("vss"),
+                lower := resistors(
+                    "R2 R4",
+                    lower_body := rail("vss"),
+                    tap = "up",
+                    turned = {"R2": 90, "R4": 270},
+                ),
+            ],
+            straps = [
+                strap("com1", com1_col, contacts(upper, "com1")),
+                strap("com1", com1_col, contacts(lower, "com1")),
+                strap("com2", contacts(upper, "com2"), com2_col),
+                strap("com2", contacts(lower, "com2"), com2_col),
+                strap("outn1", contacts(upper, "outn1"), pin = True),
+                strap("outp1", contacts(lower, "outp1"), pin = True),
+                strap("outn2", contacts(upper, "outn2"), pin = True),
+                strap("outp2", contacts(lower, "outp2"), pin = True),
+                strap("vss", upper_body, vss_col, layer = "m2"),
+                strap("vss", mid, vss_col, layer = "m2"),
+                strap("vss", lower_body, vss_col, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)

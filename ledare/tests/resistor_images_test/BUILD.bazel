@@ -1,0 +1,114 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# End-to-end flat fixtures for resistor rows mirrored top to bottom
+# (docs/proposals/frame_fill.md, step 8): single-frame `mirror_y` (inward taps,
+# outward taps, quarter-turned 90/90 and 270/270), single-frame `half_turn`
+# (upright 0/180 and quarter-turned 90/270), and multi-frame diagrams and a
+# matching procedural script with a `mirror_y` resistor frame (establishing its
+# strip axis from resistor row images alone, and with a middle rail) beside an
+# unmirrored frame. Each passes DRC, LVS, extraction and symmetry on both PDKs;
+# `strips_test` verifies `Cell.strips` and fill symmetry on the multi-frame
+# fixtures.
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+_PARAMETERS = {pdk: "parameters.txtpb" for pdk in _PDKS}
+
+_MESSAGE = "ledare.NoParameters"
+
+_FIXTURES = {
+    # Single-frame mirror_y of two resistor pairs above and below a vss rail:
+    # inward taps (tap = "down" above, tap = "up" below with turned = [...]).
+    "mirror_y_inward": ("mirror_y_inward.stk", "pairs.schi.star"),
+    # Single-frame mirror_y outward-tap variant (tap = "up" above, tap = "down"
+    # below with turned = [...]).
+    "mirror_y_outward": ("mirror_y_outward.stk", "pairs.schi.star"),
+    # Single-frame mirror_y quarter-turned pair (90/90 and 270/270, opposite
+    # tap sides).
+    "mirror_y_quarter": ("mirror_y_quarter.stk", "pairs.schi.star"),
+    # Single-frame half_turn of upright (0/180) and quarter-turned (90/270)
+    # resistor rows with opposite tap sides.
+    "half_turn_pairs": ("half_turn_pairs.stk", "half_turn.schi.star"),
+    # Multi-frame diagram: mirror_y resistor frame establishing its strip axis
+    # from resistor row images alone (no middle rail), beside an unmirrored
+    # frame.
+    "framed_images": ("framed_images.stk", "framed.schi.star"),
+    # Matching procedural script for `framed_images`: top_to_bottom = True with
+    # resistor `images` and no `axis` keyword, beside an unmirrored frame.
+    "framed_images_script": ("framed_images_script.stk.star", "framed.schi.star"),
+    # Multi-frame diagram: mirror_y resistor frame with a middle vss rail
+    # agreeing with its resistor row images, beside an unmirrored frame.
+    "framed_rail": ("framed_rail.stk", "framed.schi.star"),
+}
+
+_MULTI_FRAME = ("framed_images", "framed_images_script", "framed_rail")
+
+ledare_exceptions(
+    name = "resistor_images_exceptions",
+    src = "resistor_images_exceptions.txtpb",
+    targets = [":%s" % name for name in sorted(_FIXTURES)],
+)
+
+[
+    ledare_block(
+        name = name,
+        exceptions = ":resistor_images_exceptions",
+        layout = layout,
+        parameters_files = _PARAMETERS,
+        parameters_message = _MESSAGE,
+        pdks = PDKS,
+        schematic = schematic,
+    )
+    for name, (layout, schematic) in sorted(_FIXTURES.items())
+]
+
+_DRAWN = [
+    (name, pdk)
+    for name in _MULTI_FRAME
+    for pdk in _PDKS
+]
+
+# Multi-frame fixtures' strips (`Cell.strips`) and fill symmetry on both PDKs:
+# `res` records `twice_axis_y` and no `axis_x`, `side` records neither, and
+# every mirrored fill square in `res` has its top-to-bottom mirror image.
+# Small: reads built files.
+rust_test(
+    name = "strips_test",
+    size = "small",
+    srcs = ["strips_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":%s_%s_%s" % (name, pdk, kind)
+        for name, pdk in _DRAWN
+        for kind in ("cells.binpb", "gds_files")
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "%s_%s_%s" % (variable, name, pdk): "$(rlocationpaths :%s_%s_%s)" % (name, pdk, kind)
+        for name, pdk in _DRAWN
+        for variable, kind in (
+            ("CELLS", "cells.binpb"),
+            ("GDS", "gds_files"),
+        )
+    },
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/gds",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")
