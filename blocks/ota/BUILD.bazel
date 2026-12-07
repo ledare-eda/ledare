@@ -161,6 +161,7 @@ ledare_verification(
     measurements = _TYPES,
     parameters_message = "blocks.ota.OtaParameters",
     process = "//blocks:process",
+    process_data = "//blocks:process.txtpb",
     requirements_message = "blocks.ota.OtaLowOffsetRequirements",
     spec = "ota_low_offset.spec",
     deps = [":ota_proto"],

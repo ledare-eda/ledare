@@ -7,11 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-07, at the user's request, together with
 [child_forms.md](child_forms.md), and revised the same day after five reviews of
-#288. Nothing is built, and whether to build it is open ([Open](#open), 1): it
-takes the spec's part of the cell model's port, which
-[cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 put off on
-2026-12-01. child_forms.md does not wait on it ([Why](#why)). The figures are of
-main `8d3e1dd98`.
+#288. On 2026-12-07 the user decided to build it, reopening
+[cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 for the block
+under test, dropped the determinism case, and chose a `.txtpb` data file for the
+gradients ([The user's decisions](#the-users-decisions)); step 1 is under way.
+child_forms.md does not wait on it ([Why](#why)). The figures are of main
+`8d3e1dd98`.
 
 Before a spec check plans anything, a Python program writes what the runner,
 which is Rust, reads of the check's block: the block under test, from its
@@ -73,12 +74,16 @@ So this proposal stands on the reasons above alone.
 
 **One program of Ledare's, `block_under_test`, in Rust, which a spec check's
 pool runs in place of its own Python program, and which writes the
-`BlockUnderTest` that the Python wrote, byte for byte.** A check's inputs,
-outputs and reports stay as they are; the runner reads the same message.
+`BlockUnderTest` that the Python wrote, byte for byte, while step 1 holds the
+two alike; from step 2, without the determinism case, which the owner dropped
+([The user's decisions](#the-users-decisions), 4).** A check's inputs, outputs
+and reports stay as they are, but for that case's entry in `cases` and the
+report's "determinism" test; the runner reads the same message otherwise.
 
-For a block's writer one thing may change: how a verification names the
-gradients that its spec assumes (`process`, [Open](#open), 3). Nothing else of a
-BUILD file, a bench or a spec changes.
+For a block's writer one thing changes, at step 2: `ledare_verification`'s
+`process` names a `.txtpb` data file holding the two gradient figures per PDK
+([The user's decisions](#the-users-decisions), 3). Nothing else of a BUILD file,
+a bench or a spec changes.
 
 It ends:
 
@@ -163,7 +168,8 @@ it names the runner. It takes dut.py's arguments, with these differences:
   nothing is imported. The Python writes each again from the decoded message.
   Whether that is always the bytes as read is for step 1's comparison to show;
   until it does, the program writes them again as the Python does.
-- The gradients come as data ([Open](#open), 3).
+- The gradients come as data, a `.txtpb` message compiled to binary
+  ([The user's decisions](#the-users-decisions), 3).
 
 It stays an action of its own, before the planning, so that an edit of the
 runner reruns no block under test and an edit of this program reruns no planning
@@ -257,18 +263,21 @@ compared. So a case that passes leaves no difference of its own between the two
 messages, and step 1's test establishes the rest. Where a generator isn't
 deterministic, the Python records its error, and the circuit that it built may
 differ from the build's as well, so the messages differ and the check fails as
-it does today. What [Open](#open), 2, makes of the case is step 2's. What a
-failure prints is not held alike either: it is decided, not found.
+it does today. In step 2 the determinism case is dropped
+([The user's decisions](#the-users-decisions), 4). What a failure prints is not
+held alike either: it is decided, not found.
 
 ### What it doesn't carry over
 
-- **The determinism case** ([Open](#open), 2). A program that reads the built
-  circuit has no generator to run again.
+- **The determinism case** ([The user's decisions](#the-users-decisions), 4). A
+  program that reads the built circuit has no generator to run again; in step 2
+  the Rust program writes no "Determinism" case in `cases`, and the report's
+  "determinism" test goes with it.
 - **A traceback as an error's words.** A case that raises something that it
   doesn't expect is recorded with Python's traceback, its paths made portable.
   In Rust, places that can't be found fail the action, as they do today, with
   the words that the places case gives them as its message, and any other
-  failure fails it with its own. The determinism case is [Open](#open), 2's.
+  failure fails it with its own. The determinism case is dropped in step 2.
 - **Finding the places later.** Nothing was deferred in the action
   ([above](#where-the-code-stands)), so nothing changes.
 
@@ -297,7 +306,7 @@ Python that calls this code outside the ordinary checks' actions:
   extraction through extracted.py, and the scripts take a checked netlist's
   stress from its report (`with_recorded_stress`).
 
-[Open](#open), 4, is what becomes of the first three groups. The last keeps
+[Open](#open), 1, is what becomes of the first three groups. The last keeps
 extracted.py and that helper until those scripts move.
 
 ## Steps
@@ -307,30 +316,39 @@ extracted.py and that helper until those scripts move.
    of each check that names no program of its own holds the two files byte for
    byte, whole ([Held byte for byte](#held-byte-for-byte)), made by the macro
    for the length of this step. For a verification that names `process`, the
-   gradients' data is added beside the module, in the form that [Open](#open),
-   3, decides, and reaches the pool as an input of the action beside the
-   module's name, with a test that holds the module's constants to it; the Rust
-   program reads the data, and every Python caller that reads gradients keeps
-   the module. The Python tests' cases that pin words and refusals are written
-   as Rust tests, the places' cases over cells that a test-only Python program
-   writes as libraries, as sign-off's fixtures are written. No check's output
-   changes. A variant whose two circuits differ is found here and settled
+   gradients' data is added beside the module as a `.txtpb` message
+   (`ledare.spec.ProcessGradients`, `ledare/spec/process.proto`), compiled to
+   binary ([The user's decisions](#the-users-decisions), 3), and reaches the
+   pool as a declared input beside the module's name, with a test that holds the
+   module's constants to it; the Rust program reads the data, and every Python
+   caller that reads gradients keeps the module. The Python tests' cases that
+   pin words and refusals are written as Rust tests, the places' cases over
+   cells that a test-only Python program writes as libraries, as sign-off's
+   fixtures are written. No check's output changes. A variant whose two circuits
+   differ is found here and settled
    ([The circuit that it reads](#the-circuit-that-it-reads)).
 2. **The switch, for the checks without a program of their own.** The pool's
    rule runs the Rust program alone for them; their `py_binary`, the parity
-   tests and the sweep's two parts go; decisions/specs.md's entry is rewritten,
-   and docs/bench_format.md where it describes `process`. The three checks that
-   name a `dut_module` keep their Python programs, and dut.py with them, until
-   step 3; those of them that read gradients, the OTA's plain pair's, and the
-   benches' scripts go on naming the gradients' module, which step 1's test
-   still holds to the data. Whatever [Open](#open), 2, decides of the
-   determinism case changes the message of each check that switches here, and so
-   reruns its planning, so this step goes to the merge train when no other rerun
-   of the pools is queued. The plain pair's two checks keep the case as long as
-   they keep their Python program, which runs dut.py's `main`; the miller OTA's
-   program writes no cases.
+   tests and the sweep's two parts go; `ledare_verification`'s `process` names
+   the `.txtpb` data file directly and the transitional attribute goes;
+   decisions/specs.md's entry is rewritten, and docs/bench_format.md where it
+   describes `process`. The three checks that name a `dut_module` keep their
+   Python programs, and dut.py with them, until step 3; those of them that read
+   gradients, the OTA's plain pair's, and the benches' scripts go on naming the
+   gradients' module, which step 1's test still holds to the data. A
+   verification no longer names it, so the test macro that declares those checks
+   (`rules_for_tests.spec_check_report`) names the module and its library
+   itself, its library in `process_libraries` as today and its name for
+   `--process`; only Ledare's own test macro still names a Python module, and a
+   downstream BUILD changes once, its `process`. Dropping the determinism case
+   ([The user's decisions](#the-users-decisions), 4) removes its entry in
+   `cases` and the report's "determinism" test, which changes the message of
+   each check that switches here and so reruns its planning, so this step goes
+   to the merge train when no other rerun of the pools is queued. The plain
+   pair's two checks keep the case as long as they keep their Python program,
+   which runs dut.py's `main`; the miller OTA's program writes no cases.
 3. **The callers, the tests and the deletion.** The three checks' programs, the
-   benches' scripts and the tests that call this code move as [Open](#open), 4,
+   benches' scripts and the tests that call this code move as [Open](#open), 1,
    decides; `chosen_records` is written anew or its files kept; dut.py,
    places.py and block.py's builders go, with their tests; the gradients' module
    goes with its last reader, and the test that held it to the data;
@@ -345,7 +363,8 @@ extracted.py and that helper until those scripts move.
 - After step 2, `bazel query 'kind(py_binary, //...)'` names only the three
   checks' own programs among `_block_under_test`, the `LedareBlockUnderTest`
   action of every other check starts no Python, and every check's report is the
-  report that it was, but for what [Open](#open), 2, changes.
+  report that it was, but for the dropped determinism case
+  ([The user's decisions](#the-users-decisions), 4).
 - After step 3, no `py_binary` is a block under test's, and nothing outside
   tests imports `ledare.layout.places` or `ledare.spec.dut.dut`.
 
@@ -357,31 +376,26 @@ On 2026-12-07:
    child_forms.md as two documents, after being told that this one takes the
    spec's part of what cpython_shaped_helpers.md's Decided 3 put off. Asking for
    the proposal is not a decision to build it.
+2. **Build it (reopening Decided 3 for the block under test).** The user asked
+   for this proposal to be implemented. That reopens
+   [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 for the
+   spec's part (and with it a sweep's variants'), while leaving Decided 3
+   standing for sign-off's 31 files and the cell model itself.
+3. **The gradients as a data file.** In the end state, `ledare_verification`'s
+   `process` names a small `.txtpb` message holding the two figures per PDK
+   (`ledare.spec.ProcessGradients`, `ledare/spec/process.proto`), compiled to
+   binary; downstream repositories change their BUILD once, at step 2. From step
+   1 to step 3 the data and the module both exist, held alike by a test, so that
+   no Python caller changes before it moves.
+4. **The determinism case: dropped.** In step 2 the Rust program writes no
+   "Determinism" case in `cases`, and the report's "determinism" test goes with
+   it. The places case stays: the Rust program writes its entry in `cases` as
+   the Python does, by which the runner deals it to a shard and keeps its error
+   (ledare/spec/runner/report.rs).
 
 ## Open
 
-1. **Whether Decided 3 is reopened for this part.** It says "No proposal takes
-   sign-off's, the spec's and the sweep's Python reading of cells yet." This
-   proposal takes the spec's, and with it a sweep's variants', and leaves
-   sign-off's and the cell model's own where they are. Since child_forms.md no
-   longer needs it, nothing forces the timing.
-2. **The determinism case.** It holds a generator to building one circuit each
-   time. Every block's generator is now Ledare's two programs on a schematic
-   file; a generator that Python makes is named only by Ledare's tests. Either
-   the case goes, its entry in `cases` and the report's "determinism" with it,
-   or it becomes a test of its own that runs the circuit's action's programs
-   twice. The first is less to keep; the second keeps a check that nothing else
-   makes. The places case stays under either: the Rust program writes its entry
-   in `cases` as the Python does, by which the runner deals it to a shard and
-   keeps its error (ledare/spec/runner/report.rs).
-3. **The gradients as data.** `process` names a Python library today, in every
-   verification that reads `process()`, downstream too. The program needs two
-   figures per PDK. A small message in a `.txtpb` that `process` names would
-   keep the attribute and change what it points at; whichever form, it is a
-   change that downstream blocks must follow once. From step 1 to step 3 the
-   data and the module both exist, held alike by a test, so that no Python
-   caller changes before it moves.
-4. **The callers.** A binding of the Rust program, bytes in and bytes out, is
+1. **The callers.** A binding of the Rust program, bytes in and bytes out, is
    one new function between Python and Rust and leaves the scripts and tests as
    they are. Making them actions over the program's output adds none:
    plain_pair_dut.py already only edits the message. The miller OTA's needs the

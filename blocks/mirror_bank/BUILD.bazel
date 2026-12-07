@@ -178,6 +178,7 @@ ledare_verification(
     ],
     parameters_message = "blocks.mirror_bank.MirrorBankParameters",
     process = "//blocks:process",
+    process_data = "//blocks:process.txtpb",
     requirements_message = "blocks.mirror_bank.MirrorBankRequirements",
     spec = "mirror_bank.spec",
     deps = [":mirror_bank_proto"],

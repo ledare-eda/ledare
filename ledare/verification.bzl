@@ -10,14 +10,15 @@ load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("//ledare/spec/measurements:measurement.bzl", "LedareMeasurementInfo")
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data")
+load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 visibility("public")
 
 LedareVerificationInfo = provider(
     doc = """A verification, as a block's `name` reads it: its spec of data,
-its hooks, the module of the gradients that it assumes and the two sets of
-Python that read it, apart.""",
+its hooks, the module and compiled data of the gradients that it assumes
+and the two sets of Python that read it, apart.""",
     fields = {
         "data": "The spec of data's LedareSpecDataInfo (`name_data_spec`).",
         "hooks": "The File of its hooks, `name_hooks_spec.binpb`.",
@@ -28,6 +29,11 @@ their process, and no program that reads the spec carries.""",
         "parameters_message": "The full name of the parameters message that the bench reads.",
         "process": """The module of the gradients across the die that its
 checks are given, as "blocks.process", or None.""",
+        "process_data": """The compiled binary `ledare.spec.ProcessGradients`
+File (`.binpb`) of the gradients across the die that its checks are given,
+or None. Transitional during step 1 of
+docs/proposals/block_under_test_in_rust.md beside `process` and
+`process_library`; in step 2 `process` itself names the data file.""",
         "process_library": "The target of that module's library, or None.",
         "requirements_message": "The full name of the requirements message that the spec reads.",
         "spec_libraries": """The target of what imports the spec as a
@@ -36,10 +42,42 @@ that read the spec depend on.""",
     },
 )
 
+def _process_gradients_impl(ctx):
+    src = ctx.file.src
+    if src.extension != "txtpb":
+        return [DefaultInfo(files = depset([src]), runfiles = ctx.runfiles(files = [src]))]
+    out = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    binary_proto_action(
+        ctx,
+        src = src,
+        out = out,
+        message = "ledare.spec.ProcessGradients",
+        descriptor_sets = ctx.attr._process_proto[ProtoInfo].transitive_descriptor_sets,
+    )
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+
+# Compiles a verification's `ledare.spec.ProcessGradients` textproto to
+# `<name>.binpb` (or passes an already-compiled `.binpb` through), declared
+# only when `process_data` is given so verifications without it gain no extra
+# dependencies.
+_process_gradients = rule(
+    implementation = _process_gradients_impl,
+    attrs = {
+        "src": attr.label(allow_single_file = [".txtpb", ".binpb"], mandatory = True),
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+        "_process_proto": attr.label(
+            default = Label("//ledare/spec:process_proto"),
+            providers = [ProtoInfo],
+        ),
+    },
+)
+
 def _verification_impl(ctx):
     data = ctx.attr.spec_data[LedareSpecDataInfo]
     if bool(ctx.attr.process) != bool(ctx.attr.process_module):
         fail("%s: `process` and `process_module` come together" % ctx.label)
+    if ctx.attr.process_data and not ctx.attr.process:
+        fail("%s: `process_data` requires `process` during step 1" % ctx.label)
     return [
         DefaultInfo(files = depset([data.file, ctx.file.hooks])),
         LedareVerificationInfo(
@@ -49,6 +87,7 @@ def _verification_impl(ctx):
             measurement_types = ctx.attr.measurement_types,
             parameters_message = data.parameters_message,
             process = ctx.attr.process_module or None,
+            process_data = ctx.file.process_data,
             process_library = ctx.attr.process,
             requirements_message = data.requirements_message,
             spec_libraries = ctx.attr.spec_libraries,
@@ -64,6 +103,7 @@ _verification = rule(
         "hooks": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         "measurement_types": attr.label(mandatory = True, providers = [PyInfo]),
         "process": attr.label(providers = [PyInfo]),
+        "process_data": attr.label(allow_single_file = [".binpb"]),
         # The module of `process`, from its label as the BUILD file wrote
         # it, not from the target that an alias resolves to
         # (`_process_module`).
@@ -104,7 +144,7 @@ def _process_module(process):
         return ""
     return (process.package + "/" + process.name).replace("/", ".")
 
-def _ledare_verification_impl(name, visibility, bench, spec, measurements, parameters_message, requirements_message, process, deps, **kwargs):
+def _ledare_verification_impl(name, visibility, bench, spec, measurements, parameters_message, requirements_message, process, process_data, deps, **kwargs):
     # The descriptors of the messages that the bench and the spec read, and
     # the condition's, in the order of `deps`, which the spec of data holds.
     descriptor_set(
@@ -148,12 +188,22 @@ def _ledare_verification_impl(name, visibility, bench, spec, measurements, param
         visibility = visibility,
         **kwargs
     )
+    compiled_process_data = None
+    if process_data:
+        _process_gradients(
+            name = name + "_process_data",
+            src = process_data,
+            visibility = visibility,
+            **kwargs
+        )
+        compiled_process_data = ":" + name + "_process_data"
     _verification(
         name = name,
         spec_data = ":" + name + "_data_spec",
         hooks = ":" + name + "_hooks_spec",
         measurement_types = ":" + name + "_measurement_types",
         process = process,
+        process_data = compiled_process_data,
         process_module = _process_module(process),
         spec_libraries = ":" + name + "_spec_deps",
         visibility = visibility,
@@ -241,6 +291,11 @@ the verification on a process, before layout or after it) and the
         "process": attr.label(
             doc = "The `py_library` of the module that states the gradients across the die that the spec assumes, as `//blocks:process`, whose module is its package's path and its name, which the spec's expressions read (`process().threshold_gradient`); None for none.",
             providers = [PyInfo],
+            configurable = False,
+        ),
+        "process_data": attr.label(
+            doc = "Internal transitional attribute for step 1 of docs/proposals/block_under_test_in_rust.md: the `ledare.spec.ProcessGradients` textproto (`.txtpb`, compiled to binary) or compiled `.binpb` beside `process`, which reaches a spec check's pool via `LedareVerificationInfo.process_data` and `LedareBlockInfo.process_data`. In step 2 `process` itself names the `.txtpb` data file and this attribute is removed. None for none.",
+            allow_single_file = [".txtpb", ".binpb"],
             configurable = False,
         ),
         "requirements_message": attr.string(

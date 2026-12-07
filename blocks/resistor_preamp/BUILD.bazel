@@ -50,6 +50,7 @@ ledare_verification(
     ],
     parameters_message = "blocks.resistor_preamp.ResistorPreampParameters",
     process = "//blocks:process",
+    process_data = "//blocks:process.txtpb",
     requirements_message = "blocks.resistor_preamp.ResistorPreampRequirements",
     spec = "resistor_preamp.spec",
     deps = [":resistor_preamp_proto"],

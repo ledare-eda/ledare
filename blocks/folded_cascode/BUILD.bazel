@@ -59,6 +59,7 @@ ledare_verification(
     ],
     parameters_message = "blocks.folded_cascode.FoldedCascodeParameters",
     process = "//blocks:process",
+    process_data = "//blocks:process.txtpb",
     requirements_message = "blocks.folded_cascode.FoldedCascodeRequirements",
     spec = "folded_cascode.spec",
     deps = [":folded_cascode_proto"],

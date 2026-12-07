@@ -185,6 +185,13 @@ its `PdkInfo` (ledare/pdk.bzl), forwarded from its facts (`name_facts`).""",
 that every spec assumes, as blocks/process.py does, e.g.
 "blocks.process", which a spec of data's checks are given (`--process` of
 ledare/spec/dut, and of the sweep); or None. A variant's is its block's.""",
+        "process_data": """The compiled binary `ledare.spec.ProcessGradients`
+File (`.binpb`) of the gradients across the die that every spec assumes
+(its verification's `process_data`), or None. A variant's is its block's,
+or its own verification's (`ledare_variant`'s `verification`). Transitional
+beside `process` and `process_library` during step 1 of
+docs/proposals/block_under_test_in_rust.md; in step 2 `process` itself
+names the data file.""",
         "process_library": """Of a spec of data that names one, the
 target of the module that states the gradients across the die that every
 spec assumes (its verification's `process`), which a spec check's `dut`
@@ -218,7 +225,7 @@ runfiles (`spec_file`), which a program that has the file in its runfiles
 imports as a spec's class (ledare/spec/data_spec.py); or None for a block
 without a spec, which has no spec checks. A variant's is its block's, or
 its own verification's (`ledare_variant`'s `verification`), as are
-`spec_data`, `spec_file`, `spec_libraries`, `process` and
+`spec_data`, `spec_file`, `spec_libraries`, `process`, `process_data` and
 `process_library`.""",
         "spec_data": """The block's spec as data, its verification's bench,
 spec and the files that read them, a LedareSpecDataInfo

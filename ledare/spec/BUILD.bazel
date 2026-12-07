@@ -1134,6 +1134,62 @@ pyo3_module(
     ],
 )
 
+# The gradients across the die that a verification's spec assumes, per PDK
+# (process.proto): authored as a `.txtpb` beside a project's blocks and
+# compiled to binary by `binary_proto_action` (`ledare_verification`).
+proto_library(
+    name = "process_proto",
+    srcs = ["process.proto"],
+    visibility = ["//visibility:public"],
+    deps = ["//ledare/quantity:quantity_proto"],
+)
+
+py_proto_library(
+    name = "process_py_pb2",
+    visibility = [
+        "//blocks:__pkg__",
+        "//ledare:internal",
+    ],
+    deps = [":process_proto"],
+)
+
+buffa_rust_library(
+    name = "process_rust_proto",
+    ordered_maps = True,
+    proto = ":process_proto",
+    deps = ["//ledare/quantity:quantity_rust_proto"],
+)
+
+# Test-only parity helper holding a gradients Python module's constants equal
+# to its compiled `ProcessGradients` binary proto until step 3 deletes the
+# module.
+py_library(
+    name = "process_parity",
+    testonly = True,
+    srcs = ["process_parity.py"],
+    visibility = [
+        "//blocks:__pkg__",
+        "//ledare:internal",
+    ],
+    deps = [
+        ":process_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+py_test(
+    name = "process_parity_test",
+    size = "small",
+    srcs = ["process_parity_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":process_parity",
+        ":process_py_pb2",
+        "//ledare/quantity",
+        "//ledare/quantity:quantity_py_pb2",
+    ],
+)
+
 # A spec of data and what reads it, in one file, which a check's program
 # reads by its spec's reference.
 proto_library(
