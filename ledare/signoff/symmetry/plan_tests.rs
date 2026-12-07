@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! plan_rust.rs's tests: its command line read strictly, `--input-paths`
+//! plan.rs's tests: its command line read strictly, `--input-paths`
 //! refused, and plan.py's
 //! order of refusals of its files: an extracted netlist that doesn't name
 //! its nets as the schematic does, before the calibration; and, at the
@@ -44,7 +44,7 @@ const REQUIRED: [&str; 9] = [
 fn why(words: &[&str]) -> String {
     let refused = arguments(&argv(words)).unwrap_err().printed();
     assert!(
-        refused.starts_with("usage: plan_rust --block=BLOCK"),
+        refused.starts_with("usage: plan --block=BLOCK"),
         "{refused}"
     );
     refused.lines().last().unwrap().to_string()
@@ -108,25 +108,25 @@ fn its_command_line_is_read_strictly() {
     // option that it doesn't take.
     assert_eq!(
         why(&[&REQUIRED[..], &["--input-paths"]].concat()),
-        "plan_rust: error: unexpected option \"--input-paths\""
+        "plan: error: unexpected option \"--input-paths\""
     );
-    assert_eq!(why(&REQUIRED[1..]), "plan_rust: error: missing --block");
+    assert_eq!(why(&REQUIRED[1..]), "plan: error: missing --block");
     assert_eq!(
         why(&[&REQUIRED[..], &["--spec-file=s"]].concat()),
-        "plan_rust: error: --spec-file and --requirements-file go together"
+        "plan: error: --spec-file and --requirements-file go together"
     );
     assert_eq!(
         why(&[&REQUIRED[..], &["--simulation-stages=three"]].concat()),
-        "plan_rust: error: --simulation-stages=\"three\" isn't a number of stages"
+        "plan: error: --simulation-stages=\"three\" isn't a number of stages"
     );
     assert_eq!(
         why(&[&REQUIRED[..], &["--pdk=sky130A"]].concat()),
-        "plan_rust: error: --pdk given twice"
+        "plan: error: --pdk given twice"
     );
     // plan.py's generator, which the program builds nothing of.
     assert_eq!(
         why(&[&REQUIRED[..], &["--generator=m:f"]].concat()),
-        "plan_rust: error: unexpected option \"--generator\""
+        "plan: error: unexpected option \"--generator\""
     );
 }
 

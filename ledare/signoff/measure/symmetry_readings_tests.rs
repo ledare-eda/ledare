@@ -5,7 +5,7 @@
 //! replaces: calibration_test.py's reduction cases, operating_point_test.py's
 //! reduction in sample order, and symmetry_readings_test.py's readings and
 //! read.py's order of refusals (the readings' program's own, the order of
-//! its files, are read_rust_tests.rs's). Every result is asserted whole, and
+//! its files, are read_tests.rs's). Every result is asserted whole, and
 //! every refusal by its class and words, each on a copy of a whole input
 //! modified so.
 

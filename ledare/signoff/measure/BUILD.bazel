@@ -221,7 +221,7 @@ rust_test(
 # calibration in Rust (proposals/done/measurement_api.md, step 7, 7d), a
 # measurement of its pool's stages (`signoff_prepared`'s) and the readings
 # that it reduces to, which the pool's planner and readings' writer link
-# (//ledare/signoff/symmetry:plan_rust and :read_rust): a crate of its own
+# (//ledare/signoff/symmetry:plan and :read): a crate of its own
 # on `signoff_measure`, beside the electromigration and channels' planners
 # in it; of no solver.
 rust_library(

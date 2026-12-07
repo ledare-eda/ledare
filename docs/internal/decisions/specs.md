@@ -7586,7 +7586,7 @@ declares, its typical state or its refusal, by which the test holds the opt-out
 (signoff.md, "The symmetry test reads `symmetry` and `drops`, ..."): the
 readings record what the spec declares, from its hooks (`declared_part` in
 ledare/signoff/measure/symmetry_plan.rs, which the readings' program
-signoff/symmetry:read_rust calls), and the crate `signoff_symmetry`'s
+signoff/symmetry:read calls), and the crate `signoff_symmetry`'s
 `drops_unchecked` chooses the reason from what they record, as
 `operating_point.unchecked_drops` chose it from the spec's class, a test holding
 the reasons in their words (symmetry_readings_tests.rs), and the check's program

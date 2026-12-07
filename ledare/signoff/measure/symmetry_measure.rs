@@ -5,8 +5,8 @@
 //! (proposals/done/measurement_api.md, step 7, 7d), on the crate
 //! `signoff_measure`'s testbenches, readers and hooks and the crate
 //! `signoff_prepared`'s stages, which the planner and the readings' writer
-//! of a block's symmetry pool link (//ledare/signoff/symmetry:plan_rust and
-//! :read_rust):
+//! of a block's symmetry pool link (//ledare/signoff/symmetry:plan and
+//! :read):
 //!
 //! - the calibration's plan and its stages, as
 //!   ledare/signoff/symmetry/calibration.py's `plan` and `_CalibrationBench`

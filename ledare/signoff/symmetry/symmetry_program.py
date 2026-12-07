@@ -162,7 +162,7 @@ def symmetry_report(
     spec's class (None for a block without one), the spreads that the
     comparison asks for asked of `operating` and `units`, one call for each
     request, in its order. Refuses the symmetry intents before it reads the
-    netlist, as the readings' program does (read_rust.rs)."""
+    netlist, as the readings' program does (read.rs)."""
     readings = _readings(extraction, schematic, operating, spec_class)
     sizes = extraction.SerializeToString()
     if operating is None and units is None:

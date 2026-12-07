@@ -5,7 +5,7 @@
 //! block and PDK (proposals/done/measurement_api.md, step 7, 7d), which plan.py
 //! is, of the crate `symmetry_measure`:
 //!
-//!     plan_rust --block=<target> --pdk=<name> --descriptor=<path>
+//!     plan --block=<target> --pdk=<name> --descriptor=<path>
 //!         --facts=<path> --extraction=<path> --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
@@ -89,13 +89,13 @@ struct Given {
 
 /// The options of `argv`; why not, its two lines.
 fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
-    let given = parse_with("plan_rust", PLAN, STYLE, argv)?;
+    let given = parse_with("plan", PLAN, STYLE, argv)?;
     let path = |name: &str| given.path(name).map(PathBuf::from);
     let stages = match given.one("--simulation-stages") {
         "" => MAX_STAGES,
         words => words.parse().map_err(|_| {
             refusal(
-                "plan_rust",
+                "plan",
                 PLAN,
                 STYLE,
                 "",
@@ -107,7 +107,7 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
         "" => 0,
         words => words.parse().map_err(|_| {
             refusal(
-                "plan_rust",
+                "plan",
                 PLAN,
                 STYLE,
                 "",
@@ -195,5 +195,5 @@ fn main() {
 }
 
 #[cfg(test)]
-#[path = "plan_rust_tests.rs"]
+#[path = "plan_tests.rs"]
 mod tests;

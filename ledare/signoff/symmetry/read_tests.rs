@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! read_rust.rs's tests: its command line read strictly, and read.py's
+//! read.rs's tests: its command line read strictly, and read.py's
 //! order of refusals of its files (symmetry_readings_test.py's
 //! `NamingErrorTest`): an extracted netlist that doesn't name its nets as
 //! the schematic does, a fixture's text or a block's extraction, refused
@@ -61,12 +61,12 @@ fn its_command_line_is_read_strictly() {
     );
     let refused = arguments(&argv(&REQUIRED[..8])).unwrap_err().printed();
     assert!(
-        refused.starts_with("usage: read_rust --block=BLOCK"),
+        refused.starts_with("usage: read --block=BLOCK"),
         "{refused}"
     );
     assert_eq!(
         refused.lines().last(),
-        Some("read_rust: error: missing --readings")
+        Some("read: error: missing --readings")
     );
     // Without its extraction's typed result, refused.
     let refused = arguments(&argv(&[&REQUIRED[..4], &REQUIRED[5..]].concat()))
@@ -74,7 +74,7 @@ fn its_command_line_is_read_strictly() {
         .printed();
     assert_eq!(
         refused.lines().last(),
-        Some("read_rust: error: missing --extraction"),
+        Some("read: error: missing --extraction"),
         "{refused}"
     );
 }

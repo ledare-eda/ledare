@@ -19,17 +19,17 @@ planners are Rust programs, one for every block and PDK (the toolbox's
 `ledare/toolbox/signoff/pools`, `em_plan.rs` and `channels_plan.rs`, which a
 PDK's pool entries name, `//ledare/toolbox/signoff:electromigration_planner` and
 `:channel_planner`; and `ledare/signoff/measure/symmetry_plan.rs`,
-`//ledare/signoff/symmetry:plan_rust`), whose measurements are each a
-`Measurement` of the stages that every sign-off pool shares (the crate
-`signoff_prepared`, `ledare/signoff/measure/prepared.rs`): an entry's first
-stage, `Start::Once` of simulations complete once simulated or `Start::Step`
-with its state, and each later stage's `advance`, of that state and the stage's
-sessions' analyses, `Next::Step` or `Next::Done`. Each `Simulation` is a
-fixture, its condition and what it simulates, its analyses, probes and kept
-devices (`kept`), which the planner writes into the stage's file of simulations
-(`StageSimulations`, ledare/sim/simulations.proto); the PDK's compile program,
-which the pool's round runs once a stage (`LedareCompile`), makes the stage's
-requests of them, and the stage's index places each simulation in its session
+`//ledare/signoff/symmetry:plan`), whose measurements are each a `Measurement`
+of the stages that every sign-off pool shares (the crate `signoff_prepared`,
+`ledare/signoff/measure/prepared.rs`): an entry's first stage, `Start::Once` of
+simulations complete once simulated or `Start::Step` with its state, and each
+later stage's `advance`, of that state and the stage's sessions' analyses,
+`Next::Step` or `Next::Done`. Each `Simulation` is a fixture, its condition and
+what it simulates, its analyses, probes and kept devices (`kept`), which the
+planner writes into the stage's file of simulations (`StageSimulations`,
+ledare/sim/simulations.proto); the PDK's compile program, which the pool's round
+runs once a stage (`LedareCompile`), makes the stage's requests of them, and the
+stage's index places each simulation in its session
 ([The simulations' format](../proposals/done/pdk_packages.md#the-simulations-format)).
 An activity's metered transient is complete at once (`em_plan.rs`):
 
@@ -64,7 +64,7 @@ runner's crate `spec_fixtures` (`ledare/signoff/measure/hooks.rs`), and the
 readings of the checks that read the pools are the readings' programs', the
 toolbox's `//ledare/toolbox/signoff:pool_readings`, which the PDK's
 electromigration pool entry names, and, of the symmetry test's calibration,
-`//ledare/signoff/symmetry:read_rust`, from the pools' results.
+`//ledare/signoff/symmetry:read`, from the pools' results.
 
 ### Adaptive sign-off planners
 
@@ -79,9 +79,9 @@ their samples at once, in its first stage; and where it asks for neither, it
 plans nothing. Each sample is in the complete session of its `session_seeds`,
 and then it is done
 ([ledare/signoff/measure/symmetry_plan.rs](../../ledare/signoff/measure/symmetry_plan.rs)).
-Its pool's planner, `//ledare/signoff/symmetry:plan_rust`, plans each stage from
-the stage before, and its readings' program,
-`//ledare/signoff/symmetry:read_rust`, reduces the samples of the last:
+Its pool's planner, `//ledare/signoff/symmetry:plan`, plans each stage from the
+stage before, and its readings' program, `//ledare/signoff/symmetry:read`,
+reduces the samples of the last:
 
 ```rust
 impl Measurement for Calibration {
