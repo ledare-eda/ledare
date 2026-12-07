@@ -3533,14 +3533,17 @@ naming the flag and the list, whether or not its fill is mirrored, and a strip
 of no width, an axis left to right outside its strip, a strip that doesn't start
 where the one before it ends, and two strips of one frame; the run refuses
 strips that don't start at the box's left edge and end at its right, an axis
-height outside the box's height, which the box alone tells, and an axis off the
-PDK's grid (`Pdk.grid_nm`), left to right off it, or top to bottom neither on it
-nor halfway between two of its points, about which each image of a square on the
-grid would stand off it: both generators wrote squares 1 nm off the 5 nm grid
-about an axis height of 20000.5 nm (`spanning`). The gate is the flag's, the
-PDK's `Fill.mirrored` and `pairs(module) or mirrored(module)`: an ungated cell's
-plan keeps its strips, which are refused alike, the box's checks among them, and
-its fill is the generator's own. A strip's band left to right is
+height outside the box's height, which the box alone tells, and an axis, either
+way, twice which isn't a multiple of the PDK's grid (`Pdk.grid_nm`): one neither
+on the grid nor halfway between two of its points, about which each image of a
+square on the grid would stand off it, as twice the axis less a coordinate on
+the grid is off it. Both generators wrote squares 1 nm off the 5 nm grid about
+an axis height of 20000.5 nm (`spanning`). An axis halfway is accepted either
+way, as 15 nm on a grid of 10 nm; on a grid of an odd step, as both PDKs' 5 nm,
+a whole-nm axis left to right is so on the grid alone. The gate is the flag's,
+the PDK's `Fill.mirrored` and `pairs(module) or mirrored(module)`: an ungated
+cell's plan keeps its strips, which are refused alike, the box's checks among
+them, and its fill is the generator's own. A strip's band left to right is
 `[x - h, x + h]`, `h` the nearer of its edges, and its band top to bottom
 `[a - v, a + v]`, `v` the nearer of the box's top and bottom, each of whole nm.
 Its mirrored parts (mirrored.rs's `Banded::parts`), inside both bands, inside
@@ -3568,63 +3571,67 @@ about its strip's lines (`hidden_rings_across`); the refusal of a boundary
 across a line that the fill can't be sure of (`unsure_about`) holds of each
 part's lines, as the fill images each shape by its own box and the rings by the
 regions' parts, for the groups, of the whole region, that can reach that part's
-fill: the group, or its image by a flip that the part takes, within `MARGIN_NM`
-of the part's share (`reaches`), as each part's run checks it (`strip_part`). A
-well far from a strip, across the extension of its axis height, is no refusal of
-it, nor is one whose image about the strip's axis lands in the strip's part that
-is mirrored top to bottom alone, which never takes that image (both refused the
-fill on both PDKs while the strip checked every group against itself and all its
-flips); their rings and images lie beyond what the parts' runs are given. A
-part's run fills the box and its images about the strip's lines, `MARGIN_NM`
-past them (`framed`), a frame that its pruning runs keep; of the images of the
-cell's shapes, the rings that they hide, and the squares placed before it and
-their images, it is given only those that meet its share grown by `MARGIN_NM`;
-it places the whole drawn cell still, and the placers' metal cut to its frame.
-Those cuts and the refusals' reach rest on the bound that `MARGIN_NM` states, on
-which a pruning run's frame rests too ("A placed block's fill gives way to the
-metal that its placers draw over it, ..."): no generator keeps its fill farther
-than that from anything that it reads, the widest keepout being GF180MCU's dummy
-poly2's 29.7 µm from NDMY (DPF.11), so what stands farther from every square
-can't change the fill, and a run's input of images grows with its neighbourhood,
-not with the cell; a generator with a wider keepout needs `MARGIN_NM` widened,
-for all of these. A part whose region is empty on every fill layer runs no
-generator; one narrower than a square runs it and gets none there; the last run
-keeps out of every mirrored part. The count runs where a strip of the top cell
-is mirrored top to bottom (`Plan::top_to_bottom`): it compares the top cell's
-own squares as drawn against a complete fill with every one of its strips'
-mirrors top to bottom dropped and their mirrors left to right kept
-(`Plan::left_to_right`), its placed children's plans as they are, and names the
-frames (`FillMirrored.frames`; signoff.md, "A layout whose top cell's fill is
-mirrored across its drawn box's middle row ..."). No layout writes the list yet:
-the drawing program will, in step 2 of proposals/frame_fill.md, so every block's
-and fixture's filled GDS stayed the same when the fill came to read it
-(toolbox/fill/mirrored_tests.rs, fill_tests.rs, pruned_tests.rs,
-fill_generators_test.rs and fill_pattern_test.rs hold it on synthetic cells).
-*Rejected:* one record for every layout, a layout of one frame as a single strip
-and the flag reserved (it would change nothing that the fill writes, but every
-record and test that reads the flag would move); the Python fill's float tests
-of a box's end in strips (they reproduce a tool that never filled one); images
-of every shape and square, whichever side of a line it stands (a square kept
-from a shape on its own side of the line keeps its image from it too, as the
-generators measure spaces along the axes, so they would cost the generator's
-time alone, and the rings would need every part imaged, unlike a layout of one
-frame's); a part's frame taken from what stands beside it, as a layout of one
-frame's is (the images of earlier squares about a strip's lines reach past the
-box, and a pruning run, beside fewer squares, would move the lattice); every
-shape and square beside every run (each of the `3n + 1` runs would read the
-whole cell's images); a seam left open in the last run where neither neighbour
-is mirrored (one rule for every square is the proposal's, at half a space each
-side); a seam blocked by the descriptor's half space alone (sky130A's layers
-state none, and Magic kept squares across seams); the last run cut into a run
-for each strip (`n` runs where one serves, as the block gives the same
-guarantee); a strip's refusal of every group across its lines in the whole cell
-(a stepped well 150 µm right of a mirrored strip, across its axis height's
+fill: a rectangle of the group, or its image by a flip that the part takes,
+within `MARGIN_NM` of the part's share (`reaches`), the group's box first, as a
+quick rejection of a group far from it, as each part's run checks it
+(`strip_part`). A well far from a strip, across the extension of its axis
+height, is no refusal of it, nor is one whose image about the strip's axis lands
+in the strip's part that is mirrored top to bottom alone, which never takes that
+image (both refused the fill on both PDKs while the strip checked every group
+against itself and all its flips); their rings and images lie beyond what the
+parts' runs are given. A part's run fills the box and its images about the
+strip's lines, `MARGIN_NM` past them (`framed`), a frame that its pruning runs
+keep; of the images of the cell's shapes, the rings that they hide, and the
+squares placed before it and their images, it is given only those that meet its
+share grown by `MARGIN_NM`; it places the whole drawn cell still, and the
+placers' metal cut to its frame. Those cuts and the refusals' reach rest on the
+bound that `MARGIN_NM` states, on which a pruning run's frame rests too ("A
+placed block's fill gives way to the metal that its placers draw over it, ..."):
+no generator keeps its fill farther than that from anything that it reads, the
+widest keepout being GF180MCU's dummy poly2's 29.7 µm from NDMY (DPF.11), so
+what stands farther from every square can't change the fill, and a run's input
+of images grows with its neighbourhood, not with the cell; a generator with a
+wider keepout needs `MARGIN_NM` widened, for all of these. A part whose region
+is empty on every fill layer runs no generator; one narrower than a square runs
+it and gets none there; the last run keeps out of every mirrored part. The count
+runs where a strip of the top cell is mirrored top to bottom
+(`Plan::top_to_bottom`): it compares the top cell's own squares as drawn against
+a complete fill with every one of its strips' mirrors top to bottom dropped and
+their mirrors left to right kept (`Plan::left_to_right`), its placed children's
+plans as they are, and names the frames (`FillMirrored.frames`; signoff.md, "A
+layout whose top cell's fill is mirrored across its drawn box's middle row
+..."). No layout writes the list yet: the drawing program will, in step 2 of
+proposals/frame_fill.md, so every block's and fixture's filled GDS stayed the
+same when the fill came to read it (toolbox/fill/mirrored_tests.rs,
+fill_tests.rs, pruned_tests.rs, fill_generators_test.rs and fill_pattern_test.rs
+hold it on synthetic cells). *Rejected:* one record for every layout, a layout
+of one frame as a single strip and the flag reserved (it would change nothing
+that the fill writes, but every record and test that reads the flag would move);
+the Python fill's float tests of a box's end in strips (they reproduce a tool
+that never filled one); images of every shape and square, whichever side of a
+line it stands (a square kept from a shape on its own side of the line keeps its
+image from it too, as the generators measure spaces along the axes, so they
+would cost the generator's time alone, and the rings would need every part
+imaged, unlike a layout of one frame's); a part's frame taken from what stands
+beside it, as a layout of one frame's is (the images of earlier squares about a
+strip's lines reach past the box, and a pruning run, beside fewer squares, would
+move the lattice); every shape and square beside every run (each of the `3n + 1`
+runs would read the whole cell's images); a seam left open in the last run where
+neither neighbour is mirrored (one rule for every square is the proposal's, at
+half a space each side); a seam blocked by the descriptor's half space alone
+(sky130A's layers state none, and Magic kept squares across seams); the last run
+cut into a run for each strip (`n` runs where one serves, as the block gives the
+same guarantee); a strip's refusal of every group across its lines in the whole
+cell (a stepped well 150 µm right of a mirrored strip, across its axis height's
 extension, refused the fill on both PDKs), or of every group that the strip or
 any of its flips brings near it (a well whose image about the strip's axis only
 its part mirrored top to bottom alone holds, which never takes that image,
-refused it too); axes off the grid accepted (their squares' images land off it);
-strips clipped to the box where they miss it (a box that the drawing and the
-fill read otherwise would fill silently wrong).
+refused it too), or of every group whose box reaches the part (a well in a U
+upside down, its arms 70 µm either side of a mirrored part and its cap 70 µm
+above it, refused the fill on both PDKs though none of its rectangles nor their
+images came near); axes off the grid accepted (their squares' images land off
+it); strips clipped to the box where they miss it (a box that the drawing and
+the fill read otherwise would fill silently wrong).
 
 ## GDS and rendering
 
