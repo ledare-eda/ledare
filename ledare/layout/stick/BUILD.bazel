@@ -428,6 +428,60 @@ rust_test(
     ],
 )
 
+# Two rows of capacitor units whose feet of C1 one wire takes across their
+# channel, with b1's column in brackets with one foot or both, expanded on
+# `diagram_facing_feet`'s circuit, nets' images and parameters on sky130A:
+# the feet share one via, take a via each, or the later join is refused,
+# naming the column (units_feet_cases_test.rs).
+_UNITS_FEET_CASES = {
+    "diagram_bracket_both": "shared",
+    "diagram_bracket_column": "refused:b1_col",
+    "diagram_bracket_staggered": "apart",
+}
+
+rust_test(
+    name = "units_feet_cases_test",
+    size = "small",
+    srcs = ["units_feet_cases_test.rs"],
+    args = [
+        "--case=$(rlocationpath %s:%s.stk):" % (_UNITS, diagram) +
+        "ledare.tests.capacitor_units_test.UnitsParameters:" +
+        "$(rlocationpath %s:diagram_facing_feet_parameters_descriptors_for_comparisons):" % _UNITS +
+        "sky130A:$(rlocationpath %s):" % PDK_TARGETS["sky130A"].descriptor_binpb +
+        "$(rlocationpath %s:diagram_facing_feet_sky130A_schematic_circuit_for_comparisons):" % _UNITS +
+        "$(rlocationpath %s:diagram_facing_feet_sky130A_net_images_for_comparisons):" % _UNITS +
+        "$(rlocationpath %s:diagram_facing_feet_sky130A_parameters_for_comparisons):" % _UNITS +
+        expect
+        for diagram, expect in _UNITS_FEET_CASES.items()
+    ],
+    data = [
+        PDK_TARGETS["sky130A"].descriptor_binpb,
+        "%s:diagram_facing_feet_parameters_descriptors_for_comparisons" % _UNITS,
+    ] + [
+        "%s:diagram_facing_feet_sky130A_%s_for_comparisons" % (_UNITS, output)
+        for output in ("schematic_circuit", "net_images", "parameters")
+    ] + [
+        "%s:%s.stk" % (_UNITS, diagram)
+        for diagram in _UNITS_FEET_CASES
+    ],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_images_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/stick/expansion:stick_expansion",
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # stick_layout's command line, parsed on `lexopt` (`--flag=value` only, no
 # abbreviations or `-h`/`--help`), shared by the drawing program's `draw`
 # (//ledare/layout/draw:draw_arguments_rust) and `stick_steps`'s declarations

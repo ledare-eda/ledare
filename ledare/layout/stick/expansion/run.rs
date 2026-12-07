@@ -1162,8 +1162,8 @@ impl<'a> Expander<'a> {
                         && first.x.is_some_and(|f| f <= *x)
                     {
                         let message = format!(
-                            "the rows place {} left of {set}, which {words} writes before it \
-                             with a column between",
+                            "the rows place {} at or left of {set}, which {words} writes \
+                             before it with a column between",
                             taken
                                 .iter()
                                 .find(|t| t.range == first.range)

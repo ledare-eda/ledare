@@ -38,7 +38,7 @@ use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{Def, Id, Side};
 
-use super::run::Run;
+use super::run::{Part, Run};
 use super::{Expander, Taken};
 use crate::contacts::{layer_of, window};
 
@@ -46,7 +46,8 @@ use crate::contacts::{layer_of, window};
 /// aligned foot of another row that the same wire takes between the same
 /// two columns: the via, the row's band, the run's track and its wire, the
 /// group of the run's stops between two columns that the foot stands in,
-/// the side that the row's legs leave from, the join's place, the foot's
+/// and the run's item, brackets that hold a column, that it stands in, if
+/// it does, the side that the row's legs leave from, the join's place, the foot's
 /// set in the diagram's words, and the foot's window across and its metal,
 /// the plates'.
 pub(crate) struct Made {
@@ -55,6 +56,7 @@ pub(crate) struct Made {
     track: Id,
     wire: Option<Id>,
     group: Option<usize>,
+    bracket: Option<usize>,
     legs: Side,
     range: Span,
     set: String,
@@ -69,6 +71,13 @@ fn beyond(legs: Side) -> &'static str {
         Side::Down => "below",
         Side::Up => "above",
     }
+}
+
+/// The item `item` of `run` where it is brackets that hold a column; `None`
+/// of a join written alone or of brackets of sets alone.
+fn bracket_with_column(run: &Run, item: usize) -> Option<usize> {
+    let (bracket, parts) = run.items.get(item)?;
+    (*bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))).then_some(item)
 }
 
 /// A foot's node on its wire's run: its via, a stop of the run, or the via
@@ -87,13 +96,18 @@ impl Expander<'_> {
     /// two columns of the run, stands over or under it, its window across
     /// overlapping this one's on the same metal, that foot's via, shared, as
     /// two feet facing each other across the channel stand too near across
-    /// for a via each and too far off for no piece between two. Two feet
-    /// that a column written between them parts take a via each, each a stop
-    /// of the run on its side of the column, as a shared via would stand on
-    /// one side of the column alone, against the order written; where they
-    /// face each other, the lowering finds no room for the column between
-    /// them and says so. `None` where it is refused, as where the wire isn't
-    /// above the plates' metal.
+    /// for a via each and too far off for no piece between two, and where
+    /// nothing written stands between them: both in the same brackets, or
+    /// neither in brackets and no column written between them. Two feet that
+    /// a column written between them parts take a via each, each a stop of
+    /// the run on its side of the column, as a shared via would stand on one
+    /// side of the column alone, against the order written; and so do two of
+    /// which a column stands in brackets with one and not the other, where
+    /// the rows place the later right of the earlier, and else the later
+    /// one's join is refused, naming the column, as the run refuses a set
+    /// that the rows place at or left of one written before it with a column
+    /// between. `None` where it is refused, as where the wire isn't above
+    /// the plates' metal.
     pub(super) fn foot(
         &mut self,
         run: &Run,
@@ -133,19 +147,48 @@ impl Expander<'_> {
         let w = window(t.contact);
         let across = (w.x0, w.x1);
         // An aligned foot of another row on this wire, whose via it shares.
-        let shared = self
-            .feet
-            .iter()
-            .find(|f| {
-                f.wire.is_some()
-                    && f.wire == run.wire
-                    && f.group == group
-                    && f.band != t.band
-                    && f.layer == layer
-                    && f.window.0 < across.1
-                    && across.0 < f.window.1
-            })
-            .map(|f| f.via.clone());
+        // The brackets that the foot's join stands in with a column, if it
+        // does: a column there lands among the brackets' sets, so it parts
+        // their feet from a foot outside them, as one written between two
+        // groups does.
+        let bracket = bracket_with_column(run, t.item);
+        // An aligned foot of another row on this wire, between the same
+        // columns as written.
+        let facing = self.feet.iter().find(|f| {
+            f.wire.is_some()
+                && f.wire == run.wire
+                && f.group == group
+                && f.band != t.band
+                && f.layer == layer
+                && f.window.0 < across.1
+                && across.0 < f.window.1
+        });
+        let shared = match facing {
+            Some(f) if f.bracket == bracket => Some(f.via.clone()),
+            // A column in brackets with the one and not the other stands
+            // between them as written, which no via that they share keeps,
+            // and which the rows leave no room for where they place this
+            // foot at or left of that one.
+            Some(f) if across.0 + across.1 <= f.window.0 + f.window.1 => {
+                let columns = bracket
+                    .or(f.bracket)
+                    .map_or_else(String::new, |item| self.bracket_columns(run, item));
+                self.fail(
+                    t.range,
+                    format!(
+                        "the rows place {} at or left of {}, facing it across the channel, where \
+                         the two would share one via, but {words} writes {columns} in brackets \
+                         with one of them and not the other, between them: write the column in \
+                         brackets with both, or out of the brackets beyond them",
+                        t.set,
+                        f.set,
+                        words = run.words,
+                    ),
+                );
+                return None;
+            }
+            _ => None,
+        };
         let stub = format!("{base}.stub");
         if !self.claim(&stub, t.range) {
             return None;
@@ -199,6 +242,7 @@ impl Expander<'_> {
             track,
             wire: run.wire,
             group,
+            bracket,
             legs,
             range: t.range,
             set: t.set.clone(),
@@ -304,6 +348,20 @@ impl Expander<'_> {
             }
         }
         self.feet = made;
+    }
+
+    /// The columns in the brackets that are `run`'s item `item`, in the
+    /// diagram's words.
+    fn bracket_columns(&self, run: &Run, item: usize) -> String {
+        let names: Vec<String> = run.items[item]
+            .1
+            .iter()
+            .filter_map(|p| match p {
+                Part::Column(via) => Some(self.variant.name(self.variant.via(*via).column)),
+                _ => None,
+            })
+            .collect();
+        names.join(" and ")
     }
 
     /// The bottom and the top metal of the via named `name` of the graph.

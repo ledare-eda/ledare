@@ -13420,7 +13420,7 @@ provenance:
   metal.ground.vss: pins_at.stk:19:17: the metal on "vss" of `ground`, as the rows place it
 
 == placed_order.stk
-refused: placed_order.stk:14:73: the rows place `pair`'s contacts of "tail" left of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` writes before it with a column between
+refused: placed_order.stk:14:73: the rows place `pair`'s contacts of "tail" at or left of `tail`'s contacts of "tail", which the wire of "tail" on `t_tail` writes before it with a column between
                 t_tail := track(wire("tail", contacts(tail, "tail"), a, contacts(pair, "tail"))),
                                                                         ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -15427,7 +15427,7 @@ provenance:
   row.lower: units_facing.stk:31:17: the bound of `lower`, as the rows place it
 
 == units_facing_column.stk
-refused: units_facing_column.stk:34:25: the rows place `lower`'s feet of "vss" left of `upper`'s feet of "vss", which the wire of "vss" on `feet` writes before it with a column between
+refused: units_facing_column.stk:34:25: the rows place `lower`'s feet of "vss" at or left of `upper`'s feet of "vss", which the wire of "vss" on `feet` writes before it with a column between
                         contacts(lower, "vss"),
                         ^^^^^^^^^^^^^^^^^^^^^^
 
