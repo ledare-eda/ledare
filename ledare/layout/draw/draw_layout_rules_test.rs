@@ -1251,7 +1251,8 @@ fn g13_scope_accepts_poly_pads_but_metal_widths_only() {
     acc = state_one(&acc, s1.clone()).expect("no_end_pads on poly");
     accepted_msgs.push(s1);
 
-    // least_widths refuses poly, unknown nets, and blank why.
+    // least_widths refuses poly, a net that the schematic hasn't, and blank
+    // why.
     assert_eq!(
         state_one(
             &acc,
@@ -1269,7 +1270,8 @@ fn g13_scope_accepts_poly_pads_but_metal_widths_only() {
             relaxation_stmt(Relaxed::LeastWidths, &["absent"], &[], "measured load"),
         ),
         Err(ScopeRefusal::Stated(
-            "inverter_1um: least_widths(nets=\"absent\", why='measured load'): unknown nets absent"
+            "inverter_1um: least_widths(nets=\"absent\", why='measured load'): inverter_1um has \
+             no net 'absent'"
                 .into()
         ))
     );
@@ -2851,7 +2853,7 @@ fn single_cuts_refused_statements_state_none() {
     let bad_cases = [
         (
             single_cuts_stmt(&["nosuch"], &[], "w"),
-            "differential: single_cuts(\"nosuch\", why='w'): nosuch is not a net of differential",
+            "differential: single_cuts(\"nosuch\", why='w'): differential has no net 'nosuch'",
         ),
         (
             single_cuts_stmt(&["bias", "t"], &[], "w"),

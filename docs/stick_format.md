@@ -1550,8 +1550,8 @@ nothing after the lowering, so a tap beside the rows is a rail. `contact_rows`
 and `width` are the tap's options of today (`contact_rows`, `rail_width`). A
 tap's own width (today's `tap(width=)`, a guard ring's) has no keyword yet. A
 rail's net, a ring's among them, is one of the schematic's: the front end
-refuses any other at the net, `"<net>" is no net of the schematic`, as it
-refuses every net that a diagram names.
+refuses any other at the net, `<module> has no net '<net>'`, as it refuses every
+net that a diagram names.
 
 `ring` names another rail of the same net, above this one: the two are the top
 and the bottom of one ring of taps, which also run up both sides, at the two
@@ -3432,13 +3432,15 @@ schematic; a row of cells that calls a subcell places no instance, and its
 
 - **Formulas:** each evaluates (see [Evaluation](#evaluation)); each `require`
   holds; each turn of a `turned` dict is 90, 180 or 270.
-- **The schematic:** each `Net`, `Device` and `Pattern` value against it, and a
-  `turned` dict's names; a `row`'s devices are transistors, a `resistors`'
-  resistors, a `capacitors`' capacitors, a `diodes`' diode and a `cells`'
-  instances, each instance in one row of cells at most; a `resistors`' body is
-  on its resistors' body net, and a `diodes`' on its diode's terminal in the
-  substrate or the well, as the PDK's descriptor gives its class's junction, on
-  which the row draws its tap whatever the rail's net says.
+- **The schematic:** each `Net`, `Device` and `Pattern` value against it, a net
+  that it hasn't refused in the rows' and the drawing's words,
+  `<module> has no net '<net>'`, and a `turned` dict's names; a `row`'s devices
+  are transistors, a `resistors`' resistors, a `capacitors`' capacitors, a
+  `diodes`' diode and a `cells`' instances, each instance in one row of cells at
+  most; a `resistors`' body is on its resistors' body net, and a `diodes`' on
+  its diode's terminal in the substrate or the well, as the PDK's descriptor
+  gives its class's junction, on which the row draws its tap whatever the rail's
+  net says.
 - **The rows' declarations:** what the rows' placement refuses of a declaration,
   by its crate (`rows`) and in its words: a `row`'s pattern (an axis and marks
   apart from the names, one axis at most, marks between two names, halves of one
@@ -3710,7 +3712,12 @@ diagram in every declared variant of its block, from the files that the block's
 targets write for each (its parameters, its circuit and its nets' images in
 binary, and the PDK's descriptor), and prints each diagnostic at its place with
 the variants that it holds in, then the points that the symmetry statements give
-no image.
+no image. A diagnostic is one where its place and its words are the same in
+several variants. A net that the schematic hasn't is refused in words that name
+the schematic's module, `<module> has no net '<net>'`, and a module's name ends
+in a hash of its content: variants whose schematics are the same share one such
+diagnostic, and variants whose schematics differ, as in their devices' sizes,
+get one each.
 
 ## Formatting
 

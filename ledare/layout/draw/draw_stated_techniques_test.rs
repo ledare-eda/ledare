@@ -1282,7 +1282,7 @@ fn a_spacing_names_the_schematics_nets() {
     ));
     assert_eq!(
         words,
-        "stated: spacing(\"clk\", \"ina\", times=2): clk is not a net of stated"
+        "stated: spacing(\"clk\", \"ina\", times=2): stated has no net 'clk'"
     );
 }
 
@@ -2454,7 +2454,7 @@ fn the_layout_refuses_a_net_it_lacks_or_a_second_width() {
     ));
     assert_eq!(
         err,
-        "switch: width(\"nothing\", 1000): nothing is not a net of switch"
+        "switch: width(\"nothing\", 1000): switch has no net 'nothing'"
     );
 
     state_on(

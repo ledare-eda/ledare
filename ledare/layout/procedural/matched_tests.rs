@@ -141,6 +141,30 @@ fn a_capacitance_that_the_declaration_excludes_selects_no_pair() {
 }
 
 #[test]
+fn a_net_that_the_schematic_hasnt_is_refused_before_its_counterpart_is_sought() {
+    // A net that the module hasn't is refused in the words of every step
+    // that finds one (`statements::net_problem`), before anything else of
+    // the query, hierarchy among it; a net of the module's that is its own
+    // image has no distinct counterpart.
+    let pair = || vec![symmetric("M1", "M2"), parasitics(&[], true, true)];
+    let instance = Instance {
+        name: "X1".to_string(),
+        module: "cell".to_string(),
+        ..Default::default()
+    };
+    for package in [package(pair(), Vec::new()), package(pair(), vec![instance])] {
+        assert_eq!(
+            matched(&package, "nowhere"),
+            Err("cell has no net 'nowhere'".to_string())
+        );
+    }
+    assert_eq!(
+        matched(&package(pair(), Vec::new()), "tail"),
+        Err("tail: no distinct schematic counterpart".to_string())
+    );
+}
+
+#[test]
 fn what_establishes_no_pair_is_refused_in_matched_nets_words() {
     let pair = || vec![symmetric("M1", "M2"), parasitics(&[], true, true)];
     let instance = Instance {
@@ -174,11 +198,6 @@ fn what_establishes_no_pair_is_refused_in_matched_nets_words() {
             package(pair(), Vec::new()),
             "tail",
             "tail: no distinct schematic counterpart",
-        ),
-        (
-            package(pair(), Vec::new()),
-            "nowhere",
-            "nowhere: no distinct schematic counterpart",
         ),
         (
             package(unrelated, Vec::new()),

@@ -376,6 +376,11 @@ fn contact_terminals<'v>(
         let (placed, declared) = placed_row(&call, rows, &recorder.rows, row)?;
         let declared = &declared.row;
         let net = str_of(&call, "net", net, "a net's name, a str")?;
+        // A net that the schematic hasn't, before the row's contacts of
+        // it, which it has none of, as Stick's front end holds a join's.
+        if let Some(wrong) = layout.inputs.net_problem(net) {
+            return Err(call.fail(wrong));
+        }
         let cells = matches!(declared, Native::Instances(_));
         let transistor = !passive(declared) && !cells;
         if gates && !transistor {
@@ -1926,6 +1931,11 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "export", &keywords, &["run", "parts"])?;
         let net = str_of(&call, "net", net, "a port's net, a str")?;
+        // A net that the schematic hasn't, before whether it is a port, as
+        // Stick's front end holds a pin's net.
+        if let Some(wrong) = Layout::of(call.host).inputs.net_problem(net) {
+            return Err(call.fail(wrong));
+        }
         let at = thing_among(
             &call,
             "thing",

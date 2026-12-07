@@ -1069,12 +1069,14 @@ impl<'a> Builder<'a> {
         net.value.clone()
     }
 
-    /// Checks that `net` is a net of the schematic.
+    /// Checks that `net` is a net of the schematic, refusing any other in
+    /// the drawing's words, "<module> has no net '<net>'"
+    /// ([`Facts::net_problem`]).
     fn net_value(&mut self, net: &str, range: Span) -> bool {
-        if self.facts.nets.contains(net) {
+        let Some(wrong) = self.facts.net_problem(net) else {
             return true;
-        }
-        self.fail(range, format!("{net:?} is no net of the schematic"));
+        };
+        self.fail(range, wrong);
         false
     }
 

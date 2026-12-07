@@ -150,6 +150,16 @@ impl Inputs {
         &self.package.modules[self.top]
     }
 
+    /// Why a script can't name `net`: a net that the block's module
+    /// hasn't, in the words of every step that finds such a net, "blk has
+    /// no net 'zz'" (`statements::net_problem`; decisions/routing.md, "A net
+    /// that the schematic hasn't is refused in one wording, ..."), a
+    /// subcell's of the block's whole module, as Stick's front end reads
+    /// it; None for one of its nets.
+    pub(crate) fn net_problem(&self, net: &str) -> Option<String> {
+        statements::net_problem(self.module(), &self.module().name, net)
+    }
+
     /// The PDK's rules.
     pub(crate) fn tech(&self) -> &Tech {
         &self.tech

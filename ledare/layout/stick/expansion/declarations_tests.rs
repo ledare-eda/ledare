@@ -42,6 +42,24 @@ fn device(kind: DeviceKind, terminals: &[(&str, &str)]) -> Device {
     }
 }
 
+/// The tests' block's module, "blk", whose nets are its devices'
+/// terminals'.
+fn schematic(devices: &BTreeMap<String, Device>) -> circuit_rust_proto::ledare::Module {
+    use circuit_rust_proto::ledare::{Module, Netlist, module};
+    let nets: BTreeSet<String> = devices
+        .values()
+        .flat_map(|d| d.terminals.values().cloned())
+        .collect();
+    Module {
+        name: "blk".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.into_iter().collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
 /// The tests' block, on gf180mcuD's metals.
 fn facts() -> Facts {
     let nmos = |d, g, s| {
@@ -103,10 +121,7 @@ fn facts() -> Facts {
     .into_iter()
     .map(|(name, device)| (name.to_string(), device))
     .collect();
-    let nets: BTreeSet<String> = devices
-        .values()
-        .flat_map(|d| d.terminals.values().cloned())
-        .collect();
+    let module = schematic(&devices);
     let port = |role| Port { role, edge: None };
     let ports = [("vdd", port(Role::Supply)), ("vss", port(Role::Ground))]
         .into_iter()
@@ -125,7 +140,7 @@ fn facts() -> Facts {
     let mut layers: BTreeSet<String> = metals.iter().cloned().collect();
     layers.extend(["diff", "poly"].map(String::from));
     Facts {
-        nets,
+        module,
         devices,
         ports,
         groups: Vec::new(),
@@ -934,10 +949,7 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
     ]
     .map(|(n, d)| (n.to_string(), d))
     .into();
-    let nets: BTreeSet<String> = devices
-        .values()
-        .flat_map(|d| d.terminals.values().cloned())
-        .collect();
+    let module = schematic(&devices);
     let port = |role| Port { role, edge: None };
     let ports: BTreeMap<String, Port> = [
         ("bias", port(Role::Bias)),
@@ -953,7 +965,7 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
     pdk_layers.metals = ["m1", "m2", "m3", "m4", "m5"].map(String::from).to_vec();
     pdk_layers.layers = pdk_layers.metals.iter().cloned().collect();
     let subcell_facts = Facts {
-        nets,
+        module,
         devices,
         ports,
         groups: Vec::new(),

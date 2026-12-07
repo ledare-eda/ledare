@@ -624,6 +624,11 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             &name,
             "a set of pins is the pins of a row of cells' cells",
         )?;
+        // A net that the schematic hasn't, before the cells' pins of it,
+        // as Stick's front end holds a `contact_set`'s.
+        if let Some(wrong) = Layout::of(call.host).inputs.net_problem(&net) {
+            return Err(call.fail(wrong));
+        }
         if half != Half::Whole && cells.right.is_none() {
             return Err(call.fail(format!(
                 "`{name}` has no halves, as its pattern {:?} has no `|`",

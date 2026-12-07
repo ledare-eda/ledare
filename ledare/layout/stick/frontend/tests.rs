@@ -11,6 +11,20 @@ use formulas::print::quote;
 
 use super::*;
 
+/// The tests' block's module, "blk", of `nets`, which a diagram's nets are
+/// among.
+fn schematic(nets: &[&str]) -> circuit_rust_proto::ledare::Module {
+    use circuit_rust_proto::ledare::{Module, Netlist, module};
+    Module {
+        name: "blk".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.iter().map(|n| n.to_string()).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
 fn schema() -> Schema {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = std::env::var("STICK_TEST_DESCRIPTORS").expect("STICK_TEST_DESCRIPTORS");
@@ -363,7 +377,7 @@ layout(
         },
     )];
     let facts = Facts {
-        nets: ["out", "vss"].map(String::from).into(),
+        module: schematic(&["out", "vss"]),
         devices: devices.into(),
         ports: [(
             "vss".to_string(),
@@ -443,7 +457,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
 ";
     let document = read(text, &schema()).unwrap();
     let facts = Facts {
-        nets: ["x", "y", "z", "vss"].map(String::from).into(),
+        module: schematic(&["x", "y", "z", "vss"]),
         devices: Default::default(),
         ports: [(
             "vss".to_string(),
@@ -547,7 +561,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
 ";
     let document = read(text, &schema()).unwrap();
     let facts = Facts {
-        nets: ["x", "y", "vss"].map(String::from).into(),
+        module: schematic(&["x", "y", "vss"]),
         devices: Default::default(),
         ports: [(
             "vss".to_string(),
@@ -655,9 +669,7 @@ fn pair_facts() -> Facts {
             .into(),
     };
     Facts {
-        nets: ["outn", "outp", "inp", "inn", "tail", "vss"]
-            .map(String::from)
-            .into(),
+        module: schematic(&["outn", "outp", "inp", "inn", "tail", "vss"]),
         devices: [
             ("M1".to_string(), nmos("outn", "inp")),
             ("M2".to_string(), nmos("outp", "inn")),
@@ -1367,7 +1379,7 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
     ];
     let metals: Vec<String> = ["m1", "m2", "m3", "m4"].map(String::from).to_vec();
     let mut facts = Facts {
-        nets: ["a", "s"].map(String::from).into(),
+        module: schematic(&["a", "s"]),
         devices: devices.into(),
         ports: Default::default(),
         groups: Vec::new(),
@@ -1595,7 +1607,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
     };
     let metals: Vec<String> = ["m1", "m2", "m3", "m4"].map(String::from).to_vec();
     let mut facts = Facts {
-        nets: ["n", "p"].map(String::from).into(),
+        module: schematic(&["n", "p"]),
         devices: ["X1", "X2", "X3", "X4"]
             .map(|name| (name.to_string(), instance()))
             .into(),
@@ -1762,10 +1774,11 @@ fn cells_facts() -> Facts {
     .map(|(a, b)| (a.to_string(), b.to_string()));
     let metals: Vec<String> = ["m1", "m2", "m3", "m4"].map(String::from).to_vec();
     let mut facts = Facts {
-        nets: devices
-            .iter()
-            .flat_map(|(_, d)| d.terminals.values().cloned())
-            .collect(),
+        module: schematic(
+            &(devices.iter())
+                .flat_map(|(_, d)| d.terminals.values().map(String::as_str))
+                .collect::<Vec<&str>>(),
+        ),
         devices: devices.into(),
         ports: ports.into(),
         groups: Vec::new(),
@@ -3276,7 +3289,11 @@ fn exclude_fill_takes_passive_rows_and_cells_together_and_round_trips_tools() {
         "C1".into(),
         device(DeviceKind::Capacitor, &[("a", "outn"), ("b", "vss")]),
     );
-    facts.nets.insert("mid".into());
+    let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &mut facts.module.body
+    else {
+        unreachable!("the facts' module has a netlist");
+    };
+    netlist.nets.push("mid".into());
 
     let text = "\
 layout(

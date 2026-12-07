@@ -62,7 +62,7 @@ use crate::{
     AllowUnrelatedConductors, Cleared, Failure, NoMatchedEnclosures, NoMetals, PlacedGroup,
     Refusal, Relaxation, Relaxed, SameMetal, Sided, SingleCuts, Stated, Value, Widened, Written,
     block_width_problem_by, checked, checked_layers_problem, matched_statement_problem, metals,
-    netlist, spaced_from_shield_by, written,
+    netlist, nets_problem, spaced_from_shield_by, written,
 };
 
 /// A kind of statement: statements.py's class of it, the six relaxations
@@ -493,16 +493,6 @@ fn both<'a>(a: &'a [String], b: &[String]) -> Vec<&'a str> {
         .collect()
 }
 
-/// Nets that aren't block `name`'s, as the Python says them.
-fn not_nets(unknown: &[&str], name: &str) -> String {
-    let are = if unknown.len() == 1 {
-        "is not a net"
-    } else {
-        "are not nets"
-    };
-    format!("{} {are} of {name}", joined(unknown, " and "))
-}
-
 /// The words of statement `i`'s own check's refusal, after its text where
 /// the Python wrote `f"{statement}: {words}"` (`_core.stated_problem`).
 fn refused(given: &impl Given, i: usize, refusal: Refusal) -> Result<String, Failure> {
@@ -654,11 +644,6 @@ fn problem(
             shields.insert(shield.net, shield.by);
         }
     }
-    let nets: BTreeSet<&str> = netlist(layout.module)
-        .nets
-        .iter()
-        .map(String::as_str)
-        .collect();
     for i in statements.clone() {
         let kind = given.kind(i);
         let (mut wrong, record) = match checks.own(given, i)? {
@@ -671,7 +656,13 @@ fn problem(
                     let held_by = (shields.entry(shield.net.clone()))
                         .or_insert_with(|| shield.by.clone())
                         .clone();
-                    if !power.contains(shield.by.as_str()) {
+                    // The shielded net and its shield are the schematic's,
+                    // as Stick's front end holds a diagram's `shield`;
+                    // whether one has a column the drawing finds.
+                    let named = [shield.net.as_str(), shield.by.as_str()];
+                    if let Some(unknown) = nets_problem(layout.module, name, named) {
+                        wrong = format!("{}: {unknown}", given.text(i)?);
+                    } else if !power.contains(shield.by.as_str()) {
                         wrong = format!(
                             "{}: {} is not a supply or ground port, which a shield is",
                             given.text(i)?,
@@ -712,7 +703,7 @@ fn problem(
             && kind == Some(Kind::Widened)
             && let Some(Stated::Widened(statement)) = &record
         {
-            wrong = width_problem(layout, given, &mut checks, i, statement, &nets)?;
+            wrong = width_problem(layout, given, &mut checks, i, statement)?;
         }
         if wrong.is_empty()
             && kind == Some(Kind::Spaced)
@@ -720,9 +711,8 @@ fn problem(
         {
             let mut sides: BTreeSet<&str> = statement.a.iter().map(String::as_str).collect();
             sides.extend(statement.b.iter().map(String::as_str));
-            let unknown: Vec<&str> = sides.into_iter().filter(|n| !nets.contains(n)).collect();
-            if !unknown.is_empty() {
-                wrong = format!("{}: {}", given.text(i)?, not_nets(&unknown, name));
+            if let Some(unknown) = nets_problem(layout.module, name, sides) {
+                wrong = format!("{}: {unknown}", given.text(i)?);
             }
         }
         if wrong.is_empty() && matches!(kind, Some(Kind::Shielded | Kind::Spaced)) {
@@ -738,7 +728,7 @@ fn problem(
             && kind == Some(Kind::SingleCuts)
             && let Some(Stated::SingleCuts(statement)) = &record
         {
-            wrong = single_cuts_problem(given, &mut checks, i, statement, &nets, name)?;
+            wrong = single_cuts_problem(given, &mut checks, i, statement, layout.module, name)?;
         }
         if wrong.is_empty()
             && matches!(kind, Some(Kind::TwoCuts | Kind::CutChoices))
@@ -768,7 +758,8 @@ fn problem(
             && matches!(kind, Some(Kind::Relaxation(_)))
             && let Some(Stated::Relaxation(statement)) = &record
         {
-            let unknown = without(&statement.nets, &nets);
+            let named: BTreeSet<&str> = statement.nets.iter().map(String::as_str).collect();
+            let unknown = nets_problem(layout.module, name, named);
             let mut layers: BTreeSet<&str> = if statement.kind == Relaxed::LeastEndCaps {
                 BTreeSet::from(["poly"])
             } else {
@@ -784,12 +775,8 @@ fn problem(
                 layers.extend(["poly", "diff"]);
             }
             let invalid = without(&statement.layers, &layers);
-            if !unknown.is_empty() {
-                wrong = format!(
-                    "{}: unknown nets {}",
-                    given.text(i)?,
-                    joined(&unknown, ", ")
-                );
+            if let Some(unknown) = unknown {
+                wrong = format!("{}: {unknown}", given.text(i)?);
             } else if !invalid.is_empty() {
                 wrong = format!(
                     "{}: unknown layers {}",
@@ -895,16 +882,15 @@ fn stated(
 }
 
 /// Why width `statement`, statement `i`, isn't stated with the others, in
-/// `layout`'s block, whose nets are `nets`: `_core`'s `block_width_problem`
-/// of it, of the widths that type, each one's layers compared with its own
-/// by Python's `==`; "" if it can be stated.
+/// `layout`'s block: `_core`'s `block_width_problem` of it, of the widths
+/// that type, each one's layers compared with its own by Python's `==`; ""
+/// if it can be stated.
 fn width_problem(
     layout: &Layout<'_>,
     given: &impl Given,
     checks: &mut Checks,
     i: usize,
     statement: &Widened,
-    nets: &BTreeSet<&str>,
 ) -> Result<String, Raised> {
     let (found, places) = checks.of_kinds(given, &[Kind::Widened])?;
     // A PDK of no metals raises where the Python read its first.
@@ -916,7 +902,7 @@ fn width_problem(
     };
     let name = layout.package.top.as_str();
     Ok(
-        block_width_problem_by(layout.tech, statement, &found, nets, name, same)?
+        block_width_problem_by(layout.tech, statement, &found, layout.module, name, same)?
             .unwrap_or_default(),
     )
 }
@@ -978,22 +964,22 @@ fn matched_problem(layout: &Layout<'_>, statement: &Stated) -> String {
 }
 
 /// Why single cuts `statement`, statement `i`, aren't stated with the
-/// others, in block `name`, whose nets are `nets`: a net that isn't one of
-/// them; one that another statement names, where either states it whole,
-/// without `at`, as statements that name vias may share nets, each with its
-/// reason; or a via that another statement names too; "" if it can be
-/// stated (`_single_cuts_problem`).
+/// others, in block `name`, whose schematic's module is `module`: a net that
+/// the module hasn't ([`nets_problem`]); one that another statement names,
+/// where either states it whole, without `at`, as statements that name vias
+/// may share nets, each with its reason; or a via that another statement
+/// names too; "" if it can be stated (`_single_cuts_problem`).
 fn single_cuts_problem(
     given: &impl Given,
     checks: &mut Checks,
     i: usize,
     statement: &SingleCuts,
-    nets: &BTreeSet<&str>,
+    module: &Module,
     name: &str,
 ) -> Result<String, Failure> {
-    let unknown = without(&statement.nets, nets);
-    if !unknown.is_empty() {
-        return Ok(format!("{}: {}", given.text(i)?, not_nets(&unknown, name)));
+    let named: BTreeSet<&str> = statement.nets.iter().map(String::as_str).collect();
+    if let Some(unknown) = nets_problem(module, name, named) {
+        return Ok(format!("{}: {unknown}", given.text(i)?));
     }
     for k in 0..given.count() {
         if given.identical(k, i) || given.kind(k) != Some(Kind::SingleCuts) || given.equal(k, i)? {

@@ -11011,7 +11011,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11019,7 +11019,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11070,7 +11070,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11179,7 +11179,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m9\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m9\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11364,7 +11364,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m9\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m9\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11398,7 +11398,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11653,7 +11653,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11777,7 +11777,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11830,7 +11830,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): unknown nets nowhere\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {

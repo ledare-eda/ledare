@@ -1600,7 +1600,7 @@ rows.stk:33:39: this join is of "inp", where its wire, rail or strap is on "vss"
 
 == schematic.stk
 passes on: 
-schematic.stk:9:37: "nowhere" is no net of the schematic (in gf180mcuD, sky130A)
+schematic.stk:9:37: fixture has no net 'nowhere' (in gf180mcuD, sky130A)
                 elsewhere := column("nowhere"),
                                     ^^^^^^^^^
 schematic.stk:14:29: "R1" in a row's pattern "M1 R1 | M2" is a resistor, where the row's devices are MOSFETs (in gf180mcuD, sky130A)
@@ -1630,7 +1630,7 @@ schematic.stk:17:35: a row of capacitors' pattern "C1 | C1": a row draws one cap
 schematic.stk:22:9: "Q7" is no device of the schematic (in gf180mcuD, sky130A)
         same_metal(["M1", "Q7"], coverage = "none"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-schematic.stk:23:9: "nowhere" is no net of the schematic (in gf180mcuD, sky130A)
+schematic.stk:23:9: fixture has no net 'nowhere' (in gf180mcuD, sky130A)
         spacing(["nowhere"], ["vss"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
