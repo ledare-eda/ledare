@@ -2105,27 +2105,30 @@ block's and fixture's declared variants on each PDK; parameters outside them can
 change fingers, widths or rows, and with them what the rule takes. Rules 2's
 taps and 8 only keep contacts, so they change none of it. The Python tests'
 modules (rows/testing.py's `module`) state their grounds and the ports that a
-test gives (`ports`), and nothing else, so a net of two sources or drains that
-no test makes a port is a series node there.
+test gives (`ports`), and nothing else; a net there is a series node where rules
+1 to 3 hold of it as of any module's.
 
 The tests, each of which lists its cases where it begins:
 rows/uncontacted_tests.rs holds the rule case by case on each PDK's descriptor,
-every rule and every third thing on a net among them; rows/uncontacted_test.py
-places a part of them through the request on both PDKs, rules 1 to 8 each by at
-least one case; and stick/cases/uncontacted_check_test\_<pdk> draws the cases of
-the fixtures, with their DRC, LVS and sign-off. *Rejected:* reading the routing,
-as #228's growth does (the rows would be placed twice, and a wire added to probe
-a node would move gates); deciding in a diagram's front end (before the rows
-plan fingers, turnings, images and dummies, and a script would need the rule
-again); a row option, or the regions named by row as step 2's tests did (it
-states what the schematic says, and a default changes layouts that say nothing,
-which the user chose); counting a cut's derived ports (a parent's wire would
-change a subcell that is drawn before its parent, and its refusal says what to
-write); deciding again at sign-off (the source-to-tap check reads the record, so
-that what it checks is what the rows drew); the matching check failing a matched
-group drawn contacted unalike and offering `.` (a plain schematic would draw a
-layout that fails sign-off by Ledare's own choice); failing it with matching's
-usual words (the same, with the remedy unstated).
+every rule among them, and as a third thing on a net a gate, a bulk, a PDK
+resistor's, capacitor's and diode's ends, an instance's pin and a third source;
+the ideal elements and sources, which `series_nodes` reads as it reads those,
+have no case of their own; rows/uncontacted_test.py places a part of them
+through the request on both PDKs, rules 1 to 8 each by at least one case; and
+stick/cases/uncontacted_check_test\_<pdk> draws the cases of the fixtures, with
+their DRC, LVS and sign-off. *Rejected:* reading the routing, as #228's growth
+does (the rows would be placed twice, and a wire added to probe a node would
+move gates); deciding in a diagram's front end (before the rows plan fingers,
+turnings, images and dummies, and a script would need the rule again); a row
+option, or the regions named by row as step 2's tests did (it states what the
+schematic says, and a default changes layouts that say nothing, which the user
+chose); counting a cut's derived ports (a parent's wire would change a subcell
+that is drawn before its parent, and its refusal says what to write); deciding
+again at sign-off (the source-to-tap check reads the record, so that what it
+checks is what the rows drew); the matching check failing a matched group drawn
+contacted unalike and offering `.` (a plain schematic would draw a layout that
+fails sign-off by Ledare's own choice); failing it with matching's usual words
+(the same, with the remedy unstated).
 
 **A join on the net of a region drawn without a contact is refused where it is
 resolved, naming the region, its two transistors and the two ways out, the join

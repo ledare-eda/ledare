@@ -701,9 +701,10 @@ from the record; where the contact coverage's figure is Ledare's estimate, it
 leaves the recorded regions out. Such a region's net has no metal, so the GDS
 writer labels it on its diffusion, by which the extraction names its node where
 it is, in a placed block too. A diagram's expansion and a script's `contacts()`
-refuse a join on its net, naming the region and the `.` that keeps its contact,
-and a subcell's refusal names the parent's wire that made the net its port.
-[Details](decisions/rows.md#rows),
+refuse a join on its net, naming the region and the `.` that keeps its contact;
+a subcell's refusal says that the net is its port, made by metal outside its
+cut, and names nothing of the parent's; and `finish` gives an open of such a net
+the region's words. [Details](decisions/rows.md#rows),
 [the cut's ports](decisions/routing.md#stick-diagrams),
 [the figures](decisions/pdks_and_tools.md#pdks),
 [the contact coverage](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts),

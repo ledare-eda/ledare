@@ -484,8 +484,10 @@ for k in range(2):
     nmos("MNB%d" % k, "core", d = "y", g = "b", s = x, b = "vss", size = p().n)
 ```
 
-Each stack's node is `xa` or `xb`, as a net named `x` and digits alone is
-refused, the name that Magic gives an extracted device.
+Each stack's node is `xa` or `xb`, as a net named `x` and a number as Magic
+numbers its extracted devices (`x0`, `x1`, without a leading zero) is refused
+(schematics.md, "A manufacturable module's net doesn't begin with a name that
+the extraction gives a device").
 
 The schematic, the simulation before layout, LVS and the layout then agree on
 one circuit. The two circuits are alike only while the stacks are: with mismatch
