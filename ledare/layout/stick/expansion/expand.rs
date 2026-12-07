@@ -293,6 +293,7 @@ fn expand_once(
         pdk: &facts.pdk,
         facts,
         apart: Vec::new(),
+        run_on: Vec::new(),
         today,
         undone: BTreeSet::new(),
         reaches: Vec::new(),
@@ -408,6 +409,7 @@ fn expand_once(
         fill_exclusions: written.fill_exclusions,
         unpaired: expander.unpaired,
         apart: expander.apart,
+        run_on: expander.run_on,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {
@@ -511,6 +513,11 @@ pub(crate) struct Expander<'a> {
     /// and escapes, and what a lowering's failure to keep them apart says
     /// of them (`Expanded.apart`).
     apart: Vec<expansion_rust_proto::ledare::stick::ApartJoins>,
+    /// Of each strap that lands on a rail's end beyond which the rail is
+    /// taken on to columns that it doesn't list, the names on each side and
+    /// what a lowering's failure that names one of each says
+    /// (`Expanded.run_on`).
+    run_on: Vec<expansion_rust_proto::ledare::stick::RunOnUnder>,
     /// The turns of the reaches of the rule's second pass that an earlier
     /// run undid, whose pairs keep a via each, as today ([`reach`]).
     today: &'a BTreeSet<String>,

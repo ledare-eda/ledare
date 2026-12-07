@@ -89,7 +89,10 @@ class FixtureGoldensTest(unittest.TestCase):
     def test_the_landings_are_their_pictures_cases(self) -> None:
         self.assertEqual(
             [(f.name, f.pdks) for f in fixtures("landings")],
-            [(name, PDKS) for name in ("between", "over", "near", "beyond", "track")],
+            [
+                (name, PDKS)
+                for name in ("between", "over", "near", "beyond", "track", "strap_over")
+            ],
         )
 
     def test_the_resistors_are_their_pictures_cases(self) -> None:

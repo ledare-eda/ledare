@@ -2319,19 +2319,22 @@ takes one strap: a second would put its via where the first's stands, so the
 joins of both are listed in one strap.
 
 A rail whose metal 1 runs on beyond the end where a strap lands runs under the
-strap, toward its other joins, and the two join only at the landing. So a strap
-that lands on a rail's end lists each column that the rail lists beyond that
-end, which the front end refuses otherwise, naming the strap, the rail and the
-columns: the column's landing would stand under the strap's metal, and the
-rail's metal 1 under the strap's other landings, two shapes of one net that the
-routing doesn't join there, which the lowering would have to keep apart along
-one line, and which no order parts where the column's landing reaches the
-strap's layer. Move the join from the rail to the strap, as
+strap, toward its other joins, and the two join only at the landing: the
+lowering holds that metal apart from the strap's other landings, and the landing
+of a column that the rail is taken on to apart from the strap's metal, as shapes
+of two nets. Where nothing can part them, the front end refuses the strap,
+naming the rail and the columns: where the column's metal is the strap's layer
+or above it, the strap lands on another rail too, and the rail is of its PDK's
+height, one row of contacts and no `width` of its own. Elsewhere the diagram is
+drawn, and where the lowering can't part them, its failure says the same. Either
+way, move the join from the rail to the strap, as
 `strap("vss", ground_b, vss_ol, ground_o, layer = "m2")` with
 `ground_o := rail("vss", ...)` listing no `vss_ol`: a column that both list
 joins two lines of two frames, whose heights the text doesn't relate, so its two
 joins need an `above` (see [Columns](#columns)). Or take the rail on to no
-column beyond that end.
+column beyond that end. A column below the strap's layer may stand clear of the
+strap's other landing, as `vss` on m2 does under a strap on m3 between two
+frames 10 µm apart.
 
 A strap's `width` sizes its pieces in nm, as a column's `width` sizes its
 segments, apart from its net's other wires on the layer: a supply strap wider
@@ -3576,37 +3579,39 @@ schematic; a row of cells that calls a subcell places no instance, and its
   of the rail stands on the one side where its other joins do; a second strap
   that lands on one end of one rail, whose via would stand where the first's
   does; a strap that lands on a rail's end beyond which the rail lists a column
-  that the strap doesn't, whose metal 1 would run under the strap joined to it
-  only at the landing; a pin between a thing and itself; and a rail's pin
-  between two columns that it doesn't list itself, or that don't both stand
-  beyond one of its ends, as only there is a piece of its metal between them.
-  What needs the placed rows is the expansion's to refuse: a column written
-  between two bands' ends that the rows place the other way, of the bands that
-  it isn't unordered against, contacts between two columns that the rows place
-  against the written order, a contact of a strap between rows that faces none
-  or two, a landing among terminals on a run's own metal, a wire's pin that is
-  no piece of its run, a row of cells' pins of a join's net that the rows place
-  none of, a pin above its route's layer, which a via up from it can't reach, a
-  wire that takes a cell's rail pin alone on its own layer, which continues it
-  nowhere, a column in brackets with sets whose first and last contacts a
-  continued rail pin stands between, and a column on its run's own layer with
-  two pins or more in its brackets and no part of its `over` to choose one, a
-  second column over a contact below their layer, as a via at the contact rises
-  to one alone, and a column `over` a transistor's contacts that a strap takes
-  where they are odd in number as placed, as it would rise from a via on the
-  middle one, which its window can't hold; over an even number, it rises from a
-  via of the strap between the middle two. And of the parts of sets, a part that
-  takes more contacts than its set has as placed, or with `n` negative as many,
-  and two columns that a `half_turn` with `about` pairs, one of them over a
-  part, whose `over`s don't name contacts at each other's mirror places; a
-  part's join that takes more contacts or gate straps than its set has as
-  placed, or with `n` negative as many; and an `over` of a part that names
-  contacts that the joins in the column's brackets don't take as placed. Two of
-  these a script writes: a column that rises from a contact on its run's own
-  layer, which a diagram draws a layer higher, at two vias more, is a `segment`
-  on that layer from the contact's `access` landing; and a strap of columns
-  alone is a `segment` between two junctions on them, at a height that an order
-  holds ([procedural_layouts.md](procedural_layouts.md#the-routing)).
+  that the strap doesn't, on the strap's layer or above it, where the strap
+  lands on another rail too and the rail is of its PDK's height, whose metal 1
+  would run under the strap joined to it only at the landing, where nothing
+  parts them; a pin between a thing and itself; and a rail's pin between two
+  columns that it doesn't list itself, or that don't both stand beyond one of
+  its ends, as only there is a piece of its metal between them. What needs the
+  placed rows is the expansion's to refuse: a column written between two bands'
+  ends that the rows place the other way, of the bands that it isn't unordered
+  against, contacts between two columns that the rows place against the written
+  order, a contact of a strap between rows that faces none or two, a landing
+  among terminals on a run's own metal, a wire's pin that is no piece of its
+  run, a row of cells' pins of a join's net that the rows place none of, a pin
+  above its route's layer, which a via up from it can't reach, a wire that takes
+  a cell's rail pin alone on its own layer, which continues it nowhere, a column
+  in brackets with sets whose first and last contacts a continued rail pin
+  stands between, and a column on its run's own layer with two pins or more in
+  its brackets and no part of its `over` to choose one, a second column over a
+  contact below their layer, as a via at the contact rises to one alone, and a
+  column `over` a transistor's contacts that a strap takes where they are odd in
+  number as placed, as it would rise from a via on the middle one, which its
+  window can't hold; over an even number, it rises from a via of the strap
+  between the middle two. And of the parts of sets, a part that takes more
+  contacts than its set has as placed, or with `n` negative as many, and two
+  columns that a `half_turn` with `about` pairs, one of them over a part, whose
+  `over`s don't name contacts at each other's mirror places; a part's join that
+  takes more contacts or gate straps than its set has as placed, or with `n`
+  negative as many; and an `over` of a part that names contacts that the joins
+  in the column's brackets don't take as placed. Two of these a script writes: a
+  column that rises from a contact on its run's own layer, which a diagram draws
+  a layer higher, at two vias more, is a `segment` on that layer from the
+  contact's `access` landing; and a strap of columns alone is a `segment`
+  between two junctions on them, at a height that an order holds
+  ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).

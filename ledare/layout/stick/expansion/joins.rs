@@ -599,6 +599,113 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// Of each landing of `strap`, named `name`, on a rail's end beyond which
+    /// the rail is taken on to columns that the strap doesn't list, what a
+    /// lowering's failure that names one of each side says
+    /// (`Expanded.run_on`; decisions/routing.md, "A strap that lands on a
+    /// rail's end, where the rail's metal 1 is taken on beyond that end to a
+    /// column that the strap doesn't list, ..."): the front end refuses it
+    /// where nothing can part them, and lets it through where the lowering
+    /// may, which says what to write where it can't. The rail's side, its
+    /// metal taken on beyond that end (`<rail>/<end>_end-`) and the
+    /// columns' landings on it, by their stations; the strap's, its own
+    /// names (`<strap>/`) and each other rail's that it lands on, its
+    /// pieces and pins (`<rail>/`, `<rail>.`) and its placed objects
+    /// (`native.<rail>.`).
+    fn run_on_under(&mut self, strap: &Strap, name: &str) {
+        let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+        let listed: Vec<Id> = joins
+            .iter()
+            .filter_map(|join| match join {
+                StrapJoin::Via(via) => Some(self.variant.via(*via).column),
+                _ => None,
+            })
+            .collect();
+        let rails: Vec<Id> = joins
+            .iter()
+            .filter_map(|join| match join {
+                StrapJoin::Rail(Landing { rail, .. }) => Some(*rail),
+                _ => None,
+            })
+            .collect();
+        for (k, join) in joins.iter().enumerate() {
+            let StrapJoin::Rail(Landing { rail, .. }) = join else {
+                continue;
+            };
+            let (edge, side, left) = match strap.landing_end(k) {
+                Some(stick_frontend::variant::Half::Left) => (Edge::Left, "left", true),
+                Some(stick_frontend::variant::Half::Right) => (Edge::Right, "right", false),
+                None => continue,
+            };
+            let mut beyond: Vec<(crate::lines::X, Id, String)> = self
+                .stations
+                .iter()
+                .filter(|((column, line), s)| {
+                    line == rail && s.rail == Some((*rail, Some(edge))) && !listed.contains(column)
+                })
+                .map(|(&(column, _), s)| {
+                    (
+                        self.lines.column.get(&column).copied().unwrap_or_default(),
+                        column,
+                        s.name.clone(),
+                    )
+                })
+                .collect();
+            if beyond.is_empty() {
+                continue;
+            }
+            beyond.sort();
+            let label = self.label(*rail);
+            let mut rail_side = vec![format!("{label}/{edge}_end-")];
+            rail_side.extend(beyond.iter().map(|(_, _, station)| station.clone()));
+            let mut strap_side = vec![format!("{name}/")];
+            for &other in rails.iter().filter(|&&other| other != *rail) {
+                let other = self.label(other);
+                strap_side.extend([
+                    format!("{other}/"),
+                    format!("{other}."),
+                    format!("native.{other}."),
+                ]);
+            }
+            let columns: Vec<String> = beyond
+                .iter()
+                .map(|(_, column, _)| self.variant.name(*column))
+                .collect();
+            let labels: Vec<String> = beyond
+                .iter()
+                .map(|(_, column, _)| self.label(*column))
+                .collect();
+            let (them, columns) = match &columns[..] {
+                [one] => ("it", one.clone()),
+                [rest @ .., last] => ("them", format!("{} and {last}", rest.join(", "))),
+                [] => unreachable!("a column beyond the end"),
+            };
+            let written = if left {
+                format!("..., {}, {label}", labels.join(", "))
+            } else {
+                format!("{label}, {}, ...", labels.join(", "))
+            };
+            let rail_name = self.variant.name(*rail);
+            let words = format!(
+                "The strap {name} lands on {rail_name}'s {side} end, where {rail_name}'s metal 1 \
+                 runs on beyond that end to {columns}, which the strap doesn't join: of one net \
+                 with it but joined only at the landing, so that the lowering holds them apart \
+                 as two nets, {rail_name}'s metal 1 from the strap's other landings and the \
+                 landings of {columns} from its metal. Where it can't, list {columns} among the \
+                 strap's joins rather than {rail_name}'s, `strap({net:?}, {written})`, or don't \
+                 take {rail_name} on to {them}.",
+                net = strap.net,
+            );
+            self.run_on
+                .push(expansion_rust_proto::ledare::stick::RunOnUnder {
+                    rail: rail_side,
+                    strap: strap_side,
+                    words,
+                    ..Default::default()
+                });
+        }
+    }
+
     /// Expands `strap`; whether it is judged whole already: a strap on one
     /// terminal alone, its pin, which `lone_pin` judges, or one whose run
     /// is refused.
@@ -684,6 +791,7 @@ impl<'a> Expander<'a> {
                     }
                 }
                 if let Some(made) = self.run(&run) {
+                    self.run_on_under(strap, &name);
                     if let Some(pin) = &strap.pin {
                         self.run_pin(strap.range, who, &strap.net, pin, &run, &made);
                     }

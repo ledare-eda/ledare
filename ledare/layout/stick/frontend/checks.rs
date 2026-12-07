@@ -2059,27 +2059,43 @@ impl<'a> Checker<'a> {
 
     /// Refuses `strap`, which lands on `rail`'s `end`, where the rail's
     /// metal 1 is taken on beyond that end to a column that the rail lists
-    /// and the strap doesn't (stick_format.md, "Straps"; decisions/routing.md,
-    /// "A strap that lands on a rail's end joins each column that the
-    /// rail's metal 1 is taken on to beyond that end, ..."): that metal runs
-    /// on the strap's line under the strap, toward its other joins, of the
-    /// strap's net but joined to it only at the landing, so that the
-    /// lowering would have to keep the column's landing off the strap's
-    /// metal, and the rail's metal off the strap's other landings, as two
-    /// shapes of one net that the routing doesn't join. Each column beyond
-    /// that end as `columns` places it, as the expansion takes the rail on
-    /// to it (stations.rs, `beyond`), named in the order of `columns`, which
-    /// is the order in which the strap would list them. The words say to
-    /// move the join from the rail to the strap, not to add it: a column
-    /// that both list joins two lines of two frames, whose heights the text
-    /// doesn't relate, which the expansion refuses until an `above` orders
-    /// its two joins.
+    /// and the strap doesn't, only where the text establishes that nothing
+    /// can part what of one net the strap leaves unjoined there
+    /// (stick_format.md, "Straps"; decisions/routing.md, "A strap that lands
+    /// on a rail's end, where the rail's metal 1 is taken on beyond that end
+    /// to a column that the strap doesn't list, ..."): the column's metal
+    /// is the strap's layer or above it, so that its landing has metal on
+    /// the strap's layer on the strap's line, which the strap's metal would
+    /// meet, unjoined, wherever it stands between the strap's landings; the
+    /// strap lands on another rail too, beyond which it must then stand, so
+    /// that the rail's metal 1, taken on as tall as the rail, runs through
+    /// that rail's end; and the rail is of its PDK's own height, a row of
+    /// contacts and no width of its own, whose pins stand at one height, so
+    /// that nothing on its line stands above or below another. Anywhere else
+    /// the lowering may part them, and the drawing's words of a failure that
+    /// names them say what to write (the expansion's `RunOnUnder`). Each
+    /// column beyond that end as `columns` places it, as the expansion takes
+    /// the rail on to it (stations.rs, `beyond`), named in the order of
+    /// `columns`, which is the order in which the strap would list them.
+    /// The words say to move the join from the rail to the strap, not to
+    /// add it: a column that both list joins two lines of two frames, whose
+    /// heights the text doesn't relate, which the expansion refuses until
+    /// an `above` orders its two joins.
     fn run_on_under(&mut self, strap: &Strap, rail: Id, end: Half) {
         let v = self.v;
         let Def::Rail(def) = &v.thing(rail).def else {
             return;
         };
         let Some(&(left, right)) = self.ix.ends.get(&rail) else {
+            return;
+        };
+        let other_rail = strap.joins.iter().flat_map(Item::joins).any(
+            |join| matches!(join, StrapJoin::Rail(Landing { rail: other, .. }) if *other != rail),
+        );
+        if !other_rail || def.width.is_some() || def.contact_rows != 1 {
+            return;
+        }
+        let Some(strap_level) = Index::level(self.facts, &strap.layer) else {
             return;
         };
         let listed: BTreeSet<Id> = strap
@@ -2099,6 +2115,10 @@ impl<'a> Checker<'a> {
                 _ => None,
             })
             .filter(|column| !listed.contains(column))
+            .filter(|&column| {
+                Index::level(self.facts, &v.column(column).layer)
+                    .is_some_and(|level| level >= strap_level)
+            })
             .filter_map(|column| {
                 let at = *self.ix.column.get(&column)?;
                 let beyond = match end {
@@ -2141,12 +2161,15 @@ impl<'a> Checker<'a> {
             strap.range,
             format!(
                 "this strap lands on {rail}'s {side} end, where {rail}'s metal 1 runs on beyond \
-                 that end to {columns}, under the strap, which doesn't join {them}: the two are \
-                 of one net but join only at the landing, so that the lowering would have to \
-                 keep the {landings} of {columns} off the strap's metal, and {rail}'s metal 1 \
-                 off the strap's other landings, along one line: list {columns} among the \
+                 that end to {columns}, which the strap doesn't join: the {landings} of \
+                 {columns} would have metal on the strap's layer, {layer}, on its line, which \
+                 its metal would meet, so that {they} would stand past the strap's other \
+                 rail's end, and {rail}'s metal 1 would run through it, of one net but joined \
+                 only through the strap, which no order parts: list {columns} among the \
                  strap's joins rather than {rail}'s, `strap({net:?}, {written})`, or don't take \
                  {rail} on to {them}",
+                layer = strap.layer,
+                they = if ids.len() == 1 { "it" } else { "they" },
                 net = strap.net,
             ),
         );
