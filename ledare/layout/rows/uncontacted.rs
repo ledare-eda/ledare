@@ -416,6 +416,24 @@ pub fn refusal(rows: &[view::Row], row: &str, net: &str, join: &str) -> Option<S
     ))
 }
 
+/// What a lookup of the placed rows' pin `name` says where it finds none,
+/// as a script names a source's or drain's contact by its placed name,
+/// `<row>.<net>.sd.<k>` (a terminal's `source`, a support's `pin`), where
+/// the row draws that net's region without a contact, so that it holds no
+/// such pin: the region's refusal ([`refusal`]), `by` naming what asks.
+/// None of another name, whose miss keeps its own words.
+pub fn missed_pin(rows: &[view::Row], name: &str, by: &str) -> Option<String> {
+    rows.iter().find_map(|row| {
+        let rest = name.strip_prefix(row.name.as_str())?.strip_prefix('.')?;
+        let (net, index) = rest.rsplit_once(".sd.")?;
+        index.parse::<u64>().ok()?;
+        (row.uncontacted.iter())
+            .any(|u| u.net == net)
+            .then(|| refusal(rows, &row.name, net, by))
+            .flatten()
+    })
+}
+
 /// What `finish` adds to an open of `net`, a net in unconnected pieces,
 /// where `rows`, the placed rows, draw `net`'s shared region without a
 /// contact: the region, its two transistors and its row, that no metal of

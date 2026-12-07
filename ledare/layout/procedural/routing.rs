@@ -267,6 +267,15 @@ pub(crate) fn cuts_of(call: &Call, keywords: &Keywords) -> starlark::Result<Opti
 fn pin_of(call: &Call, placed: &Placed, source: &str) -> starlark::Result<(String, String, Rect)> {
     let found = placed.rows.pins.iter().find(|pin| pin.name == source);
     let Some(pin) = found else {
+        // A source's or drain's contact of a region that the rows draw
+        // without a contact: the region's words, which name the `.`.
+        if let Some(refusal) =
+            rows::uncontacted::missed_pin(&placed.rows.rows, source, "this terminal")
+        {
+            return Err(call.fail(format!(
+                "`source` is {source:?}, which is no pin of the placed rows: {refusal}"
+            )));
+        }
         let near = nearest(source, placed.rows.pins.iter().map(|p| p.name.as_str()));
         let hint = match near {
             Some(near) => format!(": the nearest is `{near}`"),

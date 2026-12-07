@@ -580,6 +580,15 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
             let recorder = &mut *borrowed;
             let rows = rows_placed(&call, &recorder.placed, "support")?;
             if !rows.rows.pins.iter().any(|p| p.name == source) {
+                // A source's or drain's contact of a region that the rows
+                // draw without a contact: the region's words.
+                if let Some(refusal) =
+                    rows::uncontacted::missed_pin(&rows.rows.rows, &source, "this support")
+                {
+                    return Err(call.fail(format!(
+                        "`pin` is {source:?}, which is no pin of the placed rows: {refusal}"
+                    )));
+                }
                 let names = rows.rows.pins.iter().map(|p| p.name.as_str());
                 let hint = match nearest(&source, names) {
                     Some(near) => format!(": the nearest is `{near}`"),

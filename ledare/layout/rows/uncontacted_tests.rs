@@ -721,6 +721,47 @@ fn placed_row(name: &str, row: &MosRow) -> view::Row {
 }
 
 #[test]
+fn a_missed_pin_of_a_region_without_a_contact_is_refused_in_its_words() {
+    // A script names a source's or drain's contact by its placed name,
+    // `<row>.<net>.sd.<k>`; of a net that its row draws without a contact
+    // the lookup misses, and says why. A node named x.b, whose name holds a
+    // `.`, is read whole between the row's name and `.sd.<k>`.
+    let devices = vec![
+        transistor("MNA", mosfet("x.b", "a", "vss")),
+        transistor("MNB", mosfet("y", "b", "x.b")),
+    ];
+    let nodes = series_nodes(&module(&["y", "a", "b", "vss"], devices, Vec::new()));
+    let pair = plan(
+        vec![
+            group("MNA", ("vss", "x.b", "a"), 1000),
+            group("MNB", ("x.b", "y", "b"), 1000),
+        ],
+        &[],
+    );
+    let tech = tech("gf180mcuD");
+    let pair = MosRow {
+        uncontacted: joins(&tech, &pair, &nodes).unwrap(),
+        ..pair
+    };
+    let rows = vec![placed_row("nmos", &pair)];
+    let words = missed_pin(&rows, "nmos.x.b.sd.2", "this terminal");
+    assert_eq!(
+        words.as_deref(),
+        Some(
+            "x.b is drawn without a contact, between MNA and MNB in the row `nmos`, as \
+             nothing but those two transistors joins it, so this terminal finds no contact of \
+             it: drop this terminal, or write \".\" between MNA and MNB in the row's string to \
+             keep its contact"
+        )
+    );
+    // Another net's, a gate strap's, another row's or no pin's name keeps
+    // the lookup's own words.
+    for name in ["nmos.y.sd.1", "nmos.a.gate.0", "pmos.x.b.sd.2", "nmos.x.b", "nmos.x.b.sd.k"] {
+        assert_eq!(missed_pin(&rows, name, "this terminal"), None, "{name}");
+    }
+}
+
+#[test]
 fn a_join_on_the_net_of_a_region_without_a_contact_is_refused_with_the_way_out() {
     let pair = MosRow {
         uncontacted: vec![0],

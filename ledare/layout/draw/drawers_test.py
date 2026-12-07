@@ -693,6 +693,48 @@ class UncontactedScriptTest(unittest.TestCase):
                 ]
                 self.assertEqual((row, marks), ((), (".",)))
 
+    def test_a_bare_regions_contact_named_by_its_placed_name_is_refused(self) -> None:
+        # A script names d's contact by its placed name, `m1.d.sd.2`, as a
+        # terminal's source and as a support's pin. The rows draw d's region
+        # without a contact, so they place no such pin, and each lookup
+        # refuses in the region's words; with `.` between the two, the
+        # terminal draws its route and the support stands.
+        mark = ('"M1 M2"', '"M1 . M2"')
+        anchor = '    [g] = gate("m1", "g")\n'
+        terminal = (
+            anchor,
+            '    d = terminal("d_named", source = "m1.d.sd.2")\n'
+            '    reach_d = access("d_reach", d, layer = "m4", side = "up")\n'
+            '    d_end = boundary("d_end", layer = "m4", side = "top")\n'
+            '    segment("d_wire", reach_d.landing, d_end, layer = "m4", direction = "up")\n'
+            + anchor,
+        )
+        support = (anchor, '    support("m1.d.sd.2")\n' + anchor)
+        region = (
+            "d is drawn without a contact, between M1 and M2 in the row `m1`, as "
+            "nothing but those two transistors joins it, so this {by} finds no contact "
+            'of it: drop this {by}, or write "." between M1 and M2 in the row\'s string '
+            "to keep its contact"
+        )
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdk_testing.load(name)
+            for edit, key, by in ((terminal, "source", "terminal"), (support, "pin", "support")):
+                with self.subTest(pdk=name, by=by):
+                    with self.assertRaises(script_layout.ScriptError) as raised:
+                        _edited_script("uncontacted", scripts.untaken, edit).drawn(
+                            Stated(), pdk
+                        )
+                    self.assertIn(
+                        f'`{key}` is "m1.d.sd.2", which is no pin of the placed rows: '
+                        + region.format(by=by),
+                        str(raised.exception),
+                    )
+                    marked = _edited_script("uncontacted", scripts.untaken, edit, mark)
+                    drawn = marked.drawn(Stated(), pdk)
+                    self.assertEqual(
+                        [tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [()]
+                    )
+
     def test_an_open_of_a_net_whose_name_holds_the_opens_words_is_its_own(
         self,
     ) -> None:
