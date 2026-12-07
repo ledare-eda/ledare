@@ -470,6 +470,11 @@ pub struct PlacedFrame {
     pub envelope: Rect,
     pub extent: Rect,
     pub shapes: Vec<Shape>,
+    /// The fill markers of its rows of cells' cells of an `exclude_fill`
+    /// group, each within its cell's stated areas, with the group
+    /// ([`CellShape::group`]): two of one group on one layer, of two
+    /// frames, keep no space between them, which a lowering reads too.
+    pub markers: Vec<(Shape, usize)>,
 }
 
 /// A guard ring as placed (native.py's `NativeRing`).
@@ -666,12 +671,24 @@ pub struct Placement {
     /// `Placed.head_cuts`).
     pub head_cuts: Vec<(String, Shape)>,
     /// The shapes of the cells that the rows of cells place, every one at
-    /// every depth, on the layout's nets, where the rows put them, each with
-    /// its row of cells, as the stacking reads them (`stacking::Cells`):
-    /// none of `shapes`, which the drawing step draws, as it places the
-    /// cells instead. Frames side by side keep them from each other's
-    /// shapes, each owned by its row ([`facing_frame`]).
-    pub cell_shapes: Vec<(Shape, String)>,
+    /// every depth, on the layout's nets, where the rows put them, as the
+    /// stacking reads them (`stacking::Cells`): none of `shapes`, which the
+    /// drawing step draws, as it places the cells instead. Frames side by
+    /// side keep them from each other's shapes, each owned by its row
+    /// ([`facing_frame`]).
+    pub cell_shapes: Vec<CellShape>,
+}
+
+/// A shape of a cell that a row of cells places, where the rows put it
+/// ([`Placement::cell_shapes`]): the shape, its row of cells, and of a fill
+/// marker of a cell of an `exclude_fill` group within its cell's stated
+/// areas, its group (`instances::fill_tags`), which keeps no space from
+/// another cell's of its group and layer, as the layout merges them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CellShape {
+    pub shape: Shape,
+    pub row: String,
+    pub group: Option<usize>,
 }
 
 fn moved(shape: &Shape, dx: i64, dy: i64) -> Shape {
@@ -3891,7 +3908,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     let mut records = Records::default();
     let mut native: Vec<Row> = Vec::with_capacity(rows.len());
     let mut head_cuts: Vec<(String, Shape)> = Vec::new();
-    let mut cell_shapes: Vec<(Shape, String)> = Vec::new();
+    let mut cell_shapes: Vec<CellShape> = Vec::new();
     for ((declaration, drawn), &offset) in rows
         .iter()
         .zip(placed.iter().rev())
@@ -3904,7 +3921,18 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 .find(|r| r.name == name)
                 .map(|r| r.drawn.moved(0, offset))
                 .expect("a row of cells as placed");
-            cell_shapes.extend(drawn.shapes().into_iter().map(|s| (s, name.clone())));
+            let groups = cells::fill_tags(tech, &cells::refs(&drawn.cells));
+            cell_shapes.extend(
+                drawn
+                    .shapes()
+                    .into_iter()
+                    .zip(groups)
+                    .map(|(shape, group)| CellShape {
+                        shape,
+                        row: name.clone(),
+                        group,
+                    }),
+            );
             native.push(instance_row(
                 tech,
                 declaration,
@@ -5267,9 +5295,10 @@ fn envelope(rows: &[Row]) -> Result<Rect> {
 /// A frame's rows as the facing reads them: the rows' own shapes, then
 /// the shapes of the cells that its rows of cells place, at every depth, as
 /// the stacking reads them (`stacking::Cells`), each owned by its row of
-/// cells, so that it moves with the row, under the rules that the facing
-/// keeps between any two shapes (decisions/routing.md, "Frames of rows
-/// stand side by side, ...").
+/// cells, so that it moves with the row, with each fill marker's
+/// `exclude_fill` group; the facing keeps them as cells side by side and a
+/// row of cells stacked with other rows keep theirs (`placed::cell_rules`;
+/// decisions/routing.md, "Frames of rows stand side by side, ...").
 fn facing_frame(native: &Placement) -> placed::facing::Frame<'_> {
     fn spaced(s: &Shape) -> spacing::Shape<'_> {
         spacing::Shape {
@@ -5288,19 +5317,24 @@ fn facing_frame(native: &Placement) -> placed::facing::Frame<'_> {
                 offset: r.offset,
                 envelope: r.envelope,
                 clearance: r.clearance,
+                cells: matches!(r.declaration, Native::Instances(_)),
             })
             .collect(),
         shapes: (native.shapes.iter())
-            .chain(cells.iter().map(|(s, _)| s))
+            .chain(cells.iter().map(|c| &c.shape))
             .map(spaced)
             .collect(),
         owners: (native.shapes.iter())
             .map(|s| native.owners.get(s).map(String::as_str))
-            .chain(cells.iter().map(|(_, row)| Some(row.as_str())))
+            .chain(cells.iter().map(|c| Some(c.row.as_str())))
             .collect(),
         edges: (native.shapes.iter())
             .map(|s| native.edges.get(s).cloned())
             .chain(cells.iter().map(|_| None))
+            .collect(),
+        groups: (native.shapes.iter())
+            .map(|_| None)
+            .chain(cells.iter().map(|c| c.group))
             .collect(),
     }
 }
@@ -5420,7 +5454,10 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         cell_shapes: native
             .cell_shapes
             .iter()
-            .map(|(s, row)| (moved(s, dx, dy), row.clone()))
+            .map(|c| CellShape {
+                shape: moved(&c.shape, dx, dy),
+                ..c.clone()
+            })
             .collect(),
         ..native.clone()
     }
@@ -5515,10 +5552,13 @@ fn merged(
             // Every shape that it draws, its rows of cells' cells' too.
             extent: devices::bounding(
                 (native.shapes.iter())
-                    .chain(native.cell_shapes.iter().map(|(s, _)| s))
+                    .chain(native.cell_shapes.iter().map(|c| &c.shape))
                     .map(|s| s.rect),
             )?,
             shapes: native.shapes.clone(),
+            markers: (native.cell_shapes.iter())
+                .filter_map(|c| c.group.map(|g| (c.shape.clone(), g)))
+                .collect(),
         });
     }
     let (matched_groups, placed_channels) = sorted_records(matched_groups, placed_channels);

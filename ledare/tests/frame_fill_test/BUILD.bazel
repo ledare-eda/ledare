@@ -54,6 +54,16 @@ _FIXTURES = {
     # capacitor_pairs_test's `beside` without its `exclude_fill`: capacitors
     # beside transistors, each frame mirrored about its own axis.
     "capacitors_beside": "capacitors.schi.star",
+    # Step 7's frames side by side that place rows of cells, and so subcells:
+    # `axes_level`'s left frame a subcell that is its own image top to
+    # bottom, whose own axis height its placer's frame relies on (`axis`).
+    "cells_axis": "stacked_pairs.schi.star",
+    # A frame of a subcell that draws a pair about its own axis beside
+    # `pairs_beside`'s frame of plain rows.
+    "cells_beside": "two_pairs.schi.star",
+    # Two frames side by side, each holding a subcell that draws its pair
+    # about its own axis (R1 cut into subcells).
+    "cells_pairs": "two_pairs.schi.star",
     # Two frames mirrored top to bottom, of two heights, level at their top
     # rails, each mirrored about its own axis.
     "heights": "tall_pairs.schi.star",
@@ -66,16 +76,6 @@ _FIXTURES = {
     # A tail's frame whose wiring a whole frame's `mirror_x` states mirrored
     # though it holds no pair of devices, beside its pair's frame.
     "wiring_mirrored": "tail.schi.star",
-    # Step 7's frames side by side that place rows of cells, and so subcells:
-    # `axes_level`'s left frame a subcell that is its own image top to
-    # bottom, whose own axis height its placer's frame relies on (`axis`).
-    "cells_axis": "stacked_pairs.schi.star",
-    # A frame of a subcell that draws a pair about its own axis beside
-    # `pairs_beside`'s frame of plain rows.
-    "cells_beside": "two_pairs.schi.star",
-    # Two frames side by side, each holding a subcell that draws its pair
-    # about its own axis (R1 cut into subcells).
-    "cells_pairs": "two_pairs.schi.star",
 }
 
 # The scripts of two frames of a pair of capacitors, each stating

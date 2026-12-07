@@ -3,9 +3,9 @@
 
 """
     A `mirror_y`'s `axis`, which names the row of cells whose subcell's own axis height its frame's
-    fill relies on, refused where it can give none: a quarter-turned subcell, whose axis lies across;
-    a row that the statement's lines pair with another, not with itself; one of another frame; and
-    a statement with `within`, which asks nothing of the fill.
+    fill relies on, refused where it can give none: a quarter-turned subcell, whose axis lies
+    across; a row that the statement's lines pair with another, not with itself; one of another
+    frame; and a statement with `within`, which asks nothing of the fill.
 """
 
 

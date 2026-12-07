@@ -731,11 +731,15 @@ it, but the diagram's rows and tracks are fixed in its text.
    - **Placement reuses what places blocks and cells today.** A frame's facing
      reads a row of cells' cells' shapes as the row's own stacking and
      `beside_cells` read them (layout/rows/instances.rs, stacking.rs), owned by
-     the row of cells, with the rules of `spacing::clearance`
-     (layout/model/spacing.rs) that place blocks side by side; no new spacing
-     rule. They read every shape at every depth, so the step first measures how
-     many frame-clearance pairs a layout like `fd_ota`'s cells make, and merges
-     shapes per layer only if the count is what costs.
+     the row of cells, with the rules that the rows' placement keeps already:
+     where a frame's cells face another frame's, what `beside_cells` keeps
+     between two cells side by side (the seams' table, the via arrays' reach and
+     the fill markers' grouping waiver), and where they face another frame's
+     rows, what the stacking keeps between a row of cells and other rows
+     (`stacked_shapes` and its rules); one implementation that both share, no
+     new spacing rule. They read every shape at every depth, so the step first
+     measures how many frame-clearance pairs a layout like `fd_ota`'s cells
+     make, and merges shapes per layer only if the count is what costs.
    - **The lowering moves each frame's cells with it**, their objects and pins
      as a frame's rows' are, and its frame-clearance pairs include the cells'
      shapes that face a neighbouring frame.

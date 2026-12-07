@@ -59,6 +59,7 @@ fn facing_frame<'a>(
                 offset: r.offset,
                 envelope: geometry::Rect::new(env.x0, env.y0, env.x1, env.y1),
                 clearance: r.clearance,
+                cells: false,
             }
         })
         .collect();
@@ -86,6 +87,7 @@ fn facing_frame<'a>(
         shapes,
         owners,
         edges,
+        groups: Vec::new(),
     }
 }
 

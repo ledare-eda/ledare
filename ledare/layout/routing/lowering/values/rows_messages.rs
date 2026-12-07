@@ -63,6 +63,12 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             .enumerate()
             .map(|(j, s)| shape_of_message(s, &format!("frames[{i}].shapes[{j}]")))
             .collect::<Result<Vec<Shape>, String>>()?;
+        let fill_markers = (f.fill_markers.iter().enumerate())
+            .map(|(j, m)| {
+                let rect = rect_of(&m.rect, &format!("frames[{i}].fill_markers[{j}].rect"))?;
+                Ok((m.layer.clone(), rect, m.group))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         frames.push(Frame {
             name: f.name.clone(),
             rows: f.rows.clone(),
@@ -70,6 +76,8 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             envelope,
             extent,
             shapes,
+            cells: f.cells.clone(),
+            fill_markers,
         });
     }
     let pins = unique(

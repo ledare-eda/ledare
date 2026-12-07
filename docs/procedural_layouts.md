@@ -302,8 +302,8 @@ place_rows([left, right], gaps = [least_gap("left", "right", 500)], align = "bot
 
 A frame among several may hold rows of cells, and so subcells, as a diagram's
 does: the rows' placement places them as one frame's rows, about its own axis,
-their cells' shapes keeping the frames apart, and a frame of rows of cells aligns
-at a tap row that it holds or at its top or bottom
+their cells' shapes keeping the frames apart, and a frame of rows of cells
+aligns at a tap row that it holds or at its top or bottom
 ([layout.md, Frames side by side](layout.md#frames-side-by-side)). A `meet`
 joins two rows of one frame's list, and the host refuses one whose rows stand in
 two frames (`cells_frames.stk.star`), as the placement does.
@@ -317,8 +317,7 @@ beside it, is refused at the call. A script of one frame's `top_to_bottom()`
 takes `axis` alike, a rail, a `mirror_y` correspondence or a row of cells, held
 to the rows once the script has run: a subcell's script so states the height
 about which it is its own image, which its cell records for a frame of its
-placer that relies on it (see
-[layout.md, Fill](layout.md#fill)).
+placer that relies on it (see [layout.md, Fill](layout.md#fill)).
 
 ## Rows of cells
 

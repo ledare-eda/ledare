@@ -140,8 +140,14 @@ fn a_frames_shapes_are_its_rows_own_then_its_rows_of_cells_cells() {
             row("arrays", "right"),
         ],
         frames: vec![
-            frame("left", &["ground", "stages"], vec![tap.clone()]),
-            frame("right", &["arrays"], Vec::new()),
+            Frame {
+                cells: vec!["stages".to_string()],
+                ..frame("left", &["ground", "stages"], vec![tap.clone()])
+            },
+            Frame {
+                cells: vec!["arrays".to_string()],
+                ..frame("right", &["arrays"], Vec::new())
+            },
         ],
         shapes: vec![tap.clone()],
         owners: vec![owner(0, "ground")],
@@ -172,6 +178,10 @@ fn a_frames_shapes_are_its_rows_own_then_its_rows_of_cells_cells() {
             vec![("b".to_string(), 50, block)],
         ]
     );
+    // Its rows of cells, as the placement names them, which the facing
+    // reads as such.
+    let cells: Vec<&[String]> = found.frames.iter().map(|f| f.cells.as_slice()).collect();
+    assert_eq!(cells, [["stages".to_string()], ["arrays".to_string()]]);
     // Each is one of `shapes`, owned by its row, as the facing finds it.
     let owned: Vec<(&Shape, &str)> = (found.owners.iter())
         .map(|o| (&found.shapes[o.shape as usize], o.row.as_str()))
@@ -179,7 +189,9 @@ fn a_frames_shapes_are_its_rows_own_then_its_rows_of_cells_cells() {
     for (k, f) in found.frames.iter().enumerate() {
         for s in &f.shapes {
             assert!(
-                owned.iter().any(|(owned, row)| *owned == s && f.rows.iter().any(|r| r == row)),
+                owned
+                    .iter()
+                    .any(|(owned, row)| *owned == s && f.rows.iter().any(|r| r == row)),
                 "frame {k}'s shape {s:?} is owned by a row of its own"
             );
         }

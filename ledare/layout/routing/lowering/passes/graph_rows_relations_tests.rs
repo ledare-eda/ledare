@@ -1167,6 +1167,8 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
             envelope: Rect::new(-1000, 400, 1000, 2400),
             extent: well.rect,
             shapes: vec![well.clone()],
+            cells: Vec::new(),
+            fill_markers: Vec::new(),
         })
         .into_iter()
         .collect();

@@ -23,13 +23,13 @@ The main construction is **native placement plus routing authored on its
 terminals**. Stick diagrams and procedural layouts declare transistors, taps,
 resistor rows, capacitor rows, rows of cells and frames side by side (each with
 its own axis and wells, its rows of cells and subcells among its rows), which
-`place_rows` places and exposes as actual terminals. Stick
-diagrams state topology, layers, vias, local orders and correspondences;
-procedural layouts complement them where structure varies with parameters.
-Lowering derives the necessary row and frame gaps where they are `auto` or
-`at_least`, while keeping the declared placement freedoms. It does not select
-topology or placement techniques. See [stick diagrams][pictures],
-[procedural layouts][authoring], [routing][routes] and [frames][native-frames].
+`place_rows` places and exposes as actual terminals. Stick diagrams state
+topology, layers, vias, local orders and correspondences; procedural layouts
+complement them where structure varies with parameters. Lowering derives the
+necessary row and frame gaps where they are `auto` or `at_least`, while keeping
+the declared placement freedoms. It does not select topology or placement
+techniques. See [stick diagrams][pictures], [procedural layouts][authoring],
+[routing][routes] and [frames][native-frames].
 
 **The automatic rows router and its public routing plans have been removed.**
 The Miller OTA drew from pictures on both PDKs, completing the migration; every

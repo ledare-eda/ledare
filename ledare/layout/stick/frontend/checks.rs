@@ -4900,7 +4900,12 @@ impl<'a> Checker<'a> {
             );
             return;
         }
-        if !symmetry.judged.lines.iter().any(|&(a, b)| a == row && b == row) {
+        if !symmetry
+            .judged
+            .lines
+            .iter()
+            .any(|&(a, b)| a == row && b == row)
+        {
             let partner = symmetry.judged.lines.iter().find_map(|&(a, b)| {
                 if a == row {
                     Some(b)

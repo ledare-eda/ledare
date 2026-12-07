@@ -279,6 +279,24 @@ message Frame {
   // the rows of cells place, then its rows of cells' cells' shapes, each owned
   // by its row (draw/lowering_request.rs).
   repeated ledare.Shape shapes = 6;
+  // Its rows of cells, by name, top to bottom: their cells' shapes keep from
+  // another frame's shapes what cells side by side and a row of cells stacked
+  // with other rows keep (rows/cell_rules.rs, rows/facing.rs).
+  repeated string cells = 7;
+  // The fill markers of its rows of cells' cells of an `exclude_fill` group,
+  // each within its cell's stated areas, with its group: two of one group on
+  // one layer, of two frames, keep no space between them, as the layout merges
+  // them.
+  repeated FillMarker fill_markers = 8;
+}
+
+// A fill marker of a cell of an `exclude_fill` group (`Frame.fill_markers`):
+// its layer and rectangle, as the frame's shapes hold it, and its group, by its
+// place among the layout's groups.
+message FillMarker {
+  string layer = 1;
+  ledare.Rect rect = 2;
+  uint32 group = 3;
 }
 
 message Pin {

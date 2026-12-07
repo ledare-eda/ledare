@@ -749,7 +749,7 @@ mod rows_of_cells {
                 .collect(),
             shapes: frame.shapes.clone(),
             cell_shapes: (placed.cell_shapes.iter())
-                .filter(|(_, row)| frame.rows.contains(row))
+                .filter(|c| frame.rows.contains(&c.row))
                 .cloned()
                 .collect(),
             ..placed.clone()
@@ -781,12 +781,9 @@ mod rows_of_cells {
                 .collect();
             assert_eq!(placements, vec!["X1"], "{pdk}");
             assert!(!found.cell_shapes.is_empty(), "{pdk}");
-            assert!(
-                found.cell_shapes.iter().all(|(_, row)| row == "stages"),
-                "{pdk}"
-            );
-            let cells = devices::bounding(found.cell_shapes.iter().map(|(s, _)| s.rect))
-                .expect("a box");
+            assert!(found.cell_shapes.iter().all(|c| c.row == "stages"), "{pdk}");
+            let cells =
+                devices::bounding(found.cell_shapes.iter().map(|c| c.shape.rect)).expect("a box");
             assert!(left.extent.contains(&cells), "{pdk}");
             // None of the cells' shapes is among the rows' own, which the
             // drawing step draws, as it places the cell.
@@ -794,7 +791,8 @@ mod rows_of_cells {
             // The right frame stands as near the left as the rules between
             // its shapes and the cells' allow, on the grid: there, they ask
             // nothing more, and a grid step nearer, they ask for a move.
-            let views = [facing_frame(&frame_alone(&found, 0))];
+            let here = frame_alone(&found, 0);
+            let views = [facing_frame(&here)];
             let there = frame_alone(&found, 1);
             let asked = |dx: i64| {
                 placed::facing::clearance(
@@ -1278,7 +1276,10 @@ mod rows_of_cells {
                             gaps: vec![StatedGap::Nm(0)],
                             images: Vec::new(),
                         }),
-                        frame("beside", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                        frame(
+                            "beside",
+                            vec![tap("ground", "vss"), mos("nmos", "MN", "up")],
+                        ),
                     ],
                     &[],
                     &Value::from("top"),

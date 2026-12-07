@@ -854,9 +854,11 @@ fn between_frames<S: Solver + Clone>(
     Ok(pinned)
 }
 
-/// Each frame of `placed` as `rows_facing::facing` reads it: its rows, its
-/// shapes, and of each shape the row that owns it and its edges, as
-/// `placed`'s mappings give them.
+/// Each frame of `placed` as `rows_facing::facing` reads it: its rows, of
+/// which its rows of cells, its shapes, their cells' among them, and of each
+/// shape the row that owns it and its edges, as `placed`'s mappings give
+/// them, and of each fill marker of a cell of an `exclude_fill` group, its
+/// group, as the placement gives them (`Frame.fill_markers`).
 fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
     let rows = placed
         .rows
@@ -867,8 +869,20 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
             offset: r.offset,
             envelope: r.envelope,
             clearance: r.clearance,
+            cells: frame.cells.contains(&r.name),
         })
         .collect();
+    let groups = if frame.fill_markers.is_empty() {
+        Vec::new()
+    } else {
+        (frame.shapes.iter())
+            .map(|s| {
+                (frame.fill_markers.iter())
+                    .find(|(layer, rect, _)| *layer == s.layer && *rect == s.rect)
+                    .map(|&(_, _, group)| group as usize)
+            })
+            .collect()
+    };
     rows_facing::Frame {
         rows,
         shapes: frame
@@ -890,6 +904,7 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
             .iter()
             .map(|s| placed.edges.get(s).cloned())
             .collect(),
+        groups,
     }
 }
 
@@ -1145,17 +1160,19 @@ fn within_reach(
     };
     let (left_rows, right_rows) = (rows_of(left), rows_of(right));
     let mut lefts: Vec<i64> = left.shapes.iter().map(|s| s.rect.x1).collect();
+    // A row that keeps a clearance from its envelope, and a row of cells,
+    // whose box a row's implants and wells keep out of.
     lefts.extend(
         left_rows
             .iter()
-            .filter(|r| r.clearance != 0)
+            .filter(|r| r.clearance != 0 || left.cells.contains(&r.name))
             .map(|r| r.envelope.x1),
     );
     let mut rights: Vec<i64> = right.shapes.iter().map(|s| s.rect.x0).collect();
     rights.extend(
         right_rows
             .iter()
-            .filter(|r| r.clearance != 0)
+            .filter(|r| r.clearance != 0 || right.cells.contains(&r.name))
             .map(|r| r.envelope.x0),
     );
     let (Some(&most_left), Some(&least_left), Some(&least_right), Some(&most_right)) = (
@@ -1185,9 +1202,36 @@ fn within_reach(
         frame.shapes.iter().map(|s| s.layer.clone()).collect()
     };
     let right_layers = layers(right);
+    // Where a frame holds rows of cells, their shapes keep the seam's table
+    // between layers and a bottom plate's piece's space too
+    // (`placed::cell_rules`), which reach no further than these.
+    let cells = !left.cells.is_empty() || !right.cells.is_empty();
+    let present: BTreeSet<&str> = (left.shapes.iter())
+        .chain(&right.shapes)
+        .map(|s| s.layer.as_str())
+        .collect();
     for a in &layers(left) {
         for b in &right_layers {
             spaces.push(spacing::layer_space(tech, a, b)?);
+            if cells {
+                spaces.push(placed::cell_rules::space(
+                    tech,
+                    LeastRows::default(),
+                    a,
+                    b,
+                    &present,
+                )?);
+                if a == b {
+                    spaces.extend(placed::cell_rules::array_keep_of(tech, a));
+                }
+            }
+        }
+    }
+    if cells {
+        for frame in [left, right] {
+            let layers: Vec<&str> = frame.shapes.iter().map(|s| s.layer.as_str()).collect();
+            let rects: Vec<Rect> = frame.shapes.iter().map(|s| s.rect).collect();
+            spaces.extend(placed::cell_rules::bottom_plates(tech, &layers, &rects));
         }
     }
     let clearances: Vec<i64> = left_rows

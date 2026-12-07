@@ -1450,7 +1450,7 @@ fn beside_except(
 }
 
 /// Each of `cells`, by reference.
-fn refs(cells: &[Placed]) -> Vec<&Placed> {
+pub(crate) fn refs(cells: &[Placed]) -> Vec<&Placed> {
     cells.iter().collect()
 }
 
@@ -1479,7 +1479,7 @@ fn fill_markers(tech: &Tech) -> BTreeSet<&str> {
 /// so the statement draws the box, which covers them both, and their
 /// markers merge. A marker that no stated area of its cell covers, as a
 /// MIM capacitor's own NDMY beyond them, has no such box.
-fn fill_tags(tech: &Tech, cells: &[&Placed]) -> Vec<Option<usize>> {
+pub(crate) fn fill_tags(tech: &Tech, cells: &[&Placed]) -> Vec<Option<usize>> {
     let markers = fill_markers(tech);
     let stated = tech.pdk().layout.stated_fill_exclusions.first();
     cells

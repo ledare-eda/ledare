@@ -7,12 +7,18 @@
 //! place a frame beside the frames before it, and the routing lowering to
 //! hold the frames apart in its solve (decisions/routing.md,
 //! "Frames side by side are placed in the one solve, ..."). It reads of
-//! each frame's rows only what [`Frame`] holds.
+//! each frame's rows only what [`Frame`] holds. A frame's rows of cells'
+//! cells' shapes keep from the other frame's what cells side by side and a
+//! row of cells stacked with other rows keep in the rows' placement, by the
+//! rules that it shares with it (`cell_rules`).
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use geometry::Rect;
 use spacing::{Obstacle, Shape, layer_space, obstacles_of};
 use tech::{LeastRows, Tech};
 
+use crate::cell_rules;
 use crate::{Edge, Edges};
 
 /// The implants that no rule spaces but that mustn't overlap: frames side
@@ -31,25 +37,33 @@ const IMPLANTS: [&str; 2] = ["nplus", "pplus"];
 
 /// A row as [`facing`] reads it: its name, by which the shapes that it owns
 /// name it, how far up it was moved from its own coordinates, its envelope,
-/// and a passive row's drawing's clearance, 0 for other rows.
+/// a passive row's drawing's clearance, 0 for other rows, and whether it is
+/// a row of cells, whose shapes are its cells' and whose envelope is their
+/// boxes' box.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row<'a> {
     pub name: &'a str,
     pub offset: i64,
     pub envelope: Rect,
     pub clearance: i64,
+    pub cells: bool,
 }
 
 /// A frame's rows as placed, as [`facing`] reads them: the rows, every
-/// shape that they draw, and of each shape the row that owns it, by name,
-/// or its edges where no row owns it (an implant's, a well's or a guard
-/// ring's tap's), as a mapping keyed by the shape gives them.
+/// shape that they draw, a row of cells' cells' every one at every depth
+/// among them, and of each shape the row that owns it, by name, or its
+/// edges where no row owns it (an implant's, a well's or a guard ring's
+/// tap's), as a mapping keyed by the shape gives them; and of each fill
+/// marker of a cell of an `exclude_fill` group, within its cell's stated
+/// areas, its group, None of every other shape, and none at all where
+/// `groups` is shorter (`instances::fill_tags`).
 #[derive(Clone, Debug)]
 pub struct Frame<'a> {
     pub rows: Vec<Row<'a>>,
     pub shapes: Vec<Shape<'a>>,
     pub owners: Vec<Option<&'a str>>,
     pub edges: Vec<Option<Edges>>,
+    pub groups: Vec<Option<usize>>,
 }
 
 /// Two shapes of frames side by side that placement keeps apart: `left`,
@@ -120,7 +134,15 @@ impl From<tech::Error> for Error {
 /// a passive row's drawing's clearance, which a capacitor's holds on its
 /// bottom plate's layer alone ([`held_layer`]); and by n+ and p+ implants
 /// not overlapping. Only shapes within reach of each other across are
-/// paired.
+/// paired. Where a row of cells' cell's shape is one of the two, they keep
+/// too what cells side by side and a row of cells stacked with other rows
+/// keep (`cell_rules`): the seam's table between their layers, a MIM
+/// capacitor's bottom plate's space by its piece, and two cuts of a layer
+/// whose PDK holds its arrays further apart the arrays' reach, as across a
+/// gap that a lowering may widen; but two fill markers of cells of one
+/// `exclude_fill` group on one layer none, as the layout merges them. And a
+/// row of transistors' or taps' implant and well stay out of a row of
+/// cells' box, which no rule spaces ([`facing_boxes`]).
 pub fn facing(
     tech: &Tech,
     least: LeastRows,
@@ -132,8 +154,19 @@ pub fn facing(
     let right_sides = sides(tech, least, right, left.len())?;
     for (k, frame) in left.iter().enumerate() {
         let left_sides = sides(tech, least, frame, k)?;
-        facing_sides(tech, &left_sides, &right_sides, nearer, &mut found)?;
+        // The layers that either frame draws, which the seam's table reads.
+        let present: BTreeSet<&str> = (frame.shapes.iter())
+            .chain(&right.shapes)
+            .map(|s| s.layer)
+            .collect();
+        let seams = Seams {
+            tech,
+            least,
+            present: &present,
+        };
+        facing_sides(tech, &seams, &left_sides, &right_sides, nearer, &mut found)?;
         facing_passives(tech, frame, k, right, left.len(), nearer, &mut found)?;
+        facing_boxes(frame, k, right, left.len(), nearer, &mut found)?;
     }
     Ok(found)
 }
@@ -170,11 +203,16 @@ pub fn clearance(
 
 /// A shape as [`facing`] reads it: its obstacle, or for an implant its
 /// layer, with its edges and its rectangle between them where the rows
-/// stand.
+/// stand; whether a row of cells' cell draws it, with its space as a MIM
+/// capacitor's bottom plate's piece (`cell_rules::bottom_plates`) and its
+/// `exclude_fill` group's, of a fill marker that the layout merges.
 struct Item<'a> {
     obstacle: Obstacle<'a>,
     edges: Edges,
     rect: Rect,
+    cell: bool,
+    plate: i64,
+    group: Option<usize>,
 }
 
 /// A frame's shapes as [`facing`] reads them: each obstacle, and each of
@@ -196,6 +234,21 @@ fn sides<'a>(
     native: &Frame<'a>,
     index: usize,
 ) -> Result<Side<'a>, Error> {
+    // Which shapes a row of cells' cells draw, by their owners, and the
+    // bottom plates' pieces among the frame's shapes.
+    let cells: BTreeSet<&str> = (native.rows.iter())
+        .filter(|r| r.cells)
+        .map(|r| r.name)
+        .collect();
+    let of_cell = |i: usize| native.owners[i].is_some_and(|o| cells.contains(o));
+    let plates = if cells.is_empty() {
+        vec![0; native.shapes.len()]
+    } else {
+        let layers: Vec<&str> = native.shapes.iter().map(|s| s.layer).collect();
+        let rects: Vec<Rect> = native.shapes.iter().map(|s| s.rect).collect();
+        cell_rules::bottom_plates(tech, &layers, &rects)
+    };
+    let group = |i: usize| native.groups.get(i).copied().flatten();
     let mut obstacles = Vec::new();
     for o in obstacles_of(tech, &native.shapes, least)? {
         let shape = if o.plate {
@@ -208,6 +261,9 @@ fn sides<'a>(
             obstacle: o,
             edges,
             rect,
+            cell: of_cell(o.of),
+            plate: plates[o.of],
+            group: group(o.of),
         });
     }
     let mut implants = Vec::new();
@@ -225,6 +281,9 @@ fn sides<'a>(
                 },
                 edges,
                 rect,
+                cell: of_cell(i),
+                plate: 0,
+                group: None,
             });
         }
     }
@@ -279,10 +338,45 @@ fn read(native: &Frame<'_>, frame: usize, shape: usize) -> Result<(Edges, Rect),
     Ok((edges, rect))
 }
 
+/// What a row of cells' cell's shape keeps from a shape that it faces
+/// beyond the rules that [`facing`] keeps between any two: the seam's table
+/// between their layers, the layers that `present` holds those that either
+/// frame draws, and two cuts of one layer whose PDK holds its arrays
+/// further apart the arrays' reach (`cell_rules`), each pair of layers
+/// read once.
+struct Seams<'t, 'p> {
+    tech: &'t Tech,
+    least: LeastRows,
+    present: &'p BTreeSet<&'p str>,
+}
+
+impl Seams<'_, '_> {
+    /// The space between a cell's shape on `a` and a shape on `b` that the
+    /// rules between any two shapes needn't hold.
+    fn space(
+        &self,
+        known: &mut BTreeMap<(String, String), i64>,
+        a: &str,
+        b: &str,
+    ) -> Result<i64, Error> {
+        if let Some(&found) = known.get(&(a.to_string(), b.to_string())) {
+            return Ok(found);
+        }
+        let mut found = cell_rules::space(self.tech, self.least, a, b, self.present)?;
+        if a == b {
+            found = found.max(cell_rules::array_keep_of(self.tech, a).unwrap_or(0));
+        }
+        known.insert((a.to_string(), b.to_string()), found);
+        Ok(found)
+    }
+}
+
 /// The pairs of [`facing`] that the rules between their layers keep
-/// apart, and the implants': facing.py's `_facing_sides`.
+/// apart, and the implants': facing.py's `_facing_sides`, and where one of
+/// the two is a row of cells' cell's, what `seams` adds.
 fn facing_sides(
     tech: &Tech,
+    seams: &Seams<'_, '_>,
     left: &Side<'_>,
     right: &Side<'_>,
     nearer: i64,
@@ -310,6 +404,19 @@ fn facing_sides(
         .iter()
         .map(|(_, items)| items.iter().map(|i| i.obstacle.space).max().unwrap_or(0))
         .collect();
+    // Of each right layer, whether a cell's shape is on it, and the widest
+    // bottom plate's space among them.
+    let celled: Vec<(bool, i64)> = by_layer
+        .iter()
+        .map(|(_, items)| {
+            let cells = items.iter().filter(|i| i.cell);
+            (
+                items.iter().any(|i| i.cell),
+                cells.map(|i| i.plate).max().unwrap_or(0),
+            )
+        })
+        .collect();
+    let mut known: BTreeMap<(String, String), i64> = BTreeMap::new();
     for item in &left.obstacles {
         let (o, a) = (&item.obstacle, item.rect);
         if o.plate {
@@ -322,17 +429,32 @@ fn facing_sides(
             }
             continue;
         }
-        for ((layer, items), widest) in by_layer.iter().zip(&widest) {
+        for (((layer, items), widest), &(any_cell, cell_plate)) in
+            by_layer.iter().zip(&widest).zip(&celled)
+        {
             let between = layer_space(tech, o.layer, layer)?;
             let same = *layer == o.layer;
-            if between == 0 && !same {
+            // What a cell's shape keeps beyond the rules, where one may
+            // stand among the two.
+            let seam = if item.cell || any_cell {
+                seams.space(&mut known, o.layer, layer)?
+            } else {
+                0
+            };
+            if between == 0 && !same && seam == 0 {
                 continue;
             }
-            let most = if same {
+            let mut most = if same {
                 between.max(o.space).max(*widest)
             } else {
                 between
             };
+            if item.cell || any_cell {
+                most = most.max(seam);
+                if same {
+                    most = most.max(item.plate).max(cell_plate);
+                }
+            }
             if most == 0 {
                 continue;
             }
@@ -340,12 +462,23 @@ fn facing_sides(
             let reach = a.x1 + most - nearer;
             let end = items.partition_point(|i| i.rect.x0 < reach);
             for other in &items[..end] {
+                // Two fill markers of one group on one layer, which the
+                // layout merges over the gap between them.
+                if same && item.group.is_some() && item.group == other.group {
+                    continue;
+                }
                 let b = other.rect;
-                let space = if same {
+                let mut space = if same {
                     between.max(o.space).max(other.obstacle.space)
                 } else {
                     between
                 };
+                if item.cell || other.cell {
+                    space = space.max(seam);
+                    if same {
+                        space = space.max(item.plate).max(other.plate);
+                    }
+                }
                 if space != 0 && a.x1 + space - b.x0 > nearer {
                     found.push(pair(item, other, space, ""));
                 }
@@ -473,6 +606,61 @@ fn facing_passives(
                     left: a,
                     right: row.envelope,
                     space: row.clearance,
+                    left_edges: edges,
+                    right_edges: envelope_edges(row),
+                    plate: "",
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The layers of a row of transistors' or taps' implant and well, which
+/// stay out of a row of cells' box: no rule spaces n+ from p+, and a row of
+/// cells stands outside wells (stacking's `cells_gap`).
+const KEPT_OUT: [&str; 3] = ["nplus", "pplus", "nwell"];
+
+/// The pairs of [`facing`] of a row of cells' box, its envelope, and an
+/// implant or a well of the other frame that no row of cells owns, which
+/// keep apart by not overlapping, each where its edges put it, as the rows
+/// above and below a row of cells keep theirs out of its box (stacking's
+/// `cells_gap`).
+fn facing_boxes(
+    left: &Frame<'_>,
+    left_index: usize,
+    right: &Frame<'_>,
+    right_index: usize,
+    nearer: i64,
+    found: &mut Vec<Facing>,
+) -> Result<(), Error> {
+    let kept = |frame: &Frame<'_>, i: usize| -> bool {
+        KEPT_OUT.contains(&frame.shapes[i].layer)
+            && frame.owners[i].is_none_or(|o| !frame.rows.iter().any(|r| r.cells && r.name == o))
+    };
+    for row in left.rows.iter().filter(|r| r.cells) {
+        for s in (0..right.shapes.len()).filter(|&s| kept(right, s)) {
+            let (edges, b) = read(right, right_index, s)?;
+            if row.envelope.x1 - b.x0 > nearer {
+                found.push(Facing {
+                    left: row.envelope,
+                    right: b,
+                    space: 0,
+                    left_edges: envelope_edges(row),
+                    right_edges: edges,
+                    plate: "",
+                });
+            }
+        }
+    }
+    for row in right.rows.iter().filter(|r| r.cells) {
+        for s in (0..left.shapes.len()).filter(|&s| kept(left, s)) {
+            let (edges, a) = read(left, left_index, s)?;
+            if a.x1 - row.envelope.x0 > nearer {
+                found.push(Facing {
+                    left: a,
+                    right: row.envelope,
+                    space: 0,
                     left_edges: edges,
                     right_edges: envelope_edges(row),
                     plate: "",

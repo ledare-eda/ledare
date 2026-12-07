@@ -207,6 +207,8 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
                 envelope: f.envelope.clone(),
                 extent: f.extent.clone(),
                 shapes: own.chain(placed).collect(),
+                cells: f.cells.clone(),
+                fill_markers: f.fill_markers.clone(),
                 ..Default::default()
             };
             start = end;

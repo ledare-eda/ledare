@@ -317,8 +317,7 @@ frame keeps its own fill (see [Frames side by side](#frames-side-by-side)). A
 subcell whose one frame is its own image top to bottom records the height about
 which in its cell, on which its placer's frame may rely for its fill
 ([Fill](#fill)). Measure both the parts and their placer when choosing the cut.
-See
-[Lowering boundary and limits](lowering.md#lowering-boundary-and-limits) and
+See [Lowering boundary and limits](lowering.md#lowering-boundary-and-limits) and
 [Partitioning a large array](procedural_layouts.md#partitioning-a-large-array).
 
 The build draws, of each variant on each process:
@@ -1505,8 +1504,8 @@ placed = place_rows([first, second, compensation], align = "top")
   [Subcells](#subcells)). A frame of rows of cells aligns at a tap row that it
   holds, a substrate tie spanning its cells, or at its top or bottom: a row of
   cells has no rail of its own. A `meet` joins two rows of one frame; one whose
-  rows stand in two frames is refused, as frames stand as far apart as the
-  rules between their shapes ask, and so no cell abuts another frame's.
+  rows stand in two frames is refused, as frames stand as far apart as the rules
+  between their shapes ask, and so no cell abuts another frame's.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
@@ -1999,9 +1998,9 @@ mirrored:
   image top to bottom, where the statement says that it relies on it by naming
   its row of cells (a `mirror_y`'s `axis`; a procedural frame names its rail,
   its correspondence or its row of cells as `axis`, or takes its `images`). A
-  subcell's own drawing records that height in its cell, as its own sources
-  give it (`Geometry.twice_axis_y`), and its placement moves it into the frame;
-  a quarter turn lays it across, which is refused. The drawing refuses a frame
+  subcell's own drawing records that height in its cell, as its own sources give
+  it (`Geometry.twice_axis_y`), and its placement moves it into the frame; a
+  quarter turn lays it across, which is refused. The drawing refuses a frame
   whose sources give two heights, naming each, one with none, and one whose
   statements stand about two heights;
 - **both ways** inside both of its bands, so that its fill there is invariant

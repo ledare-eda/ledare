@@ -5,10 +5,10 @@
     A frame of a subcell beside a frame of plain rows: `pairs_beside`'s first frame cut into a
     subcell, which draws MN1 and MN2 about its own axis alone in its row of cells, its axis on its
     frame's, beside `pairs_beside`'s second frame, MN3 and MN4 in a row of its own (proposals/
-    frame_fill.md, step 7). The frames stand as far apart as the rules between their shapes ask,
-    the subcell's every shape among them; each strip is mirrored left to right about its own
-    frame's axis. The subcell's frame joins its vss pins to a tie of its own on m4, strapped to the
-    second frame's ground on m2.
+    frame_fill.md, step 7). The frames stand as far apart as the rules between their shapes ask, the
+    subcell's every shape among them; each strip is mirrored left to right about its own frame's
+    axis. The subcell's frame joins its vss pins to a tie of its own on m4, strapped to the second
+    frame's ground on m2.
 """
 
 

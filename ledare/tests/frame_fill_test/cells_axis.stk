@@ -5,10 +5,10 @@
     `axes_level` with its left frame cut into a subcell, M1 over a substrate tie over M2, its own
     image top to bottom under its own `mirror_y`, which records the height about which in its cell:
     its placer's frame, the subcell alone between two ties of its own, relies on that height for its
-    strip's fill (`mirror_y(..., axis = stage)`), beside the bias frame and the right frame of M3 and
-    M4 drawn in rows (proposals/frame_fill.md, step 7). The frame's correspondence, which pairs the
-    subcell's pins, gives the same height, as it must. The frames stand level at their bottom ties,
-    which the layout's straps join.
+    strip's fill (`mirror_y(..., axis = stage)`), beside the bias frame and the right frame of M3
+    and M4 drawn in rows (proposals/frame_fill.md, step 7). The frame's correspondence, which pairs
+    the subcell's pins, gives the same height, as it must. The frames stand level at their bottom
+    ties, which the layout's straps join.
 """
 
 
@@ -22,17 +22,21 @@ def stacked():
                     left_end(rail_au, upper_a, ground_a, lower_a, rail_al),
                     right_end(rail_au, upper_a, ground_a, lower_a, rail_al),
                 ],
-                    rows = [
-                        rail_au := rail("vss", contacts(upper_a, "vss"), vss_a),
-                        t_aon := track(wire("outn1", contacts(upper_a, "outn1"), to = "left", pin = True)),
-                        upper_a := row("M1", sd = "up"),
-                        t_agp := track(wire("inp1", gate(upper_a, "inp1"), to = "left", pin = True)),
-                        ground_a := rail("vss", vss_a),
-                        t_agn := track(wire("inn1", gate(lower_a, "inn1"), to = "left", pin = True)),
-                        lower_a := row("M2", sd = "down"),
-                        t_aop := track(wire("outp1", contacts(lower_a, "outp1"), to = "left", pin = True)),
-                        rail_al := rail("vss", contacts(lower_a, "vss"), vss_a),
-                    ],
+                rows = [
+                    rail_au := rail("vss", contacts(upper_a, "vss"), vss_a),
+                    t_aon := track(
+                        wire("outn1", contacts(upper_a, "outn1"), to = "left", pin = True),
+                    ),
+                    upper_a := row("M1", sd = "up"),
+                    t_agp := track(wire("inp1", gate(upper_a, "inp1"), to = "left", pin = True)),
+                    ground_a := rail("vss", vss_a),
+                    t_agn := track(wire("inn1", gate(lower_a, "inn1"), to = "left", pin = True)),
+                    lower_a := row("M2", sd = "down"),
+                    t_aop := track(
+                        wire("outp1", contacts(lower_a, "outp1"), to = "left", pin = True),
+                    ),
+                    rail_al := rail("vss", contacts(lower_a, "vss"), vss_a),
+                ],
                 symmetry = [
                     mirror_y(nets = schematic()),
                 ],

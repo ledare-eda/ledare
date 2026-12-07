@@ -3752,21 +3752,21 @@ the placed rows' and the lowering's, which the drawing holds before it, and only
 the box's edges move, so the files' writing stands the same strips again in the
 finished box).
 
-**A subcell whose layout is its own image top to bottom records the height
-about which, which a frame of its placer may rely on as a fourth source of its
-axis height, naming the row of cells that places it; the height is established
-in the subcell and moved by its placement, never guessed.** A subcell's layout
-of one frame whose `mirror_y` without `within` gives one height by the sources
-that a frame among several reads (its correspondence's centre, its rows of a
+**A subcell whose layout is its own image top to bottom records the height about
+which, which a frame of its placer may rely on as a fourth source of its axis
+height, naming the row of cells that places it; the height is established in the
+subcell and moved by its placement, never guessed.** A subcell's layout of one
+frame whose `mirror_y` without `within` gives one height by the sources that a
+frame among several reads (its correspondence's centre, its rows of a
 capacitor's images, a rail on its axis, a subcell that it relies on in turn), or
 a script of one frame whose `top_to_bottom(axis = ...)` names one, has the
 expansion or the host write the statement and its sources
 (`Expanded.top_to_bottom_axes`, of a layout of one frame alone, which the
 expansion's text leaves out, as nothing of a block's own drawing reads them),
 and its own drawing writes the height, twice over, in its own coordinates
-(`Geometry.twice_axis_y`), or, where they give none or several, the words of
-the refusal that a frame among several would get (`axis_unsettled`), as
-nothing refuses the subcell's own fill, mirrored about its box's middle row
+(`Geometry.twice_axis_y`), or, where they give none or several, the words of the
+refusal that a frame among several would get (`axis_unsettled`), as nothing
+refuses the subcell's own fill, mirrored about its box's middle row
 (draw/strips.rs's `own_axis`). A block's cell records neither. A parent frame's
 statement that relies on it says so, naming the row of cells (a diagram's
 `mirror_y(..., axis = row)`, a script's `frame(..., axis = row)`), in keeping
@@ -3784,13 +3784,14 @@ of another frame, and on a row that the statement's lines don't make their own
 image, the middle band of an odd number, as the subcell's axis then stands off
 the frame's (frontend/checks.rs's `axis_cells`). *Rejected,* of the four options
 drawn for the user (the user's decision 14): the parent pairing the subcell's
-pins (a subcell's pins say nothing of its insides, which its fill covers); cutting
-the subcell in two about a rail (a cut the circuit doesn't ask for, to carry a
-height); and leaving the strip unmirrored (the case that the proposal fixes).
-Also rejected: the parent taking a subcell's recorded height unasked, as it takes
-a rail on its axis (which subcell holds the frame's axis is the author's to
-say, as a script names its rail); the subcell's box's middle, as its own fill's
-mirror stands (a guess, which an asymmetric box moves off its wiring).
+pins (a subcell's pins say nothing of its insides, which its fill covers);
+cutting the subcell in two about a rail (a cut the circuit doesn't ask for, to
+carry a height); and leaving the strip unmirrored (the case that the proposal
+fixes). Also rejected: the parent taking a subcell's recorded height unasked, as
+it takes a rail on its axis (which subcell holds the frame's axis is the
+author's to say, as a script names its rail); the subcell's box's middle, as its
+own fill's mirror stands (a guess, which an asymmetric box moves off its
+wiring).
 
 ## GDS and rendering
 

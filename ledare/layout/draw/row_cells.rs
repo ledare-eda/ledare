@@ -267,7 +267,9 @@ pub fn placed_cells(
                     });
                     let own_axis = OwnAxis::Subcell {
                         twice_axis_y: geometry.and_then(|g| g.twice_axis_y),
-                        unsettled: geometry.map(|g| g.axis_unsettled.clone()).unwrap_or_default(),
+                        unsettled: geometry
+                            .map(|g| g.axis_unsettled.clone())
+                            .unwrap_or_default(),
                     };
                     (shapes, bounds(&tree, 0, 0)?, top, own_axis)
                 }

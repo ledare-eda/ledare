@@ -1275,10 +1275,12 @@ fn beside_another_frame_a_capacitor_keeps_its_space_on_its_plate_s_layer_alone()
                 offset: 0,
                 envelope,
                 clearance,
+                cells: false,
             }],
             owners: vec![Some(name); shapes.len()],
             edges: vec![None; shapes.len()],
             shapes,
+            groups: Vec::new(),
         }
     }
     // Left of x = 0, a frame of an NMOS row whose diffusion ends 0.5 um
@@ -3128,4 +3130,123 @@ fn rows_of_cells_above_a_tie_read_only_the_rows_below_within_the_rules_reach() {
     );
     assert_eq!(all, 40 + 40 * 41 / 2);
     assert!(read <= 2 * 40, "{read} reads");
+}
+
+#[test]
+fn beside_another_frame_a_row_of_cells_keeps_what_cells_side_by_side_keep() {
+    // Frames side by side keep a row of cells' cells' shapes from the other
+    // frame's as cells side by side and a row of cells stacked with other
+    // rows keep theirs (placed::cell_rules): the seam's table between their
+    // layers beyond the rules between any two shapes; two fill markers of
+    // one `exclude_fill` group none; and a row's implant out of the cells'
+    // box.
+    use placed::facing::{Frame, Row, clearance};
+    fn shape<'a>(layer: &'a str, rect: Rect) -> spacing::Shape<'a> {
+        spacing::Shape {
+            layer,
+            rect,
+            net: "",
+        }
+    }
+    /// A frame of one row, `name`, a row of cells where `cells`, drawing
+    /// `shapes`, each of the group of `groups`.
+    fn frame<'a>(
+        name: &'a str,
+        cells: bool,
+        envelope: Rect,
+        shapes: Vec<spacing::Shape<'a>>,
+        groups: Vec<Option<usize>>,
+    ) -> Frame<'a> {
+        Frame {
+            rows: vec![Row {
+                name,
+                offset: 0,
+                envelope,
+                clearance: 0,
+                cells,
+            }],
+            owners: vec![Some(name); shapes.len()],
+            edges: vec![None; shapes.len()],
+            shapes,
+            groups,
+        }
+    }
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let need = |left: &Frame<'_>, right: &Frame<'_>| {
+            clearance(
+                &tech,
+                LeastRows::default(),
+                std::slice::from_ref(left),
+                right,
+            )
+            .expect("the rules")
+        };
+        // m1 left of x = 0 and m1 right of it, in a row of cells or not.
+        let left = |cells: bool| {
+            let box_ = r(-1000, 0, 0, 1000);
+            frame("stages", cells, box_, vec![shape("m1", box_)], Vec::new())
+        };
+        let right = frame(
+            "ground",
+            false,
+            r(0, 0, 1000, 1000),
+            vec![shape("m1", r(0, 0, 1000, 1000))],
+            Vec::new(),
+        );
+        let plain = need(&left(false), &right);
+        let present: BTreeSet<&str> = ["m1"].into();
+        let table = crate::seams::space(&tech, LeastRows::default(), "m1", "m1", &present)
+            .expect("the table");
+        assert_eq!(need(&left(true), &right), plain.max(table), "{pdk}");
+        assert!(table > plain, "{pdk}: the table holds wide metal's space");
+        // A tap row's n+ implant, which no row owns, 200 nm into the cells'
+        // box, and no other shape near: kept out of it.
+        let implant = Frame {
+            rows: vec![Row {
+                name: "ground",
+                offset: 0,
+                envelope: r(0, 0, 1000, 1000),
+                clearance: 0,
+                cells: false,
+            }],
+            shapes: vec![shape("nplus", r(-200, 0, 800, 1000))],
+            owners: vec![None],
+            edges: vec![Some((
+                ("ground".to_string(), 0),
+                ("ground".to_string(), 1000),
+            ))],
+            groups: Vec::new(),
+        };
+        let empty = frame("stages", true, r(-1000, 0, 0, 1000), Vec::new(), Vec::new());
+        assert_eq!(need(&empty, &implant), 200, "{pdk}");
+        // Two fill markers of cells: of one group they keep no space, as the
+        // layout merges them; of two, the whole space.
+        let marker = tech.pdk().layout.fill_exclusion.clone();
+        if marker.is_empty() {
+            continue;
+        }
+        let markers = |group: usize| {
+            let a = frame(
+                "stages",
+                true,
+                r(-1000, 0, 0, 1000),
+                vec![shape(&marker, r(-1000, 0, 0, 1000))],
+                vec![Some(0)],
+            );
+            let b = frame(
+                "arrays",
+                true,
+                r(0, 0, 1000, 1000),
+                vec![shape(&marker, r(0, 0, 1000, 1000))],
+                vec![Some(group)],
+            );
+            need(&a, &b)
+        };
+        assert_eq!(markers(0), 0, "{pdk}");
+        assert!(
+            markers(1) >= tech.layer(&marker).expect("the marker").min_space_nm,
+            "{pdk}"
+        );
+    }
 }

@@ -505,12 +505,10 @@ fn a_subcells_own_axis_that_gives_no_height_is_refused_saying_why() {
          `Xs`'s own drawing records no height: it gives 2 heights"
     );
     let none = placing("stage", subcell(None, ""), 0, 0, 0, false);
-    assert!(
-        subcells(&axis, &none)
-            .unwrap_err()
-            .ends_with("a diagram's `mirror_y` without `within` in its one frame, or a script's \
-                        `top_to_bottom(axis = ...)`, says it")
-    );
+    assert!(subcells(&axis, &none).unwrap_err().ends_with(
+        "a diagram's `mirror_y` without `within` in its one frame, or a script's \
+                        `top_to_bottom(axis = ...)`, says it"
+    ));
 }
 
 /// A subcell's own axis that disagrees with the frame's other sources is

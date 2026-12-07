@@ -784,3 +784,50 @@ fn multi_frame_narrow_fingers_report_both_frames_in_procedural_layout() {
         "missing per-frame row listings:\n{shown}"
     );
 }
+
+/// A script of one frame's `top_to_bottom(axis = ...)` names what
+/// establishes the height about which it is its own image, as a frame's
+/// `axis` does, which the host writes for a subcell's drawing to record
+/// (`Expanded.top_to_bottom_axes`): a rail; without `axis`, nothing; and
+/// it is held to the rows once the script has run.
+#[test]
+fn a_scripts_top_to_bottom_names_its_axis_as_a_frames_does() {
+    let axes = |holds: &str| {
+        let text = program(&format!("rows = place_rows({ROWS})\n{holds}\n"));
+        run(&inputs(&text))
+            .unwrap_or_else(|e| panic!("{e:?}"))
+            .expanded
+            .top_to_bottom_axes
+    };
+    let [named] = &axes("top_to_bottom(axis = \"ground\")")[..] else {
+        panic!("one axis");
+    };
+    assert_eq!(named.statement, "`top_to_bottom`");
+    assert_eq!(named.rails, ["ground"]);
+    assert!(named.correspondence.is_empty() && named.cells.is_empty());
+    let [bare] = &axes("top_to_bottom()")[..] else {
+        panic!("one axis");
+    };
+    assert!(bare.rails.is_empty() && bare.correspondence.is_empty() && bare.cells.is_empty());
+    assert!(axes("").is_empty());
+    for (holds, message) in [
+        (
+            "top_to_bottom(axis = \"loads\")",
+            "`axis` names `loads`, a row of transistors of the frame, not a rail or a row of \
+             cells: the frame's fill is mirrored about the centre of a rail, about a `mirror_y` \
+             correspondence's centre, or about the axis of a subcell that is its own image top \
+             to bottom",
+        ),
+        (
+            "top_to_bottom(axis = \"nowhere\")",
+            "`top_to_bottom`'s `axis` names `nowhere`, which is neither a row of the frame nor a \
+             correspondence that pairs nodes: name a rail of the frame on its axis, or a \
+             `mirror_y` correspondence",
+        ),
+    ] {
+        let text = program(&format!("rows = place_rows({ROWS})\n{holds}\n"));
+        let errors = run(&inputs(&text)).expect_err("refused");
+        let messages: Vec<&str> = errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(messages, [message], "{holds}");
+    }
+}

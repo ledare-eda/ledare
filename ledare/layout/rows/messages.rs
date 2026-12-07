@@ -1127,6 +1127,18 @@ fn placed_message(p: &Placement) -> message::Placed {
                 envelope: rect_message(&f.envelope),
                 extent: rect_message(&f.extent),
                 shapes: f.shapes.iter().map(shape_message).collect(),
+                cells: (p.rows.iter())
+                    .filter(|r| r.frame == f.name && matches!(r.declaration, Native::Instances(_)))
+                    .map(|r| r.name.clone())
+                    .collect(),
+                fill_markers: (f.markers.iter())
+                    .map(|(s, group)| view::FillMarker {
+                        layer: s.layer.clone(),
+                        rect: rect_message(&s.rect),
+                        group: u32::try_from(*group).unwrap_or(u32::MAX),
+                        ..Default::default()
+                    })
+                    .collect(),
                 ..Default::default()
             })
             .collect(),
