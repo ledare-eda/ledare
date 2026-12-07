@@ -9,7 +9,7 @@ ledare/signoff/matching/matching_config.proto): the PDK's figures of the
 check, filled from the PDK package's estimates of `matching`, and poly's
 resistance per square, by which the same wiring meshes a net's poly. A PDK
 names it on `ledare_pdk`'s `matching`, and the matching report and the
-sign-off table read it (`PdkInfo.matching`; proposals/pdk_packages.md, "Step
+sign-off table read it (`PdkInfo.matching`; proposals/done/pdk_packages.md, "Step
 2's toolbox split", "What 2.18 gives a home first"). Re-exported from
 `//ledare:pdk.bzl`.
 """

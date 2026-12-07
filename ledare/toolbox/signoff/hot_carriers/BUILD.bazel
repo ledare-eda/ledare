@@ -30,7 +30,7 @@ exports_files(["config.bzl"])
 
 # Fills a PDK's `ledare.HotCarriers` from its `ledare_estimate` read parts
 # into a `ledare.HotCarriersConfig` binary proto (`hot_carriers_config` in
-# config.bzl; proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+# config.bzl; proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.16).
 rust_binary(
     name = "fill_hot_carriers",
     srcs = ["fill_hot_carriers.rs"],

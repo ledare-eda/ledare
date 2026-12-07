@@ -398,8 +398,8 @@ drawn and filled layouts are written to GDS in Rust: a cell's file by the crate
 `cell_gds` (step 2), which gds.py calls through `_core` for what Python still
 draws, and the filled layout by the fill's program
 (ledare/toolbox/fill/fill_main.rs, moved from ledare/layout/fill in step 3.6 of
-proposals/pdk_packages.md) on `gds/`. The external tools that the fill and LVS
-need are run by Rust programs on the crate `eda` (ledare/layout/eda.rs): the
+proposals/done/pdk_packages.md) on `gds/`. The external tools that the fill and
+LVS need are run by Rust programs on the crate `eda` (ledare/layout/eda.rs): the
 PDKs' fill generators, KLayout's and Magic's, by the fill's program, which the
 layout's fill action and a sweep run; and batch Magic, its extraction for LVS
 and netgen's comparison by LVS's program (toolbox/lvs/lvs_main.rs, of the crate
@@ -407,18 +407,19 @@ and netgen's comparison by LVS's program (toolbox/lvs/lvs_main.rs, of the crate
 as a process for a sweep (verified.py's `extract_verified`) and the tests; and
 the extraction with parasitics, its flattened layout and Magic's runs, by the
 extraction's program (toolbox/extraction/extract_main.rs, of the crate
-`extraction`'s steps, step 11; the toolbox's since proposals/pdk_packages.md's
-step 3), which `LedareExtract` runs and which layout/extraction_check.py runs as
-a process for a sweep and the tests. The extension includes type stubs for its
-public types. *Rejected:* porting only the rows' placement, with the rules and
-geometry it shares written again in Rust (two implementations of shared rules,
-which tests of a sample of inputs don't hold together); the core ported beside
-Python and switched whole at the end, the lowering aside (each piece would be in
-both languages for the whole port); the lowering in stages behind the extension
-(above); a subprocess for each geometry call (repeats setup on a fine-grained
-API); moving before the model stabilizes (requires porting it twice); staying in
-Python for good (enumeration and a solver need the speed, and Rust's types show
-what Python's don't, such as which stage changes data that other stages read).
+`extraction`'s steps, step 11; the toolbox's since
+proposals/done/pdk_packages.md's step 3), which `LedareExtract` runs and which
+layout/extraction_check.py runs as a process for a sweep and the tests. The
+extension includes type stubs for its public types. *Rejected:* porting only the
+rows' placement, with the rules and geometry it shares written again in Rust
+(two implementations of shared rules, which tests of a sample of inputs don't
+hold together); the core ported beside Python and switched whole at the end, the
+lowering aside (each piece would be in both languages for the whole port); the
+lowering in stages behind the extension (above); a subprocess for each geometry
+call (repeats setup on a fine-grained API); moving before the model stabilizes
+(requires porting it twice); staying in Python for good (enumeration and a
+solver need the speed, and Rust's types show what Python's don't, such as which
+stage changes data that other stages read).
 
 **The drawing program draws into the cells file's message, buffa's generated
 `Geometry`, with step 5's state beside it, and gives a crate that reads the cell
@@ -863,7 +864,7 @@ checks (unending churn for behavior no block build depends on).
   `NotAnInt`, `DEFAULT_MAX_DIGITS`, `LEAST_MAX_DIGITS`, and `UNICODE_VERSION`.
 - **External SPICE and net-name digit parsing**
   (`ledare/circuit/magic_netlist.rs`, the grammar of Magic's netlist, which was
-  `external_spice.{rs,py}` until step 6 of proposals/pdk_packages.md,
+  `external_spice.{rs,py}` until step 6 of proposals/done/pdk_packages.md,
   `ledare/circuit/net_names.rs`, and `ledare/layout/names.py`; step 19d-5):
   accept ASCII digits (`0`–`9`) only (`re.ASCII` in Python), deleting
   `//ledare:python_digits_rust` and `unicode_digits.*`.
@@ -3018,7 +3019,7 @@ SkyWater's Magic fill style as Ledare runs it, with generator file paths
 relative to `PDK_ROOT` and empty, absolute, or `..` paths refused), while the
 fill policy (`layers`, `marks`, `mirrored`, `reading`) stays in the descriptor
 (`Verification.fill`, whose generator fields step 4.3b of
-proposals/pdk_packages.md removed, `KlayoutFill` and `MagicFill` the fill
+proposals/done/pdk_packages.md removed, `KlayoutFill` and `MagicFill` the fill
 configuration's own messages since). The fill tool fills the block's cell in an
 action after the layout's (ledare/toolbox/fill/fill.rs, mirrored.rs for a
 mirrored block), so that its extraction, its specs and its checks include its

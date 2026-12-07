@@ -45,7 +45,7 @@ def signoff_tool(name, config, descriptor, estimates = [], **kwargs):
     which `<name>_config` compiles and fills from those of `estimates`, the
     PDK package's `ledare_estimate` targets, that filled the catalogue's
     `signoff` set, `descriptor`'s PDK's, into the tool's `config`
-    (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17). The output
+    (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.17). The output
     group `own` of `<name>_config` holds the PDK's own file compiled.
 
     Args:
@@ -87,7 +87,7 @@ def electromigration_tool(name, config = [], estimates = [], **kwargs):
     (`block_filler`, `fill_electromigration`): from the estimates that the
     electromigration pool's planning reads, as the block takes them, then
     from `estimates`, the PDK package's `ledare_estimate` targets of what the
-    limits leave out that no pool's planning reads (proposals/pdk_packages.md,
+    limits leave out that no pool's planning reads (proposals/done/pdk_packages.md,
     "Step 2's toolbox split", 2.16).
 
     Args:

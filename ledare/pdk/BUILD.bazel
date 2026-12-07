@@ -1330,7 +1330,7 @@ py_library(
 # The sign-off tool's configuration (signoff_tool.proto): the fourteen
 # hazards that the toolbox's sign-off program checks, of each PDK's own file
 # filled from its estimates (answers.py), and what its report carries of the
-# rest of the catalogue (proposals/pdk_packages.md, "Step 2's toolbox
+# rest of the catalogue (proposals/done/pdk_packages.md, "Step 2's toolbox
 # split", 2.17).
 proto_library(
     name = "signoff_tool_proto",

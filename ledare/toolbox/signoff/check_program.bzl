@@ -8,7 +8,7 @@ provider (`PdkCheckProgramInfo`) by which `ledare_check_tool`
 (`ledare/pdk_checks.bzl`) holds a `pool_check` tool's `readings` to what the
 program reads and holds both shapes' `config` targets' `PdkCheckConfigInfo`
 `hazards` to the hazards the program's configuration answers
-(proposals/pdk_packages.md, "Step 2's toolbox split", 2.14 and 2.16). Each
+(proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.14 and 2.16). Each
 pool-check program refuses a readings file of another kind too (`held_kind` in
 pool_config.rs)."""
 

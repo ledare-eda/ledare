@@ -418,7 +418,7 @@ def pool_reading_files(found, kind = "simulation"):
     """What a reader of a sign-off pool is given of it, and the Files.
 
     Every reader is given every set's directories, the hot carrier report's
-    of its pool of channels too (proposals/pdk_packages.md, "The map of
+    of its pool of channels too (proposals/done/pdk_packages.md, "The map of
     model sets").
 
     Args:
@@ -607,7 +607,7 @@ stale results both read; and the directory of their results,
 # marker by, which the template holds before it makes a path of either: a
 # request `<64 lower-case hexadecimal digits>.binpb`, directly in its set's
 # directory; a marker `<session>/<name>.arrow`, `<name>` one component, the
-# session's own directory directly in the markers' (proposals/pdk_packages.md,
+# session's own directory directly in the markers' (proposals/done/pdk_packages.md,
 # "The solver's contract").
 _HEX = "0123456789abcdef"
 
@@ -645,7 +645,7 @@ def round_sessions(round, requests, markers):
       request isn't `<64 lower-case hexadecimal digits>.binpb`, a marker isn't
       `<session>/<name>.arrow` with `<name>` one component, two of a session's
       differ only in the case of ASCII letters, or a marker names a session
-      that no set's requests hold (proposals/pdk_packages.md, "The solver's
+      that no set's requests hold (proposals/done/pdk_packages.md, "The solver's
       contract").
     """
     sessions = []
@@ -1035,7 +1035,7 @@ def _compiled_stage(ctx, round, simulations, pdk_info):
     wrote, with the PDK's descriptor and its own files
     (`PdkInfo.simulator.compile_files`), each an input of the action, and
     writes the stage's index, its next state, each set's requests and each
-    session's plots' markers (proposals/pdk_packages.md, "The compile
+    session's plots' markers (proposals/done/pdk_packages.md, "The compile
     program's batch interface"). One action a pool's round, so that a
     simulation that doesn't compile fails that round, its pool's later
     rounds and what reads the pool, and no other. No `supports-path-mapping`:
@@ -2003,7 +2003,7 @@ def listed_pool(pdk_info, kind):
     Its entry names what the pool's rounds run and read: its planner, the
     readings' program of the electromigration pool, and its figures
     (`ledare_pool` in ledare/pdk_checks.bzl), the toolbox's, which no
-    framework default replaces (proposals/pdk_packages.md, "Step 2's toolbox
+    framework default replaces (proposals/done/pdk_packages.md, "Step 2's toolbox
     split", 2.13).
 
     Args:

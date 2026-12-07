@@ -10,7 +10,7 @@ load("//LICENSES:lint.bzl", "license_check")
 # whose previous plan has every invocation complete, and runs the planner in
 # every other round. The merge, which groups a stage's requests into
 # sessions, is the ngspice simulator's (`//ledare/toolbox/ngspice/merge`,
-# proposals/pdk_packages.md, step 4).
+# proposals/done/pdk_packages.md, step 4).
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],

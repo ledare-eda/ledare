@@ -4,7 +4,7 @@
 # That an edit of a pool's early stage reruns its later stage's compile action
 # and keeps its later stage's solves, as their requests keep their bytes and a
 # solver session is keyed by its request (acceptance case 8 of
-# proposals/pdk_packages.md, "Step 6's gate"): a pool of two given stages, each
+# proposals/done/pdk_packages.md, "Step 6's gate"): a pool of two given stages, each
 # an operating point of a divider of its own, so that the stages' invocations
 # share no session, compiled by gf180mcuD's compile program and solved by its
 # solve program (`compiled_pool`). Run `ledare/sim/sessions/stage_edit_test/check.sh`,

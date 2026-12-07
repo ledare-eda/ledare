@@ -7,7 +7,7 @@
 which `ledare_pool` (ledare/pdk_checks.bzl) holds a pool's `planner` and
 `readings_program` to the pool's kind: the framework's rounds and readings
 action take their programs from the PDK's pool entry, so no framework default
-is left to hold a PDK's program to (proposals/pdk_packages.md, "Step 2's
+is left to hold a PDK's program to (proposals/done/pdk_packages.md, "Step 2's
 toolbox split", 2.13)."""
 
 load("//ledare:pdk_checks.bzl", "POOL_KINDS", "PdkPoolProgramInfo")

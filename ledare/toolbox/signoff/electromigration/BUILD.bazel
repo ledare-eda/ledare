@@ -29,7 +29,7 @@ exports_files(["config.bzl"])
 # `electromigration_config`'s, from the planned estimates as the block takes
 # them, then the tool's own, into a `ledare.ElectromigrationConfig` binary
 # proto, which a block's sign-off reports run as the tool's `block_filler`
-# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+# (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.16).
 rust_binary(
     name = "fill_electromigration",
     srcs = [

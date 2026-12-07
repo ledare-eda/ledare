@@ -30,7 +30,7 @@ devices (`kept`), which the planner writes into the stage's file of simulations
 (`StageSimulations`, ledare/sim/simulations.proto); the PDK's compile program,
 which the pool's round runs once a stage (`LedareCompile`), makes the stage's
 requests of them, and the stage's index places each simulation in its session
-([The simulations' format](../proposals/pdk_packages.md#the-simulations-format)).
+([The simulations' format](../proposals/done/pdk_packages.md#the-simulations-format)).
 An activity's metered transient is complete at once (`em_plan.rs`):
 
 ```rust
@@ -290,22 +290,23 @@ record is a cache hit.
 The pairing mode of the merged plans' dealt Monte Carlo members
 (`list --pairing`, `compare --allow-dealt-mismatch`), which measurement_api.md's
 Decided 4 used, went with the merged plans at step 6 of
-[pdk_packages.md](../proposals/pdk_packages.md#step-6s-gate): a change of the
-dealt values is now one of the requests that a stage's compile action writes,
-which `list` reports by its digest and `compare-held` by what its session holds.
+[pdk_packages.md](../proposals/done/pdk_packages.md#step-6s-gate): a change of
+the dealt values is now one of the requests that a stage's compile action
+writes, which `list` reports by its digest and `compare-held` by what its
+session holds.
 
 #### The held-equal listing
 
-Step 6 of [pdk_packages.md](../proposals/pdk_packages.md#step-6s-gate) changes
-the format of every result, so its gate holds equal what the format leaves alone
-rather than bytes. `pool_gate held` lists it, and `pool_gate compare-held`
-compares two listings by place: two of step 6's format, or one that the lister
-before step 6 wrote at its commit (format 1, of the merged plans, their requests
-and results) with one of step 6's (format 2); a listing of format 2 before one
-of format 1 is refused. Across the formats, what only one of them writes is set
-aside: ngspice's names and its plots' names, which format 2 doesn't keep, and
-what the lister of format 1 read of a read-back's text, whose records the solve
-program writes in format 2.
+Step 6 of [pdk_packages.md](../proposals/done/pdk_packages.md#step-6s-gate)
+changes the format of every result, so its gate holds equal what the format
+leaves alone rather than bytes. `pool_gate held` lists it, and
+`pool_gate compare-held` compares two listings by place: two of step 6's format,
+or one that the lister before step 6 wrote at its commit (format 1, of the
+merged plans, their requests and results) with one of step 6's (format 2); a
+listing of format 2 before one of format 1 is refused. Across the formats, what
+only one of them writes is set aside: ngspice's names and its plots' names,
+which format 2 doesn't keep, and what the lister of format 1 read of a
+read-back's text, whose records the solve program writes in format 2.
 
 ```sh
 # At each commit, in one output base, which nothing else builds in meanwhile:

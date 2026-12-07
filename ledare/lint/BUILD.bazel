@@ -669,7 +669,7 @@ pdk_names_select_descriptors_test(
 # Non-testonly targets of ledare outside ledare/toolbox may not depend on the
 # toolbox, directly, through a target outside `ledare/`, with the descriptors'
 # flag unset, or as the target that the flag selects; testonly targets may
-# (proposals/pdk_packages.md, "The dependency test").
+# (proposals/done/pdk_packages.md, "The dependency test").
 py_library(
     name = "toolbox_dep_fixture_non_testonly",
     srcs = ["testdata/names_no_pdk.py"],

@@ -172,7 +172,7 @@ _EXTRACTIONS = [
 # are the message's (ledare/circuit/extraction_cards.rs's `spice`), lines
 # and all, so that what the deck compiler and the symmetry check read of the
 # message is what the extraction read of Magic's netlist
-# (proposals/pdk_packages.md, steps 3 and 6). The files are held to
+# (proposals/done/pdk_packages.md, steps 3 and 6). The files are held to
 # `:gds_layouts`, each layout's extraction's. Small: it parses the 60
 # netlists, the largest of some 3,000 lines, in a second.
 rust_test(
@@ -4365,7 +4365,7 @@ py_test(
     }.items()
 ]
 
-# The testing facade against pools (proposals/pdk_packages.md, "Step 6's
+# The testing facade against pools (proposals/done/pdk_packages.md, "Step 6's
 # gate", the testing facade's case): each simulation that it holds,
 # simulated in process through the facade by the Rust driver of the PDK's
 # two programs, alone and as its stage together, gives the member key, the

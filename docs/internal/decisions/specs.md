@@ -1903,86 +1903,86 @@ estimates — never passed to any type's program), into the stage's file of
 simulations, passing `done` and `error` responses through, which the stage's
 compile action compiles with the PDK's compile program, so that solver actions
 run as they do and compilation is cached apart from each type's calls
-(proposals/done/measurement_api.md, steps 1, 3 and 4; proposals/pdk_packages.md,
-step 6); a simulation that doesn't compile fails the round in the compile
-program's words, naming its call (ledare/toolbox/ngspice/docs/decisions.md, "The
-compile program compiles a stage's file of simulations, ..."). In-process
-callers (`ledare/spec/data_run.py` and
-`ledare/spec/measurements/framework/measured.py`) compile a type's plans with
-the same program, each call's simulations alone, a simulation that doesn't
-compile its call's `Response.error` (`compile_rust.py`'s `compile_responses`, on
-`kernel.py`'s bindings of the driver of the PDK's two programs, `sim_driver`;
-proposals/pdk_packages.md, "In-process callers"). An advance's, extraction's or
-show's request holds the last stage's decoded results (`AnalysisResult` of
-`sweep`, `voltages`, `currents`, `probes`, `output_noise`, `input_noise` and
-required `ground`), which the runner decodes from each analysis's plot, its
-Arrow file in the session's result, found through the stage's index by the
-labels of the simulation's bindings (`spec_decode::stages`' `decoded`), finding
-each vector's position in the plot and reading no value, of every caller alike:
-an extraction's, an advance's or a show's (which the spec view's
-`figure_requests` writes), and the framework's (its decode extension, for the
-in-process callers and the test facade, "A request of a type's calls has one
-form of a result, ..."); and `measurement_type.Result` converts each requested
-series to a read-only NumPy array lazily on read (requiring `ground` with no
-fallback); the program checks the result as a bench's reading is checked: a
-message of the type's result type whose quantities are of their fields'
-dimensions. Each series names its vector (`Series.vector`, its position, from 0,
-as `waveforms_read` numbers them) in the plot that its `AnalysisResult` names
-(`Plot`: the set of models that its session simulated with, the session's
-directory's name, of a member of a session of several the session's, the plot's
-file's name there, as the stage's index names it, and its points), every series
-of the analysis alike, and no path (*rejected:* a path in the request, whose
-bytes would then depend on where the action ran), and holds no value, as a
-result has one form ("A request of a type's calls has one form of a result,
-...", below). The program reads `<dir>/<session>/<file>` of the first of its
-results' directories of the session's set (`--results=<set>=<dir>`, repeatable,
-as the runner's commands take them) that holds the session, its `session.binpb`,
-which it doesn't read: a directory that holds no session of the name, or isn't
-there, is passed over, and a session whose directory there lacks the plot is
-refused (a stage's directory of a set holds the sessions of that stage's
-requests, each its request's result, so that two that hold a session hold one
-result, which the runner finds by its member's stage), so that a plot that a
-stale result left without its session in an earlier directory is never read in
-place of the session's (*rejected:* the first directory that has the plot's
-file, which read such an orphan of the same points silently, where results'
-directories may hold stale entries, ledare/spec/stale_results). It opens the
-plot when the type first reads a value of the result, once for that result,
-holding its file to the points that the result states, which give the series'
-lengths until then, so that `repr` and the ground's zeros trust them and open no
-file, and reads the vectors that the type asks for alone, through the API's own
-extension, `_plots` (ledare/spec/measurements/plots_extension.rs, on the crate
-`measurement_plots`, plots.rs, and `waveforms_read`), each vector's values as
-bytes that `Result` makes the NumPy arrays of, a complex vector's
-`real + 1j * imag`, to the bit of the tests' own reader of raw plots
-(`plots_test`); `Result`, `results_of` and `respond` take the reader as an
-interface, `measurement_type.PlotReader`, of which `_plots.Plots`, of files, is
-one, and `_plots.MemoryPlots`, of memory, which a caller in the type's own
-process gives, the other ("A request of a type's calls has one form of a result,
-..."); two results that name one plot each open it (*rejected:* a cache of
-opened plots for the program's run, which would keep a map of every plot that
-its calls read, many thousands of a pool's, until it exits). A result is equal
-to another where their shapes and their values are: what their messages hold but
-their plots and their series' vectors, their ground, each series' presence, the
-names and order of their nets, sources and probes and a series' fields that this
-program doesn't know, as protobuf compares them, then each series' values bit
-for bit, NaNs of the same bits equal and zeros of other signs not, as protobuf
-(upb) compared the doubles of a result that held its values
-(`measurement_type._equal`, `plots_test`); two that name one plot of equal
-readers with alike messages are equal without a read where their plots keep
-their values (`in_place`: of directories whose files are kept as they are, as a
-program's are, or of one reader of memory, which never replaces what it holds;
-two results of directories read by copies may have copied a file that changed
-between them, and are compared by their values, as are two of other readers),
-and otherwise a result's values are read of its plot, which raises what a read
-raises. *Rejected:* equality by how a result is given, its message and its
-directories (a type that compares results, or `Results`, whose dataclass
-compares them, would pick another extraction or plan another stage once the
-runner named plots, where two analyses' plots hold the same values in two
-files). A request holds a plot's name rather than its values because a request
-of a type's calls is one protobuf, which can't pass 2 GiB, and a downstream
-block's long transients passed it after every simulation had run; and its
-values, copied, were a second copy of the plots in the disk cache, where a
-series of numbers that a program reads a part of is an Arrow IPC file, which a
+(proposals/done/measurement_api.md, steps 1, 3 and 4;
+proposals/done/pdk_packages.md, step 6); a simulation that doesn't compile fails
+the round in the compile program's words, naming its call
+(ledare/toolbox/ngspice/docs/decisions.md, "The compile program compiles a
+stage's file of simulations, ..."). In-process callers
+(`ledare/spec/data_run.py` and `ledare/spec/measurements/framework/measured.py`)
+compile a type's plans with the same program, each call's simulations alone, a
+simulation that doesn't compile its call's `Response.error` (`compile_rust.py`'s
+`compile_responses`, on `kernel.py`'s bindings of the driver of the PDK's two
+programs, `sim_driver`; proposals/done/pdk_packages.md, "In-process callers").
+An advance's, extraction's or show's request holds the last stage's decoded
+results (`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`,
+`output_noise`, `input_noise` and required `ground`), which the runner decodes
+from each analysis's plot, its Arrow file in the session's result, found through
+the stage's index by the labels of the simulation's bindings
+(`spec_decode::stages`' `decoded`), finding each vector's position in the plot
+and reading no value, of every caller alike: an extraction's, an advance's or a
+show's (which the spec view's `figure_requests` writes), and the framework's
+(its decode extension, for the in-process callers and the test facade, "A
+request of a type's calls has one form of a result, ..."); and
+`measurement_type.Result` converts each requested series to a read-only NumPy
+array lazily on read (requiring `ground` with no fallback); the program checks
+the result as a bench's reading is checked: a message of the type's result type
+whose quantities are of their fields' dimensions. Each series names its vector
+(`Series.vector`, its position, from 0, as `waveforms_read` numbers them) in the
+plot that its `AnalysisResult` names (`Plot`: the set of models that its session
+simulated with, the session's directory's name, of a member of a session of
+several the session's, the plot's file's name there, as the stage's index names
+it, and its points), every series of the analysis alike, and no path
+(*rejected:* a path in the request, whose bytes would then depend on where the
+action ran), and holds no value, as a result has one form ("A request of a
+type's calls has one form of a result, ...", below). The program reads
+`<dir>/<session>/<file>` of the first of its results' directories of the
+session's set (`--results=<set>=<dir>`, repeatable, as the runner's commands
+take them) that holds the session, its `session.binpb`, which it doesn't read: a
+directory that holds no session of the name, or isn't there, is passed over, and
+a session whose directory there lacks the plot is refused (a stage's directory
+of a set holds the sessions of that stage's requests, each its request's result,
+so that two that hold a session hold one result, which the runner finds by its
+member's stage), so that a plot that a stale result left without its session in
+an earlier directory is never read in place of the session's (*rejected:* the
+first directory that has the plot's file, which read such an orphan of the same
+points silently, where results' directories may hold stale entries,
+ledare/spec/stale_results). It opens the plot when the type first reads a value
+of the result, once for that result, holding its file to the points that the
+result states, which give the series' lengths until then, so that `repr` and the
+ground's zeros trust them and open no file, and reads the vectors that the type
+asks for alone, through the API's own extension, `_plots`
+(ledare/spec/measurements/plots_extension.rs, on the crate `measurement_plots`,
+plots.rs, and `waveforms_read`), each vector's values as bytes that `Result`
+makes the NumPy arrays of, a complex vector's `real + 1j * imag`, to the bit of
+the tests' own reader of raw plots (`plots_test`); `Result`, `results_of` and
+`respond` take the reader as an interface, `measurement_type.PlotReader`, of
+which `_plots.Plots`, of files, is one, and `_plots.MemoryPlots`, of memory,
+which a caller in the type's own process gives, the other ("A request of a
+type's calls has one form of a result, ..."); two results that name one plot
+each open it (*rejected:* a cache of opened plots for the program's run, which
+would keep a map of every plot that its calls read, many thousands of a pool's,
+until it exits). A result is equal to another where their shapes and their
+values are: what their messages hold but their plots and their series' vectors,
+their ground, each series' presence, the names and order of their nets, sources
+and probes and a series' fields that this program doesn't know, as protobuf
+compares them, then each series' values bit for bit, NaNs of the same bits equal
+and zeros of other signs not, as protobuf (upb) compared the doubles of a result
+that held its values (`measurement_type._equal`, `plots_test`); two that name
+one plot of equal readers with alike messages are equal without a read where
+their plots keep their values (`in_place`: of directories whose files are kept
+as they are, as a program's are, or of one reader of memory, which never
+replaces what it holds; two results of directories read by copies may have
+copied a file that changed between them, and are compared by their values, as
+are two of other readers), and otherwise a result's values are read of its plot,
+which raises what a read raises. *Rejected:* equality by how a result is given,
+its message and its directories (a type that compares results, or `Results`,
+whose dataclass compares them, would pick another extraction or plan another
+stage once the runner named plots, where two analyses' plots hold the same
+values in two files). A request holds a plot's name rather than its values
+because a request of a type's calls is one protobuf, which can't pass 2 GiB, and
+a downstream block's long transients passed it after every simulation had run;
+and its values, copied, were a second copy of the plots in the disk cache, where
+a series of numbers that a program reads a part of is an Arrow IPC file, which a
 protobuf names ([decisions.md](../decisions.md#language-and-formats), "Protobuf
 for Ledare's own data formats."). A plot read through a map of its file in place
 is sound only while nothing modifies or truncates the file, and a name in a
@@ -5917,7 +5917,7 @@ ran: "A measurement type is a program of its own, ...").
 
 **Compilation is one action a stage, the PDK's compile program's
 (`LedareCompile`), of the file of simulations that the runner gathers of every
-type's plans; until step 6 of proposals/pdk_packages.md it was the deck
+type's plans; until step 6 of proposals/done/pdk_packages.md it was the deck
 compiler's action a type and round (`LedareMeasurementCompile`), whose responses
 the runner gathered into requests that the merge then merged.** The compile
 action is keyed by the stage's whole file, so a change of one type's plans
@@ -6827,8 +6827,8 @@ bytes are what a tool is given).
 **A sweep's entries of the sign-off are one for each key of the PDK's list that
 it tabulates, each projecting the report of the run that answers it or saying
 the key's status, beside one entry of its PDK, so that its reader depends on no
-`PdkInfo` (proposals/pdk_packages.md, "Sweeps"; step 2's 2.10).** The keys are
-named when the BUILD file loads, as entries are targets: `_SWEPT_KEYS` in
+`PdkInfo` (proposals/done/pdk_packages.md, "Sweeps"; step 2's 2.10).** The keys
+are named when the BUILD file loads, as entries are targets: `_SWEPT_KEYS` in
 ledare.bzl, the 25 keys that the toolbox's tools answer today, every key of the
 sign-off but Ledare's invariants, whose reports keep entries of their own
 (`lvs`, `extracted`, `symmetry`, `matching`), and of a sweep that draws no

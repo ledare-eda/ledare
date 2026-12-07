@@ -229,7 +229,7 @@ rules_for_tests.sweep(
     ]
 ]
 
-# Step 2 (docs/proposals/pdk_packages.md, "Acceptance"): the five --keep_going
+# Step 2 (docs/proposals/done/pdk_packages.md, "Acceptance"): the five --keep_going
 # cases of a sweep's attribution on a block's sign-off reports target:
 # 1. `run_fails`: one run's action fails (`drc` + `antenna`, one failing DRC
 #    run of `signoff_reports`), leaving every other entry's report intact;

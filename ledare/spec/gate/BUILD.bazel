@@ -11,7 +11,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # commits"): lists every selected simulation pool's stage plans (decoded,
 # with Preparation.identity held apart) and its compile actions' files by
 # digest, and compares two listings across commits; and lists and compares
-# what step 6 of proposals/pdk_packages.md holds equal of the pools
+# what step 6 of proposals/done/pdk_packages.md holds equal of the pools
 # (held.proto; docs/internal/simulations.md, "The held-equal listing").
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],

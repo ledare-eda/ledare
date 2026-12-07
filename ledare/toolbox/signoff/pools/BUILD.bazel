@@ -15,7 +15,7 @@ load(":pool_program.bzl", "pool_program")
 # rounds and readings action run (ledare/spec/simulation.bzl's `_layout_pool`,
 # ledare/ledare.bzl's `_pool_readings`). They moved here from
 # ledare/signoff/measure, electromigration, hot_carriers and the package's
-# root (proposals/pdk_packages.md, "Step 2's toolbox split", 2.13); the
+# root (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.13); the
 # measuring that the symmetry and matching checks share with them stays the
 # framework's (`//ledare/signoff/measure:measure_rust` and `:prepared_rust`).
 package(
