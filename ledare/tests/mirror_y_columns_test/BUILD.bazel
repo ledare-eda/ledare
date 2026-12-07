@@ -1,0 +1,89 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
+load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# Drawn two-PDK fixture for `mirror_y(columns = {a: b})` (docs/proposals/
+# frame_fill.md, step 10): a differential pair mirrored top to bottom whose
+# drain columns `op_c` and `on_c` stand beside their drain contacts with a
+# one-sided `spacing(["outp"], ["vss"], times = 30)` and no `most_gap`.
+# `paired` writes `mirror_y(nets = schematic(), columns = {op_c: on_c})` and
+# passes DRC, LVS, extraction and the symmetry test on both PDKs with `outp`
+# and `outn` at one x. `unpaired` omits `columns`, placing them apart across x
+# and failing symmetry as `columns_test` asserts.
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+_PARAMETERS = pdk_parameters_files(
+    name = "stage_parameters",
+    fields = {"l": "device.core.min_length"},
+    pdks = _PDKS,
+)
+
+_FIXTURES = ("paired", "unpaired")
+
+ledare_exceptions(
+    name = "mirror_y_columns_exceptions",
+    src = "mirror_y_columns_exceptions.txtpb",
+    targets = [":%s" % name for name in _FIXTURES],
+)
+
+[
+    ledare_block(
+        name = name,
+        exceptions = ":mirror_y_columns_exceptions",
+        layout = name + ".stk",
+        parameters_files = _PARAMETERS,
+        parameters_message = "ledare.tests.MinLengthParameters",
+        pdks = PDKS,
+        schematic = "stage.schi.star",
+        deps = ["//ledare/tests:pdk_parameters_py_pb2"],
+    )
+    for name in _FIXTURES
+]
+
+# Asserts on both PDKs that `paired` places `outp` and `outn` at one x with no
+# symmetry mismatches (without `most_gap`), while `unpaired` places them apart
+# across x and reports symmetry mismatches. Small: reads built outputs.
+rust_test(
+    name = "columns_test",
+    size = "small",
+    srcs = ["columns_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":%s_%s_%s" % (name, pdk, suffix)
+        for name in _FIXTURES
+        for pdk in _PDKS
+        for suffix in ("cells.binpb", "symmetry_report")
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "%s_%s_%s" % (var, name, pdk): "$(rlocationpath :%s_%s_%s)" % (name, pdk, suffix)
+        for name in _FIXTURES
+        for pdk in _PDKS
+        for var, suffix in (
+            ("CELLS", "cells.binpb"),
+            ("REPORT", "symmetry_report"),
+        )
+    },
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

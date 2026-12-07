@@ -3267,3 +3267,299 @@ fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
         .collect();
     assert_eq!(pairs, [("r1", "r3")]);
 }
+
+#[test]
+fn mirror_y_columns_emits_correspondence_and_deduplicates_bracketed_contacts() {
+    // Columns standing beside contacts under `mirror_y(columns = {on_c: op_c})`
+    // emit `(on_c@t_up, op_c@t_dn)` in the `MIRROR_Y` correspondence.
+    let beside = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\", pin = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(beside).unwrap();
+    closed(&found);
+    let graph = found.graph.as_option().unwrap();
+    let corr = &graph.correspondences[0];
+    assert_eq!(
+        corr.transform.as_known(),
+        Some(graph_rust_proto::ledare::routing::correspondence::Transform::MIRROR_Y)
+    );
+    let pairs: Vec<(&str, &str)> = corr
+        .pairs
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert!(
+        pairs.contains(&("on_c@t_up", "op_c@t_dn")) || pairs.contains(&("op_c@t_dn", "on_c@t_up")),
+        "{pairs:?}"
+    );
+    // Where paired columns stand in brackets on a single contact, the
+    // contact's via is the column's station and appears once in `pairs`.
+    let bracketed = beside
+        .replace(
+            "wire(\"outn\", contacts(upper, \"outn\"), on_c)",
+            "wire(\"outn\", [contacts(upper, \"outn\"), on_c])",
+        )
+        .replace(
+            "wire(\"outp\", contacts(lower, \"outp\"), op_c)",
+            "wire(\"outp\", [contacts(lower, \"outp\"), op_c])",
+        )
+        .replace(
+            "                right_end(rail_u, upper, ground, lower, rail_l),\n                vss_c := column(\"vss\"),\n                on_c := column(\"outn\", to = \"top\", pin = \"top\"),\n                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),",
+            "                on_c := column(\"outn\", to = \"top\", pin = \"top\"),\n                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),\n                right_end(rail_u, upper, ground, lower, rail_l),\n                vss_c := column(\"vss\"),",
+        );
+    let found_b = expanded(&bracketed).unwrap();
+    closed(&found_b);
+    let corr_b = &found_b.graph.as_option().unwrap().correspondences[0];
+    let unique: std::collections::BTreeSet<(&str, &str)> = corr_b
+        .pairs
+        .iter()
+        .map(|p| {
+            if p.first <= p.second {
+                (p.first.as_str(), p.second.as_str())
+            } else {
+                (p.second.as_str(), p.first.as_str())
+            }
+        })
+        .collect();
+    assert_eq!(unique.len(), corr_b.pairs.len(), "{:?}", corr_b.pairs);
+}
+
+#[test]
+fn track_only_mirror_y_columns_without_row_axis_uses_free_about_fallback() {
+    // In a frame whose rows have no `|`, a track-only `mirror_y(within = ...)`
+    // pairing only columns has `free = [Y]` and still gets a valid native pin
+    // pair in `about` so `graph_rows.rs` accepts it.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                right_end(upper, lower, ground),
+                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"down\"),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                lower := row(\"M2\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"outn\": \"outp\"},
+                    columns = {on_c: op_c},
+                    within = [t_up, t_dn],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(text).unwrap();
+    closed(&found);
+    let corr = &found.graph.as_option().unwrap().correspondences[0];
+    assert_eq!(
+        corr.free.iter().map(|a| a.as_known()).collect::<Vec<_>>(),
+        vec![Some(
+            graph_rust_proto::ledare::routing::correspondence::Axis::Y
+        )]
+    );
+    let about = corr.about.as_option().expect("non-empty about");
+    assert!(
+        !about.first.is_empty() && !about.second.is_empty(),
+        "{about:?}"
+    );
+}
+
+#[test]
+fn whole_frame_mirror_y_columns_joins_axis_height_correspondence() {
+    // In a two-frame layout, a whole-frame `mirror_y(columns = {on_c: op_c})`
+    // puts the paired column stations into the statement's correspondence,
+    // which supplies `AxisHeight.correspondence` for step 2's fill alongside
+    // its self-image rail.
+    let text = "layout(
+    align = \"top\",
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(bias, ground_b),
+                right_end(bias, ground_b),
+            ],
+            rows = [
+                bias := row(\"M0\", sd = \"down\"),
+                ground_b := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(text).unwrap();
+    closed(&found);
+    let [axis] = &found.frame_fills[0].top_to_bottom[..] else {
+        panic!("{:?}", found.frame_fills);
+    };
+    assert_eq!(axis.correspondence, axis.statement);
+    assert_eq!(axis.rails, vec!["ground"]);
+    let corr = found
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .iter()
+        .find(|c| c.name == axis.correspondence)
+        .expect("correspondence present");
+    assert!(
+        corr.pairs.iter().any(|p| {
+            (p.first == "on_c@t_up" && p.second == "op_c@t_dn")
+                || (p.first == "op_c@t_dn" && p.second == "on_c@t_up")
+        }),
+        "{:?}",
+        corr.pairs
+    );
+}
+
+#[test]
+fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
+    // Opposite sides of separate equal-width bands (`Left(upper)` and
+    // `Right(lower)`) are refused by `ends_as_placed`.
+    let opposite = "layout(
+    frames = [
+        frame(
+            columns = [
+                on_c := column(\"outn\", to = \"top\"),
+                left_end(upper, ground, lower),
+                right_end(upper, ground, lower),
+                op_c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"down\"),
+                t_up := track(wire(\"outn\", on_c, contacts(upper, \"outn\"))),
+                ground := rail(\"vss\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                lower := row(\"M2\", sd = \"up\"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+    ],
+)
+";
+    let err = expanded(opposite).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("paired by this `mirror_y`")
+                && m.contains("no place lies between them")),
+        "{err:?}"
+    );
+    // `Left(upper)` with `Within(lower)` on equal-width bands is also refused.
+    let left_within = "layout(
+    frames = [
+        frame(
+            columns = [
+                on_c := column(\"outn\", to = \"top\"),
+                left_end(upper, ground, lower),
+                op_c := column(\"outp\", to = \"bottom\"),
+                right_end(upper, ground, lower),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"down\"),
+                t_up := track(wire(\"outn\", on_c, contacts(upper, \"outn\"))),
+                ground := rail(\"vss\"),
+                t_dn := track(wire(\"outp\", [contacts(lower, \"outp\"), op_c])),
+                lower := row(\"M2\", sd = \"up\"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+    ],
+)
+";
+    let err = expanded(left_within).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("paired by this `mirror_y`")
+                && m.contains("no place lies between them")),
+        "{err:?}"
+    );
+    // On unequal-width bands (`M1 M0` wide vs `M9` narrow), `Within(wide)`
+    // with `Right(narrow)` has a valid x range and succeeds.
+    let unequal = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(wide, narrow, ground),
+                right_end(narrow),
+                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+                right_end(wide, ground),
+            ],
+            rows = [
+                t_pin := track(wire(\"tail\", contacts(wide, \"tail\"))),
+                wide := row(\"M1 M0\", sd = \"up\"),
+                t_up := track(wire(\"outn\", on_c, to = \"right\")),
+                t_dn := track(wire(\"outp\", op_c, to = \"right\")),
+                narrow := row(\"M9\", sd = \"up\"),
+                t_pin2 := track(wire(\"bias\", gate(narrow, \"bias\"))),
+                ground := rail(\"vss\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"outn\": \"outp\"},
+                    columns = {on_c: op_c},
+                    within = [t_up, t_dn],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let ok = expanded(unequal);
+    assert!(ok.is_ok(), "{ok:?}");
+}

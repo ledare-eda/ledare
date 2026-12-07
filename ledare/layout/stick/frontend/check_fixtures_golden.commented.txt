@@ -1170,6 +1170,129 @@ listed: listed_kinds.stk:17:17: `pair`'s contacts of "outp" in its right half ha
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== mirror_y_columns.stk
+passes on: gf180mcuD, sky130A
+listed: mirror_y_columns.stk:22:31: "tail" at the right edge on `t_u1` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_u1 := track(wire("tail", p_u, to = "right")),
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:22:44: "tail" at `p_u` on `t_u1` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_u1 := track(wire("tail", p_u, to = "right")),
+                                           ^^^
+listed: mirror_y_columns.stk:28:17: `upper`'s contacts of "tail" has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                upper := row("M1", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:30:37: "tail" at the left edge on `t_u2_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_u2_extra := track(wire("tail", contacts(upper, "tail"), to = "left")),
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:30:50: "tail" at `upper`'s contacts of "tail" on `t_u2_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_u2_extra := track(wire("tail", contacts(upper, "tail"), to = "left")),
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:34:45: "tail" at `lower`'s contacts of "tail" on `t_l2b` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_l2b := track(wire("tail", contacts(lower, "tail"), p_l)),
+                                            ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:34:70: "tail" at `p_l` on `t_l2b` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_l2b := track(wire("tail", contacts(lower, "tail"), p_l)),
+                                                                     ^^^
+listed: mirror_y_columns.stk:36:17: `lower`'s contacts of "tail" has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                lower := row("M2", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:42:37: "tail" at the left edge on `t_l1_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_l1_extra := track(wire("tail", contacts(lower, "tail"), to = "left")),
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:42:50: "tail" at `lower`'s contacts of "tail" on `t_l1_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_l1_extra := track(wire("tail", contacts(lower, "tail"), to = "left")),
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:62:44: "outn" at `load_n`'s contacts of "outn" on `t_w1` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+                t_w1 := track(wire("outn", contacts(load_n, "outn"), a_c)),
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:64:33: "vdd" at `load_n`'s contacts of "vdd" on `t_mid` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+                    wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
+                                ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:64:58: "vdd" at `load_p`'s contacts of "vdd" on `t_mid` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+                    wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
+                                                         ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:66:44: "outp" at `load_p`'s contacts of "outp" on `t_w2` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+                t_w2 := track(wire("outp", contacts(load_p, "outp"), b_c)),
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns_hint.stk
+passes on: gf180mcuD, sky130A
+listed: mirror_y_columns_hint.stk:11:17: `on_c`'s end at the top edge has no image under the symmetry statement at line 24 that compares it; pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}` (in gf180mcuD, sky130A)
+                on_c := column("outn", to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns_hint.stk:12:17: `op_c`'s end at the bottom edge has no image under the symmetry statement at line 24 that compares it; pair `op_c` and `on_c` in `mirror_y`'s `columns = {op_c: on_c}` (in gf180mcuD, sky130A)
+                op_c := column("outp", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns_hint.stk:16:71: "outn" at `on_c` on `t_outn` has no image under the symmetry statement at line 24 that compares it; pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}` (in gf180mcuD, sky130A)
+                t_outn := track(wire("outn", contacts(upper, "outn"), on_c)),
+                                                                      ^^^^
+listed: mirror_y_columns_hint.stk:20:71: "outp" at `op_c` on `t_outp` has no image under the symmetry statement at line 24 that compares it; pair `op_c` and `on_c` in `mirror_y`'s `columns = {op_c: on_c}` (in gf180mcuD, sky130A)
+                t_outp := track(wire("outp", contacts(lower, "outp"), op_c)),
+                                                                      ^^^^
+
+== mirror_y_columns_over_parts_refused.stk
+passes on: 
+mirror_y_columns_over_parts_refused.stk:12:28: `a` and `b` are images under this mirror_y, which keeps each part on its own side of the frame's axis, but stand over different parts: a part's image is the image set's part of the same word and count (in gf180mcuD, sky130A)
+                    over = outer(contact_set(left(lower), "outn"), 1),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns_pairs_none_hint.stk
+passes on: 
+mirror_y_columns_pairs_none_hint.stk:22:17: this mirror_y pairs none of the 4 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it; pair its mirror columns in `columns = {on_c1: op_c1, on_c2: op_c2}` (in gf180mcuD, sky130A)
+                mirror_y(nets = {"outn": "outp"}, within = [t_up, t_dn]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns_refused.stk
+passes on: 
+mirror_y_columns_refused.stk:19:17: `w_a` is 600 nm wide, where its image under mirror_y, `w_b`, is 300 nm wide: a column and its image are as wide as each other (in gf180mcuD, sky130A)
+                w_a := column("outn", width = 600, to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:33:25: `no_end_pads` releases this join's vias on m2, where its image under mirror_y, "outp" at `w_b` on `t_dn`, whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                        w_a_via := via(w_a, cuts = "two_y"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:33:25: this join states cuts = "two_y", where its image under mirror_y, "outp" at `w_b` on `t_dn`, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)
+                        w_a_via := via(w_a, cuts = "two_y"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:37:85: the free end of a wire on "outn" on `t_end_u` has no image under a symmetry statement, where a free end, which has no place of its own, needs one (in gf180mcuD, sky130A)
+                t_end_u := track(wire("tail", sh_a, to = "left"), wire("outn", w_a, end())),
+                                                                                    ^^^^^
+mirror_y_columns_refused.stk:51:17: `ch_a` and `ch_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `ch_a` left of `ch_b` (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:51:17: `lo_a` and `lo_b` are paired by this `mirror_y`, which holds them at one x, but a `left_of` statement orders `lo_a` left of `lo_b` (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:51:17: `other_c` is a column of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:51:17: `ov_a` and `ov_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3 overlaps in height, so `columns` orders `ov_a` left of `ov_b` (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:51:17: `sh_a` and `sh_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `sh_a` left of `sh_b` (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:85:17: `ab_a` and `ab_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3, m2 overlaps in height, so `columns` orders `ab_a` left of `ab_b` (in gf180mcuD, sky130A)
+                mirror_y(nets = {"outn": "outp"}, columns = {ab_a: ab_b}, about = t_mid),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:91:9: "outn"'s image under the schematic's pairs, "outp", needs the same `no_end_pads` on the same layers (in gf180mcuD, sky130A)
+        no_end_pads(layers = ["m2"], at = [w_a_via], why = "upper join alone"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns_self_refused.stk
+passes on: 
+mirror_y_columns_self_refused.stk:23:57: `vss_c` is paired with itself in this `mirror_y`'s `columns`: under `mirror_y` every unwritten column is already its own image, and holding a column on the frame's vertical axis is `mirror_x(columns = {vss_c: vss_c})` (in gf180mcuD, sky130A)
+                mirror_y(nets = schematic(), columns = {vss_c: vss_c, on_c: op_c, extra: on_c}),
+                                                        ^^^^^
+mirror_y_columns_self_refused.stk:23:90: `on_c` is in two pairs of this statement's `columns`, where a column is in at most one (in gf180mcuD, sky130A)
+                mirror_y(nets = schematic(), columns = {vss_c: vss_c, on_c: op_c, extra: on_c}),
+                                                                                         ^^^^
+
+== mirror_y_columns_unordered_refused.stk
+passes on: 
+mirror_y_columns_unordered_refused.stk:10:17: `on_c` is unordered against `upper`, but under mirror_y `op_c` isn't unordered against `lower`, the band's image: a column and its image are unordered against each other's bands' images, as the correspondence carries one's order to the other (in gf180mcuD, sky130A)
+                on_c := column("outn", unordered = [upper], to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == mirror_y_ends.stk
 passes on: gf180mcuD, sky130A
 

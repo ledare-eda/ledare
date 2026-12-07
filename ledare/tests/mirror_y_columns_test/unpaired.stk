@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The same top-to-bottom stage as `paired.stk` without `columns = {op_c: on_c}`: `op_c` is pushed
+    right of `vss_col` by `spacing(["outp"], ["vss"], times = 30)` while `on_c` is left unpaired, so
+    the lowering places `on_c` tight against `vss_col` at a different x and the symmetry report
+    finds mismatches (`columns_test.rs`).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_col := column("vss"),
+                op_c := column("outp", to = "top", pin = "top"),
+                on_c := column("outn", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                rail_u := rail("vss", contacts(upper, "vss"), vss_col),
+                t_outp := track(wire("outp", contacts(upper, "outp"), op_c)),
+                upper := row("M1", sd = "up"),
+                t_inp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
+                ground := rail("vss", vss_col, pin = True),
+                t_inn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_outn := track(wire("outn", contacts(lower, "outn"), on_c)),
+                rail_l := rail("vss", contacts(lower, "vss"), vss_col),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    statements = [
+        spacing(["outp"], ["vss"], times = 30),
+    ],
+)

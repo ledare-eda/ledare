@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+                on_c1 := column("outn", to = "top"),
+                on_c2 := column("outn", to = "top"),
+                op_c1 := column("outp", to = "bottom"),
+                op_c2 := column("outp", to = "bottom"),
+            ],
+            rows = [
+                upper := row("M1", sd = "down"),
+                t_up := track(wire("outn", on_c1, on_c2)),
+                t_dn := track(wire("outp", op_c1, op_c2)),
+                lower := row("M2", sd = "up"),
+            ],
+            symmetry = [
+                mirror_y(nets = {"outn": "outp"}, within = [t_up, t_dn]),
+            ],
+        ),
+    ],
+)

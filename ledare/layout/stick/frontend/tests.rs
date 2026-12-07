@@ -4566,3 +4566,180 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
         [(Some("d".into()), Some("d".into()))]
     );
 }
+
+#[test]
+fn print_round_trips_mirror_y_columns_and_omits_empty() {
+    let with_columns = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+                a := column(\"outn\", to = \"top\"),
+                b := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), a)),
+                upper := row(\"M1\", sd = \"up\"),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), b)),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outn\": \"outp\"}, columns = {a: b}, within = [t_up, t_dn]),
+            ],
+        ),
+    ],
+)
+";
+    let schema = schema();
+    let doc = read(with_columns, &schema).unwrap();
+    let printed = print(&doc);
+    assert_eq!(printed, with_columns);
+    assert_eq!(format(with_columns).unwrap(), with_columns);
+    assert_eq!(
+        without_ranges(&read(&printed, &schema).unwrap()),
+        without_ranges(&doc)
+    );
+    // An empty `columns = {}` prints without `columns`, keeping existing
+    // `mirror_y` statements byte-identical.
+    let empty = with_columns.replace("columns = {a: b},", "columns = {},");
+    let formatted = format(&empty).unwrap();
+    assert!(
+        formatted.contains("mirror_y(nets = {\"outn\": \"outp\"}, within = [t_up, t_dn])"),
+        "{formatted}"
+    );
+    assert!(!formatted.contains("columns = {"), "{formatted}");
+}
+
+#[test]
+fn mirror_y_unpaired_hint_filters_invalid_candidates() {
+    let mut facts = pair_facts();
+    facts.pdk.layers.insert("m4".to_string());
+    facts.pdk.metals.push("m4".to_string());
+    facts.images = [
+        ("outn", "outp"),
+        ("outp", "outn"),
+        ("inp", "inn"),
+        ("inn", "inp"),
+    ]
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .into();
+    let check_case = |columns: &str, extra_up: &str, extra_dn: &str| {
+        let text = format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+{columns}            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), {extra_up})),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), {extra_dn})),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+"
+        );
+        resolved_with(&text, &facts).unwrap()
+    };
+    // Matching unpaired columns on partner nets get the hint.
+    let ok = check_case(
+        "                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+",
+        "on_c",
+        "op_c",
+    );
+    let hints: Vec<&str> = ok
+        .unpaired
+        .iter()
+        .filter_map(|u| u.hint.as_deref())
+        .collect();
+    assert!(
+        hints.contains(&"pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}`"),
+        "{:?}",
+        ok.unpaired
+    );
+    // Overlapping columns (forced apart) get no hint.
+    let overlap = check_case(
+        "                on_c := column(\"outn\", to = [\"top\", \"bottom\"]),
+                op_c := column(\"outp\", to = [\"top\", \"bottom\"]),
+",
+        "on_c",
+        "op_c",
+    );
+    assert!(
+        overlap.unpaired.iter().all(|u| u.hint.is_none()),
+        "{:?}",
+        overlap.unpaired
+    );
+    // Mismatched layers get no hint.
+    let diff_layer = check_case(
+        "                on_c := column(\"outn\", layer = \"m3\", to = \"top\"),
+                op_c := column(\"outp\", layer = \"m4\", to = \"bottom\"),
+",
+        "on_c",
+        "op_c",
+    );
+    assert!(
+        diff_layer.unpaired.iter().all(|u| u.hint.is_none()),
+        "{:?}",
+        diff_layer.unpaired
+    );
+    // Unmirrored directions (both `to = "top"`) get no hint.
+    let same_dir = check_case(
+        "                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"top\"),
+",
+        "on_c",
+        "op_c",
+    );
+    assert!(
+        same_dir.unpaired.iter().all(|u| u.hint.is_none()),
+        "{:?}",
+        same_dir.unpaired
+    );
+}
+
+#[test]
+fn mirror_y_allows_two_single_station_columns_on_one_cells_row() {
+    // Two single-station columns landing only on straps on one row of cells
+    // may stand on pins one above the other at one x, so the bound-order
+    // refusal excludes that pair (expansion/orders.rs, `columns_order`).
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                a := column(\"topn\", layer = \"m3\"),
+                b := column(\"topp\", layer = \"m3\"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(\"XC\"),
+            ],
+            straps = [
+                strap(\"topn\", [contacts(stage, \"topn\"), a], layer = \"m3\"),
+                strap(\"topp\", [contacts(stage, \"topp\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"topn\": \"topp\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let found = resolved_with(text, &cells_facts());
+    assert!(found.is_ok(), "{found:?}");
+}

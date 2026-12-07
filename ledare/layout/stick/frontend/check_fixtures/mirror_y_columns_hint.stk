@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column("vss"),
+                on_c := column("outn", to = "top"),
+                op_c := column("outp", to = "bottom"),
+            ],
+            rows = [
+                rail_u := rail("vss", vss_c),
+                t_outn := track(wire("outn", contacts(upper, "outn"), on_c)),
+                upper := row("M1", sd = "up"),
+                ground := rail("vss", vss_c),
+                lower := row("M2", sd = "down"),
+                t_outp := track(wire("outp", contacts(lower, "outp"), op_c)),
+                rail_l := rail("vss", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
