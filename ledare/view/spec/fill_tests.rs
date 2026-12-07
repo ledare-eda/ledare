@@ -865,9 +865,21 @@ spec(
         .encode_to_vec()
     };
 
+    let extracted_bytes = Responses {
+        responses: (0..9u32)
+            .map(|i| Response {
+                id: format!("response/{i}/gain/0"),
+                outcome: Some(crate::testing::probe_result(2.5, 1.2, &[])),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+
     let make_check = |with_panel: bool| crate::results::Check {
         reports: vec![report.clone()],
-        extracted: spec_fixtures::protocol::Responses::default().encode_to_vec(),
+        extracted: extracted_bytes.clone(),
         pool: Some(crate::curves::Pool {
             plan: plan_bytes.clone(),
             compiled: compiled.clone(),

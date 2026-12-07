@@ -4274,6 +4274,119 @@ fn a_types_description_reads_into_its_type() {
 }
 
 #[test]
+fn a_types_result_may_not_declare_an_extension_range() {
+    use buffa::UnknownFieldData::{LengthDelimited, Varint};
+    use buffa_descriptor::generated::descriptor::descriptor_proto::ExtensionRange;
+
+    let text = |text: &str| LengthDelimited(text.as_bytes().to_vec());
+    let encoded_role = |r: &TypeRole| {
+        LengthDelimited(description(vec![
+            (1, text(&r.field)),
+            (2, text(&r.reference)),
+            (3, Varint(u64::from(r.repeated))),
+        ]))
+    };
+    let base = &types()[4]; // `settling`: SettlingParameters / SettlingResult reaching Track
+    let with_extension_range = |message_name: &str| -> FileDescriptorSet {
+        let mut set = base.descriptors.clone();
+        let mut found = false;
+        for file in &mut set.file {
+            for message in &mut file.message_type {
+                if message.name.as_deref() == Some(message_name) {
+                    message.extension_range.push(ExtensionRange {
+                        start: Some(100),
+                        end: Some(200),
+                        ..Default::default()
+                    });
+                    found = true;
+                }
+            }
+        }
+        assert!(found, "message {message_name} not found in descriptors");
+        set
+    };
+    let description_for = |fds: &FileDescriptorSet| {
+        let mut fields = vec![
+            (1, text("Settling")),
+            (2, text(&base.parameters)),
+            (3, text(&base.result)),
+            (4, LengthDelimited(fds.encode_to_vec())),
+            (6, Varint(1)),
+        ];
+        for r in &base.roles {
+            fields.push((7, encoded_role(r)));
+        }
+        description(fields)
+    };
+
+    let make_schema = |fds: FileDescriptorSet, measurement: MeasurementType| {
+        Schema::new(
+            fds,
+            "ledare.format_test.TestParameters",
+            "ledare.format_test.TestRequirements",
+            "ledare.Condition",
+            vec![measurement],
+            &ports(),
+        )
+    };
+
+    // 1. Conforming result is accepted by both `from_description` and `Schema::new`.
+    let clean = MeasurementType::from_description(&base.name, &description_for(&base.descriptors))
+        .expect("conforming description");
+    assert!(make_schema(base.descriptors.clone(), clean).is_ok());
+
+    // 2. Parameters may declare an extension range; only the result is restricted.
+    let params_ext = with_extension_range("SettlingParameters");
+    let with_ext_params =
+        MeasurementType::from_description(&base.name, &description_for(&params_ext))
+            .expect("parameters with extension range accepted");
+    assert!(make_schema(params_ext, with_ext_params).is_ok());
+
+    // 3. Result message itself declaring an extension range is refused by both
+    // `from_description` and `Schema::new`.
+    let direct_ext = with_extension_range("SettlingResult");
+    let err = MeasurementType::from_description(&base.name, &description_for(&direct_ext))
+        .expect_err("result with extension range refused");
+    assert_eq!(
+        err,
+        "settling's description: ledare.format_test.SettlingResult declares an extension range, \
+         which a measurement type's result may not: state the figure as a field of the result's \
+         message"
+    );
+    let mut direct_type = base.clone();
+    direct_type.descriptors = direct_ext.clone();
+    let schema_err = make_schema(direct_ext, direct_type)
+        .err()
+        .expect("Schema::new refuses direct extension range");
+    assert_eq!(
+        schema_err,
+        "settling: ledare.format_test.SettlingResult declares an extension range, which a \
+         measurement type's result may not: state the figure as a field of the result's message"
+    );
+
+    // 4. Nested message reachable from the result (`Track`) declaring an
+    // extension range is refused by both `from_description` and `Schema::new`.
+    let nested_ext = with_extension_range("Track");
+    let err = MeasurementType::from_description(&base.name, &description_for(&nested_ext))
+        .expect_err("nested message with extension range refused");
+    assert_eq!(
+        err,
+        "settling's description: ledare.format_test.Track declares an extension range, which a \
+         measurement type's result may not: state the figure as a field of the result's message"
+    );
+    let mut nested_type = base.clone();
+    nested_type.descriptors = nested_ext.clone();
+    let schema_err = make_schema(nested_ext, nested_type)
+        .err()
+        .expect("Schema::new refuses nested extension range");
+    assert_eq!(
+        schema_err,
+        "settling: ledare.format_test.Track declares an extension range, which a measurement \
+         type's result may not: state the figure as a field of the result's message"
+    );
+}
+
+#[test]
 fn every_fixture_use_gives_each_parameter_once() {
     // As a proto, which no reader read: the typical DC state's fixture and
     // an activity's, each given its parameter twice.

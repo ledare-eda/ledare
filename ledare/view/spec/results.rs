@@ -1042,11 +1042,15 @@ impl Filler<'_> {
         let responses: protocol::Responses = build_decode::decode(&check.extracted)
             .map_err(|e| one(format!("the pool's extractions don't decode: {e}")))?;
         let expected = ExpectedResults::from_loaded(self.loaded);
-        let outcomes: HashMap<&str, &Option<Outcome>> = responses
-            .responses
-            .iter()
-            .map(|response| (response.id.as_str(), &response.outcome))
-            .collect();
+        let mut outcomes: HashMap<&str, &Option<Outcome>> = HashMap::new();
+        for response in &responses.responses {
+            if outcomes
+                .insert(response.id.as_str(), &response.outcome)
+                .is_some()
+            {
+                return Err(one(format!("{} is extracted twice", response.id)));
+            }
+        }
 
         let mut lines = Vec::new();
         let mut returned = Vec::new();
@@ -1458,15 +1462,16 @@ impl Filler<'_> {
             return Err(unjoined);
         }
         let mut call_figures = figures(&check.figures)?;
-        // Never display a figure for a call whose extraction is present and
-        // refused by `decode_result`, even if `--figures` and `--calls` were
-        // supplied independently.
+        // Keep a figure only where its call has a matching, successfully
+        // decoded extraction, so missing or refused extractions never display
+        // figures even when `--figures` and `--calls` are supplied
+        // independently.
         call_figures.retain(|figure| {
             let id = format!("{}/{}/{}/0", figure.test, figure.condition, figure.measure);
-            match outcomes.get(id.as_str()).copied() {
-                Some(outcome) => self.decoded(&expected, &id, Some(outcome)).is_ok(),
-                None => true,
-            }
+            matches!(
+                outcomes.get(id.as_str()).copied(),
+                Some(outcome) if self.decoded(&expected, &id, Some(outcome)).is_ok()
+            )
         });
         Ok(proto::Results {
             netlist: netlist.to_string(),

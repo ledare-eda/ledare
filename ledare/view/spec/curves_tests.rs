@@ -696,6 +696,17 @@ fn all_curves_lifts_the_budget_for_curves_figures_and_operating_points() {
             "amp_0",
             [34.0, 31.0, 33.0],
         );
+        check.extracted = Responses {
+            responses: (0..4)
+                .map(|i| Response {
+                    id: format!("response/{i}/gain/0"),
+                    outcome: Some(crate::testing::probe_result(2.5, 1.2, &[])),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+        .encode_to_vec();
         check.pool = Some(pool_of("curves_all_curves", calls()));
         check.figures = vec![figures.encode_to_vec()];
         check
@@ -905,6 +916,17 @@ fn dropped_list_holds_only_trimmed_calls_never_failed_or_curve_less_calls() {
         "amp_0",
         [34.0, 31.0, 33.0],
     );
+    check.extracted = Responses {
+        responses: (0..4)
+            .map(|i| Response {
+                id: format!("response/{i}/gain/0"),
+                outcome: Some(crate::testing::probe_result(2.5, 1.2, &[])),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+    .encode_to_vec();
     check.pool = Some(view_pool);
     check.figures = vec![figures.encode_to_vec()];
     let view = crate::testing::made_with(Some(check), None);
@@ -1341,7 +1363,17 @@ spec(
     };
     let check = crate::results::Check {
         reports: vec![report],
-        extracted: Responses::default().encode_to_vec(),
+        extracted: Responses {
+            responses: (0..24u32)
+                .map(|c| Response {
+                    id: format!("response/{c}/gain/0"),
+                    outcome: Some(crate::testing::probe_result(2.5, 1.2, &[])),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
         pool: Some(pool),
         figures: vec![figures.encode_to_vec()],
         block_under_test: None,

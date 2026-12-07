@@ -4,16 +4,17 @@
 //! Each call's extraction, as the pool keeps it by its id
 //! (`extracted.binpb`, rounds.rs's `collected`): a message of the result type
 //! that its call's measurement type declares (`Description.result`), decoded
-//! by the types' descriptors and validated so every `ledare.Quantity` field of
-//! every visited message (declared fields, including unset fields' and empty
-//! collections' `(ledare.dimension)` annotations, plus set registered
-//! extensions recursively) has a valid `(ledare.dimension)`, and every present
-//! quantity has both `value` and `unit` in the exact unit string stated by its
-//! field's `(ledare.dimension)` (unless `"any"`), or why the call has none — a
-//! type's error, the runner's refusal, a result of another message type, or a
-//! quantity missing its value/unit or in another unit than its field states;
-//! and the figures that a spec's expressions read of it, as a Python spec's
-//! test read its measurement's result (`scope::read`).
+//! by the types' descriptors and validated so neither the result message nor
+//! any message reachable through its fields declares an extension range, every
+//! `ledare.Quantity` field of every visited message (including unset fields'
+//! and empty collections' `(ledare.dimension)` annotations) has a valid
+//! `(ledare.dimension)`, and every present quantity has both `value` and
+//! `unit` in the exact unit string stated by its field's `(ledare.dimension)`
+//! (unless `"any"`), or why the call has none — a type's error, the runner's
+//! refusal, a result of another message type, an extension range on the result
+//! schema, or a quantity missing its value/unit or in another unit than its
+//! field states; and the figures that a spec's expressions read of it, as a
+//! Python spec's test read its measurement's result (`scope::read`).
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -124,12 +125,14 @@ impl ExpectedResults {
     }
 }
 
-/// Caches `ledare.Quantity`'s pool index and each `ledare.Quantity` field's or
-/// extension's validated `(ledare.dimension)` option (keyed by
+/// Caches `ledare.Quantity`'s pool index, whether each root result message
+/// (and everything its fields reach) is free of extension ranges, and each
+/// `ledare.Quantity` field's validated `(ledare.dimension)` option (keyed by
 /// `(MessageIndex, field_number)`), so validating a population of many samples
-/// parses each field's dimension once.
+/// checks each schema and parses each field's dimension once.
 struct DimensionCache {
     quantity: Option<MessageIndex>,
+    extension_free: HashMap<MessageIndex, Result<(), String>>,
     fields: HashMap<(MessageIndex, u32), Result<String, String>>,
 }
 
@@ -137,6 +140,7 @@ impl DimensionCache {
     fn new(pool: &DescriptorPool) -> Self {
         Self {
             quantity: pool.message_index(QUANTITY),
+            extension_free: HashMap::new(),
             fields: HashMap::new(),
         }
     }
@@ -145,25 +149,37 @@ impl DimensionCache {
         self.quantity == Some(index)
     }
 
+    fn check_no_extension_ranges(
+        &mut self,
+        pool: &DescriptorPool,
+        root: MessageIndex,
+    ) -> Result<(), &str> {
+        let entry = self
+            .extension_free
+            .entry(root)
+            .or_insert_with(|| spec_format::check_result_no_extension_ranges(pool, root));
+        entry.as_ref().map(|&()| ()).map_err(String::as_str)
+    }
+
     fn dimension(
         &mut self,
         owner: MessageIndex,
+        owner_name: &str,
         field: &FieldDescriptor,
-        full_name: impl FnOnce() -> String,
     ) -> Result<&str, &str> {
         let key = (owner, field.number());
         let entry = self.fields.entry(key).or_insert_with(|| {
+            let full_name = format!("{owner_name}.{}", field.name());
             let Some(dimension) = field
                 .options()
                 .and_then(|options| options.extension(&DIMENSION))
             else {
                 return Err(format!(
-                    "{}: a Quantity field states its dimension, [(ledare.dimension) = \"V/V\"], or \"any\"",
-                    full_name()
+                    "{full_name}: a Quantity field states its dimension, [(ledare.dimension) = \"V/V\"], or \"any\""
                 ));
             };
             if let Err(error) = quantity::check_dimension(&dimension) {
-                return Err(format!("{}: {error}", full_name()));
+                return Err(format!("{full_name}: {error}"));
             }
             Ok(dimension)
         });
@@ -324,33 +340,22 @@ struct Validator<'a> {
     cache: &'a mut DimensionCache,
 }
 
-/// Identifies a declared field or registered extension on a visited message.
-struct CheckedField<'a> {
-    owner: MessageIndex,
-    field: &'a FieldDescriptor,
-    segment_name: &'a str,
-}
-
 impl Validator<'_> {
     fn check_field(
         &mut self,
-        target: CheckedField<'_>,
-        full_name: impl FnOnce() -> String,
+        owner: MessageIndex,
+        owner_name: &str,
+        field: &FieldDescriptor,
         value: Option<&Field>,
         path: &PathNode<'_>,
         problems: &mut Vec<String>,
     ) {
-        let CheckedField {
-            owner,
-            field,
-            segment_name,
-        } = target;
         match field.kind() {
             FieldKind::Singular(SingularKind::Message(index)) => {
                 if self.cache.is_quantity(index) {
                     // Check the field's `(ledare.dimension)` annotation even
                     // when unset, matching `quantity.py`'s `_problems`.
-                    let dimension = match self.cache.dimension(owner, field, full_name) {
+                    let dimension = match self.cache.dimension(owner, owner_name, field) {
                         Ok(dimension) => dimension,
                         Err(error) => {
                             problems.push(error.to_string());
@@ -360,14 +365,14 @@ impl Validator<'_> {
                     if let Some(Field::Message(inner)) = value {
                         let at = PathNode::Field {
                             parent: path,
-                            name: segment_name,
+                            name: field.name(),
                         };
                         check_quantity(inner, dimension, &at, problems);
                     }
                 } else if let Some(Field::Message(inner)) = value {
                     let at = PathNode::Field {
                         parent: path,
-                        name: segment_name,
+                        name: field.name(),
                     };
                     self.check_message(inner, &at, problems);
                 }
@@ -376,7 +381,7 @@ impl Validator<'_> {
                 if self.cache.is_quantity(index) {
                     // Check the field's `(ledare.dimension)` annotation even
                     // when the repeated field is empty, matching `quantity.py`.
-                    let dimension = match self.cache.dimension(owner, field, full_name) {
+                    let dimension = match self.cache.dimension(owner, owner_name, field) {
                         Ok(dimension) => dimension,
                         Err(error) => {
                             problems.push(error.to_string());
@@ -386,7 +391,7 @@ impl Validator<'_> {
                     if let Some(Field::List(elements)) = value {
                         let field_path = PathNode::Field {
                             parent: path,
-                            name: segment_name,
+                            name: field.name(),
                         };
                         for (i, element) in elements.iter().enumerate() {
                             if let Field::Message(inner) = element {
@@ -401,7 +406,7 @@ impl Validator<'_> {
                 } else if let Some(Field::List(elements)) = value {
                     let field_path = PathNode::Field {
                         parent: path,
-                        name: segment_name,
+                        name: field.name(),
                     };
                     for (i, element) in elements.iter().enumerate() {
                         if let Field::Message(inner) = element {
@@ -421,7 +426,7 @@ impl Validator<'_> {
                 if self.cache.is_quantity(index) {
                     // Check the field's `(ledare.dimension)` annotation even
                     // when the map is empty, matching `quantity.py`.
-                    let dimension = match self.cache.dimension(owner, field, full_name) {
+                    let dimension = match self.cache.dimension(owner, owner_name, field) {
                         Ok(dimension) => dimension,
                         Err(error) => {
                             problems.push(error.to_string());
@@ -434,7 +439,7 @@ impl Validator<'_> {
                         }
                         let field_path = PathNode::Field {
                             parent: path,
-                            name: segment_name,
+                            name: field.name(),
                         };
                         let mut keyed_problems: Vec<(&MapKey, Vec<String>)> = Vec::new();
                         for (key, entry) in map.iter() {
@@ -463,7 +468,7 @@ impl Validator<'_> {
                     }
                     let field_path = PathNode::Field {
                         parent: path,
-                        name: segment_name,
+                        name: field.name(),
                     };
                     let mut keyed_problems: Vec<(&MapKey, Vec<String>)> = Vec::new();
                     for (key, entry) in map.iter() {
@@ -499,53 +504,28 @@ impl Validator<'_> {
     ) {
         let owner = message.message_index();
         let descriptor = self.pool.message(owner);
+        let owner_name = descriptor.full_name();
         for field in descriptor.fields() {
             self.check_field(
-                CheckedField {
-                    owner,
-                    field,
-                    segment_name: field.name(),
-                },
-                || format!("{}.{}", descriptor.full_name(), field.name()),
+                owner,
+                owner_name,
+                field,
                 message.field_by_number(field.number()),
                 path,
                 problems,
             );
         }
-        if !descriptor.extension_ranges().is_empty() {
-            for extension in self.pool.extensions_of(owner) {
-                let field = extension.field();
-                let Some(set) = message.field_by_number(field.number()) else {
-                    continue;
-                };
-                // Only set extensions are checked, matching `quantity.py`'s
-                // `message.ListFields()` (skip empty repeated lists).
-                if matches!(set, Field::List(elements) if elements.is_empty()) {
-                    continue;
-                }
-                self.check_field(
-                    CheckedField {
-                        owner,
-                        field,
-                        segment_name: extension.json_key(),
-                    },
-                    || extension.full_name().to_string(),
-                    Some(set),
-                    path,
-                    problems,
-                );
-            }
-        }
     }
 }
 
 /// Decodes and validates one extraction outcome for call `id` against the
-/// result type declared in `expected` and every `ledare.Quantity` field's
-/// stated `(ledare.dimension)` unit (unless `"any"`), including unset/empty
-/// quantity fields' annotations and set registered extensions. Every runner
-/// evaluation, verification `Show`-request emission, and spec-view decode
-/// passes through this boundary so no custom producer or replayed
-/// `--extracted` file can supply a wrong message type or unit.
+/// result type declared in `expected`, refusing any result schema that
+/// declares an extension range and holding every `ledare.Quantity` field to
+/// its stated `(ledare.dimension)` unit (unless `"any"`), including unset/empty
+/// quantity fields' annotations. Every runner evaluation, verification
+/// `Show`-request emission, and spec-view decode passes through this boundary
+/// so no custom producer or replayed `--extracted` file can supply a wrong
+/// message type, an extensible result schema, or a wrong unit.
 pub fn decode_result(
     pool: &Arc<DescriptorPool>,
     expected: &ExpectedResults,
@@ -585,6 +565,9 @@ fn decode_result_cached(
                     declared.type_name, declared.result
                 ));
             };
+            if let Err(why) = cache.check_no_extension_ranges(pool, msg_idx) {
+                return Err(format!("{measure} ({}): {why}", declared.type_name));
+            }
             let mut message = DynamicMessage::new(pool.clone(), msg_idx);
             message
                 .merge_with_options(&packed.payload, &build_decode::options())
@@ -698,16 +681,16 @@ impl Extracted {
 mod tests {
     use std::sync::Arc;
 
-    use buffa::{ExtensionSet, MessageField};
+    use buffa::{ExtensionSet, MessageField, UnknownField, UnknownFieldData, UnknownFields};
     use buffa_descriptor::DescriptorPool;
+    use buffa_descriptor::generated::descriptor::descriptor_proto::ExtensionRange;
     use buffa_descriptor::generated::descriptor::{FieldOptions, FileDescriptorSet};
-    use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut};
     use quantity_rust_proto::ledare::DIMENSION;
 
     use super::{DeclaredResult, ExpectedResults, decode_result};
     use crate::protocol;
     use crate::protocol::response::Outcome;
-    use crate::tests::{descriptors, quantity};
+    use crate::tests::descriptors;
 
     fn mutate_runner_descriptors(
         edit: impl FnOnce(&mut buffa_descriptor::generated::descriptor::FileDescriptorProto),
@@ -798,38 +781,88 @@ mod tests {
             "got {err:?}"
         );
         assert!(err.contains("level"), "got {err:?}");
+    }
 
-        // An extension missing `(ledare.dimension)` is ignored while unset
-        // (matching `quantity.py`'s `ListFields`), and refused once set, naming
-        // the extension's qualified full name.
-        let pool = mutate_runner_descriptors(|file| {
-            let ext = file
-                .extension
-                .iter_mut()
-                .find(|e| e.name.as_deref() == Some("load"))
-                .expect("load extension");
-            ext.options = MessageField::none();
+    #[test]
+    fn results_with_extension_ranges_are_refused_while_unknown_fields_stay_allowed() {
+        let expected = expected_probe();
+
+        // 1. Conforming result is accepted, including when the wire payload
+        // carries an ordinary unknown field (not an extension range).
+        let clean_pool = Arc::new(DescriptorPool::new(descriptors()).expect("clean pool"));
+        let mut unknown = UnknownFields::new();
+        unknown.push(UnknownField {
+            number: 999,
+            data: UnknownFieldData::Varint(42),
         });
-        assert!(decode_result(&pool, &expected, "check/0/gain/0", Some(&empty_packed())).is_ok());
-
-        let mut msg =
-            DynamicMessage::new_by_name(pool.clone(), "ledare.runner_test.ProbeResult").unwrap();
-        let ext = pool
-            .extension_by_name("ledare.runner_test.load")
-            .expect("load extension");
-        msg.try_set(ext.field(), quantity(&pool, 1.0, "V"))
-            .expect("set load");
-        let set_packed = Outcome::Result(Box::new(protocol::Packed {
+        let mut with_unknown = Vec::new();
+        unknown.write_to(&mut with_unknown);
+        let unknown_packed = Outcome::Result(Box::new(protocol::Packed {
             type_name: "ledare.runner_test.ProbeResult".to_string(),
-            payload: msg.encode_to_vec(),
+            payload: with_unknown,
             ..Default::default()
         }));
-        let err = decode_result(&pool, &expected, "check/0/gain/0", Some(&set_packed))
-            .expect_err("set extension missing dimension");
+        assert!(
+            decode_result(
+                &clean_pool,
+                &expected,
+                "check/0/gain/0",
+                Some(&unknown_packed)
+            )
+            .is_ok()
+        );
+
+        // 2. Result message declaring an extension range is refused.
+        let direct_pool = mutate_runner_descriptors(|file| {
+            let msg = file
+                .message_type
+                .iter_mut()
+                .find(|m| m.name.as_deref() == Some("ProbeResult"))
+                .expect("ProbeResult");
+            msg.extension_range.push(ExtensionRange {
+                start: Some(100),
+                end: Some(200),
+                ..Default::default()
+            });
+        });
+        let err = decode_result(
+            &direct_pool,
+            &expected,
+            "check/0/gain/0",
+            Some(&empty_packed()),
+        )
+        .expect_err("result with extension range");
         assert_eq!(
             err,
-            "gain (probe): ledare.runner_test.load: a Quantity field states its dimension, \
-             [(ledare.dimension) = \"V/V\"], or \"any\""
+            "gain (probe): ledare.runner_test.ProbeResult declares an extension range, which a \
+             measurement type's result may not: state the figure as a field of the result's message"
+        );
+
+        // 3. Nested message reachable from the result (`ProbeStep`) declaring
+        // an extension range is refused even when unset on the wire.
+        let nested_pool = mutate_runner_descriptors(|file| {
+            let msg = file
+                .message_type
+                .iter_mut()
+                .find(|m| m.name.as_deref() == Some("ProbeStep"))
+                .expect("ProbeStep");
+            msg.extension_range.push(ExtensionRange {
+                start: Some(100),
+                end: Some(200),
+                ..Default::default()
+            });
+        });
+        let err = decode_result(
+            &nested_pool,
+            &expected,
+            "check/0/gain/0",
+            Some(&empty_packed()),
+        )
+        .expect_err("nested message with extension range");
+        assert_eq!(
+            err,
+            "gain (probe): ledare.runner_test.ProbeStep declares an extension range, which a \
+             measurement type's result may not: state the figure as a field of the result's message"
         );
     }
 }

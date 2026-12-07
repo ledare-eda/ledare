@@ -52,6 +52,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from google.protobuf import descriptor_pb2, message_factory
 from google.protobuf.descriptor import Descriptor, FileDescriptor
 from google.protobuf.message import Message
 
@@ -134,12 +135,53 @@ def _simulations(
     return found
 
 
+# `descriptor_pb2` has no stubs, so `DescriptorProto` comes from its descriptor.
+_DESCRIPTOR_PROTO: Any = message_factory.GetMessageClass(
+    descriptor_pb2.DESCRIPTOR.message_types_by_name["DescriptorProto"]
+)
+
+
+def _check_result_schema(measurement_type: MeasurementType[Any, Any]) -> None:
+    """Refuses a measurement type whose result message, or any message
+    reachable through its fields (nested, repeated, or map values), declares
+    an extension range. Parameters keep their extensions."""
+    root = measurement_type.result.DESCRIPTOR
+    assert root is not None
+    visited: set[str] = set()
+    pending: list[Descriptor] = [root]
+    while pending:
+        descriptor = pending.pop()
+        if descriptor.full_name in visited:
+            continue
+        visited.add(descriptor.full_name)
+        proto = _DESCRIPTOR_PROTO()
+        descriptor.CopyToProto(proto)
+        if proto.extension_range:
+            raise ProtocolError(
+                f"{type(measurement_type).__name__}: {descriptor.full_name} "
+                "declares an extension range, which a measurement type's result "
+                "may not: state the figure as a field of the result's message"
+            )
+        for field in descriptor.fields:
+            nested = field.message_type
+            if nested is None:
+                continue
+            if nested.GetOptions().map_entry:
+                entry = nested.fields_by_name["value"].message_type
+                if entry is not None:
+                    pending.append(entry)
+            else:
+                pending.append(nested)
+
+
 def _checked(measurement_type: MeasurementType[Any, Any], result: object) -> Message:
     """`result`, which the type extracted or a `show` request supplied, if it
-    is a message of its result type whose every quantity has its value and its
-    unit, the exact unit that its field's `(ledare.dimension)` states (or any
-    valid unit where that is `"any"`, `quantity.check_result`); raises
-    ProtocolError or QuantityError otherwise."""
+    is a message of its result type (declaring no extension ranges) whose every
+    quantity has its value and its unit, the exact unit that its field's
+    `(ledare.dimension)` states (or any valid unit where that is `"any"`,
+    `quantity.check_result`); raises ProtocolError or QuantityError
+    otherwise."""
+    _check_result_schema(measurement_type)
     kind = measurement_type.result
     if not isinstance(result, kind):
         raise ProtocolError(
@@ -313,6 +355,7 @@ def describe(
     parameters = measurement_type.parameters.DESCRIPTOR
     result = measurement_type.result.DESCRIPTOR
     assert parameters is not None and result is not None
+    _check_result_schema(measurement_type)
     found = description_pb2.Description(
         type=type(measurement_type).__name__,
         parameters=parameters.full_name,

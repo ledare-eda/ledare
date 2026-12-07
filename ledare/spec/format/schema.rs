@@ -16,7 +16,8 @@ use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FeatureSet, FieldDescriptorProto, FileDescriptorSet,
 };
 use buffa_descriptor::{
-    DescriptorPool, FieldDescriptor, FieldKind, MessageDescriptor, ScalarType, SingularKind,
+    DescriptorPool, FieldDescriptor, FieldKind, MessageDescriptor, MessageIndex, ScalarType,
+    SingularKind,
 };
 use quantity_rust_proto::ledare::DIMENSION;
 
@@ -103,8 +104,51 @@ impl MeasurementType {
         if described.parameters.is_empty() || described.result.is_empty() {
             return Err(wrong("it names no parameters' or result's message"));
         }
+        if !described.descriptors.file.is_empty() {
+            let pool = DescriptorPool::new(described.descriptors.clone())
+                .map_err(|error| wrong(&format!("its descriptors don't link: {error}")))?;
+            if let Some(root) = pool.message_index(&described.result) {
+                check_result_no_extension_ranges(&pool, root).map_err(|why| wrong(&why))?;
+            }
+        }
         Ok(described)
     }
+}
+
+/// Refuses a measurement type's result message if it or any message reachable
+/// through its fields (singular, repeated, or map values) declares an
+/// extension range.
+pub fn check_result_no_extension_ranges(
+    pool: &DescriptorPool,
+    root: MessageIndex,
+) -> Result<(), String> {
+    let mut visited = BTreeSet::new();
+    let mut pending = vec![root];
+    while let Some(index) = pending.pop() {
+        if !visited.insert(index) {
+            continue;
+        }
+        let descriptor = pool.message(index);
+        if !descriptor.extension_ranges().is_empty() {
+            return Err(format!(
+                "{} declares an extension range, which a measurement type's result may not: \
+                 state the figure as a field of the result's message",
+                descriptor.full_name()
+            ));
+        }
+        for field in descriptor.fields() {
+            match field.kind() {
+                FieldKind::Singular(SingularKind::Message(child))
+                | FieldKind::List(SingularKind::Message(child))
+                | FieldKind::Map {
+                    value: SingularKind::Message(child),
+                    ..
+                } => pending.push(child),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A `RoleField` of a description, by its field numbers.
@@ -236,6 +280,11 @@ impl Schema {
         for (name, roles) in &described {
             roles_agree(&pool, name, &by_name[name].parameters, roles)?;
             keywords_apart(&pool, name, &by_name[name].parameters)?;
+            let result_idx = pool
+                .message_index(&by_name[name].result)
+                .expect("checked above");
+            check_result_no_extension_ranges(&pool, result_idx)
+                .map_err(|why| format!("{name}: {why}"))?;
         }
         if ports.is_empty() {
             return Err("the block under test has no ports".to_string());

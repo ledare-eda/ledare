@@ -160,7 +160,6 @@ rust_test(
     edition = RUST_EDITION,
     env = {"BENCH_VIEW_TEST_DESCRIPTORS": "$(rlocationpath :bench_view_test_descriptors)"},
     deps = [
-        "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "@rules_rust//rust/runfiles",
     ],

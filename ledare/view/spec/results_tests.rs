@@ -1228,7 +1228,7 @@ mod reading {
     }
 
     #[test]
-    fn figure_for_unit_mismatched_extraction_is_dropped_by_view() {
+    fn figure_for_mismatched_or_missing_extraction_is_dropped_and_duplicate_ids_are_refused() {
         use buffa::Message;
 
         let pool = std::sync::Arc::new(
@@ -1242,20 +1242,8 @@ mod reading {
                 ("high", crate::testing::quantity(&pool, 1200.0, "mV")),
             ],
         );
-        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
-        found.extracted = extracted(vec![
-            ("response/0/gain/0", probe_result(2.5, 1.2, &[])),
-            (
-                "response/1/gain/0",
-                Outcome::Result(Box::new(Packed {
-                    type_name: "ledare.bench_view_test.ProbeResult".into(),
-                    payload: bad_payload,
-                    ..Default::default()
-                })),
-            ),
-        ]);
         let fig_responses = spec_fixtures::protocol::Responses {
-            responses: [0u32, 1u32]
+            responses: [0u32, 1u32, 2u32]
                 .into_iter()
                 .map(|c| spec_fixtures::protocol::Response {
                     id: format!("response/{c}/gain/0"),
@@ -1270,6 +1258,22 @@ mod reading {
                 .collect(),
             ..Default::default()
         };
+
+        // 1. Condition 0 has a conforming extraction (kept), condition 1 has a
+        // same-dimension unit mismatch (`mV` in `V`, dropped), and condition 2
+        // has no extraction at all (dropped).
+        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        found.extracted = extracted(vec![
+            ("response/0/gain/0", probe_result(2.5, 1.2, &[])),
+            (
+                "response/1/gain/0",
+                Outcome::Result(Box::new(Packed {
+                    type_name: "ledare.bench_view_test.ProbeResult".into(),
+                    payload: bad_payload,
+                    ..Default::default()
+                })),
+            ),
+        ]);
         found.figures = vec![fig_responses.encode_to_vec()];
         let view = made_with(Some(found), None);
         let res = results(&view, false);
@@ -1292,6 +1296,29 @@ mod reading {
             "got {:?}",
             bad_returned.error
         );
+        let missing_returned = res
+            .returned
+            .iter()
+            .find(|r| r.test == "response" && r.condition == 2 && r.measure == "gain")
+            .expect("returned entry for condition 2");
+        assert_eq!(missing_returned.error, "the pool extracted no result of it");
+
+        // 2. Empty extractions keep zero figures.
+        let mut empty = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        empty.figures = vec![fig_responses.encode_to_vec()];
+        let empty_view = made_with(Some(empty), None);
+        assert!(results(&empty_view, false).figures.is_empty());
+
+        // 3. Duplicate extraction IDs fail the view with the same message as
+        // `Extracted::new`.
+        let mut duplicate = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        duplicate.extracted = extracted(vec![
+            ("response/0/gain/0", probe_result(2.5, 1.2, &[])),
+            ("response/0/gain/0", probe_result(3.0, 1.2, &[])),
+        ]);
+        let err = crate::testing::made_of(crate::testing::SPEC, Some(duplicate), None)
+            .expect_err("duplicate extraction IDs must be refused");
+        assert_eq!(err, vec!["response/0/gain/0 is extracted twice"]);
     }
 
     #[test]

@@ -161,20 +161,24 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 
 - **`extract`** gives the result from `results.sessions`, each simulation's
   `Result`s (`measurement_type.Result`, requiring `AnalysisResult.ground`) in
-  its plan's order. It gives each quantity figure of a field that states a
-  dimension in the exact unit string stated by its field's `(ledare.dimension)`
-  (never a level for such a field, since a dimension may not be a level; a spec
-  that holds a figure as a level states its limit in the level, into which the
+  its plan's order. Neither the result message nor any message reachable through
+  its fields (singular, repeated, or map values) may declare an extension range:
+  state every figure as a field of the result's message (parameters keep their
+  extensions). It gives each quantity figure of a field that states a dimension
+  in the exact unit string stated by its field's `(ledare.dimension)` (never a
+  level for such a field, since a dimension may not be a level; a spec that
+  holds a figure as a level states its limit in the level, into which the
   expectation converts the value; a field of `"any"` takes any valid unit,
-  levels included, and cannot be typed by a spec). Both the type's program (on
-  `extract`, for the author's diagnostic right at extraction, and on `show`) and
-  the spec runner's extraction boundary (used by spec evaluation, verification
-  `show`-request generation, and spec views, so custom protocol executables and
-  replayed `--extracted` files are held to the same contract across declared
-  fields and set registered extensions alike) refuse a result of another message
-  type than the type declares or with any quantity in another unit string — even
-  one of the same dimension — naming the type, the field's path, both units and
-  what to change. It leaves unset a figure that it can't find, as a unity-gain
+  levels included, and cannot be typed by a spec). The type's program (at
+  `--describe`, on `extract` for the author's diagnostic right at extraction,
+  and on `show`), description loading (`spec_format`), and the spec runner's
+  extraction boundary (used by spec evaluation, verification `show`-request
+  generation, and spec views, so custom protocol executables and replayed
+  `--extracted` files are held to the same contract) refuse a result whose
+  schema declares an extension range, a result of another message type than the
+  type declares, or any quantity in another unit string — even one of the same
+  dimension — naming the type, the field's path or message, both units and what
+  to change. It leaves unset a figure that it can't find, as a unity-gain
   frequency where the gain never falls to 1, and raises for results that it
   can't read at all. It reads no condition: what it needs beside its results is
   a parameter, or a role's value in the fixture. A `Result` reads the vectors of
@@ -731,16 +735,19 @@ Those directories have limits:
 
 A type and its tests written against an earlier Ledare need these changes:
 
-- **A result's quantities are returned in their fields' stated units**: each
-  quantity figure of a measurement type's result field that states a dimension
-  must be returned in the exact unit string stated by its field's
-  `(ledare.dimension)` (a field of `"any"` is unchanged and accepts any valid
-  unit, levels included). A downstream type (whether built on `program.py` or a
-  custom protocol executable) that returns another unit than its field states
-  now fails at extraction and at the runner's boundary, with a message naming
-  the type, the field's path, both units and what to change (return it in the
-  field's unit, or state the returned unit on the field; for a level, return it
-  in the field's linear unit and let the spec state its limit in the level).
+- **A result's quantities are returned in their fields' stated units, with no
+  extension ranges**: neither a measurement type's result message nor any
+  message reachable through its fields may declare an extension range (state
+  every figure as a field; parameters keep their extensions), and each quantity
+  figure of a result field that states a dimension must be returned in the exact
+  unit string stated by its field's `(ledare.dimension)` (a field of `"any"` is
+  unchanged and accepts any valid unit, levels included). A downstream type
+  (whether built on `program.py` or a custom protocol executable) that declares
+  an extension range on its result or returns another unit than its field states
+  now fails with a message naming the type, the message or field's path, both
+  units and what to change (return it in the field's unit, or state the returned
+  unit on the field; for a level, return it in the field's linear unit and let
+  the spec state its limit in the level).
 - **Vectors are named by Ledare's labels**, in simulated and synthetic plots
   alike, never by ngspice's names: a DC sweep is `sweep`, not `v(v-sweep)`; a
   source's current is `i(VDD)`, not `i(vvdd)`; a probe's voltage is

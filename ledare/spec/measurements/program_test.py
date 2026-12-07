@@ -426,9 +426,9 @@ class RequestTest(unittest.TestCase):
 
         class _GivesComplex:
             parameters = AmplifierOffsetParameters
-            result = quantity_test_pb2.Requirements
+            result = quantity_test_pb2.Measured
 
-            def __init__(self, given: quantity_test_pb2.Requirements) -> None:
+            def __init__(self, given: quantity_test_pb2.Measured) -> None:
                 self.given = given
 
             def plan(
@@ -443,10 +443,10 @@ class RequestTest(unittest.TestCase):
                 parameters: AmplifierOffsetParameters,
                 fixture: Fixture,
                 results: Results,
-            ) -> quantity_test_pb2.Requirements:
+            ) -> quantity_test_pb2.Measured:
                 return self.given
 
-        good = quantity_test_pb2.Requirements(
+        good = quantity_test_pb2.Measured(
             min_gain=Quantity(value=100.0, unit="V/V"),
             currents=[Quantity(value=1e-6, unit="A")],
             stage=quantity_test_pb2.Stage(max_delay=Quantity(value=1e-9, unit="s")),
@@ -455,24 +455,20 @@ class RequestTest(unittest.TestCase):
             dimensions={"w": Quantity(value=2.0, unit="um")},
         )
         response = _answer(_GivesComplex(good), _request(_offset(), "extract"))
-        self.assertEqual(unpack(response.result, quantity_test_pb2.Requirements), good)
+        self.assertEqual(unpack(response.result, quantity_test_pb2.Measured), good)
         for given, words in (
             (
-                quantity_test_pb2.Requirements(
-                    min_gain=Quantity(value=40.0, unit="dB")
-                ),
+                quantity_test_pb2.Measured(min_gain=Quantity(value=40.0, unit="dB")),
                 '_GivesComplex: min_gain is in "dB", a level, where its field states '
                 '"V/V": return it in "V/V", and let the spec state its limit in "dB"',
             ),
             (
-                quantity_test_pb2.Requirements(
-                    currents=[Quantity(value=1e-6, unit="uA")]
-                ),
+                quantity_test_pb2.Measured(currents=[Quantity(value=1e-6, unit="uA")]),
                 '_GivesComplex: currents[0] is in "uA", where its field states "A": '
                 'return it in "A", or state [(ledare.dimension) = "uA"] on the field',
             ),
             (
-                quantity_test_pb2.Requirements(
+                quantity_test_pb2.Measured(
                     stage=quantity_test_pb2.Stage(
                         max_delay=Quantity(value=1.0, unit="ns")
                     )
@@ -482,7 +478,7 @@ class RequestTest(unittest.TestCase):
                 "field",
             ),
             (
-                quantity_test_pb2.Requirements(
+                quantity_test_pb2.Measured(
                     voltages={"out": Quantity(value=900.0, unit="mV")}
                 ),
                 "_GivesComplex: voltages['out'] is in \"mV\", where its field states "
@@ -495,6 +491,104 @@ class RequestTest(unittest.TestCase):
                     _answer(_GivesComplex(given), _request(_offset(), "extract"))
                 )
                 self.assertIn(words, error)
+
+    def test_a_result_with_an_extension_range_is_refused(self) -> None:
+        """`describe`, `extract` and `show` refuse a result message that
+        declares an extension range directly or reaches one through a nested
+        field, while parameters remain free to declare extension ranges."""
+
+        class _DirectExt:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.Requirements
+
+            def plan(
+                self, parameters: AmplifierOffsetParameters, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.Requirements:
+                return quantity_test_pb2.Requirements()
+
+            def show(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+                result: quantity_test_pb2.Requirements,
+            ) -> object:
+                return _offset_figure()
+
+        class _NestedExt:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.ReachesExtensions
+
+            def plan(
+                self, parameters: AmplifierOffsetParameters, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.ReachesExtensions:
+                return quantity_test_pb2.ReachesExtensions()
+
+        class _ExtParameters:
+            parameters = quantity_test_pb2.Requirements
+            result = AmplifierOffsetResult
+
+            def plan(
+                self, parameters: quantity_test_pb2.Requirements, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: quantity_test_pb2.Requirements,
+                fixture: Fixture,
+                results: Results,
+            ) -> AmplifierOffsetResult:
+                return AmplifierOffsetResult(offset=Quantity(value=0.0, unit="V"))
+
+        want = (
+            "ledare.quantity_test.Requirements declares an extension range, which "
+            "a measurement type's result may not: state the figure as a field of "
+            "the result's message"
+        )
+        with self.assertRaisesRegex(ProtocolError, f"_DirectExt: {want}"):
+            program.describe(_DirectExt())
+        self.assertIn(
+            f"_DirectExt: {want}",
+            _error(_answer(_DirectExt(), _request(_offset(), "extract"))),
+        )
+        self.assertIn(
+            f"_DirectExt: {want}",
+            _error(
+                _answer(
+                    _DirectExt(),
+                    _request(
+                        _offset(), "show", result=pack(quantity_test_pb2.Requirements())
+                    ),
+                )
+            ),
+        )
+        with self.assertRaisesRegex(ProtocolError, f"_NestedExt: {want}"):
+            program.describe(_NestedExt())
+        self.assertIn(
+            f"_NestedExt: {want}",
+            _error(_answer(_NestedExt(), _request(_offset(), "extract"))),
+        )
+        # Parameters may still declare extension ranges.
+        described = program.describe(_ExtParameters())
+        self.assertEqual(described.parameters, "ledare.quantity_test.Requirements")
+        self.assertEqual(described.result, "ledare.measurements.AmplifierOffsetResult")
 
     def test_a_type_of_one_stage_plans_no_step(self) -> None:
         step = Step((Simulation((Op(),)),), NamedValue(name="stages", value=1))

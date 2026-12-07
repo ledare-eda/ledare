@@ -97,7 +97,7 @@ pub use roles::{
 };
 pub use schema::{
     ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, PortKinds, Schema,
-    TypeRole, field_type, is_nanometres, named_elements,
+    TypeRole, check_result_no_extension_ranges, field_type, is_nanometres, named_elements,
 };
 pub use transient::{
     PULSE, PULSE_TIMES, PWL, TRANSIENTS, pulse_levels, pulse_times, pwl_points, source_values,

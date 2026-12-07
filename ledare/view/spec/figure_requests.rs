@@ -250,17 +250,12 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use buffa::{
-        ExtensionSet, Message, MessageField, UnknownField, UnknownFieldData, UnknownFields,
-    };
+    use buffa::{Message, MessageField, UnknownField, UnknownFieldData, UnknownFields};
     use buffa_descriptor::DescriptorPool;
     use buffa_descriptor::generated::descriptor::descriptor_proto::ExtensionRange;
-    use buffa_descriptor::generated::descriptor::field_descriptor_proto::{Label, Type};
-    use buffa_descriptor::generated::descriptor::{FieldDescriptorProto, FieldOptions};
     use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
     use compile_rust_proto::ledare::sim::Fixture;
     use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
-    use quantity_rust_proto::ledare::DIMENSION;
     use spec_format::FileDescriptorSet;
     use spec_runner::protocol;
     use spec_runner::protocol::request::Call;
@@ -363,39 +358,8 @@ mod tests {
             .rlocation(std::env::var("BENCH_VIEW_TEST_DESCRIPTORS").expect("descriptors env"))
             .expect("descriptors file");
         let descriptors_bytes = std::fs::read(desc_path).expect("read descriptors");
-        let mut extended_fds =
-            FileDescriptorSet::decode_from_slice(&descriptors_bytes).expect("decode fds");
-        {
-            let file = extended_fds
-                .file
-                .iter_mut()
-                .find(|f| f.package.as_deref() == Some("ledare.bench_view_test"))
-                .expect("bench_view_test.proto");
-            let probe_result = file
-                .message_type
-                .iter_mut()
-                .find(|m| m.name.as_deref() == Some("ProbeResult"))
-                .expect("ProbeResult");
-            probe_result.extension_range.push(ExtensionRange {
-                start: Some(100),
-                end: Some(200),
-                ..Default::default()
-            });
-            let mut options = FieldOptions::default();
-            options.set_extension(&DIMENSION, "V".to_string());
-            file.extension.push(FieldDescriptorProto {
-                name: Some("extra_v".to_string()),
-                number: Some(100),
-                label: Some(Label::LABEL_OPTIONAL),
-                r#type: Some(Type::TYPE_MESSAGE),
-                type_name: Some(".ledare.Quantity".to_string()),
-                extendee: Some(".ledare.bench_view_test.ProbeResult".to_string()),
-                options: MessageField::some(options),
-                ..Default::default()
-            });
-        }
-        let extended_descriptors_bytes = extended_fds.encode_to_vec();
-        let pool = Arc::new(DescriptorPool::new(extended_fds).expect("pool"));
+        let fds = FileDescriptorSet::decode_from_slice(&descriptors_bytes).expect("decode fds");
+        let pool = Arc::new(DescriptorPool::new(fds.clone()).expect("pool"));
 
         let dir =
             std::env::temp_dir().join(format!("ledare_figure_requests_{}", std::process::id()));
@@ -416,7 +380,6 @@ mod tests {
             "good/0/probe/0",
             "bad_unit/0/probe/0",
             "bad_level/0/probe/0",
-            "bad_ext/0/probe/0",
             "bad_type/0/probe/0",
         ];
         let plan = Preparation {
@@ -481,25 +444,12 @@ mod tests {
         std::fs::write(&first_inputs_path, first_inputs.encode_to_vec()).expect("first_inputs");
         std::fs::write(&compiled_path, b"").expect("compiled");
         std::fs::write(&simulations_path, b"").expect("simulations");
-        std::fs::write(&desc_path_out, &extended_descriptors_bytes).expect("descriptors");
+        std::fs::write(&desc_path_out, &descriptors_bytes).expect("descriptors");
         std::fs::write(&type_path, description_bytes(&descriptors_bytes)).expect("type");
-
-        let mut bad_ext_msg = dyn_message(
-            &pool,
-            "ledare.bench_view_test.ProbeResult",
-            vec![("gain", dyn_quantity(&pool, 10.0, "V/V"))],
-        );
-        let extra_v = pool
-            .extension_by_name("ledare.bench_view_test.extra_v")
-            .expect("extra_v");
-        bad_ext_msg
-            .try_set(extra_v.field(), dyn_quantity(&pool, 900.0, "mV"))
-            .expect("set extra_v");
 
         // Supply one valid extraction alongside a same-dimension unit mismatch
         // (`mV` where `high` states `V`), a level (`dB` where `gain` states
-        // `V/V`), a set extension in the wrong unit (`mV` where `extra_v`
-        // states `V`), and a wrong declared message type (`ProbeParameters`).
+        // `V/V`), and a wrong declared message type (`ProbeParameters`).
         let extracted = protocol::Responses {
             responses: vec![
                 packed_response(
@@ -526,15 +476,6 @@ mod tests {
                     "ledare.bench_view_test.ProbeResult",
                     vec![("gain", dyn_quantity(&pool, 20.0, "dB"))],
                 ),
-                protocol::Response {
-                    id: "bad_ext/0/probe/0".to_string(),
-                    outcome: Some(Outcome::Result(Box::new(Packed {
-                        type_name: "ledare.bench_view_test.ProbeResult".to_string(),
-                        payload: bad_ext_msg.encode_to_vec(),
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                },
                 packed_response(
                     &pool,
                     "bad_type/0/probe/0",
@@ -588,6 +529,34 @@ mod tests {
         assert!(
             std::fs::read(&out_path).expect("read empty").is_empty(),
             "all-invalid show requests file should be empty"
+        );
+
+        // A type whose result (or a nested message it reaches, here `ProbeSpan`)
+        // declares an extension range is refused at description load.
+        let mut ext_fds = fds;
+        let file = ext_fds
+            .file
+            .iter_mut()
+            .find(|f| f.package.as_deref() == Some("ledare.bench_view_test"))
+            .expect("bench_view_test.proto");
+        let span = file
+            .message_type
+            .iter_mut()
+            .find(|m| m.name.as_deref() == Some("ProbeSpan"))
+            .expect("ProbeSpan");
+        span.extension_range.push(ExtensionRange {
+            start: Some(100),
+            end: Some(200),
+            ..Default::default()
+        });
+        std::fs::write(&type_path, description_bytes(&ext_fds.encode_to_vec()))
+            .expect("ext description");
+        let err = run_with_args(&args).expect_err("extensible result refused");
+        assert_eq!(
+            err,
+            "probe's description: ledare.bench_view_test.ProbeSpan declares an extension range, \
+             which a measurement type's result may not: state the figure as a field of the \
+             result's message"
         );
 
         let _ = std::fs::remove_dir_all(&dir);

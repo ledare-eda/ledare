@@ -97,27 +97,12 @@ message ProbeResult {
   ledare.Quantity anything = 9 [(ledare.dimension) = "any"];
   // A singular nested message holding quantities.
   ProbeStep step = 10;
-
-  extensions 100 to 199;
 }
 
 message ProbeStep {
   repeated ledare.Quantity settling = 1 [(ledare.dimension) = "s"];
   // A condition of each step, which `is_true` holds true.
   bool settled = 2;
-
-  extensions 100 to 199;
-}
-
-extend ProbeResult {
-  ledare.Quantity load = 100 [(ledare.dimension) = "V"];
-  ledare.Quantity extra_anything = 101 [(ledare.dimension) = "any"];
-  repeated ledare.Quantity extra_levels = 102 [(ledare.dimension) = "V"];
-  ProbeStep extra_step = 103;
-}
-
-extend ProbeStep {
-  ledare.Quantity step_load = 100 [(ledare.dimension) = "V"];
 }
 
 message ProbeGroup {
