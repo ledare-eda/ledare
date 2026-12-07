@@ -792,15 +792,16 @@ fn parse_with(
         if !checked.insert(node) {
             continue;
         }
-        let first = node
-            .split('.')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if let Some(instance) = instances.get(&first) {
+        // ngspice names a node inside an instance by the instance's name, a
+        // dot and its own, so only a node of a dot can be one; `x0` alone
+        // beside X0 is a node of its own.
+        let Some((first, _)) = node.split_once('.') else {
+            continue;
+        };
+        if let Some(instance) = instances.get(&first.to_ascii_lowercase()) {
             return Err(SpiceError(format!(
                 "{module}: the node {node} is named as a node inside {}, line {}, which ngspice \
-                 would join it to",
+                 would join it to; rename the net",
                 instance.name().unwrap_or_default(),
                 instance.line
             )));

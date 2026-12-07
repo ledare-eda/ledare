@@ -348,15 +348,21 @@ description
 - A net that is no port is on two pins at least, and a port on one: the build
   refuses a net on one pin, naming the module's nearest net, as a mistyped name
   is a second net. A script leaves a pin open on purpose with `no_connect()` in
-  its net's place,
-  `instance("X1", child("comparator"), outn = no_connect(), ...)`, which puts it
-  on a net of its own, `X1.outn`, or `no_connect("spare")`'s; a drawing can't,
-  so a schematic that must is a script. A port that no pin is on says so, as the
+  its net's place: `outn = no_connect()` among the pins of an instance `XC` puts
+  its pin `outn` on a net of its own, `XC.outn`, and
+  `outn = no_connect("spare")` on the net `spare`; a drawing can't, so a
+  schematic that must is a script. A port that no pin is on says so, as the
   capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
   changes the circuit. A bench's netlist isn't held to it.
 - No two of a module's nets, and no two of its parts, differ only in case, as
   `en` and `eN` do: SPICE reads them as one, so the schematic's build refuses
   them where they are written.
+- No net's first name, all of it before its first `.`, is `x` or `X` and a
+  number without a leading zero, as `x2`'s and `X1.y`'s are (`x2a`, `x01` and
+  `xx1` pass): the extraction names its devices `X0`, `X1`, ..., and the nodes
+  of a net `x2`, `x2.t0`, ..., which ngspice would read as nodes inside the
+  device `X2`. The schematic's build refuses them where they are written. A part
+  named `X1` is fine, but a net named after its pin, `X1.outn`, isn't.
 - A schematic is pure by construction: a file is data, and a script calls only
   what its host gives it, so the build caches the circuit that it makes.
 - Declare schematic requirements in the file's `intents`, a list of the

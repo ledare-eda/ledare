@@ -207,6 +207,54 @@ fn enforces_nets_rule_when_enabled_and_skips_when_disabled() {
 }
 
 #[test]
+fn refuses_a_net_that_begins_with_an_extracted_devices_name() {
+    // MP's source and body on `x2`, and MN, renamed `X1`, with its source
+    // and body on the pin-form net of its body, `X1.b`.
+    let mut s = base_inverter();
+    s.parts[1].name = "X1".to_string();
+    s.wires[0] = wire(
+        "a",
+        vec![pin("MP", "g"), WireStep::Track(Track::X(8)), pin("X1", "g")],
+    );
+    s.wires[2] = wire("y", vec![pin("MP", "d"), pin("X1", "d")]);
+    s.labels = vec![
+        pin_label("x2", "MP", "s"),
+        pin_label("x2", "MP", "b"),
+        pin_label("X1.b", "X1", "s"),
+        pin_label("X1.b", "X1", "b"),
+    ];
+    s.ports[2].no_connect = true;
+    s.ports[3].no_connect = true;
+    let errs = resolve(&s).unwrap_err();
+    let refused: Vec<&str> = errs
+        .iter()
+        .map(|e| e.message.as_str())
+        .filter(|message| message.contains("the extraction gives a device"))
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            "net `X1.b` begins with `X1`, a name that the extraction gives a device (X0, X1, \
+             ...): ngspice would read the net's extracted nodes (`X1.b.t0`, ...) as nodes \
+             inside that device; rename it",
+            "net `x2` begins with `x2`, a name that the extraction gives a device (X0, X1, ...): \
+             ngspice would read the net's extracted nodes (`x2.t0`, ...) as nodes inside that \
+             device; rename it",
+        ],
+        "{errs:?}"
+    );
+    // A bench fixture's nets are its format's to refuse.
+    s.check_nets_rule = false;
+    let errs = resolve(&s).err().unwrap_or_default();
+    assert!(
+        !errs
+            .iter()
+            .any(|e| e.message.contains("the extraction gives a device")),
+        "{errs:?}"
+    );
+}
+
+#[test]
 fn refuses_nets_and_parts_that_differ_only_in_case() {
     // MN's source and body on `VSS`, two pins, beside the port `vss`.
     let mut s = base_inverter();

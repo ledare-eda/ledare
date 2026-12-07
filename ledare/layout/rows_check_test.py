@@ -328,8 +328,8 @@ def _symmetric(t: _Kind) -> _Rows:
     nets (M5, M6) and with one (M8, M9), and a device that is its own image
     (M7)."""
     devices = {
-        "M1": (t(1000, multiplier=2), "x1", "g1", "t1", t.bulk),
-        "M2": (t(1000, multiplier=2), "x2", "g2", "t1", t.bulk),
+        "M1": (t(1000, multiplier=2), "xa", "g1", "t1", t.bulk),
+        "M2": (t(1000, multiplier=2), "xb", "g2", "t1", t.bulk),
         "M3": (t(1000, fingers=2), "y1", "clk", "t2", t.bulk),
         "M4": (t(1000, fingers=2), "y2", "clk", "t2", t.bulk),
         "M5": (t(1000), "z1", "h1", "u1", t.bulk),
@@ -359,8 +359,8 @@ def _unalike(t: _Kind) -> _Rows:
         "M7": (t(1000, fingers=4), "f", "a", "c", t.bulk),
         "M8": (t(1000, fingers=4), "e", "b", "d", t.bulk),
         "M9": (t(1000, fingers=2), t.bulk, "b", "d", t.bulk),
-        "MA": (t(1000), "x1", "o1", "u", t.bulk),
-        "MB": (t(1000), "x2", "o2", "u", t.bulk),
+        "MA": (t(1000), "xa", "o1", "u", t.bulk),
+        "MB": (t(1000), "xb", "o2", "u", t.bulk),
         "MC": (t(1000, fingers=2), "o2", "bias", t.bulk, t.bulk),
     }
     b = t.bulk
@@ -400,10 +400,10 @@ def _marked(t: _Kind) -> _Rows:
         "M4": (t(3000, fingers=2), "m2", "g3", "f", b),
         "M5": (t(1000), "p", "g5", "q", b),
         "M6": (t(1000), "q", "g6", "r", b),
-        "M7": (t(n), "x1", "h", "n1", b),
+        "M7": (t(n), "xa", "h", "n1", b),
         "M8": (t(2000), "n1", "k", "t", b),
         "M9": (t(2000), "n2", "k", "t", b),
-        "M10": (t(n), "x2", "h", "n2", b),
+        "M10": (t(n), "xb", "h", "n2", b),
     }
     picture = (
         f"tap {b}\nM1 ~ M2\nM3 ~ M4\ntap {b}\nM5 / M6\nM7 ~ M8 | M9 ~ M10\ntap {b}"
@@ -469,8 +469,8 @@ def _dummies_at_bulk(t: _Kind) -> _Rows:
     b = t.bulk
     devices = {
         "M1": (t(1000, fingers=4), "a", "g", b, b),
-        "M3": (t(1000, fingers=2), "x1", "h1", b, b),
-        "M4": (t(1000, fingers=2), "x2", "h2", b, b),
+        "M3": (t(1000, fingers=2), "xa", "h1", b, b),
+        "M4": (t(1000, fingers=2), "xb", "h2", b, b),
     }
     picture = f"tap {b}\nM1 | M1\nM3 | M4\ntap {b}"
     block = _block(f"dummies_at_bulk_{t.name}", devices, pairs=(("M3", "M4"),))
@@ -536,8 +536,8 @@ def _dummies_one_finger_pair(t: _Kind) -> _Rows:
     whose head reaches past its gate as the dummy's does."""
     b = t.bulk
     devices = {
-        "M1": (t(1000), "x1", "h", b, b),
-        "M2": (t(1000), "x2", "h", b, b),
+        "M1": (t(1000), "xa", "h", b, b),
+        "M2": (t(1000), "xb", "h", b, b),
     }
     picture = f"tap {b}\nM1 | M2\ntap {b}"
     block = _block(f"dummies_one_finger_pair_{t.name}", devices, pairs=(("M1", "M2"),))

@@ -68,9 +68,14 @@ and by value:
 - A node or a pin is names of letters, digits and `_`, the first beginning with
   a letter or `_`, joined by `.`; in Magic's own text, before the extraction
   names its nets, a name that Magic made up ends in `#`. It isn't `gnd` or `0`,
-  nor `temper`, in any case, on which ngspice 47 crashes, nor a node whose first
-  name is an X card's, in any case, which ngspice would join to the node of that
-  name inside the instance (`x0.11` to node 11 of a GF180MCU poly resistor).
+  nor `temper`, in any case, on which ngspice 47 crashes, nor a node of two
+  names or more whose first is an X card's, in any case, which ngspice would
+  join to the node of that name inside the instance (`x0.11` to node 11 of a
+  GF180MCU poly resistor). The first name alone, `x0` beside X0, is a node of
+  its own, which the grammar and the deck compiler take; a block's net that
+  begins with a name that the extraction gives a device is refused in its
+  schematic (schematics.md, "A manufacturable module's net doesn't begin with a
+  name that the extraction gives a device").
 - The subcircuit's name is letters, digits and `_`, beginning with a letter, and
   not `temper`, `gnd` or `0`, in any case (`reserved_subcircuit`): ngspice
   crashes on `temper` in an X card, and reads `gnd` as `0` in an X card but not

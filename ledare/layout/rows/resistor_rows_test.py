@@ -38,13 +38,13 @@ def _block(
     netlist.add("MP", core.pmos(w=2000, l=least), d="y", g="a", s="vdd", b="vdd")
     netlist.add("MN", core.nmos(w=1000, l=least), d="y", g="a", s="vss", b="vss")
     netlist.add("MP2", core.pmos(w=2000, l=least), d="y", g="a", s="vdd", b="vdd")
-    nets = [("vdd", "x1"), ("vdd", "x2"), ("x1", "y"), ("x2", "y")]
+    nets = [("vdd", "xa"), ("vdd", "xb"), ("xa", "y"), ("xb", "y")]
     for k, ((a, b), m) in enumerate(zip(nets, multipliers, strict=True), start=1):
         unit = pdk.resistor_class("poly_high").resistor(l=units.um(2), multiplier=m)
         netlist.add(f"R{k}", unit, a=a, b=b, body="vss")
     block = netlist.build(
         "resistor_rows",
-        [inout(n) for n in ("a", "y", "x1", "x2")] + [supply("vdd"), ground("vss")],
+        [inout(n) for n in ("a", "y", "xa", "xb")] + [supply("vdd"), ground("vss")],
     )
     devices = block.module.netlist.devices
     mosfets = {d.name: d.mosfet for d in devices if d.WhichOneof("kind") == "mosfet"}

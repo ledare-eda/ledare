@@ -667,6 +667,40 @@ class RefusedTest(unittest.TestCase):
             _refused("dut", [resistor, "R0 x0.11 b 1000"], pdk), "inside X0"
         )
 
+    def test_a_node_named_as_an_instance_alone(self) -> None:
+        """A node of an instance's name alone, `x0` beside X0, is a node of
+        its own, as `n0` is: ngspice names a node inside X0 `x0.<node>`.
+        The netlister writes it, as Magic's nodes of a block's net `x0`
+        would be."""
+        pdk = pdk_testing.load("gf180mcuD")
+        resistor = "X0 a b b ppolyf_u_1k r_width=1u r_length=10u"
+        output = _ngspice(
+            f"* an instance's name alone\n{_models(pdk)}"
+            f".subckt bare a b\n{resistor}\nR0 a x0 3000\nR1 x0 b 1000\n.ends bare\n"
+            f".subckt apart a b\n{resistor}\nR0 a n0 3000\nR1 n0 b 1000\n.ends apart\n"
+            "VA a 0 1\nXbare a 0 bare\nXapart a 0 apart\n"
+            ".control\nset numdgt=17\nop\n"
+            "print v(xbare.x0) v(xapart.n0) @r.xbare.x0.rt1[i] @r.xapart.x0.rt1[i]\n"
+            ".endc\n.end\n"
+        )
+        self.assertAlmostEqual(_printed(output, "v(xbare.x0)"), 0.25, delta=1e-12)
+        self.assertAlmostEqual(_printed(output, "v(xapart.n0)"), 0.25, delta=1e-12)
+        self.assertAlmostEqual(
+            _printed(output, "@r.xbare.x0.rt1[i]")
+            / _printed(output, "@r.xapart.x0.rt1[i]"),
+            1,
+            delta=1e-12,
+        )
+        netlister_testing.circuit(
+            _deck_package(
+                _block("bare", ["a", "b"], [resistor, "R0 a x0 3000", "R1 x0 b 1000"])
+            ),
+            pdk,
+            stress_scales={"bare": 1.0}
+            if simulation_lib.simulation_of(pdk).HasField("stress_subcircuits")
+            else None,
+        )
+
     def test_a_parameter_of_an_r_or_a_c_card(self) -> None:
         """ngspice takes a capacitor's `m=` and a resistor's `m=`, `r=` and
         `scale=` as changing it, which the grammar refuses, and which a typed

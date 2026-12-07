@@ -32,10 +32,10 @@
 //!   beginning with a letter or "_", joined by "." (`XX1.mid`, `out.t3`).
 //!   Not `gnd` or `0`, in any case, which ngspice takes as the global
 //!   ground; not `temper`, on which ngspice 47 crashes, taking it for an
-//!   expression's temperature; and not one whose first name is an X card's,
-//!   in any case, as ngspice names a node inside an instance by the
-//!   instance's name and its own, `x0.d` for `d` in X0, and would join the
-//!   two.
+//!   expression's temperature; and not one of two names or more whose first
+//!   is an X card's, in any case, as ngspice names a node inside an instance
+//!   by the instance's name and its own, `x0.d` for `d` in X0, and would
+//!   join the two. `x0` alone is a node of its own.
 //! - A value, of an R or a C card or of a parameter, is a number of
 //!   ledare/circuit/cards.rs's form, without a scale's suffix on an R card,
 //!   whose value ngspice reads otherwise (`4k7`), and of an R card at least
@@ -439,15 +439,15 @@ pub fn body(module: &Module, cards: &Cards, vocabulary: &Vocabulary) -> Result<B
         if !checked.insert(node) {
             continue;
         }
-        let first = node
-            .split('.')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if let Some(instance) = instances.get(&first) {
+        // Only a net of a dot can be one inside an instance: `x0` alone
+        // beside X0 is a net of its own.
+        let Some((first, _)) = node.split_once('.') else {
+            continue;
+        };
+        if let Some(instance) = instances.get(&first.to_ascii_lowercase()) {
             return Err(format!(
                 "{}: the net {node} is named as a net inside {instance}, which ngspice would \
-                 join it to",
+                 join it to; rename the net",
                 module.name
             ));
         }

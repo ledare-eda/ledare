@@ -73,7 +73,7 @@ pub use intents::{
     SYMMETRIC, aging_critical, dummy_switch, forward_biased, parasitic_symmetry, word_of,
 };
 pub use keywords::{DefaultValue, Keyword};
-pub use names::{NAME_FORM, NET_FORM, Name, Net, NotOfItsForm};
+pub use names::{NAME_FORM, NET_FORM, Name, Net, NotOfItsForm, extracted_device_name};
 pub use parts::{instance, open_pin, pin};
 pub use ports::{
     BIAS, CLOCK, EDGES, GROUND, INOUT, INP, OUT, PORT_WORDS, PortWord, SUPPLY, edge_named,

@@ -65,7 +65,7 @@ resistor_chain = schematic_script(
 
 @schematic_script(parameters=CaseParameters)
 def resistors_between(p: CaseParameters, pdk: Pdk) -> str:
-    """PMOS current sources of two fingers each, from vdd to x1 and x2,
+    """PMOS current sources of two fingers each, from vdd to xa and xb,
     each through a resistor of two strips, 2 um long, to y1 and y2, the
     drains of an NMOS pair of two fingers each."""
     least = pdk.device_class("core").min_length_nm
@@ -75,14 +75,14 @@ def resistors_between(p: CaseParameters, pdk: Pdk) -> str:
         inp("bias"),
         inp("inp"),
         inp("inn"),
-        out("x1"),
-        out("x2"),
+        out("xa"),
+        out("xb"),
         ground("vss"),
     ])
-    pmos("MP1", "core", d = "x1", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
-    pmos("MP2", "core", d = "x2", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
-    resistor("R1", "poly_high", a = "y1", b = "x1", body = "vss", l = 2000, multiplier = 2)
-    resistor("R2", "poly_high", a = "y2", b = "x2", body = "vss", l = 2000, multiplier = 2)
+    pmos("MP1", "core", d = "xa", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
+    pmos("MP2", "core", d = "xb", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
+    resistor("R1", "poly_high", a = "y1", b = "xa", body = "vss", l = 2000, multiplier = 2)
+    resistor("R2", "poly_high", a = "y2", b = "xb", body = "vss", l = 2000, multiplier = 2)
     nmos("MN1", "core", d = "y1", g = "inp", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
     nmos("MN2", "core", d = "y2", g = "inn", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
     intents([symmetric("MP1", "MP2"), symmetric("R1", "R2"), symmetric("MN1", "MN2")])

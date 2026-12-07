@@ -686,6 +686,65 @@ fn nets_and_parts_that_differ_only_in_case_are_problems() {
 }
 
 #[test]
+fn a_net_that_begins_with_an_extracted_devices_name_is_a_problem() {
+    for (net, first) in [
+        ("x2", Some("x2")),
+        ("X10.y", Some("X10")),
+        ("x2.t0", Some("x2")),
+        ("X0", Some("X0")),
+    ] {
+        assert_eq!(extracted_device_name(net), first, "{net}");
+    }
+    for net in [
+        "x", "xa", "x2a", "xx1", "XX1.mid", "mx", "a.x2", "x2\n", "x01", "X00.y",
+    ] {
+        assert_eq!(extracted_device_name(net), None, "{net:?}");
+    }
+    let nand = |kind: module::Kind| {
+        let mut nand = module(
+            "m",
+            vec![
+                port("a", port::Role::SIGNAL),
+                port("X1", port::Role::SIGNAL),
+                port("y", port::Role::SIGNAL),
+                port("vss", port::Role::GROUND),
+            ],
+            &["x2", "mx"],
+            vec![
+                nmos("M1", ["y", "a", "x2", "vss"]),
+                nmos("M2", ["x2", "X1", "mx", "vss"]),
+                nmos("M3", ["mx", "a", "vss", "vss"]),
+            ],
+            vec![],
+            vec![],
+        );
+        nand.kind = kind.into();
+        problems_of(vec![nand])
+    };
+    let refused: Vec<String> = nand(module::Kind::MANUFACTURABLE)
+        .into_iter()
+        .filter(|problem| problem.contains("the extraction gives a device"))
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            "m: net 'X1' begins with X1, a name that the extraction gives a device (X0, X1, ...): \
+             ngspice would read the net's extracted nodes (X1.t0, ...) as nodes inside that \
+             device; rename it",
+            "m: net 'x2' begins with x2, a name that the extraction gives a device (X0, X1, ...): \
+             ngspice would read the net's extracted nodes (x2.t0, ...) as nodes inside that \
+             device; rename it",
+        ]
+    );
+    // A testbench isn't extracted.
+    assert!(
+        !nand(module::Kind::TESTBENCH)
+            .iter()
+            .any(|problem| problem.contains("the extraction gives a device"))
+    );
+}
+
+#[test]
 fn a_gcd_of_positive_terms() {
     assert_eq!(gcd(12, 18), 6);
     assert_eq!(gcd(i64::MAX, i64::MAX), i64::MAX as u64);

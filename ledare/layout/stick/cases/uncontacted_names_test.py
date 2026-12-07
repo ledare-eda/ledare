@@ -324,11 +324,11 @@ class UncontactedNamesTest(unittest.TestCase):
                     )
 
     def test_two_identical_stacks_are_told_apart_by_where_they_are(self) -> None:
-        # MNA0 MNB0 MNB1 MNA1, x0 between the first two and x1 between the
+        # MNA0 MNB0 MNB1 MNA1, xa between the first two and xb between the
         # last two, each stack from vss to y gated by a then b: the four
         # transistors' outer nets and gates are the same two by two, and
         # each inner node is named on the stack that stands where its
-        # region is, x0's left of x1's.
+        # region is, xa's left of xb's.
         case = fixture_goldens.UNCONTACTED_STACKS
         fixture = case.case
         drawn = case.drawn(PDK)
@@ -341,15 +341,15 @@ class UncontactedNamesTest(unittest.TestCase):
         self.assertEqual(extraction.naming_problem, "")
         mosfets = _mosfets(extraction)
         outer = sorted(
-            (gate, drain if source in ("x0", "x1") else source)
+            (gate, drain if source in ("xa", "xb") else source)
             for drain, gate, source in mosfets.values()
         )
         self.assertEqual(outer, [("a", "vss"), ("a", "vss"), ("b", "y"), ("b", "y")])
         points = {p.device: p.x_nm for p in extraction.points}
-        (x0,) = _regions(library, "x0")
-        (x1,) = _regions(library, "x1")
-        self.assertLess(x0.x1, x1.x0)
-        for net, region in (("x0", x0), ("x1", x1)):
+        (xa,) = _regions(library, "xa")
+        (xb,) = _regions(library, "xb")
+        self.assertLess(xa.x1, xb.x0)
+        for net, region in (("xa", xa), ("xb", xb)):
             on = _on(extraction, net)
             self.assertEqual(sorted(nets[1] for nets in on.values()), ["a", "b"], on)
             # Each a transistor beside the region, one each side of it, by
@@ -357,7 +357,7 @@ class UncontactedNamesTest(unittest.TestCase):
             beside = sorted(points[name] for name in on)
             self.assertLess(beside[0], region.x0)
             self.assertGreaterEqual(beside[1], region.x1)
-            other = x1 if net == "x0" else x0
+            other = xb if net == "xa" else xa
             self.assertFalse(
                 any(other.x0 <= at <= other.x1 for at in beside), (net, beside)
             )

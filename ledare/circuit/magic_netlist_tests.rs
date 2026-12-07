@@ -95,8 +95,12 @@ fn a_text_outside_the_grammar_is_refused_in_the_pythons_words() {
     assert!(parse("m", ".subckt top a\nR1 a n# 1\n.ends\n", &cells(), true).is_ok());
     assert_eq!(
         refused(".subckt top a\nX1 a x1.d nfet\n.ends\n", false),
-        "m: the node x1.d is named as a node inside X1, line 2, which ngspice would join it to"
+        "m: the node x1.d is named as a node inside X1, line 2, which ngspice would join it to; \
+         rename the net"
     );
+    // A node of the instance's name alone is no node inside it, which
+    // ledare/sim/cards_ngspice_test.py holds to ngspice.
+    assert!(parse("m", ".subckt top a\nX1 a x1 nfet\n.ends\n", &cells(), false).is_ok());
     assert_eq!(
         refused(".subckt top a a\n.ends\n", false),
         "m: the subcircuit has the pin a twice"

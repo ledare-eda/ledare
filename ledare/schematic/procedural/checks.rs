@@ -234,6 +234,15 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             ));
         }
     }
+    // A net that begins with a name that the extraction gives a device
+    // (decisions/schematics.md, "A manufacturable module's net doesn't
+    // begin with a name that the extraction gives a device"), where the text
+    // first states it.
+    for (place, name, described) in &nets_stated {
+        if let Some(why) = schematic_words::extracted_device_name(name) {
+            fail(place, format!("{described} {why}; rename it"));
+        }
+    }
     let parts_stated: Vec<(&Place, &str, String)> = recorder
         .parts
         .iter()
