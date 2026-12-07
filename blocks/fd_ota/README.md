@@ -17,7 +17,8 @@ bias current out of it, `vdd` and `vss`.
 It has no layout yet: its two stick diagrams, one drawn top to bottom and one
 left to right, are planned once Ledare mirrors a layout's fill about each
 frame's own axes and Stick draws a row of capacitor units (see
-[Layout](#layout)). So it has the checks before layout alone.
+[Layout](#layout)). So it has the checks before layout and the circuit-only
+sign-off of its circuit from its schematic.
 
 - `fd_ota.schi`: the schematic
   ([schematic_format.md](../../docs/schematic_format.md)), drawn: the bias at
@@ -439,7 +440,7 @@ load("//ledare/sweep:sweep.bzl", "grid", "ledare_sweep")
 ledare_sweep(
     name = "gf180mcuD",
     block = "//blocks/fd_ota",
-    has_layout = False,
+    layout = False,
     pdk = "gf180mcuD",
     variants = grid(
         source_ratio = [10, 12, 14],
@@ -489,12 +490,15 @@ The matched groups, each at the level that its part of an error asks:
 ## Layout
 
 None yet. A block's layout may wait (see
-[writing_a_block.md](../../docs/writing_a_block.md#variants), "Its block's
-layout"): without one, it has its checks before layout, its schematic, its spec
-before layout, its purity and its parameters' and requirements' targets, and
-none of a layout's, no DRC, LVS, extraction, spec after layout, symmetry,
-matching or sign-off, which its exceptions file could list none of, so it has
-none. Its sign-off table says that its layout's checks don't apply.
+[writing_a_block.md](../../docs/writing_a_block.md#build)): without one, it has
+its checks before layout, its schematic, its spec before layout, its purity and
+its parameters' and requirements' targets, and the circuit-only sign-off of its
+circuit from its schematic, `fd_ota_<pdk>_circuit_signoff`, and none of a
+layout's, no DRC, LVS, extraction, spec after layout, symmetry or matching. Its
+sign-off table says that its layout's checks don't apply. On sky130A the
+circuit-only sign-off finds the slewing activity's kick carrying the summing
+nodes past Ledare's estimate of |V_GB|, which `fd_ota_exceptions.txtpb` lists,
+for the block's design to settle.
 
 Two stick diagrams are planned, each a frame per part: the input stage, the
 output stages, the CMFB amplifier and its sense, the compensation capacitors,

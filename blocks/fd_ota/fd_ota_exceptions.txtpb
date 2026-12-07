@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "fd_ota"
+
+# What its circuit-only sign-off, of its circuit without a layout, finds.
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "The slewing activity steps both sampling capacitors' plates across the whole full scale every phase, which kicks the summing nodes, inp and inn, about 0.22 V past the supply for 9 % of a period before the loop takes them back, at the input pair's gates. The figure is Ledare's rough estimate of sky130A's |V_GB|, which SkyWater doesn't publish. Listed when the circuit-only sign-off first held the block without a layout; whether the input pair should meet it, or the activity step less, is for the block's design to settle."
+  item { name: "inn: overshoot" at_most: 1.12 }
+  item { name: "inp: overshoot" at_most: 1.12 }
+}
