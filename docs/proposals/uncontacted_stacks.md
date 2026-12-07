@@ -253,13 +253,13 @@ doesn't state.
 
 The region's length is the new figure, or what the heads beside it need where
 that is more, as [Gate heads](#gate-heads) places them and measures them as
-drawn, without `head_spacing`, whose figure is a contacted region's: its two
-groups' heads centred, over `shared_nm`, a matched device's length
-(`matched_dimensions`) or the straps' need. The region has no contact, no strap
-and no terminal: the row lists none for it, so `contacts(row, net)` has none of
-it to give, and #228's growth has no pad to size. The rows carry the region's
-net with the region itself, as `regions_diff` can no longer read it from a
-contact.
+drawn, the larger rounded up to the drawing's grid, without `head_spacing`,
+whose figure is a contacted region's: its two groups' heads centred, over
+`shared_nm`, a matched device's length (`matched_dimensions`) or the straps'
+need. The region has no contact, no strap and no terminal: the row lists none
+for it, so `contacts(row, net)` has none of it to give, and #228's growth has no
+pad to size. The rows carry the region's net with the region itself, as
+`regions_diff` can no longer read it from a contact.
 
 The decision is saved with the row. The cell records each transistor row's plan,
 its groups and marks, and the source-to-tap check draws the row again from that
