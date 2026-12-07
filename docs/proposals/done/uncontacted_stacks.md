@@ -192,7 +192,8 @@ proposal changes layouts only after that is built.
 - **The estimate before layout doesn't share between devices.** The junction
   estimator gives a MOSFET's own fingers `shared_nm` between them and its ends
   `end_nm`; two single-finger MOSFETs in series get `end_nm` at both inner
-  terminals (`ledare/toolbox/ngspice/compile/spice_writer.rs`, `source_drain`).
+  terminals (`ledare/toolbox/ngspice/compile/writer/spice_writer.rs`,
+  `source_drain`).
 - **netgen compares MOSFETs as drawn.** Its reference describes merging MOSFETs
   in parallel; it has no series reduction of MOSFETs and none of parallel stacks
   whose inner nodes are apart.
@@ -745,8 +746,10 @@ other rerun of the same actions is queued or held there.
   - **The NAND**, its stub removed: 5.215 by 6.725 um, against 5.345 by 6.465 um
     with `.`. It passes DRC, LVS, the sign-off checks and the names check, and
     `DUT.x` probes after layout. It is 0.655 um taller than step 1's 6.070 um,
-    which was drawn at the contacted length with its gates unmoved: the shared
-    via's two reaching joins of `a` and `b` overlap across the track, so the
+    which was drawn at the contacted length with its gates unmoved: each of `a`
+    and `b` has its NMOS row's and its PMOS row's gate straps share one via, the
+    PMOS strap's escape reaching the NMOS strap's via along the track, and the
+    two reaching joins, `a`'s and `b`'s, overlap across the track, so the
     lowering puts them in two lanes ([Left for later](#left-for-later)).
   - **The gain control**, redrawn with each branch's transistors side by side:
     37.855 by 22.025 um, within the bound of 37.855 um, against 39.935 um wide
@@ -894,11 +897,12 @@ it reads as a contact and stands apart from the names as `~`, `/` and `|` do.
 - **A stack of one gate as one long device.** Several short transistors in
   series on one gate make a long channel; whether the schematic may show one
   device where the layout draws several is a question of LVS, not of contacts.
-- **Two reaching joins that overlap across a track.** They take two lanes: the
-  downstream NAND's shared via joins `a`'s and `b`'s gate straps by two reaching
-  joins that overlap across the track, so the lowering puts them in a lane each,
-  and the NAND stands 6.725 um tall, not step 1's 6.070 um
-  ([Acceptance](#acceptance)). This was passed to the workstream of
+- **Two reaching joins that overlap across a track.** They take two lanes: in
+  the downstream NAND, each of `a` and `b` has its two rows' gate straps share
+  one via, by a reaching join along the track, and the two reaching joins
+  overlap across the track, so the lowering puts them in a lane each, and the
+  NAND stands 6.725 um tall, not step 1's 6.070 um ([Acceptance](#acceptance)).
+  This was passed to the workstream of
   [shared_via_any_offset.md](../shared_via_any_offset.md) as a possible
   improvement; its measuring case is this proposal's NAND,
   `ledare/layout/stick/cases/uncontacted_nand.stk`.
