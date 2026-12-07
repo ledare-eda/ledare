@@ -66,6 +66,15 @@ and of the reports cited. Built so far across these pull requests:
   pairs that it pictures as a script's does; the front end's refusal is gone.
   `diagram_paired` and `diagram_paired_through` in ledare/tests/
   paired_tiles_test pass DRC, LVS and the symmetry test on both PDKs.
+- **#302 (step 7):** frames side by side place rows of cells, and so subcells: a
+  frame's facing reads its rows of cells' cells' shapes by the rules that cells
+  side by side and a row of cells stacked with others keep, one implementation
+  shared with the rows' placement (layout/rows/cell_rules.rs); the lowering
+  moves each frame's cells and faces them alike; a frame of rows of cells aligns
+  at a tap row or its top or bottom; a meet across frames stays refused, saying
+  why; and a subcell's own top-to-bottom axis, recorded in its cell, is a fourth
+  axis source that a frame relies on by naming the row. The fixtures
+  `cells_pairs` and `cells_axis` pass on both PDKs; no layout golden moved.
 
 <!-- #302 (step 7) lands from its own branch. -->
 
