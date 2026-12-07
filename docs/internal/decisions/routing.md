@@ -11508,6 +11508,52 @@ otherwise than written); a `least_gap` named to raise or remove, as an
 `exact_gap` is (the lowering widens past its at least already, so changing it
 cures nothing).
 
+**A net that the schematic hasn't is refused in one wording,
+`<module> has no net '<net>'`, `statements::net_problem`'s, at whichever step
+finds it first: Stick's front end at each net that a diagram names, the
+statements' checks at a width's, a spacing's, single cuts' and a relaxation's
+nets, the rows' placement at a tap row's and the drawing at a shape's.** One
+fault reads one way, whichever front end wrote it and whichever step stops it,
+so a diagram's typo reads as a script's, and words met at one step are the next
+step's. Stick's front end said `"sx" is no net of the schematic`, and the
+statements' checks `sx is not a net of blk` and, of a relaxation,
+`unknown nets sx`, where the rows and the drawing said `blk has no net 'sx'`.
+The words name the module that the step reads, the block's, a subcell's the
+block's whole module, as the rows read it, and quote the net as Ledare quotes a
+literal, so no net, `''`, reads as written. Stick's front end holds the block's
+module in its facts (`Facts.module`, in place of its nets) and refuses through
+`Facts::net_problem`, which calls `net_problem`; its crate depends on the
+statements' crate, which comes before `stick/` in the layout's order and which
+the rows' crate, which the front end used already, depends on, and it names no
+type of statements.proto. The procedural host and Stick's expansion refuse no
+such net themselves: a script's rail reaches the rows' check, its shapes the
+drawing's and its statements the statements' checks, and a diagram's nets were
+the front end's. A statement that names several such nets is refused once, each
+net in these words, sorted, joined by `; ` (`statements::nets_problem`). A
+block's module's name carries a hash of its variant's parameters, so
+`stick_check`, which checks every variant at once, lists a diagram's refusal
+once for each variant, where it merges a diagnostic of other words across them;
+the build's steps check one variant each. A refusal of another fault keeps its
+words: a join's set of no contact on the net, a row of cells' set of no pin of
+it, a `width` or `single_cuts` that names no net, a via joined to no terminal,
+the lowering's net "of the graph, its pins or what is drawn before it", a port
+that the schematic hasn't, and the nets of a drawn schematic's intents, which
+the schematic's own checks read. Tests: the statements'
+`a_net_is_the_blocks_or_none` and
+`a_statements_nets_are_each_refused_in_a_nets_words`, and the statements'
+checks' tests, in statements/, draw/ (draw_layout_rules_test,
+draw_stated_techniques_test and draw_test's golden file) and the procedural
+fixtures' `spacing_unknown_net`; the front end's check fixtures'
+`schematic.stk`, a column's and a spacing's net; draw/'s `DiagramDrawerTest`, a
+diagram's rail on both PDKs. Every `block_layout` output was the same, byte for
+byte. *Rejected:* each step its own words (one fault read three ways, by the
+front end and the step that found it, and Stick's named no module); the format
+string copied into the front end (two copies to keep alike, where the crate was
+in its dependencies already); the module's name in the front end's facts beside
+its nets, or `net_problem` of a set of nets (two tests of one net to keep alike,
+or a signature of two callers changed for a third); a statement's first such net
+alone (a designer would fix one typo to meet the next).
+
 **Stick's expansion depends on its front end, never the reverse, and Bazel's
 visibility enforces it.** The front end reads, evaluates and checks a diagram
 alone, which `stick_fmt` (in `//:format`) and `stick_check` need without any

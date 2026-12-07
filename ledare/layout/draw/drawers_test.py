@@ -205,7 +205,10 @@ class DiagramDrawerTest(unittest.TestCase):
         refuses a diagram's rail on a net that the schematic doesn't name at
         the rail's net, as it refuses every net that a diagram names, on
         both PDKs alike, before the rows, which would refuse it too, are
-        placed; as written, the diagram draws its tap on s on both."""
+        placed, in the words in which the rows and the drawing refuse such
+        a net, "<module> has no net '<net>'" (decisions/routing.md, "A net
+        that the schematic hasn't is refused in one wording, ..."); as
+        written, the diagram draws its tap on s on both."""
         both = ("gf180mcuD", "sky130A")
         text = _Files.fixtures["transistor"].read_text()
         rail = 'ground := rail("s", contacts(m1, "s"), s_col),'
@@ -226,7 +229,8 @@ class DiagramDrawerTest(unittest.TestCase):
                     self.assertEqual(raised.exception.stage, "declarations")
                     self.assertRegex(
                         str(raised.exception),
-                        r'transistor\.stk:15:32: "sx" is no net of the schematic',
+                        rf"transistor\.stk:15:32: drawn_[0-9a-f]+ has no net 'sx' "
+                        rf"\(in drawn on {name}\)",
                     )
                     plain = _diagram("transistor", pdks=both).drawn(_SIZED[name], pdk)
                     self.assertEqual(
@@ -784,7 +788,7 @@ class TapNetScriptTest(unittest.TestCase):
     the drawing's words for a shape on such a net, "<module> has no net
     '<net>'", and a subcell's rail too, of its block's module; on the
     schematic's nets, each draws. A diagram's rail on such a net its front
-    end refuses first (DiagramDrawerTest)."""
+    end refuses first, in these words too (DiagramDrawerTest)."""
 
     # The rows' words of a tap row on `net`, which the module named by the
     # schematic's function and a hash hasn't.

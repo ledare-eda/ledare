@@ -586,7 +586,7 @@ fn widths_spacings_shields_and_the_same_metal_are_checked_against_the_others() {
     let unknown = width(&["zz"], 400, &[]);
     assert_eq!(
         problem(&at, &[], std::slice::from_ref(&unknown)),
-        format!("blk: {unknown}: zz is not a net of blk")
+        format!("blk: {unknown}: blk has no net 'zz'")
     );
     let wider = width(&["o1"], 600, &[]);
     assert_eq!(
@@ -609,11 +609,11 @@ fn widths_spacings_shields_and_the_same_metal_are_checked_against_the_others() {
         )
     );
     for (a, b, words) in [
-        (&["zz"][..], &["o1"][..], "zz is not a net of blk"),
+        (&["zz"][..], &["o1"][..], "blk has no net 'zz'"),
         (
             &["zz", "yy"][..],
             &["o1"][..],
-            "yy and zz are not nets of blk",
+            "blk has no net 'yy'; blk has no net 'zz'",
         ),
     ] {
         let statement = spacing(a, b);
@@ -665,8 +665,11 @@ fn single_cuts_name_nets_of_the_block_and_each_net_or_via_once() {
         problem(&at, before, std::slice::from_ref(statement))
     };
     for (nets, words) in [
-        (&["zz"][..], "zz is not a net of blk"),
-        (&["zz", "yy", "t"][..], "yy and zz are not nets of blk"),
+        (&["zz"][..], "blk has no net 'zz'"),
+        (
+            &["zz", "yy", "t"][..],
+            "blk has no net 'yy'; blk has no net 'zz'",
+        ),
     ] {
         let statement = single(nets, &[]);
         assert_eq!(check(&[], &statement), format!("blk: {statement}: {words}"));
@@ -1017,7 +1020,7 @@ fn relaxations_name_nets_and_layers_and_cover_each_line_once() {
     for (statement, words) in [
         (
             relaxed(Relaxed::LeastWidths, &["zz", "t", "yy"], &[], "w"),
-            "unknown nets yy, zz",
+            "blk has no net 'yy'; blk has no net 'zz'",
         ),
         (
             relaxed(Relaxed::LeastWidths, &[], &["poly", "via1"], "w"),
@@ -1313,7 +1316,7 @@ fn stating_adds_each_statement_of_the_call_not_stated_already() {
     let unknown = single(&["zz"], &[]);
     assert_eq!(
         stated(vec![first.clone()], vec![unknown.clone()]),
-        Err(format!("blk: {unknown}: zz is not a net of blk"))
+        Err(format!("blk: {unknown}: blk has no net 'zz'"))
     );
 }
 

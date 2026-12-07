@@ -57,6 +57,9 @@ rust_library(
         # summary that parts.rs fills.
         "//ledare/layout/model:cuts_rust",
         "//ledare/layout/rows:rows_rust",
+        # A net that the schematic hasn't, refused in the drawing's words
+        # (`net_problem`).
+        "//ledare/layout/statements:statements_rust",
         "//ledare:build_decode_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

@@ -555,8 +555,8 @@ placed = place_rows([
   the row, on every PDK alike, in the words in which the drawing refuses a shape
   on such a net, `<module> has no net '<net>'`, so a typo in a script's `rail`
   stops there, rather than in `finish` as an open or a short through the
-  substrate; a stick diagram's front end refuses its rail before, as it refuses
-  every net that the diagram names (`"<net>" is no net of the schematic`).
+  substrate; a stick diagram's front end refuses its rail before, in these words
+  too, as it refuses every net that the diagram names.
   - The tap is as tall as holds the rows, at the contacts' space and its
     enclosure of them. Where the PDK gives contacts a larger space in an array
     (GF180MCU's CO.2b, 0.28 um in one of 4 x 4 or more), its rows and columns

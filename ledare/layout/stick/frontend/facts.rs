@@ -16,7 +16,7 @@ use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 pub use circuit::intents::PlacedGroup;
 use circuit::intents::{placed_groups, resistance_critical};
 use circuit_rust_proto::ledare::{
-    MatchGroup as MatchGroupProto, Package, device, match_group, module, port,
+    MatchGroup as MatchGroupProto, Module, Package, device, match_group, module, port,
 };
 use net_images_rust_proto::ledare::NetImages;
 
@@ -336,14 +336,17 @@ impl PdkLayers {
     }
 }
 
-/// What the checks read of a block in a variant: of its circuit, its nets,
-/// devices, ports and matched groups, and the groups of the blocks that it
-/// places; the images of its nets under its
+/// What the checks read of a block in a variant: of its circuit, its
+/// module, devices, ports and matched groups, and the groups of the blocks
+/// that it places; the images of its nets under its
 /// schematic's pairs; and its PDK's layers.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Facts {
-    /// The block's module's nets.
-    pub nets: BTreeSet<String>,
+    /// The block's module, the circuit's top: its nets, which every net
+    /// that a diagram names is one of, and its name, by which a net that
+    /// it hasn't is refused in the drawing's words
+    /// (`statements::net_problem`, [`Facts::net_problem`]).
+    pub module: Module,
     /// Its devices and instances, by name.
     pub devices: BTreeMap<String, Device>,
     /// Its ports, by name.
@@ -522,7 +525,7 @@ impl Facts {
             })
             .collect();
         Ok(Facts {
-            nets: netlist.nets.iter().cloned().collect(),
+            module: module.clone(),
             devices,
             ports,
             groups,
@@ -589,6 +592,17 @@ impl Facts {
             | DeviceKind::Instance
             | DeviceKind::Other => None,
         }
+    }
+
+    /// Why a diagram can't name `net`: a net that the block's module
+    /// hasn't, in the words in which the drawing refuses a shape on it and
+    /// the rows' placement a tap row, "blk has no net 'zz'"
+    /// (`statements::net_problem`), so that one fault has one wording at
+    /// whichever step finds it first (decisions/routing.md, "A net that the
+    /// schematic hasn't is refused in one wording, ..."); None for one of
+    /// its nets.
+    pub fn net_problem(&self, net: &str) -> Option<String> {
+        statements::net_problem(&self.module, &self.module.name, net)
     }
 
     /// The image of `net` under the schematic's pairs: itself where it has

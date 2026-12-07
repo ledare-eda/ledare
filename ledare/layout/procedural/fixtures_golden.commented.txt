@@ -4155,7 +4155,7 @@ spacing_side_empty.stk.star:15:5: spacing((), "outn", times=2): name a net, or n
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == spacing_unknown_net.stk.star
-spacing_unknown_net.stk.star:16:5: fixture: spacing("typo", "vss", times=2): typo is not a net of fixture
+spacing_unknown_net.stk.star:16:5: fixture: spacing("typo", "vss", times=2): fixture has no net 'typo'
     spacing(["typo"], ["vss"], times = 2)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

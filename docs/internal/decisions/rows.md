@@ -426,31 +426,31 @@ The rows read the block's module (`PlaceRequest.circuit`), a subcell's rows the
 block's whole module, as their other checks do, and every front end's rows reach
 the placement through `messages::place`: a script's, Python's in Ledare's tests,
 and a diagram's, whose rail Stick's front end refuses first, at the net as
-written, `"sx" is no net of the schematic`, as it refuses every net that a
-diagram names. No tap row's net is implicit: a butted row's taps and a diode
+written, in these words too, as it refuses every net that a diagram names: every
+front end refuses such a net in `net_problem`'s words, at whichever step finds
+it first (routing.md, "A net that the schematic hasn't is refused in one
+wording, ..."). No tap row's net is implicit: a butted row's taps and a diode
 row's tap are on its devices' nets, of the schematic's, which no declaration
 names, and every `rail` and `tap` names its net. Tests: the rows' checking_tests
 and messages_tests, a second ring's net refused through the request and placed
 on `vss`; draw/'s drawers_test, `TapNetScriptTest`, a script's rail, ring,
 second ring, the review's rings and a subcell's rail, each refused on both PDKs
 in these words and drawn on the schematic's nets, and `DiagramDrawerTest`'s
-diagram's rail, refused by the front end on both; with the check removed, each
-script refusal and the request's fail, the review's again an open and a short on
-sky130A and a G13 pad on gf180mcuD; the diagram's doesn't, as Stick's front end
-refuses it first. Every `block_layout` output was the same, byte for byte.
-*Rejected:* leaving it to `finish` (it refused only after the lowering's whole
-solve: on sky130A as an open and a short through the substrate, which don't say
-that the schematic hasn't the net; on gf180mcuD in these words, but at a G13
-pad, not at the rail that declared the net); a check in the script host's `rail`
-(one place for each front end's word, where the rows are the one place that all
-reach, Python's tests among them, and read the module already); the bulk check
-extended to a second ring (its net is any net's by its own decision, and the
-bulk words would still not say that the net is none of the schematic's); Stick's
-words, `"sx" is no net of the schematic`, for the rows' (a shape on the net that
-a later step draws is refused in `generated_problem`'s, so one fault keeps one
-wording past the front end); a tap of no net passing, as a shape of no net
-passes `generated_problem` (a tap ties its well or the substrate to its net, and
-a second ring of no net was placed, a ring tied to nothing, where Stick's front
+diagram's rail, refused by the front end on both in these words; with the check
+removed, each script refusal and the request's fail, the review's again an open
+and a short on sky130A and a G13 pad on gf180mcuD; the diagram's doesn't, as
+Stick's front end refuses it first. Every `block_layout` output was the same,
+byte for byte. *Rejected:* leaving it to `finish` (it refused only after the
+lowering's whole solve: on sky130A as an open and a short through the substrate,
+which don't say that the schematic hasn't the net; on gf180mcuD in these words,
+but at a G13 pad, not at the rail that declared the net); a check in the script
+host's `rail` (one place for each front end's word, where the rows are the one
+place that all reach, Python's tests among them, and read the module already);
+the bulk check extended to a second ring (its net is any net's by its own
+decision, and the bulk words would still not say that the net is none of the
+schematic's); a tap of no net passing, as a shape of no net passes
+`generated_problem` (a tap ties its well or the substrate to its net, and a
+second ring of no net was placed, a ring tied to nothing, where Stick's front
 end refuses a rail of no net already).
 
 **A row of capacitor units draws one unit of a capacitor of the schematic at
