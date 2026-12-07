@@ -2068,6 +2068,89 @@ fn nested_to_exactness_follows_expression_structure() {
 }
 
 #[test]
+fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
+    let spec_for = |expect: &str| {
+        SPEC.replace(
+            "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),",
+            "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),\n                gains := monte_carlo(bench().response, samples = 30),\n                gain_cases := gradients(bench().response),",
+        )
+        .replace(
+            "at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\"),",
+            expect,
+        )
+    };
+    // Refused: `sigma`, `mean`, `threshold_sensitivity` and
+    // `current_factor_sensitivity` on samples in `dB` (whether via `to(...)` or
+    // via a difference of reference levels such as `dBV - dBV`).
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for("at_most(sigma(to(gains.dc_gain, \"dB\")), q(\"1 dB\"), label = \"g\"),")
+        ),
+        [
+            "spec:34:25: sigma: samples in dB establish no normative unit; name the unit that the statistic is of, sigma(..., unit=\"dB\") for one of levels"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for("at_least(mean(to(gains.dc_gain, \"dB\")), q(\"40 dB\"), label = \"g\"),")
+        ),
+        [
+            "spec:34:26: mean: samples in dB establish no normative unit; name the unit that the statistic is of, mean(..., unit=\"dB\") for one of levels"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(threshold_sensitivity(to(gain_cases.dc_gain, \"dB\")), q(\"1 dB/(V/m)\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: gradient_sensitivities: samples in dB establish no normative unit; name the unit that the statistic is of, gradient_sensitivities(..., unit=\"dB\") for one of levels"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(current_factor_sensitivity(to(gain_cases.dc_gain, \"dB\")), q(\"1 dB/(%/mm)\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: gradient_sensitivities: samples in dB establish no normative unit; name the unit that the statistic is of, gradient_sensitivities(..., unit=\"dB\") for one of levels"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(sigma(to(offsets.offset, \"dBV\") - to(offsets.offset, \"dBV\")), q(\"1 dB\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: sigma: samples in dB establish no normative unit; name the unit that the statistic is of, sigma(..., unit=\"dB\") for one of levels"
+        ]
+    );
+    // Accepted: samples in `V/V` (linear ratio) or in a reference level (`dBV`,
+    // which has normative unit `V`).
+    for accepted in [
+        "at_most(sigma(gains.dc_gain), q(\"10 V/V\"), label = \"g\"),",
+        "at_least(mean(gains.dc_gain), q(\"40 dB\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(gain_cases.dc_gain), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
+        "at_most(sigma(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+        "at_most(mean(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &spec_for(accepted)),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+}
+
+#[test]
 fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(
         spec_with("    no_activity = \"biased at DC\",\n", ""),

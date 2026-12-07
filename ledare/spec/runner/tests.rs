@@ -3672,4 +3672,22 @@ spec(
             "test.spec:12:71: a: a range's bounds are in one unit, not in F*(m^2/F) and um^2 (r().load is in F)"
         ]
     );
+
+    // 11. Statistic whose sample expression becomes `dB` at plan time from a
+    //     file-backed quantity (`r().min_dc_gain`) is refused with provenance.
+    let stat_file_db = spec_text(
+        r#"
+        "t": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(sigma(r().min_dc_gain * (gains.fraction / gains.fraction)), q("10 V/V"), label = "s")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&stat_file_db, &msgs_db, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:31: sigma: samples in dB establish no normative unit; name the unit that the statistic is of, sigma(..., unit=\"dB\") for one of levels (r().min_dc_gain is in dB)"
+        ]
+    );
+    assert!(plan_with(&stat_file_db, &msgs_vv, &blk, false).is_ok());
 }

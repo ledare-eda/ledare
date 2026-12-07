@@ -2587,6 +2587,7 @@ impl Checker<'_, '_> {
         let statistic = read.statistic;
         let mut units = BTreeMap::new();
         let mut numbers = BTreeSet::new();
+        let mut named_sources: BTreeMap<Vec<String>, Vec<(String, String)>> = BTreeMap::new();
         let mut population: Option<&str> = None;
         let mut resolved = true;
         for (path, location) in expression::names(&read.argument) {
@@ -2624,6 +2625,9 @@ impl Checker<'_, '_> {
                     self.read_axes(file, at, &named);
                     if named.number {
                         numbers.insert(path.to_vec());
+                    }
+                    if !named.sources.is_empty() {
+                        named_sources.insert(path.to_vec(), named.sources);
                     }
                     units.insert(path.to_vec(), named.unit);
                 }
@@ -2680,6 +2684,32 @@ impl Checker<'_, '_> {
             Ok(_) => {}
         }
         let unit = checked.unit().to_string();
+        // Every spec statistic calls the core with `unit = None`, so samples in
+        // a unit with no normative unit (such as `dB`) are refused at run time
+        // (`ledare/spec/statistics.rs`, `normative`); refuse them here in its
+        // exact words.
+        if quantity::normative(&unit).is_err() {
+            let name = match statistic.per {
+                None => statistic.name,
+                Some(_) => "gradient_sensitivities",
+            };
+            let sources = if self.plan.is_some() {
+                unit_sources(&read.argument, &checked, &named_sources)
+            } else {
+                Vec::new()
+            };
+            self.error(
+                file,
+                read.at,
+                with_sources(
+                    format!(
+                        "{name}: samples in {unit} establish no normative unit; name the unit that the statistic is of, {name}(..., unit=\"dB\") for one of levels"
+                    ),
+                    &sources,
+                ),
+            );
+            return None;
+        }
         match statistic.per {
             None => Some((unit, false)),
             Some(per) => {

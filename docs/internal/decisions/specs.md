@@ -3434,25 +3434,26 @@ that its expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
 `within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
 `between(each(m.levels), each(m.levels), q("5000 mV"))`,
 `between(p().unit_length, p().unit_length, q("1 um"))`,
-`between(layout().area, layout().area, q("100 um^2"))`, and
-`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))` are all refused at check time in
-the run's words. Where a limit reads a file's quantity field (`r()`, `p()`,
-`pdk()`), a `process()` gradient (read from `BlockUnderTest`'s
-`ProcessGradients` data), a swept axis (`condition()["..."]`), a mixed-unit
-table, a keyed dict reading an unfixed name, or a gradient sensitivity, static
-check holds its dimension (and refuses `within_relative` about a field of
-`degC`, as every unit of that dimension is an absolute temperature), and
-`spec_runner::plan::plan` checks the exact units per planned condition via
-`spec_format::check_plan_units` before any simulation request is written —
-covering both `spec_runner plan` (Bazel checks, `ledare_sweep` variants,
-`spec_check_report`, and `--checked` specs that measure nothing) and
-`ledare.spec._runner.Runner.plan` (`data_run.py`). Only the tests that `plan`
-actually plans (`checked(...).run`, after `--test` selection, `unsimulated`, and
-`--defer-layout`) are held at plan time, since deferred tests may read
-`process()` gradients absent before layout and unselected or unsimulated tests
-do not run in that plan. Plan-time diagnostics reuse the checker's and
-`recording.rs`'s / `summaries.rs`'s wording at the spec's location and append
-the unit source in parentheses (e.g. `(r().min_dc_gain is in dB)` or
+`between(layout().area, layout().area, q("100 um^2"))`,
+`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))`, and a statistic of samples in a
+unit with no normative unit such as `sigma(to(ms.gain, "dB"))` (matching
+`ledare/spec/statistics.rs`) are all refused at check time in the run's words.
+Where a limit reads a file's quantity field (`r()`, `p()`, `pdk()`), a
+`process()` gradient (read from `BlockUnderTest`'s `ProcessGradients` data), a
+swept axis (`condition()["..."]`), a mixed-unit table, a keyed dict reading an
+unfixed name, or a gradient sensitivity, static check holds its dimension (and
+refuses `within_relative` about a field of `degC`, as every unit of that
+dimension is an absolute temperature), and `spec_runner::plan::plan` checks the
+exact units per planned condition via `spec_format::check_plan_units` before any
+simulation request is written — covering both `spec_runner plan` (Bazel checks,
+`ledare_sweep` variants, `spec_check_report`, and `--checked` specs that measure
+nothing) and `ledare.spec._runner.Runner.plan` (`data_run.py`). Only the tests
+that `plan` actually plans (`checked(...).run`, after `--test` selection,
+`unsimulated`, and `--defer-layout`) are held at plan time, since deferred tests
+may read `process()` gradients absent before layout and unselected or
+unsimulated tests do not run in that plan. Plan-time diagnostics reuse the
+checker's and `recording.rs`'s / `summaries.rs`'s wording at the spec's location
+and append the unit source in parentheses (e.g. `(r().min_dc_gain is in dB)` or
 `(condition()["iin"] is in uA and in mA)`) when a refused unit came from a file,
 `process()`, a sweep, or a multi-unit table's case; each error says what exists
 instead, and a name of an earlier version of the format, `parameters.x`, what to

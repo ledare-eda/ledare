@@ -884,8 +884,10 @@ spec(
     any limit whose bounds know their exact units from those, the checker
     refuses a range's bounds in two units (`between`), a tolerance not in its
     target's differences' unit (`within`, including a reference level such as
-    `dBV`), or a relative tolerance about a level or `degC` (`within_relative`),
-    naming the spec location and the units involved.
+    `dBV`), a relative tolerance about a level or `degC` (`within_relative`), or
+    a statistic (`sigma`, `mean`, `threshold_sensitivity`,
+    `current_factor_sensitivity`) whose samples are in a unit with no normative
+    unit such as `dB`, naming the spec location and the units involved.
   - **At plan time**, per target before any simulation is requested: every
     planned test's file-backed quantities (`r()`, `p()`, `pdk()`), `process()`
     gradients, swept axes (`condition()["..."]`), table cases, keyed dict
