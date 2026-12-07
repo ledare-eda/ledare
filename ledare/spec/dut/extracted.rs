@@ -12,7 +12,7 @@ use std::fmt;
 
 use buffa::EnumValue;
 use circuit_rust_proto::ledare::{Module, Package, module};
-use extraction_rust_proto::ledare::{Extraction, extraction};
+use extraction_rust_proto::ledare::Extraction;
 use lvs_report_rust_proto::ledare::LvsReport;
 
 /// How many of an extracted netlist's transistors rest on Ledare's estimate of
@@ -193,11 +193,7 @@ fn build_package(schematic: &Package, extraction: &Extraction) -> Result<Package
             extraction.subcircuit, schematic.top
         )));
     }
-    let schematic_module = schematic
-        .modules
-        .iter()
-        .find(|m| m.name == schematic.top)
-        .ok_or_else(|| Error::MissingTop(format!("package has no top module {}", schematic.top)))?;
+    let schematic_module = crate::top_module(schematic).map_err(Error::MissingTop)?;
     // Match `{port.name: port for port in schematic.module.ports}`: unique port
     // names in insertion order.
     let mut port_order: Vec<&str> = Vec::with_capacity(schematic_module.ports.len());
@@ -258,18 +254,8 @@ pub fn of_extraction(
         (!extraction.gds_sha256.is_empty()).then_some(extraction.gds_sha256.as_str());
     verified(&schematic.top, extracted_from, problem.as_deref(), lvs)?;
     let package = build_package(schematic, extraction)?;
-    let mut points = BTreeMap::new();
-    for point in &extraction.points {
-        points.insert(point.device.clone(), (point.x_nm, point.y_nm));
-    }
-    let mut sizes = BTreeMap::new();
-    for card in &extraction.cards {
-        if let Some(extraction::card::Element::Device(device)) = &card.element
-            && let Some(size) = device.size.as_option()
-        {
-            sizes.insert(card.name.clone(), (size.width_nm, size.length_nm));
-        }
-    }
+    let points = dut_places::points_of(extraction);
+    let sizes = dut_places::sizes_of(extraction);
     let estimated_squares = extraction.estimated_squares.as_option().map(|squares| {
         // Round to six significant figures as Python's `float(f"{squares.ohms:.6g}")`
         // so downstream two-figure rounding in `block::ohms` matches the extraction mark.

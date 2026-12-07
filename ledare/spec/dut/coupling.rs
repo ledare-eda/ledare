@@ -12,11 +12,11 @@ use buffa::{DefaultInstance, Message};
 use circuit::intents::{Classification, classified_nets};
 use circuit::modules::Modules;
 use circuit::symmetry;
-use circuit_rust_proto::ledare::{Cards, Module, Package, module};
+use circuit_rust_proto::ledare::{Cards, Package, module};
 use dut_rust_proto::ledare::dut::Coupling;
 use quantity_rust_proto::ledare::Quantity;
 
-use crate::net_names::{capacitances, flat_nets, pair_key};
+use crate::net_names::{capacitances, pair_key};
 
 /// Why wiring coupling could not be computed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,14 +45,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-fn top_module(package: &Package) -> Result<&Module, Error> {
-    package
-        .modules
-        .iter()
-        .find(|m| m.name == package.top)
-        .ok_or_else(|| Error::MissingTop(format!("package has no top module {}", package.top)))
-}
-
 /// The capacitance that `dut`'s extracted wiring couples into `net`, a
 /// sensitive net of its source schematic, in farads by aggressor (`dut.py`'s
 /// `coupling`).
@@ -75,7 +67,7 @@ pub fn coupling(
     difference: bool,
 ) -> Result<BTreeMap<String, f64>, Error> {
     let source = schematic.unwrap_or(dut);
-    let source_module = top_module(source)?;
+    let source_module = crate::top_module(source).map_err(Error::MissingTop)?;
     if !matches!(source_module.body, Some(module::Body::Netlist(_))) {
         return Err(Error::Coupling(
             "coupling needs the extracted block's source schematic".to_string(),
@@ -96,7 +88,7 @@ pub fn coupling(
         .into_iter()
         .filter(|&a| a != net && a != image)
         .collect();
-    let dut_module = top_module(dut)?;
+    let dut_module = crate::top_module(dut).map_err(Error::MissingTop)?;
     if matches!(dut_module.body, Some(module::Body::Netlist(_))) {
         return Ok(aggressors
             .into_iter()
@@ -107,7 +99,7 @@ pub fn coupling(
         Some(module::Body::Cards(cards)) => cards.as_ref(),
         _ => Cards::default_instance(),
     };
-    let flat = flat_nets(source).map_err(|e| Error::NetNames(e.0))?;
+    let flat = net_names::flat_nets(source).map_err(|e| Error::NetNames(e.words))?;
     let caps = capacitances(cards, &flat).map_err(|e| Error::NetNames(e.0))?;
     let mut found = BTreeMap::new();
     for aggressor in aggressors {
@@ -139,7 +131,7 @@ pub fn wiring_coupling(
     schematic: Option<&Package>,
 ) -> Result<BTreeMap<String, Coupling>, Error> {
     let source = schematic.unwrap_or(dut);
-    let source_module = top_module(source)?;
+    let source_module = crate::top_module(source).map_err(Error::MissingTop)?;
     let sensitive = classified_nets(source_module, Classification::Sensitive);
     if sensitive.is_empty() {
         return Ok(BTreeMap::new());
@@ -152,7 +144,7 @@ pub fn wiring_coupling(
     let modules = Modules::of(source);
     let partial = symmetry::partial(&modules, &source.top).map_err(Error::Symmetry)?;
     let all_aggressors = classified_nets(source_module, Classification::Aggressor);
-    let dut_module = top_module(dut)?;
+    let dut_module = crate::top_module(dut).map_err(Error::MissingTop)?;
     let caps = if matches!(dut_module.body, Some(module::Body::Netlist(_))) {
         None
     } else {
@@ -160,7 +152,7 @@ pub fn wiring_coupling(
             Some(module::Body::Cards(cards)) => cards.as_ref(),
             _ => Cards::default_instance(),
         };
-        let flat = flat_nets(source).map_err(|e| Error::NetNames(e.0))?;
+        let flat = net_names::flat_nets(source).map_err(|e| Error::NetNames(e.words))?;
         Some(capacitances(cards, &flat).map_err(|e| Error::NetNames(e.0))?)
     };
     let mut found = BTreeMap::new();

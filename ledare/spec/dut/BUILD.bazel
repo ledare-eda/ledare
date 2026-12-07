@@ -6,11 +6,13 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/tests:pdks.bzl", "pdk_estimate", estimates_of = "test_estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 # What the runner of benches and specs as data (ledare/spec/runner) reads of
 # a spec check's block that only Python builds: the block under test, its
@@ -247,7 +249,6 @@ rust_library(
     name = "records_rust",
     srcs = [
         "block.rs",
-        "cell_box.rs",
         "coupling.rs",
         "extracted.rs",
         "net_names.rs",
@@ -265,6 +266,7 @@ rust_library(
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:extraction_rust_proto",
+        "//ledare/circuit:net_names_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:estimates_rust",
@@ -275,6 +277,7 @@ rust_library(
         "//ledare/signoff/lvs:lvs_report_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/dut/places:places_rust",
         "//ledare/spec/runner:dut_rust_proto",
         "@crates//:buffa",
     ],
@@ -417,6 +420,77 @@ rust_test(
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# Writes `ledare.dut.BlockUnderTest` for the runner of benches and specs as
+# data, in Rust (docs/proposals/block_under_test_in_rust.md, step 1d-i): the
+# shared binary replacing each check's Python `dut.py` program.
+rust_binary(
+    name = "block_under_test",
+    srcs = [
+        "block_under_test.rs",
+        "block_under_test_tests.rs",
+    ],
+    crate_root = "block_under_test.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":records_rust",
+        "//ledare:build_decode_rust",
+        "//ledare:exceptions_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:extraction_rust_proto",
+        "//ledare/params:cli_rust",
+        "//ledare/params:params_rust",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:manifest_rust",
+        "//ledare/pdk:manifest_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/spec:process_rust_proto",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/dut/places:places_rust",
+        "//ledare/spec/runner:dut_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+descriptor_set(
+    name = "block_under_test_descriptors",
+    testonly = True,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:parameters_test_proto",
+        "//ledare:requirements_test_proto",
+    ],
+)
+
+rust_test(
+    name = "block_under_test_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":block_under_test",
+    data = [":block_under_test_descriptors"],
+    edition = RUST_EDITION,
+    env = {"BUT_TEST_DESCRIPTORS": "$(rlocationpath :block_under_test_descriptors)"},
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+no_judging_test(
+    name = "block_under_test_judging_imports_test",
+    size = "small",
+    actions = [":block_under_test"],
 )
 
 license_check(name = "license_query")

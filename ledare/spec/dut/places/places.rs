@@ -26,6 +26,16 @@
 //! block's schematic with the same flat netlist, and its check then fails
 //! with that error.
 //!
+//! Copies left for step 4 of the proposal, each to become one implementation
+//! with the code it came from: the bounding box ([`bbox`], which the records
+//! crate reads too), with the golden runner's (`block_golden.rs`'s `cell_box`),
+//! in a crate beside `cell_tree`; `device_cell` and `devices_with_paths`,
+//! copies of `net_names`' cell lookup and walk, in `net_names` as one walk;
+//! and `format_um`, places.py's `_um`, with sign-off's symmetry check's
+//! (`allocation.rs`'s `um`). `TypedDeviceCard` and `extracted_cells` compute
+//! again what other crates compute, without copying them, and are left for
+//! later (the proposal's "Left for later").
+//!
 //! - [`drawn`]: the places of a drawn cell's MOSFET fingers, from the cell's
 //!   centre, without the dummies that the cells report.
 //! - [`extracted`]: each extracted MOSFET card given the drawn finger whose
@@ -42,14 +52,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use buffa::{EnumValue, MessageField};
-use cell_tree::Tree;
+pub use cell_tree::{Refusal as CellTreeRefusal, Tree};
 use circuit_rust_proto::ledare::{
     Cards, Device, Module, Package, Polarity as ProtoPolarity, cards, device, module,
 };
 use compile_rust_proto::ledare::sim as compile;
 use extraction_rust_proto::ledare::{Extraction, extraction};
 use fingers::Found;
-use geometry::Rect;
+pub use geometry::Rect;
 use net_names::Raised;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
