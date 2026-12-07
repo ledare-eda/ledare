@@ -30,6 +30,7 @@ use spec_format::estimates::{Operand, analysis};
 use spec_format::model::{Expectation, Test, measure};
 use spec_report_rust_proto::ledare::SpecReport;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
+use spec_runner::figures::{ExpectedResults, decode_result};
 
 use crate::fill::{Filler, Of, significant};
 use crate::proto;
@@ -1040,11 +1041,16 @@ impl Filler<'_> {
         };
         let responses: protocol::Responses = build_decode::decode(&check.extracted)
             .map_err(|e| one(format!("the pool's extractions don't decode: {e}")))?;
-        let outcomes: HashMap<&str, &Option<Outcome>> = responses
-            .responses
-            .iter()
-            .map(|response| (response.id.as_str(), &response.outcome))
-            .collect();
+        let expected = ExpectedResults::from_loaded(self.loaded);
+        let mut outcomes: HashMap<&str, &Option<Outcome>> = HashMap::new();
+        for response in &responses.responses {
+            if outcomes
+                .insert(response.id.as_str(), &response.outcome)
+                .is_some()
+            {
+                return Err(one(format!("{} is extracted twice", response.id)));
+            }
+        }
 
         let mut lines = Vec::new();
         let mut returned = Vec::new();
@@ -1097,10 +1103,18 @@ impl Filler<'_> {
                 let runner = runner_index(conditions, i);
                 for measure in &test.measures {
                     let id = format!("{}/{runner}/{}/0", test.name, measure.name);
-                    if let Some(Some(Outcome::Error(why))) = outcomes.get(id.as_str()) {
+                    let Some(outcome) = outcomes.get(id.as_str()).copied() else {
+                        continue;
+                    };
+                    if let Err(why) = self.decoded(&expected, &id, Some(outcome)) {
+                        let message = if matches!(outcome, Some(Outcome::Error(_))) {
+                            format!("{}: {why}", measure.name)
+                        } else {
+                            why
+                        };
                         refused
                             .entry(u32::try_from(i).unwrap_or(u32::MAX))
-                            .or_insert_with(|| format!("{}: {}", measure.name, first_line(why)));
+                            .or_insert(message);
                     }
                 }
             }
@@ -1118,7 +1132,7 @@ impl Filler<'_> {
                 .enumerate()
                 .filter(|(_, (e, _))| e.members.is_empty() && e.label.contains("{}"))
                 .filter_map(|(i, (_, e))| {
-                    self.collection_keys(test, e, &outcomes, block)
+                    self.collection_keys(test, e, &expected, &outcomes, block)
                         .map(|k| (i, k))
                 })
                 .collect();
@@ -1219,7 +1233,7 @@ impl Filler<'_> {
                 };
                 let ratio = ratio_of(
                     &unit,
-                    self.judged_dimension(test, found, conditions, &outcomes)
+                    self.judged_dimension(test, found, conditions, &expected, &outcomes)
                         .as_deref(),
                 );
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
@@ -1370,6 +1384,7 @@ impl Filler<'_> {
                         &line_last.cells,
                         &resolved_conditions,
                         block,
+                        &expected,
                         &outcomes,
                     )
                 });
@@ -1405,6 +1420,8 @@ impl Filler<'_> {
                         &test.name,
                         u32::try_from(i).unwrap_or(u32::MAX),
                         &measure.name,
+                        &expected,
+                        &id,
                         outcomes.get(id.as_str()).copied(),
                     ));
                 }
@@ -1444,6 +1461,18 @@ impl Filler<'_> {
         if !unjoined.is_empty() {
             return Err(unjoined);
         }
+        let mut call_figures = figures(&check.figures)?;
+        // Keep a figure only where its call has a matching, successfully
+        // decoded extraction, so missing or refused extractions never display
+        // figures even when `--figures` and `--calls` are supplied
+        // independently.
+        call_figures.retain(|figure| {
+            let id = format!("{}/{}/{}/0", figure.test, figure.condition, figure.measure);
+            matches!(
+                outcomes.get(id.as_str()).copied(),
+                Some(outcome) if self.decoded(&expected, &id, Some(outcome)).is_ok()
+            )
+        });
         Ok(proto::Results {
             netlist: netlist.to_string(),
             module: report.module.clone(),
@@ -1452,7 +1481,7 @@ impl Filler<'_> {
             notes,
             returned,
             samples,
-            figures: on_page(figures(&check.figures)?, view),
+            figures: on_page(call_figures, view),
             left_to_layout: report
                 .left_to_layout
                 .iter()
@@ -1468,6 +1497,8 @@ impl Filler<'_> {
         test: &str,
         condition: u32,
         measure: &str,
+        expected: &ExpectedResults,
+        id: &str,
         outcome: Option<&Option<Outcome>>,
     ) -> proto::Returned {
         let mut found = proto::Returned {
@@ -1476,7 +1507,7 @@ impl Filler<'_> {
             measure: measure.to_string(),
             ..Default::default()
         };
-        match self.decoded(outcome) {
+        match self.decoded(expected, id, outcome) {
             Ok(message) => {
                 let mut fields = Vec::new();
                 flatten(&self.loaded.pool, &message, measure, &mut fields);
@@ -1501,19 +1532,22 @@ impl Filler<'_> {
         test: &proto::Test,
         found: &Owner,
         conditions: &[proto::Condition],
+        expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Option<String> {
         let expectation = expectation_of(test, found)?;
         let judged = crate::results_html::judged_field(&expectation)?;
         let (measure, field) = judged.pair();
+        let declared = expected.get(&test.name, measure)?;
         let type_name = (0..conditions.len()).find_map(|i| {
             let runner = runner_index(conditions, i);
-            match outcomes.get(format!("{}/{runner}/{measure}/0", test.name).as_str()) {
-                Some(Some(Outcome::Result(packed))) => Some(packed.type_name.clone()),
-                _ => None,
-            }
+            let id = format!("{}/{runner}/{measure}/0", test.name);
+            let outcome = outcomes.get(id.as_str()).copied()?;
+            self.decoded(expected, &id, Some(outcome))
+                .ok()
+                .map(|_| declared.result.as_str())
         })?;
-        let mut current = self.loaded.pool.message_by_name(&type_name)?;
+        let mut current = self.loaded.pool.message_by_name(type_name)?;
         let mut segments = field.split('.').peekable();
         let mut seen_collection = false;
         while let Some(segment) = segments.next() {
@@ -1572,21 +1606,15 @@ impl Filler<'_> {
         None
     }
 
-    fn decoded(&self, outcome: Option<&Option<Outcome>>) -> Result<DynamicMessage, String> {
+    fn decoded(
+        &self,
+        expected: &ExpectedResults,
+        id: &str,
+        outcome: Option<&Option<Outcome>>,
+    ) -> Result<DynamicMessage, String> {
         match outcome {
-            Some(Some(Outcome::Result(packed))) => {
-                let mut message =
-                    DynamicMessage::new_by_name(self.loaded.pool.clone(), &packed.type_name)
-                        .ok_or_else(|| {
-                            format!("no type's descriptors hold {}", packed.type_name)
-                        })?;
-                message
-                    .merge_with_options(&packed.payload, &build_decode::options())
-                    .map_err(|e| format!("its result doesn't decode: {e}"))?;
-                Ok(message)
-            }
-            Some(Some(Outcome::Error(why))) => Err(first_line(why)),
-            Some(_) => Err("its extraction gave no result".to_string()),
+            Some(outcome) => decode_result(&self.loaded.pool, expected, id, outcome.as_ref())
+                .map_err(|why| first_line(&why)),
             None => Err("the pool extracted no result of it".to_string()),
         }
     }
@@ -1604,6 +1632,7 @@ impl Filler<'_> {
         &self,
         test: &proto::Test,
         expectation: &Expectation,
+        expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
         block: &spec_fixtures::BlockUnderTest,
     ) -> Option<Vec<String>> {
@@ -1677,7 +1706,7 @@ impl Filler<'_> {
                     for sample in 0..count {
                         let id = format!("{}/{index}/{root}/{sample}", test.name);
                         let read = self
-                            .decoded(outcomes.get(id.as_str()).copied())
+                            .decoded(expected, &id, outcomes.get(id.as_str()).copied())
                             .and_then(|message| crossing(&self.loaded.pool, &message, root, rest));
                         match (&found, read) {
                             (_, Err(_)) => {
@@ -1721,6 +1750,7 @@ impl Filler<'_> {
         cells: &[proto::Cell],
         resolved_conditions: &[spec_fixtures::conditions::Condition],
         block: &spec_fixtures::BlockUnderTest,
+        expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Option<Vec<proto::Samples>> {
         let value = expectation.value.as_option()?;
@@ -1805,7 +1835,9 @@ impl Filler<'_> {
                             };
                             calls.into_iter().find_map(|sample| {
                                 let id = format!("{prefix}{sample}");
-                                let why = self.decoded(outcomes.get(id.as_str()).copied()).err()?;
+                                let why = self
+                                    .decoded(expected, &id, outcomes.get(id.as_str()).copied())
+                                    .err()?;
                                 Some(if measure.name == population.name {
                                     format!("sample {sample}: {why}")
                                 } else {
@@ -1868,7 +1900,8 @@ impl Filler<'_> {
                     let slot = &mut decoded_samples[sample as usize];
                     if slot.is_none() {
                         let id = format!("{}/{runner}/{}/{sample}", test.name, population.name);
-                        *slot = Some(self.decoded(outcomes.get(id.as_str()).copied()));
+                        *slot =
+                            Some(self.decoded(expected, &id, outcomes.get(id.as_str()).copied()));
                     }
                     let message = match slot.as_ref().expect("sample slot filled") {
                         Ok(message) => message,
@@ -1885,6 +1918,7 @@ impl Filler<'_> {
                         spec_test,
                         target,
                         resolved_key.as_deref(),
+                        expected,
                         outcomes,
                     )?;
                     if resolved_key.is_none() {
@@ -2141,7 +2175,8 @@ impl Filler<'_> {
                     }),
                 }
             }
-            let axis = self.sample_axis_at(&converted, &scope, runner, spec_test, outcomes);
+            let axis =
+                self.sample_axis_at(&converted, &scope, runner, spec_test, expected, outcomes);
             found.push(proto::Samples {
                 test: test.name.clone(),
                 label: label.to_string(),
@@ -2171,6 +2206,7 @@ impl Filler<'_> {
         scope: &Scope<'_>,
         runner: usize,
         spec_test: &Test,
+        expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> &'static str {
         let static_axis = sample_axis(converted);
@@ -2195,7 +2231,7 @@ impl Filler<'_> {
         } else {
             return "";
         };
-        match self.eval_number_at(factor, scope, runner, spec_test, outcomes) {
+        match self.eval_number_at(factor, scope, runner, spec_test, expected, outcomes) {
             Ok(k) if k > 0.0 && k.is_finite() => "spread",
             _ => "",
         }
@@ -2210,6 +2246,7 @@ impl Filler<'_> {
         scope: &Scope<'_>,
         runner: usize,
         spec_test: &Test,
+        expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Result<f64, String> {
         let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
@@ -2223,7 +2260,8 @@ impl Filler<'_> {
                         .any(|m| &m.name == root && m.population.is_none()) =>
                 {
                     let id = format!("{}/{runner}/{root}/0", spec_test.name);
-                    let message = self.decoded(outcomes.get(id.as_str()).copied())?;
+                    let message =
+                        self.decoded(expected, &id, outcomes.get(id.as_str()).copied())?;
                     read(&self.loaded.pool, &message, root, rest)?
                 }
                 Some((root, _)) if spec_test.measures.iter().any(|m| &m.name == root) => {
@@ -2263,6 +2301,7 @@ impl Filler<'_> {
         spec_test: &Test,
         member: Option<SampleMember<'_>>,
         key_hint: Option<&str>,
+        expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
     ) -> Result<(Value, Option<String>), SampleError> {
         let cannot_eval = || {
@@ -2334,7 +2373,7 @@ impl Filler<'_> {
             {
                 let id = format!("{}/{runner}/{root}/0", spec_test.name);
                 let other = self
-                    .decoded(outcomes.get(id.as_str()).copied())
+                    .decoded(expected, &id, outcomes.get(id.as_str()).copied())
                     .map_err(|why| SampleError::Extraction(format!("{root}: {why}")))?;
                 let value = read_measure(&other, root, rest, &mut resolved_key)?;
                 values.insert(path.to_vec(), value);

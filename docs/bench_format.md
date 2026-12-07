@@ -871,7 +871,17 @@ spec(
   a measurement in its limit's unit: state a limit in the unit of its dimension
   that the report should record,
   `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
-  requirement read alone keeps its file's unit.
+  measure's quantity figure is in the exact unit string stated by its result
+  field's `(ledare.dimension)`
+  ([measurement_types.md](measurement_types.md#a-type)), so the checker knows
+  its unit as well as the units of constants, numbers, `condition()`'s own
+  figures and `to(..., "<unit>")`: for a limit whose bounds read only those
+  (never a file's field such as `r()`, `p()` or `pdk()`, a swept axis, an exact
+  length or a statistic), the checker refuses mismatched units before anything
+  simulates — a range's bounds in two units (`between`), a tolerance not in its
+  target's differences' unit (`within`), or a relative tolerance about a level
+  or `degC` (`within_relative`). A requirement, parameter or PDK quantity read
+  alone keeps its file's unit.
 
 ## Axes of the block's own
 
@@ -1026,8 +1036,10 @@ reaches the programs that read the spec, and the measurement types' libraries
 The checker reads a bench and a spec with the descriptors of the block's
 parameters and requirements and of the condition, each type's description, which
 `ledare_measurement` makes (its messages' full names and descriptors and its
-roles), and the block's ports. Each error stands at its place, with what to
-write instead:
+roles), and the block's ports, typing each measure's quantity figures in the
+exact units their result fields state so that mismatched units in `between` and
+`within` limits are refused before any simulation runs. Each error stands at its
+place, with what to write instead:
 
 ```text
 ota.bench:97:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are

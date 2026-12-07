@@ -57,6 +57,19 @@ fn figure(i: u32) -> Figure {
 
 fn checked() -> proto::BenchView {
     let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+    found.extracted = crate::testing::extracted(
+        (0..4)
+            .map(|i| {
+                (
+                    format!("response/{i}/gain/0"),
+                    crate::testing::probe_result(2.5, 1.2, &[]),
+                )
+            })
+            .collect::<Vec<_>>()
+            .iter()
+            .map(|(id, o)| (id.as_str(), o.clone()))
+            .collect(),
+    );
     let responses = Responses {
         responses: (0..3)
             .map(|i| Response {
@@ -200,6 +213,16 @@ fn saved_curves_of_calls_with_figures_are_omitted_by_default_and_kept_on_request
 #[test]
 fn panel_less_figure_keeps_its_saved_curves_by_default() {
     let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+    found.extracted = crate::testing::extracted(vec![
+        (
+            "response/0/gain/0",
+            crate::testing::probe_result(2.5, 1.2, &[]),
+        ),
+        (
+            "response/1/gain/0",
+            crate::testing::probe_result(2.5, 1.2, &[]),
+        ),
+    ]);
     let panelless = Figure {
         panels: vec![],
         caption: "No type plot at this condition.".to_string(),

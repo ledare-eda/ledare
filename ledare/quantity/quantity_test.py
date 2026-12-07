@@ -282,6 +282,116 @@ class CheckTest(unittest.TestCase):
             quantity.check_quantity(quantity_pb2.Quantity(unit="V/V"), "V/V", "gain")
 
 
+class CheckResultTest(unittest.TestCase):
+    """`check_result` holds a measurement type's result to the exact unit
+    string stated by each field's `(ledare.dimension)`, while keeping `any`
+    open and leaving `check` on the dimension rule."""
+
+    def test_accepts_quantities_in_their_fields_stated_units(self) -> None:
+        message = requirements(
+            """
+            min_gain { value: 100 unit: "V/V" }
+            load { value: 1e-12 unit: "F" }
+            currents { value: 5e-6 unit: "A" }
+            currents { value: 0 unit: "A" }
+            stage { max_delay { value: 2e-9 unit: "s" } }
+            stages { max_delay { value: 1e-9 unit: "s" } }
+            voltages { key: "out" value { value: 0.9 unit: "V" } }
+            named_stages { key: "first" value { max_delay { value: 5e-9 unit: "s" } } }
+            dimensions { key: "w" value { value: 2 unit: "um" } }
+            dimensions { key: "gain" value { value: 40 unit: "dB" } }
+            condition { value: -10 unit: "dBm" }
+            temperature { value: 27 unit: "degC" }
+            drift { value: 0.01 unit: "dB/K" }
+            fraction { value: 0.5 unit: "1" }
+            [ledare.quantity_test.capacitance] { value: 1e-12 unit: "F" }
+            [ledare.quantity_test.levels] { value: 0.9 unit: "V" }
+            """
+        )
+        quantity.check_result(message, "MyType")
+        quantity.check_result(requirements(""), "MyType")
+
+    def test_refuses_another_unit_of_the_same_dimension(self) -> None:
+        for text, expected in [
+            (
+                'load { value: 1 unit: "pF" }',
+                'MyType: load is in "pF", where its field states "F": '
+                'return it in "F", or state [(ledare.dimension) = "pF"] on the field',
+            ),
+            (
+                'min_gain { value: 40 unit: "dB" }',
+                'MyType: min_gain is in "dB", a level, where its field states "V/V": '
+                'return it in "V/V", and let the spec state its limit in "dB"',
+            ),
+            (
+                'currents { value: 1 unit: "A" } currents { value: 5 unit: "uA" }',
+                'MyType: currents[1] is in "uA", where its field states "A": '
+                'return it in "A", or state [(ledare.dimension) = "uA"] on the field',
+            ),
+            (
+                'stage { max_delay { value: 2 unit: "ns" } }',
+                'MyType: stage.max_delay is in "ns", where its field states "s": '
+                'return it in "s", or state [(ledare.dimension) = "ns"] on the field',
+            ),
+            (
+                'stages { max_delay { value: 1 unit: "s" } } '
+                'stages { max_delay { value: 2 unit: "ms" } }',
+                'MyType: stages[1].max_delay is in "ms", where its field states "s": '
+                'return it in "s", or state [(ledare.dimension) = "ms"] on the field',
+            ),
+            (
+                'voltages { key: "out" value { value: 900 unit: "mV" } }',
+                'MyType: voltages[\'out\'] is in "mV", where its field states "V": '
+                'return it in "V", or state [(ledare.dimension) = "mV"] on the field',
+            ),
+            (
+                'named_stages { key: "s0" value { max_delay { value: 3 unit: "ns" } } }',
+                "MyType: named_stages['s0'].max_delay is in \"ns\", where its field "
+                'states "s": return it in "s", or state [(ledare.dimension) = "ns"] on '
+                "the field",
+            ),
+            (
+                'voltages { key: "out" value { value: 0.9 unit: "(V)" } }',
+                'MyType: voltages[\'out\'] is in "(V)", where its field states "V": '
+                'return it in "V", or state [(ledare.dimension) = "(V)"] on the field',
+            ),
+            (
+                'fraction { value: 50 unit: "%" }',
+                'MyType: fraction is in "%", where its field states "1": '
+                'return it in "1", or state [(ledare.dimension) = "%"] on the field',
+            ),
+            (
+                '[ledare.quantity_test.capacitance] { value: 1 unit: "pF" }',
+                'MyType: [ledare.quantity_test.capacitance] is in "pF", where its '
+                'field states "F": return it in "F", or state '
+                '[(ledare.dimension) = "pF"] on the field',
+            ),
+        ]:
+            with self.subTest(text=text):
+                message = requirements(text)
+                # Ordinary `check` (used by parameter/requirement/PDK loaders)
+                # still accepts any unit of the field's dimension.
+                quantity.check(message, "use.txtpb")
+                with self.assertRaises(quantity.QuantityError) as raised:
+                    quantity.check_result(message, "MyType")
+                self.assertEqual(str(raised.exception), expected)
+
+    def test_still_refuses_wrong_dimension_invalid_unit_and_half_quantities(
+        self,
+    ) -> None:
+        for text, problem in [
+            ('load { value: 1 unit: "V" }', 'load: "V" is no unit of dimension "F"'),
+            ('condition { value: 1 unit: "volt" }', 'condition: unit "volt": '),
+            ("load { value: 1 }", "load is a quantity without its unit"),
+            ('voltages { key: "a" value {} }', "voltages['a'] is a quantity without"),
+        ]:
+            with self.subTest(text=text):
+                with self.assertRaises(quantity.QuantityError) as raised:
+                    quantity.check_result(requirements(text), "MyType")
+                self.assertTrue(str(raised.exception).startswith("MyType: "))
+                self.assertIn(problem, str(raised.exception))
+
+
 class OverrideTest(unittest.TestCase):
     """A quantity merges whole: an override that gives its value without
     its unit, or its unit without its value, is refused."""

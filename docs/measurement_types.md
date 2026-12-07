@@ -28,10 +28,12 @@ A type is tested by running it as its program.
 
 A type is a module with a class, and a proto file of its schemas: its parameters
 message, whose quantities state their dimensions and whose fields of the roles'
-messages are its interface, and its result message. No field of its parameters
-is named `at` or `doc`, which an instance's call takes as the format's own, its
-condition and its doc ([bench_format.md](bench_format.md#measurements)); the
-checker refuses a type that has one. A bench sets the kinds of field that
+messages are its interface, and its result message, whose quantity fields state
+the exact unit string that the type returns for each figure through
+`(ledare.dimension)`. No field of its parameters is named `at` or `doc`, which
+an instance's call takes as the format's own, its condition and its doc
+([bench_format.md](bench_format.md#measurements)); the checker refuses a type
+that has one. A bench sets the kinds of field that
 [bench_format.md](bench_format.md#measurements) lists, quantities, numbers,
 bools, strings and roles, and lists of quantities, numbers and roles; a field of
 another kind keeps its default when a bench calls the type. A type holds no
@@ -159,27 +161,51 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 
 - **`extract`** gives the result from `results.sessions`, each simulation's
   `Result`s (`measurement_type.Result`, requiring `AnalysisResult.ground`) in
-  its plan's order. It gives each figure as a quantity in the unit in which it
-  computes it, leaves unset a figure that it can't find, as a unity-gain
-  frequency where the gain never falls to 1, and raises for results that it
-  can't read at all. It reads no condition: what it needs beside its results is
-  a parameter, or a role's value in the fixture. A `Result` reads the vectors of
-  the solver's plot that its result names, of the plot's file or of memory alike
-  ([The program](#the-program)), and reads a vector only when the type first
-  asks for it. Its length, its `repr` and its ground's zeros are the points that
-  the result states, which open no file. Two `Result`s are equal where their
-  values, ground, nets, sources, probes and noise spectra are, whichever
-  positions of their plots their values are at, the values compared bit for bit:
-  NaNs of the same bits are equal, and `0.0` and `-0.0` are not. Two whose
-  messages are alike, naming one plot and the same vector of it for each series,
-  through readers whose plots keep their values, the program's reader of files
-  kept in place, or another of the same directories kept in place, or one reader
-  of memory, are equal without reading it; otherwise, as of files read by
-  copies, or where their messages differ, as in their ground or in the vectors
-  that they name, two `Result`s are compared by their ground, nets, sources,
-  probes and spectra and then by their values, read of their plots. A `Result`
-  keeps a copy of its message as it was given, so changing that message after
-  makes no difference to it.
+  its plan's order. Neither the result message nor any message reachable through
+  its fields (singular, repeated, or map values) may declare an extension range:
+  state every figure as a field of the result's message (parameters keep their
+  extensions). It gives each quantity figure of a field that states a dimension
+  in the exact unit string stated by its field's `(ledare.dimension)` (never a
+  level for such a field, since a dimension may not be a level; a spec that
+  holds a figure as a level states its limit in the level, into which the
+  expectation converts the value; a field of `"any"` takes any valid unit,
+  levels included, and cannot be typed by a spec). The result's schema is
+  checked before anything simulates: the type's program at `--describe` and
+  Ledare's loading of the type's description refuse a result one of whose
+  messages declares an extension range, naming the type and the message and
+  saying to state the figure as a field. Each result is checked when it exists.
+  A type's program built on Ledare's checks its result before it answers
+  `extract`, and again before it calls `show`. The spec runner checks every
+  extracted result where it reads it, a replayed `--extracted` file's too, so
+  that a type whose program isn't built on Ledare's is held alike, though only
+  once its result is read. The report records the first extraction refusal for
+  each test condition. The verification view shows refusals alongside individual
+  results for non-population measurements and can identify the first failed
+  Monte Carlo sample. A refused extraction produces no figure request or
+  displayed figure for that call. A result of another message type than the type
+  declares is refused naming both types. A quantity in another unit than its
+  field states, even one of the same dimension, is refused naming the type and
+  the field's path; where its unit is one of the field's dimension, the refusal
+  also names both units and says what to change. It leaves unset a figure that
+  it can't find, as a unity-gain frequency where the gain never falls to 1, and
+  raises for results that it can't read at all. It reads no condition: what it
+  needs beside its results is a parameter, or a role's value in the fixture. A
+  `Result` reads the vectors of the solver's plot that its result names, of the
+  plot's file or of memory alike ([The program](#the-program)), and reads a
+  vector only when the type first asks for it. Its length, its `repr` and its
+  ground's zeros are the points that the result states, which open no file. Two
+  `Result`s are equal where their values, ground, nets, sources, probes and
+  noise spectra are, whichever positions of their plots their values are at, the
+  values compared bit for bit: NaNs of the same bits are equal, and `0.0` and
+  `-0.0` are not. Two whose messages are alike, naming one plot and the same
+  vector of it for each series, through readers whose plots keep their values,
+  the program's reader of files kept in place, or another of the same
+  directories kept in place, or one reader of memory, are equal without reading
+  it; otherwise, as of files read by copies, or where their messages differ, as
+  in their ground or in the vectors that they name, two `Result`s are compared
+  by their ground, nets, sources, probes and spectra and then by their values,
+  read of their plots. A `Result` keeps a copy of its message as it was given,
+  so changing that message after makes no difference to it.
 
 ## Ledare's library
 
@@ -274,7 +300,12 @@ def show(
 
 It is given what `extract` was, and the result that `extract` gave, and shares
 its computation with `extract`, so that what it shows is what was judged. The
-OTA's AmplifierSwing reads its curve once, in a function that both call:
+verification view validates each extraction against its declared result type and
+exact units before emitting a `show` request (omitting any call that failed
+validation, so an unchecked result never feeds a plot), and `program.py`'s
+`show` handler validates the unpacked result with the same contract before
+calling `show`. The OTA's AmplifierSwing reads its curve once, in a function
+that both call:
 
 ```python
 def _curve(parameters, fixture, results):
@@ -710,8 +741,25 @@ Those directories have limits:
   plots in place and require that nothing modifies or truncates them while the
   process lives.
 
-A type's tests written against an earlier Ledare need these changes:
+A type and its tests written against an earlier Ledare need these changes:
 
+- **A result's quantities are returned in their fields' stated units, with no
+  extension ranges**: neither a measurement type's result message nor any
+  message reachable through its fields may declare an extension range (state
+  every figure as a field; parameters keep their extensions), and each quantity
+  figure of a result field that states a dimension must be returned in the exact
+  unit string stated by its field's `(ledare.dimension)` (a field of `"any"` is
+  unchanged and accepts any valid unit, levels included). A downstream type that
+  returns another unit than its field states is now refused: before its program
+  answers `extract`, where the program is built on `program.py`, or when Ledare
+  reads the extracted result, where it is a custom protocol executable. The
+  refusal names the type and the field's path and, where the unit is one of the
+  field's dimension, both units and what to change (return it in the field's
+  unit, or state the returned unit on the field; for a level, return it in the
+  field's linear unit and let the spec state its limit in the level). One whose
+  result declares an extension range fails before anything simulates, with a
+  message naming the type and the message and saying to state the figure as a
+  field of the result's message.
 - **Vectors are named by Ledare's labels**, in simulated and synthetic plots
   alike, never by ngspice's names: a DC sweep is `sweep`, not `v(v-sweep)`; a
   source's current is `i(VDD)`, not `i(vvdd)`; a probe's voltage is

@@ -275,13 +275,25 @@ rust_binary(
     ],
 )
 
-# The runner's command line's own tests (`write_calls`). Milliseconds.
+# The runner's command line's own tests (`write_calls` and `--extracted` replay).
+# Milliseconds.
 rust_test(
     name = "spec_runner_test",
     size = "small",
     args = ["--test-threads=1"],
     crate = ":spec_runner",
+    data = [":runner_test_descriptors"],
     edition = RUST_EDITION,
+    env = {
+        "RUNNER_TEST_DESCRIPTORS": "$(rlocationpath :runner_test_descriptors)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/spec:spec_report_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # A runner pool's action that answers a type's calls or compiles its plans,

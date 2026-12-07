@@ -93,6 +93,10 @@ message ProbeResult {
   repeated ProbeStep steps = 7;
   // Figures of no dimension, by position, which a relative tolerance reads.
   repeated ledare.Quantity fractions = 8 [(ledare.dimension) = "1"];
+  // A figure of dimension "any", which accepts any valid unit (levels too).
+  ledare.Quantity anything = 9 [(ledare.dimension) = "any"];
+  // A singular nested message holding quantities.
+  ProbeStep step = 10;
 }
 
 message ProbeStep {

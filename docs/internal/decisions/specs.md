@@ -448,7 +448,12 @@ two may define one name, its imports from the tree and from the pinned
 protobuf's descriptor.proto and well-known types. So a proto of a `manual`
 target, or of none, is checked too, and a new one as it is added, with no list
 to keep: a field states `"any"` where its dimension differs from record to
-record, never nothing by omission. A field is exempt only where `_EXEMPT` in
+record, never nothing by omission. On a measurement type's result message, the
+same option also states the exact unit string that the type returns for that
+field (enforced both by `quantity.check_result` in `program.py` and at the
+runner's extraction boundary in `ledare/spec/runner/figures.rs`), while fields
+of requirements, parameters and PDK files keep the dimension meaning above (any
+unit of that dimension). A field is exempt only where `_EXEMPT` in
 ledare/lint/quantity_dimensions.bzl names it, quantity_test.proto's
 `Undeclared.load` and `LevelDimension.power`, which show `check`'s refusals; an
 exemption of a field that needs none fails too, so `every_proto` passing shows
@@ -918,61 +923,130 @@ quantity (a compatibility layer, which would stay; proposals/done/units.md,
 "Rejected"); a functional check as a quantity in `1` (every report of one would
 change, and a condition has no unit).
 
-**A measurement gives its figures as quantities, in the unit in which its bench
-computes them, as the framework gives a layout's size, and declares its result's
-type, which every reading of the result checks; a spec makes a quantity only of
-what it computes itself.** A figure's unit is stated where the figure is
-computed, the bench's code, which knows it, rather than where the spec holds it
-to a limit, where nothing checked it against the bench and every spec that read
-the figure restated it. A measurement type's result is a message whose figures
-are quantities, of its block's proto, as the double tail's `Cycles` was before
-its port: a list a repeated field, a dict a map, and arrays that it computes
-with stay numbers, a message's repeated doubles, their unit in the field's
-comment. A type declares its result's class (`MeasurementType.result`), and its
-program checks each result that the type extracts before it answers
-(ledare/spec/measurements/program.py, `_checked`): a message of the class, whose
-every quantity has its value and its unit, of its field's dimension
-(`quantity.check`), a figure that the type can't find left unset. A result that
-isn't what its type declares is refused, a ProtocolError naming the type, which
-fails the test's case at that condition before the test runs, where it failed at
-`expect`, after its pool, or passed where a limit shared the wrong dimension. A
-check costs about 1 us a quantity and 5 us a message, against simulations of
-seconds. Python benches declared their results alike until step 8 of
-proposals/done/measurement_api.md deleted them: `@measurement` required
-`result=`, a message class or `dimension("V")`, a `Quantity` of a dimension,
-which `MeasurementCall.read` checked as it read each result (`ResultError`). The
-sign-off's own measurements, whose results are waveforms and per-device figures
-that a check computes with rather than figures that a spec holds, declare
-messages too: of the package that owns the measurement, as
-signoff/channels.proto's `ActivityChannels`, or the state message of its last
-stage where that holds the result, as the electromigration check's
-`DcTerminalsState` and the symmetry check's `CalibrationState`, which their
-readings programs read in Rust (ledare/signoff/measure). When those readings
-were Python, converting a period's arrays to repeated doubles and back cost
-about 20 ns a double each way under upb, filled from `tolist()` and read by
-`np.fromiter`: reading one of the double tail's activities at a condition, 120
-waveforms of 419 times, took 3.1 rather than 1.9 ms, about half a second of its
-electromigration check's 12 s and its voltage check's 5 s, at 75 conditions. A
-spec's expressions read results as they are, and a limit that it computes is an
-expression, whose units the format combines, `0.95 * condition().vdd`, where a
-Python spec made a quantity of it by hand; the format's checker reads a result's
-schema. *Rejected:* the unit at the expectation (proposals/done/units.md's
-interim, which left each spec to restate it); dataclass results, with a
-dimension in each field's metadata (a second schema beside the proto's, which ty
-and the data format can't read); `result` optional, with a test that scans the
-source tree's Python for the measurements that omit it (a view of every .py file
-that reruns on any edit, a test that passes whatever it finds, and an omission
-that reads as no one's choice); a declaration that checks nothing, `UNDECLARED`,
-kept for the sign-off's results that no spec reads (each reading of them would
-go unchecked, and a type that only the Python states is one that a bench as data
-can't give); the sign-off's arrays as bytes of packed doubles (a schema that
-doesn't say what they are, for a cost that repeated doubles keep small); the
-sign-off's devices as a repeated entry each, in the order in which the reader
-found them (a list of what is a dict by name, for an order that no reader
-needs); declarations of a list of quantities or a dict of messages (forms that a
-message's repeated fields and maps hold); the check where the core reads a
-figure (only what a test reads, after it starts); the check in the Python
-check's catalog alone (a bench's tests read through the bench).
+**A measurement type returns each figure of its result as a quantity in the
+exact unit string by which the figure's field states its dimension
+(`(ledare.dimension)`), as the framework gives a layout's size, and declares its
+result's type, which every extraction checks; a spec makes a quantity only of
+what it computes itself.** A figure's unit is stated in its result's schema and
+held to it when the type returns, rather than restated by every spec or left
+unknown to the spec checker until after every simulation runs. A measurement
+type's result is a message whose figures are quantities, of its block's proto,
+as the double tail's `Cycles` was before its port: a list a repeated field, a
+dict a map, and arrays that it computes with stay numbers, a message's repeated
+doubles, their unit in the field's comment. A type declares its result's class
+(`MeasurementType.result`), and the rule is enforced in two places: in the
+type's program (ledare/spec/measurements/program.py, `_checked`, calling
+`quantity.check_result`) both before `extract` answers — giving the type's
+author the diagnostic right at extraction in the program's own terms — and
+before `show` runs, keeping `program.py` self-consistent for direct protocol
+callers; and at the runner's shared extraction boundary before any decoded
+result reaches evaluation, verification `show` requests, or the spec view
+(ledare/spec/runner/figures.rs, `Extracted::new` / `decode_result`, shared with
+ledare/view/spec/figure_requests.rs and ledare/view/spec/results.rs), so that
+custom protocol executables supplied through `LedareMeasurementInfo` without
+`program.py` and replayed `--extracted` files are held to the call's declared
+result message (`Description.result`) and to every field's exact unit alike.
+Both checks enforce the same contract on every visited message: the result is of
+the declared message type, decodes cleanly, and reaches no message with an
+extension range; every declared `ledare.Quantity` field (singular, repeated, or
+map value — including unset fields and empty collections) has a valid
+`(ledare.dimension)` option; and every present quantity (across singular fields,
+nested messages, repeated fields, and maps recursively) has both its value and
+its unit, with its unit string equal to its field's `(ledare.dimension)` by
+plain string equality (matching how `recording.rs` and the checker compare
+units; a field of `"any"` still takes any valid unit, levels included, and no
+check can type it; a figure that the type can't find is left unset). Calls whose
+extraction fails validation never produce a `Show` request in
+`figure_requests.rs`, and `results.rs` keeps a figure only for a call that has a
+matching, successfully decoded extraction (dropping figures when an extraction
+is refused or missing, and refusing duplicate extraction IDs with the same
+`"{id} is extracted twice"` error as `Extracted::new`), leaving valid sibling
+calls unaffected. Because `quantity::check_dimension` forbids levels as a
+dimension, no result field that states a dimension returns a level; a spec that
+holds a figure as a level states its limit in the level, into which the
+expectation converts the value. Requirements, parameters and PDK files keep the
+ordinary dimension rule (`quantity.check`). A result that isn't what its type
+declares, or has a quantity in another unit than its field states (even of the
+same dimension), is refused with a `ProtocolError` or `QuantityError` (or a
+per-call refusal at the runner's boundary, where the first failed extraction is
+recorded as the test case's error): a result of another message type naming both
+types, and a quantity naming the measure or the type and the field's path and,
+where its unit is one of the field's dimension, both units and what to change
+(return it in the stated unit, or state the returned unit as the field's
+`(ledare.dimension)`; for a level, return the field's linear unit and state the
+limit in the level), which fails the test's case at that condition before the
+test runs, where it failed at `expect`, after its pool, or passed where a limit
+shared the wrong dimension. Downstream types that returned another unit of their
+field's dimension now fail at extraction and at the runner's boundary with that
+message; in this repository, only `gain.proto`'s `phase_margin` differed
+(`"rad"` vs returned `"deg"`, updated to `"deg"`). A check costs about 1 us a
+quantity and 5 us a message, against simulations of seconds. Python benches
+declared their results alike until step 8 of proposals/done/measurement_api.md
+deleted them: `@measurement` required `result=`, a message class or
+`dimension("V")`, a `Quantity` of a dimension, which `MeasurementCall.read`
+checked as it read each result (`ResultError`). The sign-off's own measurements,
+whose results are waveforms and per-device figures that a check computes with
+rather than figures that a spec holds, declare messages too: of the package that
+owns the measurement, as signoff/channels.proto's `ActivityChannels`, or the
+state message of its last stage where that holds the result, as the
+electromigration check's `DcTerminalsState` and the symmetry check's
+`CalibrationState`, which their readings programs read in Rust
+(ledare/signoff/measure). When those readings were Python, converting a period's
+arrays to repeated doubles and back cost about 20 ns a double each way under
+upb, filled from `tolist()` and read by `np.fromiter`: reading one of the double
+tail's activities at a condition, 120 waveforms of 419 times, took 3.1 rather
+than 1.9 ms, about half a second of its electromigration check's 12 s and its
+voltage check's 5 s, at 75 conditions. A spec's expressions read results as they
+are, and a limit that it computes is an expression, whose units the format
+combines, `0.95 * condition().vdd`, where a Python spec made a quantity of it by
+hand; the format's checker reads a result's schema and types each quantity
+figure in its exact stated unit. *Rejected:* a second option, `(ledare.unit)`,
+beside `(ledare.dimension)` (every type in the repository already returns one
+fixed unit per field and all but one already returned the stated one, a level's
+dimension can't be read from its unit because `dB` is of any ratio, and every
+reader of the option would learn a second one); the unit carried in the type's
+`Description`, found by running the type (a description is made before anything
+simulates); the unit at the expectation (proposals/done/units.md's interim,
+which left each spec to restate it); dataclass results, with a dimension in each
+field's metadata (a second schema beside the proto's, which ty and the data
+format can't read); `result` optional, with a test that scans the source tree's
+Python for the measurements that omit it (a view of every .py file that reruns
+on any edit, a test that passes whatever it finds, and an omission that reads as
+no one's choice); a declaration that checks nothing, `UNDECLARED`, kept for the
+sign-off's results that no spec reads (each reading of them would go unchecked,
+and a type that only the Python states is one that a bench as data can't give);
+the sign-off's arrays as bytes of packed doubles (a schema that doesn't say what
+they are, for a cost that repeated doubles keep small); the sign-off's devices
+as a repeated entry each, in the order in which the reader found them (a list of
+what is a dict by name, for an order that no reader needs); declarations of a
+list of quantities or a dict of messages (forms that a message's repeated fields
+and maps hold); the check where the core reads a figure (only what a test reads,
+after it starts); the check in the Python check's catalog alone (a bench's tests
+read through the bench).
+
+**A measurement type's result has no extensions.** Neither the result message
+nor any message reachable through its fields (singular, repeated, or map values)
+may declare an extension range; state every figure as a field of the result's
+message. No measurement result in the repository declares or uses extensions,
+and specs, reports, sweeps, and `Returned` have no syntax or representation to
+read protobuf extensions on a result. Forbidding extension ranges on result
+schemas keeps the unit contract complete over every declared field without
+needing every `Description` to bundle extension descriptors or requiring
+producers and runners to share identical extension registries, while leaving
+ordinary unknown wire fields untouched. Parameters, requirements, and PDK
+messages are unaffected: they keep their extensions and `quantity.check` keeps
+visiting them. The rule is enforced in three places: in `program.py`
+(`describe`, at `--describe` build time, and `_checked`, on `extract` and
+`show`, leaving parameters free to declare extension ranges); in `spec_format`
+(`MeasurementType::from_description` and `Schema::new`, via
+`check_result_no_extension_ranges`) before anything simulates; and in the
+runner's shared extraction decoder (`ledare/spec/runner/figures.rs`,
+`decode_result`, cached per `MessageIndex` and shared with `figure_requests.rs`
+and `results.rs`), covering custom protocol executables and replayed
+`--extracted` files. *Rejected:* carrying extension descriptors into every
+measurement description and refusing unresolved fields that fall in an extension
+range (extra descriptor plumbing and cross-pool fragility for a feature no
+measurement result uses and no spec consumer can read).
 
 **A spec reads a result's map in an order that it states, never in the map's
 own, wherever the order reaches a report.** A dict of figures becomes a `map` of
@@ -1419,10 +1493,16 @@ of what is measured, and a switch in the type that each kind of feedback grows);
 a result message of each type's own (the same three figures of a gain, which one
 function fills, as two messages that nothing holds alike).
 
-**A library type gives each figure in one unit, whichever unit its users'
-benches computed it in, and a ratio in its linear unit, never its level: a spec
+**Every measurement type — library and block-specific alike — gives each figure
+in one unit, the exact unit string stated by its result field's
+`(ledare.dimension)`, and a ratio in its linear unit, never its level: a spec
 that holds the figure in another unit of its dimension states its limit in that
-unit, into which an expectation converts the value and records it there.** So
+unit, into which an expectation converts the value and records it there.**
+Originally established for library types and now enforced on every measurement
+type's stated-dimension fields both by `program.py`'s `_checked`
+(`quantity.check_result`) and at the runner's extraction boundary
+(`ledare/spec/runner/figures.rs`), this lets the spec checker type every
+measured quantity figure in its exact unit before any simulation runs. So
 LowPassResponse gives its gain as the response's magnitude in V/V, as the
 preamplifiers' Python benches computed it, where the RC low-pass's computed it
 in dB, 20 log10 of it; the RC low-pass's spec holds it within 0.05 dB of 0 dB,
@@ -2692,22 +2772,28 @@ read only where it parenthesizes itself).
 **A computed value is in the unit that its operators give, and an expression
 that must be in another unit of its dimension states it, `to(expr, "m")`, the
 quantity crate's node, which refuses a unit of another dimension; no unit is
-normalized implicitly; and the checker types each name in its field's dimension,
-which the runner types again in the unit that its file states.** The expectation
-core records a measurement in its limit's unit, so a limit's unit is its
-report's: the low-offset OTA's limit on its offset per threshold gradient,
+normalized implicitly; and the checker types each file field (`r()`, `p()`,
+`pdk()`) in its field's dimension — which the runner types again in the unit
+that its file states — while typing each quantity figure of a measure's result
+in the exact unit its result field states.** The expectation core records a
+measurement in its limit's unit, so a limit's unit is its report's: the
+low-offset OTA's limit on its offset per threshold gradient,
 `0.1 * f * (condition().vdd / 2) / process().threshold_gradient`, is in
 `V/(V/m)`, which its Python spec stated in `m`, by a factor of exactly 1, so the
 spec writes `to(..., "m")`. A requirement read alone, `r().min_dc_gain`, is a
 limit in the unit that its file states, `dB`, which the runner's check of the
-expression keeps, as the checker reads no file's values. `to` is a node of the
-evaluator's tree rather than the format's, so that the runner evaluates it as
-the checker types it. *Rejected:* units normalized to each dimension's normative
-unit (a gain stated in dB would be recorded in V/V, a phase margin in deg in
-rad); a unit field of an expectation (only a whole value or limit could state
-one, in a syntax beside the expression's); the checker typing names in a file's
-units (a variant's or a sweep's file may state another unit of the dimension,
-which the schema allows).
+expression keeps, as the checker reads no file's values; a measure's quantity
+figure is always returned in its field's stated `(ledare.dimension)` unit
+(enforced by `quantity.check_result` in `program.py` and at the runner's
+extraction boundary in `figures.rs`), so the checker knows its runtime unit
+directly. `to` is a node of the evaluator's tree rather than the format's, so
+that the runner evaluates it as the checker types it. *Rejected:* units
+normalized to each dimension's normative unit (a gain stated in dB would be
+recorded in V/V, a phase margin in deg in rad); a unit field of an expectation
+(only a whole value or limit could state one, in a syntax beside the
+expression's); the checker typing file fields in a file's units (a variant's or
+a sweep's file may state another unit of the dimension, which the schema
+allows).
 
 **An expression of a Monte Carlo statistic is the estimate's arithmetic, as
 spec.py's `Estimate` takes Python's numbers and quantities, and `to(x, "unit")`
@@ -3313,45 +3399,61 @@ in its target's differences' unit itself and a relative one about no level or
 degC, as the expectation core holds them; and every hook answered either way,
 one DC state typical.** A name resolves to a requirement's or a parameter's
 field's dimension, a number's `1`, a fixture's parameter's dimension, a
-measure's result's field's, and a statistic's figure's, a sensitivity's over its
-gradient's, and `pi()` is the constant, a number; so a limit's unit is the run's
-where it reads no name but constants, numbers and the condition's own figures,
-which the runner gives in their fields' dimensions, vdd in V, or where
+measure's result's field's exact unit (since both `program.py`'s `_checked` and
+the runner's extraction boundary in `figures.rs` hold every result's quantity to
+its field's stated `(ledare.dimension)`), and a statistic's figure's, a
+sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
+limit's unit is the run's (`fixed: true` / `known()`) where it reads no name but
+constants, numbers, the condition's own figures (which the runner gives in their
+fields' dimensions, vdd in V), and a measure's result's quantity figures (never
+an exact length `ledare.Length`, which the checker types in `m` while the runner
+gives it in `nm`, nor a statistic, which stays unfixed), or where
 `to(..., "<unit>")` states it, itself or through a formula, which keeps the unit
-that its expression has in place, and `within(gain, q("0 V/V"), q("0.05 dB"))`
-and `within(v, condition().vdd / 2, q("10 mV"))` are refused in the run's words,
-where a limit that reads a file's field or a measure's figure, whose unit its
-file or its type states, is held to its dimension, and `within_relative` about a
-field of degC is refused, as every unit of that dimension is an absolute
-temperature (ledare/spec/recording.rs); each error says what exists instead, and
-a name of an earlier version of the format, `parameters.x`, what to write now.
-An integer argument is a number, and a constant one, which the checker
-evaluates, is whole and within its field's width and signedness (`Integer`), and
-within 2^53 - 1 either way, beyond which a double may be another integer than
-the one written; the runner holds every value that it binds to the same
-(`Integer::refusal`). A repeated role left out binds nothing, as `[]` does, so
-that a spec's key of its map is refused. Before any of it, the checker holds the
-model to the reader's rules of structure (structure.rs, in the reader's words,
-names.rs): each name of its kind and once among its siblings, a bench's fixtures
-and measurements of one namespace, a file's formulas bound once, beside a
-bench's fixtures, and none named as a fixture's parameter or a test's measure,
-each doc none or not blank, each keyword once, of a type's parameters and of
-every use of a fixture, an instance's, a DC state's and an activity's, through
-one path, each oneof set, each count and reason one that a file could write, and
-each temperature and supply of a condition, an axis's or an override's, finite;
-a GUI edits the proto without a file, so the checker trusts no reader, and of a
-name given twice it reads the first. It doesn't check yet what needs the runner
-or the types' programs: that a type's analyses suit its fixture, a statistic's
-arithmetic by kind (step 3's fifth slice), a whole number's value where it isn't
-constant, a map's key where no role keys it, a label given twice, or whether the
-block has a differential pair, which its schematic says. *Rejected:* the checks
-in the runner alone (an error would show after planning, one at a time); the
-types' schemas compiled into the checker (the types are programs of any package,
-which a bench's `deps` name); a limit's exact unit of the dimension that a name
+that its expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
+`within(v, condition().vdd / 2, q("10 mV"))`,
+`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))` and
+`between(each(m.levels), each(m.levels), q("5000 mV"))` are all refused at check
+time in the run's words, where a limit that reads a file's field (`r()`, `p()`,
+`pdk()`), whose unit its file states, or a swept axis or statistic, is held to
+its dimension, and `within_relative` about a field of degC is refused, as every
+unit of that dimension is an absolute temperature (ledare/spec/recording.rs);
+each error says what exists instead, and a name of an earlier version of the
+format, `parameters.x`, what to write now. An integer argument is a number, and
+a constant one, which the checker evaluates, is whole and within its field's
+width and signedness (`Integer`), and within 2^53 - 1 either way, beyond which a
+double may be another integer than the one written; the runner holds every value
+that it binds to the same (`Integer::refusal`). A repeated role left out binds
+nothing, as `[]` does, so that a spec's key of its map is refused. Before any of
+it, the checker holds the model to the reader's rules of structure
+(structure.rs, in the reader's words, names.rs): each name of its kind and once
+among its siblings, a bench's fixtures and measurements of one namespace, a
+file's formulas bound once, beside a bench's fixtures, and none named as a
+fixture's parameter or a test's measure, each doc none or not blank, each
+keyword once, of a type's parameters and of every use of a fixture, an
+instance's, a DC state's and an activity's, through one path, each oneof set,
+each count and reason one that a file could write, and each temperature and
+supply of a condition, an axis's or an override's, finite; a GUI edits the proto
+without a file, so the checker trusts no reader, and of a name given twice it
+reads the first. It doesn't check yet what needs the runner or the types'
+programs: that a type's analyses suit its fixture, a statistic's arithmetic by
+kind (step 3's fifth slice), a whole number's value where it isn't constant, a
+map's key where no role keys it, a label given twice, or whether the block has a
+differential pair, which its schematic says. *Rejected:* the checks in the
+runner alone (an error would show after planning, one at a time); the types'
+schemas compiled into the checker (the types are programs of any package, which
+a bench's `deps` name); a limit's exact unit of the dimension that a file field
 is typed in (a tolerance of `q("10 mV")` about a requirement that its file
-states in mV would be refused, which the run takes); a limit's dimension alone,
-as the checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed
-it and failed the run).
+states in mV would be refused, which the run takes); the checker refusing every
+bound whose unit it can't know and requiring `to(..., "unit")` in specs (it
+refuses working specs — `blocks/fd_ota/fd_ota.spec`,
+`blocks/mirror_bank/mirror_bank.spec`, and the many limits that read `r()` —
+whose units already agree); the expectation core converting a tolerance or a
+bound into the target's unit (a tolerance in dB about a target in V/V has no
+conversion — 0 dB would be 1 V/V — and "A measurement's figures reach the core
+as quantities ..." already rejects a tolerance in any unit of its target's
+differences' dimension other than its own); a limit's dimension alone, as the
+checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed it and
+failed the run).
 
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`

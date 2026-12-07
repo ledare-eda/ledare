@@ -1527,7 +1527,7 @@ fn an_expectations_value_and_limit_share_a_dimension() {
     assert_eq!(
         spec_with("q(\"180 deg\")", "q(\"180 Hz\")"),
         [
-            "spec:14:21: phase_margin's value is in rad and its upper bound in Hz, two dimensions: hold a figure to a limit of its own dimension"
+            "spec:14:21: phase_margin's value is in deg and its upper bound in Hz, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
     assert_eq!(
@@ -1673,6 +1673,149 @@ fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
         [
             "spec:19:21: current: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance)"
         ]
+    );
+}
+
+#[test]
+fn a_measures_figures_are_exact_in_their_fields_stated_units() {
+    // A measurement type returns each quantity figure in the unit that its
+    // result's field states (`program.py`'s `_checked` and the runner's
+    // `figures.rs`), so the checker holds limits that read a measure's figure
+    // to the run's exact-unit rules.
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    // Refused: tolerance unit disagrees with a measured target's stated unit.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.dc_gain, response.dc_gain, q(\"10 dB\"), label = \"g\")"
+        ),
+        [
+            "spec:23:60: g: a tolerance about a target in V/V is in V/V, the unit of its differences, not in dB"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.dc_gain, response.dc_gain, q(\"10 mV/V\"), label = \"g\")"
+        ),
+        [
+            "spec:23:60: g: a tolerance about a target in V/V is in V/V, the unit of its differences, not in mV/V"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.dc_gain, to(response.dc_gain, \"dB\") + q(\"0 dB\"), q(\"1 V/V\"), label = \"g\")"
+        ),
+        [
+            "spec:23:82: g: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V"
+        ]
+    );
+    // Refused: range bounds disagree on a measured bound's stated unit.
+    assert_eq!(
+        spec_with(
+            level,
+            "between(response.dc_gain, response.dc_gain, q(\"100 dB\"), label = \"g\")"
+        ),
+        ["spec:23:61: g: a range's bounds are in one unit, not in V/V and dB"]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "between(response.dc_gain, q(\"1 mV/V\"), response.dc_gain, label = \"g\")"
+        ),
+        ["spec:23:56: g: a range's bounds are in one unit, not in mV/V and V/V"]
+    );
+    // Refused: keyed map, list element, phase_margin (in deg), and crossings (`each`).
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], levels.voltages[\"out\"], q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:72: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            kick,
+            "within(step.errors[0], step.errors[0], q(\"1 %\"), label = \"e\")"
+        ),
+        [
+            "spec:48:62: e: a tolerance about a target in 1 is in 1, the unit of its differences, not in %"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.phase_margin, response.phase_margin, q(\"0.1 rad\"), label = \"pm\")"
+        ),
+        [
+            "spec:23:70: pm: a tolerance about a target in deg is in deg, the unit of its differences, not in rad"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            kick,
+            "within(each(step.levels), each(step.levels), q(\"10 mV\"), label = \"v_{}\")"
+        ),
+        [
+            "spec:48:68: v_{}: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            kick,
+            "between(each(step.levels), each(step.levels), q(\"5000 mV\"), label = \"v_{}\")"
+        ),
+        ["spec:48:69: v_{}: a range's bounds are in one unit, not in V and mV"]
+    );
+    // Accepted: target converted explicitly with `to(...)`, matching stated
+    // unit, tolerance reading `r()`, `within_relative` across `each(...)`,
+    // exact lengths (`ledare.Length`) on a result, and gradient sensitivities.
+    for accepted in [
+        "within(response.dc_gain, to(response.dc_gain, \"dB\"), q(\"10 dB\"), label = \"g\")",
+        "within(response.dc_gain, response.dc_gain, q(\"10 V/V\"), label = \"g\")",
+        "within(response.dc_gain, response.dc_gain, r().min_gain, label = \"g\")",
+        "within(levels.voltages[\"out\"], levels.voltages[\"out\"], r().max_offset, label = \"v\")",
+        "between(response.phase_margin, response.phase_margin, q(\"180 deg\"), label = \"pm\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    for accepted in [
+        "within_relative(each(step.levels), each(step.levels), r().fractions[0], label = \"v_{}\")",
+        "within_relative(each(step.errors), each(step.errors), r().fractions[0], label = \"e_{}\")",
+        "within(step.taps[\"out\"], step.taps[\"out\"], q(\"1 nm\"), label = \"t\")",
+        "between(step.taps[\"out\"], step.taps[\"out\"], q(\"100 nm\"), label = \"t\")",
+        "within(each(step.taps), each(step.taps), q(\"1 nm\"), label = \"t_{}\")",
+    ] {
+        assert_eq!(
+            diagnostics(
+                &replaced(
+                    BENCH,
+                    "samples = [q(\"1 ns\"), q(\"2 ns\")]",
+                    "samples = [q(\"1 ns\"), q(\"2 ns\")], taps = [\"out\"]"
+                ),
+                &replaced(SPEC, kick, accepted)
+            ),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // A statistic's unit is still not fixed (gradient sensitivities normalize
+    // their samples' unit at run time).
+    assert_eq!(
+        spec_with(
+            "at_most(\n                    threshold_sensitivity(cases.offset),\n                    r().max_offset\n                    / process().threshold_gradient,\n                    label = \"threshold\",\n                )",
+            "within(threshold_sensitivity(cases.offset), threshold_sensitivity(cases.offset), q(\"1 mV/(V/m)\"), label = \"threshold\")"
+        ),
+        Vec::<String>::new()
     );
 }
 
@@ -2688,7 +2831,7 @@ fn a_limit_of_each_keys_own_reads_across_a_collection_as_the_value_does() {
     for taken in [
         "at_most(each(step.levels), each(step.levels), label = \"{}_level\")",
         "within_relative(each(step.levels), each(step.levels), 0.1, label = \"{}_level\")",
-        "within(each(step.levels), each(step.levels), q(\"1 mV\"), label = \"{}_level\")",
+        "within(each(step.levels), each(step.levels), q(\"0.001 V\"), label = \"{}_level\")",
         "between(each(step.errors), q(\"0 1\"), each(step.errors * 2), label = \"{}_error\")",
         "at_most(each({\"a\": step.kick}), each(step.levels), label = \"{}_level\")",
     ] {
@@ -4127,6 +4270,119 @@ fn a_types_description_reads_into_its_type() {
     assert_eq!(
         MeasurementType::from_description("x", &[0xff]),
         Err("x's description: it doesn't decode: unexpected end of buffer".to_string())
+    );
+}
+
+#[test]
+fn a_types_result_may_not_declare_an_extension_range() {
+    use buffa::UnknownFieldData::{LengthDelimited, Varint};
+    use buffa_descriptor::generated::descriptor::descriptor_proto::ExtensionRange;
+
+    let text = |text: &str| LengthDelimited(text.as_bytes().to_vec());
+    let encoded_role = |r: &TypeRole| {
+        LengthDelimited(description(vec![
+            (1, text(&r.field)),
+            (2, text(&r.reference)),
+            (3, Varint(u64::from(r.repeated))),
+        ]))
+    };
+    let base = &types()[4]; // `settling`: SettlingParameters / SettlingResult reaching Track
+    let with_extension_range = |message_name: &str| -> FileDescriptorSet {
+        let mut set = base.descriptors.clone();
+        let mut found = false;
+        for file in &mut set.file {
+            for message in &mut file.message_type {
+                if message.name.as_deref() == Some(message_name) {
+                    message.extension_range.push(ExtensionRange {
+                        start: Some(100),
+                        end: Some(200),
+                        ..Default::default()
+                    });
+                    found = true;
+                }
+            }
+        }
+        assert!(found, "message {message_name} not found in descriptors");
+        set
+    };
+    let description_for = |fds: &FileDescriptorSet| {
+        let mut fields = vec![
+            (1, text("Settling")),
+            (2, text(&base.parameters)),
+            (3, text(&base.result)),
+            (4, LengthDelimited(fds.encode_to_vec())),
+            (6, Varint(1)),
+        ];
+        for r in &base.roles {
+            fields.push((7, encoded_role(r)));
+        }
+        description(fields)
+    };
+
+    let make_schema = |fds: FileDescriptorSet, measurement: MeasurementType| {
+        Schema::new(
+            fds,
+            "ledare.format_test.TestParameters",
+            "ledare.format_test.TestRequirements",
+            "ledare.Condition",
+            vec![measurement],
+            &ports(),
+        )
+    };
+
+    // 1. Conforming result is accepted by both `from_description` and `Schema::new`.
+    let clean = MeasurementType::from_description(&base.name, &description_for(&base.descriptors))
+        .expect("conforming description");
+    assert!(make_schema(base.descriptors.clone(), clean).is_ok());
+
+    // 2. Parameters may declare an extension range; only the result is restricted.
+    let params_ext = with_extension_range("SettlingParameters");
+    let with_ext_params =
+        MeasurementType::from_description(&base.name, &description_for(&params_ext))
+            .expect("parameters with extension range accepted");
+    assert!(make_schema(params_ext, with_ext_params).is_ok());
+
+    // 3. Result message itself declaring an extension range is refused by both
+    // `from_description` and `Schema::new`.
+    let direct_ext = with_extension_range("SettlingResult");
+    let err = MeasurementType::from_description(&base.name, &description_for(&direct_ext))
+        .expect_err("result with extension range refused");
+    assert_eq!(
+        err,
+        "settling's description: ledare.format_test.SettlingResult declares an extension range, \
+         which a measurement type's result may not: state the figure as a field of the result's \
+         message"
+    );
+    let mut direct_type = base.clone();
+    direct_type.descriptors = direct_ext.clone();
+    let schema_err = make_schema(direct_ext, direct_type)
+        .err()
+        .expect("Schema::new refuses direct extension range");
+    assert_eq!(
+        schema_err,
+        "settling: ledare.format_test.SettlingResult declares an extension range, which a \
+         measurement type's result may not: state the figure as a field of the result's message"
+    );
+
+    // 4. Nested message reachable from the result (`Track`) declaring an
+    // extension range is refused by both `from_description` and `Schema::new`.
+    let nested_ext = with_extension_range("Track");
+    let err = MeasurementType::from_description(&base.name, &description_for(&nested_ext))
+        .expect_err("nested message with extension range refused");
+    assert_eq!(
+        err,
+        "settling's description: ledare.format_test.Track declares an extension range, which a \
+         measurement type's result may not: state the figure as a field of the result's message"
+    );
+    let mut nested_type = base.clone();
+    nested_type.descriptors = nested_ext.clone();
+    let schema_err = make_schema(nested_ext, nested_type)
+        .err()
+        .expect("Schema::new refuses nested extension range");
+    assert_eq!(
+        schema_err,
+        "settling: ledare.format_test.Track declares an extension range, which a measurement \
+         type's result may not: state the figure as a field of the result's message"
     );
 }
 

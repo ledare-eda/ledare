@@ -467,7 +467,7 @@ tail's decisions place its clocked comparator at the condition's common mode:
 An instance binds its type's roles to the fixture's sources, nets and probes by
 their names, and gives its parameters, which the checker types against the
 type's description; the type plans the simulations and reads their results, its
-figures quantities of the dimensions that its result message states
+figures quantities in the exact units that its result message states
 ([measurement_types.md](measurement_types.md)). A type's plan may give several
 independent simulations, and a search its stages, each from the last's results,
 with its state a message of its own; the check's pool plans, compiles and
@@ -594,10 +594,11 @@ The notes below say what each part of a spec states
   otherwise), so a target written beside a tolerance that a requirement states
   is in the unit whose difference that is,
   `within(curve.offset, q("0 LSB"), r().max_offset, label = "offset")`. The
-  checker types every value and limit by its dimension and refuses a mismatch,
-  naming what to write. Keep labels stable: reports track them over time. A
-  label names what is measured, not a requirement's value (the inverter's
-  `delay`, not `delay_10ff`), as a variant measures at its own.
+  checker types every value and limit by its dimension — and by its exact unit
+  where the run's unit is known, including a measure's quantity figures — and
+  refuses a mismatch, naming what to write. Keep labels stable: reports track
+  them over time. A label names what is measured, not a requirement's value (the
+  inverter's `delay`, not `delay_10ff`), as a variant measures at its own.
 
 - Hold several values to one limit with `every`, never `max` or `min`:
   `at_most(every(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`

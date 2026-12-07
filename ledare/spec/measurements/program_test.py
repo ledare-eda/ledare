@@ -17,6 +17,7 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import testing as pdk_testing
+from ledare.quantity import quantity_test_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -405,13 +406,189 @@ class RequestTest(unittest.TestCase):
             (Quantity(value=1.0, unit="V"), "extracted a Quantity, not its result"),
             (
                 AmplifierOffsetResult(offset=Quantity(value=1.0, unit="A")),
-                "offset",
+                '_Gives: offset: "A" is no unit of dimension "V"',
+            ),
+            (
+                AmplifierOffsetResult(offset=Quantity(value=1.0, unit="mV")),
+                '_Gives: offset is in "mV", where its field states "V": return it in '
+                '"V", or state [(ledare.dimension) = "mV"] on the field',
             ),
         ):
             with self.subTest(words=words):
                 request = _request(_offset(), "extract")
                 error = _error(_answer(_Gives(given), request))
                 self.assertIn(words, error)
+
+    def test_an_extraction_holds_every_quantity_to_its_fields_unit(self) -> None:
+        """`_checked` refuses a quantity in another unit of its field's
+        dimension in nested messages, repeated fields and maps too, while
+        leaving `any` open to any valid unit."""
+
+        class _GivesComplex:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.Measured
+
+            def __init__(self, given: quantity_test_pb2.Measured) -> None:
+                self.given = given
+
+            def plan(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.Measured:
+                return self.given
+
+        good = quantity_test_pb2.Measured(
+            min_gain=Quantity(value=100.0, unit="V/V"),
+            currents=[Quantity(value=1e-6, unit="A")],
+            stage=quantity_test_pb2.Stage(max_delay=Quantity(value=1e-9, unit="s")),
+            voltages={"out": Quantity(value=0.9, unit="V")},
+            condition=Quantity(value=40.0, unit="dB"),
+            dimensions={"w": Quantity(value=2.0, unit="um")},
+        )
+        response = _answer(_GivesComplex(good), _request(_offset(), "extract"))
+        self.assertEqual(unpack(response.result, quantity_test_pb2.Measured), good)
+        for given, words in (
+            (
+                quantity_test_pb2.Measured(min_gain=Quantity(value=40.0, unit="dB")),
+                '_GivesComplex: min_gain is in "dB", a level, where its field states '
+                '"V/V": return it in "V/V", and let the spec state its limit in "dB"',
+            ),
+            (
+                quantity_test_pb2.Measured(currents=[Quantity(value=1e-6, unit="uA")]),
+                '_GivesComplex: currents[0] is in "uA", where its field states "A": '
+                'return it in "A", or state [(ledare.dimension) = "uA"] on the field',
+            ),
+            (
+                quantity_test_pb2.Measured(
+                    stage=quantity_test_pb2.Stage(
+                        max_delay=Quantity(value=1.0, unit="ns")
+                    )
+                ),
+                '_GivesComplex: stage.max_delay is in "ns", where its field states '
+                '"s": return it in "s", or state [(ledare.dimension) = "ns"] on the '
+                "field",
+            ),
+            (
+                quantity_test_pb2.Measured(
+                    voltages={"out": Quantity(value=900.0, unit="mV")}
+                ),
+                "_GivesComplex: voltages['out'] is in \"mV\", where its field states "
+                '"V": return it in "V", or state [(ledare.dimension) = "mV"] on the '
+                "field",
+            ),
+        ):
+            with self.subTest(words=words):
+                error = _error(
+                    _answer(_GivesComplex(given), _request(_offset(), "extract"))
+                )
+                self.assertIn(words, error)
+
+    def test_a_result_with_an_extension_range_is_refused(self) -> None:
+        """`describe`, `extract` and `show` refuse a result message that
+        declares an extension range directly or reaches one through a nested
+        field, while parameters remain free to declare extension ranges."""
+
+        class _DirectExt:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.Requirements
+
+            def plan(
+                self, parameters: AmplifierOffsetParameters, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.Requirements:
+                return quantity_test_pb2.Requirements()
+
+            def show(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+                result: quantity_test_pb2.Requirements,
+            ) -> object:
+                return _offset_figure()
+
+        class _NestedExt:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.ReachesExtensions
+
+            def plan(
+                self, parameters: AmplifierOffsetParameters, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.ReachesExtensions:
+                return quantity_test_pb2.ReachesExtensions()
+
+        class _ExtParameters:
+            parameters = quantity_test_pb2.Requirements
+            result = AmplifierOffsetResult
+
+            def plan(
+                self, parameters: quantity_test_pb2.Requirements, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: quantity_test_pb2.Requirements,
+                fixture: Fixture,
+                results: Results,
+            ) -> AmplifierOffsetResult:
+                return AmplifierOffsetResult(offset=Quantity(value=0.0, unit="V"))
+
+        want = (
+            "ledare.quantity_test.Requirements declares an extension range, which "
+            "a measurement type's result may not: state the figure as a field of "
+            "the result's message"
+        )
+        with self.assertRaisesRegex(ProtocolError, f"_DirectExt: {want}"):
+            program.describe(_DirectExt())
+        self.assertIn(
+            f"_DirectExt: {want}",
+            _error(_answer(_DirectExt(), _request(_offset(), "extract"))),
+        )
+        self.assertIn(
+            f"_DirectExt: {want}",
+            _error(
+                _answer(
+                    _DirectExt(),
+                    _request(
+                        _offset(), "show", result=pack(quantity_test_pb2.Requirements())
+                    ),
+                )
+            ),
+        )
+        with self.assertRaisesRegex(ProtocolError, f"_NestedExt: {want}"):
+            program.describe(_NestedExt())
+        self.assertIn(
+            f"_NestedExt: {want}",
+            _error(_answer(_NestedExt(), _request(_offset(), "extract"))),
+        )
+        # Parameters may still declare extension ranges.
+        described = program.describe(_ExtParameters())
+        self.assertEqual(described.parameters, "ledare.quantity_test.Requirements")
+        self.assertEqual(described.result, "ledare.measurements.AmplifierOffsetResult")
 
     def test_a_type_of_one_stage_plans_no_step(self) -> None:
         step = Step((Simulation((Op(),)),), NamedValue(name="stages", value=1))
@@ -935,6 +1112,35 @@ class ShowTest(unittest.TestCase):
     def test_only_a_type_that_shows_says_so(self) -> None:
         self.assertFalse(program.describe(AmplifierOffset()).shows)
         self.assertTrue(program.describe(_Shows(self._RESULT, _offset_figure())).shows)
+
+    def test_a_show_refuses_a_result_in_another_unit_before_calling_show(self) -> None:
+        called = False
+
+        class _RefusingShow(_Shows):
+            def show(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+                result: AmplifierOffsetResult,
+            ) -> object:
+                nonlocal called
+                called = True
+                return super().show(parameters, fixture, results, result)
+
+        bad_unit = AmplifierOffsetResult(offset=Quantity(value=1.0, unit="mV"))
+        error = _error(
+            _answer(
+                _RefusingShow(self._RESULT, _offset_figure()),
+                _request(_offset(), "show", result=pack(bad_unit)),
+            )
+        )
+        self.assertFalse(called)
+        self.assertIn(
+            'offset is in "mV", where its field states "V": return it in "V", '
+            'or state [(ledare.dimension) = "mV"] on the field',
+            error,
+        )
 
 
 class DescriptionTest(unittest.TestCase):

@@ -331,7 +331,15 @@ a value and its unit, whose field states its dimension
 that it names.** A new proto field of a figure, anywhere in Ledare, is one: an
 aspect fails the build on a `Quantity` field without its dimension, the loader
 refuses a quantity of another dimension, and expectations take nothing else, a
-functional check aside. Exact sizes that layout code reads stay `ledare.Length`
+functional check aside. On a measurement type's result message,
+`(ledare.dimension)` also states the exact unit string the type returns, and
+neither the result message nor any message reachable through its fields may
+declare an extension range (enforced at `--describe`, `extract`, and `show` in
+`program.py`, at description and schema loading in `spec_format`, and at the
+runner's shared extraction boundary in `figures.rs` for evaluation,
+`figure_requests`, and spec views; parameters, requirements, and PDK messages
+keep their extensions), so the spec checker types a measure's quantity figures
+in their exact units. Exact sizes that layout code reads stay `ledare.Length`
 and `ledare.Ratio`. [Details](decisions/specs.md#quantities-and-units);
 [expectations](decisions/specs.md#expectations).
 

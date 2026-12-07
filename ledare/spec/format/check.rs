@@ -833,7 +833,7 @@ const NUMBERS: &[&str] = &["condition().supply_scale"];
 /// would the constant written in place, the axes of the block's own that
 /// it reads, itself or through a formula, the formula, if any, and whether
 /// the runner gives its value in `unit` itself, as the condition's own
-/// figures (`fixed`).
+/// figures and a measure's result's quantity figures (`fixed`).
 struct Named {
     unit: String,
     number: bool,
@@ -870,10 +870,11 @@ impl Named {
 /// `sigma`, the word that a spec's expectations alone read that it reads,
 /// `process()` or `pdk()`, itself or through a formula, the values of the
 /// formulas of constants that it reads, and whether its unit is the one that
-/// the run gives it: where it reads no name but constants, numbers and the
-/// condition's own figures, as the runner gives a name of a file's field in
-/// its file's unit and a measure's figure in its type's, where it is typed
-/// here in its field's dimension (`fixed`).
+/// the run gives it: where it reads no name but constants, numbers, the
+/// condition's own figures and a measure's result's quantity figures, as the
+/// runner gives a name of a file's field in its file's unit and an exact
+/// length in `nm`, where they are typed here in their fields' dimensions
+/// (`fixed`).
 struct TypedExpression {
     checked: Checked<Location>,
     constant: bool,
@@ -2027,7 +2028,16 @@ impl Checker<'_> {
         }
         self.bound(name, reading.keyed.as_ref(), instance, measurement)
             .map_err(Some)?;
-        Ok(Named::figure(reading.unit, reading.number))
+        // A measurement type returns each quantity field in the exact unit its
+        // `(ledare.dimension)` states (enforced by `program.py`'s `_checked`
+        // and by the runner's extraction boundary in `figures.rs`), and a
+        // number in `1`. An exact length (`ledare.Length`) is typed here in
+        // `m` while the runner gives it in `nm` (`scope.rs`), so it stays
+        // unfixed.
+        Ok(Named {
+            fixed: !reading.length,
+            ..Named::figure(reading.unit, reading.number)
+        })
     }
 
     /// Whether `keyed`, the map of `name`'s result and the key that a path

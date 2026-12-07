@@ -572,6 +572,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/quantity",
+        "//ledare/quantity:quantity_test_py_pb2",
         "//ledare/schematic",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",

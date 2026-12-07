@@ -32,7 +32,7 @@ use spec_format::{FileDescriptorSet, MeasurementType, TypeRole, fixture_scene, r
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
 use spec_runner::evaluation::Evaluation;
-use spec_runner::figures::Extracted;
+use spec_runner::figures::{ExpectedResults, Extracted};
 
 fn cond(corner: &str, index: u32) -> proto::Condition {
     proto::Condition {
@@ -799,8 +799,9 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
     let decoded_responses: Responses = DecodeOptions::new()
         .decode_from_slice(&extracted_bytes)
         .expect("responses");
+    let expected = ExpectedResults::from_loaded(&loaded_spec);
     let extracted_map =
-        Extracted::new(loaded_spec.pool.clone(), &decoded_responses).expect("extracted");
+        Extracted::new(loaded_spec.pool.clone(), &expected, &decoded_responses).expect("extracted");
     let eval = Evaluation {
         spec_file: &loaded_spec.spec_file,
         formulas: &loaded_spec.spec_formulas,
