@@ -79,13 +79,15 @@ buckets:
   the `too_near` / `apart` failure text.
 - **`expansion/reach.rs` (610 lines) and `expansion/expand.rs`:** two-pass
   candidate matching (`TooNear` then `hand_off`), keeper selection
-  (`Kept::{Either, Lower, Upper, Neither}`), `unlike` symmetry rollback,
-  `expand_freeing` full re-expansion loops, synthetic `<wire>/<contact>.stop`
-  junctions with 0-distance holds, and `Expanded.apart` note plumbing
-  (`failure_words.rs`, `diagram.py`). (Note: the unmerged follow-up at
-  `ee575d697` already removes step 5's keeper heuristics, adds directed tails,
-  and moves `shared_via_any_offset.md` into `docs/proposals/done/`; Step 4's
-  deletion list and links rebase onto it once merged.)
+  (`Kept::{Either, Lower, Upper, Neither}`), `unlike` symmetry rollback, the
+  reach rollback loop inside `expand_freeing` (`expand.rs:214`, keeping
+  `expand_freeing` itself for `stick_expand --free=` track-order search),
+  synthetic `<wire>/<contact>.stop` junctions with 0-distance holds, and
+  `Expanded.apart` note plumbing (`failure_words.rs`, `diagram.py`). (Note: the
+  unmerged follow-up at `ee575d697` already removes step 5's keeper heuristics,
+  adds directed tails, and moves `shared_via_any_offset.md` into
+  `docs/proposals/done/`; Step 4's deletion list and links rebase onto it once
+  merged.)
 - **`expansion/feet.rs` (`Expander::foot`):** repeats aligned-overlap sharing
   for facing capacitor-unit feet across a channel (`FootVia::{Shared, New}`)
   with no reach alternative if slightly offset.
@@ -149,30 +151,62 @@ specified declaratively by four parts:
 
 1. **Typed public references (external contract).** A fixed list of point
    anchors alone is insufficient because downstream features reference segments,
-   runs, and shapes—not just points:
+   runs, vias, and shapes—not just points:
 
    - `Export` and `Export.run` reference a segment on `wire_layer` (checked by
-     `pin_lengths` at `graph_footprints.rs:2848`);
+     `pin_lengths` at `graph_footprints.rs:2848` and `2901`);
    - `Width` sizes segments by net and layer;
    - `Within` holds a via's or segment's shapes (or points where `points` is
      set);
+   - `cuts` and `no_end_pads(at=...)` resolve joins to concrete graph via names
+     (`written.rs:238`);
    - `SpatialOrder` and `brackets.rs` reference track stops and vias.
 
    Each family therefore declares **typed public reference slots**—for
    `opposing_joins_on_track`: `upper_pin`, `lower_pin`, `track_y`, `stop_upper`,
-   `stop_lower`, and `wire_run_segment` (a segment on `wire_layer` whenever the
-   wire requires an exportable or sized run). Every allowed alternative binds
-   each required slot explicitly:
+   `stop_lower`, `upper_via`, `lower_via`, and `wire_run_segment` (a segment on
+   `wire_layer` whenever the wire requires an exportable or sized run). Every
+   allowed alternative binds each required slot explicitly:
 
-   - If a 2-join-only wire requires an exportable or `Width`-sized run on
-     `wire_layer`, an `aligned` alternative whose two joins coincide has no
-     zero-length run unless it includes an explicit bounded-overhang segment on
-     `wire_layer`; otherwise `aligned` is omitted when no exportable run exists.
-   - `Within` and `SpatialOrder` targeting a site's public slot resolve to the
-     selected alternative's bound object during materialization.
-   - Bracketed joins (where a column stands in brackets with one join of the
-     pair) stay excluded from multi-alternative sites in v1 unless explicitly
-     modeled per alternative ([Open](#open), 2).
+   - **Via-naming statements (`cuts`, `no_end_pads(at=...)`):** in `two_vias`,
+     `upper_via` and `lower_via` bind to distinct vias; in `aligned`,
+     `reach_upper`, and `reach_lower`, both bind to that alternative's single
+     shared via (deduplicated on materialization). Design-intent compatibility
+     runs in expansion: conflicting `cuts` (`1` vs. `2`) omit single-via
+     alternatives; asymmetric `no_end_pads(at=...)` (only one join named, or
+     distinct released layer sets) excludes single-via alternatives in v1
+     because one shared via cannot both keep and release end pads on the same
+     layer; one-sided `cuts` (one join states `cuts`, the other is unstated)
+     either inherits onto the shared via (matching `reach.rs:268-274`) or
+     excludes single-via sharing ([Open](#open), 2).
+   - **Boundary-crossing straight runs (`reading.rs:213`,
+     `graph_footprints.rs:2901`):** `Export.run`, `least_length`, `CopperGroup`
+     run-owner tokens, and physical footprint records (`orders`, `sides`,
+     `crossings`) key off the full straight run assembled after aliasing, owned
+     by `run[0].name`. An interior site on a multi-stop track leaves the run's
+     outer endpoints and `run[0].name` unchanged, whereas a 2-join-only wire or
+     an end-of-track site can change both the run's endpoint and `run[0].name`
+     across alternatives. To keep `decide` and `draw` replay on the exact same
+     physical run without cross-multiplying multiple sites on one track:
+     - **Canonical run key + guarded endpoints (recommended):** represent each
+       site-touching straight run on `wire_layer` as one physical run keyed by a
+       stable run ID with guarded start/end coordinates bound to the active
+       leftmost/rightmost stops (or active only when a `wire_layer` run exists),
+       and have `materialize(graph, decision)` remap that canonical run key onto
+       the materialized graph's `run[0].name` while asserting exact endpoint
+       agreement. If a 2-join-only wire requires an exportable or `Width`-sized
+       run on `wire_layer`, single-via alternatives either include an explicit
+       bounded-overhang segment on `wire_layer` or are omitted when no
+       exportable run exists.
+     - **Simpler v1 alternative:** restrict v1 sites to fixed external run
+       boundaries (forbidding sites that alter an external run's `run[0].name`
+       or endpoints, allowing boundary changes only on 2-join-only wires owned
+       entirely by the site) ([Open](#open), 2).
+   - **`Within`, `SpatialOrder`, and `brackets`:** `Within` and `SpatialOrder`
+     targeting a site's public slot resolve to the selected alternative's bound
+     object during materialization. Bracketed joins (where a column stands in
+     brackets with one join of the pair) stay excluded from multi-alternative
+     sites in v1 unless explicitly modeled per alternative ([Open](#open), 2).
 
 2. **Finite list of named alternatives.** For `opposing_joins_on_track`, all
    four alternatives implement **one authored track**:
@@ -205,8 +239,8 @@ specified declaratively by four parts:
    - **Shared-candidate ownership:** two independent one-hot sites cannot both
      own the same terminal (e.g., one upper join near two lower joins). In v1,
      each terminal belongs to at most one opposing-join site (keeping
-     `reach.rs:246`'s unique-candidate restriction); explicit multi-terminal
-     cluster ownership is deferred ([Open](#open), 3).
+     `reach.rs:261`'s unique-candidate check in the loop at line 246); explicit
+     multi-terminal cluster ownership is deferred ([Open](#open), 3).
    - **Coarse envelope applied by symmetry orbit:** expansion opens a
      multi-alternative site only when a pair lies within a generous coarse
      envelope (a configurable multiple of the layer's cut/metal pitch—for
@@ -242,41 +276,68 @@ specified declaratively by four parts:
 
 #### Single-cut pass contract (`passes::first` → `choices_of`)
 
-In `passes.rs:221`, `first` runs `choices_of` (`Pass::SingleCut`) *before*
-`lower_decided` (`Pass::Decide`): it realizes single-cut geometry, derives
-`room_targets` (`via_choices.rs:324`) from actual conductor connectivity and
-rooms, builds `CutChoice` groups from correspondences, crossings, and access
-envelopes, and later `drew_checked` (`proofs.rs:3304`) checks realized
-single-cut connections against those targets.
+In `passes.rs:221` and `1283`, `first` runs `choices_of` (`Pass::SingleCut`)
+*before* `lower_decided` (`Pass::Decide`): it realizes one dry single-cut
+result, derives `room_targets` (`via_choices.rs:324, 440`) from actual conductor
+connectivity and the realized cut census (`rooms[(via, cut)] == 1`), builds
+`CutChoice` groups from correspondences, crossings, and access envelopes
+(`coupled_groups`, `via_choices.rs:852`), derives preferred axes (`free_axis` /
+`wire_axis` and `line_axis`) and cut options, and later `drew_checked`
+(`proofs.rs:3304`) checks realized single-cut connections against those targets.
 
 Neither a dry pass on a bare graph (which misses site vias or fails when one
 construction is infeasible), nor a dry pass on the union of alternatives (which
-invents parallel connectivity), nor a dry pass on one arbitrary alternative
-(which derives wrong targets for another) is sound. The single-cut contract is:
+invents parallel connectivity), nor reading the cut census from a single dry
+branch (which has no realized cuts for inactive alternatives, even though
+`decide` may pick another branch) is sound. Moreover, disconnected escape-layer
+terminals alone do *not* guarantee every site via is a target or that non-site
+targets are invariant: if the upper terminal already has another via to the same
+track, `two_vias` places both vias on the same `(cut, root_low, root_above)`
+conductor pair so neither qualifies; and even with fixed target membership, an
+access envelope or crossing in one alternative can change a non-site target's
+`coupled_groups`, cut options, or preferred axes. The single-cut contract is:
 
-1. **Construction-aware `Pass::SingleCut`:** `choices_of` runs with
-   `Graph.sites` active at 1 cut per via (using the same guarded site encoding
-   as `decide`, without 2-cut room options), so `Pass::SingleCut` succeeds
-   whenever *any* alternative fits at 1 cut.
-2. **Per-alternative target derivation (never on the union):** compute conductor
-   connectivity and single-cut target eligibility **per alternative** (using
-   each alternative's materialized connectivity). Two v1 options are open for
-   user decision ([Open](#open), 1):
-   - **Option A (checked v1 restriction, recommended first):** allow sites whose
-     alternatives do not change the single-cut target status of any *non-site*
-     via on the same net/cut layer (which holds whenever the site's two joined
-     terminals are disconnected on `escape_layer`, so every site via is a target
-     for its own branch and neighboring vias are unaffected). Refuse or keep
-     unconditional any site that would change a non-site via's target status
-     under a static connectivity check. For the site's *own* optional vias,
-     every alternative's target vias enter `CutChoice` guarded by `b[s, alt]`:
-     `sum_way c[v, w] == b[s, alt]`, with array clusters and pad-side choices
-     guarded by `b[s, alt]`.
-   - **Option B (full joint target eligibility):** generate alternative-indexed
-     target sets, cut groups, cut options, array clusters, and pad-side choices
-     jointly with construction activation for both site vias and affected
-     neighboring vias, and project the active target set into `Decision.targets`
-     for `drew_checked`.
+1. **Construction-aware `Pass::SingleCut` without locking `decide`:**
+   `choices_of` runs `Pass::SingleCut` with `Graph.sites` active at 1 cut per
+   via (same guarded site encoding as `decide`, without 2-cut room options), so
+   `Pass::SingleCut` succeeds whenever *any* combination of site alternatives
+   fits at 1 cut, while leaving all site alternatives open for `decide`.
+2. **Per-alternative connectivity and cut census (never from one dry branch or
+   the union):** derive `nets` and the single-cut census (`rooms[(via, cut)]`)
+   for *every* alternative `(s, alt)` from that alternative's own materialized
+   single-cut via specification (cross-checked against `first.drawn` on the
+   branch `SingleCut` realized; any via whose single-cut count cannot be
+   determined per-alternative without coordinate-settled realization is refused
+   from multi-alternative sites in v1). Compute conductor connectivity and
+   `via_choices` outputs per alternative (or per joint assignment of interacting
+   sites). Two v1 options are open for user decision ([Open](#open), 1):
+   - **Option A (checked v1 invariance restriction, recommended first):** group
+     sites into interacting components that share a net/cut-layer, a
+     `Correspondence`, a `crossing_groups` structure, or an `access.envelope`,
+     and check across every supported combination of site alternatives in each
+     component that all four `via_choices` invariants stay identical for every
+     non-site via (and that each site's own optional vias have invariant target
+     and group properties independent of other sites' choices):
+
+     1. `room_targets` membership and target cut-layer sets (catching parallel
+        vias between the same terminal and track),
+     2. `coupled_groups` (`mirror_groups`, `crossing_groups`, `access.envelope`)
+        and `free` group membership (`via_choices.rs:852`),
+     3. `cut_choices` available cut options (ways/modes), and
+     4. preferred axes (`free_axis`/`wire_axis`, `line_axis`) and `stated_vias`.
+
+     Reject (or keep unconditional in expansion) any site or interacting
+     component that violates these invariants. For each site's *own* passing
+     optional vias, every alternative's target vias enter `CutChoice` guarded by
+     `b[s, alt]`: `sum_way c[v, w] == b[s, alt]`, with array clusters and
+     pad-side choices guarded by `b[s, alt]`.
+
+   - **Option B (full joint target and group eligibility):** index target sets,
+     `coupled_groups`, cut options, preferred axes, array clusters, and pad-side
+     choices by the **joint activation** of the interacting site component that
+     determines them, guarding each cut choice, cluster, and pad-side by its
+     joint activation and projecting the active records into `Decision.targets`,
+     `Decision.choices`, and `Decision.chosen` for `drew_checked`.
 
 #### Inside `decide`
 
@@ -296,41 +357,92 @@ invents parallel connectivity), nor a dry pass on one arbitrary alternative
   regions mirror identically. Materialized `Correspondence` entries preserve the
   statement's exact `transform`, `free` axes, and `about` pins so per-frame fill
   axis heights (`frame_fill.md` Step 2) stay consistent.
-- **Guarded `open_orders` (`open_orders.rs:931-1000`):** `discovery` takes the
-  union of alternatives' footprints tagged with `(site, alt)`. Every path in
-  `open_orders`—including its existing shortcuts—must respect activation guards:
+- **Guarded `open_orders` (`open_orders.rs:251, 931-1000`):** `discovery` takes
+  the union of alternatives' footprints tagged with `(site, alt)`. Every path in
+  `open_orders`—including its shortcuts and extraction—must respect activation
+  guards and the distinction between required separation and whole-object
+  completion candidates
+  ([decisions/routing.md](../internal/decisions/routing.md)):
   - **Intra-site mutual exclusion:** skip pairs of shapes belonging to different
     alternatives of the same site `s`.
-  - **Forced orders (`forced` loop):** guard each forced order involving
-    `(s, a)` by `b[s, a]`; if `first_ruled_out` rejects it, add `b[s, a] == 0`
-    rather than failing unconditionally.
+  - **Forced orders (`forced` loop):** guard each explicit forced order
+    involving `(s, a)` by `b[s, a]`; if `first_ruled_out` rejects it, add
+    `b[s, a] == 0` rather than failing unconditionally.
   - **Sole remaining relation (`holds.is_some() || taken.len() == 1`):** when
     guarded, emit the sole relation under its co-activation guard (`b[s, a]`, or
     `b[s1, a1] + b[s2, a2] - 1` for two sites) rather than calling `add`
     unconditionally (unless `holds.is_some()` holds unconditionally across all
     coordinates).
-  - **All relations ruled out (`taken.is_empty()`):** for a required pair with
-    guarded shape(s), forbid co-activation (`b[s, a] == 0`, or
-    `b[s1, a1] + b[s2, a2] <= 1`) rather than recording an unconditional
-    `ruled_out` failure.
+  - **Required separation vs. completion candidate when `taken.is_empty()`:**
+    ordinary lowering does *not* fail when all whole-object orders of a
+    completion candidate are ruled out, because `proofs::lacks` checks
+    individual shapes per layer and full linear rows (e.g., a column between two
+    boxes of one object cannot be parted by a whole-object order yet still has
+    per-shape clearance; `decisions/routing.md:5138`). Therefore:
+    - emit a **hard co-activation exclusion** (`b[s, a] == 0`, or
+      `b[s1, a1] + b[s2, a2] <= 1`) *only* when a specific non-`one_conductor`
+      same-layer shape pair `(f1, f2)` (a single rectangle on each side whose
+      dimensions cannot shrink under an open cut choice) has all four per-shape
+      separation directions ruled out by unconditional differences;
+    - for all other all-ruled-out completion candidates (multi-box or
+      multi-layer whole-object pairs where per-shape clearance may still hold),
+      **preserve the proof fallback**: record the pair in guarded `ruled_out` /
+      `Discovery` tagged with its owning `(site, alt)`(s) and project active
+      records into `Decision.discovery` / `ruled_out` for `draw` and
+      `proofs::lacks`.
   - **General multi-direction pair:** `sum_dir z_dir == b[s, a]` (against an
     unconditional shape), or `sum_dir z_dir >= b[s1, a1] + b[s2, a2] - 1`,
     `sum_dir z_dir <= b[s1, a1]`, `sum_dir z_dir <= b[s2, a2]` (across two
     sites).
+  - **`Opened::chosen` extraction (`open_orders.rs:251`):** tag `Opened.stated`
+    and `Opened.choices` entries with their guard; skip guarded entries whose
+    guard is `0` under `decided` (asserting all their `z_dir == 0`), and remove
+    the silent `.unwrap_or(&options[0])` fallback for guarded choices so an
+    inactive choice never emits a phantom `SpatialOrder`.
   - **Big-M domain bounds:** bound every guarded row's big-M slack from domains
     valid when the relation is disabled, including moving rows/frames and
     bounded overhangs, checked against `kMostActivity`.
-- **Guarded `keep_off` (`SameMetal` equal coverage, `keep_off.rs:2590`):**
-  `crossing_stated` currently adds each crossing footprint's baseline coverage
-  `covered(first, member)` into the constant `st.fixed` before piecewise
-  position selection. For a guarded footprint `(s, alt)`:
-  - move the baseline from `st.fixed` into a linear term
-    `covered(first, member) * b[s, alt]`;
-  - guard piecewise position variables with `sum_j inside[j] == b[s, alt]` and
-    `0 <= past[j] <= width_j * inside[j]`, so an inactive shape contributes zero
-    baseline and zero delta;
-  - tag each crossing record with `(s, alt)` so only active crossings project
-    into `Decision.crossings` for `draw`.
+- **Guarded `keep_off` (entire `SameMetal` path,
+  `keep_off.rs:1583, 1794, 1957, 2590, 2678`):** both the equal-coverage
+  crossing path and the regular keep-off path (for footprints not classified as
+  equal-coverage crossings) must be guarded:
+  - **Equal-coverage crossing path (`keep_off.rs:2590-2715`):** for a guarded
+    footprint `(s, alt)`:
+    - move the baseline coverage `covered(first, member)` from constant
+      `st.fixed` into the linear term `covered(first, member) * b[s, alt]`;
+    - gate piecewise position variables with `sum_j inside[j] == b[s, alt]` and
+      `0 <= past[j] <= width_j * inside[j]`;
+    - **guard the position equality (`keep_off.rs:2667-2699`):** replace the
+      unconditional
+      `at - reference - sum_j past[j] - sum_j ((points[j] - first)/grid) * inside[j] == first/grid`
+      row (which at `b = 0` would otherwise force `at - reference == first`,
+      constraining a moving frame/row or making the model infeasible) with two
+      tightened big-M inequalities valid over the full moving-frame/row domain:
+      `-M_lo * (1 - b[s, alt]) <= at - reference - sum_j past[j] - sum_j ((points[j] - first)/grid) * inside[j] - (first/grid) * b[s, alt] <= M_hi * (1 - b[s, alt])`.
+      Include `b[s, alt]` in `st.determined`'s determining variables, and emit
+      `Placing` only on active crossings / materialized replay;
+    - **guard branch-specific grid checks (`crossed_on_grid`, `relative` at
+      `keep_off.rs:2612, 2678`):** if a branch fails a branch-specific grid or
+      alignment check (such as a pinned coordinate off-grid for that
+      alternative's crossing), constrain `b[s, alt] == 0` (recording the reason
+      for diagnostics) rather than refusing the entire graph while other
+      alternatives remain viable;
+    - tag each crossing record with `(s, alt)` so only active crossings project
+      into `Decision.crossings` for `draw`.
+  - **Regular keep-off path (`beside_gates`, `along_gates`, `off_each_gate` at
+    `keep_off.rs:1583`; `propagated` at `keep_off.rs:1930-1984`;
+    `stated_choices` at `keep_off.rs:1794`):**
+    - tag each pending keep-off choice from a guarded footprint with `(s, alt)`;
+    - during `propagated`, unconditional differences may prune options of a
+      guarded choice, but a guarded choice's sole remaining option
+      (`alive[k].len() == 1`) is **never** added unconditionally to the shared
+      `Rounds` closure (so an inactive alternative cannot prune other choices);
+    - if all options of a guarded choice are eliminated (`alive[k].is_empty()`),
+      add `b[s, alt] == 0` (recording the `Explained` reason under `(s, alt)`
+      for diagnostics) rather than aborting the lowering unconditionally;
+    - in `stated_choices`, emit guarded options with `sum_i opt[i] == b[s, alt]`
+      (or guard a sole remaining option directly by `b[s, alt]`), keeping the
+      unpruned guarded option list replayable for freed-domain room rebuilds.
   - Note: excluding reaches on matched source/drain contacts does not remove
     `keep_off` interaction, because gate straps and other nets' routes still
     cross matched devices' gates.
@@ -360,37 +472,63 @@ deterministic projection `materialize(graph, decision)`:
    object present in the materialized graph.
 2. **State projection:** substitute each site's chosen alternative subgraph
    (nodes, segments, accesses, `CopperGroup`s, materialized `Correspondence`
-   entries, and public-reference bindings) and drop `Graph.sites` and unchosen
-   alternatives. Project `Decision` fields identically:
+   entries, and public-reference bindings, including deduplicated `upper_via` /
+   `lower_via` bindings for `cuts` and `no_end_pads(at=...)`) and drop
+   `Graph.sites` and unchosen alternatives. Remap any canonical site-touching
+   run key to the materialized graph's `run[0].name` (asserting exact endpoint
+   agreement). Project `Decision` fields identically:
    - `choices`, `chosen`, `targets`: keep unconditional and chosen-alternative
      vias/targets (verified by `drew_checked`);
-   - `clusters`, `sides`, `bounds`, `orders`, `crossings`: keep entries whose
-     referenced objects belong to unconditional geometry or chosen alternatives;
+   - `clusters`, `sides`, `bounds`, `orders`, `crossings`, `discovery`
+     (`ruled_out`): keep entries whose referenced objects belong to
+     unconditional geometry or chosen alternatives (with canonical run keys
+     remapped to materialized run owners);
    - `row_offsets`, `frame_offsets`, `gaps`, `apart`: preserved unchanged;
    - `point`: keep coordinates of the materialized graph (dropping `$site.*`
      binaries, unchosen private coordinates, and unchosen auxiliaries).
-3. **Unconditional proof model in `draw`:** `draw_pass` (`assembly.rs:1480`)
+3. **Unconditional proof model in `draw`:** `draw_pass` (`passes.rs:508`)
    rebuilds `Constraints` on the materialized graph with the projected
    `Decision` so every selected internal row, `CopperGroup`, `CutChoice`,
    `SideDecided`, `SpatialOrder`, `Crossing`, and `DecidedBounds` becomes an
    **unconditional** row with no activation slack. `Constraints::check(point)`
-   verifies the decided point in exact integers without running an optimization
-   solve to place coordinates. `proofs::lacks` then proves clearances from those
-   rebuilt unconditional rows (using difference longest-path closure first and
-   querying CP-SAT via `Constraints::bound` where difference closure does not
-   suffice; [decisions/routing.md](../internal/decisions/routing.md),
+   (`assembly.rs:1512`) verifies the decided point in exact integers without
+   running an optimization solve to place coordinates. `proofs::lacks` then
+   proves clearances from those rebuilt unconditional rows (using difference
+   longest-path closure first and querying CP-SAT via `Constraints::bound` where
+   difference closure does not suffice;
+   [decisions/routing.md](../internal/decisions/routing.md),
    `"A clearance proof is sought only where a pass draws ..."`), ensuring
    clearance follows from the constraints rather than from the particular
    coordinates alone.
-4. **`room_of` and `needed_room` (`passes.rs:970, 1134`):** both run without a
-   prior `Decision` to find minimum row/frame gaps via `least_gaps`:
-   - `needed_room` builds constraints with `Graph.sites` active (guarded
-     encoding) so `least_gaps::lowest_room` finds minimum gaps achievable by at
-     least one legal site selection.
-   - `room_of` builds the single-cut guarded model with `Graph.sites` active
-     (applying `room.orders` / `room.crossings` only where their referenced
-     objects exist under the active guard), returning `NoRoom` if even with all
-     alternatives open the constraints contradict.
+4. **`room_of` and `needed_room` (`passes.rs:970, 1134`,
+   `least_gaps.rs:219, 326`, `constraints.rs:962, 1849`):** both run without a
+   prior `Decision` to find minimum row/frame gaps via
+   `least_gaps::lowest_room`. Because `lowest_room` calls `Constraints::freed`
+   (`constraints.rs:1849`) to replay only recorded `Added` operations with rows
+   and frames freed—dropping `transient` rows (`constraints.rs:962`) and
+   invalidating any big-M bounds tightened against pinned rows/frames—and then
+   recomputes `access_bounds` (`least_gaps.rs:334`), building the site model
+   once before `lowest_room` is insufficient:
+   - **Freed-domain site rebuild:** both `needed_room` and `room_of` rebuild the
+     guarded site model (one-hot site rows, site-internal guarded rows, guarded
+     `open_orders`, full unpruned guarded `keep_off`, and guarded `via_rows`,
+     with `room_of` applying `room.orders` / `room.crossings` under their active
+     guards) **directly in the freed domain** after `freed`, `gaps_held`, and
+     `held_alike` (either via a dedicated guarded-site builder invoked inside
+     `lowest_room` or replayable `Added` records whose big-M slacks are
+     recomputed from freed-domain bounds).
+   - **Freed-domain guarded `access_bounds`:** recompute access bounds in the
+     freed domain per active site alternative (mirroring `bounds_by_option`),
+     constraining an alternative with `b[s, alt] == 0` when freed-domain native
+     metal obstructs its lane rather than immediately returning an empty room
+     while other alternatives remain viable.
+   - **Preserve `NoRoom` vs. `Room` with `conflict` / `undetermined`:** keep
+     `Lowered::NoRoom` strictly for its existing cases (non-native rows, `< 2`
+     rows with no frames, `built` returning `None`, or `freed` contradicting
+     during `Added` replay), and keep `Lowered::Room` with `gaps: None` plus
+     `conflict` or `undetermined` (`unsolved` / `unbounded`,
+     `least_gaps.rs:219`) whenever the freed-domain site solve or access-bounds
+     check fails across all alternatives.
 
 ### 3. Generalizing the three lowering primitives
 
@@ -475,7 +613,7 @@ The diagnostic contract therefore specifies:
 1. **Explicit row provenance:** every site one-hot row, activation row, guarded
    order/coverage row, and cross-site symmetry row records its owning site
    name(s) explicitly in `row.names`, so `Members::of_row` maps them accurately.
-2. **Focus first, then re-narrow each branch with its assumption held:**
+2. **Focus first, then re-narrow each branch with full branch semantics held:**
    - Run normal `Parts` + row narrowing on the full problem to focus the
      contradiction and inspect the final narrowed core's row provenance.
    - **No site implicated:** report the ordinary contradiction directly (zero
@@ -483,11 +621,25 @@ The diagnostic contract therefore specifies:
    - **One site `S` implicated:** do *not* pin `b[S, alt] = 1` inside the
      already-UNSAT core (which can only return UNSAT without explaining `alt` or
      may rediscover an independent contradiction). Instead, start from the
-     retained contextual rows from the `Parts`-focused problem (excluding `S`'s
-     other alternatives' rows), **hold the branch assumption `b[S, alt] == 1`**
-     while re-narrowing each allowed alternative `alt` of `S` under a bounded
-     slice of diagnostic budget, and render why each alternative failed in the
-     diagram's words.
+     retained contextual rows of the `Parts`-focused problem and, for each
+     allowed alternative `alt` of `S`:
+     - **Preserve inactive-branch semantics:** before calling `Narrow`
+       (`cpsat.cc:990`), either substitute `b[S, alt] = 1`, `b[S, alt'] = 0`,
+       and `0` for every private variable and auxiliary (`inside`, `past`, `z`,
+       `c[v, w]`, private coordinates) of every other alternative `alt' != alt`
+       into every retained row (dropping tautological rows), or retain every
+       inactive auxiliary's zeroing row as a non-droppable assumption—never
+       deleting an inactive branch's zeroing rows while its variables remain in
+       shared equalities such as `SameMetal` equal coverage;
+     - **Re-narrow with `b[S, alt] == 1` held** under a bounded slice of
+       diagnostic budget;
+     - **Branch-independent core and feasibility fallbacks:** if a branch's
+       narrowed core does not depend on `b[S, alt] == 1` or any `(S, alt)`-owned
+       row, stop per-alternative blaming and report that branch-independent core
+       directly; if a branch subproblem is feasible within the `Parts`-focused
+       slice (for example, because the true contradiction needed rows outside
+       the `Parts` slice), fall back to the full joint narrowed core. Otherwise
+       render why each alternative failed in the diagram's words.
    - **Multiple interacting sites implicated:** report the joint narrowed core
      naming the implicated sites (no combinatorial cross-product).
    - **Budget exhaustion or post-solve failure:** if diagnostic budget expires,
@@ -512,16 +664,28 @@ verifiable guarantees:
    model can still fail `proofs::lacks`, `realization`, `finish`, or foundry DRC
    if a rule is omitted from the model). To verify that the guarded encoding
    itself misses no legal catalogue solution and invents no illegal one, small
-   fixtures are checked against an **independent reference oracle** that
-   enumerates every allowed alternative and supported cut mode through the
-   ordinary materialized lowering and compares feasibility and optimal cost
-   against guarded lowering.
+   fixtures are checked against an **independent reference oracle** that:
+   - enumerates **joint site assignments** (the Cartesian product of allowed
+     alternatives across interacting sites, filtered by symmetry bijections
+     where mirrored) and supported cut modes through the ordinary materialized
+     lowering;
+   - scores every enumerated branch with the **exact same full lexicographic
+     objective tuple** as guarded lowering—adding back any cut-room cost that
+     `via_rows.rs:846` drops as a constant when a single-option `CutChoice`
+     emits no binary, plus any construction-preference tier; and
+   - compares **model feasibility and optimal full objective** separately from
+     **post-solve proof/realization outcomes** (`materialize` + `draw_pass` /
+     `proofs::lacks` / `drew_checked` / `finish`), so a post-solve proof defect
+     is never conflated with model infeasibility.
 3. **Bounded per-PDK finite-grid qualification suite:** each PDK package
    (`gf180mcuD`, `sky130A`, and each future PDK) qualifies each construction
    family across a **stated, bounded fixture matrix**:
-   - **Offset axis:** every manufacturing grid point from `0` through and past
-     the coarse envelope boundary (testing **both sides** of the hand-off to
-     unconditional `two_vias`).
+   - **Offset axis (concrete endpoints):** every `5 nm` manufacturing grid point
+     from `0 nm` to `2500 nm` on `gf180mcuD` (`501` points, crossing a `2000 nm`
+     coarse envelope boundary) and `0 nm` to `2000 nm` on `sky130A` (`401`
+     points, crossing a `1500 nm` coarse envelope boundary)—testing **both
+     sides** of the hand-off to unconditional `two_vias` (exact envelope cutoffs
+     confirmed in [Open](#open), 3).
    - **Matrix dimensions stated explicitly:** window widths (1-escape-wide in
      v1; wider windows only once interval `access_lane` is qualified), track
      heights and row/frame gap settings, cut modes (`1-cut`, `2-cut x/y`,
@@ -579,9 +743,11 @@ step 5's keeper heuristics and adds directed tails):
 
 - **Deleted:** `expansion/facing.rs`'s tight PDK pad/cut/margin bounds and
   `hand_off`; `expansion/reach.rs`'s two-pass candidate matching, `unlike`
-  symmetry rollback, and `expand_freeing` re-expansion loops; `Expanded.apart`
-  and its consumer plumbing in `failure_words.rs` and `diagram.py`; and bespoke
-  `Junction.joint` / `j.piece` checks once superseded by `CopperGroup`.
+  symmetry rollback, and the reach rollback loop (`today` / `Once::Again`)
+  inside `expand_freeing` (`expand.rs:214`, keeping `expand_freeing` itself for
+  `stick_expand --free=` track-order search); `Expanded.apart` and its consumer
+  plumbing in `failure_words.rs` and `diagram.py`; and bespoke `Junction.joint`
+  / `j.piece` checks once superseded by `CopperGroup`.
 - **Stays:** `Lack.unseparated` (a general proof diagnostic in `lowering.proto`
   distinguishing separation failures from corner/unfilled failures, independent
   of `Expanded.apart`); design-intent filtering in expansion (`excepted` on
@@ -600,15 +766,35 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
    `draw_pass` on top of PR #312, without editing `stick/expansion/`. Verify
    **architectural correctness first, then performance**:
 
-   - **Independent reference oracle:** on small fixtures covering all four
-     alternatives, cut modes, `SameMetal` equal coverage, `Export`/`Within`,
-     symmetry, and both sides of the coarse envelope, compare guarded lowering
-     against enumerating every alternative through the ordinary materialized
-     lowering (asserting identical feasibility and optimal cost).
+   - **Independent reference oracle (concrete Step 0 fixture values):** run on
+     `gf180mcuD` and `sky130A` (5 nm grid), enumerating **joint site
+     assignments** on interacting fixtures, scoring every branch with the full
+     lexicographic objective including constant single-option cut costs
+     (`via_rows.rs:846`), and asserting identical model feasibility/cost
+     separately from post-solve `draw` / `proofs::lacks` / `finish` checks:
+     - single-site offset fixtures at `0, 100, 520, 1000, 1800, 2200 nm` on
+       `gf180mcuD` (spanning a `2000 nm` envelope) and
+       `0, 100, 400, 800, 1400, 1700 nm` on `sky130A` (spanning a `1500 nm`
+       envelope) covering all four alternatives, `1-cut` / `2-cut x/y`, matched
+       enclosures, and `no_end_pads(at=...)`;
+     - 2-join-only and 3-stop end-of-track `Export` / `Export.run` / `Width` /
+       `Within` fixtures verifying stable run ownership and replay;
+     - `SameMetal` equal-coverage crossing and regular `keep_off` (non-crossing)
+       fixtures, plus a branch-specific off-grid crossing test;
+     - 2-site symmetry (`mirror_x`, `mirror_y`, `half_turn`) and 2-site
+       unmirrored interacting neighbor fixtures (enumerating all up to 16 joint
+       assignments);
+     - a freed-domain room-rebuild fixture (`needed_room` and `room_of`, both
+       resolvable by a site switch and unresolvable
+       `Room { gaps: None, conflict }`) and a single-site infeasible fixture
+       testing substitution-held per-alternative narrowing (both shared
+       equal-coverage equality and branch-independent background contradiction).
    - **Single-cut & replay tests:** include an active optional via with a
-     `CutChoice` / pad-side choice, a site that changes a neighboring via's
-     single-cut target status, and both in-process and serialized `draw` replay
-     (`Constraints::check`, `proofs::lacks`, `drew_checked`).
+     `CutChoice` / pad-side choice, a site whose upper terminal already has
+     another via to the same track (testing Option A's target/group invariance
+     rejection vs. Option B's joint indexing), and both in-process and
+     serialized `draw` replay (`Constraints::check`, `proofs::lacks`,
+     `drew_checked`).
    - **Performance benchmarks:** measure real `discovery` → `open_orders` binary
      count and wall time on `folded_cascode`, `current_dac`, `mirror_bank`,
      `double_tail`, and downstream ADC blocks (`latch_amp`, `sar_logic`,
@@ -625,11 +811,15 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
 2. **`Graph.sites`, `Decision.site_choices`, single-cut integration, replay, and
    `Parts`-focused disjunctive diagnostics.** Update Rust and Python codecs for
    `Graph.sites` (field 13) and `Decision.site_choices` (field 19); implement
-   the decided single-cut contract, guarded `open_orders` (including forced,
-   sole-relation, and all-ruled-out shortcuts), guarded `keep_off` equal
-   coverage, full `Correspondence` projection, `materialize` for in-process and
-   serialized `draw` plus `room_of`/`needed_room`, and assumption-held
-   per-alternative narrowing.
+   the decided single-cut contract (with per-alternative cut census), guarded
+   `open_orders` (including forced orders, sole-relation guards, per-shape
+   co-activation exclusions vs. proof-fallback `Discovery` projection, and
+   guarded `Opened::chosen`), guarded `keep_off` (both equal-coverage
+   crossings—including guarded position equalities and branch grid checks—and
+   regular keep-off propagation and `one_of`), full `Correspondence` projection,
+   `materialize` for in-process and serialized `draw` plus freed-domain
+   `room_of`/`needed_room` rebuilds, and substitution-held per-alternative
+   narrowing.
 
 3. **Declarative catalogue and per-PDK finite-grid qualification suite.** Add
    the catalogue definition, its structural unit tests (symmetry involution,
@@ -655,16 +845,22 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
 Decisions for the user before Step 0 begins (highest-impact architectural
 contracts first):
 
-1. **Single-cut target contract for v1:** start with Option A (per-alternative
-   `CutChoice` on site-owned vias plus a checked restriction refusing/keeping
-   unconditional sites that change a non-site via's single-cut target status),
-   or build Option B (full joint target eligibility for both site and neighbor
-   vias) from the start?
-2. **External-reference contract (`Export`, `Within`, `brackets`):** require
-   every allowed alternative of an exported or `Width`-sized wire to bind a real
-   `wire_layer` run (using bounded overhang if needed, else omitting `aligned`)
-   and exclude bracketed joins in v1, or model bracketed column ranges per
-   alternative from the start?
+1. **Single-cut target and group contract for v1:** start with Option A
+   (per-alternative `CutChoice` on site-owned vias plus a checked restriction
+   refusing/keeping unconditional any interacting site component that changes a
+   non-site via's targets, `coupled_groups`, cut options, or preferred axes), or
+   build Option B (joint-activation-indexed targets, groups, cut options, and
+   axes for both site and affected neighbor vias) from the start?
+2. **External-reference, via-statement, and run-ownership contract (`Export`,
+   `Width`, `Within`, `cuts`, `no_end_pads(at=...)`, `brackets`):**
+   - use the canonical stable run key + guarded endpoints + replay remap for
+     boundary-crossing straight runs, or restrict v1 to fixed external run
+     boundaries (outside 2-join-only wires);
+   - inherit one-sided `cuts` onto a shared via (matching `reach.rs:268-274`,
+     while excluding conflicting `cuts` and asymmetric `no_end_pads(at=...)`),
+     or exclude one-sided `cuts` from single-via sharing in v1; and
+   - exclude bracketed joins in v1, or model bracketed column ranges per
+     alternative from the start?
 3. **Candidate ownership and envelope policy:** keep the unique-candidate
    restriction in v1 (at most one opposing-join site per terminal) and apply the
    coarse envelope per symmetry orbit, or model shared-terminal clusters in v1?
