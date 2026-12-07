@@ -8,9 +8,13 @@ subcell that the block places, declares `parasitic_symmetry()` and passes
 symmetry on gf180mcuD: its report compares bn's and bp's capacitances to
 top and to vss and C1's and C2's terminal resistances, and finds no
 mismatch and nothing unmirrored, in six comparisons, as of a mirrored row
-of two units of each (capacitor_units_test's `pair_double`).
+of two units of each (capacitor_units_test's `pair_double`). So do the two
+drawn from stick diagrams, whose subcells hold the rows of units
+(`diagram_paired`, `diagram_paired_through`; proposals/frame_fill.md, step
+6), on both PDKs.
 
-    symmetry_test --circuit=<fixture>|<rlocation> --symmetry=<fixture>|<rlocation> ...
+    symmetry_test --circuit=<fixture>_<pdk>|<rlocation>
+        --symmetry=<fixture>_<pdk>|<rlocation> ...
 """
 
 from __future__ import annotations
@@ -38,7 +42,17 @@ def _file(rlocation: str) -> Path:
 
 class SymmetryTest(unittest.TestCase):
     def test_each_drawing_compares_the_pair_and_passes(self) -> None:
-        self.assertEqual(sorted(ARGUMENTS.reports), ["paired", "paired_through"])
+        self.assertEqual(
+            sorted(ARGUMENTS.reports),
+            [
+                "diagram_paired_gf180mcuD",
+                "diagram_paired_sky130A",
+                "diagram_paired_through_gf180mcuD",
+                "diagram_paired_through_sky130A",
+                "paired_gf180mcuD",
+                "paired_through_gf180mcuD",
+            ],
+        )
         for fixture in sorted(ARGUMENTS.reports):
             with self.subTest(fixture=fixture):
                 package = circuit_pb2.Package.FromString(

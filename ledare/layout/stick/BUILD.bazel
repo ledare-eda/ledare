@@ -300,13 +300,40 @@ _FIXTURE_COMPARISONS = [
 # draws the same rows there, on that script's fixture's circuit, nets'
 # images and parameters, on each PDK: the rows, what the graphs join, the
 # correspondences of the units' terminals and the clearance that each
-# foot's order holds, the generated names apart. By the diagram's name, its
-# script and its fixture.
+# foot's order holds, the generated names apart. And each diagram of
+# //ledare/tests/paired_tiles_test, whose subcells hold its rows of units
+# (step 6), held to the script there as a case of subcells is, its parts and
+# each tile's rows, on gf180mcuD, the script's one PDK, its schema typed by
+# its own block's PDKs. By the diagram's name: its package, its script and
+# its fixture there, the fixture's parameters' message, the PDKs that it is
+# compared on, and its block's PDKs where they are more.
 _UNITS = "//ledare/tests/capacitor_units_test"
 
+_TILES = "//ledare/tests/paired_tiles_test"
+
+_UNITS_MESSAGE = "ledare.tests.capacitor_units_test.UnitsParameters"
+
+_TILES_MESSAGE = "ledare.tests.paired_tiles_test.PairedParameters"
+
 _UNITS_COMPARISONS = {
-    "diagram_pair_single": ("pair_units", "pair_single"),
-    "diagram_two_bit": ("units", "two_bit"),
+    "diagram_pair_single": (_UNITS, "pair_units", "pair_single", _UNITS_MESSAGE, PDKS, []),
+    "diagram_paired": (
+        _TILES,
+        "paired",
+        "paired",
+        _TILES_MESSAGE,
+        ["gf180mcuD"],
+        PDKS,
+    ),
+    "diagram_paired_through": (
+        _TILES,
+        "paired",
+        "paired_through",
+        _TILES_MESSAGE,
+        ["gf180mcuD"],
+        PDKS,
+    ),
+    "diagram_two_bit": (_UNITS, "units", "two_bit", _UNITS_MESSAGE, PDKS, []),
 }
 
 rust_test(
@@ -349,21 +376,22 @@ rust_test(
         "$(rlocationpath procedural_comparisons/fixtures/%s.stk.star):$(rlocationpath //ledare/layout/stick/expansion:fixtures/%s.stk)" % (case, case)
         for case in _FIXTURE_COMPARISONS
     ] + [
-        "--units=%s.stk:ledare.tests.capacitor_units_test.UnitsParameters:" % diagram +
+        "--units=%s.stk:%s:" % (diagram, message) +
         "$(rlocationpath %s:%s_parameters_descriptors_for_comparisons):%s:$(rlocationpath %s):" % (
-            _UNITS,
+            package,
             fixture,
             pdk,
             PDK_TARGETS[pdk].descriptor_binpb,
         ) +
-        "$(rlocationpath %s:%s_%s_schematic_circuit_for_comparisons):" % (_UNITS, fixture, pdk) +
-        "$(rlocationpath %s:%s_%s_net_images_for_comparisons):" % (_UNITS, fixture, pdk) +
-        "$(rlocationpath %s:%s_%s_parameters_for_comparisons)" % (_UNITS, fixture, pdk)
-        for diagram, (_, fixture) in _UNITS_COMPARISONS.items()
-        for pdk in PDKS
+        "$(rlocationpath %s:%s_%s_schematic_circuit_for_comparisons):" % (package, fixture, pdk) +
+        "$(rlocationpath %s:%s_%s_net_images_for_comparisons):" % (package, fixture, pdk) +
+        "$(rlocationpath %s:%s_%s_parameters_for_comparisons)" % (package, fixture, pdk) +
+        (":" + ",".join(block) if block else "")
+        for diagram, (package, _, fixture, message, pdks, block) in _UNITS_COMPARISONS.items()
+        for pdk in pdks
     ] + [
-        "$(rlocationpath %s:%s.stk.star):$(rlocationpath %s:%s.stk)" % (_UNITS, script, _UNITS, diagram)
-        for diagram, (script, _) in _UNITS_COMPARISONS.items()
+        "$(rlocationpath %s:%s.stk.star):$(rlocationpath %s:%s.stk)" % (package, script, package, diagram)
+        for diagram, (package, script, _, _, _, _) in _UNITS_COMPARISONS.items()
     ],
     data = [
         "//ledare/layout/procedural:circuits/dac.binpb",
@@ -387,20 +415,21 @@ rust_test(
     ] + [
         "//ledare/layout/stick/expansion:fixtures/%s.stk" % case
         for case in _FIXTURE_COMPARISONS
-    ] + [
-        "%s:%s" % (_UNITS, file)
-        for diagram, (script, _) in _UNITS_COMPARISONS.items()
+    ] + {
+        # Each once, as two diagrams may share a script.
+        "%s:%s" % (package, file): None
+        for diagram, (package, script, _, _, _, _) in _UNITS_COMPARISONS.items()
         for file in (
             diagram + ".stk",
             script + ".stk.star",
         )
+    }.keys() + [
+        "%s:%s_parameters_descriptors_for_comparisons" % (package, fixture)
+        for package, _, fixture, _, _, _ in _UNITS_COMPARISONS.values()
     ] + [
-        "%s:%s_parameters_descriptors_for_comparisons" % (_UNITS, fixture)
-        for _, fixture in _UNITS_COMPARISONS.values()
-    ] + [
-        "%s:%s_%s_%s_for_comparisons" % (_UNITS, fixture, pdk, output)
-        for _, fixture in _UNITS_COMPARISONS.values()
-        for pdk in PDKS
+        "%s:%s_%s_%s_for_comparisons" % (package, fixture, pdk, output)
+        for package, _, fixture, _, pdks, _ in _UNITS_COMPARISONS.values()
+        for pdk in pdks
         for output in ("schematic_circuit", "net_images", "parameters")
     ],
     edition = RUST_EDITION,
