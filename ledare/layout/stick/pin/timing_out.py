@@ -10,9 +10,9 @@ A real deadline of a millisecond can't pick the process that it stops.
 `subprocess.Popen.communicate` raises `TimeoutExpired` where it finds the
 deadline passed when it looks at the clock, after each wait on the
 process's pipes. A process can finish before `communicate` starts its
-clock, or its last output can reach the pipes' ends after `communicate`
-last looked at the clock, and `wait` then reaps the exited process: it
-returns as finished, and a later process is the one stopped."""
+clock; or `communicate` can read the pipes' ends after its last look at
+the clock, and `wait` then find the process exited. Either way it returns
+as finished, and a later process is the one stopped."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ import contextlib
 import os
 import subprocess
 import sys
+import weakref
 from collections.abc import Callable, Iterator
 from typing import Any
 from unittest import mock
@@ -42,17 +43,19 @@ def timing_out(
     end without its deadline, so that no test waits on the machine's
     speed."""
     given: list[float | None] = []
-    standing: set[int] = set()
+    # The stand-ins started, until their first wait: a process whose start
+    # fails is none of them.
+    standing: weakref.WeakSet[subprocess.Popen[str]] = weakref.WeakSet()
     start = subprocess.Popen.__init__
     communicate = subprocess.Popen.communicate
 
     def starting(
         process: subprocess.Popen[str], args: Any, *rest: Any, **named: Any
     ) -> None:
-        if isinstance(args, list) and picked([os.fsdecode(a) for a in args]):
-            args = _WAITING
-            standing.add(id(process))
-        start(process, args, *rest, **named)
+        stands = isinstance(args, list) and picked([os.fsdecode(a) for a in args])
+        start(process, _WAITING if stands else args, *rest, **named)
+        if stands:
+            standing.add(process)
 
     def timed(
         process: subprocess.Popen[str],
@@ -61,8 +64,8 @@ def timing_out(
     ) -> tuple[str, str]:
         # A stand-in times out at its first wait, and its stop's wait, with
         # no deadline, reads it to its end.
-        if id(process) in standing:
-            standing.discard(id(process))
+        if process in standing:
+            standing.discard(process)
             given.append(timeout)
             raise subprocess.TimeoutExpired(process.args, timeout or 0.0)
         return communicate(process, input, None)
