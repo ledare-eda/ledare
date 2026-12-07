@@ -371,12 +371,12 @@ two, each with:
   the members' order;
 - of a group that gives no value, the member's point and its error.
 
-A member is a condition, named by its point, or, where the reduction is of a
-value that a reduction derived, a group of that reduction's, whose own record is
-kept with it. A condition's calls follow from it as the runner names them, by
-its test, its condition's index, its measure and its sample, and a group's
-through its members; the record doesn't hold them. How the records nest is the
-step's to design.
+A member is named by its point on the axes of the reduction's argument. For each
+earlier reduction that contributes to a member's value, the member identifies
+the contributing group and the report keeps its record. Calls read directly
+follow from their test, condition index, measure and sample. Calls read through
+earlier reductions follow through their group records. An expression that reads
+only condition fields needs no calls. Step 5 designs how the records nest.
 
 Where its argument keeps samples, a reduction is of each sample and records
 nothing of its own. A statistic reads its values, and the statistic's
@@ -847,7 +847,8 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
    `quantity::difference_unit`, as `within`'s tolerance is; in the runner beside
    `Reading::sum` (`runner/evaluation.rs`), from `crossing_figures`; and a
    record of the member or members that set the value, a message of
-   `Measurement` that step 5 shares. No block's spec uses it yet.
+   `Measurement` that step 5 shares, in the collection's members' order, which
+   the step states. No block's spec uses it yet.
 
 4. **`derived`.** A list of `Test`, each entry a name, its place and its
    expression; `TEST`'s keywords and `Reader::tests`, by `labelled`, as measures
@@ -875,8 +876,10 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
      reduction over conditions is a case a group, beside its test's cases of a
      condition, which keep their names and their order and run the other
      expectations where the test has any (`case_name`, `Shard::dealt` and
-     `report`'s loop, `runner/report.rs`). It is evaluated from its members'
-     indexes, a reduction of a derived value from that value's groups.
+     `report`'s loop, `runner/report.rs`). It evaluates the comparison from the
+     planned inputs for that group, using condition indexes for reads of calls
+     and group points for reads of earlier reductions. It states the order of a
+     group's members, by which a tie and a value that is no number are named.
      `Measurement` gains what [a report keeps](#what-a-report-keeps), and its
      condition lacks the collapsed axes, a temperature or a supply among them,
      which `describe_condition` and what shows its words must then take: the
