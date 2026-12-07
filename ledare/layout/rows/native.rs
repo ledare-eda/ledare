@@ -3841,7 +3841,7 @@ fn named_heads(
                     (t.strap.x0, t.strap.x1) == (-terminal.strap.x1, -terminal.strap.x0)
                 })
                 && !named(image)
-                && !single.iter().any(|n| *n == held.net)
+                && !single.contains(&held.net)
             {
                 return Err(refused(
                     k,

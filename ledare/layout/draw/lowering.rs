@@ -887,7 +887,8 @@ fn lowered_stated(drawing: &Drawing) -> Result<Vec<Stated>, Failure> {
                     .filter(|v| !heads.contains(*v))
                     .cloned()
                     .collect();
-                (!at.is_empty()).then(|| Stated::SingleCuts(statements::SingleCuts { at, ..cuts }))
+                (!at.is_empty())
+                    .then_some(Stated::SingleCuts(statements::SingleCuts { at, ..cuts }))
             }
             other => Some(other),
         })
