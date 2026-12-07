@@ -110,16 +110,17 @@
 //! (proposals/done/stick.md, "Open questions"). It reads the bound pairs,
 //! so the ends of a band that the column is unordered against take no part.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use buffa::EnumValue;
 use graph_rust_proto::ledare::routing::{
-    Distance, SpatialOrder, Within, node, spatial_order::Direction, within,
+    Distance, SpatialOrder, Within, boundary::Side as BoundarySide, correspondence::Transform,
+    node, segment::Direction as SegmentDir, spatial_order::Direction, within,
 };
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind, SymmetryKind,
+    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind,
 };
 
 use super::stations::line_of_via;
@@ -373,7 +374,7 @@ impl<'a> Expander<'a> {
     }
 
     /// Whether the graph holds a node named `name`.
-    fn has_node(&self, name: &str) -> bool {
+    pub(super) fn has_node(&self, name: &str) -> bool {
         self.graph.nodes.iter().any(|n| match &n.kind {
             Some(node::Kind::Via(v)) => v.name == name,
             Some(node::Kind::Junction(j)) => j.name == name,
@@ -1753,7 +1754,6 @@ impl<'a> Expander<'a> {
                 if *left { "left" } else { "right" }
             )
         };
-        let mut failed: BTreeSet<Id> = BTreeSet::new();
         for (&column, (before, after)) in &ends {
             let (Some(first), Some(second)) = (
                 before.iter().max_by_key(|e| e.2),
@@ -1764,7 +1764,6 @@ impl<'a> Expander<'a> {
             if first.2 < second.2 {
                 continue;
             }
-            failed.insert(column);
             let message = format!(
                 "{} is written after {} and before {}, but the rows place {} at or right of {}, \
                  as their widths order them, so that no place lies between them",
@@ -1776,50 +1775,406 @@ impl<'a> Expander<'a> {
             );
             self.fail(variant.thing(column).range, message);
         }
-        let mut checked_pairs: BTreeSet<(Id, Id)> = BTreeSet::new();
-        for &frame in &variant.frames {
-            for s in &variant.frame(frame).symmetry {
-                if s.kind != SymmetryKind::MirrorY {
+    }
+
+    /// Checks that the x-equality groups formed by all emitted `MIRROR_Y`
+    /// correspondences and vertical segments have no contradiction with
+    /// emitted `LEFT_TO_RIGHT` orders (including transitive chains across
+    /// statements and orders on placed pins' layers) or with placed band ends
+    /// (`Bound::End`, per emitted column run/node).
+    pub(super) fn check_x_equalities(&mut self) {
+        // 1. Collect all emitted graph items that have a single x coordinate:
+        //    every node except LEFT/RIGHT boundaries (whose x the lowering
+        //    skips across the edge) and every vertical UP/DOWN segment.
+        let mut single_x: BTreeSet<String> = BTreeSet::new();
+        for n in &self.graph.nodes {
+            match &n.kind {
+                Some(node::Kind::Via(v)) => {
+                    single_x.insert(v.name.clone());
+                }
+                Some(node::Kind::Junction(j)) => {
+                    single_x.insert(j.name.clone());
+                }
+                Some(node::Kind::Pin(p)) => {
+                    single_x.insert(p.name.clone());
+                }
+                Some(node::Kind::Boundary(b))
+                    if matches!(
+                        b.side.as_known(),
+                        Some(BoundarySide::TOP | BoundarySide::BOTTOM)
+                    ) =>
+                {
+                    single_x.insert(b.name.clone());
+                }
+                _ => {}
+            }
+        }
+        for seg in &self.graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(SegmentDir::UP | SegmentDir::DOWN)
+            ) {
+                single_x.insert(seg.name.clone());
+            }
+        }
+        let mut parent: BTreeMap<String, String> = BTreeMap::new();
+        for item in &single_x {
+            parent.insert(item.clone(), item.clone());
+        }
+        let find = |parent: &mut BTreeMap<String, String>, start: &str| -> String {
+            let mut cur = start.to_string();
+            let mut trail = Vec::new();
+            while let Some(p) = parent.get(&cur) {
+                if *p == cur {
+                    break;
+                }
+                trail.push(cur.clone());
+                cur = p.clone();
+            }
+            for node in trail {
+                parent.insert(node, cur.clone());
+            }
+            cur
+        };
+        let unite = |parent: &mut BTreeMap<String, String>, a: &str, b: &str| -> (String, bool) {
+            let (ra, rb) = (find(parent, a), find(parent, b));
+            if ra == rb {
+                return (ra, false);
+            }
+            let (root, merged) = if ra <= rb { (ra, rb) } else { (rb, ra) };
+            parent.insert(merged, root.clone());
+            (root, true)
+        };
+        // Vertical segments and Via.at equate x within one run/station.
+        for seg in &self.graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(SegmentDir::UP | SegmentDir::DOWN)
+            ) {
+                if single_x.contains(&seg.start) {
+                    unite(&mut parent, &seg.name, &seg.start);
+                }
+                if single_x.contains(&seg.end) {
+                    unite(&mut parent, &seg.name, &seg.end);
+                }
+            }
+        }
+        for n in &self.graph.nodes {
+            if let Some(node::Kind::Via(v)) = &n.kind
+                && let Some(at) = &v.at
+                && single_x.contains(at)
+            {
+                unite(&mut parent, &v.name, at);
+            }
+        }
+        // Emitted MIRROR_Y correspondences equate x across pairs.
+        let corr_spans: BTreeMap<&str, Span> = self
+            .correspondences
+            .iter()
+            .map(|o| {
+                (
+                    o.name.as_str(),
+                    Span {
+                        start: o.start,
+                        end: o.end,
+                    },
+                )
+            })
+            .collect();
+        let mut eq_spans: BTreeMap<String, Span> = BTreeMap::new();
+        let mut any_mirror_y_eq = false;
+        for c in &self.graph.correspondences {
+            if c.transform.as_known() != Some(Transform::MIRROR_Y) {
+                continue;
+            }
+            let span = corr_spans.get(c.name.as_str()).copied().unwrap_or_default();
+            for pair in &c.pairs {
+                if pair.first == pair.second
+                    || !single_x.contains(&pair.first)
+                    || !single_x.contains(&pair.second)
+                {
                     continue;
                 }
-                for &(a, b) in &s.columns {
-                    if a == b
-                        || failed.contains(&a)
-                        || failed.contains(&b)
-                        || !checked_pairs.insert((a.min(b), a.max(b)))
-                    {
-                        continue;
-                    }
-                    let (Some((before_a, after_a)), Some((before_b, after_b))) =
-                        (ends.get(&a), ends.get(&b))
-                    else {
-                        continue;
-                    };
-                    let conflict = [(a, before_a, b, after_b), (b, before_b, a, after_a)]
+                let ra = find(&mut parent, &pair.first);
+                let rb = find(&mut parent, &pair.second);
+                let prev_a = eq_spans.remove(&ra);
+                let prev_b = eq_spans.remove(&rb);
+                let (root, merged) = unite(&mut parent, &pair.first, &pair.second);
+                if merged || prev_a.is_some() || prev_b.is_some() {
+                    any_mirror_y_eq = true;
+                    let best = [prev_a, prev_b, Some(span)]
                         .into_iter()
-                        .find_map(|(after_col, before, before_col, after)| {
-                            let first = before.iter().max_by_key(|e| e.2)?;
-                            let second = after.iter().min_by_key(|e| e.2)?;
-                            (first.2 >= second.2).then_some((after_col, first, before_col, second))
-                        });
-                    if let Some((after_col, first, before_col, second)) = conflict {
-                        let message = format!(
-                            "{} and {} are paired by this `mirror_y`, which holds them at one x, \
-                             but {} is written after {} and {} before {}, and the rows place {} \
-                             at or right of {}, so that no place lies between them",
-                            variant.name(a),
-                            variant.name(b),
-                            variant.name(after_col),
-                            end(first),
-                            variant.name(before_col),
-                            end(second),
-                            end(first),
-                            end(second)
-                        );
-                        self.fail(s.range, message);
+                        .flatten()
+                        .max_by_key(|s| (s.start, s.end))
+                        .unwrap_or(span);
+                    eq_spans.insert(root, best);
+                }
+            }
+        }
+        if !any_mirror_y_eq {
+            return;
+        }
+        // Re-key eq_spans to final union-find roots.
+        let mut final_eq_spans: BTreeMap<String, Span> = BTreeMap::new();
+        for (k, span) in eq_spans {
+            let root = find(&mut parent, &k);
+            final_eq_spans
+                .entry(root)
+                .and_modify(|cur| {
+                    if (span.start, span.end) > (cur.start, cur.end) {
+                        *cur = span;
+                    }
+                })
+                .or_insert(span);
+        }
+        // Map each emitted column item to its column Id for human-readable names.
+        let mut col_of_item: BTreeMap<String, Id> = BTreeMap::new();
+        for (&col, made) in &self.columns_made {
+            for (node, _) in &made.chain {
+                col_of_item.insert(node.clone(), col);
+            }
+            for (piece, _) in &made.pieces {
+                col_of_item.insert(piece.clone(), col);
+            }
+        }
+        // 2. Collect strict LEFT_TO_RIGHT edges between single-x classes.
+        #[derive(Clone)]
+        struct StrictEdge {
+            to: String,
+            from_item: String,
+            to_item: String,
+            label: String,
+        }
+        let mut adj: BTreeMap<String, Vec<StrictEdge>> = BTreeMap::new();
+        for order in &self.graph.orders {
+            if order.direction.as_known() != Some(Direction::LEFT_TO_RIGHT)
+                || order.items.len() != 2
+            {
+                continue;
+            }
+            let (u, v) = (&order.items[0], &order.items[1]);
+            if !single_x.contains(u) || !single_x.contains(v) {
+                continue;
+            }
+            let ru = find(&mut parent, u);
+            let rv = find(&mut parent, v);
+            let label = if order.label.is_empty() {
+                order.name.clone()
+            } else {
+                order.label.clone()
+            };
+            adj.entry(ru).or_default().push(StrictEdge {
+                to: rv,
+                from_item: u.clone(),
+                to_item: v.clone(),
+                label,
+            });
+        }
+        let item_name = |item: &str| -> String {
+            col_of_item
+                .get(item)
+                .map(|&id| self.variant.name(id))
+                .unwrap_or_else(|| format!("`{item}`"))
+        };
+        let mut failures: Vec<(Span, String)> = Vec::new();
+        // 3. Detect strict-order cycles involving a MIRROR_Y-equated class.
+        let mut reported_cycles: BTreeSet<String> = BTreeSet::new();
+        for (root, &root_span) in &final_eq_spans {
+            if reported_cycles.contains(root) {
+                continue;
+            }
+            let mut prev: BTreeMap<String, (String, StrictEdge)> = BTreeMap::new();
+            let mut queue: VecDeque<String> = VecDeque::new();
+            let mut cycle_end: Option<(String, StrictEdge)> = None;
+            for edge in adj.get(root).into_iter().flatten() {
+                if edge.to == *root {
+                    cycle_end = Some((root.clone(), edge.clone()));
+                    break;
+                }
+                if !prev.contains_key(&edge.to) {
+                    prev.insert(edge.to.clone(), (root.clone(), edge.clone()));
+                    queue.push_back(edge.to.clone());
+                }
+            }
+            while cycle_end.is_none()
+                && let Some(curr) = queue.pop_front()
+            {
+                for edge in adj.get(&curr).into_iter().flatten() {
+                    if edge.to == *root {
+                        cycle_end = Some((curr.clone(), edge.clone()));
+                        break;
+                    }
+                    if !prev.contains_key(&edge.to) {
+                        prev.insert(edge.to.clone(), (curr.clone(), edge.clone()));
+                        queue.push_back(edge.to.clone());
                     }
                 }
             }
+            let Some((last, last_edge)) = cycle_end else {
+                continue;
+            };
+            let mut cycle_classes = vec![root.clone()];
+            let mut cycle_edges = vec![last_edge];
+            let mut cur = last;
+            while cur != *root {
+                cycle_classes.push(cur.clone());
+                let (p, edge) = prev.get(&cur).expect("BFS parent").clone();
+                cycle_edges.push(edge);
+                cur = p;
+            }
+            let mut span = root_span;
+            for c in &cycle_classes {
+                if let Some(&s) = final_eq_spans.get(c) {
+                    reported_cycles.insert(c.clone());
+                    if (s.start, s.end) > (span.start, span.end) {
+                        span = s;
+                    }
+                }
+            }
+            let edge = &cycle_edges[0];
+            let message = format!(
+                "{} and {} are held at equal x by `mirror_y`, which conflicts with the \
+                 left-to-right order `{}` placing {} left of {}",
+                item_name(&edge.from_item),
+                item_name(&edge.to_item),
+                edge.label,
+                item_name(&edge.from_item),
+                item_name(&edge.to_item),
+            );
+            failures.push((span, message));
+        }
+        // 4. Placed band-end bounds per emitted column run/node (Bound::End),
+        //    checked within each MIRROR_Y-equated class and along strict edges.
+        type BoundEnd = (Id, Id, bool, i64);
+        let mut class_before: BTreeMap<String, Vec<BoundEnd>> = BTreeMap::new();
+        let mut class_after: BTreeMap<String, Vec<BoundEnd>> = BTreeMap::new();
+        for bound in &self.variant.bound {
+            let Bound::End {
+                column,
+                band,
+                against,
+            } = bound
+            else {
+                continue;
+            };
+            let row = self.lines.band(*band);
+            let name = self.variant.thing(row).label.clone().unwrap_or_default();
+            let Some(rect) = self
+                .placed
+                .object(&name, Role::BOUND)
+                .and_then(|o| o.rect.as_option())
+            else {
+                continue;
+            };
+            let (left, right) = (
+                (*column, *band, true, rect.x0),
+                (*column, *band, false, rect.x1),
+            );
+            for item in self.end_items(*column, *band) {
+                if !single_x.contains(&item.name) {
+                    continue;
+                }
+                let cls = find(&mut parent, &item.name);
+                match against {
+                    Against::Left => class_after.entry(cls).or_default().extend([left, right]),
+                    Against::Within => {
+                        class_before.entry(cls.clone()).or_default().push(left);
+                        class_after.entry(cls).or_default().push(right);
+                    }
+                    Against::Right => class_before.entry(cls).or_default().extend([left, right]),
+                }
+            }
+        }
+        let end_words = |(_, band, left, _): &BoundEnd| {
+            format!(
+                "{}'s {} end",
+                self.variant.name(*band),
+                if *left { "left" } else { "right" }
+            )
+        };
+        let mut reported_ends: BTreeSet<(Id, Id)> = BTreeSet::new();
+        for (c1, befores) in &class_before {
+            let Some(first) = befores.iter().max_by_key(|e| e.3) else {
+                continue;
+            };
+            // BFS from c1 along 0 or more strict edges, tracking whether any
+            // MIRROR_Y-equated class is traversed.
+            let mut visited: BTreeMap<String, Option<Span>> = BTreeMap::new();
+            let mut queue: VecDeque<String> = VecDeque::new();
+            visited.insert(c1.clone(), final_eq_spans.get(c1).copied());
+            queue.push_back(c1.clone());
+            while let Some(curr) = queue.pop_front() {
+                let cur_span = visited[&curr];
+                for edge in adj.get(&curr).into_iter().flatten() {
+                    let next_span = [cur_span, final_eq_spans.get(&edge.to).copied()]
+                        .into_iter()
+                        .flatten()
+                        .max_by_key(|s| (s.start, s.end));
+                    let better = match visited.get(&edge.to) {
+                        None => true,
+                        Some(None) => next_span.is_some(),
+                        Some(Some(_)) => false,
+                    };
+                    if better {
+                        visited.insert(edge.to.clone(), next_span);
+                        queue.push_back(edge.to.clone());
+                    }
+                }
+            }
+            for (c2, eq_span) in visited {
+                let Some(span) = eq_span else {
+                    continue;
+                };
+                let Some(second) = class_after
+                    .get(&c2)
+                    .and_then(|afters| afters.iter().min_by_key(|e| e.3))
+                else {
+                    continue;
+                };
+                if first.3 < second.3 {
+                    continue;
+                }
+                // Skip single-column failures already reported by ends_as_placed.
+                if first.0 == second.0 && *c1 == c2 {
+                    continue;
+                }
+                let pair_key = (first.0.min(second.0), first.0.max(second.0));
+                if !reported_ends.insert(pair_key) {
+                    continue;
+                }
+                let (after_col, before_col) = (first.0, second.0);
+                let message = if *c1 == c2 {
+                    format!(
+                        "{} and {} are held at one x by `mirror_y`, but {} is written after {} \
+                         and {} before {}, and the rows place {} at or right of {}, so that no \
+                         place lies between them",
+                        self.variant.name(after_col),
+                        self.variant.name(before_col),
+                        self.variant.name(after_col),
+                        end_words(first),
+                        self.variant.name(before_col),
+                        end_words(second),
+                        end_words(first),
+                        end_words(second),
+                    )
+                } else {
+                    format!(
+                        "{} (written after {}) is forced at or left of {} (written before {}) by \
+                         `mirror_y` and the left-to-right order, but the rows place {} at or \
+                         right of {}, so that no place lies between them",
+                        self.variant.name(after_col),
+                        end_words(first),
+                        self.variant.name(before_col),
+                        end_words(second),
+                        end_words(first),
+                        end_words(second),
+                    )
+                };
+                failures.push((span, message));
+            }
+        }
+        for (span, message) in failures {
+            self.fail(span, message);
         }
     }
 }

@@ -10,14 +10,22 @@ layout(
                 vss_c := column("vss"),
                 on_c := column("outn", to = "top"),
                 op_c := column("outp", to = "bottom"),
+                wide_u := column("tail", width = 900, to = "top"),
+                wide_l := column("tail", to = "bottom"),
             ],
             rows = [
                 rail_u := rail("vss", vss_c),
-                t_outn := track(wire("outn", contacts(upper, "outn"), on_c)),
+                t_outn := track(
+                    wire("outn", contacts(upper, "outn"), on_c),
+                    wire("tail", wide_u, to = "right"),
+                ),
                 upper := row("M1", sd = "up"),
                 ground := rail("vss", vss_c),
                 lower := row("M2", sd = "down"),
-                t_outp := track(wire("outp", contacts(lower, "outp"), op_c)),
+                t_outp := track(
+                    wire("outp", contacts(lower, "outp"), op_c),
+                    wire("tail", wide_l, to = "right"),
+                ),
                 rail_l := rail("vss", vss_c),
             ],
             symmetry = [

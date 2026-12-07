@@ -8411,37 +8411,47 @@ are already their own images and `mirror_y` has no vertical axis to pin `c` to.
 A column paired in `mirror_y`'s `columns` neither falls back to `end_image` nor
 pairs with `end()`, while unlisted columns keep `end_image`'s fallback.
 `checks.rs` checks that every column in `symmetry.columns` belongs to the
-statement's frame, enables `over_parts` for `mirror_y`, and refuses any
-`mirror_y` column pair that the bound partial order (excluding two
-single-station columns landing only on one row of cells) or a `left_of`
-statement forces apart across x; `expansion/orders.rs`'s `ends_as_placed`
-refuses paired columns whose bound band ends leave no x between them on the
-placed rows; and `expansion/symmetry.rs` falls back to any taken native pin of
-the frame `(pin, pin)` when a track-only `mirror_y` (`free = [Y]`) has no `|`
-row to supply `Correspondence.about`. When a `mirror_y` leaves an unlisted
-column point unpaired despite a matching unpaired column of the partner net at
-the image line (matching layers, mirrored directions, `pin_end`, not forced
-apart), `Unpaired.hint` (printed by `stick_check`, and appended to `pairs_none`
-when all compared points are such columns) suggests `columns = {a: b}`.
-Procedural layouts (`.stk.star`) need nothing, as
-`image(..., kind = "mirror_y")` and `correspondence(..., kind = "mirror_y")`
-already emit the same `Transform::MIRROR_Y` correspondence
-(proposals/frame_fill.md, step 10). *Rejected:* keeping the status quo with one
-`most_gap(a, b, 0)` per pair (cost five to seven statements in downstream
-blocks, does not mirror y or join via mirror groups and open-order symmetries,
-and leaves every column point listed unpaired); documenting the bracket form
-(`[contacts(...), col]`) alone (works only on a single contact, fails beside or
-between contacts or on rails and straps, and still leaves the column point
-listed unpaired); requiring every column under `mirror_y` to be listed in
-`columns` like `mirror_x` (breaks every existing `mirror_y` diagram and forces
-spanning supply trunks to write `{vss: vss}`); accepting `{c: c}` on `mirror_y`
-as a no-op (redundant with the unwritten default and a trap for authors
-expecting `mirror_x(columns = {c: c})` to pin `c` to x = 0); keeping distinct
-`mirror_y(columns = {a: b})` pairs exempt from `unordered_alike` (lets the
-partner column's bound order silently defeat `unordered` on equal-width image
-bands) or refusing differing band sides in `resolve` (`resolve` knows no band
-widths and would reject valid unequal-width bands, which `ends_as_placed`
-accepts).
+statement's frame, enables `over_parts` for `mirror_y`, and checks only
+effective `mirror_y` pairs (pairs that actually match at least one point pair,
+including matched top/bottom column boundaries) against the bound partial order
+(excluding two single-station columns landing only on one row of cells) and
+effective `left_of` statements (whose items share known orderable metal on a
+selected layer), both directly and transitively across `mirror_y` statements in
+a frame. `expansion/symmetry.rs` emits matched top/bottom column boundary nodes
+in `Correspondence.pairs` (lowering already skips y across top/bottom edges
+while equating or reflecting x), falls back to any taken native pin `(pin, pin)`
+when a track-only `mirror_y` (`free = [Y]`) has no `|` row to supply
+`Correspondence.about`, and anchors a free-`y` `mirror_y(..., about = track)`'s
+centre to the named track's single straight horizontal run when that track has
+no matched point (refusing when the track draws zero or multiple separate runs).
+`expansion/orders.rs`'s `check_x_equalities` runs after `correspond()` over the
+emitted x-equality classes of single-`x` nodes and vertical runs, refusing
+emitted `LEFT_TO_RIGHT` cycles and placed band-end conflicts without falsely
+refusing ineffective column pairs. When a `mirror_y` leaves an unlisted column
+point unpaired despite a matching unpaired column of the partner net at the
+image line (matching layers, mirrored directions, `pin_end`, and passing all
+compatibility checks: bound order, `widths_alike`, `unordered_alike`,
+`over_parts`, via `cuts`, and `no_end_pads`), `Unpaired.hint` (printed by
+`stick_check`, and appended to `pairs_none` when all compared points are such
+columns) suggests `columns = {a: b}`. Procedural layouts (`.stk.star`) need
+nothing, as `image(..., kind = "mirror_y")` and
+`correspondence(..., kind = "mirror_y")` already emit the same
+`Transform::MIRROR_Y` correspondence (proposals/frame_fill.md, step 10).
+*Rejected:* keeping the status quo with one `most_gap(a, b, 0)` per pair (cost
+five to seven statements in downstream blocks, does not mirror y or join via
+mirror groups and open-order symmetries, and leaves every column point listed
+unpaired); documenting the bracket form (`[contacts(...), col]`) alone (works
+only on a single contact, fails beside or between contacts or on rails and
+straps, and still leaves the column point listed unpaired); requiring every
+column under `mirror_y` to be listed in `columns` like `mirror_x` (breaks every
+existing `mirror_y` diagram and forces spanning supply trunks to write
+`{vss: vss}`); accepting `{c: c}` on `mirror_y` as a no-op (redundant with the
+unwritten default and a trap for authors expecting `mirror_x(columns = {c: c})`
+to pin `c` to x = 0); keeping distinct `mirror_y(columns = {a: b})` pairs exempt
+from `unordered_alike` (lets the partner column's bound order silently defeat
+`unordered` on equal-width image bands) or refusing differing band sides in
+`resolve` (`resolve` knows no band widths and would reject valid unequal-width
+bands, which `ends_as_placed` accepts).
 
 **A wire's free end, `end()`, needs an image under a symmetry statement, which
 holds it; the rest of its length is the lowering's.** `end()` as a wire's first

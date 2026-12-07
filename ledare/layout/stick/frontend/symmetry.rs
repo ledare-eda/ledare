@@ -1744,6 +1744,84 @@ fn pairs_none_hint(ix: &Index, candidates: &BTreeSet<(Id, Id)>) -> Option<String
     }
 }
 
+/// Whether two distinct columns `c` and `d` of frame `f` would pass every
+/// pair-compatibility check of `mirror_y` statement `s` (written order,
+/// widths, `unordered`, `over` parts, via `cuts`, and `no_end_pads`) if paired
+/// in `s`'s `columns = {c: d}`.
+fn mirror_y_columns_compatible(
+    facts: &Facts,
+    p: &Points,
+    f: usize,
+    s: &Symmetry,
+    images: &BTreeMap<Line, Option<Line>>,
+    (c, d): (Id, Id),
+) -> bool {
+    let ix = p.ix;
+    let v = ix.variant;
+    if ix.columns_forced_apart(c, d).is_some()
+        || widths_alike(v, facts, s, c, d).is_some()
+        || unordered_alike(ix, s, images, c, d).is_some()
+    {
+        return false;
+    }
+    if s.about.is_none() {
+        let parts = |id: Id| -> Vec<(PartEnd, i64)> {
+            v.column(id)
+                .over
+                .iter()
+                .flat_map(|over| over.parts.iter().map(|part| (part.end, part.n)))
+                .collect()
+        };
+        if parts(c) != parts(d) {
+            return false;
+        }
+    }
+    // Check via cuts and `no_end_pads` across every point pair that `{c: d}`
+    // would match under `s`.
+    for (k1, pt1) in &p.points {
+        if pt1.frame != f {
+            continue;
+        }
+        let Place::Column(col) = &k1.1 else {
+            continue;
+        };
+        let other_col = if *col == c {
+            d
+        } else if *col == d {
+            c
+        } else {
+            continue;
+        };
+        let Some(Some(img_line)) = images.get(&k1.0) else {
+            continue;
+        };
+        let partner = s.partner(&pt1.net);
+        let dirs: BTreeSet<Dir> = pt1.dirs.iter().map(|dir| dir.image(s)).collect();
+        let other_key = (*img_line, Place::Column(other_col));
+        let Some(pt2) = p.points.get(&other_key) else {
+            continue;
+        };
+        if pt2.frame != f
+            || pt2.net != partner
+            || pt2.layers != pt1.layers
+            || pt2.dirs != dirs
+            || (pt1.pin_end && !pt2.pin_end)
+        {
+            continue;
+        }
+        if let (Some(mine), Some(theirs)) = (pt1.cuts, pt2.cuts)
+            && mine.is_some()
+            && mine != theirs
+        {
+            return false;
+        }
+        if !released_alike(s, pt1, pt2, &p.metals).is_empty() {
+            return false;
+        }
+    }
+    true
+}
+
 fn check_points(ix: &Index, facts: &Facts) -> Checked {
     let v = ix.variant;
     let p = points(ix, facts);
@@ -1886,7 +1964,7 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                             || other.layers != point.layers
                             || other.dirs != dirs
                             || (point.pin_end && !other.pin_end)
-                            || ix.columns_forced_apart(c, d).is_some()
+                            || !mirror_y_columns_compatible(facts, &p, f, s, &images, (c, d))
                         {
                             continue;
                         }

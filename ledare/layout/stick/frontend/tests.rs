@@ -4743,3 +4743,349 @@ fn mirror_y_allows_two_single_station_columns_on_one_cells_row() {
     let found = resolved_with(text, &cells_facts());
     assert!(found.is_ok(), "{found:?}");
 }
+
+#[test]
+fn mirror_y_columns_left_of_absent_layer_is_accepted_and_shared_layer_refused() {
+    let mut facts = pair_facts();
+    for layer in ["m4", "m5"] {
+        facts.pdk.layers.insert(layer.to_string());
+        facts.pdk.metals.push(layer.to_string());
+    }
+    facts.images = [("outn", "outp"), ("outp", "outn")]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .into();
+    let diagram = |stmt: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {{on_c: op_c}}),
+            ],
+        ),
+    ],
+    statements = [
+        {stmt},
+    ],
+)
+"
+        )
+    };
+    // Neither `on_c` nor `op_c` has m5 metal: `left_of(..., layers = ["m5"])`
+    // emits no order and must not falsely block symmetry.
+    let absent = resolved_with(&diagram("left_of(on_c, op_c, layers = [\"m5\"])"), &facts);
+    assert!(absent.is_ok(), "{absent:?}");
+    // Both have m3 metal: `left_of(..., layers = ["m3"])` must be refused.
+    let shared =
+        resolved_with(&diagram("left_of(on_c, op_c, layers = [\"m3\"])"), &facts).unwrap_err();
+    assert!(
+        shared
+            .iter()
+            .any(|d| d.contains("`left_of` statement orders `on_c` left of `op_c`")),
+        "{shared:?}"
+    );
+}
+
+#[test]
+fn mirror_y_columns_allows_ineffective_pair_despite_bound_order() {
+    // Reproduces the review probe: `within` excludes the cell edges and `t_dn`
+    // reverses the horizontal join direction so `(on_c, op_c)` pairs no point,
+    // while `vss_c` keeps the `mirror_y` active. The bound-order check must
+    // not refuse an ineffective column pair.
+    let mut facts = pair_facts();
+    facts.images = [("outn", "outp"), ("outp", "outn")]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .into();
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                op_c := column(\"outp\", to = \"bottom\"),
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", op_c, contacts(lower, \"outp\"))),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = schematic(),
+                    columns = {on_c: op_c},
+                    within = [t_up, t_dn],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let ok = resolved_with(text, &facts);
+    assert!(ok.is_ok(), "{ok:?}");
+}
+
+#[test]
+fn mirror_y_columns_refuses_transitive_and_multi_class_order_contradictions() {
+    let mut facts = pair_facts();
+    facts.images = [("outn", "outp"), ("outp", "outn")]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .into();
+    // Transitive within one equality class: a == mid, mid == c, left_of(a, c).
+    let transitive = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground, lower),
+                right_end(upper, ground, lower),
+                vss_c := column(\"vss\"),
+                a := column(\"vss\"),
+                mid := column(\"vss\"),
+                c := column(\"vss\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(wire(\"vss\", vss_c, a)),
+                tb := track(wire(\"vss\", vss_c, mid)),
+                tc := track(wire(\"vss\", vss_c, c)),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(columns = {a: mid}, within = [ta, tb]),
+                mirror_y(columns = {mid: c}, within = [tb, tc]),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, c),
+    ],
+)
+";
+    let err = resolved_with(transitive, &facts).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|d| d.contains("`a` and `c`") && d.contains("held at one x")),
+        "{err:?}"
+    );
+    // Multi-class cycle: a == b, c == d, left_of(a, c), left_of(d, b).
+    let cycle = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground, lower),
+                right_end(upper, ground, lower),
+                vss_c := column(\"vss\"),
+                a := column(\"vss\"),
+                b := column(\"vss\"),
+                c := column(\"vss\"),
+                d := column(\"vss\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(wire(\"vss\", vss_c, a)),
+                tb := track(wire(\"vss\", vss_c, b)),
+                tc := track(wire(\"vss\", vss_c, c)),
+                td := track(wire(\"vss\", vss_c, d)),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(columns = {a: b}, within = [ta, tb]),
+                mirror_y(columns = {c: d}, within = [tc, td]),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, c),
+        left_of(d, b),
+    ],
+)
+";
+    let err = resolved_with(cycle, &facts).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|d| d.contains("conflict with the strict left-to-right order")),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
+    let mut facts = pair_facts();
+    facts.images = [("outn", "outp"), ("outp", "outn")]
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .into();
+    let check_no_hint = |columns: &str, up_join: &str, dn_join: &str, extra_stmts: &str| {
+        let text = format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+{columns}            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), {up_join})),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), {dn_join})),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    statements = [
+{extra_stmts}    ],
+)
+"
+        );
+        let v = resolved_with(&text, &facts).unwrap();
+        assert!(
+            v.unpaired.iter().all(|u| u.hint.is_none()),
+            "expected no hint, got {:?}",
+            v.unpaired
+        );
+    };
+    // Positive control: matching columns produce a hint.
+    let baseline = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let base_v = resolved_with(baseline, &facts).unwrap();
+    assert!(
+        base_v.unpaired.iter().any(|u| {
+            u.hint
+                .as_deref()
+                .is_some_and(|h| h.contains("columns = {on_c: op_c}"))
+        }),
+        "expected baseline hint, got {:?}",
+        base_v.unpaired
+    );
+    // Unequal column widths.
+    check_no_hint(
+        "                on_c := column(\"outn\", width = 900, to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+",
+        "on_c",
+        "op_c",
+        "",
+    );
+    // Unequal `unordered` on reached bands.
+    check_no_hint(
+        "                on_c := column(\"outn\", unordered = [rail_u], to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+",
+        "on_c",
+        "op_c",
+        "",
+    );
+    // Unequal via `cuts`.
+    check_no_hint(
+        "                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+",
+        "via(on_c, cuts = \"two_y\")",
+        "op_c",
+        "",
+    );
+    // Unequal `no_end_pads` on a self-partner net (satisfies the net-level
+    // rule while failing the column-pair check).
+    let no_end_pads_base = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground, lower),
+                right_end(upper, ground, lower),
+                vss_c := column(\"vss\"),
+                a_c := column(\"vss\"),
+                b_c := column(\"vss\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                t_up := track(wire(\"vss\", vss_c, a_c)),
+                ground := rail(\"vss\", vss_c),
+                t_dn := track(wire(\"vss\", vss_c, b_c)),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(within = [t_up, t_dn]),
+            ],
+        ),
+    ],
+)
+";
+    let base_vss = resolved_with(no_end_pads_base, &facts).unwrap();
+    assert!(
+        base_vss.unpaired.iter().any(|u| {
+            u.hint
+                .as_deref()
+                .is_some_and(|h| h.contains("columns = {a_c: b_c}"))
+        }),
+        "expected baseline vss hint, got {:?}",
+        base_vss.unpaired
+    );
+    let no_end_pads_mismatch = no_end_pads_base
+        .replace(
+            "t_up := track(wire(\"vss\", vss_c, a_c)),",
+            "t_up := track(wire(\"vss\", vss_c, a_v := via(a_c))),",
+        )
+        .replace(
+            "    ],\n)\n",
+            "    ],\n    statements = [\n        no_end_pads(layers = [\"m2\"], at = [a_v], why = \"upper only\"),\n    ],\n)\n",
+        );
+    let nep_v = resolved_with(&no_end_pads_mismatch, &facts).unwrap();
+    assert!(
+        nep_v.unpaired.iter().all(|u| u.hint.is_none()),
+        "expected no hint with mismatched no_end_pads, got {:?}",
+        nep_v.unpaired
+    );
+}

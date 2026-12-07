@@ -30,11 +30,14 @@
 //!   axis with itself, which the lowering holds there. A row's own
 //!   contacts, which the rows place, pair with nothing, as a picture's
 //!   terminals don't;
-//! - two joins with columns, their vias or junctions; two free ends, or a
-//!   free end and a join with a column, their nodes; two ends of rails
-//!   where straps land, the straps' vias there; a point that is its own
+//! - two joins with columns, their vias or junctions; two column ends at the
+//!   cell's top or bottom edge, their boundary nodes (whose coordinate across
+//!   the edge the lowering skips while equating or reflecting x); two free
+//!   ends, or a free end and a join with a column, their nodes; two ends of
+//!   rails where straps land, the straps' vias there; a point that is its own
 //!   image, its node with itself, but a free end, which only another image
-//!   holds (`_ends_held`). An end at an edge pairs with nothing.
+//!   holds (`_ends_held`). A wire's end at a left or right edge pairs with
+//!   nothing.
 //!
 //! A statement's `about` is two contacts that are each other's images,
 //! which the graph holds as pins, as the lowering reads the centre from the
@@ -59,12 +62,13 @@ use expansion_rust_proto::ledare::stick::{AxisHeight, FrameFill, PassedPin, RowP
 use graph_rust_proto::ledare::routing::{
     Correspondence, HeadPairs, Pair,
     correspondence::{Axis, Transform},
+    node,
 };
 use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Id, Line, Part, Place, Point, Set, StatementKind, Symmetry, SymmetryKind, Variant,
+    Def, Edge, Id, Line, Part, Place, Point, Set, StatementKind, Symmetry, SymmetryKind, Variant,
 };
 use stick_frontend::{DeviceKind, Facts};
 
@@ -331,13 +335,17 @@ impl Expander<'_> {
         }
     }
 
-    /// The node of `point`, of one node: its column's station there, or
-    /// what its join made.
+    /// The node of `point`, of one node: its column's station there, its
+    /// column's top or bottom boundary node, or what its join made.
     fn node_at(&self, point: &Point) -> Option<String> {
         match (&point.line, &point.place) {
             (Line::Line(line), Place::Column(column)) => {
                 let name = &self.stations.get(&(*column, *line))?.name;
                 self.made.contains(name).then(|| name.clone())
+            }
+            (Line::Edge(edge @ (Edge::Top | Edge::Bottom)), Place::Column(column)) => {
+                let name = format!("{}.{}", self.label(*column), edge);
+                self.has_node(&name).then_some(name)
             }
             (Line::Edge(_), _) | (_, Place::Edge(_)) => None,
             _ => self.points.get(point)?.nodes.first()?.node.clone(),
@@ -474,7 +482,7 @@ impl Expander<'_> {
                     self.over_images(s, centre);
                 }
                 let Paired {
-                    pairs,
+                    mut pairs,
                     heads,
                     links,
                     missed,
@@ -511,6 +519,13 @@ impl Expander<'_> {
                         self.idle
                             .push((name, s.range, placed_pairs_none(s, missed)));
                     }
+                    continue;
+                }
+                if s.kind == SymmetryKind::MirrorY
+                    && s.judged.free
+                    && let Some(about_track) = s.about_track
+                    && !self.anchor_about_track(s, about_track, &mut pairs)
+                {
                     continue;
                 }
                 let before = self.diagnostics.len();
@@ -935,6 +950,110 @@ impl Expander<'_> {
             }
         }
         None
+    }
+
+    /// For a track-only `mirror_y(..., about = track)` whose axis height is
+    /// free (`s.judged.free`), ties the free centre `$centre.<name>.y` to
+    /// `track`'s drawn height when `pairs` holds no matched point on `track`:
+    /// if `track` draws one unambiguous straight horizontal run, pairs one of
+    /// its nodes with itself so the lowering holds `$centre.y == track.y`;
+    /// otherwise refuses at `s.range` with why `track` has no single height.
+    fn anchor_about_track(
+        &mut self,
+        s: &Symmetry,
+        track: Id,
+        pairs: &mut Vec<(String, String)>,
+    ) -> bool {
+        let Def::Track(t) = &self.variant.thing(track).def else {
+            return true;
+        };
+        let is_boundary = |name: &str| {
+            self.graph
+                .nodes
+                .iter()
+                .any(|n| matches!(&n.kind, Some(node::Kind::Boundary(b)) if b.name == name))
+        };
+        let mut runs: Vec<(String, BTreeSet<String>)> = Vec::new();
+        let mut all_nodes: BTreeSet<String> = BTreeSet::new();
+        for &w in &t.wires {
+            let Some(made) = self.wires_made.get(&w) else {
+                continue;
+            };
+            if !made.runs.is_empty() {
+                for run in &made.runs {
+                    let mut nodes_in_order: Vec<String> = Vec::new();
+                    let mut set: BTreeSet<String> = BTreeSet::new();
+                    for &k in run {
+                        let (_, left, right) = &made.pieces[k];
+                        for n in [left, right] {
+                            if self.has_node(n) && set.insert(n.clone()) {
+                                nodes_in_order.push(n.clone());
+                            }
+                        }
+                    }
+                    let anchor = nodes_in_order
+                        .iter()
+                        .find(|n| !is_boundary(n))
+                        .or_else(|| nodes_in_order.first())
+                        .cloned();
+                    if let Some(anchor) = anchor {
+                        all_nodes.extend(set.iter().cloned());
+                        runs.push((anchor, set));
+                    }
+                }
+            } else {
+                for n in &made.metal {
+                    if self.has_node(n) {
+                        all_nodes.insert(n.clone());
+                        runs.push((n.clone(), BTreeSet::from([n.clone()])));
+                    }
+                }
+            }
+        }
+        // Stations landed on `track` (including bracketed column landings) also
+        // lie at `track`'s height.
+        for (&(_, line), station) in &self.stations {
+            if line == track && self.made.contains(&station.name) {
+                all_nodes.insert(station.name.clone());
+            }
+        }
+        if pairs
+            .iter()
+            .any(|(u, v)| all_nodes.contains(u) && all_nodes.contains(v))
+        {
+            return true;
+        }
+        match runs.as_slice() {
+            [(anchor, _)] => {
+                pairs.push((anchor.clone(), anchor.clone()));
+                true
+            }
+            [] => {
+                self.fail(
+                    s.range,
+                    format!(
+                        "this mirror_y names {} as its `about`, which draws no wire to place the \
+                         axis height on: draw a wire on {}, or leave `about` out",
+                        self.variant.name(track),
+                        self.variant.name(track),
+                    ),
+                );
+                false
+            }
+            many => {
+                self.fail(
+                    s.range,
+                    format!(
+                        "this mirror_y names {} as its `about`, which has {} separate horizontal \
+                         runs that need not share one y, so its drawn height is ambiguous: give \
+                         `about` a track with one straight run, or pair points on it",
+                        self.variant.name(track),
+                        many.len(),
+                    ),
+                );
+                false
+            }
+        }
     }
 
     /// For a `mirror_y` whose axis height is free (`s.judged.free`) in a

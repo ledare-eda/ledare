@@ -48,7 +48,7 @@ def layout():
     )
     correspondence(
         "mirror_x(nets = {\"outp\": \"outn\"}, columns = {bias_col: bias_col})",
-        [(station, station), (shared, shared)],
+        [(station, station), (shared, shared), (top, top)],
         kind = "mirror_x",
         about = (upper, upper),
     )

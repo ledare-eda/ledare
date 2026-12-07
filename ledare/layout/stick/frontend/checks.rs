@@ -497,10 +497,50 @@ impl<'v> Index<'v> {
             .then_some(*first)
     }
 
-    /// Whether the written bound order or a `left_of` statement forces two
-    /// columns `a` and `b` of one frame strictly apart across x: returns
-    /// `(left, right, why)` when they cannot stand at one x, excluding two
-    /// single-station columns standing only on pins of one row of cells.
+    /// Strict `left_of` column edges within one frame where both named items
+    /// (columns or column vias) have known orderable metal on at least one
+    /// selected layer. Cases where a relevant layer exists only on placed pins
+    /// are left to the expansion.
+    pub(crate) fn effective_left_of_edges(&self) -> Vec<(Id, Id)> {
+        let col_of = |id: Id| match &self.variant.thing(id).def {
+            Def::Column(_) => Some(id),
+            Def::Via(via) => Some(via.column),
+            _ => None,
+        };
+        let item_layers = |id: Id| -> BTreeSet<String> {
+            let metal = match &self.variant.thing(id).def {
+                Def::Via(_) => self.metal_of_via(id),
+                _ => self.metal_of(id),
+            };
+            metal.into_iter().map(|(layer, ..)| layer).collect()
+        };
+        let mut edges = Vec::new();
+        for s in &self.variant.statements {
+            let StatementKind::LeftOf { a, b, layers } = &s.kind else {
+                continue;
+            };
+            let (Some(cx), Some(cy)) = (col_of(*a), col_of(*b)) else {
+                continue;
+            };
+            if cx == cy || self.column.get(&cx).map(|p| p.0) != self.column.get(&cy).map(|p| p.0) {
+                continue;
+            }
+            let lx = item_layers(*a);
+            let ly = item_layers(*b);
+            let shares_layer = lx
+                .iter()
+                .any(|l| ly.contains(l) && layers.as_ref().is_none_or(|named| named.contains(l)));
+            if shares_layer {
+                edges.push((cx, cy));
+            }
+        }
+        edges
+    }
+
+    /// Whether the written bound order or an effective `left_of` statement
+    /// forces two columns `a` and `b` of one frame strictly apart across x:
+    /// returns `(left, right, why)` when they cannot stand at one x, excluding
+    /// two single-station columns standing only on pins of one row of cells.
     pub(crate) fn columns_forced_apart(&self, a: Id, b: Id) -> Option<(Id, Id, ForcedApart)> {
         if a == b {
             return None;
@@ -520,22 +560,10 @@ impl<'v> Index<'v> {
                 return Some((*left, *right, ForcedApart::Overlap(layers.clone())));
             }
         }
-        let col_of = |id: Id| match &self.variant.thing(id).def {
-            Def::Column(_) => Some(id),
-            Def::Via(via) => Some(via.column),
-            _ => None,
-        };
-        let mut left_of_edges: Vec<(Id, Id)> = Vec::new();
-        for s in &self.variant.statements {
-            if let StatementKind::LeftOf { a: x, b: y, .. } = &s.kind
-                && let (Some(cx), Some(cy)) = (col_of(*x), col_of(*y))
-                && cx != cy
-                && self.column.get(&cx).map(|p| p.0) == self.column.get(&cy).map(|p| p.0)
-            {
-                if (cx == a && cy == b) || (cx == b && cy == a) {
-                    return Some((cx, cy, ForcedApart::LeftOf));
-                }
-                left_of_edges.push((cx, cy));
+        let left_of_edges = self.effective_left_of_edges();
+        for &(cx, cy) in &left_of_edges {
+            if (cx == a && cy == b) || (cx == b && cy == a) {
+                return Some((cx, cy, ForcedApart::LeftOf));
             }
         }
         let mut edges: Vec<(Id, Id)> = self
@@ -553,6 +581,214 @@ impl<'v> Index<'v> {
             return Some((b, a, ForcedApart::BoundChain));
         }
         None
+    }
+
+    /// Finds strict-order contradictions across all effective `mirror_y`
+    /// column-equality pairs of frame `frame` (such as transitive chains
+    /// `a == mid` and `mid == c` with `left_of(a, c)`, or multi-class cycles
+    /// `a == b`, `c == d`, `a < c`, `d < b`).
+    fn mirror_y_transitive_conflicts(
+        &self,
+        frame: usize,
+        equalities: &[(Id, Id, Span)],
+    ) -> Vec<(Span, String)> {
+        if equalities.is_empty() {
+            return Vec::new();
+        }
+        let mut parent: BTreeMap<Kind, Kind> = BTreeMap::new();
+        let find = |parent: &mut BTreeMap<Kind, Kind>, mut k: Kind| -> Kind {
+            let mut trail = Vec::new();
+            while let Some(&p) = parent.get(&k) {
+                if p == k {
+                    break;
+                }
+                trail.push(k);
+                k = p;
+            }
+            for node in trail {
+                parent.insert(node, k);
+            }
+            k
+        };
+        let mut component_span: BTreeMap<Kind, Span> = BTreeMap::new();
+        for &(a, b, range) in equalities {
+            let (ka, kb) = (Kind::Column(a), Kind::Column(b));
+            let (ra, rb) = (find(&mut parent, ka), find(&mut parent, kb));
+            let (root, merged) = if ra <= rb { (ra, rb) } else { (rb, ra) };
+            parent.insert(merged, root);
+            parent.entry(root).or_insert(root);
+            let span = [
+                component_span.get(&ra).copied(),
+                component_span.get(&rb).copied(),
+                Some(range),
+            ]
+            .into_iter()
+            .flatten()
+            .max_by_key(|s| (s.start, s.end))
+            .unwrap_or(range);
+            component_span.insert(root, span);
+        }
+        // Collect merged column equivalence classes (size >= 2).
+        let mut members: BTreeMap<Kind, BTreeSet<Id>> = BTreeMap::new();
+        for &(a, b, _) in equalities {
+            for col in [a, b] {
+                let root = find(&mut parent, Kind::Column(col));
+                members.entry(root).or_default().insert(col);
+            }
+        }
+        let rep = |parent: &mut BTreeMap<Kind, Kind>, k: Kind| -> Kind {
+            if parent.contains_key(&k) {
+                find(parent, k)
+            } else {
+                k
+            }
+        };
+        let same_cells_row = |l: Id, r: Id| {
+            self.single_cells_pin(l).is_some()
+                && self.single_cells_pin(l) == self.single_cells_pin(r)
+        };
+        type EdgeWhy = Option<(Id, Id, &'static str)>;
+        let mut adj: BTreeMap<Kind, Vec<(Kind, EdgeWhy)>> = BTreeMap::new();
+        for (l, r, _) in &self.column_pairs {
+            if self.column.get(l).is_some_and(|&(cf, _)| cf == frame) && !same_cells_row(*l, *r) {
+                let u = rep(&mut parent, Kind::Column(*l));
+                let v = rep(&mut parent, Kind::Column(*r));
+                adj.entry(u)
+                    .or_default()
+                    .push((v, Some((*l, *r, "overlapping metal in `columns`"))));
+            }
+        }
+        for (cx, cy) in self.effective_left_of_edges() {
+            if self.column.get(&cx).is_some_and(|&(cf, _)| cf == frame) {
+                let u = rep(&mut parent, Kind::Column(cx));
+                let v = rep(&mut parent, Kind::Column(cy));
+                adj.entry(u)
+                    .or_default()
+                    .push((v, Some((cx, cy, "a `left_of` statement"))));
+            }
+        }
+        for &band in &self.bands[frame] {
+            let u = rep(&mut parent, Kind::Left(band));
+            let v = rep(&mut parent, Kind::Right(band));
+            adj.entry(u).or_default().push((v, None));
+        }
+        for &(col, band, against) in &self.end_pairs {
+            if !self.column.get(&col).is_some_and(|&(cf, _)| cf == frame) {
+                continue;
+            }
+            let c = rep(&mut parent, Kind::Column(col));
+            let l = rep(&mut parent, Kind::Left(band));
+            let r = rep(&mut parent, Kind::Right(band));
+            match against {
+                Against::Left => adj.entry(c).or_default().push((l, None)),
+                Against::Within => {
+                    adj.entry(l).or_default().push((c, None));
+                    adj.entry(c).or_default().push((r, None));
+                }
+                Against::Right => adj.entry(r).or_default().push((c, None)),
+            }
+        }
+        let mut found = Vec::new();
+        let mut reported: BTreeSet<Kind> = BTreeSet::new();
+        for (&root, cols) in &members {
+            if cols.len() < 2 || reported.contains(&root) {
+                continue;
+            }
+            // BFS from `root` to find a shortest strict-order cycle returning to `root`.
+            let mut prev: BTreeMap<Kind, (Kind, EdgeWhy)> = BTreeMap::new();
+            let mut queue = std::collections::VecDeque::new();
+            let mut cycle_end: Option<(Kind, EdgeWhy)> = None;
+            for &(next, why) in adj.get(&root).into_iter().flatten() {
+                if next == root {
+                    cycle_end = Some((root, why));
+                    break;
+                }
+                if let std::collections::btree_map::Entry::Vacant(e) = prev.entry(next) {
+                    e.insert((root, why));
+                    queue.push_back(next);
+                }
+            }
+            while cycle_end.is_none()
+                && let Some(curr) = queue.pop_front()
+            {
+                for &(next, why) in adj.get(&curr).into_iter().flatten() {
+                    if next == root {
+                        cycle_end = Some((curr, why));
+                        break;
+                    }
+                    if let std::collections::btree_map::Entry::Vacant(e) = prev.entry(next) {
+                        e.insert((curr, why));
+                        queue.push_back(next);
+                    }
+                }
+            }
+            let Some((last, last_why)) = cycle_end else {
+                continue;
+            };
+            // Reconstruct the cycle's nodes and edges to mark every merged
+            // class on it reported once and build a clear message.
+            let mut cycle_nodes = vec![root];
+            let mut cycle_edges = vec![last_why];
+            let mut cur = last;
+            while cur != root {
+                cycle_nodes.push(cur);
+                let &(p, why) = prev.get(&cur).expect("BFS parent");
+                cycle_edges.push(why);
+                cur = p;
+            }
+            let merged_on_cycle: Vec<Kind> = cycle_nodes
+                .iter()
+                .copied()
+                .filter(|k| members.get(k).is_some_and(|c| c.len() >= 2))
+                .collect();
+            for &k in &merged_on_cycle {
+                reported.insert(k);
+            }
+            let span = merged_on_cycle
+                .iter()
+                .filter_map(|k| component_span.get(k).copied())
+                .max_by_key(|s| (s.start, s.end))
+                .unwrap_or_default();
+            let col_list = |ids: &BTreeSet<Id>| -> String {
+                let mut sorted: Vec<Id> = ids.iter().copied().collect();
+                sorted.sort_by_key(|id| self.column.get(id).copied());
+                sorted
+                    .into_iter()
+                    .map(|id| self.variant.name(id))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let message = if merged_on_cycle.len() == 1 {
+                let group = col_list(cols);
+                if let Some((a, b, why)) = cycle_edges.into_iter().flatten().next() {
+                    format!(
+                        "{} and {} are held at one x by `mirror_y` statements ({group}), but \
+                         {why} orders {} left of {}",
+                        self.variant.name(a),
+                        self.variant.name(b),
+                        self.variant.name(a),
+                        self.variant.name(b),
+                    )
+                } else {
+                    format!(
+                        "columns held at one x by `mirror_y` statements ({group}) conflict with \
+                         the bound left-to-right order"
+                    )
+                }
+            } else {
+                let groups = merged_on_cycle
+                    .iter()
+                    .map(|k| format!("({})", col_list(&members[k])))
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                format!(
+                    "`mirror_y` statements holding {groups} at equal x conflict with the strict \
+                     left-to-right order"
+                )
+            };
+            found.push((span, message));
+        }
+        found
     }
 
     /// The layers on which metal `a` and metal `b`, each by layer and
@@ -871,6 +1107,7 @@ impl<'a> Checker<'a> {
         for strap in all_straps(self.v) {
             self.strap(strap);
         }
+        let mut mirror_y_equalities: BTreeMap<usize, Vec<(Id, Id, Span)>> = BTreeMap::new();
         for (f, symmetry) in all_symmetry(self.v) {
             if let Some((a, b)) = &symmetry.about {
                 self.contact_set(a);
@@ -915,6 +1152,19 @@ impl<'a> Checker<'a> {
             }
             if symmetry.kind == SymmetryKind::MirrorY {
                 for &(a, b) in &symmetry.columns {
+                    // Only pairs that actually matched at least one point pair
+                    // (interior join or top/bottom edge) hold a.x == b.x.
+                    let effective = a != b
+                        && symmetry.judged.images.iter().any(|(p, q)| {
+                            matches!(
+                                (&p.place, &q.place),
+                                (crate::variant::Place::Column(x), crate::variant::Place::Column(y))
+                                    if (*x == a && *y == b) || (*x == b && *y == a)
+                            )
+                        });
+                    if !effective {
+                        continue;
+                    }
                     if let Some((left, right, why)) = self.ix.columns_forced_apart(a, b) {
                         let reason = match why {
                             ForcedApart::Overlap(layers) => format!(
@@ -944,8 +1194,18 @@ impl<'a> Checker<'a> {
                                 self.name(b)
                             ),
                         );
+                    } else {
+                        mirror_y_equalities
+                            .entry(f)
+                            .or_default()
+                            .push((a, b, symmetry.range));
                     }
                 }
+            }
+        }
+        for (f, equalities) in mirror_y_equalities {
+            for (span, message) in self.ix.mirror_y_transitive_conflicts(f, &equalities) {
+                self.fail(span, message);
             }
         }
         self.statements();

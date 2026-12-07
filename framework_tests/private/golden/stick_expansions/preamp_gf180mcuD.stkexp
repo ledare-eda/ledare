@@ -1300,6 +1300,16 @@ correspondences:
     vss/tail.vss.sd.10 ~ vss/tail.vss.sd.14
     vss/tail.vss.sd.11 ~ vss/tail.vss.sd.13
     vss/tail.vss.sd.12 ~ vss/tail.vss.sd.12
+    vss_left.top ~ vss_right.top
+    vdd_left.top ~ vdd_right.top
+    outn.top ~ outp.top
+    inn.top ~ inp.top
+    ibias.top ~ ibias.top
+    vss_left.bottom ~ vss_right.bottom
+    vdd_left.bottom ~ vdd_right.bottom
+    outn.bottom ~ outp.bottom
+    inn.bottom ~ inp.bottom
+    ibias.bottom ~ ibias.bottom
   mirror_x(nets = {"inn": "inp"}, columns = {inn: inp}, within = [i3, i3]): mirror_x about load.vdd.sd.4, load.vdd.sd.6
     inn@i3 ~ inp@i3
     inp_step@i3 ~ i3.inn.right

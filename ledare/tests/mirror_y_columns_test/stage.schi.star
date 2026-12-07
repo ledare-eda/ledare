@@ -5,7 +5,7 @@
 under the circuit's symmetry, their gates on inp and inn, their drains on
 outp and outn, their sources and bulks on vss, and their parasitics
 mirrored: the drawn two-PDK fixture for `mirror_y(columns = {op_c: on_c})`
-(proposals/frame_fill.md, step 10)."""
+(proposals/frame_fill.md, step 7)."""
 
 ports([
     inp("inp"),

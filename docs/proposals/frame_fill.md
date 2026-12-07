@@ -710,11 +710,11 @@ it, but the diagram's rows and tracks are fixed in its text.
    an expansion test the centroid guard's count. Frames side by side still place
    no row of cells (`place_frames`), so a tile still stands in no frame among
    several.
-7. **`mirror_y(columns = {a: b})`.** Today `mirror_y` takes no
-   `columns`: every column is its own image. In a top-to-bottom stage (`fd_ota`
-   in step 4a, and the downstream report), each half has its own columns on its
-   own nets above and below the horizontal axis (`op_c` on `op` above, `on_c` on
-   `on` below, edge pins `fp` and `fn`). A column bracketed on a single contact
+7. **`mirror_y(columns = {a: b})`.** Today `mirror_y` takes no `columns`: every
+   column is its own image. In a top-to-bottom stage (`fd_ota` in step 4a, and
+   the downstream report), each half has its own columns on its own nets above
+   and below the horizontal axis (`op_c` on `op` above, `on_c` on `on` below,
+   edge pins `fp` and `fn`). A column bracketed on a single contact
    (`[contacts(n_p, "op"), op_c]`) happened to pair through that contact's via
    (`expansion/run.rs` makes the contact's via the column's station), while a
    column beside or between contacts (`wire("op", contacts(n_p, "op"), op_c)`)
@@ -783,18 +783,18 @@ it, but the diagram's rows and tracks are fixed in its text.
      column end at a cell edge (`to = "top"` with `to = "bottom"`) pairs in the
      front end, and `column_pin_ends` matches `pin = True`, `pin = "top"`
      against `pin = "bottom"`, and `pin = [l1, l2]` against
-     `[image(l1), image(l2)]`. In expansion, `Line::Edge` still returns `None`
-     from `node_at` (edge boundaries do not enter `Correspondence.pairs`): the
-     vertical segment from the paired interior station(s) holds both columns at
-     one x all the way to the cell edges, whose positions fix y. A join on `a`
-     whose image line has no matching join on `b` (an extra join, different
-     layer or direction, or missing pin end) is listed as unpaired, not refused,
-     unless the statement compares points and pairs none at all (`pairs_none`);
-     all other matching joins on `a` and `b` still pair and hold the two at one
-     x. Where `a` and `b` stand in brackets on single contacts, both the
-     `Column` point and the `Set` point now pair cleanly (no longer listing the
-     column point as unpaired), and expansion deduplicates their shared station
-     node.
+     `[image(l1), image(l2)]`. In expansion, `node_at` emits matched top and
+     bottom column boundary nodes (`col.top` / `col.bottom`) in
+     `Correspondence.pairs`; `lowering/passes/graph_rows.rs` skips `y` across
+     top/bottom edges while equating or reflecting `x`, so columns matched only
+     at their cell edges still stand at one `x`. A join on `a` whose image line
+     has no matching join on `b` (an extra join, different layer or direction,
+     or missing pin end) is listed as unpaired, not refused, unless the
+     statement compares points and pairs none at all (`pairs_none`); all other
+     matching joins on `a` and `b` still pair and hold the two at one x. Where
+     `a` and `b` stand in brackets on single contacts, both the `Column` point
+     and the `Set` point now pair cleanly (no longer listing the column point as
+     unpaired), and expansion deduplicates their shared station node.
    - **Orders against bands and columns.** Three rules govern `a` and `b` held
      at one x:
      - *`unordered_alike` for distinct paired columns.* Today `mirror_y` asks
@@ -810,58 +810,70 @@ it, but the diagram's rows and tracks are fixed in its text.
        image bands. Guarding by `ix.reaches` avoids demanding an illegal
        `unordered` on a band the partner column does not reach (and against
        which it has no bound order).
-     - *Bound-order conflicts in `resolve`.* `resolve` refuses
-       `mirror_y(columns = {a: b})` whenever the bound partial order
-       (`ix.order.forced`) or a `left_of` statement forces `a` left of `b` or
-       `b` left of `a`: direct metal overlap in height on one layer (including
-       both joining an `about` track or middle rail), an intervening column
-       whose metal overlaps both, incompatible sides of a shared band (such as
-       `a` left of `ground` and `b` right of `ground`), or an explicit
-       `left_of(a, b)` / `left_of(b, a)`. One case is excluded from the direct
-       overlap check: two single-station columns that each stand only on a row
-       of cells' pins on the same row, where `expansion/orders.rs` emits no
-       `LEFT_TO_RIGHT` order when the cell places the two pins one above the
-       other at one x.
-     - *Placed band ends in expansion.* Because `resolve` knows no band widths
-       and `mirror_y` permits image bands of different widths, `resolve` does
-       not compare `a`'s side of `upper` against `b`'s side of a distinct band
-       `lower`. Instead, `expansion/orders.rs`'s `ends_as_placed` checks each
-       distinct pair `(a, b)` of a `mirror_y`'s `columns` together on the placed
-       rows: if `max(before(a) ∪ before(b)) >= min(after(a) ∪ after(b))`, it
-       refuses before lowering, naming both columns and the conflicting band
-       ends. That catches `Left(upper)` with `Right(lower)` and equal-width
-       `Left(upper)` with `Within(lower)` while accepting valid unequal-width
+     - *Bound-order conflicts in `resolve`.* `resolve` checks only effective
+       pairs of a `mirror_y`'s `columns` — pairs that actually match at least
+       one point pair (interior join or top/bottom edge) in `s.judged.images` —
+       and refuses when the bound partial order (`ix.order.forced`) or an
+       effective `left_of` statement (one whose two items share orderable metal
+       on a selected layer) forces `a` left of `b` or `b` left of `a`: direct
+       metal overlap in height on one layer (including both joining an `about`
+       track or middle rail), an intervening column whose metal overlaps both,
+       incompatible sides of a shared band, or an explicit `left_of`. It also
+       contracts all effective `mirror_y` x-equality pairs across statements in
+       a frame into equivalence classes and refuses any strict-order cycle
+       within or across classes (such as `a == mid`, `mid == c`, and
+       `left_of(a, c)`). Two single-station columns that each stand only on a
+       row of cells' pins on the same row are excluded from the direct overlap
+       check (`expansion/orders.rs`, `columns_order`), and `left_of` cases that
+       depend on placed pins' layers are left to the expansion.
+     - *Emitted x-equalities and placed band ends in expansion.* Because
+       `resolve` knows neither band widths nor placed pins' layers and
+       `mirror_y` permits image bands of different widths,
+       `expansion/orders.rs`'s `check_x_equalities` runs after `correspond()`
+       over the actual emitted graph: it unions single-`x` nodes and vertical
+       runs linked by vertical segments, `Via.at`, and emitted `MIRROR_Y`
+       correspondence pairs, then checks emitted `LEFT_TO_RIGHT` orders and
+       placed band-end bounds (`Bound::End` via `end_items`) across those
+       equivalence classes. That refuses effective direct or transitive
+       strict-order cycles and placed band-end conflicts (`Left(upper)` with
+       `Right(lower)` or equal-width `Left(upper)` with `Within(lower)`) while
+       accepting both ineffective declared column pairs and valid unequal-width
        cases (`Within(wide_upper)` with `Right(narrow_lower)`).
    - **What the expansion emits and the lowering holds.** Expansion
-     (`stick/expansion/symmetry.rs`) emits `(a@line, b@image(line))` inside the
-     statement's existing `Correspondence` (`transform = MIRROR_Y`), alongside
-     row-contact and unlisted-column pairs. Lowering needs no change:
+     (`stick/expansion/symmetry.rs`) emits `(a@line, b@image(line))` and matched
+     top/bottom column boundaries inside the statement's existing
+     `Correspondence` (`transform = MIRROR_Y`), alongside row-contact and
+     unlisted-column pairs. Lowering needs no change:
      `lowering/passes/graph_rows.rs` already equates `a.x == b.x` and reflects
-     `y` about the axis for `Transform::MIRROR_Y`, and `rules/via_choices.rs`
-     (`mirror_groups`), `rules/cuts.rs` (`contact_cuts`) and
-     `passes/open_orders.rs` (`order_terms`) automatically mirror both columns'
-     vias, cuts and open orders, which `most_gap(a, b, 0)` never did. One
-     expansion edge case is fixed: for a track-only
+     `y` about the axis for `Transform::MIRROR_Y` (skipping `y` across
+     top/bottom boundaries), and `rules/via_choices.rs` (`mirror_groups`),
+     `rules/cuts.rs` (`contact_cuts`) and `passes/open_orders.rs`
+     (`order_terms`) automatically mirror both columns' vias, cuts and open
+     orders, which `most_gap(a, b, 0)` never did. Two track-only expansion cases
+     are handled cleanly: for a track-only
      `mirror_y(columns = {a: b}, within = [t_p, t_n])` (or `about = t_mid`,
      where `free == true`) in a frame whose rows have no `|`, `graph_rows.rs`
      still expects `Correspondence.about` to name two native pins even though
-     `MIRROR_Y` with `free = [Y]` reads `about` for neither axis; when
-     `s.kind == MirrorY && free` and `about` finds no mirrored contact pair,
-     expansion falls back to any taken native pin of the frame paired with
-     itself `(pin, pin)` (as `edge_axis.stk.star` does). Column pairs add no new
-     axis-height source for step 2's fill: they join the statement's
-     `Correspondence`, which is already step 2's first source
-     (`AxisHeight.correspondence`). If a whole-frame `mirror_y` previously
-     paired no nodes and now pairs columns while its frame's rows supply a
-     mirrored contact centre, `self.paired` becomes true, supplying
-     `AxisHeight.correspondence` and activating `Alike` gap equalities for
-     mirrored bands (a whole-frame `mirror_y` with no mirrored contacts at all
-     is still refused as having no centre, matching `no_centre.stk`). It agrees
-     with the other sources (self-image rail, capacitor row images, and any
-     later subcell axis source) because the lowering reflects every pair of the
-     correspondence about one axis height and `Alike` keeps mirrored gaps equal;
-     any real geometric disagreement is caught by the lowering or
-     `draw/strips.rs`'s `height`, as step 2 requires.
+     `MIRROR_Y` with `free = [Y]` reads `about` for neither axis, so expansion
+     falls back to any taken native pin of the frame paired with itself
+     `(pin, pin)` (as `edge_axis.stk.star` does); and when a free-`y` `mirror_y`
+     names `about = t_mid` whose track holds no matched point in `pairs`,
+     expansion anchors the free centre `$centre.<name>.y` to `t_mid`'s drawn
+     height by pairing a node of `t_mid`'s single straight horizontal run with
+     itself (and refuses when `t_mid` draws zero or multiple separate horizontal
+     runs whose height is ambiguous). Column pairs add no new axis-height source
+     for step 2's fill: they join the statement's `Correspondence`, which is
+     already step 2's first source (`AxisHeight.correspondence`). If a
+     whole-frame `mirror_y` previously paired no nodes and now pairs columns
+     while its frame's rows supply a mirrored contact centre, `self.paired`
+     becomes true, supplying `AxisHeight.correspondence` and activating `Alike`
+     gap equalities for mirrored bands (a whole-frame `mirror_y` with no
+     mirrored contacts at all is still refused as having no centre, matching
+     `no_centre.stk`). It agrees with the other sources (self-image rail,
+     capacitor row images, and any later subcell axis source) because the
+     lowering reflects every pair of the correspondence about one axis height
+     and `Alike` keeps mirrored gaps equal; any real geometric disagreement is
+     caught by the lowering or `draw/strips.rs`'s `height`, as step 2 requires.
    - **Refusals and messages.**
      - Reading (`read.rs`): `columns` on `mirror_y` is a literal dict of column
        labels, matching `mirror_x` and `half_turn`.
@@ -877,22 +889,27 @@ it, but the diagram's rows and tracks are fixed in its text.
        image band; `over_parts` mismatch on paired columns of a `mirror_y`; and
        the existing paired-column checks (`widths_alike`, via `cuts`,
        `released_alike`, `strap_widths_alike`, `pairs_none`).
-     - Expansion (`expansion/orders.rs`): `ends_as_placed` refusing two columns
-       paired by `mirror_y` whose bound band ends leave no x between them as
-       placed.
+     - Expansion (`expansion/orders.rs`, `expansion/symmetry.rs`):
+       `check_x_equalities` refusing effective `mirror_y` x-equality groups
+       whose emitted `LEFT_TO_RIGHT` orders or placed band ends contradict each
+       other (directly or transitively); and `anchor_about_track` refusing a
+       free-`y` `mirror_y(..., about = track)` whose unmatched `about` track
+       draws zero or multiple separate horizontal runs.
      - *Hint on unpaired column points.* When a `mirror_y` leaves a point
        `(line, Column(c))` unpaired, `c` is not in `s.columns`, and on
        `image(line)` there is an unpaired column point
        `(image(line), Column(d))` with `d != c`, `d` not in `s.columns`, on
        `s.partner(net(c))`, matching layers, mirrored directions and `pin_end`,
-       and not forced apart from `c` by the bound order, `variant::Unpaired`
-       carries an optional `hint` (printed by `report.rs` in `stick_check`)
-       suggesting `columns = {c: d}` in that `mirror_y`. When a `mirror_y`
-       triggers `pairs_none` solely over such column points, the refusal appends
-       the same suggestion. Scoping the hint to `mirror_y` and filtering by
-       `!forced_ordered` and matching layers/directions keeps all existing
-       `mirror_x` and `half_turn` unpaired goldens (`miller_ota`, `mirror_bank`,
-       `current_dac`) and overlapping-column fixtures free of false hints.
+       and compatible under all pair checks (`columns_forced_apart`,
+       `widths_alike`, `unordered_alike`, `over_parts`, via `cuts`, and
+       `no_end_pads`), `variant::Unpaired` carries an optional `hint` (printed
+       by `report.rs` in `stick_check`) suggesting `columns = {c: d}` in that
+       `mirror_y`. When a `mirror_y` triggers `pairs_none` solely over such
+       column points, the refusal appends the same suggestion. Scoping the hint
+       to `mirror_y` and applying the full compatibility checks keeps all
+       existing `mirror_x` and `half_turn` unpaired goldens (`miller_ota`,
+       `mirror_bank`, `current_dac`), overlapping columns, and incompatible
+       column pairs free of false hints.
    - **Docs and decisions.** Update `docs/stick_format.md` in: Symmetry
      (signature, "Places", `end()`, `over` parts, and `unordered` bullets), "The
      symmetry statements and their listed points" (the `stick_check` hint), and

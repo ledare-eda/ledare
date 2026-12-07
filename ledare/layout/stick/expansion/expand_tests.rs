@@ -3492,9 +3492,8 @@ fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
 ";
     let err = expanded(opposite).unwrap_err();
     assert!(
-        err.iter()
-            .any(|m| m.contains("paired by this `mirror_y`")
-                && m.contains("no place lies between them")),
+        err.iter().any(|m| m.contains("held at one x by `mirror_y`")
+            && m.contains("no place lies between them")),
         "{err:?}"
     );
     // `Left(upper)` with `Within(lower)` on equal-width bands is also refused.
@@ -3523,9 +3522,8 @@ fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
 ";
     let err = expanded(left_within).unwrap_err();
     assert!(
-        err.iter()
-            .any(|m| m.contains("paired by this `mirror_y`")
-                && m.contains("no place lies between them")),
+        err.iter().any(|m| m.contains("held at one x by `mirror_y`")
+            && m.contains("no place lies between them")),
         "{err:?}"
     );
     // On unequal-width bands (`M1 M0` wide vs `M9` narrow), `Within(wide)`
@@ -3562,4 +3560,206 @@ fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
 ";
     let ok = expanded(unequal);
     assert!(ok.is_ok(), "{ok:?}");
+}
+
+#[test]
+fn mirror_y_columns_emits_matched_edge_boundaries_when_interior_joins_unmatched() {
+    // Reproduces Finding 1: `t_dn` adds `to = "right"` so the interior column
+    // stations have mismatched horizontal directions and do not pair, while
+    // `on_c.top` and `op_c.bottom` stay matched and must be emitted in the
+    // `MIRROR_Y` correspondence to keep both columns at one x.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\", pin = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c, to = \"right\")),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(text).expect("expanded");
+    let graph = found.graph.as_option().expect("graph");
+    let corr = &graph.correspondences[0];
+    let pairs: Vec<(&str, &str)> = corr
+        .pairs
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert!(
+        pairs.contains(&("on_c.top", "op_c.bottom"))
+            || pairs.contains(&("op_c.bottom", "on_c.top")),
+        "expected matched top/bottom boundary pair in correspondence: {pairs:?}"
+    );
+}
+
+#[test]
+fn free_mirror_y_about_track_anchors_single_run_and_refuses_ambiguous() {
+    // Finding 2 (passing): `about = t_mid` has one straight wire whose net is
+    // unpaired (`inp` with `nets = {"inp": "inn"}`), so expansion anchors the
+    // free centre to a node of `t_mid` via `(anchor, anchor)`.
+    let anchored = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground, lower),
+                right_end(upper, ground, lower),
+                vss_c := column(\"vss\"),
+                a := column(\"vss\"),
+                c := column(\"vss\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(wire(\"vss\", vss_c, a)),
+                t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
+                tc := track(wire(\"vss\", vss_c, c)),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"inp\": \"inn\"},
+                    columns = {a: c},
+                    within = [ta, tc],
+                    about = t_mid,
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(anchored).expect("expanded");
+    let graph = found.graph.as_option().expect("graph");
+    let corr = &graph.correspondences[0];
+    assert!(
+        corr.pairs
+            .iter()
+            .any(|p| p.first == p.second && p.first.starts_with("t_mid.")),
+        "expected self-pair anchoring free centre to `t_mid`: {:?}",
+        corr.pairs
+    );
+    // Finding 2 (ambiguous): `about = t_mid` holds two separate wires (neither
+    // matched in `pairs`), so its drawn height is ambiguous and refused.
+    let multi_wire = anchored.replace(
+        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),",
+        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\"), wire(\"outn\", contacts(upper, \"outn\"), to = \"right\")),",
+    );
+    let err = expanded(&multi_wire).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("separate horizontal runs") && m.contains("ambiguous")),
+        "{err:?}"
+    );
+    // Finding 2 (empty): `about = t_mid` draws no wire at all -> refused.
+    let empty_about = anchored.replace(
+        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),",
+        "t_mid := track(),",
+    );
+    let err = expanded(&empty_about).unwrap_err();
+    assert!(err.iter().any(|m| m.contains("draws no wire")), "{err:?}");
+}
+
+#[test]
+fn mirror_y_columns_allows_ineffective_pair_despite_placed_band_ends() {
+    // Reproduces Finding 4 in expansion (`unmatched_placed.stk`): separate
+    // equal-width bands place `op_c` left of `lower` and `on_c` right of
+    // `upper`, which would conflict if `on_c` and `op_c` shared x, but `within`
+    // excludes edges and `t_dn` reverses the join order so no pair equates
+    // them. Expansion must accept it.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground),
+                right_end(rail_u, upper, ground),
+                op_c := column(\"outp\", to = \"bottom\"),
+                left_end(lower, rail_l),
+                right_end(lower, rail_l),
+                on_c := column(\"outn\", to = \"top\"),
+                vss_c := column(\"vss\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", op_c, contacts(lower, \"outp\"))),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = schematic(),
+                    columns = {on_c: op_c},
+                    within = [t_up, t_dn],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let ok = expanded(text);
+    assert!(ok.is_ok(), "{ok:?}");
+}
+
+#[test]
+fn mirror_y_columns_refuses_transitive_placed_band_end_conflict() {
+    // Finding 5 in expansion: `c == mid` (statement 1) and `mid == a`
+    // (statement 2) put `c`, `mid`, and `a` in one x-equality class (bridged
+    // along `mid`'s vertical run between `tb_u` and `tb_l`). `c` stands left
+    // of `upper` and `a` right of `lower` (separate equal-width bands, so the
+    // front end accepts it, and expansion's `check_x_equalities` refuses it).
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                c := column(\"vss\", to = \"top\"),
+                left_end(upper, ground),
+                right_end(upper, ground),
+                left_end(lower),
+                right_end(lower),
+                a := column(\"vss\", to = \"bottom\"),
+                mid := column(\"vss\"),
+                vss_c := column(\"vss\"),
+            ],
+            rows = [
+                t_pin := track(wire(\"inp\", gate(upper, \"inp\"))),
+                upper := row(\"M1\", sd = \"down\"),
+                tc := track(wire(\"vss\", c, vss_c)),
+                tb_u := track(wire(\"vss\", mid, vss_c)),
+                ground := rail(\"vss\", vss_c),
+                tb_l := track(wire(\"vss\", mid, vss_c)),
+                ta := track(wire(\"vss\", a, vss_c)),
+                lower := row(\"M2\", sd = \"up\"),
+            ],
+            symmetry = [
+                mirror_y(columns = {c: mid}, within = [tc, tb_u]),
+                mirror_y(columns = {mid: a}, within = [tb_l, ta]),
+            ],
+        ),
+    ],
+)
+";
+    let err = expanded(text).unwrap_err();
+    assert!(
+        err.iter().any(|m| m.contains("held at one x by `mirror_y`")
+            && m.contains("no place lies between them")),
+        "{err:?}"
+    );
 }

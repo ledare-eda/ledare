@@ -5730,6 +5730,16 @@ correspondences:
     vdd_bot/tail.vdd.sd.24 ~ vdd_bot/tail.vdd.sd.28
     vdd_bot/tail.vdd.sd.25 ~ vdd_bot/tail.vdd.sd.27
     vdd_bot/tail.vdd.sd.26 ~ vdd_bot/tail.vdd.sd.26
+    inn_pin.top ~ inp_pin.top
+    vss_left.top ~ vss_right.top
+    x.top ~ out.top
+    vdd_left.top ~ vdd_right.top
+    ibias_left.top ~ ibias_right.top
+    inn_pin.bottom ~ inp_pin.bottom
+    vss_left.bottom ~ vss_right.bottom
+    x.bottom ~ out.bottom
+    vdd_left.bottom ~ vdd_right.bottom
+    ibias_left.bottom ~ ibias_right.bottom
   half_turn(nets = {"p1": "p2"}, columns = {p1_left: p2_right, p2_left: p1_right, p2_step: p1_step}, within = [pc3, pc0]): half_turn about mirror.p1.sd.1, mirror.p2.sd.8, free in y
     p1_step@pc3 ~ p2_step@pc0
     pc3.p2.right ~ pc0.p1.left

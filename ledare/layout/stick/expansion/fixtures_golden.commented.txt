@@ -525,6 +525,7 @@ correspondences:
     p_col@strap.outp.p_col-c1 ~ n_col@strap.outn.c2-n_col
     vss_right@strap.vss.c1-vss_right ~ vss_left@strap.vss.vss_left-c2
     vss_left@tie ~ vss_right@tie
+    p_col.top ~ n_col.bottom
 statements:
   alike c1-tie, tie-c2: the diagram's symmetry statements keep the gaps each other's images
 provenance:
@@ -980,6 +981,7 @@ orders:
 correspondences:
   mirror_x(columns = {up_left: up_right}): mirror_x about up_left@strap.vss.strips.left-up_left, up_right@strap.vss.strips.right-up_right
     up_left@strap.vss.strips.left-up_left ~ up_right@strap.vss.strips.right-up_right
+    up_left.top ~ up_right.top
 withins:
   left_end(strips), up_left, right_end(strips)/up_left/strips-top: up_left/strips-top within row.strips, by its points, labelled left_end(strips), up_left, right_end(strips)
   left_end(strips), up_right, right_end(strips)/up_right/strips-top: up_right/strips-top within row.strips, by its points, labelled left_end(strips), up_right, right_end(strips)
@@ -1180,6 +1182,7 @@ orders:
 correspondences:
   half_turn(columns = {a: b}): half_turn about upper.XV.h, lower.XW.h
     a@t_up ~ b@t_low
+    b.top ~ a.bottom
 withins:
   left_end(upper), b, right_end(upper)/b/t_low-top: b/t_low-top within row.upper, by its points, labelled left_end(upper), b, right_end(upper)
   left_end(lower), a, right_end(lower)/a/bottom-t_up: a/bottom-t_up within row.lower, by its points, labelled left_end(lower), a, right_end(lower)
@@ -1356,6 +1359,8 @@ correspondences:
     ci@strap.inp.ci-lone ~ cq@strap.inn.lone-cq
     co@strap.outp.co-lone ~ cn@strap.outn.lone-cn
     strap.outn.lone-cn/lone.X7.r.via ~ strap.outp.co-lone/lone.X7.l.via
+    ci.top ~ cq.top
+    co.top ~ cn.top
 unpaired pins:
   lone.X7.q under mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}), taken at cells_layers.stk:22:30
   lone.X7.p under mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}), taken at cells_layers.stk:19:34
@@ -1434,6 +1439,7 @@ orders:
 correspondences:
   mirror_x(nets = {"outp": "outn"}, columns = {cl: cr}): mirror_x about lone.X7.r, lone.X7.l
     cl@t_b ~ cr@t_b
+    cl.top ~ cr.top
 provenance:
   cl.top: cells_lone_centre.stk:9:17: the end of `cl` at the cell's top edge
   cr.top: cells_lone_centre.stk:10:17: the end of `cr` at the cell's top edge
@@ -4508,6 +4514,7 @@ correspondences:
   mirror_x(nets = {"outn": "outp"}, columns = {outn_col: outp_col}): mirror_x about pair.outn.sd.2, pair.outp.sd.3
     outn_col@t_out ~ outp_col@t_out
     t_out.outn/pair.outn.sd.2.via ~ t_out.outp/pair.outp.sd.3.via
+    outn_col.bottom ~ outp_col.bottom
 withins:
   left_end(ground), outn_col, right_end(ground)/outn_col/bottom-t_out: outn_col/bottom-t_out within row.ground, by its points, labelled left_end(ground), outn_col, right_end(ground)
   left_end(ground), outp_col, right_end(ground)/outp_col/bottom-t_out: outp_col/bottom-t_out within row.ground, by its points, labelled left_end(ground), outp_col, right_end(ground)
@@ -4612,6 +4619,8 @@ correspondences:
     outp_up@t_upper ~ outp_down@t_lower
     t_upper.outn/upper.outn.sd.2.via ~ t_lower.outn/lower.outn.sd.2.via
     t_upper.outp/upper.outp.sd.3.via ~ t_lower.outp/lower.outp.sd.3.via
+    outn_up.top ~ outn_down.bottom
+    outp_up.top ~ outp_down.bottom
 withins:
   left_end(top), outn_up, right_end(top)/outn_up/t_upper-top: outn_up/t_upper-top within row.top, by its points, labelled left_end(top), outn_up, right_end(top)
   left_end(bottom), outp_down, right_end(bottom)/outp_down/bottom-t_lower: outp_down/bottom-t_lower within row.bottom, by its points, labelled left_end(bottom), outp_down, right_end(bottom)
@@ -4736,6 +4745,7 @@ correspondences:
     vss_col@top ~ vss_col@bottom
     tail_col@t_upper ~ tail_col@t_lower
     t_upper.tail/upper.tail.sd.1.via ~ t_lower.tail/lower.tail.sd.1.via
+    vss_col.top ~ vss_col.bottom
 withins:
   left_end(top), vss_col, right_end(top)/vss_col/top-top: vss_col/top-top within row.top, by its points, labelled left_end(top), vss_col, right_end(top)
   left_end(upper), vss_col, right_end(upper)/vss_col/top-top: vss_col/top-top within row.upper, by its points, labelled left_end(upper), vss_col, right_end(upper)
@@ -5403,9 +5413,11 @@ correspondences:
   pair.mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col}): mirror_x about pair.inp.gate.1, pair.inn.gate.0
     inp_col@t_gates ~ inn_col@t_gates
     t_gates.inn/pair.inn.gate.0.via ~ t_gates.inp/pair.inp.gate.1.via
+    inp_col.top ~ inn_col.top
   loads.mirror_x(nets = {"outp": "outn"}, columns = {outp_col: outn_col}): mirror_x about loads.outp.sd.2, loads.outn.sd.1
     outp_col@t_out ~ outn_col@t_out
     t_out.outn/loads.outn.sd.1.via ~ t_out.outp/loads.outp.sd.2.via
+    outp_col.top ~ outn_col.top
 withins:
   left_end(pair), inp_col, right_end(pair)/inp_col/t_gates-top: inp_col/t_gates-top within row.pair, by its points, labelled left_end(pair), inp_col, right_end(pair)
   left_end(pair), inn_col, right_end(pair)/inn_col/t_gates-top: inn_col/t_gates-top within row.pair, by its points, labelled left_end(pair), inn_col, right_end(pair)
@@ -5934,6 +5946,7 @@ correspondences:
   mirror_x(nets = {"outp": "outn"}, columns = {bias_col: bias_col}): mirror_x about upper.bias.gate.0, upper.bias.gate.0
     bias_col@t_bias ~ bias_col@t_bias
     t_bias.bias/upper.bias.gate.0.via ~ t_bias.bias/upper.bias.gate.0.via
+    bias_col.top ~ bias_col.top
 withins:
   left_end(upper), bias_col, right_end(upper)/bias_col/t_bias-top: bias_col/t_bias-top within row.upper, by its points, labelled left_end(upper), bias_col, right_end(upper)
 provenance:
@@ -6032,6 +6045,8 @@ correspondences:
     outp_up@t_upper ~ outp_down@t_lower
     t_upper.outn/upper.outn.sd.2.via ~ t_lower.outn/lower.outn.sd.2.via
     t_upper.outp/upper.outp.sd.3.via ~ t_lower.outp/lower.outp.sd.3.via
+    outn_up.top ~ outn_down.bottom
+    outp_up.top ~ outp_down.bottom
 withins:
   left_end(top), outn_up, right_end(top)/outn_up/t_upper-top: outn_up/t_upper-top within row.top, by its points, labelled left_end(top), outn_up, right_end(top)
   left_end(bottom), outp_down, right_end(bottom)/outp_down/bottom-t_lower: outp_down/bottom-t_lower within row.bottom, by its points, labelled left_end(bottom), outp_down, right_end(bottom)
@@ -6215,11 +6230,15 @@ correspondences:
     outp_up@t_upper ~ outp_down@t_lower
     t_upper.outn/upper.outn.sd.2.via ~ t_lower.outn/lower.outn.sd.2.via
     t_upper.outp/upper.outp.sd.3.via ~ t_lower.outp/lower.outp.sd.3.via
+    outn_up.top ~ outn_down.bottom
+    outp_up.top ~ outp_down.bottom
   half_turn(columns = {outn_up: outn_down, outp_up: outp_down}, about = [contact_set(right(upper), "outp"), contact_set(left(lower), "outp")]): half_turn about upper.outp.sd.3, lower.outp.sd.3
     outn_up@t_upper ~ outn_down@t_lower
     outp_up@t_upper ~ outp_down@t_lower
     t_upper.outn/upper.outn.sd.2.via ~ t_lower.outn/lower.outn.sd.2.via
     t_upper.outp/upper.outp.sd.3.via ~ t_lower.outp/lower.outp.sd.3.via
+    outn_up.top ~ outn_down.bottom
+    outp_up.top ~ outp_down.bottom
 withins:
   left_end(top), outn_up, right_end(top)/outn_up/t_upper-top: outn_up/t_upper-top within row.top, by its points, labelled left_end(top), outn_up, right_end(top)
   left_end(bottom), outp_down, right_end(bottom)/outp_down/bottom-t_lower: outp_down/bottom-t_lower within row.bottom, by its points, labelled left_end(bottom), outp_down, right_end(bottom)
@@ -7651,6 +7670,8 @@ correspondences:
     tail_col@t_tail ~ tail_col@t_tail
     t_tail.tail/pair.tail.sd.4.via ~ t_tail.tail/pair.tail.sd.6.via
     t_tail.tail/pair.tail.sd.5.via ~ t_tail.tail/pair.tail.sd.5.via
+    outn_col.top ~ outp_col.top
+    tail_col.bottom ~ tail_col.bottom
 withins:
   left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
@@ -9700,6 +9721,8 @@ correspondences:
     t_out.outn/wide.outn.sd.1.via ~ t_out.outp/wide.outp.sd.2.via
     inp_step@t_in ~ inn_step@t_in
     t_in.inn/pair.inn.gate.1.via ~ t_in.inp/pair.inp.gate.2.via
+    outp_step.top ~ outn_step.top
+    inp_step.bottom ~ inn_step.bottom
 withins:
   left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: inp_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inp_step, right_end(ground)
   left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: inn_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inn_step, right_end(ground)
@@ -9853,6 +9876,8 @@ correspondences:
     t_out.outn/wide.outn.sd.1.via ~ t_out.outp/wide.outp.sd.2.via
     inp_step@t_in ~ inn_step@t_in
     t_in.inn/pair.inn.gate.1.via ~ t_in.inp/pair.inp.gate.2.via
+    outp_step.top ~ outn_step.top
+    inp_step.bottom ~ inn_step.bottom
 withins:
   left_end(ground), inp_step, right_end(ground)/inp_step/bottom-t_in: inp_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inp_step, right_end(ground)
   left_end(ground), inn_step, right_end(ground)/inn_step/bottom-t_in: inn_step/bottom-t_in within row.ground, by its points, labelled left_end(ground), inn_step, right_end(ground)
@@ -11887,6 +11912,7 @@ correspondences:
     tail_col@t_tail ~ tail_col@t_tail
     t_tail.tail/pair.tail.sd.4.via ~ t_tail.tail/pair.tail.sd.6.via
     t_tail.tail/pair.tail.sd.5.via ~ t_tail.tail/pair.tail.sd.5.via
+    tail_col.bottom ~ tail_col.bottom
 withins:
   left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
@@ -12080,6 +12106,7 @@ correspondences:
     t_vss.vss/pair.vss.sd.5.via ~ t_vss.vss/pair.vss.sd.9.via
     t_vss.vss/pair.vss.sd.6.via ~ t_vss.vss/pair.vss.sd.8.via
     t_vss.vss/pair.vss.sd.7.via ~ t_vss.vss/pair.vss.sd.7.via
+    c.top ~ c.top
 statements:
   single cuts [vss] at [t_vss.vss/pair.vss.sd.5.via, t_vss.vss/pair.vss.sd.9.via]: the block's stick diagram states it; the block's exceptions file gives the reason
 provenance:
@@ -14183,6 +14210,8 @@ correspondences:
     outn_col@t_out ~ outn_col@t_out
     tail_col@t_tail ~ tail_col@t_tail
     t_tail.tail/pair.tail.sd.8.via ~ t_tail.tail/pair.tail.sd.9.via
+    outn_col.top ~ outn_col.top
+    tail_col.bottom ~ tail_col.bottom
 withins:
   left_end(ground), tail_col, right_end(ground)/tail_col/bottom-t_tail: tail_col/bottom-t_tail within row.ground, by its points, labelled left_end(ground), tail_col, right_end(ground)
 provenance:
@@ -14423,6 +14452,7 @@ orders:
 correspondences:
   mirror_x(nets = {"outn": "outp", "inp": "inn"}, columns = {c: c}): mirror_x about pair.outn.sd.2, pair.outp.sd.3
     c@t_tail ~ c@t_tail
+    c.top ~ c.top
 withins:
   left_end(pair), c, right_end(pair)/c/t_tail-top: c/t_tail-top within row.pair, by its points, labelled left_end(pair), c, right_end(pair)
 provenance:

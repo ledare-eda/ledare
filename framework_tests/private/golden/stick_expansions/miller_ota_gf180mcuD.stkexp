@@ -1405,6 +1405,12 @@ correspondences:
     vss_left@mid ~ vss_right@mid
     mid/load2.vss.sd.1 ~ mid/load2.vss.sd.3
     mid/load2.vss.sd.2 ~ mid/load2.vss.sd.2
+    vss_left.top ~ vss_right.top
+    vdd_left.top ~ vdd_right.top
+    inn_left.top ~ inp_right.top
+    ibias.top ~ ibias.top
+    vss_left.bottom ~ vss_right.bottom
+    vdd_left.bottom ~ vdd_right.bottom
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): half_turn about tail.ibias.sd.1, tail.ibias.sd.1, free in y
     inn_left@t3 ~ inp_right@t0
     inp_step@t3 ~ inn_step@t0

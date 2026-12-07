@@ -3,7 +3,7 @@
 
 """
     A differential pair drawn top to bottom under `mirror_y(nets = schematic(), columns = {op_c:
-    on_c})` (proposals/frame_fill.md, step 10): `vss_col` is unlisted and stays its own image across
+    on_c})` (proposals/frame_fill.md, step 7): `vss_col` is unlisted and stays its own image across
     the frame, while `op_c` on `outp` above the axis and `on_c` on `outn` below stand beside their
     drain contacts without `most_gap`. One-sided `spacing(["outp"], ["vss"], times = 30)` pushes
     `op_c` right of `vss_col`; `columns = {op_c: on_c}` holds `on_c` at the same x, so the cell

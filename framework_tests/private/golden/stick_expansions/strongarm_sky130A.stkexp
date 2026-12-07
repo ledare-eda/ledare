@@ -1027,6 +1027,10 @@ correspondences:
     vss_left@vss ~ vss_right@vss
     vss/tail.vss.sd.3 ~ vss/tail.vss.sd.5
     vss/tail.vss.sd.4 ~ vss/tail.vss.sd.4
+    clkb_left.top ~ clkb_right.top
+    outn.top ~ outp.top
+    clk.top ~ clk.top
+    inp.bottom ~ inn.bottom
   half_turn(nets = {"outp": "outn"}, columns = {outp_gates: outn_gates, outn: outp, outp_step: outn_step}, within = [t_outp, t_outn]): half_turn about pmos.outn.sd.14, pmos.outp.sd.17, free in y
     outp_step@t_outp ~ outn_step@t_outn
     outp@t_outp ~ outn@t_outn
