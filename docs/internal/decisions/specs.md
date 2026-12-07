@@ -3505,22 +3505,24 @@ over the tests and resolved conditions that planning selects
 `resolve(&expanded, pdk)`), deduplicating conditions by their swept-axis unit
 signature so large sweeps pay once per distinct axis-unit tuple. A bound is
 eligible iff it is not a crossing bound (`!each`), converts with
-`spec_format::tree(bound, true)` with no statistics and
-`spec_formulas.in_place(&mut tree, &|_| true)` applied, every name resolves to
-an exact unit — a non-population measure's non-crossed figure via
+`spec_format::tree(bound, true)` with no statistics and earlier literal aliases
+substituted in place (matching `Formulas::in_place`), every name resolves to an
+exact unit — a non-population measure's non-crossed figure via
 `spec_format::read_path(..., Across::Never)` whose unit is not `"any"`, a plain
-value formula (`formula::Value::Expression` / `Held::Value`) recursively with
-`Held::Table`, `Held::Keyed`, `Held::Conditions`, `Held::Unset` and anything
-that reaches one treated as `Unknown`, or a framework name (`p()`, `r()`,
-`pdk()`, `condition()`, `condition()["<axis>"]`, `layout()`, `process()`,
-`schematic()`) read through `Scope::named` on the same `Messages` and
-`BlockUnderTest` the run reads (unset or unreadable is `Unknown`, never an
-error) — and `quantity::evaluator::check(&tree, &units)` succeeds (a `check`
-error is `Unknown`). `between` requires both bounds known, `within` requires
-target and tolerance known, and `within_relative` requires target alone known;
-everything else is `Unknown` and left to the run. Refusals report the spec's
-location (`expectation.place`), the shared predicate's exact message (naming the
-written label template under `each(...)` rather than expanding `{}`), and a
+value formula (`formula::Value::Expression` / `Held::Value`) resolved once per
+distinct swept-axis unit signature in written order (`0..spec.formulas.len()`,
+with no recursion across formulas, and with `Held::Table`, `Held::Keyed`,
+`Held::Conditions`, `Held::Unset` and anything that reaches one treated as
+`Unknown`), or a framework name (`p()`, `r()`, `pdk()`, `condition()`,
+`condition()["<axis>"]`, `layout()`, `process()`, `schematic()`) read through
+`Scope::named` on the same `Messages` and `BlockUnderTest` the run reads (unset
+or unreadable is `Unknown`, never an error) — and
+`quantity::evaluator::check(&tree, &units)` succeeds (a `check` error is
+`Unknown`). `between` requires both bounds known, `within` requires target and
+tolerance known, and `within_relative` requires target alone known; everything
+else is `Unknown` and left to the run. Refusals report the spec's location
+(`expectation.place`), the shared predicate's exact message (naming the written
+label template under `each(...)` rather than expanding `{}`), and a
 parenthesized provenance note (such as `(r().min_dc_gain is in dB)`) for
 non-fixed sources, deduplicated across conditions. Nothing else is checked at
 plan time: no `at_least`/`at_most`, no label inventory, no one-unit-per-label

@@ -3764,4 +3764,131 @@ spec(
 "#;
     // `msgs_empty` leaves `r().min_dc_gain` and `r().target` unset -> all four are Unknown.
     assert!(plan_with(unknown_bounds, &msgs_empty, &base_block, &[], false).is_ok());
+
+    // 13. Deep chain of plain value formulas (8,000 formulas on a 2 MiB thread
+    //     stack — well past the e8e8a9caf overflow thresholds in both fastbuild
+    //     and opt): accepted for a valid Hz chain, and refused with provenance
+    //     when either the root or the tip of the chain reads a file field in dB
+    //     against a V/V tolerance (with accepted `dB`-tolerance neighbours).
+    let chain_len = 8000usize;
+    let mut hz_chain = String::from("f0 = q(\"1 Hz\") * 1\n");
+    for i in 1..chain_len {
+        hz_chain.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+    }
+    let last = chain_len - 1;
+    hz_chain.push_str(&format!(
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            expect = [within(q("1 Hz"), f{last}, q("1 Hz"), label = "freq")],
+        ),
+    }},
+)
+"#
+    ));
+    let chain_spec_tail = format!(
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within(gain.gain, f{last}, q("10 V/V"), label = "chain_gain")],
+        ),
+    }},
+)
+"#
+    );
+    let mut db_chain_root = String::from("f0 = r().min_dc_gain * 1\n");
+    for i in 1..chain_len {
+        db_chain_root.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+    }
+    db_chain_root.push_str(&chain_spec_tail);
+    let db_chain_root_ok = db_chain_root.replace(r#"q("10 V/V")"#, r#"q("1 dB")"#);
+
+    let mut db_chain_tip = String::from("f0 = 1 * 1\n");
+    for i in 1..(chain_len - 1) {
+        db_chain_tip.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+    }
+    db_chain_tip.push_str(&format!("f{last} = r().min_dc_gain * f{}\n", chain_len - 2));
+    db_chain_tip.push_str(&chain_spec_tail);
+    let db_chain_tip_ok = db_chain_tip.replace(r#"q("10 V/V")"#, r#"q("1 dB")"#);
+
+    let expected_db_chain_root_err = placed_err(
+        &db_chain_root,
+        "chain_gain",
+        "chain_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V (r().min_dc_gain is in dB)",
+    );
+    let expected_db_chain_tip_err = placed_err(
+        &db_chain_tip,
+        "chain_gain",
+        "chain_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V (r().min_dc_gain is in dB)",
+    );
+    let parsed_hz = read_spec(&hz_chain).expect("hz chain parses");
+    let parsed_db_root = read_spec(&db_chain_root).expect("db chain root parses");
+    let parsed_db_root_ok = read_spec(&db_chain_root_ok).expect("db chain root ok parses");
+    let parsed_db_tip = read_spec(&db_chain_tip).expect("db chain tip parses");
+    let parsed_db_tip_ok = read_spec(&db_chain_tip_ok).expect("db chain tip ok parses");
+    let pool_clone = pool.clone();
+    let bench_clone = bench.clone();
+    let types_clone = types.to_vec();
+    let block_clone = base_block.clone();
+    std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(move || {
+            let check_spec = |spec: &Spec, msgs: &Messages| {
+                plan(&Check {
+                    bench: &bench_clone,
+                    spec,
+                    bench_file: "test.bench",
+                    spec_file: "test.spec",
+                    pool: pool_clone.clone(),
+                    types: &types_clone,
+                    block: &block_clone,
+                    messages: msgs,
+                    stages: 1,
+                    unsimulated: &[],
+                    defers_layout: false,
+                })
+            };
+            let params = message(
+                &pool_clone,
+                PARAMETERS,
+                vec![("bias_current", quantity(&pool_clone, 5.0, "uA"))],
+            );
+            let reqs_db = message(
+                &pool_clone,
+                REQUIREMENTS,
+                vec![
+                    ("load", quantity(&pool_clone, 1e-12, "F")),
+                    ("min_dc_gain", quantity(&pool_clone, 45.0, "dB")),
+                ],
+            );
+            let msgs_db = Messages::decode(
+                pool_clone.clone(),
+                PARAMETERS,
+                &params.encode_to_vec(),
+                REQUIREMENTS,
+                &reqs_db.encode_to_vec(),
+            )
+            .expect("messages");
+            assert!(check_spec(&parsed_hz, &msgs_db).is_ok());
+            assert_eq!(
+                check_spec(&parsed_db_root, &msgs_db).unwrap_err(),
+                [expected_db_chain_root_err]
+            );
+            assert!(check_spec(&parsed_db_root_ok, &msgs_db).is_ok());
+            assert_eq!(
+                check_spec(&parsed_db_tip, &msgs_db).unwrap_err(),
+                [expected_db_chain_tip_err]
+            );
+            assert!(check_spec(&parsed_db_tip_ok, &msgs_db).is_ok());
+        })
+        .expect("spawn 2 MiB thread")
+        .join()
+        .expect("deep formula chain did not overflow 2 MiB stack");
 }

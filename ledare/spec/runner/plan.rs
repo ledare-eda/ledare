@@ -233,7 +233,7 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
         let conditions = resolve(&expanded, pdk).map_err(|why| vec![why])?;
         planned_tests.push((test, conditions));
     }
-    let limit_errors = limit_units::check_plan_limits(check, &spec_formulas, &planned_tests);
+    let limit_errors = limit_units::check_plan_limits(check, &planned_tests);
     if !limit_errors.is_empty() {
         return Err(limit_errors);
     }

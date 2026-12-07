@@ -5321,12 +5321,114 @@ spec(
                 expected_plan_errors: 1,
             },
         },
+        // === 7. Deep plain-value formula chains (regression for stack overflow) ===
+        // 3,000 chained Hz formulas exceed both the 2 MiB thread-stack overflow
+        // threshold (n=523 fastbuild, n=1854 opt) and the 8 MiB main-thread
+        // threshold (n=2134 fastbuild) at e8e8a9caf; iterative in-order
+        // resolution accepts it cleanly and matches the run.
+        Case {
+            name: "deep_formula_chain_hz_accepted",
+            spec_src: {
+                let chain_len = 3000usize;
+                let mut src = String::from("f0 = q(\"1 Hz\") * 1\n");
+                for i in 1..chain_len {
+                    src.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+                }
+                let last = chain_len - 1;
+                src.push_str(&format!(
+                    r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            expect = [within(q("1 Hz"), f{last}, q("1 Hz"), label = "freq")],
+        ),
+    }},
+)
+"#
+                ));
+                src
+            },
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // Deep chain whose root formula reads a file field in dB and propagates
+        // it through 3,000 formulas to a `within` with a V/V tolerance: passes
+        // static check, refused at plan (with provenance) and at run.
+        Case {
+            name: "deep_formula_chain_file_db_tolerance_refused",
+            spec_src: {
+                let chain_len = 3000usize;
+                let mut src = String::from("f0 = r().min_dc_gain * 1\n");
+                for i in 1..chain_len {
+                    src.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+                }
+                let last = chain_len - 1;
+                src.push_str(&format!(
+                    r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.gain, f{last}, q("10 V/V"), label = "chain_gain")],
+        ),
+    }},
+)
+"#
+                ));
+                src
+            },
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "chain_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V",
+                expected_plan_errors: 1,
+            },
+        },
+        // Accepted neighbour of `deep_formula_chain_file_db_tolerance_refused`:
+        // same 3,000-formula dB chain with a `dB` tolerance.
+        Case {
+            name: "deep_formula_chain_file_db_tolerance_accepted_neighbour",
+            spec_src: {
+                let chain_len = 3000usize;
+                let mut src = String::from("f0 = r().min_dc_gain * 1\n");
+                for i in 1..chain_len {
+                    src.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+                }
+                let last = chain_len - 1;
+                src.push_str(&format!(
+                    r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.gain, f{last}, q("1 dB"), label = "chain_gain")],
+        ),
+    }},
+)
+"#
+                ));
+                src
+            },
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
     ];
 
     assert_eq!(
         cases.len(),
-        51,
-        "expected all 41 #305 cases plus 10 extra probes"
+        54,
+        "expected all 41 #305 cases plus 13 extra probes"
     );
     for case in &cases {
         run_case(case);

@@ -15,6 +15,12 @@
 //! unit is resolved only where the planner knows it for certain; everything
 //! else is treated as unknown and left to the run, preserving the one-sided
 //! guarantee that if the run records cleanly then planning accepts.
+//!
+//! Plain value formulas read by eligible limits are resolved once per distinct
+//! swept-axis unit signature in their written order (`0..spec.formulas.len()`),
+//! matching the non-recursive evaluation order of `spec_format::Values`: a
+//! formula may read only earlier ones, so resolving a formula or a bound never
+//! recurses across formulas.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,12 +62,16 @@ pub struct LimitOutcome {
 
 /// Checks every eligible `between`, `within`, and `within_relative` limit of
 /// `planned_tests`, returning every distinct plan error in spec order.
-pub fn check_plan_limits(
-    check: &Check,
-    spec_formulas: &Formulas,
-    planned_tests: &[(&Test, Vec<Condition>)],
-) -> Vec<String> {
-    inspect_plan_limits(check, spec_formulas, planned_tests).0
+pub fn check_plan_limits(check: &Check, planned_tests: &[(&Test, Vec<Condition>)]) -> Vec<String> {
+    inspect_plan_limits(check, planned_tests).0
+}
+
+/// Memoization slot for one formula in `spec.formulas` under a given swept-axis
+/// unit signature.
+#[derive(Clone)]
+enum FormulaSlot {
+    Pending,
+    Resolved(Option<BoundUnit>),
 }
 
 /// Checks every eligible `between`, `within`, and `within_relative` limit of
@@ -69,36 +79,77 @@ pub fn check_plan_limits(
 /// per-expectation decision outcomes.
 pub fn inspect_plan_limits(
     check: &Check,
-    spec_formulas: &Formulas,
     planned_tests: &[(&Test, Vec<Condition>)],
 ) -> (Vec<String>, Vec<LimitOutcome>) {
-    let prepared_formulas = prepare_formulas(check.spec, spec_formulas);
+    let has_three_predicate_limit = planned_tests.iter().any(|(test, _)| {
+        test.expectations.iter().any(|stated| {
+            matches!(
+                stated.limit,
+                Some(
+                    expectation::Limit::Between(_)
+                        | expectation::Limit::Within(_)
+                        | expectation::Limit::WithinRelative(_)
+                )
+            )
+        })
+    });
+    if !has_three_predicate_limit {
+        return (Vec::new(), Vec::new());
+    }
+
+    let prepared_formulas = prepare_formulas(check.spec);
     let empty_formulas =
         Formulas::of(&[], check.spec_file).expect("an empty formula list always converts");
     let empty_values = Values::new(&empty_formulas, check.spec_file);
     let empty_local = BTreeMap::new();
+
+    // Index bench measurements and measurement types once for O(log M) lookup.
+    let bench_types: BTreeMap<&str, &str> = check
+        .bench
+        .measurements
+        .iter()
+        .map(|i| (i.name.as_str(), i.r#type.name.as_str()))
+        .collect();
+    let type_results: BTreeMap<&str, &str> = check
+        .types
+        .iter()
+        .filter(|t| check.pool.message_by_name(&t.result).is_some())
+        .map(|t| (t.name.as_str(), t.result.as_str()))
+        .collect();
+
+    // Formula units depend only on the target's files/block and the condition's
+    // swept-axis units (never on a test's measures), so cache them across tests
+    // by swept-axis unit signature and resolve only the formulas transitively
+    // read by eligible 3-predicate limits.
+    let mut formulas_by_axes: BTreeMap<Vec<(&str, &str)>, Vec<FormulaSlot>> = BTreeMap::new();
+    let no_slots: [FormulaSlot; 0] = [];
 
     let mut errors = Vec::new();
     let mut seen_errors = BTreeSet::new();
     let mut outcomes = Vec::new();
 
     for (test, conditions) in planned_tests {
-        let unique_conditions = deduplicate_conditions(conditions);
-        let measure_results = non_population_measures(check, test);
-
         // Pre-convert every eligible 3-predicate limit's bounds once per test.
         let mut prepared_limits: Vec<(&Expectation, &'static str, PreparedLimit)> = Vec::new();
         for stated in &test.expectations {
-            let Some((kind, prepared)) = prepare_limit(stated, spec_formulas) else {
+            let Some((kind, prepared)) = prepare_limit(stated, &prepared_formulas.literals) else {
                 continue;
             };
             prepared_limits.push((stated, kind, prepared));
         }
+        if prepared_limits.is_empty() {
+            continue;
+        }
+
+        let unique_conditions = deduplicate_conditions(conditions);
+        let test_measures = classify_measures(test, &bench_types, &type_results);
+        let needed_formulas =
+            collect_needed_formulas(&prepared_limits, &prepared_formulas, &test_measures);
 
         let mut decided_all = vec![!unique_conditions.is_empty(); prepared_limits.len()];
         let mut refused_any = vec![false; prepared_limits.len()];
 
-        for condition in &unique_conditions {
+        for (axis_key, condition) in unique_conditions {
             let scope = Scope {
                 messages: check.messages,
                 condition,
@@ -107,14 +158,21 @@ pub fn inspect_plan_limits(
                 formulas: &empty_values,
                 block: Some(check.block),
             };
-            let mut resolver = Resolver {
+            let formula_units: &[FormulaSlot] = if needed_formulas.is_empty() {
+                &no_slots
+            } else {
+                let slots = formulas_by_axes
+                    .entry(axis_key)
+                    .or_insert_with(|| vec![FormulaSlot::Pending; prepared_formulas.trees.len()]);
+                resolve_needed_formulas(&prepared_formulas, &needed_formulas, &scope, slots);
+                slots.as_slice()
+            };
+            let resolver = Resolver {
                 check,
-                test,
-                spec_formulas,
-                prepared_formulas: &prepared_formulas,
-                measure_results: &measure_results,
+                formula_indices: &prepared_formulas.indices,
+                formula_units,
+                test_measures: &test_measures,
                 scope: &scope,
-                formula_cache: vec![None; check.spec.formulas.len()],
             };
             for (slot, (stated, _, prepared)) in prepared_limits.iter().enumerate() {
                 match resolver.check_limit(stated, prepared) {
@@ -152,7 +210,7 @@ pub fn inspect_plan_limits(
 /// Nothing in the eligibility rule reads a condition's corner, temperature
 /// value, supply value, sample number, gradient, or swept axis numeric value;
 /// only swept-axis names and units vary across a test's conditions.
-fn deduplicate_conditions(conditions: &[Condition]) -> Vec<&Condition> {
+fn deduplicate_conditions(conditions: &[Condition]) -> Vec<(Vec<(&str, &str)>, &Condition)> {
     let mut seen: BTreeSet<Vec<(&str, &str)>> = BTreeSet::new();
     let mut unique = Vec::new();
     for condition in conditions {
@@ -161,62 +219,222 @@ fn deduplicate_conditions(conditions: &[Condition]) -> Vec<&Condition> {
             .iter()
             .map(|(name, _, unit)| (name.as_str(), unit.as_str()))
             .collect();
-        if seen.insert(key) {
-            unique.push(condition);
+        if seen.insert(key.clone()) {
+            unique.push((key, condition));
         }
     }
     unique
 }
 
-/// Non-population measures of `test` mapped to their declared result message's
-/// full name, where the bench, measurement types, and descriptor pool all hold
-/// them.
-fn non_population_measures<'a>(check: &'a Check, test: &'a Test) -> BTreeMap<&'a str, &'a str> {
-    let mut results = BTreeMap::new();
-    for found in &test.measures {
-        if found.population.is_some() {
-            continue;
-        }
-        let Some(instance) = check
-            .bench
-            .measurements
-            .iter()
-            .find(|i| i.name == found.instance.name)
-        else {
-            continue;
-        };
-        let Some(measurement) = check.types.iter().find(|t| t.name == instance.r#type.name) else {
-            continue;
-        };
-        if check.pool.message_by_name(&measurement.result).is_some() {
-            results.insert(found.name.as_str(), measurement.result.as_str());
-        }
-    }
-    results
+enum MeasureKind<'a> {
+    /// Non-population measure with a known result message in the descriptor pool.
+    Scalar(&'a str),
+    /// Population measure or one whose instance/type/result is unavailable (`Unknown`).
+    Unknown,
 }
 
-/// Pre-converted `Held::Value` (`formula::Value::Expression`) formulas of
-/// `spec`, each converted as `Formulas::new` converts it, with literal
-/// formulas bound above it substituted in place. Tables, keyed dicts,
-/// conditions, and unset formulas are `None` (`Unknown`).
-fn prepare_formulas(spec: &Spec, spec_formulas: &Formulas) -> Vec<Option<Expr<Location>>> {
-    spec.formulas
-        .iter()
-        .enumerate()
-        .map(|(at, bound)| {
-            let Some(formula::Value::Expression(expr)) = &bound.value else {
-                return None;
-            };
-            let mut converted = spec_format::tree(expr, false).ok()?;
-            if !converted.statistics.is_empty() {
-                return None;
+fn classify_measures<'a>(
+    test: &'a Test,
+    bench_types: &BTreeMap<&str, &'a str>,
+    type_results: &BTreeMap<&str, &'a str>,
+) -> BTreeMap<&'a str, MeasureKind<'a>> {
+    let mut measures = BTreeMap::new();
+    for found in &test.measures {
+        let kind = if found.population.is_some() {
+            MeasureKind::Unknown
+        } else {
+            bench_types
+                .get(found.instance.name.as_str())
+                .and_then(|type_name| type_results.get(type_name))
+                .map_or(MeasureKind::Unknown, |result| MeasureKind::Scalar(result))
+        };
+        measures.entry(found.name.as_str()).or_insert(kind);
+    }
+    measures
+}
+
+/// Pre-converted `Held::Value` (`formula::Value::Expression`) formulas of a
+/// spec, indexed by name in O(log N), with literal aliases recorded in order.
+struct PreparedFormulas<'a> {
+    /// First-seen index of every formula in `spec.formulas` (matches
+    /// `Formulas::index`).
+    indices: BTreeMap<&'a str, usize>,
+    /// Literal formulas (`Node::Number` or `Node::Quantity`, including aliases
+    /// to earlier literal formulas), keyed by name (first-seen, matching
+    /// `Formulas::in_place`).
+    literals: BTreeMap<&'a str, Expr<Location>>,
+    /// Pre-converted expression tree for each `formula::Value::Expression`
+    /// formula; tables, keyed dicts, conditions, and unset formulas are `None`.
+    trees: Vec<Option<Expr<Location>>>,
+    /// Direct earlier formula indices (`< idx`) read by each plain value
+    /// formula, in order, matching `Formulas::reads`.
+    reads: Vec<Vec<usize>>,
+}
+
+/// Pre-converts `spec.formulas` in written order in O(N log N) time,
+/// substituting earlier literal aliases in place just as `Formulas::new` does.
+fn prepare_formulas(spec: &Spec) -> PreparedFormulas<'_> {
+    let mut indices: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut literals: BTreeMap<&str, Expr<Location>> = BTreeMap::new();
+    let mut trees = Vec::with_capacity(spec.formulas.len());
+    let mut reads = Vec::with_capacity(spec.formulas.len());
+    for (at, bound) in spec.formulas.iter().enumerate() {
+        let is_first = !indices.contains_key(bound.name.as_str());
+        if is_first {
+            indices.insert(bound.name.as_str(), at);
+        }
+        let mut formula_reads = Vec::new();
+        let tree = match &bound.value {
+            Some(formula::Value::Expression(expr)) => spec_format::tree(expr, false)
+                .ok()
+                .filter(|converted| converted.statistics.is_empty())
+                .map(|mut converted| {
+                    // Only literals bound above `at` are in `literals` so far.
+                    substitute_literals(&mut converted.tree, &literals);
+                    if is_first
+                        && matches!(converted.tree.node, Node::Number(_) | Node::Quantity { .. })
+                    {
+                        literals.insert(bound.name.as_str(), converted.tree.clone());
+                    }
+                    for (path, _) in spec_format::names(&converted.tree) {
+                        if let [root] = path
+                            && let Some(&read_idx) = indices.get(root.as_str())
+                            && read_idx < at
+                            && !formula_reads.contains(&read_idx)
+                        {
+                            formula_reads.push(read_idx);
+                        }
+                    }
+                    converted.tree
+                }),
+            _ => None,
+        };
+        trees.push(tree);
+        reads.push(formula_reads);
+    }
+    PreparedFormulas {
+        indices,
+        literals,
+        trees,
+        reads,
+    }
+}
+
+/// Iteratively replaces every bare name of a literal formula in `tree` with
+/// its literal node, matching `Formulas::in_place` in O(|tree| log N).
+fn substitute_literals(tree: &mut Expr<Location>, literals: &BTreeMap<&str, Expr<Location>>) {
+    if literals.is_empty() {
+        return;
+    }
+    let mut stack = vec![tree];
+    while let Some(expr) = stack.pop() {
+        if let Node::Name(path) = &expr.node
+            && let [name] = path.as_slice()
+            && let Some(literal) = literals.get(name.as_str())
+        {
+            expr.node = literal.node.clone();
+            continue;
+        }
+        match &mut expr.node {
+            Node::Unary(_, operand) | Node::Convert(operand, _) => stack.push(operand),
+            Node::Binary(_, left, right) => {
+                stack.push(left);
+                stack.push(right);
             }
-            spec_formulas.in_place(&mut converted.tree, &|name| {
-                spec_formulas.index(name).is_some_and(|i| i < at)
-            });
-            Some(converted.tree)
-        })
-        .collect()
+            Node::Call(_, args) => stack.extend(args.iter_mut()),
+            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+        }
+    }
+}
+
+/// Collects the transitive set of formula indices read by `prepared_limits`
+/// (excluding names shadowed by `test_measures`), iteratively without recursing
+/// across formulas, matching `spec_format::Values::get`.
+fn collect_needed_formulas(
+    prepared_limits: &[(&Expectation, &'static str, PreparedLimit)],
+    prepared: &PreparedFormulas<'_>,
+    test_measures: &BTreeMap<&str, MeasureKind<'_>>,
+) -> BTreeSet<usize> {
+    let mut stack = Vec::new();
+    let mut seed_tree = |tree: &Expr<Location>| {
+        for (path, _) in spec_format::names(tree) {
+            if let [root] = path
+                && !test_measures.contains_key(root.as_str())
+                && let Some(&idx) = prepared.indices.get(root.as_str())
+            {
+                stack.push(idx);
+            }
+        }
+    };
+    for (_, _, limit) in prepared_limits {
+        match limit {
+            PreparedLimit::Between { low, high } => {
+                if let Some(tree) = low {
+                    seed_tree(tree);
+                }
+                if let Some(tree) = high {
+                    seed_tree(tree);
+                }
+            }
+            PreparedLimit::Within { target, tolerance } => {
+                if let Some(tree) = target {
+                    seed_tree(tree);
+                }
+                if let Some(tree) = tolerance {
+                    seed_tree(tree);
+                }
+            }
+            PreparedLimit::WithinRelative { target } => {
+                if let Some(tree) = target {
+                    seed_tree(tree);
+                }
+            }
+        }
+    }
+    let mut needed = BTreeSet::new();
+    while let Some(idx) = stack.pop() {
+        if !needed.insert(idx) {
+            continue;
+        }
+        stack.extend(prepared.reads[idx].iter().copied());
+    }
+    needed
+}
+
+/// Resolves every pending formula in `needed` in ascending written order
+/// (`0..prepared.trees.len()`). Because `needed` is transitively closed and a
+/// formula may read only earlier ones, every formula dependency is already
+/// `FormulaSlot::Resolved` in `slots[..idx]` and no recursion over formulas
+/// occurs.
+fn resolve_needed_formulas(
+    prepared: &PreparedFormulas<'_>,
+    needed: &BTreeSet<usize>,
+    scope: &Scope<'_>,
+    slots: &mut [FormulaSlot],
+) {
+    for &idx in needed {
+        if matches!(slots[idx], FormulaSlot::Resolved(_)) {
+            continue;
+        }
+        let unit = prepared.trees[idx].as_ref().and_then(|tree| {
+            resolve_tree_with(tree, |path| {
+                let [root, rest @ ..] = path else {
+                    return None;
+                };
+                if let Some(&read_idx) = prepared.indices.get(root.as_str()) {
+                    if !rest.is_empty() || read_idx >= idx {
+                        return None;
+                    }
+                    return match &slots[read_idx] {
+                        FormulaSlot::Resolved(unit) => unit.clone(),
+                        FormulaSlot::Pending => None,
+                    };
+                }
+                resolve_framework_name(scope, path)
+            })
+        });
+        slots[idx] = FormulaSlot::Resolved(unit);
+    }
 }
 
 /// Pre-converted bounds of one `between`, `within`, or `within_relative`
@@ -237,27 +455,27 @@ enum PreparedLimit {
 
 fn prepare_limit(
     stated: &Expectation,
-    spec_formulas: &Formulas,
+    literals: &BTreeMap<&str, Expr<Location>>,
 ) -> Option<(&'static str, PreparedLimit)> {
     match &stated.limit {
         Some(expectation::Limit::Between(range)) => Some((
             "between",
             PreparedLimit::Between {
-                low: prepare_bound(range.low.as_option(), spec_formulas),
-                high: prepare_bound(range.high.as_option(), spec_formulas),
+                low: prepare_bound(range.low.as_option(), literals),
+                high: prepare_bound(range.high.as_option(), literals),
             },
         )),
         Some(expectation::Limit::Within(tolerance)) => Some((
             "within",
             PreparedLimit::Within {
-                target: prepare_bound(tolerance.target.as_option(), spec_formulas),
-                tolerance: prepare_bound(tolerance.tolerance.as_option(), spec_formulas),
+                target: prepare_bound(tolerance.target.as_option(), literals),
+                tolerance: prepare_bound(tolerance.tolerance.as_option(), literals),
             },
         )),
         Some(expectation::Limit::WithinRelative(tolerance)) => Some((
             "within_relative",
             PreparedLimit::WithinRelative {
-                target: prepare_bound(tolerance.target.as_option(), spec_formulas),
+                target: prepare_bound(tolerance.target.as_option(), literals),
             },
         )),
         Some(
@@ -272,7 +490,10 @@ fn prepare_limit(
 /// Pre-converts a single scalar bound expression as `evaluation.rs` converts
 /// it: non-crossing (`!each`), no statistics, with literal formulas substituted
 /// in place.
-fn prepare_bound(expr: Option<&Expression>, spec_formulas: &Formulas) -> Option<Expr<Location>> {
+fn prepare_bound(
+    expr: Option<&Expression>,
+    literals: &BTreeMap<&str, Expr<Location>>,
+) -> Option<Expr<Location>> {
     let expr = expr?;
     if expr.each {
         return None;
@@ -281,7 +502,7 @@ fn prepare_bound(expr: Option<&Expression>, spec_formulas: &Formulas) -> Option<
     if !converted.statistics.is_empty() {
         return None;
     }
-    spec_formulas.in_place(&mut converted.tree, &|_| true);
+    substitute_literals(&mut converted.tree, literals);
     Some(converted.tree)
 }
 
@@ -293,18 +514,14 @@ enum LimitCheck {
 
 struct Resolver<'a> {
     check: &'a Check<'a>,
-    test: &'a Test,
-    spec_formulas: &'a Formulas,
-    prepared_formulas: &'a [Option<Expr<Location>>],
-    measure_results: &'a BTreeMap<&'a str, &'a str>,
+    formula_indices: &'a BTreeMap<&'a str, usize>,
+    formula_units: &'a [FormulaSlot],
+    test_measures: &'a BTreeMap<&'a str, MeasureKind<'a>>,
     scope: &'a Scope<'a>,
-    /// Memoized per-condition resolution of each formula index: `None` means
-    /// not yet evaluated; `Some(None)` means `Unknown`.
-    formula_cache: Vec<Option<Option<BoundUnit>>>,
 }
 
 impl Resolver<'_> {
-    fn check_limit(&mut self, stated: &Expectation, prepared: &PreparedLimit) -> LimitCheck {
+    fn check_limit(&self, stated: &Expectation, prepared: &PreparedLimit) -> LimitCheck {
         // Under `each(...)`, name the label as written (the template) rather
         // than expanding it.
         let label = &stated.label;
@@ -313,10 +530,9 @@ impl Resolver<'_> {
                 let (Some(low_tree), Some(high_tree)) = (low.as_ref(), high.as_ref()) else {
                     return LimitCheck::Unknown;
                 };
-                let (Some(low_unit), Some(high_unit)) = (
-                    self.resolve_tree(low_tree, None),
-                    self.resolve_tree(high_tree, None),
-                ) else {
+                let (Some(low_unit), Some(high_unit)) =
+                    (self.resolve_bound(low_tree), self.resolve_bound(high_tree))
+                else {
                     return LimitCheck::Unknown;
                 };
                 match check_between_units(label, &low_unit.unit, &high_unit.unit) {
@@ -333,8 +549,8 @@ impl Resolver<'_> {
                     return LimitCheck::Unknown;
                 };
                 let (Some(target_unit), Some(tol_unit)) = (
-                    self.resolve_tree(target_tree, None),
-                    self.resolve_tree(tol_tree, None),
+                    self.resolve_bound(target_tree),
+                    self.resolve_bound(tol_tree),
                 ) else {
                     return LimitCheck::Unknown;
                 };
@@ -350,7 +566,7 @@ impl Resolver<'_> {
                 let Some(target_tree) = target.as_ref() else {
                     return LimitCheck::Unknown;
                 };
-                let Some(target_unit) = self.resolve_tree(target_tree, None) else {
+                let Some(target_unit) = self.resolve_bound(target_tree) else {
                     return LimitCheck::Unknown;
                 };
                 match check_within_relative_target_unit(label, &target_unit.unit) {
@@ -363,56 +579,20 @@ impl Resolver<'_> {
         }
     }
 
-    fn resolve_tree(
-        &mut self,
-        tree: &Expr<Location>,
-        in_formula: Option<usize>,
-    ) -> Option<BoundUnit> {
-        let mut units: BTreeMap<Vec<String>, String> = BTreeMap::new();
-        let mut named_sources: BTreeMap<Vec<String>, Vec<(String, String)>> = BTreeMap::new();
-        for (path, _) in spec_format::names(tree) {
-            if units.contains_key(path) {
-                continue;
-            }
-            let resolved = self.resolve_name(path, in_formula)?;
-            if !resolved.sources.is_empty() {
-                named_sources.insert(path.to_vec(), resolved.sources);
-            }
-            units.insert(path.to_vec(), resolved.unit);
-        }
-        let checked = quantity::evaluator::check(tree, &units).ok()?;
-        let sources = unit_sources(tree, &checked, &named_sources);
-        Some(BoundUnit {
-            unit: checked.unit().to_string(),
-            sources,
-        })
+    fn resolve_bound(&self, tree: &Expr<Location>) -> Option<BoundUnit> {
+        resolve_tree_with(tree, |path| self.resolve_bound_name(path))
     }
 
-    fn resolve_formula(&mut self, idx: usize) -> Option<BoundUnit> {
-        if let Some(cached) = &self.formula_cache[idx] {
-            return cached.clone();
-        }
-        let resolved = self.prepared_formulas[idx]
-            .as_ref()
-            .and_then(|tree| self.resolve_tree(tree, Some(idx)));
-        self.formula_cache[idx] = Some(resolved.clone());
-        resolved
-    }
-
-    fn resolve_name(&mut self, path: &[String], in_formula: Option<usize>) -> Option<BoundUnit> {
+    fn resolve_bound_name(&self, path: &[String]) -> Option<BoundUnit> {
         let [root, rest @ ..] = path else {
             return None;
         };
         // Non-population measure's non-crossed figure whose field states a
-        // dimension other than `"any"` (only outside formulas; a formula reads
-        // no measure).
-        if in_formula.is_none()
-            && let Some(found) = self.test.measures.iter().find(|m| m.name == *root)
-        {
-            if found.population.is_some() {
+        // dimension other than `"any"`.
+        if let Some(measure) = self.test_measures.get(root.as_str()) {
+            let MeasureKind::Scalar(result_message) = measure else {
                 return None;
-            }
-            let result_message = self.measure_results.get(root.as_str())?;
+            };
             let reading =
                 spec_format::read_path(&self.check.pool, result_message, root, rest, Across::Never)
                     .ok()?;
@@ -433,43 +613,74 @@ impl Resolver<'_> {
                 sources,
             });
         }
-        // `Held::Value` formulas recursively; `Held::Table`, `Held::Keyed`,
-        // conditions, and anything that reaches one are `Unknown`.
-        if let Some(idx) = self.spec_formulas.index(root) {
+        // Pre-resolved `Held::Value` formula lookup (no recursion).
+        if let Some(&idx) = self.formula_indices.get(root.as_str()) {
             if !rest.is_empty() {
                 return None;
             }
-            if let Some(caller) = in_formula
-                && idx >= caller
-            {
-                return None;
-            }
-            return self.resolve_formula(idx);
+            return match self.formula_units.get(idx) {
+                Some(FormulaSlot::Resolved(unit)) => unit.clone(),
+                Some(FormulaSlot::Pending) | None => None,
+            };
         }
-        // Condition's own fields, condition's swept axes, target's files
-        // (`p()`, `r()`, `pdk()`), `layout()`, `process()`, and `schematic()`,
-        // read through `Scope::named` on the same `Messages` and
-        // `BlockUnderTest` the run reads. Unset or unreadable is `Unknown`,
-        // never an error.
-        let (value, is_number) = self.scope.named(path).ok()?;
-        if quantity::check_unit(&value.unit).is_err() {
-            return None;
-        }
-        let sources = match root.as_str() {
-            PARAMETERS | REQUIREMENTS | PDK if !is_number => {
-                vec![(spec_format::shown(path), value.unit.clone())]
-            }
-            PROCESS => vec![(spec_format::shown(path), value.unit.clone())],
-            CONDITION if spec_format::axis_of(path).is_some() => {
-                vec![(spec_format::shown(path), value.unit.clone())]
-            }
-            _ => Vec::new(),
-        };
-        Some(BoundUnit {
-            unit: value.unit,
-            sources,
-        })
+        resolve_framework_name(self.scope, path)
     }
+}
+
+/// Resolves a single expression tree's exact unit and provenance using `lookup`
+/// for its leaf names. Single-expression AST depth is bounded by
+/// `quantity::evaluator::MOST_DEPTH = 64` (and bracket nesting by
+/// `quantity_from_python::MOST_NESTING = 32`).
+fn resolve_tree_with(
+    tree: &Expr<Location>,
+    lookup: impl Fn(&[String]) -> Option<BoundUnit>,
+) -> Option<BoundUnit> {
+    let mut units: BTreeMap<Vec<String>, String> = BTreeMap::new();
+    let mut named_sources: BTreeMap<Vec<String>, Vec<(String, String)>> = BTreeMap::new();
+    for (path, _) in spec_format::names(tree) {
+        if units.contains_key(path) {
+            continue;
+        }
+        let resolved = lookup(path)?;
+        if !resolved.sources.is_empty() {
+            named_sources.insert(path.to_vec(), resolved.sources);
+        }
+        units.insert(path.to_vec(), resolved.unit);
+    }
+    let checked = quantity::evaluator::check(tree, &units).ok()?;
+    let sources = unit_sources(tree, &checked, &named_sources);
+    Some(BoundUnit {
+        unit: checked.unit().to_string(),
+        sources,
+    })
+}
+
+/// Resolves a framework name (`p()`, `r()`, `pdk()`, `condition()`,
+/// `condition()["<axis>"]`, `layout()`, `process()`, `schematic()`) through
+/// `Scope::named` on the same `Messages` and `BlockUnderTest` the run reads.
+/// Unset or unreadable is `Unknown`, never an error.
+fn resolve_framework_name(scope: &Scope<'_>, path: &[String]) -> Option<BoundUnit> {
+    let [root, ..] = path else {
+        return None;
+    };
+    let (value, is_number) = scope.named(path).ok()?;
+    if quantity::check_unit(&value.unit).is_err() {
+        return None;
+    }
+    let sources = match root.as_str() {
+        PARAMETERS | REQUIREMENTS | PDK if !is_number => {
+            vec![(spec_format::shown(path), value.unit.clone())]
+        }
+        PROCESS => vec![(spec_format::shown(path), value.unit.clone())],
+        CONDITION if spec_format::axis_of(path).is_some() => {
+            vec![(spec_format::shown(path), value.unit.clone())]
+        }
+        _ => Vec::new(),
+    };
+    Some(BoundUnit {
+        unit: value.unit,
+        sources,
+    })
 }
 
 /// Formats `message` at `stated`'s place in `spec_file`, matching
@@ -550,9 +761,27 @@ fn unit_sources(
 }
 
 fn combine_sources(a: &[(String, String)], b: &[(String, String)]) -> Vec<(String, String)> {
+    if b.is_empty() {
+        return a.to_vec();
+    }
+    if a.is_empty() {
+        return b.to_vec();
+    }
     let mut combined = a.to_vec();
+    if a.len() + b.len() <= 8 {
+        for source in b {
+            if !combined.contains(source) {
+                combined.push(source.clone());
+            }
+        }
+        return combined;
+    }
+    let mut seen: BTreeSet<(&str, &str)> = a
+        .iter()
+        .map(|(name, unit)| (name.as_str(), unit.as_str()))
+        .collect();
     for source in b {
-        if !combined.contains(source) {
+        if seen.insert((source.0.as_str(), source.1.as_str())) {
             combined.push(source.clone());
         }
     }
@@ -567,12 +796,15 @@ fn with_sources(message: String, sources: &[(String, String)]) -> String {
         return message;
     }
     let mut grouped: Vec<(&str, Vec<&str>)> = Vec::new();
+    let mut positions: BTreeMap<&str, usize> = BTreeMap::new();
     for (name, unit) in sources {
-        if let Some((_, units)) = grouped.iter_mut().find(|(n, _)| *n == name.as_str()) {
+        if let Some(&slot) = positions.get(name.as_str()) {
+            let units = &mut grouped[slot].1;
             if !units.contains(&unit.as_str()) {
                 units.push(unit.as_str());
             }
         } else {
+            positions.insert(name.as_str(), grouped.len());
             grouped.push((name.as_str(), vec![unit.as_str()]));
         }
     }
