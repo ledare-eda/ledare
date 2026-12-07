@@ -26,7 +26,7 @@ use devices::mos::{self, Group};
 
 use super::*;
 use crate::fixtures::{PDKS, tech, varied};
-use crate::planning::{self, MosRow};
+use crate::planning::MosRow;
 
 /// A MOSFET of one finger, from `s` to `d`, gated by `g`, on the bulk vss.
 fn mosfet(d: &str, g: &str, s: &str) -> Mosfet {
@@ -436,29 +436,19 @@ fn a_tap_row_on_a_series_node_makes_it_none() {
     // no device's bulk: a third thing on x (rule 2), so x keeps its
     // contact; and a tap row of vss changes nothing.
     let nodes = pair_nodes();
-    let tap = |net: &str| {
-        planning::Row::Tap(planning::TapRow {
-            source: None,
-            net: net.to_string(),
-            kind: "ptap".to_string(),
-            ring: format!("ring_{net}"),
-            around: String::new(),
-        })
-    };
-    let pair = planning::Row::Mos(pair_row(1000, 1000, &[]));
-    let rows = vec![tap("vss"), pair.clone(), tap("x")];
-    assert_eq!(untapped(&nodes, &rows), BTreeMap::new());
-    assert_eq!(untapped(&nodes, &rows[..2]), nodes);
+    let taps = ["vss", "x"];
+    assert_eq!(untapped(&nodes, taps), BTreeMap::new());
+    assert_eq!(untapped(&nodes, ["vss"]), nodes);
     for name in PDKS {
         let tech = tech(name);
         let row = pair_row(1000, 1000, &[]);
         assert_eq!(
-            joins(&tech, &row, &untapped(&nodes, &rows)).unwrap(),
+            joins(&tech, &row, &untapped(&nodes, taps)).unwrap(),
             Vec::<usize>::new(),
             "{name}"
         );
         assert_eq!(
-            joins(&tech, &row, &untapped(&nodes, &rows[..2])).unwrap(),
+            joins(&tech, &row, &untapped(&nodes, ["vss"])).unwrap(),
             vec![0],
             "{name}"
         );

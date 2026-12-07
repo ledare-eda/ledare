@@ -96,6 +96,7 @@ use crate::{Error, Result, matched, seams};
 /// stick diagram, by the name of the instance that places each
 /// ([`Subcell`]), whose instance, cell and module the request's are among
 /// those (`messages::subcells_of`).
+#[derive(Clone, Copy)]
 pub struct Children<'a> {
     pub instances: &'a BTreeMap<String, Instance>,
     pub cells: &'a BTreeMap<String, Library>,

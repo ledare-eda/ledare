@@ -25,7 +25,7 @@ use placed_rust_proto::ledare::rows as view;
 use tech::Tech;
 
 use crate::Result;
-use crate::planning::{self, MosRow};
+use crate::planning::MosRow;
 
 /// The series nodes of `module`, by net, each with its two MOSFETs, sorted:
 /// each net that is no port of the module (rule 1), on which the module has
@@ -126,23 +126,20 @@ impl Circuit {
 }
 
 /// Of `nodes`, the block's module's series nodes ([`series_nodes`]), those
-/// that no tap row of `rows`, the rows placed together, takes: a tap row of
-/// a net, a ring's among them, is a third thing to join on it, as a gate, a
-/// bulk or an instance's pin is (rule 2), which the module doesn't hold
-/// where the net is no device's bulk, as an outer ring's net that is no
-/// port. The rows know their taps as they place them, so a tap row on the
-/// net in another placement, a parent's of a subcell's row, is a join
-/// across the subcell's cut, refused there ([`refusal`]).
-pub fn untapped(
+/// that no tap row takes of `taps`, the nets of the tap rows of the whole
+/// request, every frame's of a `place_frames` request (native.rs's
+/// `frames_placed`): a tap row of a net, a ring's among them, is a third
+/// thing to join on it, as a gate, a bulk or an instance's pin is (rule 2),
+/// which the module doesn't hold where the net is no device's bulk, as an
+/// outer ring's net that is no port. The rows know the taps that they place
+/// together, so a tap row on the net in another placement, a parent's of a
+/// subcell's row, is a join across the subcell's cut, refused there
+/// ([`refusal`]).
+pub fn untapped<'t>(
     nodes: &BTreeMap<String, [String; 2]>,
-    rows: &[planning::Row],
+    taps: impl IntoIterator<Item = &'t str>,
 ) -> BTreeMap<String, [String; 2]> {
-    let tapped: BTreeSet<&str> = (rows.iter())
-        .filter_map(|row| match row {
-            planning::Row::Tap(tap) => Some(tap.net.as_str()),
-            planning::Row::Mos(_) => None,
-        })
-        .collect();
+    let tapped: BTreeSet<&str> = taps.into_iter().collect();
     (nodes.iter())
         .filter(|(net, _)| !tapped.contains(net.as_str()))
         .map(|(net, pair)| (net.clone(), pair.clone()))

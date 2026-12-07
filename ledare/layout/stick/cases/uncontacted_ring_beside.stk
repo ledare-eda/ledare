@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The series pair in a frame of its own, x joined across by a strap to an outer ring of x in the
+    frame beside it, which surrounds MNC's ring of vss: the outer ring's tap rows are a third thing
+    on x, though they stand in another frame, so x keeps its contact (uncontacted_check_test.py).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_pin := column("vss", to = "top", pin = True),
+                left_end(nmos, taps),
+                a_pin := column("a", to = "top", pin = True),
+                b_pin := column("b", to = "top", pin = True),
+                right_end(nmos, taps),
+                x_col := column("x", layer = "m3"),
+                y_pin := column("y", to = "top", pin = True),
+            ],
+            rows = [
+                nmos := row(
+                    "MNA MNB",
+                    above = [
+                        t_ab := track(
+                            wire("a", a_pin, gate(nmos, "a")),
+                            wire("b", gate(nmos, "b"), b_pin),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                t_x := track(wire("x", contacts(nmos, "x"), x_join := via(x_col))),
+                t_y := track(wire("y", contacts(nmos, "y"), y_pin)),
+                taps := rail("vss", contacts(nmos, "vss"), vss_pin),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(otop, ringtop, other, bottom, obot),
+                g_pin := column("g", to = "top", pin = True),
+                right_end(other),
+                d_pin := column("d", to = "top", pin = True),
+                right_end(otop, ringtop, bottom, obot),
+            ],
+            rows = [
+                otop := rail("x"),
+                ringtop := rail("vss"),
+                other := row("MNC", sd = "down"),
+                t_g := track(wire("g", g_pin, gate(other, "g"))),
+                t_d := track(wire("d", contacts(other, "d"), d_pin)),
+                bottom := rail("vss", contacts(other, "vss"), ring = ringtop),
+                obot := rail("x", ring = otop),
+            ],
+        ),
+    ],
+    align = "top",
+    straps = [
+        strap("x", x_ring := via(x_col), otop, layer = "m4"),
+        strap("vss", taps, ringtop, layer = "m3"),
+    ],
+    statements = [
+        above(x_ring, x_join),
+    ],
+)

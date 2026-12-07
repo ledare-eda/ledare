@@ -236,6 +236,7 @@ pub struct FillGroup {
 /// devices whose cuts the rows enclose as a matched device's; its matched
 /// groups that ask for the same current direction; and the nets that keep
 /// single cuts.
+#[derive(Clone, Copy)]
 pub struct Given<'a> {
     pub tech: &'a Tech,
     pub least: LeastRows,
@@ -2766,6 +2767,14 @@ pub(crate) fn wrong_frame_gap(left: &str, right: &str, gap: &StatedGap) -> Strin
     )
 }
 
+/// The nets of `rows`' tap rows, a ring's among them.
+fn tap_nets<'r>(rows: impl IntoIterator<Item = &'r Native>) -> impl Iterator<Item = &'r str> {
+    rows.into_iter().filter_map(|row| match row {
+        Native::Cell(CellRow::Taps(tap)) => Some(tap.net.as_str()),
+        _ => None,
+    })
+}
+
 /// Validate and place one frame's rows (native.py's `_place`), with the
 /// meets between its rows of cells, and its rows that its symmetry
 /// statements make each other's images held to be mirror images as drawn
@@ -3063,7 +3072,7 @@ fn place_frame(
         // are planned: by rules 1 to 7, of the block's series nodes that no
         // tap row takes, then kept where a matched group would stand
         // contacted unalike (rule 8).
-        let series = uncontacted::untapped(&given.uncontacted.series, &planned);
+        let series = uncontacted::untapped(&given.uncontacted.series, tap_nets(rows));
         let mut judged: Vec<&mut MosRow> = Vec::new();
         for plan in planned.iter_mut() {
             if let planning::Row::Mos(plan) = plan {
@@ -4251,6 +4260,17 @@ fn frames_placed(
     // The units that no frame's rows draw, of the whole layout's count.
     let every: Vec<&Native> = frames.iter().flat_map(|f| &f.rows).collect();
     units_missing(given, &every, "place_frames")?;
+    // The series nodes that no frame's tap row takes, which every frame's
+    // rows judge, as a tap row in one frame is a third thing on its net in
+    // all of them (rows/uncontacted.rs's `untapped`, rule 2).
+    let narrowed = uncontacted::Circuit {
+        series: uncontacted::untapped(&given.uncontacted.series, tap_nets(every.iter().copied())),
+        matched: given.uncontacted.matched.clone(),
+    };
+    let given = &Given {
+        uncontacted: &narrowed,
+        ..*given
+    };
     let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
     for (k, f) in frames.iter().enumerate() {
         let own: Vec<(String, Value)> = rail_widths

@@ -13,7 +13,10 @@ class's least length or `p.length`:
 - `matched`: the same pair in a matched group, which the rows keep
   contacted, as x would leave its members contacted unalike (rule 8);
 - `series` again, inside a guard ring of vss and an outer ring of x, whose
-  tap row keeps x contacted (uncontacted_ring.stk);
+  tap row keeps x contacted (uncontacted_ring.stk); and `ring_beside`, the
+  pair beside MNC in a frame of its own, whose outer ring of x keeps x
+  contacted from there (uncontacted_ring_beside.stk), and `pmos_ring_beside`,
+  the same of PMOS (uncontacted_ring_beside_pmos.stk);
 - `chain`: MNA, MNB and MNC in series through x and z, on three gate nets
   (uncontacted_chain.stk);
 - `mirrored`: two stacks mirrored about a shared tail, each a switch from
@@ -127,6 +130,32 @@ def pmos_series(p: CaseParameters, pdk: Pdk) -> str:
     ports([inout("y"), inout("a"), inout("b"), inout("vdd")])
     pmos("MPA", "core", d = "x", g = "a", s = "vdd", b = "vdd", w = {p.width}, l = {length(p, pdk)})
     pmos("MPB", "core", d = "y", g = "b", s = "x", b = "vdd", w = {p.width}, l = {length(p, pdk)})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def ring_beside(p: CaseParameters, pdk: Pdk) -> str:
+    """`series`, and MNC from vss to d, gated by g, which the frame beside
+    the pair's draws inside a ring of vss and an outer ring of x."""
+    w, l = p.width, length(p, pdk)
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), inout("g"), inout("d"), ground("vss")])
+    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {w}, l = {l})
+    nmos("MNC", "core", d = "d", g = "g", s = "vss", b = "vss", w = {w}, l = {l})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def pmos_ring_beside(p: CaseParameters, pdk: Pdk) -> str:
+    """`pmos_series`, and MPC from vdd to d, gated by g, which the frame
+    beside the pair's draws inside a ring of vdd and an outer ring of x."""
+    w, l = p.width, length(p, pdk)
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), inout("g"), inout("d"), inout("vdd")])
+    pmos("MPA", "core", d = "x", g = "a", s = "vdd", b = "vdd", w = {w}, l = {l})
+    pmos("MPB", "core", d = "y", g = "b", s = "x", b = "vdd", w = {w}, l = {l})
+    pmos("MPC", "core", d = "d", g = "g", s = "vdd", b = "vdd", w = {w}, l = {l})
     """
 
 

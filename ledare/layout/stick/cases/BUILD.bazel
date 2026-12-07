@@ -455,8 +455,9 @@ py_test(
 # `.` too, its GDS as before the rule's, byte for byte; the matched series
 # pair, which rule 8 keeps contacted, as marked, and its matching test, and
 # two matched stacks contacted alike; a series pair in an outer ring of its
-# node, which keeps its contact, as marked, with its DRC and LVS (the PMOS
-# pair on both PDKs, the NMOS pair on gf180mcuD); the source's distance to
+# node, which keeps its contact, as marked, with its DRC and LVS, and beside
+# a frame whose outer ring of its node a strap joins, as marked (the PMOS
+# pairs on both PDKs, the NMOS pairs on gf180mcuD); the source's distance to
 # its taps drawing each row again from the cell's record, its findings and
 # their least held, and the contact coverage leaving the recorded regions
 # out, however the cell tiles them, both failing without the record. No
@@ -464,8 +465,8 @@ py_test(
 # labelled on its diffusion. Medium: the six cases' draws, DRCs, LVSs and
 # sign-off runs, each case's sign-off run again of it drawn contacted, each
 # drawn marked and on a descriptor without the figure, the matched pair's
-# and the rings' draws, and the matching runs took 16.2 s on gf180mcuD and
-# 11.3 s on sky130A (2026-12-07), as untaken_check_test's, which is medium
+# and the rings' draws, and the matching runs took 27.7 s on gf180mcuD and
+# 18.4 s on sky130A (2026-12-07), as untaken_check_test's, which is medium
 # for its runs beside the layout tests; the two PDKs' tests share a size.
 [
     py_test(

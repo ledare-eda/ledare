@@ -25,7 +25,7 @@ from collections.abc import Collection, Mapping, Sequence
 from ledare.circuit import circuit_pb2
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import native, testing
-from ledare.layout.rows.declarations import row, tap
+from ledare.layout.rows.declarations import Taps, row, tap
 from ledare.layout.rows.native import Native
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
@@ -61,6 +61,20 @@ def _series(
         ("MNA", "x", "a", "vss", width, 1, 1),
         ("MNB", "y", "b", "x", wide or width, 1, 1),
     )
+
+
+def _pmos_series(tech: Tech, *more: Spec) -> dict[str, circuit_pb2.Mosfet]:
+    """MPA from vdd to x, gated by a, and MPB from x to y, gated by b, and
+    `more` beside them, core PMOS of the least length on the bulk vdd."""
+    core = tech.pdk.device_class("core")
+    netlist = Netlist()
+    specs = (("MPA", "x", "a", "vdd", 1000, 1, 1), ("MPB", "y", "b", "x", 1000, 1, 1))
+    for name, d, g, s, width, fingers, m in (*specs, *more):
+        mosfet = core.pmos(
+            w=width * fingers, l=core.min_length_nm, fingers=fingers, multiplier=m
+        )
+        netlist.add(name, mosfet, d=d, g=g, s=s, b="vdd")
+    return testing.devices(netlist)
 
 
 def _placed(
@@ -316,6 +330,42 @@ class UncontactedRuleTest(unittest.TestCase):
                         self.assertEqual(_uncontacted(placed), [])
                         self.assertTrue(_contacted(placed, "xl"))
                         self.assertTrue(_contacted(placed, "xr"))
+
+    def test_a_tap_row_on_the_node_keeps_its_contact(self) -> None:
+        # The PMOS pair inside a ring of vdd and an outer ring of x, the
+        # substrate's: the outer ring's tap rows are a third thing on x,
+        # which the module doesn't hold (rule 2), so x keeps its contact,
+        # in the pair's frame and in the frame beside it, as the request's
+        # tap rows are every frame's. PMOS on both PDKs, as sky130A allows
+        # no ring of an n-well around the substrate's.
+        top = (
+            Taps("x", name="otop", ring="otop", around="ringtop"),
+            Taps("vdd", name="ringtop", ring="ringtop"),
+        )
+        bottom = (
+            Taps("vdd", name="bottom", ring="ringtop"),
+            Taps("x", name="obot", ring="otop", around="ringtop"),
+        )
+        pair = row("MPA MPB", name="pmos", sd="up")
+        for name in PDKS:
+            tech = testing.tech(name)
+            with self.subTest(pdk=name):
+                devices = _pmos_series(tech)
+                placed = testing.place(tech, (pair, tap("vdd", name="taps")), devices)
+                self.assertEqual(_uncontacted(placed), [("pmos", (0,))])
+                placed = testing.place(tech, (*top, pair, *bottom), devices)
+                self.assertEqual(_uncontacted(placed), [])
+                self.assertTrue(_contacted(placed, "x"))
+                beside = _pmos_series(tech, ("MPC", "d", "g", "vdd", 1000, 1, 1))
+                frames = (
+                    native.frame("left", pair, tap("vdd", name="taps")),
+                    native.frame(
+                        "right", *top, row("MPC", name="other", sd="up"), *bottom
+                    ),
+                )
+                placed = testing.place_frames(tech, frames, beside, align="top")
+                self.assertEqual(_uncontacted(placed), [])
+                self.assertTrue(_contacted(placed, "x"))
 
     def test_a_region_wider_than_sky130a_publishes_keeps_its_contact(self) -> None:
         # sky130A's licon.12, 5.7 um; gf180mcuD publishes none. At Magic's

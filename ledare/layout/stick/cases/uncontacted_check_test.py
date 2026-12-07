@@ -418,6 +418,41 @@ class UncontactedCheckTest(unittest.TestCase):
         rule = _contact_positions(matched.case, drawn)
         self.assertTrue(rule.passed, rule)
 
+    def test_a_ring_in_the_frame_beside_keeps_the_node_s_contact(self) -> None:
+        # The series pair in a frame of its own, x joined by a strap to an
+        # outer ring of x in the frame beside it: the ring's tap rows are a
+        # third thing on x in every frame of the placement, not in their own
+        # alone (rule 2), so x keeps its contact, which the strap's via
+        # stands over, and the layout draws as with `.` on x. The PMOS pair
+        # on both PDKs, the NMOS pair, the review's, on gf180mcuD alone, as
+        # its outer ring is an n-well's around the substrate's.
+        rings = [
+            ("beside_pmos", "uncontacted_ring_beside_pmos.stk", uncontacted.pmos_ring_beside)
+        ]
+        if PDK == "gf180mcuD":
+            rings.append(
+                ("beside", "uncontacted_ring_beside.stk", uncontacted.ring_beside)
+            )
+        for name, diagram, schematic in rings:
+            with self.subTest(case=name):
+                pattern = "MPA MPB" if "pmos" in name else "MNA MNB"
+                ring = fixture_goldens.WithoutContacts(
+                    fixture_goldens.Fixture(
+                        name, diagram, schematic, CaseParameters(), tuned=uncontacted.longer
+                    ),
+                    (),
+                    pattern,
+                    pattern.replace(" ", " . "),
+                )
+                drawn = ring.drawn(PDK)
+                self.assertEqual(
+                    [tuple(r.uncontacted) for r in drawn.cell.transistor_rows],
+                    [(), ()],
+                )
+                (region,) = _regions(drawn, "x")
+                self.assertTrue(_contacted(drawn, region))
+                _draws_as_marked(self, ring, drawn)
+
     def test_a_ring_on_the_node_keeps_its_contact(self) -> None:
         # A series pair inside a guard ring of its bulk and an outer ring of
         # x, which a wire joins to x's contacts: the outer ring's tap row is
