@@ -631,13 +631,15 @@ call's to name, as a session is shared.
 
 ### What this design takes from it
 
-1. **A verdict is traced.** A measurement names its members' points, from which
-   its calls follow as the runner names them, and a call the plots that it read,
-   but of a reduction of each sample, whose members a report doesn't keep; a
-   table for exploring writes those links, and the condition that each call was
-   simulated at. A sweep's variants are then axes of a question as a condition's
-   are: the widths that meet a phase margin, ordered by their current, is a
-   question of a sweep's results.
+1. **A verdict is traced.** A measurement names its members' points where
+   [the report keeps them](#what-a-report-keeps). Direct calls follow from their
+   test, condition index, measure and sample. Calls read through earlier
+   reductions follow through their group records. An expression that reads only
+   condition fields needs no calls. A table for exploring links each call to the
+   plots it read and gives the condition at which it was simulated. A sweep's
+   variants are then axes of a question as a condition's are: the widths that
+   meet a phase margin, ordered by their current, is a question of a sweep's
+   results.
 2. **Every planned call has a status**, as a reduction's group is held to its
    plan above. A table from which a failed call's row is left out gives the
    1.334 µA.
@@ -890,7 +892,8 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
      before it joins a condition, and gives it a place of its own: a line's
      cells are indexed by its test's conditions and its worst found by a
      condition today (`results.rs`, `bench_view.proto`, `js/model.mjs`), so a
-     group needs its identity, its worst, and its members' conditions to go to.
+     group needs its identity, its worst, and links to the conditions of any
+     calls its members read, directly or through earlier reductions.
      `spec_view_blocks_test.py` takes it too. The report's text and the view say
      each reduction back in words.
 
