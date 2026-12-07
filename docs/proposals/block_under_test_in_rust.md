@@ -10,7 +10,8 @@ Status: proposed on 2026-12-07, at the user's request, together with
 #288. On 2026-12-07 the user decided to build it, reopening
 [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 for the block
 under test, dropped the determinism case, and chose a `.txtpb` data file for the
-gradients ([The user's decisions](#the-users-decisions)); step 1 is under way.
+gradients ([The user's decisions](#the-users-decisions)); step 1 is done (all
+588 runnable parity tests byte-equal, with no variant circuit difference).
 child_forms.md does not wait on it ([Why](#why)). The figures are of main
 `8d3e1dd98`.
 
@@ -343,21 +344,36 @@ extracted.py and that helper until those scripts move.
 
 ## Steps
 
-1. **The program, beside the Python's, held to it.** The crate and its binary;
-   the pool's rule runs both and keeps the Python's file as the runner's; a test
-   of each check that names no program of its own holds the two files byte for
-   byte, whole ([Held byte for byte](#held-byte-for-byte)), made by the macro
-   for the length of this step. For a verification that names `process`, the
-   gradients' data is added beside the module as a `.txtpb` message
-   (`ledare.spec.ProcessGradients`, `ledare/spec/process.proto`), compiled to
-   binary ([The user's decisions](#the-users-decisions), 3), and reaches the
-   pool as a declared input beside the module's name, with a test that holds the
-   module's constants to it; the Rust program reads the data, and every Python
-   caller that reads gradients keeps the module. The Python tests' cases that
-   pin words and refusals are written as Rust tests, the places' cases over
-   cells that a test-only Python program writes as libraries, as sign-off's
-   fixtures are written. No check's output changes. A variant whose two circuits
-   differ is found here and settled
+1. **The program, beside the Python's, held to it.** The crate and its binary
+   (`//ledare/spec/dut:block_under_test`); the pool's rule declares both actions
+   (writing the Rust file into the unread `rust_block_under_test` output group)
+   and keeps the Python's file as the runner's; a per-check parity test
+   (`<check>_block_under_test_parity_test`, made by `_spec_check_report` via
+   `//ledare/spec/dut:parity.bzl` and running the shared Rust comparator
+   `//ledare/spec/dut:parity`) holds the two files byte for byte, whole
+   ([Held byte for byte](#held-byte-for-byte)), for the length of this step. The
+   parity tests are this repository's: they are opt-in through the build setting
+   `--//ledare/spec/dut:parity_tests` (default false, turned on by this
+   repository's `.bazelrc`), so downstream repositories upgrading Ledare during
+   step 1 skip them as incompatible. A check whose pool is `layout_manual` tags
+   its parity test `manual` too, and sweeps' variants keep their `manual` tag,
+   with
+   `//framework_tests/private/sweeps/children:sweeps_block_under_test_parity_tests`
+   exposing sweep-with-children checks to wildcards. For a verification that
+   names `process`, the gradients' data is added beside the module as a `.txtpb`
+   message (`ledare.spec.ProcessGradients`, `ledare/spec/process.proto`),
+   compiled to binary ([The user's decisions](#the-users-decisions), 3), and
+   reaches the pool as a declared input beside the module's name, with a test
+   that holds the module's constants to it; the Rust program reads the data, and
+   every Python caller that reads gradients keeps the module. The Python tests'
+   cases that pin words and refusals are written as Rust tests, the places'
+   cases over cells that a test-only Python program writes as libraries, as
+   sign-off's fixtures are written. No check's output changes. Every runnable
+   parity test in this repository (588 of 589; the 589th is a `layout_manual`
+   check's, whose layout is undrawable by design) passed byte for byte equal;
+   the low-offset OTA's two `quads` checks, which test the gradients before
+   layout with `--cells`, inherit `manual` from their checks and run only when
+   named, with no variant whose two circuits differed
    ([The circuit that it reads](#the-circuit-that-it-reads)).
 
 2. **The switch, for the checks without a program of their own.** The pool's

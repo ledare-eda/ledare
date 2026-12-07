@@ -288,4 +288,23 @@ no_layout_actions_test(
     )
 ]
 
+# `layout_manual` tags the variant's post-layout `BlockUnderTest` parity test
+# `manual` so wildcards do not attempt to lay out an undrawable variant, while
+# ordinary blocks' post-layout parity tests stay non-manual.
+pool_tag_test(
+    name = "gapped_pinned_postlayout_parity_manual_test",
+    checked_target = ":gapped_pinned_zero_gap_gf180mcuD_postlayout_block_under_test_parity_test",
+    expected = True,
+    tag = "manual",
+    target_under_test = ":gapped_pinned_zero_gap_gf180mcuD_postlayout_block_under_test_parity_test",
+)
+
+pool_tag_test(
+    name = "gapped_postlayout_parity_not_manual_test",
+    checked_target = ":gapped_gf180mcuD_postlayout_block_under_test_parity_test",
+    expected = False,
+    tag = "manual",
+    target_under_test = ":gapped_gf180mcuD_postlayout_block_under_test_parity_test",
+)
+
 license_check(name = "license_query")

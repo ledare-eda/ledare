@@ -18,6 +18,7 @@ load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec/dut:parity.bzl", _block_under_test_parity_test = "block_under_test_parity_test")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -4278,12 +4279,13 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         visibility = _package_default(),
     )
     pool = name + "_simulations"
+    pool_circuit = circuit if dut_module == "ledare.spec.dut.dut" else None
     spec_pool(
         name = pool,
         stages = stages,
         testonly = True,
         block = block,
-        circuit = circuit if dut_module == "ledare.spec.dut.dut" else None,
+        circuit = pool_circuit,
         pdk = pdk,
         dut = ":" + dut,
         layout = layout,
@@ -4295,6 +4297,17 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         # state what they did.
         **({"tests": tests} if tests else {})
     )
+    if pool_circuit:
+        parity_tags = list(test_tags) + ["block_under_test_parity"]
+        if layout_manual and "manual" not in parity_tags:
+            parity_tags.append("manual")
+        _block_under_test_parity_test(
+            name = name + "_block_under_test_parity_test",
+            pool = ":" + pool,
+            size = "small",
+            tags = parity_tags,
+            visibility = _package_default(),
+        )
     report = name + "_report"
     spec_report(
         name = report,
