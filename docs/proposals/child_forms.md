@@ -116,9 +116,7 @@ What the parent's writer sees:
 - **A child's layout edit reruns the variant's check**, and not the block's.
 
 What it leaves out is the wiring on the parent's own nets, which nothing has
-drawn ([Left for later](#left-for-later)), and at first, a Monte Carlo sample of
-an extracted child that is placed more than once
-([Estimates, samples and gradients](#estimates-samples-and-gradients)).
+drawn ([Left for later](#left-for-later)).
 
 ## Where the code stands
 
@@ -164,7 +162,8 @@ an extracted child that is placed more than once
   deals each instance's random values on its devices' lines"
   (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). A fixture's
   driver places its gate's module again: the buffer's bench chains its first
-  stage, `driver(dut(), child = "X1")`.
+  stage, `driver(dut(), child = "X1")`. No check here meets the refusal today,
+  as neither the inverter's nor the buffer's spec has a Monte Carlo test.
 - **The read-back of the stress holds one scale a session.** A netlist that
   carries two is a problem, "which the read-back can't tell apart"
   (ledare/toolbox/ngspice/convert/readback.rs). The runner fills the report's
@@ -388,10 +387,11 @@ comparator's children and among the converter's. The report says so of each.
   module of cards that is placed more than once, and an extracted child is
   placed more than once wherever the parent's schematic places its field twice,
   a schematic child that is placed twice holds it, or a fixture's driver chains
-  it. Step 4 gives each placement of a module of cards a module of its own, as a
+  it. Step 2 gives each placement of a module of cards a module of its own, as a
   netlist's module has, with its units found by the module that it was made of.
-  Until then such a check's Monte Carlo tests fail where the sample's netlist is
-  written, with the compile program's message of today.
+  It comes before the attribute: a variant runs its block's whole suite, Monte
+  Carlo tests among them, so without it a variant as declared fails wherever a
+  child is placed twice or a bench drives with one.
 - **Gradients.** A gradient places fingers in the parent's cell, which doesn't
   exist. The pool's rule already leaves the gradients' cases to a check that
   reads cells, by whether the target gives it any, so they stay Unchecked though
@@ -485,7 +485,8 @@ network, good for gain and power and approximate for 12-bit settling.
      extracted child resolves;
    - that a Monte Carlo sample deals a child's units where each is placed once,
      and what it says of the buffer's driver, which places the first stage
-     again;
+     again, by a Monte Carlo test of the prototype's own, as the buffer's spec
+     has none;
    - that the read-back of the stress holds on a PDK whose stress is Ledare's
      estimate, with the children at one scale, and what it says of two;
    - what the operating point's table lists, of a card with a unit and of one
@@ -496,22 +497,27 @@ network, good for gain and power and approximate for 12-bit settling.
    the schematic, which decides whether the reduced form is needed
    ([Open](#open), 7).
 
-2. **A block's files reach its parents.** The target of files by process, and
+2. **A module of cards placed more than once, under Monte Carlo.** The compile
+   program gives each placement of a module of cards a module of its own, with
+   its units. This is the one step that changes the simulation pipeline
+   (`ledare/toolbox/ngspice/compile`), and it stands without the rest: the same
+   refusal meets a check after layout whose bench drives the block with copies
+   of itself, as the inverter's and the buffer's do, once its spec has a Monte
+   Carlo test, which neither has. A fixture of that shape holds it, on both
+   PDKs.
+
+3. **A block's files reach its parents.** The target of files by process, and
    its provider. No check changes.
 
-3. **The attribute, the splice and the report.** `child_forms` on a variant
+4. **The attribute, the splice and the report.** `child_forms` on a variant
    without a layout, with its refusals; the splice's program and the pool's
    action; the report's record, its words and the spec test's lines; a specimen
    in `framework_tests/private`, the buffer with both stages extracted, on both
-   PDKs. Recorded in decisions/specs.md, whose entry on the check before layout
-   gains that such a variant's reads its children's layouts, and in
+   PDKs, whose own verification adds a Monte Carlo test of the fixture that its
+   driver is in. Recorded in decisions/specs.md, whose entry on the check before
+   layout gains that such a variant's reads its children's layouts, and in
    decisions/blocks.md, and written in docs/writing_a_block.md's "Variants" and
    "Blocks of blocks".
-
-4. **Repeated placements under Monte Carlo.** The compile program gives each
-   placement of a module of cards a module of its own. This is the one step that
-   changes the simulation pipeline (`ledare/toolbox/ngspice/compile`). The
-   specimen's Monte Carlo tests, with its driver, hold it.
 
 5. **The view and the summary.** The toggle, the box, the badges and the tree,
    described in docs/bench_format.md.
@@ -522,8 +528,11 @@ network, good for gain and power and approximate for 12-bit settling.
 
 7. **The reduced form,** if step 1 asks for it, as a design of its own.
 
-Steps 2, 3, 5 and 6 change no target that carries no forms, so they rerun no
-block's pools. Step 4 changes a program that every pool runs.
+Steps 3 to 6 change no target that carries no forms, so they rerun no block's
+pools. Step 2 changes a program that every pool runs, so every deck is written
+again. It writes what is refused today and nothing else anew, so the decks
+should come out as they were, and a simulation whose deck is the same doesn't
+rerun; the step's merge request says what did.
 
 ## Acceptance
 
@@ -531,8 +540,8 @@ block's pools. Step 4 changes a program that every pool runs.
   nominal deck of it is, line for line, the one that the child's own check after
   layout simulates.
 - A probe of a net inside an extracted child resolves, the operating point's
-  table lists its devices, and after step 4 a Monte Carlo test of the specimen
-  deals each placement's units, its driver's among them.
+  table lists its devices, and a Monte Carlo test of the specimen deals each
+  placement's units, its driver's among them.
 - On the PDK whose stress is Ledare's estimate, the specimen's report records
   the estimate and what was read back of it.
 - A child without a layout is refused at analysis, naming its field, its target
@@ -541,8 +550,7 @@ block's pools. Step 4 changes a program that every pool runs.
 - The report, the spec test's output, the summary and the page name each child's
   form and what isn't drawn.
 - Every target of this repository, none of which carries forms, builds the same
-  block under test, reports and pages, byte for byte, but for what step 4
-  changes of a deck.
+  block under test, decks, reports and pages, byte for byte.
 - Downstream, the converter with its array extracted runs as a target with a
   report, without the MIM stand-in and without a figure typed by hand, and the
   comparator's tuning on hand-edited decks is a variant's check.
@@ -561,6 +569,9 @@ On 2026-12-07, in discussion. None of it is a decision to build.
    probably more consistent", as the sign-off view has one. What a click opens
    is scrolled into view.
 4. **Two proposals**, this one and block_under_test_in_rust.md.
+5. **Monte Carlo of an extracted child that is placed more than once is "more or
+   less essential"**, said of whether its step must come before the feature is
+   offered. So it is step 2, before the attribute.
 
 ## Open
 
@@ -587,9 +598,6 @@ On 2026-12-07, in discussion. None of it is a decision to build.
    if the tests that the array's layout moves, run on the extracted array, take
    longer than the converter's whole check takes on schematics today, about
    seven hours at two jobs downstream.
-8. **Whether step 4 comes before the feature is offered.** Without it a parent
-   that places an extracted child more than once, and any bench with a driver of
-   one, have no Monte Carlo on the extracted form.
 
 ## Rejected
 
