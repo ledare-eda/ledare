@@ -1826,9 +1826,20 @@ fn check_images(
             (Native::Resistors(ra), Native::Resistors(rb)) => {
                 let (na, nb) = (ra.names(), rb.names());
                 if ra.tap == rb.tap {
+                    let tap = ra.tap.str().unwrap_or("down");
+                    let (upper, lower) = if image.a <= image.b {
+                        (a.name(), b.name())
+                    } else {
+                        (b.name(), a.name())
+                    };
+                    let (other, inward, outward) = if tap == "down" {
+                        ("up", lower, upper)
+                    } else {
+                        ("down", upper, lower)
+                    };
                     Some(format!(
-                        "; their taps both stand {}: write one's `tap` the other way",
-                        ra.tap.str().unwrap_or("down")
+                        "; their taps both stand {tap}: write `tap = \"{other}\"` on {inward} \
+                         (taps inward) or on {outward} (taps outward)"
                     ))
                 } else if na.len() != nb.len() {
                     Some(format!(

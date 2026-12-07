@@ -2349,6 +2349,31 @@ pub(crate) fn resistor_images(variant: &Variant) -> Vec<Diagnostic> {
                 body_owner.insert(r.body, (id, r.tap));
             }
         }
+        let row_pos = |id: Id| {
+            variant
+                .frame(frame)
+                .rows
+                .iter()
+                .position(|&r| r == id)
+                .unwrap_or(usize::MAX)
+        };
+        let flip_hint = |r1: Id, r2: Id, tap: Side| -> String {
+            let (upper, lower) = if row_pos(r1) <= row_pos(r2) {
+                (r1, r2)
+            } else {
+                (r2, r1)
+            };
+            let (inward, outward) = match tap {
+                Side::Down => (lower, upper),
+                Side::Up => (upper, lower),
+            };
+            format!(
+                "write `tap = {:?}` on {} (taps inward) or on {} (taps outward)",
+                side(opposite(tap)),
+                variant.name(inward),
+                variant.name(outward),
+            )
+        };
         for s in &variant.frame(frame).symmetry {
             let pictures = match s.kind {
                 SymmetryKind::MirrorY => true,
@@ -2370,11 +2395,11 @@ pub(crate) fn resistor_images(variant: &Variant) -> Vec<Diagnostic> {
                     ),
                     (Some(x), Some(y)) if x.tap == y.tap => format!(
                         "{} and {} each other's images, whose taps both stand {}, where a turn \
-                         top to bottom sends one row's tap to the other side: write the one's \
-                         `tap` the other way",
+                         top to bottom sends one row's tap to the other side: {}",
                         variant.name(a),
                         variant.name(b),
-                        side(x.tap)
+                        side(x.tap),
+                        flip_hint(a, b, x.tap),
                     ),
                     (Some(x), Some(y))
                         if x.pattern.right.is_some() || y.pattern.right.is_some() =>
@@ -2417,15 +2442,14 @@ pub(crate) fn resistor_images(variant: &Variant) -> Vec<Diagnostic> {
                                 format!(
                                     "{} and {} (the `body` rail of {}) each other's images, \
                                      because {} and {} both set `tap = {:?}`, shifting their \
-                                     `body` rails out of alignment: write `tap = {:?}` on one of \
-                                     them",
+                                     `body` rails out of alignment: {}",
                                     variant.name(res_id),
                                     variant.name(other_id),
                                     variant.name(owner_id),
                                     variant.name(res_id),
                                     variant.name(owner_id),
                                     side(x.tap),
-                                    side(opposite(x.tap))
+                                    flip_hint(res_id, owner_id, x.tap),
                                 )
                             }
                             _ => format!(

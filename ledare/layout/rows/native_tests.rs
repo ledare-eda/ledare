@@ -3757,6 +3757,7 @@ mod resistor_row_images {
             matched: &BTreeSet::new(),
             current: &[],
             single: &[],
+            single_at: &[],
             untaken: &BTreeMap::new(),
             uncontacted: &crate::uncontacted::Circuit::default(),
             script: false,
@@ -3927,7 +3928,9 @@ mod resistor_row_images {
             )
             .unwrap_err();
             assert!(
-                format!("{tap_err:?}").contains("their taps both stand down"),
+                format!("{tap_err:?}").contains(
+                    r#"their taps both stand down: write `tap = \"up\"` on bot (taps inward) or on top (taps outward)"#
+                ),
                 "{pdk}: {tap_err:?}"
             );
 

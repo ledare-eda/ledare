@@ -248,7 +248,8 @@ must be distinct rows without a `|` whose `tap` sides are opposite). `images` on
 `place_rows` of frames (each frame states its own), `"mirror_x"` (a row of
 capacitor units or of resistors uses `|` for a vertical axis), unknown rows,
 rows of different or non-passive kinds, a resistor row paired with itself, with
-a `|` or with the same `tap` side, duplicate or conflicting pairs, and pairing
+a `|`, or two resistor rows with the same `tap` side (naming which row's `tap`
+to flip for inward or outward taps), duplicate or conflicting pairs, and pairing
 two different rows inside a subcell are refused at the call. Each pair is held
 as two rows that are images of each other as drawn, about their own midline: the
 keyword places no row, holds no gap equal, and states nothing of a frame-wide

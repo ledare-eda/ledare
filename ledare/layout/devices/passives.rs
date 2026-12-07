@@ -305,9 +305,6 @@ pub fn resistors_as_image(
         matched,
     )
     .map_err(|error| as_own(error, passives_error))?;
-    if !flip_x && !flip_y {
-        return Ok(drawing);
-    }
     let transform_rect = |r: Rect| {
         let (x0, x1) = if flip_x { (-r.x1, -r.x0) } else { (r.x0, r.x1) };
         let (y0, y1) = if flip_y { (-r.y1, -r.y0) } else { (r.y0, r.y1) };
@@ -317,24 +314,46 @@ pub fn resistors_as_image(
         rect: transform_rect(shape.rect),
         ..shape.clone()
     };
-    let terminals: Vec<Terminal> = if flip_x {
-        let count = devices.len();
-        debug_assert_eq!(drawing.terminals.len(), 3 * count);
-        let (heads, bodies) = drawing.terminals.split_at(2 * count);
-        heads
-            .chunks_exact(2)
-            .rev()
-            .flatten()
-            .chain(bodies.iter().rev())
-            .map(|t| Terminal::new(&t.device, &t.name, transform_shape(&t.shape), t.matched))
-            .collect()
-    } else {
-        drawing
-            .terminals
-            .iter()
-            .map(|t| Terminal::new(&t.device, &t.name, transform_shape(&t.shape), t.matched))
-            .collect()
-    };
+    let count = devices.len();
+    debug_assert_eq!(drawing.terminals.len(), 3 * count);
+    let (heads, bodies) = drawing.terminals.split_at(2 * count);
+    let mut terminals = Vec::with_capacity(drawing.terminals.len());
+    for idx in 0..count {
+        let chunk_idx = if flip_x { count - 1 - idx } else { idx };
+        let first = &heads[2 * chunk_idx];
+        let second = &heads[2 * chunk_idx + 1];
+        // Quarter-turned units always emit `"a"` before `"b"` in `resistors`,
+        // even when `draw_flipped` was set internally to align cut bias.
+        let swap = turned.iter().any(|(n, _)| n == &first.device) && first.name == "b";
+        let pair = if swap {
+            [second, first]
+        } else {
+            [first, second]
+        };
+        for t in pair {
+            terminals.push(Terminal::new(
+                &t.device,
+                &t.name,
+                transform_shape(&t.shape),
+                t.matched,
+            ));
+        }
+    }
+    for idx in 0..count {
+        let t = &bodies[if flip_x { count - 1 - idx } else { idx }];
+        terminals.push(Terminal::new(
+            &t.device,
+            &t.name,
+            transform_shape(&t.shape),
+            t.matched,
+        ));
+    }
+    if !flip_x && !flip_y {
+        return Ok(Drawing {
+            terminals,
+            ..drawing
+        });
+    }
     Ok(Drawing {
         shapes: drawing.shapes.iter().map(transform_shape).collect(),
         terminals,

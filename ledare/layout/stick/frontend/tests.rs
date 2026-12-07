@@ -4306,7 +4306,7 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
     let errs = resolved_with(same_tap, &facts).unwrap_err();
     assert!(
         errs.iter().any(|m| m.contains("both set `tap = \"down\"`")
-            && m.contains("write `tap = \"up\"` on one of them")),
+            && m.contains("write `tap = \"up\"` on `r2` (taps inward) or on `r1` (taps outward)")),
         "{errs:?}"
     );
 

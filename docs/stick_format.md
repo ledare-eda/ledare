@@ -2725,9 +2725,12 @@ What follows from the statements:
   `half_turn` the other side; a row turned t has as image under `mirror_y` the
   same side turned −t or the other side turned 180 − t, and under a `half_turn`
   the other side turned t or the same side turned t + 180; of rows of capacitor
-  units, opposite `legs`; of rows of resistors, opposite `tap`, neither with a
-  `|`, and neither paired with itself, since a row's tap stands on one side of
-  its strips; a `within` that names a resistor row whose `tap` faces outward
+  units, opposite `legs`; of rows of resistors, always opposite `tap`, neither
+  with a `|`, and neither paired with itself, since a row's tap stands on one
+  side of its strips — any `mirror_y`, or `half_turn` without `about`, that
+  pairs two rows of resistors makes them images and refuses two rows whose `tap`
+  stands on the same side, naming which row's `tap` to flip for inward or
+  outward taps; a `within` that names a resistor row whose `tap` faces outward
   carries that row's outer `body` rail with it), and checks each pair against
   the schematic's, capacitors' top plates against each other and resistors' ends
   and body nets against their mirror images (see

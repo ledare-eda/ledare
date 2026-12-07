@@ -703,8 +703,8 @@ fn images_pairs_resistor_rows_and_refuses_bad_resistor_pairs() {
                  resistors(\"u\", \"RA\", tap = \"down\"),\n\
                  resistors(\"l\", \"RB\", tap = \"down\", turned = [\"RB\"]),\n\
              ], images = [(\"u\", \"l\")])\n",
-            "`images` pairs `u` and `l`, whose taps both stand down: write one's `tap` the other \
-             way",
+            "`images` pairs `u` and `l`, whose taps both stand down: write `tap = \"up\"` on `l` \
+             (taps inward) or on `u` (taps outward)",
         ),
         (
             "place_rows([\n\

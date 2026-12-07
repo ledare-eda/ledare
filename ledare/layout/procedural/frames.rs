@@ -241,10 +241,16 @@ fn images_in(
                 )));
             }
             if ra.tap == rb.tap {
+                let tap = ra.tap.str().unwrap_or("down");
+                let (other, inward, outward) = if tap == "down" {
+                    ("up", lower_name, upper_name)
+                } else {
+                    ("down", upper_name, lower_name)
+                };
                 return Err(call.fail(format!(
-                    "`images` pairs `{upper_name}` and `{lower_name}`, whose taps both stand {}: \
-                     write one's `tap` the other way",
-                    ra.tap.str().unwrap_or("down")
+                    "`images` pairs `{upper_name}` and `{lower_name}`, whose taps both stand \
+                     {tap}: write `tap = \"{other}\"` on `{inward}` (taps inward) or on \
+                     `{outward}` (taps outward)"
                 )));
             }
         }
