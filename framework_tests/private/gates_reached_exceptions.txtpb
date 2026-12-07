@@ -8,6 +8,10 @@ target: "gates_reached"
 target: "gates_reached_long"
 target: "gates_reached_marked"
 target: "gates_reached_long_marked"
+target: "gates_reached_diagram"
+target: "gates_reached_diagram_long"
+target: "gates_reached_diagram_marked"
+target: "gates_reached_diagram_long_marked"
 
 unchecked {
   check: "electromigration"

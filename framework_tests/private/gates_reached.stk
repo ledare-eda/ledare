@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The stick diagram of gates_reached, Ledare's specimen of a joint, the twin of its procedural
+    layout, gates_reached.stk.star: the PMOSes' row over the NMOSes', between the supplies' tap
+    rows, inverter A left of the cell's middle and B right of it. Each inverter's wire of its gate
+    takes both rows' gate straps and its column, written outwards of both, which rises on m3 to the
+    top edge, the gate's pin. Where the two straps stand too near across for a via each and too far
+    off for one, as in six of its eight drawings, the expansion joins them on one via by a reach:
+    the strap nearer the middle, the wire's end, keeps its via, and the other's escape turns along
+    the track on m1 to it; sky130A's marked ones place them far enough apart for a via each. Each
+    output's PMOS drains are taken on m2 above their row and its NMOS drain below its row, joined by
+    the output's column, inside the gate's, its pin; each row's sources are strapped to its tap's
+    rail.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pmos, nmos, ground),
+                a_pin := column("a", to = "top", pin = True),
+                ya_pin := column("ya", pin = True),
+                yb_pin := column("yb", pin = True),
+                b_pin := column("b", to = "top", pin = True),
+                right_end(top, pmos, nmos, ground),
+            ],
+            rows = [
+                top := rail("vdd", contacts(pmos, "vdd"), pin = True),
+                t_drains := track(
+                    wire("ya", [contacts(pmos, "ya"), ya_pin]),
+                    wire("yb", [contacts(pmos, "yb"), yb_pin]),
+                ),
+                pmos := row("MPA MPB", sd = "up"),
+                t_gates := track(
+                    wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a")),
+                    wire("b", gate(pmos, "b"), gate(nmos, "b"), b_pin),
+                ),
+                nmos := row("MNA MNB", sd = "down"),
+                t_drain := track(
+                    wire("ya", [contacts(nmos, "ya"), ya_pin]),
+                    wire("yb", [contacts(nmos, "yb"), yb_pin]),
+                ),
+                ground := rail("vss", contacts(nmos, "vss"), pin = True),
+            ],
+        ),
+    ],
+)

@@ -9,8 +9,9 @@ nearer the middle. Its gate's wire runs on m2 between the rows from the
 NMOS's strap's via, which that strap's access lands, outwards to its column,
 which rises on m3 to the top edge, the gate's pin; the PMOS's strap reaches
 the via by a joint (`reach`), its escape turning along the track on m1 to it,
-as Stick's expansion will join two rows' gate straps too far apart across for
-one via and too near for two, the wire's last stop keeping the via. Each
+as Stick's expansion joins two rows' gate straps too far apart across for one
+via and too near for two, the wire's last stop keeping the via, which the
+block's diagram, gates_reached.stk, writes as a wire of both straps. Each
 row's sources are strapped on m1 to its tap's rail; each PMOS's drains are
 collected on m2 between its row and its tap, and its NMOS's drain is reached
 on m2 between its row and its tap, the two joined by the output's column on

@@ -211,7 +211,11 @@ joined to its metal through the joint, and takes the PDK's matched enclosure of
 its first cut on each metal that the PDK gives one for, which on gf180mcuD
 widens its pad on the track's metal too. A turn left unmarked is drawn as any
 junction. A procedural layout writes a joint with `reach`
-([procedural_layouts.md](procedural_layouts.md#the-routing)).
+([procedural_layouts.md](procedural_layouts.md#the-routing)), and Stick's
+expansion writes one for two rows' gate straps on one wire that stand too near
+across for a via each and that its rule takes
+([stick_format.md](stick_format.md#wires-and-joins)), refusing another net's
+escape across the piece before the lowering does.
 
 A bundle is an ordered set of native contacts. A native access chooses a
 vertical escape side and landing layer. A collector gathers a bundle onto a
