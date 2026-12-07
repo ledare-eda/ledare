@@ -665,6 +665,13 @@ pub struct Placement {
     /// drew with one cut, each by the head's pin (placement.proto's
     /// `Placed.head_cuts`).
     pub head_cuts: Vec<(String, Shape)>,
+    /// The shapes of the cells that the rows of cells place, every one at
+    /// every depth, on the layout's nets, where the rows put them, each with
+    /// its row of cells, as the stacking reads them (`stacking::Cells`):
+    /// none of `shapes`, which the drawing step draws, as it places the
+    /// cells instead. Frames side by side keep them from each other's
+    /// shapes, each owned by its row ([`facing_frame`]).
+    pub cell_shapes: Vec<(Shape, String)>,
 }
 
 fn moved(shape: &Shape, dx: i64, dy: i64) -> Shape {
@@ -3884,6 +3891,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
     let mut records = Records::default();
     let mut native: Vec<Row> = Vec::with_capacity(rows.len());
     let mut head_cuts: Vec<(String, Shape)> = Vec::new();
+    let mut cell_shapes: Vec<(Shape, String)> = Vec::new();
     for ((declaration, drawn), &offset) in rows
         .iter()
         .zip(placed.iter().rev())
@@ -3896,6 +3904,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 .find(|r| r.name == name)
                 .map(|r| r.drawn.moved(0, offset))
                 .expect("a row of cells as placed");
+            cell_shapes.extend(drawn.shapes().into_iter().map(|s| (s, name.clone())));
             native.push(instance_row(
                 tech,
                 declaration,
@@ -4288,6 +4297,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         beyond,
         sized,
         head_cuts,
+        cell_shapes,
     })
 }
 
@@ -4796,8 +4806,10 @@ fn planning_failure(error: planning::Error) -> Failure {
 /// shapes allow, but at least the gap stated from the one before. Placed
 /// again, `at` are each frame's gaps between its rows, and `apart` the gaps
 /// between the frames. A frame of `frames` that is None is an item given
-/// among them that is no frame. A meet among `meets` is refused, as frames
-/// side by side place no rows of cells yet.
+/// among them that is no frame. A frame's rows of cells stand among its
+/// rows as in one frame's, their cells' shapes among those that keep the
+/// frames apart; each meet of `meets` is the frame's whose two rows it
+/// joins, and one that joins rows of two frames is refused.
 #[allow(clippy::too_many_arguments)]
 pub fn place_frames(
     given: &Given<'_>,
@@ -4822,7 +4834,7 @@ pub fn place_frames(
 }
 
 /// Validate and place frames side by side (native.py's `_place_frames`),
-/// refusing a meet, which joins rows of cells, which they don't place yet.
+/// refusing a meet that joins rows of two frames.
 #[allow(clippy::too_many_arguments)]
 fn frames_placed(
     given: &Given<'_>,
@@ -4853,28 +4865,41 @@ fn frames_placed(
     if let Some(first) = twice.iter().next() {
         return refused(format!("place_frames repeats frame name {}", quoted(first)));
     }
-    // The frames' facing, here and in a lowering that places them again,
-    // reads the rows' shapes, of which a row of cells has none; and a meet
-    // joins rows of cells.
-    if let Some(meet) = meets.first() {
-        return refused(format!(
-            "{}: frames side by side don't place a meet yet, as they don't place rows of cells: \
-             place the rows of cells that it joins in one frame's rows (place_rows)",
-            located(&meet.source, &meet_repr(meet))
-        ));
-    }
-    if let Some(f) = frames
-        .iter()
-        .find(|f| f.rows.iter().any(|r| matches!(r, Native::Instances(_))))
-    {
-        return refused(format!(
-            "place_frames: frame {} holds a row of cells, which frames side by side don't \
-             place yet, as how near they stand reads the rows' shapes, of which the cells' are \
-             none: place a row of cells in one frame's rows (place_rows)",
-            quoted(&f.name)
-        ));
+    // Each meet joins two rows of one frame, edge to edge across a gap
+    // pinned at 0, and is that frame's; frames side by side stand by the
+    // rules between their shapes, their rows of cells' cells' among them,
+    // so that no row meets another frame's, nor does a cell abut another
+    // frame's cell. A meet that names no frame's row is the first frame's,
+    // whose placement refuses it.
+    let frame_of = |row: &str| {
+        frames
+            .iter()
+            .position(|f| f.rows.iter().any(|r| r.name_value().str() == Some(row)))
+    };
+    let mut own_meets: Vec<Vec<Meet>> = vec![Vec::new(); frames.len()];
+    for meet in meets {
+        let (a, b) = (frame_of(&meet.a.row), frame_of(&meet.b.row));
+        if let (Some(a), Some(b)) = (a, b)
+            && a != b
+        {
+            return refused(format!(
+                "{}: it joins row {} of frame {} to row {} of frame {}, but a meet joins two \
+                 rows of one frame: frames side by side stand as far apart as the rules \
+                 between their shapes ask, their cells' among them, so that no cell abuts \
+                 another frame's; join the two by the routing, or place both rows in one frame",
+                located(&meet.source, &meet_repr(meet)),
+                quoted(&meet.a.row),
+                quoted(&frames[a].name),
+                quoted(&meet.b.row),
+                quoted(&frames[b].name)
+            ));
+        }
+        own_meets[a.or(b).unwrap_or(0)].push(meet.clone());
     }
     unique_rows(&frames)?;
+    // An instance is one cell, placed once across the frames too.
+    let every_row: Vec<Native> = frames.iter().flat_map(|f| f.rows.iter().cloned()).collect();
+    placed_once(&every_row, "place_frames")?;
     let stated: Vec<StatedGap> = if gaps.is_empty() {
         vec![StatedGap::AtLeast(0); frames.len() - 1]
     } else {
@@ -4970,7 +4995,7 @@ fn frames_placed(
                     &gaps,
                     Some(&defaulted),
                     &own,
-                    &[],
+                    &own_meets[k],
                     &f.images,
                     &format!("frame {}", quoted(&f.name)),
                     &f.name,
@@ -4983,7 +5008,7 @@ fn frames_placed(
                 &f.gaps,
                 None,
                 &own,
-                &[],
+                &own_meets[k],
                 &f.images,
                 &format!("frame {}", quoted(&f.name)),
                 &f.name,
@@ -5198,9 +5223,16 @@ fn rail_middles(
             ))));
         };
         let Some(rail) = &row.rail else {
+            // A row of cells' cells' rails are its pins, of no row's.
+            let cells = if matches!(row.declaration, Native::Instances(_)) {
+                ": a frame of rows of cells aligns at a tap row that it holds, or at its top \
+                 or bottom"
+            } else {
+                ""
+            };
             return refused(format!(
                 "place_frames align={}: row {} of frame {} has no rail; frames align at named \
-                 rows' rails, a tap row's or a resistor row's tap's",
+                 rows' rails, a tap row's or a resistor row's tap's{cells}",
                 align.repr(),
                 quoted(name),
                 quoted(&f.name)
@@ -5232,8 +5264,21 @@ fn envelope(rows: &[Row]) -> Result<Rect> {
     Ok(devices::bounding(rows.iter().map(|r| r.envelope))?)
 }
 
-/// A frame's rows as the facing reads them.
+/// A frame's rows as the facing reads them: the rows' own shapes, then
+/// the shapes of the cells that its rows of cells place, at every depth, as
+/// the stacking reads them (`stacking::Cells`), each owned by its row of
+/// cells, so that it moves with the row, under the rules that the facing
+/// keeps between any two shapes (decisions/routing.md, "Frames of rows
+/// stand side by side, ...").
 fn facing_frame(native: &Placement) -> placed::facing::Frame<'_> {
+    fn spaced(s: &Shape) -> spacing::Shape<'_> {
+        spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        }
+    }
+    let cells = &native.cell_shapes;
     placed::facing::Frame {
         rows: native
             .rows
@@ -5245,16 +5290,17 @@ fn facing_frame(native: &Placement) -> placed::facing::Frame<'_> {
                 clearance: r.clearance,
             })
             .collect(),
-        shapes: spacing_shapes(&native.shapes),
-        owners: native
-            .shapes
-            .iter()
-            .map(|s| native.owners.get(s).map(String::as_str))
+        shapes: (native.shapes.iter())
+            .chain(cells.iter().map(|(s, _)| s))
+            .map(spaced)
             .collect(),
-        edges: native
-            .shapes
-            .iter()
+        owners: (native.shapes.iter())
+            .map(|s| native.owners.get(s).map(String::as_str))
+            .chain(cells.iter().map(|(_, row)| Some(row.as_str())))
+            .collect(),
+        edges: (native.shapes.iter())
             .map(|s| native.edges.get(s).cloned())
+            .chain(cells.iter().map(|_| None))
             .collect(),
     }
 }
@@ -5371,6 +5417,11 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         head_cuts: (native.head_cuts.iter())
             .map(|(name, cut)| (name.clone(), moved(cut, dx, dy)))
             .collect(),
+        cell_shapes: native
+            .cell_shapes
+            .iter()
+            .map(|(s, row)| (moved(s, dx, dy), row.clone()))
+            .collect(),
         ..native.clone()
     }
 }
@@ -5461,7 +5512,12 @@ fn merged(
             rows: native.rows.iter().map(|r| r.name.clone()).collect(),
             offset: dx,
             envelope: envelope(&native.rows)?,
-            extent: devices::bounding(native.shapes.iter().map(|s| s.rect))?,
+            // Every shape that it draws, its rows of cells' cells' too.
+            extent: devices::bounding(
+                (native.shapes.iter())
+                    .chain(native.cell_shapes.iter().map(|(s, _)| s))
+                    .map(|s| s.rect),
+            )?,
             shapes: native.shapes.clone(),
         });
     }
@@ -5536,6 +5592,10 @@ fn merged(
         head_cuts: placed
             .iter()
             .flat_map(|n| n.head_cuts.iter().cloned())
+            .collect(),
+        cell_shapes: placed
+            .iter()
+            .flat_map(|n| n.cell_shapes.iter().cloned())
             .collect(),
     })
 }

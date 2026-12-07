@@ -270,9 +270,14 @@ message Frame {
   int64 offset = 3;
   // The box of its rows' envelopes.
   ledare.Rect envelope = 4;
-  // The box of every shape that it draws.
+  // The box of every shape that it draws, its rows of cells' cells' among
+  // them.
   ledare.Rect extent = 5;
-  // Those shapes.
+  // Its rows' shapes, as `Rows.shapes` holds them, which the frames' facing
+  // keeps apart from the other frames' (rows/facing.rs): placement gives its
+  // rows' own; a lowering's request, whose `Rows.shapes` holds the cells that
+  // the rows of cells place, then its rows of cells' cells' shapes, each owned
+  // by its row (draw/lowering_request.rs).
   repeated ledare.Shape shapes = 6;
 }
 

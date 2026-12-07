@@ -705,8 +705,143 @@ mod rows_of_cells {
         assert!(sky.no_layers.is_empty());
     }
 
+    /// A frame of `rows` named `name`, of no gaps or images stated.
+    fn frame(name: &str, rows: Vec<Native>) -> Option<Frame> {
+        Some(Frame {
+            name: name.to_string(),
+            rows,
+            gaps: Vec::new(),
+            images: Vec::new(),
+        })
+    }
+
+    /// `frames` placed side by side on `pdk`, aligned at their tops, with
+    /// `meets`, of `module`'s instances.
+    fn beside(
+        pdk: &str,
+        module: &str,
+        frames: &[Option<Frame>],
+        meets: &[Meet],
+    ) -> Placing<Placement> {
+        given_in(pdk, module, |given| {
+            place_frames(
+                given,
+                frames,
+                &[],
+                &Value::from("top"),
+                &[],
+                None,
+                None,
+                meets,
+            )
+        })
+    }
+
+    /// Frame `k` of `placed`, frames side by side, as the facing reads it
+    /// where it stands: its rows, its own shapes and its rows of cells'
+    /// cells', as `place_frames` read it beside the frames before it.
+    fn frame_alone(placed: &Placement, k: usize) -> Placement {
+        let frame = &placed.frames[k];
+        Placement {
+            rows: (placed.rows.iter())
+                .filter(|r| r.frame == frame.name)
+                .cloned()
+                .collect(),
+            shapes: frame.shapes.clone(),
+            cell_shapes: (placed.cell_shapes.iter())
+                .filter(|(_, row)| frame.rows.contains(row))
+                .cloned()
+                .collect(),
+            ..placed.clone()
+        }
+    }
+
     #[test]
-    fn an_instance_is_placed_once_and_frames_side_by_side_place_none() {
+    fn frames_side_by_side_stand_as_far_apart_as_their_cells_shapes_ask() {
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let found = beside(
+                pdk,
+                "top",
+                &[
+                    frame("left", vec![cells_row(&["X1"])]),
+                    frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                ],
+                &[],
+            )
+            .expect("frames side by side place a row of cells");
+            let tech = tech(pdk);
+            // The cells stand in the left frame, which their shapes span,
+            // the instance placed once, as in one frame.
+            let [left, right] = found.frames.as_slice() else {
+                panic!("two frames");
+            };
+            assert_eq!(left.rows, vec!["stages".to_string()], "{pdk}");
+            let placements: Vec<&str> = (found.rows.iter())
+                .flat_map(|r| r.placements.iter().map(|p| p.name.as_str()))
+                .collect();
+            assert_eq!(placements, vec!["X1"], "{pdk}");
+            assert!(!found.cell_shapes.is_empty(), "{pdk}");
+            assert!(
+                found.cell_shapes.iter().all(|(_, row)| row == "stages"),
+                "{pdk}"
+            );
+            let cells = devices::bounding(found.cell_shapes.iter().map(|(s, _)| s.rect))
+                .expect("a box");
+            assert!(left.extent.contains(&cells), "{pdk}");
+            // None of the cells' shapes is among the rows' own, which the
+            // drawing step draws, as it places the cell.
+            assert!(left.shapes.is_empty(), "{pdk}");
+            // The right frame stands as near the left as the rules between
+            // its shapes and the cells' allow, on the grid: there, they ask
+            // nothing more, and a grid step nearer, they ask for a move.
+            let views = [facing_frame(&frame_alone(&found, 0))];
+            let there = frame_alone(&found, 1);
+            let asked = |dx: i64| {
+                placed::facing::clearance(
+                    &tech,
+                    LeastRows::default(),
+                    &views,
+                    &facing_frame(&shifted(&there, dx, 0)),
+                )
+                .expect("the rules")
+            };
+            assert_eq!(asked(0), 0, "{pdk}");
+            assert!(asked(-tech.grid()) > 0, "{pdk}");
+            assert!(right.envelope.x0 > left.envelope.x1, "{pdk}");
+        }
+    }
+
+    #[test]
+    fn an_instance_is_placed_once_across_frames_side_by_side_too() {
+        let found = beside(
+            "sky130A",
+            "top",
+            &[
+                frame("left", vec![cells_row(&["X1"])]),
+                frame(
+                    "right",
+                    vec![match cells_row(&["X1"]) {
+                        Native::Instances(i) => Native::Instances(Instances {
+                            name: Value::from("again"),
+                            ..i
+                        }),
+                        _ => unreachable!(),
+                    }],
+                ),
+            ],
+            &[],
+        );
+        assert_eq!(
+            found,
+            Err(Failure::Error(Error::Rows(
+                "place_frames places X1 in two rows of cells; an instance is placed once"
+                    .to_string()
+            )))
+        );
+    }
+
+    #[test]
+    fn an_instance_is_placed_once() {
         assert_eq!(
             placed(
                 "sky130A",
@@ -724,36 +859,6 @@ mod rows_of_cells {
             Err(Failure::Error(Error::Rows(
                 "place_rows places X2 in two rows of cells; an instance is placed once".to_string()
             )))
-        );
-        let frame = |name: &str, rows: Vec<Native>| {
-            Some(Frame {
-                name: name.to_string(),
-                rows,
-                gaps: Vec::new(),
-                images: Vec::new(),
-            })
-        };
-        let found = given("sky130A", |given| {
-            place_frames(
-                given,
-                &[
-                    frame("left", vec![cells_row(&["X1"])]),
-                    frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
-                ],
-                &[],
-                &Value::from("top"),
-                &[],
-                None,
-                None,
-                &[],
-            )
-        });
-        let Err(Failure::Error(Error::Rows(words))) = found else {
-            panic!("frames side by side with a row of cells are refused");
-        };
-        assert!(
-            words.starts_with("place_frames: frame 'left' holds a row of cells"),
-            "{words}"
         );
     }
 
@@ -1128,41 +1233,77 @@ mod rows_of_cells {
                  touch: a meet joins the pins of two neighbouring rows"
             )
         );
-        // Frames side by side, which place no rows of cells, place no meet.
-        let found = given_in("sky130A", "dac", |given| {
-            place_frames(
-                given,
-                &[
-                    Some(Frame {
-                        name: "left".to_string(),
-                        rows: vec![tap("ground", "vss"), mos("nmos", "MN", "up")],
-                        gaps: Vec::new(),
-                        images: Vec::new(),
-                    }),
-                    Some(Frame {
-                        name: "right".to_string(),
-                        rows: vec![tap("tie", "vss"), mos("other", "MN", "up")],
-                        gaps: Vec::new(),
-                        images: Vec::new(),
-                    }),
-                ],
-                &[],
-                &Value::from("top"),
-                &[],
-                None,
-                None,
-                &dac_meets(),
-            )
-        });
-        let Err(Failure::Error(Error::Rows(words))) = found else {
-            panic!("frames side by side with a meet are refused: {found:?}");
-        };
-        assert!(
-            words.starts_with(&format!(
-                "{opening}frames side by side don't place a meet yet"
-            )),
-            "{words}"
+        // Frames side by side: a meet joins two rows of one frame, and one
+        // whose rows stand in two frames is refused, as the frames stand by
+        // the rules between their shapes.
+        let [comparator, arrays] = <[Native; 2]>::try_from(dac_rows()).expect("two rows");
+        let found = beside(
+            "sky130A",
+            "dac",
+            &[
+                frame("upper", vec![comparator]),
+                frame("lower", vec![arrays]),
+            ],
+            &dac_meets(),
         );
+        let Err(Failure::Error(Error::Rows(words))) = found else {
+            panic!("a meet across frames is refused: {found:?}");
+        };
+        assert_eq!(
+            words,
+            format!(
+                "{opening}it joins row 'comparator' of frame 'upper' to row 'arrays' of frame \
+                 'lower', but a meet joins two rows of one frame: frames side by side stand as \
+                 far apart as the rules between their shapes ask, their cells' among them, so \
+                 that no cell abuts another frame's; join the two by the routing, or place both \
+                 rows in one frame"
+            )
+        );
+    }
+
+    #[test]
+    fn a_meet_of_one_frame_s_rows_stands_beside_another_frame() {
+        // The DAC's comparator over its arrays, their meets' pins touching,
+        // as in one frame, in a frame beside one of a tap and a transistor.
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let alone = dac(pdk, &dac_rows(), &[StatedGap::Nm(0)], &dac_meets())
+                .expect("the DAC's rows placed alone");
+            let found = given_in(pdk, "dac", |given| {
+                place_frames(
+                    given,
+                    &[
+                        Some(Frame {
+                            name: "dac".to_string(),
+                            rows: dac_rows(),
+                            gaps: vec![StatedGap::Nm(0)],
+                            images: Vec::new(),
+                        }),
+                        frame("beside", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                    ],
+                    &[],
+                    &Value::from("top"),
+                    &[],
+                    None,
+                    None,
+                    &dac_meets(),
+                )
+            })
+            .expect("a meet of one frame's rows placed beside another frame");
+            // The DAC's frame stands first, where its rows stand alone, its
+            // cells where the meets put them.
+            let at = |placed: &Placement| -> Vec<(String, geometry::Transform)> {
+                (placed.rows.iter())
+                    .flat_map(|r| r.placements.iter())
+                    .map(|p| (p.name.clone(), p.transform))
+                    .collect()
+            };
+            let theirs: Vec<_> = at(&found)
+                .into_iter()
+                .filter(|(name, _)| name != "MN")
+                .collect();
+            assert_eq!(theirs, at(&alone), "{pdk}");
+            assert_eq!(found.frames[0].offset, 0, "{pdk}");
+        }
     }
 
     #[test]

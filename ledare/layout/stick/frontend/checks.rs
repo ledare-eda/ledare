@@ -4767,19 +4767,6 @@ impl<'a> Checker<'a> {
                 ),
             );
         }
-        // The rows' placement places rows of cells in a layout of one
-        // frame alone: it doesn't place them in frames side by side.
-        if self.v.frames.len() > 1 {
-            self.fail(
-                range,
-                format!(
-                    "a `meet` in a layout of {} frames: the rows' placement doesn't place rows of \
-                     cells in frames side by side, so a meet stands in a layout of one frame",
-                    self.v.frames.len()
-                ),
-            );
-            return false;
-        }
         let place = |band: Id| {
             self.v.frames.iter().enumerate().find_map(|(f, &frame)| {
                 let rows = &self.v.frame(frame).rows;
@@ -4813,6 +4800,19 @@ impl<'a> Checker<'a> {
                     "{} stands below {}: `meet`'s `a` is the row above, so write {}'s set first",
                     self.name(upper),
                     self.name(lower),
+                    self.name(lower)
+                ),
+            ),
+            // Frames side by side stand as far apart as the rules between
+            // their shapes ask, so that no two rows of two frames meet.
+            (Some((f, _)), Some((g, _))) if f != g => self.fail(
+                range,
+                format!(
+                    "{} and {} stand in two frames, and a `meet` joins two rows of one frame: \
+                     frames side by side stand as far apart as the rules between their shapes \
+                     ask, their cells' among them, so join the two by the routing, or draw \
+                     both rows in one frame",
+                    self.name(upper),
                     self.name(lower)
                 ),
             ),
