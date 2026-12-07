@@ -2418,6 +2418,64 @@ fn a_subcell_that_holds_some_of_a_group_pins_every_gap_between_its_rows() {
 }
 
 #[test]
+fn a_subcell_that_draws_a_capacitor_in_part_holds_its_count_of_its_units() {
+    // C1 and C2, a group that asks for a common centroid here, C1 of four
+    // units: the subcell `half`, whose part draws one of C1's units, some
+    // and not all, holds that one against the group's five, not C1's four,
+    // as the host's guard reads a part (`Part::holds`).
+    let text = |statements: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(one, ground),
+                right_end(one, ground),
+            ],
+            rows = [
+                one := capacitors(\"C1\", contacts = \"left\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [{statements}],
+)
+"
+        )
+    };
+    let grouped = |facts: &mut Facts| {
+        facts.units.insert("C1".to_string(), 4);
+        facts.groups.push(stick_frontend::MatchGroup {
+            members: vec!["C1".to_string(), "C2".to_string()],
+            equal_metal_coverage: false,
+            no_unrelated_conductors: false,
+            common_centroid: true,
+            equal_second_moments: false,
+        });
+    };
+    let as_half = |variant: &mut stick_frontend::Variant| {
+        variant.part = Some(stick_frontend::Part {
+            name: "half".to_string(),
+            devices: vec!["C1".to_string()],
+            units: vec![("C1".to_string(), 1)],
+            ..Default::default()
+        })
+    };
+    let found = expanded_placed_then(&text(""), grouped, as_half)
+        .err()
+        .unwrap_or_default();
+    assert!(
+        found.iter().any(|m| m.starts_with(
+            "the subcell `half` draws 1 of the 5 units of the group C1/C2, some and not all, and \
+             the lowering derives the gap one to ground"
+        )),
+        "{found:?}"
+    );
+    // Pinned: nothing.
+    assert!(expanded_placed_then(&text("exact_gap(one, ground, 5000)"), grouped, as_half).is_ok());
+}
+
+#[test]
 fn a_row_of_cells_counts_its_subcells_units_of_a_group() {
     // A row of cells of the subcell `half`, of MA, over a row of MB across a
     // gap that the lowering derives: MA stands wholly above it and MB wholly

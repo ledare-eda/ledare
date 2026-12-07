@@ -420,6 +420,8 @@ fn main() {
             subcells: Vec::new(),
             ports: strings(&["bias", "tail", "vss"]),
             axis: false,
+            units: Vec::new(),
+            pictured: Vec::new(),
         }
     );
     assert_eq!(
@@ -431,6 +433,8 @@ fn main() {
             subcells: Vec::new(),
             ports: strings(&["outn", "outp", "vdd"]),
             axis: true,
+            units: Vec::new(),
+            pictured: Vec::new(),
         }
     );
     // A derived source is its scope printed apart, without notes, whose
@@ -631,6 +635,8 @@ fn main() {
             subcells: strings(&["load"]),
             ports: strings(&["outn", "outp", "vdd"]),
             axis: true,
+            units: Vec::new(),
+            pictured: Vec::new(),
         }
     );
     assert_eq!(at("subcells/level_2/load/part.binpb"), part("load"));
