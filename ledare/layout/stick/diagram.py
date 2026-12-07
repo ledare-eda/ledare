@@ -303,23 +303,25 @@ _GONE = 1.0
 def _stop(process: subprocess.Popen[str]) -> None:
     """`process`, which leads a session of its own, killed with every
     process of its group, and waited for, its output read to its end. A
-    group that is gone has nothing left to kill. Darwin refuses to signal
-    a group whose processes have all exited, unwaited for (EPERM), as
-    where the deadline passes as the program exits: such a group is gone
-    once the program is waited for (`_gone`). A refusal of any other
-    group, which may hold a process still running that the signal can't
-    reach, closes the pipes and is raised, so that no wait on that
-    process, or on a pipe that it holds open, holds the run."""
+    group that is gone has nothing left to kill. A group that refuses the
+    signal (EPERM) has its pipes closed, unread, as a process that the
+    signal didn't reach, of the group or one of its own, may hold them
+    open. Darwin refuses to signal a group whose processes have all
+    exited, unwaited for, as where the deadline passes as the program
+    exits: such a group is gone once the program is waited for (`_gone`).
+    The refusal of any other group is raised, so that no wait on a process
+    that the signal can't reach holds the run."""
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
     except PermissionError:
-        if not _gone(process):
-            for pipe in (process.stdout, process.stderr):
-                if pipe is not None:
-                    pipe.close()
-            raise
+        for pipe in (process.stdout, process.stderr):
+            if pipe is not None:
+                pipe.close()
+        if _gone(process):
+            return
+        raise
     process.communicate()
 
 
