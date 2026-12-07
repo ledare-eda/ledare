@@ -1040,10 +1040,20 @@ fn non_unit_coefficients_round_inward_for_both_signs() {
         (6, -1),
         (7, -1),
     ];
-    let exact = solved(&arrays, &[&lead], &[0, 1, 2, 3, 8, 9, 10, 11], &[], 20.0).unwrap();
-    assert_eq!(exact.outcome, Outcome::Optimal);
-    assert_eq!(exact.point, [3, -2, 3, -2, 2, -3, 2, -3, -2, 3, -2, 3]);
-    assert_eq!(exact.solves, 1);
+    let expected = [3, -2, 3, -2, 2, -3, 2, -3, -2, 3, -2, 3];
+    // Run each tie on its own so the locked lead equality can't fix a later
+    // tie once the earlier seven are fixed; every single rounded bound is
+    // strictly necessary to skip its own tie solve.
+    for tie in [0, 1, 2, 3, 8, 9, 10, 11] {
+        let exact = solved(&arrays, &[&lead], &[tie], &[], 20.0).unwrap();
+        assert_eq!(exact.outcome, Outcome::Optimal);
+        assert_eq!(exact.point, expected);
+        assert_eq!(exact.solves, 1, "tie {tie} was not settled by propagation");
+    }
+    let all = solved(&arrays, &[&lead], &[0, 1, 2, 3, 8, 9, 10, 11], &[], 20.0).unwrap();
+    assert_eq!(all.outcome, Outcome::Optimal);
+    assert_eq!(all.point, expected);
+    assert_eq!(all.solves, 1);
 
     // Soundness check for negative-numerator ceiling and positive-numerator
     // floor: neither 2x >= -5 nor -2y >= -5 may over-tighten past -2 or 2.
@@ -1110,9 +1120,12 @@ fn creeping_parallel_bounds_terminate_and_stay_exact() {
 
 #[test]
 fn repeated_tightening_on_a_high_degree_column_stays_bounded() {
-    // n one-term rows x >= 1 through x >= n in ascending order: each row
-    // tightens x and scans its adjacency list, which would take Theta(n^2)
-    // without charging adjacency scans to the propagation step budget.
+    // n one-term rows x >= 1 through x >= n in ascending order with x in
+    // [0, n]: each row tightens x and scans its n-entry adjacency list, so
+    // charging adjacency scans to the propagation step budget stops
+    // propagation before reaching n and falls back to CP-SAT for the tie
+    // solve (2 solves). Without adjacency charging, propagation would scan
+    // all n^2 entries, reach x = n, and skip the tie solve (1 solve).
     let n: i64 = 2_500;
     let mut owned: Vec<OwnedRow> = Vec::with_capacity(n as usize);
     for k in 1..=n {
@@ -1124,16 +1137,19 @@ fn repeated_tightening_on_a_high_degree_column_stays_bounded() {
         .collect();
     let mut arrays = rows(&refs, 1, 0);
     arrays.column_lower[0] = 0;
-    arrays.column_upper[0] = n + 1;
+    arrays.column_upper[0] = n;
     let result = solved(&arrays, &[&[]], &[0], &[], 20.0).unwrap();
     assert_eq!(result.outcome, Outcome::Optimal);
     assert_eq!(result.point, [n]);
+    assert_eq!(result.solves, 2);
 }
 
 #[test]
 fn extreme_row_activity_is_rejected_without_int128_overflow() {
     // Five terms of magnitude 2^63 on a column with reach 2^62 - 2 would wrap
     // signed 128-bit arithmetic if accumulated before checking kMostActivity.
+    // Assert Ledare's own row-validation error rather than a downstream CP-SAT
+    // model-validation failure.
     let reach: i64 = (1_i64 << 62) - 2;
     let terms = [
         (0, i64::MIN),
@@ -1145,10 +1161,10 @@ fn extreme_row_activity_is_rejected_without_int128_overflow() {
     let mut arrays = rows(&[(&terms, Some(0), None)], 1, 0);
     arrays.column_lower[0] = -reach;
     arrays.column_upper[0] = reach;
-    let err = solved(&arrays, &[&[]], &[0], &[], 20.0).unwrap_err();
+    let message = failed(solved(&arrays, &[&[]], &[0], &[], 20.0));
     assert!(
-        err.to_string().contains("overflow"),
-        "unexpected error: {err}"
+        message.contains("row 0's terms could overflow at the box's corners"),
+        "unexpected error: {message}"
     );
 }
 
