@@ -180,7 +180,10 @@ filled in; the build's circuit reads each of the variant's own children's built
 circuits. The two take the same route where a child's parameters say everything
 of its circuit, which is the claim that a variant's "same programs on the same
 file" rests on, and no test of a variant, of one with its own `children`, or of
-a sweep's, checks it.
+a sweep's, checks it. A drawn schematic's two builds differ in one input more:
+the build's action gives the front end its children's symbols (`--child-symbol`,
+ledare/schematic/procedural/script.bzl), and the Python gives it their circuits
+alone.
 
 Step 1's comparison is that test: it holds the two programs' messages alike for
 every check that names no program of its own, variants' and sweeps' among them,
@@ -263,9 +266,9 @@ failure prints is not held alike either: it is decided, not found.
   circuit has no generator to run again.
 - **A traceback as an error's words.** A case that raises something that it
   doesn't expect is recorded with Python's traceback, its paths made portable.
-  In Rust the places case reports what it is written to find, and any other
-  failure fails the action with its message. The determinism case is
-  [Open](#open), 2's.
+  In Rust, places that can't be found fail the action, as they do today, with
+  the words that the places case gives them as its message, and any other
+  failure fails it with its own. The determinism case is [Open](#open), 2's.
 - **Finding the places later.** Nothing was deferred in the action
   ([above](#where-the-code-stands)), so nothing changes.
 

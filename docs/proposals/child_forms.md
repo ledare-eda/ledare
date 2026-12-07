@@ -579,11 +579,12 @@ network, good for gain and power and approximate for 12-bit settling.
    of the forms, its words, its record of the stress with whose choice it is,
    and the spec test's lines. Two specimens in `framework_tests/private`, on
    both PDKs: the buffer with both stages extracted, whose own verification adds
-   a Monte Carlo test of the fixture that its driver is in; and a parent of the
-   buffer with the buffer extracted, whose bench probes `mid`. Recorded in
-   decisions/specs.md, whose entry on the check before layout gains that such a
-   variant's reads its children's layouts, and in decisions/blocks.md, and
-   written in docs/writing_a_block.md's "Variants" and "Blocks of blocks".
+   a Monte Carlo test of the fixture that its driver is in; and a parent of
+   `//blocks/buffer`, the laid-out block, with it extracted, whose bench probes
+   `mid`. Recorded in decisions/specs.md, whose entry on the check before layout
+   gains that such a variant's reads its children's layouts, and in
+   decisions/blocks.md, and written in docs/writing_a_block.md's "Variants" and
+   "Blocks of blocks".
 
 5. **The view and the summary.** The toggle, the box, the badges and the tree,
    described in docs/bench_format.md.
