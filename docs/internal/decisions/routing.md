@@ -4255,19 +4255,22 @@ where the rows leave it open, so that every coordinate is what solving it would
 give: `cpsat.cc`'s `Settled` runs exact 128-bit integer domain propagation
 across every row (original rows, locked lead optima, reflections, and big-M rows
 once their binaries fix) alongside the groups that others determine, starting
-from each column's own bounds or the box, with a deterministic per-row pop cap
-(`64 + 4 * terms`) that keeps worst-case work O(rows + nonzeros) even on
-creeping nearly-parallel bounds; a column whose bounds meet is fixed at that
-unique value (eliminating it from later models), and a tie already at its proven
-lower bound isn't solved. This replaces an earlier equality-and-difference-graph
-`Settled` (commit 2d555d169) that built its difference graph once before binary
-ties ran and ignored 3-term big-M rows even after their binaries fixed: on the
-decide pass at `kTieRun = 24`, it cuts `folded_cascode` on gf180mcuD from 1,040
-coordinate tie solves to 130 (24.2 s to 12.0 s, 52.3 to 19.7 deterministic
-units), `current_dac` on gf180mcuD from 632 to 0 (12.4 s to 5.6 s, 33.5 to 9.9
-units), and `mirror_bank` on gf180mcuD from 437 to 8 (3.5 s to 1.9 s, 10.6 to
-5.5 units), with bit-for-bit identical layouts. A run of binary ties, as many as
-24 in a row (cpsat.cc's `kTieRun`), is one solve, each weighted by twice the
+from each column's own bounds or the box; both term visits and column-adjacency
+scans are charged against a deterministic propagation step budget
+(`1024 * (rows + nonzeros + 1)`) so propagation work across the solve stays
+O(rows + nonzeros) even on high-degree columns, wide rows, or creeping
+nearly-parallel bounds, falling back to CP-SAT tie solves if the budget runs
+out. A column whose bounds meet is fixed at that unique value (eliminating it
+from later models), and a tie already at its proven lower bound isn't solved.
+This replaces an earlier equality-and-difference-graph `Settled` (commit
+2d555d169) that built its difference graph once before binary ties ran and
+ignored 3-term big-M rows even after their binaries fixed: on the decide pass at
+`kTieRun = 24`, it cuts `folded_cascode` on gf180mcuD from 1,040 coordinate tie
+solves to 130 (24.2 s to 12.0 s, 52.3 to 19.7 deterministic units),
+`current_dac` on gf180mcuD from 632 to 0 (12.4 s to 5.6 s, 33.5 to 9.9 units),
+and `mirror_bank` on gf180mcuD from 437 to 8 (3.5 s to 1.9 s, 10.6 to 5.5
+units), with bit-for-bit identical layouts. A run of binary ties, as many as 24
+in a row (cpsat.cc's `kTieRun`), is one solve, each weighted by twice the
 weights of those after it: of two points of 0s and 1s, the one less at the run's
 first column where they differ is less by these weights, so it gives what
 solving each in turn gives. The current DAC's decide pass on gf180mcuD broke 250

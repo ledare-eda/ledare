@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -88,19 +89,22 @@ absl::int128 Magnitude(int64_t value) {
   return value < 0 ? -absl::int128{value} : absl::int128{value};
 }
 
-// The most that the terms can add up to, in magnitude, within the columns'
-// bounds.
-absl::int128 MostActivity(absl::Span<const int32_t> columns,
-                          absl::Span<const int64_t> coefficients,
-                          const Rows& rows) {
+// Whether the terms could add up to more than kMostActivity in magnitude
+// within the columns' bounds. Returns as soon as the running sum exceeds
+// kMostActivity so extreme inputs can't overflow int128 (each product fits in
+// 2^126, and kMostActivity + 2^126 < 2^127).
+bool ExceedsMostActivity(absl::Span<const int32_t> columns,
+                         absl::Span<const int64_t> coefficients,
+                         const Rows& rows) {
   absl::int128 most = 0;
   for (size_t i = 0; i < columns.size(); ++i) {
     const absl::int128 reach =
         std::max(Magnitude(ColumnUpper(rows, columns[i])),
                  Magnitude(ColumnLower(rows, columns[i])));
     most += reach * Magnitude(coefficients[i]);
+    if (most > kMostActivity) return true;
   }
-  return most;
+  return false;
 }
 
 absl::Status CheckColumns(absl::Span<const int32_t> columns, int num_columns) {
@@ -221,7 +225,7 @@ absl::StatusOr<std::vector<Row>> RowsOf(const Rows& rows) {
     Row row{rows.columns.subspan(begin, size),
             rows.coefficients.subspan(begin, size), rows.lower[r],
             rows.upper[r]};
-    if (MostActivity(row.columns, row.coefficients, rows) > kMostActivity) {
+    if (ExceedsMostActivity(row.columns, row.coefficients, rows)) {
       return absl::InvalidArgumentError(absl::StrCat(
           "row ", r, "'s terms could overflow at the box's corners"));
     }
@@ -553,10 +557,13 @@ absl::StatusOr<Minimized> MinimizeRows(
 // their binaries fix) and the columns that others determine. Bounds start at
 // each column's own bounds (or the box [-kBox, kBox]) and only tighten as
 // ties are fixed; a column whose bounds meet is fixed at that unique value,
-// and a tie already at its proven lower bound needs no solve. A per-row
-// propagation cap keeps worst-case work O(rows + nonzeros) and deterministic
-// even on creeping nearly-parallel bounds (stopping propagation early only
-// leaves bounds looser, never unsound).
+// and a tie already at its proven lower bound needs no solve. Both term visits
+// and column-adjacency scans are charged against a deterministic propagation
+// step budget proportional to rows + nonzeros, keeping propagation work
+// O(rows + nonzeros) across the solve even on high-degree columns, wide rows,
+// or creeping nearly-parallel bounds; if the budget runs out, propagation stops
+// (leaving bounds looser, never unsound) while fixed columns and determined
+// groups continue to be tracked and remaining open ties fall back to CP-SAT.
 class Settled {
  public:
   Settled(absl::Span<const Row> rows, const Rows& bounds, const Levels& levels,
@@ -572,6 +579,7 @@ class Settled {
       upper_[column] = ColumnUpper(bounds, column);
     }
     rows_.reserve(rows.size());
+    uint64_t total_terms = 0;
     for (const Row& row : rows) {
       if (row.lower == kNoLower && row.upper == kNoUpper) continue;
       // Combine duplicate columns in 128 bits and drop zeroed terms: a column
@@ -599,10 +607,15 @@ class Settled {
       for (const Term& term : terms) {
         rows_of_[term.column].push_back(row_index);
       }
-      const size_t limit = kMaxRowPopsBase + 4 * terms.size();
-      rows_.push_back(CanonicalRow{std::move(terms), row.lower, row.upper,
-                                   /*pops=*/0, limit});
+      total_terms += static_cast<uint64_t>(terms.size());
+      rows_.push_back(CanonicalRow{std::move(terms), row.lower, row.upper});
     }
+    const uint64_t units =
+        static_cast<uint64_t>(rows_.size()) + total_terms + 1;
+    const uint64_t max_units =
+        std::numeric_limits<uint64_t>::max() / kPropagationStepsPerUnit;
+    step_limit_ = units >= max_units ? std::numeric_limits<uint64_t>::max()
+                                     : units * kPropagationStepsPerUnit;
     in_queue_.assign(rows_.size(), false);
     for (size_t g = 0; g + 1 < levels.before_starts.size(); ++g) {
       std::vector<int32_t> before(
@@ -648,11 +661,10 @@ class Settled {
   }
 
  private:
-  // Per-row propagation cap: `kMaxRowPopsBase + 4 * terms.size()`, so total
-  // propagation work across a solve stays O(rows + nonzeros) and creeping
-  // two-variable cycles terminate quickly while wide locked-objective rows
-  // still propagate as each of their variables fixes.
-  static constexpr size_t kMaxRowPopsBase = 64;
+  // Global propagation step budget per (row + nonzero): bounds total term
+  // visits and adjacency scans across the entire solve at O(rows + nonzeros).
+  // Real blocks stay well below this (folded_cascode ~164x, double_tail ~315x).
+  static constexpr uint64_t kPropagationStepsPerUnit = 1024;
 
   struct Term {
     int32_t column;
@@ -663,8 +675,6 @@ class Settled {
     std::vector<Term> terms;
     int64_t lower;
     int64_t upper;
-    size_t pops;
-    size_t pop_limit;
   };
 
   // Exact ceil(num / den) for den > 0.
@@ -680,10 +690,17 @@ class Settled {
   }
 
   void Enqueue(int row_index) {
-    if (!in_queue_[row_index] &&
-        rows_[row_index].pops < rows_[row_index].pop_limit) {
+    if (steps_ < step_limit_ && !in_queue_[row_index]) {
       in_queue_[row_index] = true;
       queue_.push_back(row_index);
+    }
+  }
+
+  void EnqueueColumnRows(int32_t column) {
+    for (const int row_index : rows_of_[column]) {
+      if (steps_ >= step_limit_) return;
+      ++steps_;
+      Enqueue(row_index);
     }
   }
 
@@ -697,7 +714,7 @@ class Settled {
       fixed_[column] = true;
       lower_[column] = point[column];
       upper_[column] = point[column];
-      for (const int row_index : rows_of_[column]) Enqueue(row_index);
+      EnqueueColumnRows(column);
       for (const int g : by_[column]) {
         if (--unfixed_[g] == 0) {
           for (const int32_t other : determined_[g]) {
@@ -711,12 +728,17 @@ class Settled {
   void Propagate(absl::Span<const int64_t> point) {
     std::vector<int32_t> newly_fixed;
     while (!queue_.empty()) {
+      if (steps_ >= step_limit_) {
+        queue_.clear();
+        break;
+      }
       const int row_index = queue_.front();
       queue_.pop_front();
       in_queue_[row_index] = false;
-      CanonicalRow& row = rows_[row_index];
-      if (row.pops >= row.pop_limit) continue;
-      ++row.pops;
+      const CanonicalRow& row = rows_[row_index];
+      const uint64_t passes =
+          1 + (row.lower != kNoLower ? 1 : 0) + (row.upper != kNoUpper ? 1 : 0);
+      steps_ += 1 + passes * static_cast<uint64_t>(row.terms.size());
 
       absl::int128 max_act = 0;
       absl::int128 min_act = 0;
@@ -737,7 +759,7 @@ class Settled {
         if (lower_[c] == upper_[c]) {
           newly_fixed.push_back(c);
         } else {
-          for (const int nr : rows_of_[c]) Enqueue(nr);
+          EnqueueColumnRows(c);
         }
       };
 
@@ -821,6 +843,8 @@ class Settled {
   std::vector<int> unfixed_;
   std::deque<int> queue_;
   std::vector<bool> in_queue_;
+  uint64_t steps_ = 0;
+  uint64_t step_limit_ = 0;
 };
 
 }  // namespace
@@ -852,7 +876,7 @@ absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
   if (!hint.empty() && hint.size() != static_cast<size_t>(rows.num_columns())) {
     return absl::InvalidArgumentError("the hint has no value for each column");
   }
-  if (MostActivity(objective.columns, objective.costs, rows) > kMostActivity) {
+  if (ExceedsMostActivity(objective.columns, objective.costs, rows)) {
     return absl::InvalidArgumentError(
         "the objective could overflow at the box's corners");
   }
@@ -923,8 +947,7 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
     const int64_t size = levels.lead_starts[k + 1] - begin;
     leads.push_back({levels.lead_columns.subspan(begin, size),
                      levels.lead_costs.subspan(begin, size)});
-    if (MostActivity(leads.back().columns, leads.back().costs, rows) >
-        kMostActivity) {
+    if (ExceedsMostActivity(leads.back().columns, leads.back().costs, rows)) {
       return absl::InvalidArgumentError(absl::StrCat(
           "objective ", k, " could overflow at the box's corners"));
     }
