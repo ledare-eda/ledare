@@ -1,0 +1,104 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Test-only fixture suite holding inputs and Python `places.py` outputs for
+// holding `dut_places` in Rust to `ledare/layout/places.py`, float for float
+// and word for word.
+
+syntax = "proto3";
+
+package ledare.dut.places_fixtures;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/pdk/pdk.proto";
+import "ledare/pdk/simulator_facts.proto";
+import "ledare/sim/compile/compile.proto";
+
+message PointEntry {
+  string device = 1;
+  int64 x_nm = 2;
+  int64 y_nm = 3;
+}
+
+message SizeEntry {
+  string device = 1;
+  int64 width_nm = 2;
+  int64 length_nm = 3;
+}
+
+// Raw `Place` fields with exact IEEE-754 double values in nm.
+message PlaceResult {
+  string device = 1;
+  string polarity = 2;
+  double x = 3;
+  double y = 4;
+  string instance = 5;
+}
+
+// Exact outcome of calling `places.py`: either places/units (and deterministic
+// protobuf encodings of `ledare.sim.Places` / `ledare.sim.Units` when checked)
+// or the raised exception's class name, full message, and problems list.
+message Outcome {
+  repeated PlaceResult places = 1;
+  repeated ledare.sim.Unit units = 2;
+  bool has_units = 3;
+  bytes places_proto = 4;
+  bytes units_proto = 5;
+  bool has_places_proto = 6;
+  bool has_units_proto = 7;
+  string error_kind = 8;
+  string error_message = 9;
+  repeated string error_problems = 10;
+}
+
+message DrawnCase {
+  string name = 1;
+  // Serialized `ledare.Library`, read with `cell_tree::Tree::read`.
+  bytes library = 2;
+  ledare.Package package = 3;
+  Outcome expected = 4;
+}
+
+message ExtractedCase {
+  string name = 1;
+  bytes library = 2;
+  ledare.Package package = 3;
+  ledare.Cards cards = 4;
+  repeated PointEntry points = 5;
+  Outcome expected = 6;
+}
+
+message UnitsCase {
+  string name = 1;
+  ledare.Cards cards = 2;
+  ledare.Package package = 3;
+  ledare.Pdk pdk = 4;
+  ledare.SimulatorFacts facts = 5;
+  repeated PlaceResult places = 6;
+  repeated string estimated = 7;
+  bool has_sizes = 8;
+  repeated SizeEntry sizes = 9;
+  Outcome expected = 10;
+}
+
+message AttachCase {
+  string name = 1;
+  ledare.Module dut = 2;
+  bytes library = 3;
+  ledare.Package package = 4;
+  ledare.Pdk pdk = 5;
+  ledare.SimulatorFacts facts = 6;
+  repeated string estimated = 7;
+  bool has_points = 8;
+  repeated PointEntry points = 9;
+  bool has_sizes = 10;
+  repeated SizeEntry sizes = 11;
+  Outcome expected = 12;
+}
+
+message FixtureSuite {
+  repeated DrawnCase drawn = 1;
+  repeated ExtractedCase extracted = 2;
+  repeated UnitsCase units = 3;
+  repeated AttachCase attach = 4;
+}
