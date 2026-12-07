@@ -77,9 +77,10 @@ A figure has a unit and the axes that it keeps, and the checker types both:
   gives the greatest less the least, a difference in the unit in which an
   expectation's margin is one today: in K of degC, in dB of a level. Their
   argument is a quantity or a number, as `sum`'s is, never a bool. A member that
-  is no number makes the result of each of the three no number, and is the
-  member that its record names; so do two ends of `peak_to_peak` that are one
-  infinity. A value that is no number fails as one does today.
+  is no number makes the result of each of the three no number, and its record
+  names the first such member in the members' order; two ends of `peak_to_peak`
+  that are one infinity do too, and its record names both. A value that is no
+  number fails as one does today.
 - **Its axes.** Those of its test's conditions that no reduction has collapsed,
   and its measure's samples where the measure is `monte_carlo(...)`'s. A
   reduction over conditions of such a figure is of each sample and keeps the
@@ -354,23 +355,28 @@ spelling, and what the model says each does:
 
 ## What a report keeps
 
-A reduction over conditions that an expectation holds records one measurement a
-group, at the condition that its group shares, the collapsed axes absent, with:
+An expectation that reads a reduction over conditions records one measurement a
+group, at the condition that its group shares, the collapsed axes absent, and
+marked as a group's, so that no reader takes its condition for one of its
+test's. It holds a record of each reduction over conditions that its value or a
+bound reads, itself or through derived values, as two spreads that are added are
+two, each with:
 
-- that it is a group's, so that no reader takes its condition for one of its
-  test's;
 - the axes that it collapsed and those that it kept;
 - the points that its conditions planned for the group, each by its values;
 - every member's point and value, as `Every.members` keeps a collection's, and
   where the member's value is a collection's `greatest`, `least` or
   `peak_to_peak`, the key or the two that set it;
 - the points of the least and of the greatest, of members that tie the first in
-  the conditions' order;
+  the members' order;
 - of a group that gives no value, the member's point and its error.
 
-A member is named by its point. Its calls follow from it as the runner names
-them, by its test, its condition's index, its measure and its sample; the record
-doesn't hold them.
+A member is a condition, named by its point, or, where the reduction is of a
+value that a reduction derived, a group of that reduction's, whose own record is
+kept with it. A condition's calls follow from it as the runner names them, by
+its test, its condition's index, its measure and its sample, and a group's
+through its members; the record doesn't hold them. How the records nest is the
+step's to design.
 
 Where its argument keeps samples, a reduction is of each sample and records
 nothing of its own. A statistic reads its values, and the statistic's
@@ -381,15 +387,15 @@ or the points that set it, which may be other points of each sample.
 
 A check's case is a test at a condition today, which runs the test's
 expectations in their order. Those cases stay, by their names and in their
-order, and run the expectations whose values have collapsed no axis of the
-conditions; a test that has none of those has none of these cases. Each
-expectation whose value has collapsed an axis, itself or through the derived
-values that it reads, adds a case a group of its value's, named by its test, its
-label and the group. It is evaluated there once, from every call that its plan
-names, in the shard that the case is dealt to, and records what it records
-anywhere: one measurement, of `each` one a key, by its key, and of `worst` one
-with its members. In a shard's report a test's measurements of its groups follow
-those of its conditions, and a merge of shards appends each shard's, as today.
+order, and run the expectations that read no reduction over conditions; a test
+that has none of those has none of these cases. Each expectation whose value or
+bound reads one, itself or through derived values, adds a case a group, of the
+axes that its value and its bounds keep, named by its test, its label and the
+group. It is evaluated there once, from every call that its plan names, in the
+shard that the case is dealt to, and records what it records anywhere: one
+measurement, of `each` one a key, by its key, and of `worst` one with its
+members. In a shard's report a test's measurements of its groups follow those of
+its conditions, and a merge of shards appends each shard's, as today.
 
 The README's table of the kickback by input is then a rendering of the report.
 The view and the checker say each such expectation back in words, with its
@@ -446,15 +452,20 @@ written, the nominal one too.
 - **An expression's axes.** An expression is evaluated at each point of the axes
   that its operands vary over, an operand that varies over fewer being the same
   along the others, as `condition().vdd` is beside a figure today. A read of the
-  condition varies over the axis that it reads: `condition().vdd` and
+  condition varies over the axis that it reads where the test's conditions state
+  that axis, and is one value where they don't: `condition().vdd` and
   `condition().supply_scale` over the supply, a formula over what it reads, a
-  column over its table's axis. What a reduction has collapsed stays collapsed:
-  no operand beside its result, and no limit that holds it, varies over an axis
-  that it collapsed, however many derived values lie between. So after a
-  reduction over the supply nothing outside it reads `condition().vdd`, itself
-  or through a formula, and a value that a reduction derived isn't set against a
-  measure's figure, which still varies over what it collapsed. Inside the
-  reduction each condition's own is read, as
+  column over its table's axis. What a reduction has collapsed stays collapsed
+  for whatever reads its result: no operand of an expression that reads it
+  varies over an axis that it collapsed, however many derived values lie
+  between. An expectation's value and its bounds are operands of one comparison
+  in this, so that a bound may read a reduction's result as a value may, and the
+  expectation is then held at the groups that the two keep. So an expression
+  that reads a spread over the supply reads no `condition().vdd`, itself or
+  through a formula, nor does a bound that it is held to, and it isn't set
+  against a measure's figure, which still varies over the supply. An expectation
+  of the same test that reads no reduction's result reads the condition as it
+  does today. Inside the reduction each condition's own is read, as
   `peak_to_peak(op.currents["VDD"] / condition().vdd, ...)`.
 
 - **One reduction an expression.** A statistic of samples is the last: what else
@@ -621,11 +632,12 @@ call's to name, as a session is shared.
 ### What this design takes from it
 
 1. **A verdict is traced.** A measurement names its members' points, from which
-   its calls follow as the runner names them, and a call the plots that it read;
-   a table for exploring writes those links, and the condition that each call
-   was simulated at. A sweep's variants are then axes of a question as a
-   condition's are: the widths that meet a phase margin, ordered by their
-   current, is a question of a sweep's results.
+   its calls follow as the runner names them, and a call the plots that it read,
+   but of a reduction of each sample, whose members a report doesn't keep; a
+   table for exploring writes those links, and the condition that each call was
+   simulated at. A sweep's variants are then axes of a question as a condition's
+   are: the widths that meet a phase margin, ordered by their current, is a
+   question of a sweep's results.
 2. **Every planned call has a status**, as a reduction's group is held to its
    plan above. A table from which a failed call's row is left out gives the
    1.334 µA.
@@ -859,15 +871,15 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
      reduction over conditions is refused until step 6. The groups' rules need
      the resolved conditions, the PDK's cap among them, so the runner holds them
      where it plans, before any solve.
-   - *The runner and the report.* An expectation whose value has collapsed an
-     axis is a case a group, beside its test's cases of a condition, which keep
-     their names and their order and run the other expectations where the test
-     has any (`case_name`, `Shard::dealt` and `report`'s loop,
-     `runner/report.rs`). It is evaluated from its members' indexes, a reduction
-     of a derived value from that value's groups. `Measurement` gains what
-     [a report keeps](#what-a-report-keeps), and its condition lacks the
-     collapsed axes, a temperature or a supply among them, which
-     `describe_condition` and what shows its words must then take: the
+   - *The runner and the report.* An expectation whose value or bound reads a
+     reduction over conditions is a case a group, beside its test's cases of a
+     condition, which keep their names and their order and run the other
+     expectations where the test has any (`case_name`, `Shard::dealt` and
+     `report`'s loop, `runner/report.rs`). It is evaluated from its members'
+     indexes, a reduction of a derived value from that value's groups.
+     `Measurement` gains what [a report keeps](#what-a-report-keeps), and its
+     condition lacks the collapsed axes, a temperature or a supply among them,
+     which `describe_condition` and what shows its words must then take: the
      datasheet, the sign-off table and the Python's reading. Summaries and
      merges need no change. The datasheet's and the sweep's words of a summary's
      evaluations, which are groups there, do.
