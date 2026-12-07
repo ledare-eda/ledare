@@ -844,10 +844,20 @@ impl<'a> Expander<'a> {
                 // via beyond the row's bound, which an order holds there,
                 // never a via at the foot ([`Expander::foot`]).
                 if let Some(legs) = t.foot {
-                    let Some(via) = self.foot(run, t, &base, legs) else {
-                        refused.insert(t.range.start);
-                        stop_of[k] = None;
-                        continue;
+                    let via = match self.foot(run, t, &base, legs) {
+                        None => {
+                            refused.insert(t.range.start);
+                            stop_of[k] = None;
+                            continue;
+                        }
+                        // An aligned foot of another row's via, which is no
+                        // stop of its own, as a shared contact's isn't.
+                        Some(super::feet::FootVia::Shared(via)) => {
+                            vias[k] = Some(via);
+                            stop_of[k] = None;
+                            continue;
+                        }
+                        Some(super::feet::FootVia::New(via)) => via,
                     };
                     stop_of[k] = Some(Stop {
                         node: via,

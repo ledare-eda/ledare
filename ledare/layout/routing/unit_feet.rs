@@ -31,6 +31,8 @@
 //! the via, a shield on other metal, or a chain of orders through a third
 //! thing, holds nothing on the plates' metal.
 
+use std::collections::HashMap;
+
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
 use graph_rust_proto::ledare::routing::{Graph, Node, Via, node};
 
@@ -161,14 +163,21 @@ fn failing(
 /// one of, whose via no order holds beyond the row's bound, and each that
 /// ends at no via, nor at a point that one stands at with a pad on the
 /// plates' metal, in the graph's order of its segments, each with why; of
-/// `metals`, the PDK's from the bottom up.
+/// `metals`, the PDK's from the bottom up. The graph's nodes are read by
+/// their names once, and the vias by the nodes that they stand at.
 pub fn check(graph: &Graph, metals: &[String], foot: impl Fn(&str) -> Option<Foot>) -> Vec<Unheld> {
-    let node = |name: &str| -> Option<&Node> {
-        graph
-            .nodes
-            .iter()
-            .find(|n| named(n).is_some_and(|(n, _)| n == name))
-    };
+    let nodes: HashMap<&str, &Node> = (graph.nodes.iter())
+        .filter_map(|n| named(n).map(|(name, _)| (name, n)))
+        .collect();
+    let node = |name: &str| -> Option<&Node> { nodes.get(name).copied() };
+    let mut standing: HashMap<&str, Vec<&Via>> = HashMap::new();
+    for n in &graph.nodes {
+        if let Some(node::Kind::Via(v)) = n.kind.as_ref()
+            && let Some(at) = v.at.as_deref()
+        {
+            standing.entry(at).or_default().push(v.as_ref());
+        }
+    }
     let mut failures = Vec::new();
     for segment in &graph.segments {
         let ends = [
@@ -194,18 +203,9 @@ pub fn check(graph: &Graph, metals: &[String], foot: impl Fn(&str) -> Option<Foo
             // its stack or within it.
             let vias: Vec<&Via> = match other_node.kind.as_ref() {
                 Some(node::Kind::Via(v)) => vec![v.as_ref()],
-                _ => graph
-                    .nodes
-                    .iter()
-                    .filter_map(|n| match n.kind.as_ref() {
-                        Some(node::Kind::Via(v))
-                            if v.at.as_deref() == Some(other)
-                                && stands_on(metals, v, &found.layer) =>
-                        {
-                            Some(v.as_ref())
-                        }
-                        _ => None,
-                    })
+                _ => (standing.get(other).into_iter().flatten())
+                    .filter(|v| stands_on(metals, v, &found.layer))
+                    .copied()
                     .collect(),
             };
             if vias.is_empty() {

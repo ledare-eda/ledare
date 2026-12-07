@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two bits of an array and its dummy LSB, as `two_bit`'s, but with the rows' legs leaving into
+    one channel between them, the upper row's down and the lower row's up, so that C1's units, one
+    in each row at the same place, face each other across the channel: one wire takes b1's feet of
+    both rows, which share one via, each with its stub and its order beyond its own row's bound,
+    as two feet that stand too near across for a via each and too far off for a piece between two
+    must. The channel holds bd's track of the upper row and b0's of the lower row too; each net's
+    column is its pin from edge to edge, right of the rows. C0's and CD's units stand in one row
+    each, in unequal shares, so `exact_gap` pins the channel, as the centroid guard asks.
+"""
+
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                top_col := column("top", to = ["bottom", "top"], pin = True),
+                left_end(upper, lower, tie),
+                right_end(upper, lower, tie),
+                b1_col := column("b1", to = ["bottom", "top"], pin = True),
+                bd_col := column("bd", to = ["bottom", "top"], pin = True),
+                b0_col := column("b0", to = ["bottom", "top"], pin = True),
+                vss_col := column("vss", to = ["bottom", "top"], pin = True),
+            ],
+            rows = [
+                upper := capacitor_units("C1 CD", legs = "down"),
+                t_b1 := track(
+                    wire(
+                        "b1",
+                        contacts(upper, "b1"),
+                        contacts(lower, "b1"),
+                        b1_col,
+                        layer = above_plate,
+                    ),
+                ),
+                t_bd := track(wire("bd", contacts(upper, "bd"), bd_col, layer = above_plate)),
+                t_b0 := track(wire("b0", contacts(lower, "b0"), b0_col, layer = above_plate)),
+                lower := capacitor_units("C1 C0", legs = "up"),
+                tie := rail("vss", vss_col),
+            ],
+            straps = [
+                strap("top", top_col, contacts(upper, "top"), layer = above_plate),
+                strap("top", top_col, contacts(lower, "top"), layer = above_plate),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(upper, lower, p().channel),
+        exclude_fill(
+            upper,
+            lower,
+            why = "the units' own exclusions, merged over the rows and the channel between them",
+        ),
+    ],
+)

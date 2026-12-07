@@ -75,6 +75,10 @@ pub(crate) fn at_foot(rows: &[Declared], word: &str, name: &str, source: &str) -
 /// the graph that the script's things wrote, each foot by its terminal's
 /// source, on the metal that the rows place it on.
 pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
+    // A script with no row of capacitor units has no foot to hold.
+    if !(recorder.rows.iter()).any(|r| matches!(r.row, Native::CapacitorUnits(_))) {
+        return Vec::new();
+    }
     let metals = &inputs.tech().pdk().layout.metals;
     let routing = &recorder.routing;
     // Each terminal's metal, by its source, as the rows place it.

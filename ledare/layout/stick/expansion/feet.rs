@@ -19,17 +19,19 @@
 //! ([`Expander::feet_orders`]), beside the channel's ordinary order, as a
 //! script states `above(bound(row), track)` of each piece. It holds a via
 //! on a track farther out in the channel too. So does every other via on
-//! the wire's metal, a column's where it joins the wire, whose pad may stand
-//! on the plates' metal, as a column of it does on SKY130, beside the row's
-//! end, where the column's order against the row's end, by its piece alone,
-//! holds the pad no more than the track's does, and a script's order of the
-//! piece that ends at the via holds it. The graph is then held to the
+//! the wire's metal whose stack takes the plates' metal, a column's where it
+//! joins the wire, beside the row's end, on that metal alone, where nothing
+//! holds it across: the column's order against the row's end, by its piece
+//! alone, holds its pad no more than the track's does, and a script's order
+//! of the piece that ends at the via holds it. Two rows' feet that one wire
+//! takes, each facing the other across the channel, aligned, share one via,
+//! each with its stub and its order. The graph is then held to the
 //! rule that a script's is held to after its run, the crate `unit_feet`'s
 //! ([`Expander::hold_feet`]), which none of these should fail.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use graph_rust_proto::ledare::routing::segment;
+use graph_rust_proto::ledare::routing::{node, segment};
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
 use placed_rust_proto::ledare::rows::contact::Kind;
 use placed_rust_proto::ledare::rows::object::Role;
@@ -38,11 +40,13 @@ use stick_frontend::variant::{Def, Id, Side};
 
 use super::run::Run;
 use super::{Expander, Taken};
-use crate::contacts::layer_of;
+use crate::contacts::{layer_of, window};
 
-/// A foot's via that a run made beyond its row's bound: the via, the row's
-/// band, the run's track and its wire, the side that the row's legs leave
-/// from, the join's place and the foot's set in the diagram's words.
+/// A foot's via that a run made beyond its row's bound, or shares with an
+/// aligned foot of another row that the same wire takes: the via, the
+/// row's band, the run's track and its wire, the side that the row's legs
+/// leave from, the join's place, the foot's set in the diagram's words,
+/// and the foot's window across and its metal, the plates'.
 pub(crate) struct Made {
     via: String,
     band: Id,
@@ -51,6 +55,8 @@ pub(crate) struct Made {
     legs: Side,
     range: Span,
     set: String,
+    window: (i64, i64),
+    layer: String,
 }
 
 /// Where a via stands from a row of units' bound, whose legs leave on
@@ -62,13 +68,31 @@ fn beyond(legs: Side) -> &'static str {
     }
 }
 
+/// A foot's node on its wire's run: its via, a stop of the run, or the via
+/// of an aligned foot of another row that it shares, which is none.
+pub(super) enum FootVia {
+    New(String),
+    Shared(String),
+}
+
 impl Expander<'_> {
     /// Leaves `t`, a foot that `run`, a wire, takes, its row's legs leaving
     /// on `legs`' side, by a stub on its own metal from the foot to a via
     /// up to the wire's layer, named after `base`, the join's name of the
-    /// contact: the via, the run's stop there; `None` where it is refused,
-    /// as where the wire isn't above the plates' metal.
-    pub(super) fn foot(&mut self, run: &Run, t: &Taken, base: &str, legs: Side) -> Option<String> {
+    /// contact: a via of its own, a stop of the run, or, where a foot of
+    /// another row that the wire takes first stands over or under it, its
+    /// window across overlapping this one's on the same metal, that foot's
+    /// via, shared, as two feet facing each other across the channel stand
+    /// too near across for a via each and too far off for no piece between
+    /// two. `None` where it is refused, as where the wire isn't above the
+    /// plates' metal.
+    pub(super) fn foot(
+        &mut self,
+        run: &Run,
+        t: &Taken,
+        base: &str,
+        legs: Side,
+    ) -> Option<FootVia> {
         let layer = layer_of(t.contact).to_string();
         let Some(track) = run.track else {
             // The front end refuses a strap that takes feet.
@@ -97,23 +121,54 @@ impl Expander<'_> {
             }
         }
         let contact = &t.contact.name;
-        let via = format!("{base}.via");
+        let w = window(t.contact);
+        let across = (w.x0, w.x1);
+        // An aligned foot of another row on this wire, whose via it shares.
+        let shared = self
+            .feet
+            .iter()
+            .find(|f| {
+                f.wire.is_some()
+                    && f.wire == run.wire
+                    && f.band != t.band
+                    && f.layer == layer
+                    && f.window.0 < across.1
+                    && across.0 < f.window.1
+            })
+            .map(|f| f.via.clone());
         let stub = format!("{base}.stub");
-        if !self.claim(&via, t.range) || !self.claim(&stub, t.range) {
+        if !self.claim(&stub, t.range) {
             return None;
         }
-        let kind = self.via(&via, &layer, &run.layer, None);
-        self.node(
-            kind,
-            &via,
-            t.range,
-            format!(
-                "the via of {} beyond {}'s bound, at the end of the stub from one of {}",
-                run.words,
-                self.variant.name(t.band),
-                t.set
-            ),
-        );
+        let via = match &shared {
+            Some(via) => {
+                // The via is this join's too, which its `cuts` names.
+                self.join_vias
+                    .entry(t.range)
+                    .or_default()
+                    .push(via.clone());
+                via.clone()
+            }
+            None => {
+                let via = format!("{base}.via");
+                if !self.claim(&via, t.range) {
+                    return None;
+                }
+                let kind = self.via(&via, &layer, &run.layer, None);
+                self.node(
+                    kind,
+                    &via,
+                    t.range,
+                    format!(
+                        "the via of {} beyond {}'s bound, at the end of the stub from one of {}",
+                        run.words,
+                        self.variant.name(t.band),
+                        t.set
+                    ),
+                );
+                via
+            }
+        };
         let direction = match legs {
             Side::Down => segment::Direction::DOWN,
             Side::Up => segment::Direction::UP,
@@ -139,8 +194,13 @@ impl Expander<'_> {
             legs,
             range: t.range,
             set: t.set.clone(),
+            window: across,
+            layer,
         });
-        Some(via)
+        Some(match shared {
+            Some(_) => FootVia::Shared(via),
+            None => FootVia::New(via),
+        })
     }
 
     /// Of each foot's via that a wire made, an order of two items, the
@@ -148,9 +208,17 @@ impl Expander<'_> {
     /// leave down and above it where they leave up, next to each other,
     /// with their pads, on every layer, labelled by the statement that would
     /// state the track's side of the row, `above(row, track)` or
-    /// `above(track, row)`; and so of every other via on the metal of a
-    /// wire that takes feet, a column's where it joins the wire among them,
-    /// once for each row whose feet the wire takes.
+    /// `above(track, row)`: a via that two rows' feet share, of each. And of
+    /// every other via on the metal of a wire that takes feet, a column's
+    /// where it joins the wire among them, whose stack takes the plates'
+    /// metal, which nothing else holds the plates' space from the row
+    /// across, the same order on the plates' metal alone, once for each row
+    /// whose feet the wire takes: the track's order against the row and the
+    /// column's against the row's end are of their pieces without their
+    /// pads, so such a via's pad on the plates' metal beside the row's end,
+    /// as an `m3` column's on SKY130, is held by neither, and one whose
+    /// stack doesn't reach the plates' metal keeps none, as an order of its
+    /// every layer can leave no room for a tall via in a pinned channel.
     pub(super) fn feet_orders(&mut self) {
         let made = std::mem::take(&mut self.feet);
         for foot in &made {
@@ -161,9 +229,10 @@ impl Expander<'_> {
                 beyond(foot.legs),
                 self.variant.name(foot.band)
             );
-            self.via_beyond(foot, &foot.via, what);
+            self.via_beyond(foot, &foot.via, &[], what);
         }
         // Each wire's other vias, once for each row whose feet it takes.
+        let feet: BTreeSet<&str> = made.iter().map(|f| f.via.as_str()).collect();
         let mut seen: Vec<(Id, Id)> = Vec::new();
         for foot in &made {
             let Some(wire) = foot.wire else { continue };
@@ -171,38 +240,86 @@ impl Expander<'_> {
                 continue;
             }
             seen.push((wire, foot.band));
-            let feet: Vec<&str> = made.iter().map(|f| f.via.as_str()).collect();
+            let Some(plate) = self.metal(&foot.layer) else {
+                continue;
+            };
             let others: Vec<String> = self
                 .wires_made
                 .get(&wire)
                 .map(|run| {
                     run.metal
                         .iter()
-                        .filter(|n| self.vias.contains(*n) && !feet.contains(&n.as_str()))
+                        .filter(|n| self.vias.contains(*n) && !feet.contains(n.as_str()))
                         .cloned()
                         .collect()
                 })
                 .unwrap_or_default();
+            let Some(bound) =
+                self.row_object(foot.band, Role::BOUND, foot.range, "a foot's order")
+            else {
+                continue;
+            };
             for via in others {
+                let reaches = self.via_stack(&via).is_some_and(|(bottom, top)| {
+                    self.metal(&bottom).is_some_and(|b| b <= plate)
+                        && self.metal(&top).is_some_and(|t| plate <= t)
+                });
+                if !reaches || self.held_across(&bound, &via, &foot.layer) {
+                    continue;
+                }
                 let w = self.variant.wire(wire);
                 let what = format!(
                     "the order of the via {via} of the wire of {:?} on {}, which takes {}'s \
-                     feet, {} its bound, next to it, which holds the via's pad the plate's space \
-                     from the plate, as the track's order holds the wire's pieces alone",
+                     feet, {} its bound, next to it, on {}, the plates' metal, which its stack \
+                     takes: it holds the via's pad there the plate's space from the plate, as \
+                     the track's order and a column's against the row's end hold pieces alone",
                     w.net,
                     self.variant.name(w.track),
                     self.variant.name(foot.band),
-                    beyond(foot.legs)
+                    beyond(foot.legs),
+                    foot.layer
                 );
-                self.via_beyond(foot, &via, what);
+                self.via_beyond(foot, &via, std::slice::from_ref(&foot.layer), what);
             }
         }
         self.feet = made;
     }
 
+    /// The bottom and the top metal of the via named `name` of the graph.
+    fn via_stack(&self, name: &str) -> Option<(String, String)> {
+        self.graph.nodes.iter().find_map(|n| match &n.kind {
+            Some(node::Kind::Via(v)) if v.name == name => Some((v.bottom.clone(), v.top.clone())),
+            _ => None,
+        })
+    }
+
+    /// Whether an order of the graph's holds `via`, or a segment that ends
+    /// at it, next to `bound` left to right with their pads, on every layer
+    /// or on `layer`: the via's clearance from the row across, which a
+    /// statement may state.
+    fn held_across(&self, bound: &str, via: &str, layer: &str) -> bool {
+        let held: BTreeSet<&str> = std::iter::once(via)
+            .chain(
+                (self.graph.segments.iter())
+                    .filter(|s| s.start == via || s.end == via)
+                    .map(|s| s.name.as_str()),
+            )
+            .collect();
+        self.graph.orders.iter().any(|o| {
+            !o.own
+                && o.direction.as_known() == Some(Direction::LEFT_TO_RIGHT)
+                && (o.layers.is_empty() || o.layers.iter().any(|l| l == layer))
+                && o.items.windows(2).any(|pair| {
+                    (pair[0] == bound && held.contains(pair[1].as_str()))
+                        || (pair[1] == bound && held.contains(pair[0].as_str()))
+                })
+        })
+    }
+
     /// The order of `via` beyond the bound of `foot`'s row, on its legs'
-    /// side, next to it, with their pads, on every layer, which `what` says.
-    fn via_beyond(&mut self, foot: &Made, via: &str, what: String) {
+    /// side, next to it, with their pads, on `layers`, every layer where it
+    /// is empty, which `what` says.
+    fn via_beyond(&mut self, foot: &Made, via: &str, layers: &[String], what: String) {
         let Some(bound) = self.row_object(foot.band, Role::BOUND, foot.range, "a foot's order")
         else {
             return;
@@ -216,7 +333,7 @@ impl Expander<'_> {
             Direction::TOP_TO_BOTTOM,
             &label,
             items,
-            &[],
+            layers,
             false,
             foot.range,
             what,

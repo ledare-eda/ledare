@@ -12294,13 +12294,21 @@ via below the bound where the legs leave down and above it where they leave up,
 with their pads, on every layer, beside the channel's ordinary order, which
 holds the track by its first piece without its pads (expansion/feet.rs), as a
 script states `above(bound(row), track)` of each piece; it holds a via on a
-track farther out in the channel too. Every other via on that wire's metal, a
-column's where it joins the wire among them, takes such an order too: on SKY130
-an `m3` column's via there has its pad on the plates' metal, which neither the
-track's order nor the column's against the row's end, each of a piece without
-its pads, holds, so the lowering found no separation between it and the bound,
-as a script holds it by its order of the piece that ends at the via. Each
-variant refuses, at its place, a wire that takes feet from a track elsewhere, on
+track farther out in the channel too. Every other via on that wire's metal
+whose stack takes the plates' metal, a column's where it joins the wire among
+them, takes such an order on that metal alone, where no order with its pads
+holds it across from the row: on SKY130 an `m3` column's via there has its pad
+on the plates' metal, which neither the track's order nor the column's against
+the row's end, each of a piece without its pads, holds, so the lowering found no
+separation between it and the bound, as a script holds it by its order of the
+piece that ends at the via. A via whose stack doesn't reach the plates' metal
+takes none: such an order of every layer on an `m5` column's via of two cuts
+one over the other, on SKY130, left no room for it at `two_bit`'s pinned
+channel, 195 nm short. Two rows' feet that one wire takes across their channel,
+facing each other, their windows overlapping across, share one via, each with
+its stub, its order and its point, as two vias there would stand too near
+across for a via each and too far off for the piece between them that a run
+asks. Each variant refuses, at its place, a wire that takes feet from a track elsewhere, on
 the row's other side, beyond another band or in another frame, a strap, a rail
 or a column's `over` that takes them, and a row of units in a diagram with
 subcells, whose cuts count each passive device whole and read no row of units'
@@ -12382,7 +12390,9 @@ waivers) and layout goldens on both PDKs, beside the turned rows unalike,
 `pair_refusals_test` and `imaged_refusals_test`; and its diagrams,
 `diagram_pair_single`, `diagram_two_bit`, its channel pinned, and
 `diagram_pair_imaged`, two rows of one unit whose legs leave opposite ways under
-a `mirror_y`, through DRC, LVS, matching and symmetry on both PDKs. *Rejected:*
+a `mirror_y`, and `diagram_facing_feet`, two rows' facing feet on one wire,
+through DRC, LVS, matching and symmetry on both PDKs, and `diagram_tall_join`,
+an `m5` column's via of two cuts at the pinned channel, on sky130A. *Rejected:*
 a diagram's word before a block needed a fixed array of units drawn from a
 diagram (the words are Stick's front end's and expansion's); the feet joined by
 straps, as other passive rows' terminals are (a strap stands at its terminals'

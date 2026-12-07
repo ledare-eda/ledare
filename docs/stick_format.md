@@ -481,6 +481,7 @@ Composite:
 | `Row` | `row(...)` | always |
 | `Resistors` | `resistors(...)` | always |
 | `Capacitors` | `capacitors(...)` | always |
+| `CapacitorUnits` | `capacitor_units(...)` | always |
 | `Diodes` | `diodes(...)` | always |
 | `Cells` | `cells(...)` | always |
 | `Rail` | `rail(...)` | always |
@@ -493,8 +494,8 @@ Composite:
 
 Unions of kinds that the signatures use:
 
-- `Band` = `Row` | `Resistors` | `Capacitors` | `Diodes` | `Cells` | `Rail`:
-  what `left_end`, `right_end`, `clear` and the gaps name.
+- `Band` = `Row` | `Resistors` | `Capacitors` | `CapacitorUnits` | `Diodes` |
+  `Cells` | `Rail`: what `left_end`, `right_end`, `clear` and the gaps name.
 - `Line` = `Band` | `Track`: what `within` names.
 - `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_of` and `above`
   name.
@@ -693,7 +694,7 @@ A switch is a formula of type `Bool`. `when` names switches and nothing else.
 | -- | -- | -- | -- | -- | -- |
 | `n = formula` | a formula | at the top of the file or of a subcell | below its binding in its scope, and a top-level one in every subcell | once | at least once |
 | `def n():` | a subcell | at the top of the file | in the block's `layout(...)` | once | exactly once |
-| `n := row(...)`, `resistors`, `capacitors`, `diodes`, `cells`, `rail`, `track`, `column` | a thing | at its definition | in its scope | always | any number of times |
+| `n := row(...)`, `resistors`, `capacitors`, `capacitor_units`, `diodes`, `cells`, `rail`, `track`, `column` | a thing | at its definition | in its scope | always | any number of times |
 | `n := wire(...)`, `via`, `frame` | a thing | at its definition | in its scope | only where a statement names it | at least once |
 | `n := contacts(...)`, `gate`, `inner`, `outer`, as a wire's or a strap's join | a join | at its definition | in its scope | only where a statement names it | at least once |
 
@@ -755,8 +756,9 @@ so it stands there once.
   [Formatting](#formatting)). It must be written on `least_spaces`,
   `no_end_pads`, `allow_unrelated_conductors`, `require` and `exclude_fill`.
 - These take `when` and `why`: `frame`, `column`, `left_end`, `right_end`,
-  `row`, `resistors`, `capacitors`, `diodes`, `rail`, `track`, `wire`, `strap`,
-  and every statement. Joins and the layout take neither.
+  `row`, `resistors`, `capacitors`, `capacitor_units`, `diodes`, `rail`,
+  `track`, `wire`, `strap`, and every statement. Joins and the layout take
+  neither.
 - A frame that doesn't exist takes every entry of its lists with it, which don't
   exist either, whatever their own `when`, so their formulas aren't evaluated
   there. The frames that exist stand left to right in the order of `frames`, and
@@ -1119,7 +1121,11 @@ one wire of a passive row's own frame that takes the row's terminals. The wire
 stands on the metal above the plates, or on another whose via's stack takes the
 plates' metal, and each foot leaves by a stub on the plates' metal to a via onto
 the wire's layer beyond the row's bound, which an order of its own holds there
-(see [What the order binds](#what-the-order-binds)). Each variant refuses, at
+(see [What the order binds](#what-the-order-binds)). One wire may take one
+net's feet of the rows on both sides of a channel, each row's legs leaving into
+it; two feet that face each other across it, their windows overlapping across,
+share one via, each with its stub and its order, as they stand too near across
+for a via each and too far off for a piece between two. Each variant refuses, at
 its place, a wire that takes feet from a track elsewhere, on the row's other
 side, beyond another band or in another frame, and a strap, a rail or a column's
 `over` that takes feet: a strap stands at its terminals' height, within the
@@ -2105,9 +2111,12 @@ Top to bottom, the lowering keeps the written order between
   its pads, holds nothing of where a via's pad stands, which the plates' space
   must keep from its own plate, so each foot's via has this order beside it, as
   a script states one of each piece that ends at a foot's via; it holds a via on
-  a track farther out in the channel too. So has every other via on that wire, a
-  column's where it joins the wire among them, whose pad may stand on the
-  plates' metal, as an `m3` column's does on SKY130.
+  a track farther out in the channel too. So has every other via on that wire
+  whose stack takes the plates' metal, a column's where it joins the wire among
+  them, as an `m3` column's does on SKY130, on that metal alone, where no order
+  with its pads holds it across from the row: a via whose stack doesn't reach
+  the plates' metal, as an `m5` column's on SKY130, takes none, so that a
+  pinned channel keeps room for one of two cuts one over the other.
 
 Two tracks never stand the other way round, nor side by side: runs that are to
 share a place in the order are one track, and two tracks that a better layout

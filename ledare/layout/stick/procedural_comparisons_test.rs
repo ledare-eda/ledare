@@ -97,9 +97,11 @@
 //! declarations and the rows placed, as above, it compares what the two
 //! graphs make of the rows, with the generated names normalized, not their
 //! lists as they stand: what each graph's metal joins, each set by the rows'
-//! contacts and the ports in it ([`connectivity`]); the pairs that their
-//! correspondences make of the units' terminals, a foot by the via at its
-//! stub's end ([`unit_pairs`]); and the clearance that an order holds each
+//! contacts and the ports in it ([`connectivity`]); what each of their
+//! correspondences says, its transform, its free axes, its centre and the
+//! pairs that it makes of the units' terminals, a foot by the via at its
+//! stub's end, and of the columns' vias and ends, by logical anchors
+//! ([`said`]); and the clearance that an order holds each
 //! foot's via at beyond its row's bound ([`clearances`]), each foot held
 //! once at least. Each graph is held to the feet's rule too, the crate
 //! `unit_feet`'s, which holds a script's and a diagram's alike. Of a script
@@ -248,6 +250,12 @@ fn node_of<'g>(
 /// the same contacts and ports alike compare equal, whatever they name the
 /// rest.
 fn connectivity(graph: &Graph) -> Vec<Vec<String>> {
+    joined(graph).0
+}
+
+/// What `graph`'s metal joins ([`connectivity`]), and each node by its name
+/// with its set's anchors, `,` between them, "" of a set with none.
+fn joined(graph: &Graph) -> (Vec<Vec<String>>, BTreeMap<String, String>) {
     use graph_rust_proto::ledare::routing::node::Kind;
     let mut parent: BTreeMap<String, String> = BTreeMap::new();
     fn find(parent: &mut BTreeMap<String, String>, name: &str) -> String {
@@ -315,10 +323,135 @@ fn connectivity(graph: &Graph) -> Vec<Vec<String>> {
             .or_default()
             .insert(format!("port:{}", export.net));
     }
+    let names: Vec<String> = parent.keys().cloned().collect();
+    let mut of_node: BTreeMap<String, String> = BTreeMap::new();
+    for name in names {
+        let root = find(&mut parent, &name);
+        let anchors = sets.get(&root).map_or_else(String::new, |set| {
+            set.iter().cloned().collect::<Vec<_>>().join(",")
+        });
+        of_node.insert(name, anchors);
+    }
     let mut found: Vec<Vec<String>> = sets
         .into_values()
         .filter(|set| !set.is_empty())
         .map(|set| set.into_iter().collect())
+        .collect();
+    found.sort();
+    (found, of_node)
+}
+
+/// What a correspondence of a graph says, by logical anchors, which two
+/// graphs of the same rows share whatever they name their nodes: its
+/// transform; its free axes; its centre, of four times the midpoint of its
+/// `about` pins' windows as the rows place them, on each axis that the
+/// transform turns and doesn't free; the pairs that it makes of the vias
+/// at the units' terminals and at the feet's stubs' ends ([`unit_anchor`]),
+/// not of two pins, which the rows place, which a script's `image` pairs
+/// where it attaches them and a diagram's strap on the pads' own metal makes
+/// no node of; and the pairs that it makes of the columns' vias, a via at no pin nor at a foot's stub's end, each by its metal and
+/// what the graph's metal joins it to ([`joined`]). Not the columns' ends at
+/// the cell's edges, which a script's `image` pairs with the rest of what it
+/// copies and a diagram's statement doesn't, as they stand where their
+/// columns' vias put them.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Said {
+    transform: i32,
+    free: Vec<i32>,
+    centre: (Option<i64>, Option<i64>),
+    units: Vec<(String, String)>,
+    columns: Vec<(String, String)>,
+}
+
+/// What each correspondence of `graph` says ([`Said`]), of `rows`, the rows
+/// placed, where `unit` says a contact is a unit's; sorted.
+fn said(graph: &Graph, rows: &Rows, unit: &dyn Fn(&str) -> bool) -> Vec<Said> {
+    use graph_rust_proto::ledare::routing::correspondence::{Axis, Transform};
+    use graph_rust_proto::ledare::routing::node::Kind;
+    let (_, of_node) = joined(graph);
+    let set = |name: &str| of_node.get(name).cloned().unwrap_or_default();
+    // A column's via, by its metal and its set; `None` of any other node,
+    // a unit's terminal's among them.
+    let column = |name: &str| -> Option<String> {
+        if unit_anchor(graph, name, unit).is_some() {
+            return None;
+        }
+        match node_of(graph, name).and_then(|n| n.kind.as_ref())? {
+            Kind::Via(v) if v.at.is_none() => {
+                Some(format!("via {}-{} in {}", v.bottom, v.top, set(name)))
+            }
+            _ => None,
+        }
+    };
+    let windows: BTreeMap<&str, cell_rust_proto::ledare::Rect> = (rows.rows.iter())
+        .flat_map(|r| r.contacts.iter().chain(r.rail.as_option()))
+        .filter_map(|c| {
+            let rect = c.shape.as_option()?.rect.as_option()?.clone();
+            Some((c.name.as_str(), rect))
+        })
+        .collect();
+    let source = |name: &str| match node_of(graph, name).and_then(|n| n.kind.as_ref()) {
+        Some(Kind::Pin(p)) => Some(p.source.clone()),
+        _ => None,
+    };
+    let mut found: Vec<Said> = graph
+        .correspondences
+        .iter()
+        .map(|c| {
+            let free: Vec<i32> = c.free.iter().map(|a| a.to_i32()).collect();
+            let transform = c.transform.as_known();
+            let turns = |axis: Axis| {
+                !free.contains(&(axis as i32))
+                    && match axis {
+                        Axis::X => matches!(
+                            transform,
+                            Some(Transform::MIRROR_X | Transform::HALF_TURN)
+                        ),
+                        _ => matches!(
+                            transform,
+                            Some(Transform::MIRROR_Y | Transform::HALF_TURN)
+                        ),
+                    }
+            };
+            let about = c.about.as_option().and_then(|about| {
+                let a = windows.get(source(&about.first)?.as_str())?;
+                let b = windows.get(source(&about.second)?.as_str())?;
+                Some((a.x0 + a.x1 + b.x0 + b.x1, a.y0 + a.y1 + b.y0 + b.y1))
+            });
+            let centre = (
+                about.filter(|_| turns(Axis::X)).map(|(x, _)| x),
+                about.filter(|_| turns(Axis::Y)).map(|(_, y)| y),
+            );
+            let ordered = |a: String, b: String| if a <= b { (a, b) } else { (b, a) };
+            let mut units: BTreeSet<(String, String)> = BTreeSet::new();
+            let mut columns: BTreeSet<(String, String)> = BTreeSet::new();
+            let via = |name: &str| {
+                matches!(
+                    node_of(graph, name).and_then(|n| n.kind.as_ref()),
+                    Some(Kind::Via(_))
+                )
+            };
+            for pair in &c.pairs {
+                if let (Some(a), Some(b)) = (
+                    unit_anchor(graph, &pair.first, unit),
+                    unit_anchor(graph, &pair.second, unit),
+                ) && via(&pair.first)
+                    && via(&pair.second)
+                {
+                    units.insert(ordered(a, b));
+                }
+                if let (Some(a), Some(b)) = (column(&pair.first), column(&pair.second)) {
+                    columns.insert(ordered(a, b));
+                }
+            }
+            Said {
+                transform: c.transform.to_i32(),
+                free,
+                centre,
+                units: units.into_iter().collect(),
+                columns: columns.into_iter().collect(),
+            }
+        })
         .collect();
     found.sort();
     found
@@ -326,7 +459,8 @@ fn connectivity(graph: &Graph) -> Vec<Vec<String>> {
 
 /// The contact of a row of capacitor units that node `name` of `graph`
 /// stands for, where `unit` says a contact is a unit's: its pin, a via at
-/// it, or the via at the end of a foot's stub, which leaves the pin.
+/// it, or the via at the end of a foot's stub, which leaves the foot's pin;
+/// not a column's via at the end of a strap's piece from a pad.
 fn unit_anchor(graph: &Graph, name: &str, unit: &dyn Fn(&str) -> bool) -> Option<String> {
     use graph_rust_proto::ledare::routing::node::Kind;
     let pin_source = |name: &str| match node_of(graph, name).and_then(|n| n.kind.as_ref()) {
@@ -342,35 +476,16 @@ fn unit_anchor(graph: &Graph, name: &str, unit: &dyn Fn(&str) -> bool) -> Option
     if let Some(source) = via.at.as_deref().and_then(pin_source) {
         return Some(source);
     }
+    let foot = |name: &str| pin_source(name).filter(|source| is_foot(source));
     graph.segments.iter().find_map(|s| {
         if s.end == name {
-            pin_source(&s.start)
+            foot(&s.start)
         } else if s.start == name {
-            pin_source(&s.end)
+            foot(&s.end)
         } else {
             None
         }
     })
-}
-
-/// The pairs that `graph`'s correspondences make of the terminals of rows
-/// of capacitor units, each by its transform and the two contacts that its
-/// nodes stand for ([`unit_anchor`]), the lesser first, each once, sorted.
-fn unit_pairs(graph: &Graph, unit: &dyn Fn(&str) -> bool) -> Vec<(i32, String, String)> {
-    let mut found: BTreeSet<(i32, String, String)> = BTreeSet::new();
-    for correspondence in &graph.correspondences {
-        for pair in &correspondence.pairs {
-            let (Some(a), Some(b)) = (
-                unit_anchor(graph, &pair.first, unit),
-                unit_anchor(graph, &pair.second, unit),
-            ) else {
-                continue;
-            };
-            let (a, b) = if a <= b { (a, b) } else { (b, a) };
-            found.insert((correspondence.transform.to_i32(), a, b));
-        }
-    }
-    found.into_iter().collect()
 }
 
 /// Of each foot of `graph`'s, a pin whose source is a foot of one of
@@ -449,11 +564,26 @@ fn compare_units(
         let row = source.split('.').next().unwrap_or_default();
         units.contains_key(row)
     };
-    assert_eq!(
-        unit_pairs(&ours, &unit),
-        unit_pairs(&theirs, &unit),
-        "{label}: the correspondences' pairs of the units' terminals differ from the diagram's"
+    let (ours_said, theirs_said) = (
+        said(&ours, &outputs.rows, &unit),
+        said(&theirs, &outputs.rows, &unit),
     );
+    assert_eq!(
+        ours_said, theirs_said,
+        "{label}: the correspondences differ from the diagram's: their transforms, free axes, \
+         centres, or the pairs that they make of the units' terminals or the columns' vias and \
+         ends"
+    );
+    // A case of mirrored rows pairs both the units' terminals and the
+    // columns' vias, so that neither is compared empty.
+    if !ours.correspondences.is_empty() {
+        assert!(
+            ours_said
+                .iter()
+                .any(|s| !s.units.is_empty() && !s.columns.is_empty() && s.centre.0.is_some()),
+            "{label}: the correspondences pair no units' terminals or no columns: {ours_said:?}"
+        );
+    }
     let held = clearances(&ours, &units);
     assert_eq!(
         held,

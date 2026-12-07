@@ -776,4 +776,56 @@ fixture_block(
     deps = [":units_py_pb2"],
 )
 
+# Two regressions of the feet's vias, drawn through DRC, LVS, matching and
+# symmetry: `two_bit`'s rows with their legs into one channel between them,
+# whose one wire takes the facing feet of C1's units, one in each row at one
+# place, which share one via (diagram_facing_feet.stk), on both PDKs; and
+# `diagram_two_bit` with b1's column on m5, joined by two cuts one over the
+# other at the exact channel, a via whose stack doesn't take the plates'
+# metal and so keeps no order against the row's bound, on sky130A alone, as
+# gf180mcuD's m5 is its plates' metal's neighbour and its top metal
+# (diagram_tall_join.stk).
+fixture_block(
+    name = "diagram_facing_feet",
+    exceptions = "diagram_facing_feet_exceptions.txtpb",
+    layout = "diagram_facing_feet.stk",
+    parameters = {
+        "gf180mcuD": {
+            "channel": {"nm": 8000},
+            "lower": "C1 C0",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+        "sky130A": {
+            "channel": {"nm": 6000},
+            "lower": "C1 C0",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+    },
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "two_bit.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "diagram_tall_join",
+    exceptions = "diagram_tall_join_exceptions.txtpb",
+    layout = "diagram_tall_join.stk",
+    parameters = {
+        "sky130A": {
+            "channel": {"nm": 3460},
+            "lower": "C0 C1",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+    },
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "two_bit.schi.star",
+    deps = [":units_py_pb2"],
+)
+
 license_check(name = "license_query")
