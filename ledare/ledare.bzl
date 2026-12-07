@@ -4138,7 +4138,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False):
+def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False, circuit = None):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -4188,6 +4188,8 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         (`_block_checks`' `layout_manual`), tagging its post-layout spec
         pool `no-pool-gate` beside `manual` so `pool_gate` skips it; refused
         before layout.
+      circuit: The target's `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo),
+        passed to `spec_pool` for the Rust block-under-test action, or None.
 
     Returns:
       The label of its reports, `<name>_report`.
@@ -4200,7 +4202,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         fail("%s: a block's spec check before layout reads none of its layout, so it takes no `layout` (%s) without `extraction` (decisions/specs.md, \"A spec check before layout reads none of the block's layout, ...\")" % (name, layout))
     if layout_manual and not extraction:
         fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
-    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, stages, tests, layout_manual = layout_manual)
+    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, stages, tests, layout_manual = layout_manual, circuit = circuit)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -4225,7 +4227,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     )
     return report
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = [], layout_manual = False):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = [], layout_manual = False, circuit = None):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -4279,6 +4281,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         stages = stages,
         testonly = True,
         block = block,
+        circuit = circuit if dut_module == "ledare.spec.dut.dut" else None,
         pdk = pdk,
         dut = ":" + dut,
         layout = layout,
@@ -10285,6 +10288,7 @@ def _block_checks(
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,
+                circuit = ":%s_%s_schematic_circuit" % (name, pdk),
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
 
@@ -10406,6 +10410,7 @@ def _block_checks(
                 stages = stages,
                 tests = tests,
                 layout_manual = layout_manual,
+                circuit = ":%s_%s_schematic_circuit" % (name, pdk),
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
 
