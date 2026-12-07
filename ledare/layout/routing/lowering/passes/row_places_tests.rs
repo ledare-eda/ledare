@@ -1970,3 +1970,132 @@ fn a_bound_in_one_frame_holds_nothing_of_another_frames_gaps() {
     let (least, _) = c.between("$row.y", "$row.x").expect("a bound");
     assert_eq!(least, Some(1600));
 }
+
+/// Frames side by side on gf180mcuD, each one row of cells, `r0` to `r2`,
+/// each a frame of its own: `r0`'s and `r1`'s cells of one `exclude_fill`
+/// group, their fill markers and stated areas over each other, `r0`'s tall
+/// and `r1`'s 5 um square, which no box joins across the frames; `r2`'s
+/// marker of no group, high up. Each frame at `frames` across, each row at
+/// `rows` up, the shapes as their rows stand.
+fn grouped_frames(frames: [i64; 3], rows: [i64; 3]) -> Rows {
+    let r = Rect::new;
+    let drawn: [Vec<(&str, Rect, Option<u32>)>; 3] = [
+        vec![
+            ("ndmy", r(0, 0, 5_000, 55_000), Some(0)),
+            ("pmndmy", r(0, 0, 5_000, 55_000), Some(0)),
+        ],
+        vec![
+            ("ndmy", r(0, 0, 5_000, 5_000), Some(0)),
+            ("pmndmy", r(0, 0, 5_000, 5_000), Some(0)),
+        ],
+        vec![("ndmy", r(0, 50_000, 5_000, 55_000), None)],
+    ];
+    let mut placed = Rows {
+        rows: Vec::new(),
+        frames: Vec::new(),
+        pins: Ordered::new(),
+        objects: Ordered::new(),
+        anchors: Ordered::new(),
+        owners: Ordered::new(),
+        edges: Ordered::new(),
+        reaches: Vec::new(),
+        stepped: Vec::new(),
+        least: Vec::new(),
+        beyond: Vec::new(),
+        stated: Vec::new(),
+        frame_gaps: vec![Gap::AtLeast(0), Gap::AtLeast(0)],
+        align: Some(placed::Align::Bottom),
+        shapes: Vec::new(),
+        matched_groups: Vec::new(),
+        placed_channels: Vec::new(),
+    };
+    for (k, shapes) in drawn.iter().enumerate() {
+        let (name, frame) = (format!("r{k}"), format!("f{k}"));
+        let (dx, dy) = (frames[k], rows[k]);
+        let moved: Vec<(Shape, Option<u32>)> = (shapes.iter())
+            .map(|(layer, rect, group)| (Shape::new(layer, rect.moved(dx, dy), ""), *group))
+            .collect();
+        let envelope = Rect::bounding(moved.iter().map(|(s, _)| s.rect)).expect("a box");
+        for (s, _) in &moved {
+            placed.owners.insert(s.clone(), name.clone());
+        }
+        placed.rows.push(lowered_rows::Row {
+            name: name.clone(),
+            offset: dy,
+            envelope,
+            frame: frame.clone(),
+            rail: None,
+            contacts: Vec::new(),
+            clearance: 0,
+        });
+        placed.frames.push(lowered_rows::Frame {
+            name: frame,
+            rows: vec![name.clone()],
+            offset: dx,
+            envelope,
+            extent: envelope,
+            shapes: moved.iter().map(|(s, _)| s.clone()).collect(),
+            cells: vec![name],
+            fill_markers: (moved.iter())
+                .filter_map(|(s, g)| g.map(|g| (s.layer.clone(), s.rect, g)))
+                .collect(),
+            bridges: Vec::new(),
+        });
+    }
+    placed
+}
+
+/// Whether the solve of frames side by side takes `placed`'s frames and
+/// rows where `at` pins them, each frame's offset and each row's, by name.
+fn takes(placed: &Rows, at: &[(&str, i64)]) -> Result<(), String> {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let (names, _) = free_rows(Some(placed), true).expect("free rows");
+    let mut c = Constraints::new(tech.grid(), at, metric::Native);
+    later(&mut c, &tech, Some(placed), &names, 1_000_000, false)
+        .map_err(|error| format!("{error:?}"))?;
+    c.solve().map(|_| ()).map_err(|error| format!("{error:?}"))
+}
+
+#[test]
+fn the_solve_keeps_one_groups_fill_exclusions_apart_across_frames_wherever_it_moves_them() {
+    // The frames' facing keeps the group's shapes in `f0` and `f1` the fill
+    // exclusion's 20 um apart, as the placement and its replay do, so that
+    // no box joins the two frames: the placement's own position, and the
+    // first gap widened by 6 um, which joins nothing and holds no box
+    // that a narrower gap drew, are taken; the first gap narrowed to 14 um,
+    // where the two areas would join under a box 1 um from `f2`'s marker,
+    // is not (the review of step 7's repeat, `rows/native_tests.rs`'s
+    // `replaying_frames_where_they_were_placed_takes_their_gaps`).
+    let placed = grouped_frames([0, 25_000, 30_000], [0, 0, 0]);
+    let at = |f1: i64, f2: i64| {
+        [
+            ("$frame.f0", 0),
+            ("$frame.f1", f1),
+            ("$frame.f2", f2),
+            ("$row.r0", 0),
+            ("$row.r1", 0),
+            ("$row.r2", 0),
+        ]
+    };
+    assert_eq!(takes(&placed, &at(25_000, 30_000)), Ok(()));
+    assert_eq!(takes(&placed, &at(31_000, 36_000)), Ok(()));
+    let narrowed = takes(&placed, &at(19_000, 30_000)).expect_err("refused");
+    assert!(narrowed.contains("frames f0 and f1"), "{narrowed}");
+    // `f1`'s square placed 14 um across from `f0`'s, 70 um below it, where
+    // no box joins them: there the solve takes it, but not with its row
+    // moved up beside `f0`'s, where the two would join.
+    let low = grouped_frames([0, 19_000, 25_000], [0, -75_000, 0]);
+    let rows = |r1: i64| {
+        [
+            ("$frame.f0", 0),
+            ("$frame.f1", 19_000),
+            ("$frame.f2", 25_000),
+            ("$row.r0", 0),
+            ("$row.r1", r1),
+            ("$row.r2", 0),
+        ]
+    };
+    assert_eq!(takes(&low, &rows(-75_000)), Ok(()));
+    let moved = takes(&low, &rows(0)).expect_err("refused");
+    assert!(moved.contains("frames f0 and f1"), "{moved}");
+}

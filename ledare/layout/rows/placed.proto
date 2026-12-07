@@ -284,23 +284,21 @@ message Frame {
   // with other rows keep (rows/cell_rules.rs, rows/facing.rs).
   repeated string cells = 7;
   // The fill markers of its rows of cells' cells of an `exclude_fill` group,
-  // each within its cell's stated areas, with its group: two of one group on
-  // one layer, of two frames, keep no space between them, as the layout merges
-  // them. None of a group whose box across the frames would stand nearer
-  // another fill exclusion than its space, whose markers keep the whole space
-  // instead (rows/native.rs, `placed_beside`).
+  // each within its cell's stated areas, its stated areas among them, with its
+  // group: one group's in two frames keep the fill exclusion's space, so that
+  // no box that its statement draws joins two frames (rows/facing.rs,
+  // `facing_groups`).
   repeated FillMarker fill_markers = 8;
   // The fill exclusions that the `exclude_fill` groups' statements draw over
-  // boxes of their cells' stated areas, of one frame's cells or several's,
-  // that this frame holds, as it holds the area furthest right in each: the
-  // other frames' fill exclusions keep their space from them.
+  // boxes of this frame's cells' stated areas: the other frames' fill
+  // exclusions keep their space from them.
   repeated FillBridge bridges = 9;
 }
 
 // A fill exclusion that an `exclude_fill` group's statement draws over the box
-// of its cells' stated areas that stand near each other (`Frame.bridges`): the
-// PDK's fill exclusion, the box, the group, and the row of cells of the area
-// furthest right in it, with which it moves.
+// of one frame's cells' stated areas that stand near each other
+// (`Frame.bridges`): the PDK's fill exclusion, the box, the group, and the row
+// of cells of the area furthest right in it, with which it moves.
 message FillBridge {
   string layer = 1;
   ledare.Rect rect = 2;

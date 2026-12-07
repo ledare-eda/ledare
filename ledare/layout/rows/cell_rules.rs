@@ -25,9 +25,11 @@
 //! - the fill exclusion that an `exclude_fill` group's statement draws over
 //!   the box of its cells' stated areas that stand near each other
 //!   ([`bridges`]), and whether a box that cells form or grow stands its
-//!   space from every other fill exclusion ([`crowded`]), where the placement
-//!   waives the space between two markers of one group, which the layout
-//!   merges.
+//!   space from every other fill exclusion ([`crowded`]), where cells side
+//!   by side waive the space between two markers of one group, which the
+//!   layout merges (`instances::beside_cells`); frames side by side keep a
+//!   group's boxes, which they hold within each frame (`native::held_bridges`),
+//!   and waive nothing across frames (facing.rs, `facing_groups`).
 
 use geometry::Rect;
 use std::collections::{BTreeMap, BTreeSet};

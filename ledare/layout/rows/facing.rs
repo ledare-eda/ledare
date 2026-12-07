@@ -55,8 +55,10 @@ pub struct Row<'a> {
 /// edges where no row owns it (an implant's, a well's or a guard ring's
 /// tap's), as a mapping keyed by the shape gives them; and of each fill
 /// marker of a cell of an `exclude_fill` group, within its cell's stated
-/// areas, its group, None of every other shape, and none at all where
-/// `groups` is shorter (`instances::fill_tags`).
+/// areas, its stated areas among them (`instances::fill_tags`), and of each
+/// box that the group's statement draws over the areas within the frame,
+/// its group, None of every other shape, and none at all where `groups` is
+/// shorter.
 #[derive(Clone, Debug)]
 pub struct Frame<'a> {
     pub rows: Vec<Row<'a>>,
@@ -142,10 +144,12 @@ impl From<tech::Error> for Error {
 /// the cells before a cell and the cell), a MIM capacitor's bottom plate's
 /// space by its piece, and two cuts of a layer whose PDK holds its arrays
 /// further apart the arrays' reach, as across a gap that a lowering may
-/// widen; but two fill markers of cells of one `exclude_fill` group on one
-/// layer none, as the layout merges them. And a row of transistors' or
-/// taps' implant and well stay out of a row of cells' box, which no rule
-/// spaces ([`facing_boxes`]).
+/// widen. Two shapes of one `exclude_fill` group's cells, its fill markers
+/// and stated areas and the boxes that its statement draws over them within a
+/// frame, keep the fill exclusion's space across frames, so that no box joins
+/// two frames ([`facing_groups`]). And a row of transistors' or taps' implant
+/// and well stay out of a row of cells' box, which no rule spaces
+/// ([`facing_boxes`]).
 pub fn facing(
     tech: &Tech,
     least: LeastRows,
@@ -174,6 +178,7 @@ pub fn facing(
         facing_sides(tech, &seams, &left_sides, &right_sides, nearer, &mut found)?;
         facing_passives(tech, frame, k, right, left.len(), nearer, &mut found)?;
         facing_boxes(frame, k, right, left.len(), nearer, &mut found)?;
+        facing_groups(tech, frame, k, right, left.len(), nearer, &mut found)?;
     }
     Ok(found)
 }
@@ -211,8 +216,7 @@ pub fn clearance(
 /// A shape as [`facing`] reads it: its obstacle, or for an implant its
 /// layer, with its edges and its rectangle between them where the rows
 /// stand; whether a row of cells' cell draws it, with its space as a MIM
-/// capacitor's bottom plate's piece (`cell_rules::bottom_plates`) and its
-/// `exclude_fill` group's, of a fill marker that the layout merges; and its
+/// capacitor's bottom plate's piece (`cell_rules::bottom_plates`); and its
 /// unit, the row that owns it, or of a shape that no row owns, the frame's
 /// shapes that no row owns, by its index among its side's `units`.
 struct Item<'a> {
@@ -221,7 +225,6 @@ struct Item<'a> {
     rect: Rect,
     cell: bool,
     plate: i64,
-    group: Option<usize>,
     unit: usize,
 }
 
@@ -260,7 +263,6 @@ fn sides<'a>(
         let rects: Vec<Rect> = native.shapes.iter().map(|s| s.rect).collect();
         cell_rules::bottom_plates(tech, &layers, &rects)
     };
-    let group = |i: usize| native.groups.get(i).copied().flatten();
     // Each shape's unit, by its owner, the shapes that no row owns one unit,
     // and the layers that each unit draws.
     let mut owners: Vec<Option<&str>> = Vec::new();
@@ -292,7 +294,6 @@ fn sides<'a>(
             rect,
             cell: of_cell(o.of),
             plate: plates[o.of],
-            group: group(o.of),
             unit: unit_of[o.of],
         });
     }
@@ -313,7 +314,6 @@ fn sides<'a>(
                 rect,
                 cell: of_cell(i),
                 plate: 0,
-                group: None,
                 unit: unit_of[i],
             });
         }
@@ -530,11 +530,6 @@ fn facing_sides(
             let reach = a.x1 + most - nearer;
             let end = items.partition_point(|i| i.rect.x0 < reach);
             for other in &items[..end] {
-                // Two fill markers of one group on one layer, which the
-                // layout merges over the gap between them.
-                if same && item.group.is_some() && item.group == other.group {
-                    continue;
-                }
                 let b = other.rect;
                 let mut space = if same {
                     between.max(o.space).max(other.obstacle.space)
@@ -739,6 +734,61 @@ fn facing_boxes(
                     plate: "",
                 });
             }
+        }
+    }
+    Ok(())
+}
+
+/// The pairs of [`facing`] of two shapes of one `exclude_fill` group's
+/// cells, one of each frame (`Frame::groups`): its fill markers, its stated
+/// areas and the boxes that its statement draws over them within a frame.
+/// They keep the fill exclusion's space (GF180MCU's DE.4), each where its
+/// edges put it, so that the statement's box never joins two frames: two
+/// areas of one group nearer each other than the space would join under one
+/// box, which spans the gap between the frames, and whether they do would
+/// turn on gaps and heights that a lowering moves, which the placement, its
+/// replay and the lowering would each read apart (layout_library.md,
+/// "Frames side by side keep an `exclude_fill` group's fill exclusions apart
+/// across them, ..."). Two of them on the fill exclusion itself keep its
+/// space as any two shapes of it do ([`facing_sides`]). None on a PDK
+/// without a fill exclusion (`cell_rules::fill_exclusion`).
+fn facing_groups(
+    tech: &Tech,
+    left: &Frame<'_>,
+    left_index: usize,
+    right: &Frame<'_>,
+    right_index: usize,
+    nearer: i64,
+    found: &mut Vec<Facing>,
+) -> Result<(), Error> {
+    let Some((exclusion, _, space)) = cell_rules::fill_exclusion(tech) else {
+        return Ok(());
+    };
+    let tagged = |frame: &Frame<'_>| -> Vec<(usize, usize)> {
+        (0..frame.shapes.len())
+            .filter_map(|i| frame.groups.get(i).copied().flatten().map(|g| (i, g)))
+            .collect()
+    };
+    let mut rights = Vec::new();
+    for (j, group) in tagged(right) {
+        let (edges, rect) = read(right, right_index, j)?;
+        rights.push((j, group, edges, rect));
+    }
+    for (i, group) in tagged(left) {
+        let (edges, a) = read(left, left_index, i)?;
+        for (j, other, other_edges, b) in &rights {
+            let both = left.shapes[i].layer == exclusion && right.shapes[*j].layer == exclusion;
+            if group != *other || both || a.x1 + space - b.x0 <= nearer {
+                continue;
+            }
+            found.push(Facing {
+                left: a,
+                right: *b,
+                space,
+                left_edges: edges.clone(),
+                right_edges: other_edges.clone(),
+                plate: "",
+            });
         }
     }
     Ok(())

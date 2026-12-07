@@ -69,7 +69,8 @@ and of the reports cited. Built so far across these pull requests:
 - **#302 (step 7):** frames side by side place rows of cells, and so subcells: a
   frame's facing reads its rows of cells' cells' shapes by the rules that cells
   side by side and a row of cells stacked with others keep, one implementation
-  shared with the rows' placement (layout/rows/cell_rules.rs); the lowering
+  shared with the rows' placement (layout/rows/cell_rules.rs), and one
+  `exclude_fill` group's fill exclusions in two frames their space; the lowering
   moves each frame's cells and faces them alike; a frame of rows of cells aligns
   at a tap row or its top or bottom; a meet across frames stays refused, saying
   why; and a subcell's own top-to-bottom axis, recorded in its cell, is a fourth
@@ -745,13 +746,17 @@ it, but the diagram's rows and tracks are fixed in its text.
      `beside_cells` read them (layout/rows/instances.rs, stacking.rs), owned by
      the row of cells, with the rules that the rows' placement keeps already:
      where a frame's cells face another frame's, what `beside_cells` keeps
-     between two cells side by side (the seams' table, the via arrays' reach and
-     the fill markers' grouping waiver), and where they face another frame's
-     rows, what the stacking keeps between a row of cells and other rows
-     (`stacked_shapes` and its rules); one implementation that both share, no
-     new spacing rule. They read every shape at every depth, so the step first
-     measures how many frame-clearance pairs a layout like `fd_ota`'s cells
-     make, and merges shapes per layer only if the count is what costs.
+     between two cells side by side (the seams' table and the via arrays'
+     reach), and where they face another frame's rows, what the stacking keeps
+     between a row of cells and other rows (`stacked_shapes` and its rules); one
+     implementation that both share, no new spacing rule. The fill markers'
+     grouping waiver stays within a frame: one group's fill exclusions in two
+     frames keep their space, as whether two frames' areas join under one box
+     would turn on gaps and heights that the lowering moves, which the
+     placement, its replay and the lowering would each read apart (#302's
+     review). They read every shape at every depth, so the step first measures
+     how many frame-clearance pairs a layout like `fd_ota`'s cells make, and
+     merges shapes per layer only if the count is what costs.
    - **The lowering moves each frame's cells with it**, their objects and pins
      as a frame's rows' are, and its frame-clearance pairs include the cells'
      shapes that face a neighbouring frame.

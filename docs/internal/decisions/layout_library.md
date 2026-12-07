@@ -2309,6 +2309,50 @@ NDMY read from its GDS in `finish` (gdstk reads a file, so a temporary one in
 every generator's `finish`, and its polygons need cutting into rectangles, for
 blocks that none of today's places; DRC at sign-off reads it already).
 
+**Frames side by side keep an `exclude_fill` group's fill exclusions apart
+across them: one group's cells' fill markers, stated areas and the boxes that
+its statement draws within a frame keep the fill exclusion's space from the
+group's in another frame, so that no box joins two frames.** Cells side by side
+in a row, and rows of one frame stacked, waive the space between two markers of
+one group where the box that the statement then draws keeps its space from every
+other marker ("A block states where the foundry's fill is kept out, ...";
+routing.md, "At a seam between two cells, ..."). Across frames, whether two
+areas join under one box turns on the gap between the frames and the heights of
+their rows, which a lowering moves: a gap that its routing widens parts a box
+that the placement drew, and a row that it moves up beside another frame's can
+form one that the placement never saw. The placement, its replay where the
+lowering put the frames, and the lowering's solve each read the frames' pairs
+(rows/facing.rs, `facing`), so a rule that holds whatever the gaps and heights
+keeps the three agreed: the group's shapes in two frames are a pair with the
+fill exclusion's space, each moving with its row, which the lowering keeps apart
+across or above or below wherever it moves them (`facing_groups`). A box that a
+frame's own cells draw is a shape of that frame, owned by the row of its area
+furthest right (rows/native.rs, `held_bridges`; placed.proto's `Frame.bridges`),
+which the other frames' fill exclusions keep their space from. This is the
+decision taken once and carried: no group bridges across frames, as frames
+already keep passive rows' fill exclusions apart whatever `exclude_fill` names
+them, and the stacking waives no group across a row of cells, whose gaps a
+lowering moves (routing.md, "A passive row keeps what it keeps from a neighbour
+from every row below and above it ..."). On gf180mcuD it keeps a group's areas
+in two frames 20 µm apart (DE.4); sky130A has no fill exclusion. No layout or
+fixture holds one group's cells in two frames: frames side by side placed no row
+of cells before step 7 of proposals/frame_fill.md, and its fixtures state no
+`exclude_fill`. *Rejected:* the cells' waiver across frames with its check of
+the box, run where the placement stands a frame (step 7 as first built: the
+review of #302 found a frame's grouped markers 14 µm from another's whose box
+came 1 µm from a third frame's marker, which `finish` refuses), and with a fall
+back to the whole space (its re-review: placed again where it stood, a pinned
+gap read the waiver and asked 14 µm, and the lowering held the box that a
+narrower gap drew, which a widened one had parted, while nothing held one that a
+moved row formed); the waiver decided by the placement and carried, a group
+decided to bridge kept within the bridging distance and its box clear of the
+others (a bridged group would cap the gap that the routing widens, and its box,
+whose edges move with every frame of its areas, has no form among the lowering's
+pairs, each of one frame's shape and another's); the areas that a box spans
+carried, its members and bounds derived from the solve's offsets in one model
+for the lowering and the replay (a disjunction over every member and side of
+every box in the solve, for a case that no layout has).
+
 **A diode is drawn as the PDK's own generators draw it, with what each LVS takes
 it by: its diffusion under the class's marker, and a tap of the other implant
 beside it, on the net of the substrate or the well.** `passives.diode` draws the

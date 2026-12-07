@@ -856,73 +856,223 @@ mod rows_of_cells {
                     shape: Shape::new(layer, rect, ""),
                     row: row.to_string(),
                     group,
-                    waived: true,
                 })
                 .collect(),
             ..base.clone()
         }
     }
 
-    #[test]
-    fn a_frame_keeps_the_whole_space_where_its_groups_fill_exclusion_would_crowd_another() {
-        // On gf180mcuD, whose NDMY shapes keep 20 um apart or merge (DE.4):
-        // frame `one`'s marker of no group high up, frame `two`'s marker
-        // and stated area of an `exclude_fill` group low down, and frame
-        // `three`'s tall ones of the group. With the space between the
-        // group's markers waived, `three` would stand 14 um right of
-        // `two`, where the box that the group's statement draws over the
-        // two areas comes 1 um from `one`'s marker, which `finish` refuses:
-        // so `three`'s cells of the group keep the whole space instead,
-        // 20 um, at which no box joins them.
+    /// Frames side by side on gf180mcuD, each one row of cells, `row_k`
+    /// in frame `frame_k`, of one cell, `X<k>`, of module `cell_<k>`, which
+    /// draws `cells[k]`, each a layer and a rectangle; the cells `grouped`,
+    /// by index, of one `exclude_fill`; `gaps` between the frames, and
+    /// placed again `apart` where a lowering's solve put them: the review
+    /// of step 7's repeat (scratch/pr302_rereview's `framed_placement`).
+    fn framed(
+        cells: &[&[(&str, Rect)]],
+        grouped: &[usize],
+        gaps: &[StatedGap],
+        apart: Option<&[i64]>,
+    ) -> Placing<Placement> {
+        use buffa::MessageField;
+        use cell_rust_proto::ledare as cell;
+        use circuit_rust_proto::ledare as circuit;
         let tech = tech("gf180mcuD");
-        let base = placed("gf180mcuD", &[cells_row(&["X1"])]).expect("placed");
+        let instance = |k: usize| format!("X{k}");
+        let module = |k: usize| format!("cell_{k}");
+        let mut libraries = BTreeMap::new();
+        let mut modules = BTreeMap::new();
+        let mut instances = BTreeMap::new();
+        let mut frames = Vec::new();
+        for (k, drawn) in cells.iter().enumerate() {
+            let shapes = (drawn.iter())
+                .map(|(layer, r)| cell::Shape {
+                    layer: layer.to_string(),
+                    rect: MessageField::some(cell::Rect {
+                        x0: r.x0,
+                        y0: r.y0,
+                        x1: r.x1,
+                        y1: r.y1,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .collect();
+            libraries.insert(
+                module(k),
+                cell::Library {
+                    pdk: tech.name().into(),
+                    top: module(k),
+                    cells: vec![cell::Cell {
+                        name: module(k),
+                        body: Some(cell::cell::Body::Geometry(Box::new(cell::Geometry {
+                            shapes,
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            modules.insert(
+                module(k),
+                circuit::Module {
+                    name: module(k),
+                    ..Default::default()
+                },
+            );
+            instances.insert(
+                instance(k),
+                circuit::Instance {
+                    name: instance(k),
+                    module: module(k),
+                    ..Default::default()
+                },
+            );
+            frames.push(Some(Frame {
+                name: format!("frame_{k}"),
+                rows: vec![Native::Instances(Instances {
+                    left: vec![instance(k)],
+                    right: None,
+                    name: Value::from(format!("row_{k}").as_str()),
+                    mirrored: Vec::new(),
+                    turned: Vec::new(),
+                    source: None,
+                })],
+                gaps: Vec::new(),
+                images: Vec::new(),
+            }));
+        }
+        let groups = [FillGroup {
+            instances: grouped.iter().map(|&k| instance(k)).collect(),
+            rows: Vec::new(),
+        }];
+        let given = Given {
+            tech: &tech,
+            least: LeastRows::default(),
+            devices: &Default::default(),
+            grounds: &Default::default(),
+            resistors: &Default::default(),
+            capacitors: &Default::default(),
+            diodes: &Default::default(),
+            children: Children {
+                instances: &instances,
+                cells: &libraries,
+                differing: &Default::default(),
+                modules: &modules,
+                subcells: &Default::default(),
+            },
+            matched: &Default::default(),
+            current: &[],
+            single: &[],
+            single_at: &[],
+            untaken: &Default::default(),
+            uncontacted: &Default::default(),
+            script: false,
+            rows: (0x302, PLACED.fetch_add(1, Ordering::Relaxed)),
+            fill_groups: &groups,
+            units: &Default::default(),
+        };
+        let heights = vec![Vec::new(); cells.len()];
+        place_frames(
+            &given,
+            &frames,
+            gaps,
+            &Value::from("bottom"),
+            &[],
+            apart.map(|_| heights.as_slice()),
+            apart,
+            &[],
+        )
+    }
+
+    /// The gaps between `placed`'s frames, between their envelopes.
+    fn gaps_of(placed: &Placement) -> Vec<i64> {
+        (placed.frames.windows(2))
+            .map(|p| p[1].envelope.x0 - p[0].envelope.x1)
+            .collect()
+    }
+
+    #[test]
+    fn replaying_frames_where_they_were_placed_takes_their_gaps() {
+        // On gf180mcuD, whose NDMY shapes keep 20 um apart or merge (DE.4):
+        // frame_0's marker of no group high up, frame_1's 5 um square of an
+        // `exclude_fill` group and frame_2's tall one of the group, the
+        // second gap pinned at 0. One group's shapes in two frames keep the
+        // fill exclusion's space, so that no box joins the frames: frame_2
+        // stands 20 um from frame_1, and placed again there, the gap pinned
+        // at 0 holds what the rules ask, as the first placement read it.
+        // With the space between the group's markers waived, frame_2 stood
+        // 14 um from frame_1, where the box over their areas came 1 um from
+        // frame_0's marker, and fell back to the whole space only once
+        // placed; placed again, the gap read the waiver and asked exactly
+        // 14 um (the review of step 7's repeat).
         let r = Rect::new;
-        let (a, b, c) = (
-            r(0, 50_000, 5_000, 55_000),
-            r(6_000, 0, 11_000, 5_000),
+        let (foot, tall, high) = (
+            r(0, 0, 5_000, 5_000),
             r(0, 0, 5_000, 55_000),
+            r(0, 50_000, 5_000, 55_000),
         );
-        let moved = [
-            marked(&base, "one", &[("ndmy", a, None)]),
-            marked(
-                &base,
-                "two",
-                &[("ndmy", b, Some(0)), ("pmndmy", b, Some(0))],
-            ),
+        let cells: &[&[(&str, Rect)]] = &[
+            &[("ndmy", high), ("m1", foot)],
+            &[("ndmy", foot), ("pmndmy", foot)],
+            &[("ndmy", tall), ("pmndmy", tall)],
         ];
-        let three = marked(
-            &base,
-            "three",
-            &[("ndmy", c, Some(0)), ("pmndmy", c, Some(0))],
+        let gaps = [StatedGap::Nm(1_000), StatedGap::Nm(0)];
+        let placed = framed(cells, &[1, 2], &gaps, None).expect("placed");
+        let apart = gaps_of(&placed);
+        assert_eq!(apart, [1_000, 20_000]);
+        assert!(placed.frames.iter().all(|f| f.bridges.is_empty()));
+        let again = framed(cells, &[1, 2], &gaps, Some(&apart)).expect("placed again");
+        assert_eq!(gaps_of(&again), apart);
+    }
+
+    #[test]
+    fn frames_keep_a_groups_fill_exclusions_apart_so_that_no_box_joins_them() {
+        // On gf180mcuD: frame_0's tall cell and frame_1's 5 um square, of one
+        // `exclude_fill` group, the gap between them at least 14 um, and
+        // frame_2's marker of no group high up, its gap pinned at 0. The
+        // group's shapes keep the fill exclusion's 20 um across the frames,
+        // so no frame holds a box over two frames' areas; placed again with
+        // the first gap widened, as a lowering's routing widens it, nothing
+        // that a narrower gap drew holds frame_2 off. Narrower than the
+        // 20 um, as a solve that waived the space could leave it, is
+        // refused. With the space waived, the first placement drew a box
+        // over the two frames' areas 14 um apart, which held frame_2 off
+        // where the widened gap left no box (the review of step 7's repeat).
+        let r = Rect::new;
+        let (foot, tall, high) = (
+            r(0, 0, 5_000, 5_000),
+            r(0, 0, 5_000, 55_000),
+            r(0, 50_000, 5_000, 55_000),
         );
-        let waived = given("gf180mcuD", |given| clearance(given, &moved, &three)).expect("rules");
-        assert_eq!(waived, 25_000, "as far as `one`'s marker asks");
-        assert_eq!(
-            crowded(&tech, &moved, &shifted(&three, waived, 0)),
-            BTreeSet::from([0])
-        );
-        let (dx, at) = given("gf180mcuD", |given| {
-            placed_beside(given, &moved, &three, 0, 0, "frames")
-        })
-        .expect("placed");
-        assert_eq!(dx, b.x1 + 20_000);
-        assert!(at.cell_shapes.iter().all(|c| !c.waived));
-        assert!(crowded(&tech, &moved, &at).is_empty());
-        assert_eq!(
-            held_bridges(&tech, &[moved[1].clone(), at]),
-            vec![vec![], vec![]]
+        let cells: &[&[(&str, Rect)]] = &[
+            &[("ndmy", tall), ("pmndmy", tall)],
+            &[("ndmy", foot), ("pmndmy", foot)],
+            &[("ndmy", high), ("m1", foot)],
+        ];
+        let gaps = [StatedGap::AtLeast(14_000), StatedGap::Nm(0)];
+        let placed = framed(cells, &[0, 1], &gaps, None).expect("placed");
+        assert_eq!(gaps_of(&placed), [20_000, 0]);
+        assert!(placed.frames.iter().all(|f| f.bridges.is_empty()));
+        let widened = framed(cells, &[0, 1], &gaps, Some(&[26_000, 0])).expect("placed again");
+        assert_eq!(gaps_of(&widened), [26_000, 0]);
+        let narrowed = framed(cells, &[0, 1], &gaps, Some(&[14_000, 0]));
+        assert!(
+            matches!(&narrowed, Err(Failure::Error(Error::Rows(words)))
+                if words.contains("ask at least 20000 nm")),
+            "{narrowed:?}"
         );
     }
 
     #[test]
-    fn a_frame_keeps_the_fill_exclusion_that_the_frames_before_it_draw_across_their_gap() {
-        // On gf180mcuD: frames `two` and `three` each with a cell of one
-        // `exclude_fill` group, their stated areas 14 um apart, `two`'s
-        // tall and `three`'s short, over which the group's statement draws
-        // one box, which `three` holds as it holds the area furthest
-        // right; and frame `four`'s marker of no group high up, which
-        // faces the box beyond `three`'s marker but not the marker: it
-        // keeps the box's space, where its facing of the markers alone
+    fn frames_keep_their_fill_exclusions_from_the_box_that_a_frames_group_draws() {
+        // On gf180mcuD: frame `two`'s row of cells holds two cells of one
+        // `exclude_fill` group, their stated areas 14 um apart, one tall and
+        // one short, over which the group's statement draws one box, which
+        // the frame holds, owned by its row; frame `four`'s marker of no
+        // group high up faces the box beyond the short area but no marker:
+        // it keeps the box's space, where its facing of the markers alone
         // would stand it nearer.
         let tech = tech("gf180mcuD");
         let base = placed("gf180mcuD", &[cells_row(&["X1"])]).expect("placed");
@@ -932,37 +1082,30 @@ mod rows_of_cells {
             r(19_000, 0, 24_000, 5_000),
             r(0, 50_000, 5_000, 55_000),
         );
-        let moved = [
-            marked(
-                &base,
-                "two",
-                &[("ndmy", b, Some(0)), ("pmndmy", b, Some(0))],
-            ),
-            marked(
-                &base,
-                "three",
-                &[("ndmy", c, Some(0)), ("pmndmy", c, Some(0))],
-            ),
-        ];
+        let two = marked(
+            &base,
+            "two",
+            &[
+                ("ndmy", b, Some(0)),
+                ("pmndmy", b, Some(0)),
+                ("ndmy", c, Some(0)),
+                ("pmndmy", c, Some(0)),
+            ],
+        );
         let four = marked(&base, "four", &[("ndmy", d, None)]);
         assert_eq!(
-            held_bridges(&tech, &moved),
-            vec![
-                vec![],
-                vec![Bridge {
-                    layer: "ndmy".to_string(),
-                    rect: r(0, 0, 24_000, 55_000),
-                    group: 0,
-                    row: "three".to_string(),
-                }]
-            ]
+            held_bridges(&tech, &two),
+            vec![Bridge {
+                layer: "ndmy".to_string(),
+                rect: r(0, 0, 24_000, 55_000),
+                group: 0,
+                row: "two".to_string(),
+            }]
         );
-        let (dx, _) = given("gf180mcuD", |given| {
-            placed_beside(given, &moved, &four, 0, 0, "frames")
-        })
-        .expect("placed");
-        assert_eq!(dx, c.x1 + 20_000);
-        let views: Vec<_> = moved.iter().map(|p| facing_frame(p, &[])).collect();
+        let moved = [two];
+        let held = given("gf180mcuD", |given| clearance(given, &moved, &four)).expect("rules");
+        assert_eq!(held, c.x1 + 20_000);
+        let views = [facing_frame(&moved[0], &[])];
         let alone = placed::facing::clearance(
             &tech,
             LeastRows::default(),

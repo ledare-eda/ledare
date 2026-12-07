@@ -3220,35 +3220,83 @@ fn beside_another_frame_a_row_of_cells_keeps_what_cells_side_by_side_keep() {
         };
         let empty = frame("stages", true, r(-1000, 0, 0, 1000), Vec::new(), Vec::new());
         assert_eq!(need(&empty, &implant), 200, "{pdk}");
-        // Two fill markers of cells: of one group they keep no space, as the
-        // layout merges them; of two, the whole space.
-        let marker = tech.pdk().layout.fill_exclusion.clone();
-        if marker.is_empty() {
+        // Two fill markers of cells, of one group or of two, keep the whole
+        // space across frames, so that no box that a group's statement
+        // draws joins two frames; and so do two stated areas of one group,
+        // which no rule of their layer spaces, but not of two, which no box
+        // joins.
+        let Some((marker, stated, space)) = placed::cell_rules::fill_exclusion(&tech) else {
             continue;
-        }
-        let markers = |group: usize| {
+        };
+        let apart = |layer: &str, group: usize| {
             let a = frame(
                 "stages",
                 true,
                 r(-1000, 0, 0, 1000),
-                vec![shape(&marker, r(-1000, 0, 0, 1000))],
+                vec![shape(layer, r(-1000, 0, 0, 1000))],
                 vec![Some(0)],
             );
             let b = frame(
                 "arrays",
                 true,
                 r(0, 0, 1000, 1000),
-                vec![shape(&marker, r(0, 0, 1000, 1000))],
+                vec![shape(layer, r(0, 0, 1000, 1000))],
                 vec![Some(group)],
             );
             need(&a, &b)
         };
-        assert_eq!(markers(0), 0, "{pdk}");
-        assert!(
-            markers(1) >= tech.layer(&marker).expect("the marker").min_space_nm,
+        assert_eq!(
+            (apart(marker, 0), apart(marker, 1)),
+            (space, space),
             "{pdk}"
         );
+        assert_eq!((apart(stated, 0), apart(stated, 1)), (space, 0), "{pdk}");
     }
+}
+
+#[test]
+fn one_groups_areas_in_two_frames_face_wherever_their_rows_stand() {
+    // gf180mcuD: a stated area of an `exclude_fill` group's cell in each of
+    // two frames, 14 um apart across, the right one's row 70 um below: they
+    // don't face where they stand, so the placement stands them so, but
+    // the facing pairs them with the fill exclusion's space, each with its
+    // row's edges, so that a lowering that moves the right row up beside
+    // the left keeps them apart across or the space above or below, as no
+    // box may join two frames (layout_library.md, "Frames side by side keep
+    // an `exclude_fill` group's fill exclusions apart across them, ...").
+    use placed::facing::{Frame, Row, clearance, facing};
+    let tech = tech("gf180mcuD");
+    let (_, stated, space) = placed::cell_rules::fill_exclusion(&tech).expect("a fill exclusion");
+    let frame = |name: &'static str, area: Rect| Frame {
+        rows: vec![Row {
+            name,
+            offset: 0,
+            envelope: area,
+            clearance: 0,
+            cells: true,
+        }],
+        shapes: vec![spacing::Shape {
+            layer: stated,
+            rect: area,
+            net: "",
+        }],
+        owners: vec![Some(name)],
+        edges: vec![None],
+        groups: vec![Some(0)],
+    };
+    let left = frame("stages", r(0, 0, 5000, 55_000));
+    let right = frame("arrays", r(19_000, -75_000, 24_000, -70_000));
+    let left = std::slice::from_ref(&left);
+    assert_eq!(clearance(&tech, LeastRows::default(), left, &right), Ok(0));
+    let found = facing(&tech, LeastRows::default(), left, &right, i64::MIN / 4).expect("rules");
+    let [pair] = &found[..] else {
+        panic!("{found:?}");
+    };
+    assert_eq!(pair.space, space);
+    assert_eq!(
+        (&pair.left_edges.0.0, &pair.right_edges.0.0),
+        (&"stages".to_string(), &"arrays".to_string())
+    );
 }
 
 #[test]

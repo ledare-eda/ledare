@@ -858,11 +858,13 @@ fn between_frames<S: Solver + Clone>(
 /// which its rows of cells, its shapes, their cells' among them, and of each
 /// shape the row that owns it and its edges, as `placed`'s mappings give
 /// them, and of each fill marker of a cell of an `exclude_fill` group, its
-/// group, as the placement gives them (`Frame.fill_markers`); then the fill
-/// exclusions that it holds over its groups' stated areas
-/// (`Frame.bridges`), each owned by its row of cells, of its group where the
-/// frame's markers of the group keep no space (rows/native.rs,
-/// `facing_frame`).
+/// stated areas among them, its group, as the placement gives them
+/// (`Frame.fill_markers`); then the boxes that its groups' statements draw
+/// over its cells' stated areas (`Frame.bridges`), each owned by its row of
+/// cells, with its group (rows/native.rs, `facing_frame`). The facing keeps
+/// one group's shapes in two frames the fill exclusion's space, as the
+/// placement and its replay do, so that no box joins two frames wherever the
+/// solve moves them.
 fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
     let rows = placed
         .rows
@@ -883,10 +885,7 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
                 .map(|&(_, _, group)| group as usize)
         })
         .collect();
-    let waived: BTreeSet<u32> = frame.fill_markers.iter().map(|&(_, _, g)| g).collect();
-    groups.extend(
-        (frame.bridges.iter()).map(|b| waived.contains(&b.group).then_some(b.group as usize)),
-    );
+    groups.extend(frame.bridges.iter().map(|b| Some(b.group as usize)));
     let bridges = frame.bridges.iter();
     rows_facing::Frame {
         rows,
@@ -1268,6 +1267,12 @@ fn within_reach(
             let rects: Vec<Rect> = frame.iter().map(|s| s.rect).collect();
             spaces.extend(placed::cell_rules::bottom_plates(tech, &layers, &rects));
         }
+    }
+    // One `exclude_fill` group's shapes in the two frames, which keep the
+    // fill exclusion's space.
+    let grouped = |f: &lowered_rows::Frame| !f.fill_markers.is_empty() || !f.bridges.is_empty();
+    if grouped(left) && grouped(right) {
+        spaces.extend(placed::cell_rules::fill_exclusion(tech).map(|(_, _, space)| space));
     }
     let clearances: Vec<i64> = left_rows
         .iter()
