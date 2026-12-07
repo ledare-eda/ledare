@@ -23,7 +23,7 @@ entries {
     pins: 3
     cells: 1
     bbox { x0: -1.805 y0: -3.01 x1: 1.805 y1: 21.28 }
-    description_sha256: "da26c914f7c8de7157aaa66ed9e0b112e651a1bfdf1c0cc0a9eaa3bfa50444ee"
+    description_sha256: "95956840bd2438a26d1a917aa0df651ac90d72f19af51dfa0ce01f0f2d670027"
     pins_sha256: "70ba3101ac0948b84155f740307d57ccc365bdf4dedcb3b2cfc0b347e8bf82af"
     shapes_sha256: "d4c3ba60a55c13c40b09816900935411fc8af144fbd05e59410273b526409e85"
     other_sha256: "a219c3ef2fc74ff56d4c7e9ba1cf251f716df5fe1c2e16ab9918e6c119f2b718"
@@ -37,7 +37,7 @@ entries {
     pins: 3
     cells: 1
     bbox { x0: -2.22 y0: -3.01 x1: 2.22 y1: 16.28 }
-    description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4"
+    description_sha256: "320df14be92a2863453fd283d16bba02899b14bd1be3a94821ce73daca936997"
     pins_sha256: "178e3222b912e839b6dd1e68057c7024b2b47948640335989ed50475468a48ef"
     shapes_sha256: "1d81f38fb8412061f95114b69e2e320015782214155aed08bbbfc8aa62abcd98"
     other_sha256: "11899501fcde4b049238d529dc8867aadb5620b34043ab6a558856e435a0b645"

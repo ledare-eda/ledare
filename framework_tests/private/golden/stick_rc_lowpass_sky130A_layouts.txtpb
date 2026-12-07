@@ -23,7 +23,7 @@ entries {
     pins: 3
     cells: 1
     bbox { x0: -13.265 y0: -3.01 x1: 12.635 y1: 19.85 }
-    description_sha256: "4d61791de266804a09864e671bb479c6317c80173249b4b00144e9d9b16d37c0"
+    description_sha256: "7fe65ff3900bc510cb40e2a0a7207932b6a6869bf5739062531719ddb229eeb5"
     pins_sha256: "a9cda47e3c5ad5400127da72eb731ad9cdb85cfcaf8c3f1ded4d2b43cffa1d8d"
     shapes_sha256: "c55ea935cf9062036a79da52907cfc28c588f82fb7ac5a10b8ed6dfb8ec23919"
     other_sha256: "46dded1cebc0791ac0a9abdcf0bbb33b6b9b59bc6c81c1e038f8267354e7aca1"

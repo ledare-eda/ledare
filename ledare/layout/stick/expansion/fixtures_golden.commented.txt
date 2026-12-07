@@ -12907,17 +12907,17 @@ correspondences:
     mid_right@strap.mid.upper-mid_right ~ mid_left@strap.mid.mid_left-lower
     strap.mid.upper-mid_right/upper.R1.b.via ~ strap.mid.mid_left-lower/lower.R2.a.via
 provenance:
-  upper.R1.b: passive_half_turn_turned.stk:23:30: one of `upper`'s terminals of "mid"
-  strap.mid.upper-mid_right/upper.R1.b.via: passive_half_turn_turned.stk:23:30: the via of the strap strap.mid.upper-mid_right on one of `upper`'s terminals of "mid"
-  mid_right@strap.mid.upper-mid_right: passive_half_turn_turned.stk:23:54: the via where `mid_right` joins the strap strap.mid.upper-mid_right
-  lower.R2.a: passive_half_turn_turned.stk:24:40: one of `lower`'s terminals of "mid"
-  strap.mid.mid_left-lower/lower.R2.a.via: passive_half_turn_turned.stk:24:40: the via of the strap strap.mid.mid_left-lower on one of `lower`'s terminals of "mid"
-  mid_left@strap.mid.mid_left-lower: passive_half_turn_turned.stk:24:30: the via where `mid_left` joins the strap strap.mid.mid_left-lower
-  strap.mid.upper-mid_right/upper.R1.b-mid_right: passive_half_turn_turned.stk:23:17: a piece of the strap strap.mid.upper-mid_right
-  strap.mid.mid_left-lower/mid_left-lower.R2.a: passive_half_turn_turned.stk:24:17: a piece of the strap strap.mid.mid_left-lower
+  upper.R1.b: passive_half_turn_turned.stk:33:30: one of `upper`'s terminals of "mid"
+  strap.mid.upper-mid_right/upper.R1.b.via: passive_half_turn_turned.stk:33:30: the via of the strap strap.mid.upper-mid_right on one of `upper`'s terminals of "mid"
+  mid_right@strap.mid.upper-mid_right: passive_half_turn_turned.stk:33:54: the via where `mid_right` joins the strap strap.mid.upper-mid_right
+  lower.R2.a: passive_half_turn_turned.stk:34:40: one of `lower`'s terminals of "mid"
+  strap.mid.mid_left-lower/lower.R2.a.via: passive_half_turn_turned.stk:34:40: the via of the strap strap.mid.mid_left-lower on one of `lower`'s terminals of "mid"
+  mid_left@strap.mid.mid_left-lower: passive_half_turn_turned.stk:34:30: the via where `mid_left` joins the strap strap.mid.mid_left-lower
+  strap.mid.upper-mid_right/upper.R1.b-mid_right: passive_half_turn_turned.stk:33:17: a piece of the strap strap.mid.upper-mid_right
+  strap.mid.mid_left-lower/mid_left-lower.R2.a: passive_half_turn_turned.stk:34:17: a piece of the strap strap.mid.mid_left-lower
   left_of(mid_left, lower)/mid_left@strap.mid.mid_left-lower/row.lower: passive_half_turn_turned.stk:13:17: the order of `mid_left` left of the left end of `lower`, as `columns` writes them
   left_of(upper, mid_right)/row.upper/mid_right@strap.mid.upper-mid_right: passive_half_turn_turned.stk:16:17: the order of `mid_right` right of the right end of `upper`, as `columns` writes them
-  half_turn(columns = {mid_right: mid_left}, within = [upper, lower]): passive_half_turn_turned.stk:27:17: the correspondence of a half_turn
+  half_turn(columns = {mid_right: mid_left}, within = [upper, lower]): passive_half_turn_turned.stk:37:17: the correspondence of a half_turn
   native.upper.R1.a: passive_half_turn_turned.stk:19:17: the support of one of `upper`'s terminals of "outp", as the rows place it
   native.upper.R1.b: passive_half_turn_turned.stk:19:17: the support of one of `upper`'s terminals of "mid", as the rows place it
   native.upper.rail: passive_half_turn_turned.stk:19:17: the rail of `upper`, as the rows place it
@@ -12925,12 +12925,12 @@ provenance:
   metal.upper.mid: passive_half_turn_turned.stk:19:17: the metal on "mid" of `upper`, as the rows place it
   metal.upper.outp: passive_half_turn_turned.stk:19:17: the metal on "outp" of `upper`, as the rows place it
   metal.upper.vss: passive_half_turn_turned.stk:19:17: the metal on "vss" of `upper`, as the rows place it
-  native.lower.R2.a: passive_half_turn_turned.stk:20:17: the support of one of `lower`'s terminals of "mid", as the rows place it
-  native.lower.R2.b: passive_half_turn_turned.stk:20:17: the support of one of `lower`'s terminals of "vss", as the rows place it
-  native.lower.rail: passive_half_turn_turned.stk:20:17: the rail of `lower`, as the rows place it
-  row.lower: passive_half_turn_turned.stk:20:17: the bound of `lower`, as the rows place it
-  metal.lower.mid: passive_half_turn_turned.stk:20:17: the metal on "mid" of `lower`, as the rows place it
-  metal.lower.vss: passive_half_turn_turned.stk:20:17: the metal on "vss" of `lower`, as the rows place it
+  native.lower.R2.a: passive_half_turn_turned.stk:25:17: the support of one of `lower`'s terminals of "mid", as the rows place it
+  native.lower.R2.b: passive_half_turn_turned.stk:25:17: the support of one of `lower`'s terminals of "vss", as the rows place it
+  native.lower.rail: passive_half_turn_turned.stk:25:17: the rail of `lower`, as the rows place it
+  row.lower: passive_half_turn_turned.stk:25:17: the bound of `lower`, as the rows place it
+  metal.lower.mid: passive_half_turn_turned.stk:25:17: the metal on "mid" of `lower`, as the rows place it
+  metal.lower.vss: passive_half_turn_turned.stk:25:17: the metal on "vss" of `lower`, as the rows place it
 
 == passive_mirror.stk
 nodes:
@@ -12947,7 +12947,7 @@ segments:
 accesses:
 orders:
   left_of(upper, mid_col)/row.upper/mid_col/lower-upper: row.upper left of mid_col/lower-upper, own, labelled left_of(upper, mid_col)
-  left_of(lower, mid_col)/row.lower/mid_col/lower-upper: row.lower left of mid_col/lower-upper, own, labelled left_of(lower, mid_col)
+  left_of(lower_body, mid_col)/row.lower/mid_col/lower-upper: row.lower left of mid_col/lower-upper, own, labelled left_of(lower_body, mid_col)
 correspondences:
   mirror_y(within = [upper, lower]): mirror_y about upper.R1.b, lower.R2.a
     mid_col@strap.mid.upper-mid_col ~ mid_col@strap.mid.lower-mid_col
@@ -12963,7 +12963,7 @@ provenance:
   strap.mid.upper-mid_col/upper.R1.b-mid_col: passive_mirror.stk:17:17: a piece of the strap strap.mid.upper-mid_col
   strap.mid.lower-mid_col/lower.R2.a-mid_col: passive_mirror.stk:18:17: a piece of the strap strap.mid.lower-mid_col
   left_of(upper, mid_col)/row.upper/mid_col/lower-upper: passive_mirror.stk:10:17: the order of `mid_col` right of the right end of `upper`, as `columns` writes them
-  left_of(lower, mid_col)/row.lower/mid_col/lower-upper: passive_mirror.stk:10:17: the order of `mid_col` right of the right end of `lower`, as `columns` writes them
+  left_of(lower_body, mid_col)/row.lower/mid_col/lower-upper: passive_mirror.stk:10:17: the order of `mid_col` right of the right end of `lower_body`, as `columns` writes them
   mirror_y(within = [upper, lower]): passive_mirror.stk:21:17: the correspondence of a mirror_y
   native.upper.R1.a: passive_mirror.stk:13:17: the support of one of `upper`'s terminals of "outp", as the rows place it
   native.upper.R1.b: passive_mirror.stk:13:17: the support of one of `upper`'s terminals of "mid", as the rows place it
@@ -12972,8 +12972,8 @@ provenance:
   metal.upper.mid: passive_mirror.stk:13:17: the metal on "mid" of `upper`, as the rows place it
   metal.upper.outp: passive_mirror.stk:13:17: the metal on "outp" of `upper`, as the rows place it
   metal.upper.vss: passive_mirror.stk:13:17: the metal on "vss" of `upper`, as the rows place it
-  native.lower.R2.a: passive_mirror.stk:14:17: the support of one of `lower`'s terminals of "mid", as the rows place it
   native.lower.R2.b: passive_mirror.stk:14:17: the support of one of `lower`'s terminals of "vss", as the rows place it
+  native.lower.R2.a: passive_mirror.stk:14:17: the support of one of `lower`'s terminals of "mid", as the rows place it
   native.lower.rail: passive_mirror.stk:14:17: the rail of `lower`, as the rows place it
   row.lower: passive_mirror.stk:14:17: the bound of `lower`, as the rows place it
   metal.lower.mid: passive_mirror.stk:14:17: the metal on "mid" of `lower`, as the rows place it
@@ -12994,24 +12994,24 @@ segments:
 accesses:
 orders:
   left_of(upper, mid_col)/row.upper/mid_col/lower-upper: row.upper left of mid_col/lower-upper, own, labelled left_of(upper, mid_col)
-  left_of(lower, mid_col)/row.lower/mid_col/lower-upper: row.lower left of mid_col/lower-upper, own, labelled left_of(lower, mid_col)
+  left_of(lower_body, mid_col)/row.lower/mid_col/lower-upper: row.lower left of mid_col/lower-upper, own, labelled left_of(lower_body, mid_col)
 correspondences:
   mirror_y(within = [upper, lower]): mirror_y about upper.R1.b, lower.R2.a
     mid_col@strap.mid.upper-mid_col ~ mid_col@strap.mid.lower-mid_col
     strap.mid.upper-mid_col/upper.R1.b.via ~ strap.mid.lower-mid_col/lower.R2.a.via
 provenance:
-  upper.R1.b: passive_mirror_y_turned.stk:23:30: one of `upper`'s terminals of "mid"
-  strap.mid.upper-mid_col/upper.R1.b.via: passive_mirror_y_turned.stk:23:30: the via of the strap strap.mid.upper-mid_col on one of `upper`'s terminals of "mid"
-  mid_col@strap.mid.upper-mid_col: passive_mirror_y_turned.stk:23:54: the via where `mid_col` joins the strap strap.mid.upper-mid_col
-  lower.R2.a: passive_mirror_y_turned.stk:24:30: one of `lower`'s terminals of "mid"
-  strap.mid.lower-mid_col/lower.R2.a.via: passive_mirror_y_turned.stk:24:30: the via of the strap strap.mid.lower-mid_col on one of `lower`'s terminals of "mid"
-  mid_col@strap.mid.lower-mid_col: passive_mirror_y_turned.stk:24:54: the via where `mid_col` joins the strap strap.mid.lower-mid_col
+  upper.R1.b: passive_mirror_y_turned.stk:33:30: one of `upper`'s terminals of "mid"
+  strap.mid.upper-mid_col/upper.R1.b.via: passive_mirror_y_turned.stk:33:30: the via of the strap strap.mid.upper-mid_col on one of `upper`'s terminals of "mid"
+  mid_col@strap.mid.upper-mid_col: passive_mirror_y_turned.stk:33:54: the via where `mid_col` joins the strap strap.mid.upper-mid_col
+  lower.R2.a: passive_mirror_y_turned.stk:34:30: one of `lower`'s terminals of "mid"
+  strap.mid.lower-mid_col/lower.R2.a.via: passive_mirror_y_turned.stk:34:30: the via of the strap strap.mid.lower-mid_col on one of `lower`'s terminals of "mid"
+  mid_col@strap.mid.lower-mid_col: passive_mirror_y_turned.stk:34:54: the via where `mid_col` joins the strap strap.mid.lower-mid_col
   mid_col/lower-upper: passive_mirror_y_turned.stk:16:17: a piece of `mid_col`
-  strap.mid.upper-mid_col/upper.R1.b-mid_col: passive_mirror_y_turned.stk:23:17: a piece of the strap strap.mid.upper-mid_col
-  strap.mid.lower-mid_col/lower.R2.a-mid_col: passive_mirror_y_turned.stk:24:17: a piece of the strap strap.mid.lower-mid_col
+  strap.mid.upper-mid_col/upper.R1.b-mid_col: passive_mirror_y_turned.stk:33:17: a piece of the strap strap.mid.upper-mid_col
+  strap.mid.lower-mid_col/lower.R2.a-mid_col: passive_mirror_y_turned.stk:34:17: a piece of the strap strap.mid.lower-mid_col
   left_of(upper, mid_col)/row.upper/mid_col/lower-upper: passive_mirror_y_turned.stk:16:17: the order of `mid_col` right of the right end of `upper`, as `columns` writes them
-  left_of(lower, mid_col)/row.lower/mid_col/lower-upper: passive_mirror_y_turned.stk:16:17: the order of `mid_col` right of the right end of `lower`, as `columns` writes them
-  mirror_y(within = [upper, lower]): passive_mirror_y_turned.stk:27:17: the correspondence of a mirror_y
+  left_of(lower_body, mid_col)/row.lower/mid_col/lower-upper: passive_mirror_y_turned.stk:16:17: the order of `mid_col` right of the right end of `lower_body`, as `columns` writes them
+  mirror_y(within = [upper, lower]): passive_mirror_y_turned.stk:37:17: the correspondence of a mirror_y
   native.upper.R1.a: passive_mirror_y_turned.stk:19:17: the support of one of `upper`'s terminals of "outp", as the rows place it
   native.upper.R1.b: passive_mirror_y_turned.stk:19:17: the support of one of `upper`'s terminals of "mid", as the rows place it
   native.upper.rail: passive_mirror_y_turned.stk:19:17: the rail of `upper`, as the rows place it
@@ -13019,12 +13019,12 @@ provenance:
   metal.upper.mid: passive_mirror_y_turned.stk:19:17: the metal on "mid" of `upper`, as the rows place it
   metal.upper.outp: passive_mirror_y_turned.stk:19:17: the metal on "outp" of `upper`, as the rows place it
   metal.upper.vss: passive_mirror_y_turned.stk:19:17: the metal on "vss" of `upper`, as the rows place it
-  native.lower.R2.a: passive_mirror_y_turned.stk:20:17: the support of one of `lower`'s terminals of "mid", as the rows place it
-  native.lower.R2.b: passive_mirror_y_turned.stk:20:17: the support of one of `lower`'s terminals of "vss", as the rows place it
-  native.lower.rail: passive_mirror_y_turned.stk:20:17: the rail of `lower`, as the rows place it
-  row.lower: passive_mirror_y_turned.stk:20:17: the bound of `lower`, as the rows place it
-  metal.lower.mid: passive_mirror_y_turned.stk:20:17: the metal on "mid" of `lower`, as the rows place it
-  metal.lower.vss: passive_mirror_y_turned.stk:20:17: the metal on "vss" of `lower`, as the rows place it
+  native.lower.R2.a: passive_mirror_y_turned.stk:25:17: the support of one of `lower`'s terminals of "mid", as the rows place it
+  native.lower.R2.b: passive_mirror_y_turned.stk:25:17: the support of one of `lower`'s terminals of "vss", as the rows place it
+  native.lower.rail: passive_mirror_y_turned.stk:25:17: the rail of `lower`, as the rows place it
+  row.lower: passive_mirror_y_turned.stk:25:17: the bound of `lower`, as the rows place it
+  metal.lower.mid: passive_mirror_y_turned.stk:25:17: the metal on "mid" of `lower`, as the rows place it
+  metal.lower.vss: passive_mirror_y_turned.stk:25:17: the metal on "vss" of `lower`, as the rows place it
 
 == passive_pair_mirror_x.stk
 nodes:
@@ -13059,24 +13059,24 @@ correspondences:
 provenance:
   outp_col.top: passive_pair_mirror_x.stk:14:17: the end of `outp_col` at the cell's top edge
   outn_col.top: passive_pair_mirror_x.stk:17:17: the end of `outn_col` at the cell's top edge
-  pair.R1.a: passive_pair_mirror_x.stk:23:41: one of `pair`'s terminals of "outp"
-  strap.outp.outp_col-pair/pair.R1.a.via: passive_pair_mirror_x.stk:23:41: the via of the strap strap.outp.outp_col-pair on one of `pair`'s terminals of "outp"
-  outp_col@strap.outp.outp_col-pair: passive_pair_mirror_x.stk:23:31: the via where `outp_col` joins the strap strap.outp.outp_col-pair
-  pair.R1.b: passive_pair_mirror_x.stk:24:30: one of `pair`'s terminals of "mid"
-  pair.R3.b: passive_pair_mirror_x.stk:24:30: one of `pair`'s terminals of "mid"
-  pair.R3.a: passive_pair_mirror_x.stk:25:31: one of `pair`'s terminals of "outn"
-  strap.outn.pair-outn_col/pair.R3.a.via: passive_pair_mirror_x.stk:25:31: the via of the strap strap.outn.pair-outn_col on one of `pair`'s terminals of "outn"
-  outn_col@strap.outn.pair-outn_col: passive_pair_mirror_x.stk:25:55: the via where `outn_col` joins the strap strap.outn.pair-outn_col
+  pair.R1.a: passive_pair_mirror_x.stk:28:41: one of `pair`'s terminals of "outp"
+  strap.outp.outp_col-pair/pair.R1.a.via: passive_pair_mirror_x.stk:28:41: the via of the strap strap.outp.outp_col-pair on one of `pair`'s terminals of "outp"
+  outp_col@strap.outp.outp_col-pair: passive_pair_mirror_x.stk:28:31: the via where `outp_col` joins the strap strap.outp.outp_col-pair
+  pair.R1.b: passive_pair_mirror_x.stk:29:30: one of `pair`'s terminals of "mid"
+  pair.R3.b: passive_pair_mirror_x.stk:29:30: one of `pair`'s terminals of "mid"
+  pair.R3.a: passive_pair_mirror_x.stk:30:31: one of `pair`'s terminals of "outn"
+  strap.outn.pair-outn_col/pair.R3.a.via: passive_pair_mirror_x.stk:30:31: the via of the strap strap.outn.pair-outn_col on one of `pair`'s terminals of "outn"
+  outn_col@strap.outn.pair-outn_col: passive_pair_mirror_x.stk:30:55: the via where `outn_col` joins the strap strap.outn.pair-outn_col
   outp_col/pair-top: passive_pair_mirror_x.stk:14:17: a piece of `outp_col`
   outn_col/pair-top: passive_pair_mirror_x.stk:17:17: a piece of `outn_col`
-  strap.outp.outp_col-pair/outp_col-pair.R1.a: passive_pair_mirror_x.stk:23:17: a piece of the strap strap.outp.outp_col-pair
-  strap.mid.pair/pair.R1.b-pair.R3.b: passive_pair_mirror_x.stk:24:17: a piece of the strap strap.mid.pair
-  strap.outn.pair-outn_col/pair.R3.a-outn_col: passive_pair_mirror_x.stk:25:17: a piece of the strap strap.outn.pair-outn_col
+  strap.outp.outp_col-pair/outp_col-pair.R1.a: passive_pair_mirror_x.stk:28:17: a piece of the strap strap.outp.outp_col-pair
+  strap.mid.pair/pair.R1.b-pair.R3.b: passive_pair_mirror_x.stk:29:17: a piece of the strap strap.mid.pair
+  strap.outn.pair-outn_col/pair.R3.a-outn_col: passive_pair_mirror_x.stk:30:17: a piece of the strap strap.outn.pair-outn_col
   left_of(outp_col, outn_col)/outp_col/pair-top/outn_col/pair-top: passive_pair_mirror_x.stk:17:17: the order of `outp_col` left of `outn_col`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(outp_col, outn_col)/outp_col@strap.outp.outp_col-pair/outn_col@strap.outn.pair-outn_col: passive_pair_mirror_x.stk:17:17: the order of `outp_col` left of `outn_col`, as `columns` writes them and their metal on m2 overlaps in height
   left_of(outp_col, pair)/outp_col/pair-top/row.pair: passive_pair_mirror_x.stk:14:17: the order of `outp_col` left of the left end of `pair`, as `columns` writes them
   left_of(pair, outn_col)/row.pair/outn_col/pair-top: passive_pair_mirror_x.stk:17:17: the order of `outn_col` right of the right end of `pair`, as `columns` writes them
-  mirror_x(nets = schematic()): passive_pair_mirror_x.stk:28:17: the correspondence of a mirror_x
+  mirror_x(nets = schematic()): passive_pair_mirror_x.stk:33:17: the correspondence of a mirror_x
   native.pair.R1.a: passive_pair_mirror_x.stk:20:17: the support of one of `pair`'s terminals of "outp", as the rows place it
   native.pair.R1.b: passive_pair_mirror_x.stk:20:17: the support of one of `pair`'s terminals of "mid", as the rows place it
   native.pair.R3.a: passive_pair_mirror_x.stk:20:17: the support of one of `pair`'s terminals of "outn", as the rows place it
@@ -13126,30 +13126,30 @@ withins:
 provenance:
   outp_col.top: passive_pair_turned.stk:13:17: the end of `outp_col` at the cell's top edge
   vss_col.bottom: passive_pair_turned.stk:16:17: the end of `vss_col` at the cell's bottom edge
-  chain.R1.a: passive_pair_turned.stk:22:41: one of `chain`'s terminals of "outp"
-  strap.outp.outp_col-chain/chain.R1.a.via: passive_pair_turned.stk:22:41: the via of the strap strap.outp.outp_col-chain on one of `chain`'s terminals of "outp"
-  outp_col@strap.outp.outp_col-chain: passive_pair_turned.stk:22:31: the via where `outp_col` joins the strap strap.outp.outp_col-chain
-  chain.R1.b: passive_pair_turned.stk:23:30: one of `chain`'s terminals of "mid"
-  chain.R2.a: passive_pair_turned.stk:23:30: one of `chain`'s terminals of "mid"
-  chain.R2.b: passive_pair_turned.stk:24:30: one of `chain`'s terminals of "vss"
-  strap.vss.chain-vss_col/chain.R2.b.via: passive_pair_turned.stk:24:30: the via of the strap strap.vss.chain-vss_col on one of `chain`'s terminals of "vss"
-  vss_col@strap.vss.chain-vss_col: passive_pair_turned.stk:24:54: the via where `vss_col` joins the strap strap.vss.chain-vss_col
-  strap.vss.body-vss_col/body.pin: passive_pair_turned.stk:25:17: the pin where the strap strap.vss.body-vss_col lands on `body`
-  strap.vss.body-vss_col/body: passive_pair_turned.stk:25:17: the via where the strap strap.vss.body-vss_col lands on `body`
-  vss_col@strap.vss.body-vss_col: passive_pair_turned.stk:25:36: the via where `vss_col` joins the strap strap.vss.body-vss_col
+  chain.R1.a: passive_pair_turned.stk:27:41: one of `chain`'s terminals of "outp"
+  strap.outp.outp_col-chain/chain.R1.a.via: passive_pair_turned.stk:27:41: the via of the strap strap.outp.outp_col-chain on one of `chain`'s terminals of "outp"
+  outp_col@strap.outp.outp_col-chain: passive_pair_turned.stk:27:31: the via where `outp_col` joins the strap strap.outp.outp_col-chain
+  chain.R1.b: passive_pair_turned.stk:28:30: one of `chain`'s terminals of "mid"
+  chain.R2.a: passive_pair_turned.stk:28:30: one of `chain`'s terminals of "mid"
+  chain.R2.b: passive_pair_turned.stk:29:30: one of `chain`'s terminals of "vss"
+  strap.vss.chain-vss_col/chain.R2.b.via: passive_pair_turned.stk:29:30: the via of the strap strap.vss.chain-vss_col on one of `chain`'s terminals of "vss"
+  vss_col@strap.vss.chain-vss_col: passive_pair_turned.stk:29:54: the via where `vss_col` joins the strap strap.vss.chain-vss_col
+  strap.vss.body-vss_col/body.pin: passive_pair_turned.stk:30:17: the pin where the strap strap.vss.body-vss_col lands on `body`
+  strap.vss.body-vss_col/body: passive_pair_turned.stk:30:17: the via where the strap strap.vss.body-vss_col lands on `body`
+  vss_col@strap.vss.body-vss_col: passive_pair_turned.stk:30:36: the via where `vss_col` joins the strap strap.vss.body-vss_col
   outp_col/chain-top: passive_pair_turned.stk:13:17: a piece of `outp_col`
   vss_col/body-chain: passive_pair_turned.stk:16:17: a piece of `vss_col`
   vss_col/bottom-body: passive_pair_turned.stk:16:17: a piece of `vss_col`
-  strap.outp.outp_col-chain/outp_col-chain.R1.a: passive_pair_turned.stk:22:17: a piece of the strap strap.outp.outp_col-chain
-  strap.mid.chain/chain.R1.b-chain.R2.a: passive_pair_turned.stk:23:17: a piece of the strap strap.mid.chain
-  strap.vss.chain-vss_col/chain.R2.b-vss_col: passive_pair_turned.stk:24:17: a piece of the strap strap.vss.chain-vss_col
-  strap.vss.body-vss_col/body-vss_col: passive_pair_turned.stk:25:17: a piece of the strap strap.vss.body-vss_col
+  strap.outp.outp_col-chain/outp_col-chain.R1.a: passive_pair_turned.stk:27:17: a piece of the strap strap.outp.outp_col-chain
+  strap.mid.chain/chain.R1.b-chain.R2.a: passive_pair_turned.stk:28:17: a piece of the strap strap.mid.chain
+  strap.vss.chain-vss_col/chain.R2.b-vss_col: passive_pair_turned.stk:29:17: a piece of the strap strap.vss.chain-vss_col
+  strap.vss.body-vss_col/body-vss_col: passive_pair_turned.stk:30:17: a piece of the strap strap.vss.body-vss_col
   left_of(outp_col, vss_col)/outp_col/chain-top/vss_col/body-chain: passive_pair_turned.stk:16:17: the order of `outp_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(outp_col, vss_col)/outp_col@strap.outp.outp_col-chain/vss_col@strap.vss.chain-vss_col: passive_pair_turned.stk:16:17: the order of `outp_col` left of `vss_col`, as `columns` writes them and their metal on m2 overlaps in height
   left_of(outp_col, vss_col)/outp_col@strap.outp.outp_col-chain/vss_col@strap.vss.body-vss_col: passive_pair_turned.stk:16:17: the order of `outp_col` left of `vss_col`, as `columns` writes them and their metal on m2 overlaps in height
   left_of(outp_col, chain)/outp_col/chain-top/row.chain: passive_pair_turned.stk:13:17: the order of `outp_col` left of the left end of `chain`, as `columns` writes them
   left_of(chain, vss_col)/row.chain/vss_col/body-chain: passive_pair_turned.stk:16:17: the order of `vss_col` right of the right end of `chain`, as `columns` writes them
-  right_end(body)/strap.vss.body-vss_col/body: passive_pair_turned.stk:25:17: the landing strap.vss.body-vss_col/body held at `body`'s right end, as the rows place it
+  right_end(body)/strap.vss.body-vss_col/body: passive_pair_turned.stk:30:17: the landing strap.vss.body-vss_col/body held at `body`'s right end, as the rows place it
   native.chain.R1.a: passive_pair_turned.stk:19:17: the support of one of `chain`'s terminals of "outp", as the rows place it
   native.chain.R1.b: passive_pair_turned.stk:19:17: the support of one of `chain`'s terminals of "mid", as the rows place it
   native.chain.R2.a: passive_pair_turned.stk:19:17: the support of one of `chain`'s terminals of "mid", as the rows place it

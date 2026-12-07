@@ -6,21 +6,21 @@
 == body_net.stk
 passes on: 
 body_net.stk:12:58: a row of resistors' body is the row's own tap, which it draws on its resistors' body, "vss", as the schematic gives it: write the rail on "vss", not "vdd" (in gf180mcuD, sky130A)
-                chain := resistors("R1 R2", body := rail("vdd")),
+                chain := resistors("R1 R2", body := rail("vdd"), tap = "down"),
                                                          ^^^^^
 
 == body_options.stk
 passes on: 
-body_options.stk:13:87: a row of resistors' body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
-                one := resistors("R1", body1 := rail("vss", width = p().width, ring = top)),
-                                                                                      ^^^
-body_options.stk:14:76: a row of resistors' body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
-                two := resistors("R2", body2 := rail("vss", contact_rows = 2, width = 2000)),
-                                                                           ^
-body_options.stk:14:87: a row of resistors' body is the row's own tap, which takes no `width`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
-                two := resistors("R2", body2 := rail("vss", contact_rows = 2, width = 2000)),
-                                                                                      ^^^^
-body_options.stk:15:46: `body2` is a row of resistors' body, its own tap, which tops no ring: a ring's rails are rows of taps (in gf180mcuD, sky130A)
+body_options.stk:15:68: a row of resistors' body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    body1 := rail("vss", width = p().width, ring = top),
+                                                                   ^^^
+body_options.stk:20:57: a row of resistors' body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    body2 := rail("vss", contact_rows = 2, width = 2000),
+                                                        ^
+body_options.stk:20:68: a row of resistors' body is the row's own tap, which takes no `width`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    body2 := rail("vss", contact_rows = 2, width = 2000),
+                                                                   ^^^^
+body_options.stk:23:46: `body2` is a row of resistors' body, its own tap, which tops no ring: a ring's rails are rows of taps (in gf180mcuD, sky130A)
                 bottom := rail("vss", ring = body2),
                                              ^^^^^
 
@@ -720,11 +720,11 @@ declarations.stk:16:29: a row's pattern "M0|M0": "M0|M0" isn't a device's name; 
                 tail := row("M0|M0", sd = "up"),
                             ^^^^^^^
 declarations.stk:17:36: a row of resistors' pattern "R1 R1": names R1 more than once; a resistor row draws each resistor once, each multiplier a strip of its own (in gf180mcuD, sky130A)
-                chain := resistors("R1 R1", body := rail("vss"), turned = ["R2"]),
+                chain := resistors("R1 R1", body := rail("vss"), tap = "down", turned = ["R2"]),
                                    ^^^^^^^
-declarations.stk:17:75: a row of resistors' pattern "R1 R1": flips R2, which it doesn't name (in gf180mcuD, sky130A)
-                chain := resistors("R1 R1", body := rail("vss"), turned = ["R2"]),
-                                                                          ^^^^^^
+declarations.stk:17:89: a row of resistors' pattern "R1 R1": flips R2, which it doesn't name (in gf180mcuD, sky130A)
+                chain := resistors("R1 R1", body := rail("vss"), tap = "down", turned = ["R2"]),
+                                                                                        ^^^^^^
 declarations.stk:18:35: a row of capacitors' pattern "": it names no capacitor; a row names one (in gf180mcuD, sky130A)
                 cap := capacitors("", contacts = "left"),
                                   ^^
@@ -900,7 +900,7 @@ existence.stk:17:41: `extra` names a column that doesn't exist in this variant (
                 top := rail("vss", vss, extra),
                                         ^^^^^
 existence.stk:18:45: a row of resistors' body doesn't exist in this variant, where its row does (in gf180mcuD, sky130A)
-                chain := resistors("R1 R2", body := rail("vss", when = doubled)),
+                chain := resistors("R1 R2", body := rail("vss", when = doubled), tap = "down"),
                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 existence.stk:24:15: `spare` names a rail that doesn't exist in this variant (in gf180mcuD, sky130A)
         clear(spare),
@@ -1649,14 +1649,14 @@ schematic.stk:15:30: a row's pattern "M3 | M4 | M9": it has 2 axes; a row has at
                 loads := row("M3 | M4 | M9", sd = "down"),
                              ^^^^^^^^^^^^^^
 schematic.stk:16:36: "M0" in a row of resistors' pattern "R1 M0" is a MOSFET, where the row's devices are resistors (in gf180mcuD, sky130A)
-                chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
+                chain := resistors("R1 M0", body := rail("vss"), tap = "down", turned = ["R9"]),
                                    ^^^^^^^
-schematic.stk:16:75: "R9" is no device of the schematic (in gf180mcuD, sky130A)
-                chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
-                                                                          ^^^^^^
-schematic.stk:16:75: a row of resistors' pattern "R1 M0": flips R9, which it doesn't name (in gf180mcuD, sky130A)
-                chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
-                                                                          ^^^^^^
+schematic.stk:16:89: "R9" is no device of the schematic (in gf180mcuD, sky130A)
+                chain := resistors("R1 M0", body := rail("vss"), tap = "down", turned = ["R9"]),
+                                                                                        ^^^^^^
+schematic.stk:16:89: a row of resistors' pattern "R1 M0": flips R9, which it doesn't name (in gf180mcuD, sky130A)
+                chain := resistors("R1 M0", body := rail("vss"), tap = "down", turned = ["R9"]),
+                                                                                        ^^^^^^
 schematic.stk:17:35: a row of capacitors' pattern "C1 | C1": a row draws one capacitor, so it has no axis, "|" (in gf180mcuD, sky130A)
                 cap := capacitors("C1 | C1", contacts = "right"),
                                   ^^^^^^^^^
@@ -1900,10 +1900,10 @@ passes on: gf180mcuD, sky130A
 
 == subcells_passives_turned_refused.stk
 passes on: 
-subcells_passives_turned_refused.stk:23:34: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+subcells_passives_turned_refused.stk:24:34: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
                         turned = {"R1": 90, "R2": 45},
                                  ^^^^^^^^^^^^^^^^^^^^
-subcells_passives_turned_refused.stk:23:51: `resistors`' `turned` turns R2 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+subcells_passives_turned_refused.stk:24:51: `resistors`' `turned` turns R2 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
                         turned = {"R1": 90, "R2": 45},
                                                   ^^
 
@@ -2026,33 +2026,33 @@ passes on: gf180mcuD, sky130A
 
 == turned_refused.stk
 passes on: 
-turned_refused.stk:15:30: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+turned_refused.stk:16:30: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
                     turned = {"R1": 90, "R2": 45 if p().doubled else 360},
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-turned_refused.stk:15:47: `resistors`' `turned` turns R2 360 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+turned_refused.stk:16:47: `resistors`' `turned` turns R2 360 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
                     turned = {"R1": 90, "R2": 45 if p().doubled else 360},
                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
-turned_refused.stk:17:69: `capacitors`' `turned` turns C9, which it doesn't name (in gf180mcuD, sky130A)
+turned_refused.stk:18:69: `capacitors`' `turned` turns C9, which it doesn't name (in gf180mcuD, sky130A)
                 cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
                                                                     ^^^^^^^^^^^^^^^^^^^^
-turned_refused.stk:17:76: `capacitors`' `turned` turns C1 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+turned_refused.stk:18:76: `capacitors`' `turned` turns C1 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
                 cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
                                                                            ^^
-turned_refused.stk:17:80: "C9" is no device of the schematic (in gf180mcuD, sky130A)
+turned_refused.stk:18:80: "C9" is no device of the schematic (in gf180mcuD, sky130A)
                 cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
                                                                                ^^^^
 
 == turned_twice.stk
 passes on: 
-turned_twice.stk:15:30: `resistors`' `turned` names "R2" twice: it turns each name once (in gf180mcuD, sky130A)
+turned_twice.stk:16:30: `resistors`' `turned` names "R2" twice: it turns each name once (in gf180mcuD, sky130A)
                     turned = ["R1"] if p().doubled else ["R2", "R1", "R2"],
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == turned_wrong_row.stk
 passes on: 
-turned_wrong_row.stk:14:73: `resistors`' `turned` turns R2, which it doesn't name (in gf180mcuD, sky130A)
-                first := resistors("R1", body1 := rail("vss"), turned = {"R2": 90}),
-                                                                        ^^^^^^^^^^
+turned_wrong_row.stk:14:87: `resistors`' `turned` turns R2, which it doesn't name (in gf180mcuD, sky130A)
+                first := resistors("R1", body1 := rail("vss"), tap = "down", turned = {"R2": 90}),
+                                                                                      ^^^^^^^^^^
 
 == units_feet_refused.stk
 passes on: 
