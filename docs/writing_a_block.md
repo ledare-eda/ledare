@@ -2311,8 +2311,9 @@ test, as it has no sources.
   the block exposes: of its file, and of what `ledare_values` states, each field
   of its own file and each key of its dict, before it joins them. No variant may
   set a field that the block's children fill in: they are filled in again from
-  the children's targets. A block exposes a field with an option that
-  `ledare/parameters.proto` defines:
+  the children's targets. To give the variant another child there, name it in
+  `children` (see "Its own children", below). A block exposes a field with an
+  option that `ledare/parameters.proto` defines:
 
   ```proto
   import "ledare/parameters.proto";

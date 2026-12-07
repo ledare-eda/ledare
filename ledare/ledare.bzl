@@ -6010,7 +6010,8 @@ that the block exposes, `[(ledare.variant) = true]` on the fields of
 its parameters message, which the build checks, of a file and of what
 `ledare_values` states. It may change any requirement, and set none of
 the fields that the block's children fill in, which the build fills in
-from the block's children.
+from its children: the block's, with any that its `children` puts in
+place of one, which is how a variant gets another child.
 
 Its targets are its block's, with the same names, made from the
 variant's `name` as `ledare_block` makes a block's from its own
