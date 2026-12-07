@@ -4037,7 +4037,10 @@ fn split_facts() -> Facts {
 fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_placers() {
     // CM's units, one in each tile: mid, which CM alone joins, crosses each
     // tile's cut, as CM's other unit stands outside it, so each tile pins
-    // it, though no metal outside the tile carries it.
+    // it; and the placer, which holds both units, has no port of mid. (The
+    // sibling tile draws metal on mid too, so mid would cross the cut even
+    // without the partial-capacitor condition; the count's message is what
+    // that condition adds.)
     let tile_of = |name: &str, row: &str| tile(name, row, "CM", "", &["mid"], 1);
     let defs = tile_of("t0", "r0") + &tile_of("t1", "r1");
     let text = tiled_block(&defs, &[("t0", ""), ("t1", "")], &[]);
