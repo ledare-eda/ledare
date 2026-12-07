@@ -5,6 +5,13 @@
 //! varying devices, ported from `ledare/layout/places.py` (proposal
 //! `docs/proposals/block_under_test_in_rust.md`, step 1a).
 //!
+//! Inputs are validated circuits (`ledare/circuit/validate.rs`), on which this
+//! crate is held to `ledare/layout/places.py` float for float, wire byte for
+//! wire byte, and word for word. Malformed unvalidated circuits (such as a
+//! device without a kind or a passive with a negative multiplier) are refused
+//! with an [`Error`] without panicking rather than mirroring Python's
+//! incidental exceptions or clamped slices.
+//!
 //! - [`drawn`]: the places of a drawn cell's MOSFET fingers, from the cell's
 //!   centre, without the dummies that the cells report.
 //! - [`extracted`]: each extracted MOSFET card given the drawn finger whose
@@ -265,7 +272,7 @@ impl From<tree_fingers::Refused> for Error {
 /// The transistor channel points from an extraction's typed result
 /// (`extraction.proto`'s `points`), keyed by card name (last entry wins, as in
 /// Python's dict comprehension in `extracted.py`).
-pub fn points_of(extraction: &Extraction) -> HashMap<String, (i64, i64)> {
+pub fn points_of(extraction: &Extraction) -> BTreeMap<String, (i64, i64)> {
     extraction
         .points
         .iter()
@@ -276,7 +283,7 @@ pub fn points_of(extraction: &Extraction) -> HashMap<String, (i64, i64)> {
 /// The passive device sizes in whole nm from an extraction's typed result
 /// (`extraction.proto`'s `Device.size`), keyed by card name (last entry wins,
 /// as in `extracted.py`).
-pub fn sizes_of(extraction: &Extraction) -> HashMap<String, (i64, i64)> {
+pub fn sizes_of(extraction: &Extraction) -> BTreeMap<String, (i64, i64)> {
     extraction
         .cards
         .iter()
@@ -404,10 +411,11 @@ impl net_names::Card for TypedDeviceCard<'_> {
     }
 
     fn kind(&self) -> Result<char, Raised> {
-        self.name
-            .chars()
-            .next()
-            .ok_or_else(|| Raised::new("IndexError", "string index out of range"))
+        // Python's `card.name[:1] in _EXTRACTED_PREFIXES` (names.py:215) treats
+        // `""` as a substring of `_EXTRACTED_PREFIXES`, so a device card with
+        // an empty name is accepted as an extracted device. `net_names` only
+        // checks prefix membership via `kind()`, where `'X'` is always present.
+        Ok(self.name.chars().next().unwrap_or('X'))
     }
 
     fn nodes(&self) -> Vec<&str> {
@@ -470,7 +478,7 @@ pub fn extracted(
     cards: &Cards,
     tree: &Tree,
     package: &Package,
-    points: &HashMap<String, (i64, i64)>,
+    points: &BTreeMap<String, (i64, i64)>,
 ) -> Result<Vec<Place>, Error> {
     let mosfets = net_names::mosfet_cells(package);
     let empty_diodes: HashSet<String> = HashSet::new();
@@ -511,18 +519,17 @@ pub fn extracted(
             ));
             continue;
         };
-        let holding: Vec<usize> = found
+        let holding: Vec<(usize, &Found)> = found
             .iter()
             .enumerate()
-            .filter_map(|(index, finger)| {
-                (finger.channel.x0 <= x
+            .filter(|(_, finger)| {
+                finger.channel.x0 <= x
                     && x < finger.channel.x1
                     && finger.channel.y0 <= y
-                    && y < finger.channel.y1)
-                    .then_some(index)
+                    && y < finger.channel.y1
             })
             .collect();
-        if holding.len() != 1 {
+        let &[(index, finger)] = holding.as_slice() else {
             let where_ = if holding.is_empty() {
                 "no channel".to_string()
             } else {
@@ -535,9 +542,7 @@ pub fn extracted(
                 um_g(y),
             ));
             continue;
-        }
-        let index = holding[0];
-        let finger = &found[index];
+        };
         let f_name = finger_name(finger);
         if let Some(previous) = taken.get(&index) {
             problems.push(format!(
@@ -648,8 +653,9 @@ fn devices_with_paths(package: &Package) -> Result<Vec<(String, &Device)>, Raise
             _ => &[],
         };
         let Some(instance) = instances.get(frame.next) else {
-            let done = stack.pop().expect("a frame stands");
-            active.remove(&std::ptr::from_ref(done.module));
+            if let Some(done) = stack.pop() {
+                active.remove(&std::ptr::from_ref(done.module));
+            }
             continue;
         };
         frame.next += 1;
@@ -786,8 +792,12 @@ impl Pools {
     }
 
     fn push(&mut self, key: PoolKey, passive: SchematicPassive) {
-        if let Some(&at) = self.index.get(&key) {
-            self.entries[at].1.push(passive);
+        if let Some(entry) = self
+            .index
+            .get(&key)
+            .and_then(|&at| self.entries.get_mut(at))
+        {
+            entry.1.push(passive);
         } else {
             let at = self.entries.len();
             self.index.insert(key.clone(), at);
@@ -811,7 +821,7 @@ pub fn units(
     facts: &SimulatorFacts,
     places: &[Place],
     estimated: &[String],
-    sizes: Option<&HashMap<String, (i64, i64)>>,
+    sizes: Option<&BTreeMap<String, (i64, i64)>>,
 ) -> Result<Vec<Unit>, Error> {
     let mut varying: HashSet<&str> = facts.mismatch_cells.iter().map(String::as_str).collect();
     varying.extend(estimated.iter().map(String::as_str));
@@ -843,7 +853,7 @@ pub fn units(
             found.push(Unit {
                 instance: place.instance.clone(),
                 device: device.to_string(),
-                index: i32::try_from(i).expect("unit index fits in i32"),
+                index: i32::try_from(i).map_err(|_| Error::Overflow)?,
                 cell: cell.to_string(),
             });
         }
@@ -857,7 +867,7 @@ pub fn units(
     }
     let mosfets = net_names::mosfet_cells(package);
     let kinds = passive_kinds(pdk);
-    let empty_sizes: HashMap<String, (i64, i64)> = HashMap::new();
+    let empty_sizes: BTreeMap<String, (i64, i64)> = BTreeMap::new();
     let typed_sizes = sizes.unwrap_or(&empty_sizes);
 
     let mut pools = Pools::new();
@@ -891,13 +901,15 @@ pub fn units(
                 }
                 let [a, b, body]: [String; 3] =
                     flat.nets.try_into().map_err(|nets: Vec<String>| {
-                        Error::Names(Raised::new(
-                            "ValueError",
+                        let msg = if nets.len() < 3 {
                             format!(
                                 "not enough values to unpack (expected 3, got {})",
                                 nets.len()
-                            ),
-                        ))
+                            )
+                        } else {
+                            "too many values to unpack (expected 3)".to_string()
+                        };
+                        Error::Names(Raised::new("ValueError", msg))
                     })?;
                 let (e0, e1) = if a <= b { (a, b) } else { (b, a) };
                 let key = PoolKey {
@@ -1012,7 +1024,7 @@ pub fn units(
             .copied()
             .filter(|c| (c.key.width_nm, c.key.length_nm) == (width_nm, length_nm))
             .collect();
-        if sized.is_empty() {
+        let Some(first) = sized.first() else {
             let unique_sizes: BTreeSet<(i64, i64)> = ordered_cands
                 .iter()
                 .map(|c| (c.key.width_nm, c.key.length_nm))
@@ -1029,9 +1041,9 @@ pub fn units(
                 expected_sizes.join(", "),
             ));
             continue;
-        }
+        };
         pool_cards
-            .entry(sized[0].key.clone())
+            .entry(first.key.clone())
             .or_default()
             .push(device.name);
     }
@@ -1042,10 +1054,11 @@ pub fn units(
         ordered_members.sort_by(|a, b| a.path.cmp(&b.path));
         let expected: i64 = ordered_members
             .iter()
-            .map(|m| i64::from(m.multiplier))
-            .sum();
+            .try_fold(0i64, |acc, m| acc.checked_add(i64::from(m.multiplier)))
+            .ok_or(Error::Overflow)?;
         let instances = pool_cards.get(key).map_or(&[][..], Vec::as_slice);
-        if i64::try_from(instances.len()).expect("len fits in i64") != expected {
+        let actual = i64::try_from(instances.len()).map_err(|_| Error::Overflow)?;
+        if actual != expected {
             let who: Vec<&str> = ordered_members.iter().map(|m| m.path.as_str()).collect();
             let verb = if ordered_members.len() > 1 {
                 "have"
@@ -1064,9 +1077,23 @@ pub fn units(
         }
         let mut cursor = 0usize;
         for member in ordered_members {
-            let count = usize::try_from(member.multiplier).unwrap_or(0);
-            dealt.insert(member.path.as_str(), &instances[cursor..cursor + count]);
-            cursor += count;
+            let Some((end, slice)) = usize::try_from(member.multiplier)
+                .ok()
+                .and_then(|count| cursor.checked_add(count))
+                .and_then(|end| instances.get(cursor..end).map(|slice| (end, slice)))
+            else {
+                return Err(Error::Names(Raised::new(
+                    "ValueError",
+                    format!(
+                        "{} has multiplier {}, outside the pool's {} cards",
+                        member.path,
+                        member.multiplier,
+                        instances.len(),
+                    ),
+                )));
+            };
+            dealt.insert(member.path.as_str(), slice);
+            cursor = end;
         }
     }
 
@@ -1076,7 +1103,7 @@ pub fn units(
                 found.push(Unit {
                     instance: name.clone(),
                     device: member.path.clone(),
-                    index: i32::try_from(i).expect("unit index fits in i32"),
+                    index: i32::try_from(i).map_err(|_| Error::Overflow)?,
                     cell: member.key.cell.clone(),
                 });
             }
@@ -1111,7 +1138,7 @@ pub fn attach_places(
     dut: &Module,
     tree: &Tree,
     package: &Package,
-    points: Option<&HashMap<String, (i64, i64)>>,
+    points: Option<&BTreeMap<String, (i64, i64)>>,
 ) -> Result<Vec<Place>, Error> {
     if let Some(module::Body::Cards(cards)) = &dut.body {
         let Some(points) = points else {
@@ -1147,8 +1174,8 @@ pub fn attach(
     pdk: &Pdk,
     facts: &SimulatorFacts,
     estimated: &[String],
-    points: Option<&HashMap<String, (i64, i64)>>,
-    sizes: Option<&HashMap<String, (i64, i64)>>,
+    points: Option<&BTreeMap<String, (i64, i64)>>,
+    sizes: Option<&BTreeMap<String, (i64, i64)>>,
 ) -> Result<Attached, Error> {
     let found_places = attach_places(dut, tree, package, points)?;
     let found_units = match &dut.body {

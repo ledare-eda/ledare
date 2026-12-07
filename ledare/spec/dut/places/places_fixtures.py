@@ -1558,6 +1558,25 @@ def _build_extra_edge_cases(suite: places_fixtures_pb2.FixtureSuite) -> None:
         hier_cards,
         hier_points_exclusive,
     )
+    # Empty MOSFET card name with its channel point under `""`: Python's
+    # `card.name[:1] in _EXTRACTED_PREFIXES` accepts `""`, emitting a place
+    # with `instance=""`.
+    first_non_dummy = next(i for i, f in enumerate(hier_fingers) if not f.dummy)
+    empty_name_cards = circuit_pb2.Cards()
+    empty_name_cards.CopyFrom(hier_cards)
+    cleared = empty_name_cards.cards[first_non_dummy].name
+    empty_name_cards.cards[first_non_dummy].name = ""
+    empty_name_points = {
+        ("" if k == cleared else k): v for k, v in hier_points_ok.items()
+    }
+    _add_extracted_case(
+        suite,
+        "extracted_hierarchical_empty_card_name",
+        hier_lib,
+        hier_block.package,
+        empty_name_cards,
+        empty_name_points,
+    )
 
     # 3. Drawn cell with FingerError (missing finger).
     missing_pkg = circuit_pb2.Package()
@@ -1682,6 +1701,29 @@ def _build_extra_edge_cases(suite: places_fixtures_pb2.FixtureSuite) -> None:
         gf,
         (),
         sizes={},
+    )
+
+    # 7. Units: passive card with an empty name and its size under `""`.
+    empty_cap_net = Netlist()
+    empty_cap_net.add(
+        "C1",
+        gf.capacitor_class("mim").capacitor(w=ledare_units.um(5), l=ledare_units.um(5)),
+        a="top",
+        b="bot",
+    )
+    empty_cap_block = empty_cap_net.build("empty_cap", [inout("top"), inout("bot")])
+    empty_cap_cards = _passive_spice(
+        [_cap_card(gf, "X0", "top.t0", "bot.t0", 5, 5)]
+    ).cards
+    empty_cap_cards.cards[0].name = ""
+    _add_units_case(
+        suite,
+        "units_empty_passive_card_name_gf180mcuD",
+        empty_cap_cards,
+        empty_cap_block.package,
+        gf,
+        (),
+        sizes={"": (5000, 5000)},
     )
 
 

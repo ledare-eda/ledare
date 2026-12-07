@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
@@ -514,7 +514,7 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
         ..Default::default()
     };
     // Exact half-open bounds: (x0, y0) and (x1 - 1, y1 - 1) are inside.
-    let points = HashMap::from([
+    let points = BTreeMap::from([
         ("X0".to_string(), (1000, 0)),
         ("X1".to_string(), (1499, 4999)),
         ("X2".to_string(), (4499, 999)),
@@ -532,7 +532,7 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
     assert_eq!(found[1].y.to_bits(), expected_drawn[1].y.to_bits());
 
     // Upper-exclusive boundary (x1, y0) is outside the channel.
-    let boundary_points = HashMap::from([
+    let boundary_points = BTreeMap::from([
         ("X0".to_string(), (1500, 0)),
         ("X1".to_string(), (1000, 3000)),
         ("X2".to_string(), (4000, 0)),
@@ -550,7 +550,7 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
     );
 
     // Missing point for X2 leaves dummy1's channel holding no device too.
-    let missing_point = HashMap::from([
+    let missing_point = BTreeMap::from([
         ("X0".to_string(), (1000, 0)),
         ("X1".to_string(), (1000, 3000)),
     ]);
@@ -566,7 +566,7 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
     );
 
     // Two devices in one channel.
-    let two_in_one = HashMap::from([
+    let two_in_one = BTreeMap::from([
         ("X0".to_string(), (1000, 0)),
         ("X1".to_string(), (1000, 3000)),
         ("X2".to_string(), (1005, 5)),
@@ -583,7 +583,7 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
     );
 
     // Device in dummy's channel with wrong nets.
-    let swapped_dummy = HashMap::from([
+    let swapped_dummy = BTreeMap::from([
         ("X0".to_string(), (4000, 0)),
         ("X1".to_string(), (1000, 3000)),
         ("X2".to_string(), (1000, 0)),
@@ -721,7 +721,7 @@ fn extracted_refuses_device_in_two_overlapping_channels() {
         ],
         ..Default::default()
     };
-    let points = HashMap::from([
+    let points = BTreeMap::from([
         ("X0".to_string(), (300, 500)),
         ("X1".to_string(), (600, 500)),
     ]);
@@ -829,7 +829,7 @@ fn units_refuses_unknown_passive_class_and_wrong_terminal_count_and_size_errors(
         &facts,
         &[],
         &[],
-        Some(&HashMap::new()),
+        Some(&BTreeMap::new()),
     )
     .unwrap_err();
     assert_eq!(
@@ -977,7 +977,7 @@ fn attach_checks_order_and_words_match_python() {
     );
 
     // Extracted: points present, wrong cell top -> ValueError.
-    let points = HashMap::from([
+    let points = BTreeMap::from([
         ("X0".to_string(), (1000, 0)),
         ("X1".to_string(), (1000, 3000)),
         ("X2".to_string(), (4000, 0)),
@@ -1073,10 +1073,65 @@ fn points_of_and_sizes_of_read_extraction_proto() {
     };
     assert_eq!(
         points_of(&ext),
-        HashMap::from([("X0".to_string(), (300, 400))])
+        BTreeMap::from([("X0".to_string(), (300, 400))])
     );
     assert_eq!(
         sizes_of(&ext),
-        HashMap::from([("X10".to_string(), (5000, 8000))])
+        BTreeMap::from([("X10".to_string(), (5000, 8000))])
     );
+}
+
+#[test]
+fn empty_card_name_matches_python_slice_semantics() {
+    let (tree, package) = inverter_fixture();
+    let cards = Cards {
+        cards: vec![
+            device_card("", "nfet", &["y.t0", "a.t0", "vss.t0", "vss.t0"]),
+            device_card("X1", "pfet", &["y.t1", "a.t1", "vdd.t1", "vdd.t1"]),
+            device_card("X2", "nfet", &["vss.t2", "vss.t2", "vss.t2", "vss.t2"]),
+        ],
+        ..Default::default()
+    };
+    let points = BTreeMap::from([
+        (String::new(), (1000, 0)),
+        ("X1".to_string(), (1000, 3000)),
+        ("X2".to_string(), (4000, 0)),
+    ]);
+    let found = extracted(&cards, &tree, &package, &points).unwrap();
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].instance, "");
+    assert_eq!(found[0].device, "MN");
+    assert_eq!(found[1].instance, "X1");
+    assert_eq!(found[1].device, "MP");
+}
+
+#[test]
+fn units_refuses_unvalidated_negative_multipliers_without_panicking() {
+    let pdk = test_pdk();
+    let facts = test_facts(&["cap_mim"]);
+    let cards = Cards {
+        cards: vec![device_card("X0", "cap_mim_ext", &["top.t0", "bot.t0"])],
+        ..Default::default()
+    };
+    let sizes = BTreeMap::from([("X0".to_string(), (5000, 5000))]);
+
+    // Multipliers (2, -1) sum to 1 matching card: must refuse rather than panic slicing 0..2.
+    for (m1, m2) in [(2, -1), (-1, 2)] {
+        let package = Package {
+            top: "bad_mult".to_string(),
+            modules: vec![netlist_module(
+                "bad_mult",
+                &["top", "bot"],
+                &["top", "bot"],
+                vec![
+                    cap_device("C1", "cap_mim", "top", "bot", 5000, 5000, m1),
+                    cap_device("C2", "cap_mim", "top", "bot", 5000, 5000, m2),
+                ],
+                vec![],
+            )],
+            ..Default::default()
+        };
+        let err = units(&cards, &package, &pdk, &facts, &[], &[], Some(&sizes)).unwrap_err();
+        assert_eq!(err.kind(), "ValueError");
+    }
 }

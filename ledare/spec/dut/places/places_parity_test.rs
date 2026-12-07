@@ -8,7 +8,7 @@
 //! additional edge cases, and the real drawn cells frozen in
 //! `//ledare/layout/model:cells_files`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 
 use buffa::Message;
@@ -29,14 +29,14 @@ fn load_suite() -> FixtureSuite {
     FixtureSuite::decode_from_slice(&bytes).expect("decode FixtureSuite")
 }
 
-fn points_map(entries: &[PointEntry]) -> HashMap<String, (i64, i64)> {
+fn points_map(entries: &[PointEntry]) -> BTreeMap<String, (i64, i64)> {
     entries
         .iter()
         .map(|e| (e.device.clone(), (e.x_nm, e.y_nm)))
         .collect()
 }
 
-fn sizes_map(entries: &[SizeEntry]) -> HashMap<String, (i64, i64)> {
+fn sizes_map(entries: &[SizeEntry]) -> BTreeMap<String, (i64, i64)> {
     entries
         .iter()
         .map(|e| (e.device.clone(), (e.width_nm, e.length_nm)))
@@ -274,6 +274,27 @@ fn extracted_cases_match_python_bit_for_bit_and_word_for_word() {
         errors_checked >= 8,
         "expected at least 8 extracted refusal cases, checked {errors_checked}"
     );
+
+    // Explicitly verify the empty-card-name hierarchical case emits a place
+    // with an empty instance name, matching Python's `card.name[:1] in _EXTRACTED_PREFIXES`.
+    let empty_name = suite
+        .extracted
+        .iter()
+        .find(|c| c.name == "extracted_hierarchical_empty_card_name")
+        .expect("extracted_hierarchical_empty_card_name");
+    let tree = Tree::read(empty_name.library.clone()).unwrap();
+    let points = points_map(&empty_name.points);
+    let actual = extracted(
+        empty_name.cards.as_option().unwrap(),
+        &tree,
+        empty_name.package.as_option().unwrap(),
+        &points,
+    )
+    .unwrap();
+    assert!(
+        actual.iter().any(|p| p.instance.is_empty()),
+        "expected a place with an empty instance name"
+    );
 }
 
 #[test]
@@ -375,6 +396,16 @@ fn units_cases_match_python_word_for_word() {
             "{pdk}"
         );
     }
+
+    // Empty passive card name matches Python's `card.name[:1] in _EXTRACTED_PREFIXES`.
+    let empty_cap = run_units("units_empty_passive_card_name_gf180mcuD");
+    assert_eq!(
+        empty_cap
+            .iter()
+            .map(|u| (u.instance.as_str(), u.device.as_str(), u.index))
+            .collect::<Vec<_>>(),
+        vec![("", "C1", 0)]
+    );
 }
 
 #[test]
