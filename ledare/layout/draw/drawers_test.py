@@ -78,6 +78,7 @@ from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
+from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm, um
@@ -425,6 +426,40 @@ class DiagramDrawerTest(unittest.TestCase):
                 ]
                 self.assertEqual(geometry.top_to_bottom, marked)
                 self.assertEqual(from_library(library).top_to_bottom, marked)
+
+    def test_mirrored_rows_heads_keep_their_cuts_alike_whatever_routes_them(
+        self,
+    ) -> None:
+        """`mirrored`'s rows with the upper gate join stating `head_cuts` and
+        the lower gate wire run from a column of its own on the left, so that
+        the two rows' gate wires leave unlike, and are no images, while the
+        rows' own gate straps, which `mirror_y` pairs, stand at each other's
+        mirror places: the expansion records the two heads as paired from the
+        rows' sets, whatever their joins, and the drawing step refuses them,
+        the whole frame mirrored (fixtures/mirrored_head_routes.stk) or its
+        rows alone (fixtures/mirrored_head_routes_within.stk); and where the
+        drains' and sources' routes, unlike too, leave the whole frame's
+        `mirror_y` no node of the routing to pair, so that it makes no
+        correspondence, asking for mirrored fill alone
+        (fixtures/mirrored_head_pairs_only.stk): its heads are still
+        recorded and compared."""
+        for name in (
+            "mirrored_head_routes",
+            "mirrored_head_routes_within",
+            "mirrored_head_pairs_only",
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    LayoutError,
+                    r"`mirror_y\(.*\)` pairs the heads "
+                    r"`(upper\.g\.gate\.0` and `lower\.g\.gate\.0|"
+                    r"lower\.g\.gate\.0` and `upper\.g\.gate\.0)` as mirror images: "
+                    r"`upper\.g\.gate\.0` keeps "
+                    r"one cut, as .* names it, and `lower\.g\.gate\.0` two",
+                ),
+            ):
+                _diagram(name, diagrams.mirrored).draw(Stated(), _gf180())
 
     def test_a_parent_is_refused_without_its_childrens_cells(self) -> None:
         pdk = _gf180()
@@ -1217,6 +1252,195 @@ class ScriptDrawerTest(unittest.TestCase):
             [(["d"], "narrow")],
         )
 
+    def test_a_head_that_the_parameters_name_keeps_one_cut(self) -> None:
+        """A script's block names a head in its parameters' `single_cuts`
+        `at` by its gate terminal's pin, as `place_rows`' pins name it,
+        `m1.g.gate.0`: the rows draw it with one cut, where it holds two by
+        default, one below the other, and the cell records its cut by that
+        name, which the statement covers; the routing's vias of g keep their
+        room for two."""
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["g"], at=["m1.g.gate.0"], why="narrow")]
+        )
+        stated = _script("transistor").draw(named, _gf180()).cell
+        plain = _script("transistor").draw(Stated(), _gf180()).cell
+
+        def contacts(cell: Cell) -> int:
+            return sum(1 for s in cell.shapes if s.layer == "contact" and s.net == "g")
+
+        self.assertEqual((contacts(stated), contacts(plain)), (1, 2))
+        self.assertEqual(
+            [(n.via, n.cut.layer, n.head) for n in stated.named_cuts if n.head],
+            [("m1.g.gate.0", "contact", True)],
+        )
+        self.assertEqual(
+            [(list(s.nets), list(s.at)) for s in stated.single_cuts],
+            [(["g"], ["m1.g.gate.0"])],
+        )
+
+    def test_a_head_of_another_net_than_its_statements_is_refused(self) -> None:
+        """A head named in the `at` of a statement of other nets, as a via
+        of another net is refused by the lowering, is refused by the
+        layout's finish."""
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["d"], at=["m1.g.gate.0"], why="narrow")]
+        )
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+            _script("transistor").draw(named, _gf180())
+        self.assertIn(
+            "m1.g.gate.0 is a head of g, not of the statement's nets",
+            str(raised.exception),
+        )
+
+    def test_a_correspondence_pairs_no_heads_that_it_doesnt_pair(self) -> None:
+        """The facing rows' gap pinned apart and a half turn about the two
+        heads, free across, that pairs the shared via with itself alone: the
+        heads stand where the rows put them, no images of each other, and
+        the correspondence pairs neither, so the upper head named alone
+        draws, one cut on it and two on the lower one. The escapes that meet
+        the via from above and below, and the centre's terminals, pair no
+        heads (draw/lowering.rs, `heads_paired`)."""
+        layout = _edited_script(
+            "facing",
+            scripts.facing,
+            (
+                '        rail("ground", "vss"),\n    ])',
+                '        rail("ground", "vss"),\n    ], gaps = [exact_gap("upper", "lower", 2400)])',
+            ),
+            (
+                '        "axis",\n'
+                "        [(shared.landing, shared.landing), (lift, lift)],\n"
+                '        kind = "mirror_x",\n'
+                "        about = (upper, upper),\n",
+                '        "turn",\n'
+                "        [(shared.landing, shared.landing)],\n"
+                '        kind = "half_turn",\n'
+                "        about = (upper, lower),\n"
+                '        free = ["y"],\n',
+            ),
+        )
+        named = Stated(
+            single_cuts=[
+                SingleCuts(
+                    nets=["bias"], at=["upper.bias.gate.0"], why="the upper alone"
+                )
+            ]
+        )
+        drawn = layout.drawn(named, _gf180())
+        self.assertEqual(len(drawn.expanded.graph.correspondences), 1)
+        self.assertEqual(list(drawn.expanded.graph.head_pairs), [])
+        self.assertEqual(
+            sorted({n.via for n in drawn.cell.named_cuts if n.head}),
+            ["upper.bias.gate.0"],
+        )
+
+    def test_a_subcells_head_on_a_net_that_it_exports_is_named_by_its_path_nowhere(
+        self,
+    ) -> None:
+        """A head of a subcell's on a net that the subcell exports a pin of, in
+        whatever form, a terminal at the head, a column that it reaches or an
+        m1 segment from it, which the layout that places the subcell may pair
+        with another subcell's pin: the parameters name it by its path, which
+        the subcell's run refuses at the export of its net, as nothing would
+        hold the other subcell's head alike."""
+        refusal = (
+            "`export` makes a pin of `{net}`, the net of the head `{head}`, which the "
+            "parameters' `single_cuts` name by its path, `{path}/{head}`: a "
+            "correspondence of the layout that places the subcell may pair a pin of the "
+            "net with another subcell's, and the cut choices of two distinct subcells "
+            "that a layout pairs are compared nowhere, a net stated whole, a via's `cuts` "
+            "or a head"
+        )
+        advice = (
+            "state `{net}` whole: that covers `{net}` in every drawing that draws it, but "
+            "a net of another subcell that the layout pairs with `{net}` must be stated "
+            "alike, as nothing compares the two"
+        )
+        exported = _edited_script(
+            "cut_exported_m1",
+            scripts.cut_untaken,
+            (
+                '    for net in ("g", "h"):\n',
+                '    [g] = gate("m", "g")\n    export("g", g)\n    for net in ("h",):\n',
+            ),
+        )
+        reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
+        paired = _script_on_both("cut_paired_heads", scripts.two_gates)
+        cases = (
+            # Its terminal at the head exported.
+            (exported, "g", "half", "m.g.gate.0"),
+            # A column from the head's access exported.
+            (reached, "h", "half", "m.h.gate.1"),
+            # An m1 segment from the head exported, the two subcells' gate
+            # pins paired by the block's correspondence.
+            (paired, "g1", "half(M1,d1,g1,s)", "m.g1.gate.0"),
+        )
+        for layout, net, path, head in cases:
+            with self.subTest(head=f"{path}/{head}"):
+                named = Stated(
+                    single_cuts=[
+                        SingleCuts(nets=[net], at=[f"{path}/{head}"], why="narrow")
+                    ]
+                )
+                with self.assertRaises(script_layout.ScriptError) as raised:
+                    layout.drawn(named, _gf180())
+                said = " ".join(str(raised.exception).split())
+                self.assertIn(refusal.format(net=net, head=head, path=path), said)
+                self.assertIn(advice.format(net=net), said)
+
+    def test_a_subcells_refusal_of_a_named_head_is_at_its_nets_own_export(
+        self,
+    ) -> None:
+        """A helper that exports both a nested cell's d2 pin and the subcell's
+        g1 head, one `export` called from two places: the refusal of the head
+        named by its path is at the helper's `export`, called for g1, as that
+        call recorded it, and at no other export."""
+        layout = script_drawer.ScriptLayout(
+            scripts.two_gates,
+            diagram.Diagram(
+                _Files.scripts["cut_head_helper"],
+                _Files.stated,
+                ("gf180mcuD",),
+                scripts.BLOCK,
+                script=True,
+            ),
+            _Files.host,
+            draw_program=_Files.programs.draw,
+            subcell_depth=2,
+        )
+        named = Stated(
+            single_cuts=[
+                SingleCuts(nets=["g1"], at=["outer/m.g1.gate.0"], why="narrow")
+            ]
+        )
+        with self.assertRaises(script_layout.ScriptError) as raised:
+            layout.drawn(named, _gf180())
+        said = str(raised.exception)
+        self.assertIn(
+            "`export` makes a pin of `g1`, the net of the head `m.g1.gate.0`", said
+        )
+        self.assertIn('emit("g1", g)', said)
+        self.assertNotIn('export("d1", d)', said)
+
+    def test_a_subcells_head_on_a_net_of_its_own_is_named_by_its_path(self) -> None:
+        """A head of a subcell's on k, a net that it exports nothing of, which
+        no correspondence of the layout that places it reaches: named by its
+        path, it draws with one contact where it draws two unnamed."""
+        layout = _script("cut_internal_head", scripts.internal_gate)
+
+        def contacts(drawn: diagram_drawer.DrawnLayout) -> int:
+            return sum(
+                1
+                for s in drawn.cell.shapes
+                if s.scope == "pair" and s.layer == "contact" and s.net == "k"
+            )
+
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["k"], at=["pair/m.k.gate.1"], why="narrow")]
+        )
+        plain = contacts(layout.drawn(Stated(), _gf180()))
+        self.assertEqual(contacts(layout.drawn(named, _gf180())), plain - 1)
+
     def test_a_refusal_of_the_hosts_is_reported_at_its_place(self) -> None:
         with self.assertRaises(script_layout.ScriptError) as raised:
             _script("refused").draw(Stated(), _gf180())
@@ -1817,6 +2041,27 @@ def _pass_through(pdk: Pdk) -> Block:
     )
 
 
+def _half_turned_heads(pdk: Pdk) -> Block:
+    """NMOS on vss: MA from outp and MB from outn, their gates on bias, of
+    four fingers, a finger in each of their rows' groups; and ME from outp
+    and MF from outn, off, their gates on vss, of two, which part each
+    half's bias heads; MA and MB mirror images, ME and MF too: each net a
+    port."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    four = core.nmos(w=units.um(4), l=units.nm(500), fingers=4)
+    two = core.nmos(w=units.um(2), l=units.nm(500), fingers=2)
+    netlist.add("MA", four, d="outp", g="bias", s="vss", b="vss")
+    netlist.add("MB", four, d="outn", g="bias", s="vss", b="vss")
+    netlist.add("ME", two, d="outp", g="vss", s="vss", b="vss")
+    netlist.add("MF", two, d="outn", g="vss", s="vss", b="vss")
+    netlist.add_intents(Symmetric(("MA", "MB")), Symmetric(("ME", "MF")))
+    return netlist.build(
+        "head_cuts_half_turn_drawn",
+        [out("outp"), out("outn"), inp("bias"), ground("vss")],
+    )
+
+
 def _fixture_drawn(
     name: str, block: Block, pdk_name: str, children: ChildCells | None = None
 ) -> diagram_drawer.DrawnLayout:
@@ -1846,9 +2091,12 @@ class FixturesDrawnTest(unittest.TestCase):
     expansion's fixtures, to `finish`, which holds every net to one piece
     and each pin on its net's metal (moved from stick/expansion at 7c-2b, as
     it may not depend on the program): straps that are pins
-    (fixtures/strap_pins_drawn.stk), and a column that passes a net through
+    (fixtures/strap_pins_drawn.stk), a column that passes a net through
     its cell, with its pin (fixtures/pass_through_drawn.stk) and without
-    (fixtures/pass_through_unpinned.stk)."""
+    (fixtures/pass_through_unpinned.stk), and two rows' heads that a
+    half_turn about two contacts pairs, whose cuts the diagram states unalike
+    (fixtures/head_cuts_half_turn_drawn.stk), which the drawing step
+    refuses."""
 
     def test_straps_that_are_pins_are_the_blocks_pins_through_finish(self) -> None:
         # A capacitor's bottom terminal, on gf180mcuD, whose metal holds a
@@ -1907,6 +2155,34 @@ class FixturesDrawnTest(unittest.TestCase):
             ):
                 _fixture_drawn(
                     "pass_through_unpinned", _pass_through(pdk_testing.load(name)), name
+                )
+
+    def test_heads_that_a_half_turn_about_contacts_pairs_keep_their_cuts_alike(
+        self,
+    ) -> None:
+        # The upper row's outer gate parts state `head_cuts`, the lower's
+        # don't, and a half_turn about two contacts pairs each upper head
+        # with the lower head at its mirror place, which the text can't see
+        # (a point off the axis), so that neither the front end nor the
+        # expansion compares their parts: the drawing step refuses the pair
+        # among the correspondences that reach it, naming where each side's
+        # choice comes from.
+        for name in ("gf180mcuD", "sky130A"):
+            with (
+                self.subTest(pdk=name),
+                self.assertRaisesRegex(
+                    LayoutError,
+                    r"`half_turn\(.*\)` pairs the heads "
+                    r"`upper\.bias\.gate\.0` and `lower\.bias\.gate\.2` as mirror images: "
+                    r"`upper\.bias\.gate\.0` keeps one cut, as .* names it, and "
+                    r"`lower\.bias\.gate\.2` two, as no statement of single cuts names it "
+                    r"or states its net whole; mirror images keep their cuts alike",
+                ),
+            ):
+                _fixture_drawn(
+                    "head_cuts_half_turn_drawn",
+                    _half_turned_heads(pdk_testing.load(name)),
+                    name,
                 )
 
 

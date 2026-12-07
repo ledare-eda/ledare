@@ -360,6 +360,20 @@ c = c
 == frame_entries.stk
 reads, and prints back to itself
 
+== head_cuts_refused.stk
+head_cuts_refused.stk:17:46: unknown keyword: `via` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
+                    wire("inp", via(inp_col, head_cuts = "one"), gate(left(pair), "inp")),
+                                             ^^^^^^^^^^^^^^^^^
+head_cuts_refused.stk:18:57: unknown keyword: `contacts` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
+                    wire("outn", contacts(pair, "outn", head_cuts = "one"), outn_col),
+                                                        ^^^^^^^^^^^^^^^^^
+head_cuts_refused.stk:19:70: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `"two_x"`
+                    wire("inn", gate(right(pair), "inn", head_cuts = "two_x"), inn_col),
+                                                                     ^^^^^^^
+head_cuts_refused.stk:21:69: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `Int`
+                bottom := rail("vss", gate(pair, "inn", head_cuts = 1)),
+                                                                    ^
+
 == joins.stk
 joins.stk:15:44: brackets inside brackets among a wire's joins: there is one level
                 t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),

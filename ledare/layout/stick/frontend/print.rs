@@ -631,7 +631,10 @@ fn gate(gate: &Gate) -> P {
             call(
                 "gate",
                 vec![of(&gate.of), string(&gate.net)],
-                Keywords::new().formula("cuts", &gate.cuts).done(),
+                Keywords::new()
+                    .formula("cuts", &gate.cuts)
+                    .formula("head_cuts", &gate.head_cuts)
+                    .done(),
             ),
             &gate.parts,
         ),

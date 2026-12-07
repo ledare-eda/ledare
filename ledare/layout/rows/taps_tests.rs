@@ -56,6 +56,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
         matched: &BTreeSet::new(),
         current: &[],
         single: &[],
+        single_at: &[],
         untaken: &std::collections::BTreeMap::new(),
         uncontacted: &crate::uncontacted::Circuit::default(),
         script: false,

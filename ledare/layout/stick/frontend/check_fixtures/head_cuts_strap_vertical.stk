@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := row("M3", sd = "up"),
+                lower := row("M4", sd = "down"),
+            ],
+            straps = [
+                strap(
+                    "outn",
+                    gate(upper, "outn", head_cuts = "one"),
+                    gate(lower, "outn"),
+                    layer = "m1",
+                ),
+            ],
+            symmetry = [
+                mirror_y(within = [upper, lower]),
+            ],
+        ),
+    ],
+)

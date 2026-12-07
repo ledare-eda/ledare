@@ -909,6 +909,33 @@ fn the_advice_says_each_edit() {
              that via too, and {dropped}, {REFUSES}; {TWO_CUTS}"
         )
     );
+    // The same, its statements naming a head of i1 too, whose gate joins'
+    // `head_cuts` go, as Stick refuses one on a net of `single_cuts`.
+    let mut cut = finding("i1: via2", vec![], vec![unnamed("top", "", "", "i1")]);
+    cut.edits = vec![whole(
+        "top",
+        "",
+        false,
+        WholeNets {
+            nets: strings(&["i1", "i2"]),
+            mirrored: strings(&["i2"]),
+            images: strings(&["i1"]),
+            items: strings(&["i1: via2"]),
+            dropped: strings(&["v3"]),
+            dropped_heads: strings(&["pair.i1.gate.0"]),
+            ..Default::default()
+        },
+    )];
+    let report = report_of(vec![cut]);
+    assert_eq!(
+        unstated_advice(&report.findings[0], &report),
+        format!(
+            "its 1 single cut on `i1` of the top cell's layout, which no via of the routing drew: \
+             {stated}, and {dropped}, and drop the `head_cuts = \"one\"` of its stated head \
+             `pair.i1.gate.0`, on each gate join that lands on it, as Stick refuses a \
+             `head_cuts` on a net of `single_cuts`, {REFUSES}; {TWO_CUTS}"
+        )
+    );
     // A procedural layout's parameters state clk in every drawing of X1's
     // layout, and its entries lose clk and its vias: one keeps data's, the
     // other goes. A diagram's symmetry statements are no procedural

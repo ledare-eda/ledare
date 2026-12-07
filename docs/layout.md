@@ -2539,9 +2539,10 @@ alike, of each net with its mirror image under the schematic's symmetry, and of
 every statement of single cuts that the layout's drawings record. Where any cut
 there needs a net whole, every finding there asks for it, with its image, its
 vias then stating nothing of their own, and names what goes of the statements
-that name a via of those nets: a join's `cuts = "one"`, or of a procedural
-layout's entry its nets and vias, the entry dropped where it names no via then,
-as `single_cuts` refuses a net stated both whole and at its vias. A via stated
+that name a via or a head of those nets: a join's `cuts = "one"`, a `gate`
+join's `head_cuts = "one"` at a head of the net, or of a procedural layout's
+entry its nets, vias and heads, the entry dropped where it names no via then, as
+`single_cuts` refuses a net stated both whole and at its vias. A via stated
 alone is in one edit however many findings name it, so a procedural layout's
 parameters name it once. What can't be decided, a statement's via whose net the
 cell records no cut of, the failure says as a conflict and its rule, prescribing
@@ -2557,11 +2558,14 @@ stated alone takes its mirror images with it.
 The rows fill a tap's strips with as many cuts as fit and give a gate's head two
 contacts and two cuts up its straps, and the lowering makes room for a second
 cut at every via that would make a connection by one, so they leave none of
-their own but on stated nets, where a size holds one, and where the lowering
-finds no room: there the check names the via, which the block states with
-`cuts = "one"` on its join, or draws otherwise. Beside a matched device's cut,
-the lowering fills another only where the metal that the matched cuts ask for
-fits around it too.
+their own but on stated nets, at stated heads, where a size holds one, and where
+the lowering finds no room: there the check names the via, which the block
+states with `cuts = "one"` on its join, or draws otherwise. A head that a
+statement names by its pin, a diagram's `head_cuts = "one"` on its `gate` join
+or a script's parameters' `at`, keeps one cut, which the check takes as the
+statement's ([lowering.md](lowering.md#single-cuts)). Beside a matched device's
+cut, the lowering fills another only where the metal that the matched cuts ask
+for fits around it too.
 
 The matched cuts hold each matched device's contacts, a transistor's on its
 sources, drains and gates and a resistor's on its heads, the cuts of the straps

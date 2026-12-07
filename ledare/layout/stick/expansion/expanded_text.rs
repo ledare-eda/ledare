@@ -184,6 +184,15 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             }
         }
     }
+    if !graph.head_pairs.is_empty() {
+        out.push_str("head pairs:\n");
+        for h in &graph.head_pairs {
+            let _ = writeln!(out, "  {}:", h.name);
+            for pair in &h.heads {
+                let _ = writeln!(out, "    {} ~ {}", pair.first, pair.second);
+            }
+        }
+    }
     if !graph.spacings.is_empty() {
         out.push_str("spacings:\n");
         for sp in &graph.spacings {

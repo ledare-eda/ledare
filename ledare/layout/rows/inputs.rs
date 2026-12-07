@@ -120,8 +120,9 @@ pub fn current(module: &Module) -> Vec<BTreeSet<String>> {
 
 /// The request that places `declarations` of `module`'s devices on
 /// `rules`, the PDK's descriptor, with the layout's `statements` as they
-/// stand: [`least_rows`], [`matched`], [`current`] and the nets that keep
-/// single cuts, each sorted, a group's members too. No legacy rail widths,
+/// stand: [`least_rows`], [`matched`], [`current`], the nets that keep
+/// single cuts and the names that statements of single cuts name
+/// ([`single_at`]), each sorted, a group's members too. No legacy rail widths,
 /// nor gaps that a lowering found, which no derivation gives.
 pub fn request(
     rules: &Pdk,
@@ -143,8 +144,19 @@ pub fn request(
             })
             .collect(),
         single: statements::single_nets(statements).into_iter().collect(),
+        single_at: single_at(statements).into_iter().collect(),
         ..Default::default()
     }
+}
+
+/// Every name that `statements`' statements of single cuts name (`at`),
+/// sorted: the routing's vias and the rows' heads by their pins, of which
+/// the rows draw their own heads with one cut (`PlaceRequest.single_at`).
+pub fn single_at(statements: &[Stated]) -> BTreeSet<String> {
+    statements::single_vias(statements)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
 }
 
 /// Of each capacitor of `module` that a drawing and the subcells that its

@@ -9534,7 +9534,15 @@ reads the cell flat:
   (`Cell.named_cuts`), and the check, which reads the cell and not the routing,
   accepts those alone, the report listing the vias (`StatedSingleCuts.at`) and
   the table naming each, "Accepts `f1: via2` (1, at `via.E.sink1+3`), ...: ...",
-  where any other single cut on the statement's nets breaks the rule;
+  where any other single cut on the statement's nets breaks the rule; a
+  statement that names a row's gate head by its pin, `pmos.clkb.gate.3`, which a
+  diagram's `head_cuts` or a script's parameters state, is read alike: the rows
+  record each cut of the head in the cell under the pin's name, marked a head's
+  (`NamedCut.head`), and the check accepts its single cuts by the statement, its
+  item a cut's, `clkb: contact`, and no via's cut recorded under a name that
+  names a head, which a script's host refuses, so that a via never takes a
+  head's waiver by its name (rows.md, "A head keeps one cut where a statement
+  names it by its pin, ...");
 - a single cut that the rows drew alone on its layer of a stack whose count the
   size of what it contacts sets is accepted by that size, without a statement:
   the rows record each such cut, with what holds it, in the cell that they draw
@@ -9589,18 +9597,20 @@ reads the cell flat:
   two cuts or is stated by its vias. The statement covers those nets' vias,
   which state nothing of their own, and every recorded statement that names one
   is edited, as `single_cuts` refuses a net stated both whole and at its vias: a
-  stick diagram's statement of the via goes, and out of each parameters' entry
-  go the nets that the reach states whole and their vias, reckoned against all
-  of them at once, so that two nets' statements give one entry the same edit,
-  and the entry goes where it names no via then. Entries of the same nets and
-  reason, which the records can't tell apart, are edited alike. Every other via
-  is stated alone, each via of a source layout in one edit, however many
-  findings, placements and cut layers it drew single cuts at, which a finding
-  gives only where one of its own vias is in it, so that a procedural layout's
-  parameters name it once: at its join, a subcell's found in the choices under
-  its def's name, or in one entry of the parameters' `at`, path and name, with
-  its net. A statement's via whose net the cell records no cut of is a conflict
-  in words with its rule, which prescribes nothing.
+  stick diagram's statement of the via goes, and of a head that it names by its
+  pin, its gate joins' `head_cuts` (`WholeNets.dropped_heads`, as the cell marks
+  a head's cuts), which Stick refuses on a net of `single_cuts`; and out of each
+  parameters' entry go the nets that the reach states whole and their vias and
+  heads, reckoned against all of them at once, so that two nets' statements give
+  one entry the same edit, and the entry goes where it names no via then.
+  Entries of the same nets and reason, which the records can't tell apart, are
+  edited alike. Every other via is stated alone, each via of a source layout in
+  one edit, however many findings, placements and cut layers it drew single cuts
+  at, which a finding gives only where one of its own vias is in it, so that a
+  procedural layout's parameters name it once: at its join, a subcell's found in
+  the choices under its def's name, or in one entry of the parameters' `at`,
+  path and name, with its net. A statement's via whose net the cell records no
+  cut of is a conflict in words with its rule, which prescribes nothing.
 - what the flat report can't see the advice states as rules, worded where they
   apply, and the layout's own validation, whose words name what it refuses, is
   the final check of them: of every statement of nets whole, that a statement of
@@ -9623,14 +9633,14 @@ reads the cell flat:
   findings.
 - the test (signoff/cells' advice_validation_tests.rs) applies the edits of each
   scenario that review raised, a renamed child net, across cut layers, existing
-  statements of vias, a procedural layout across subcells, its `at` paths,
-  mirrored nets, an entry of several nets, two entries alike, two nets of one
-  entry stated whole, a via of several findings, and two placements of one
-  layout, to the statements that its cells record, states them through
-  `Layout.state`'s own checks (`stating`, `images_problem`) and checks the cells
-  again, which then hold no single cut; the judge's tests hold that each rule
-  above is said where it applies. It doesn't reach Stick's own checks of a
-  diagram's statements, the procedural host's split of `at` among drawings,
+  statements of vias, a head stated beside a via, a procedural layout across
+  subcells, its `at` paths, mirrored nets, an entry of several nets, two entries
+  alike, two nets of one entry stated whole, a via of several findings, and two
+  placements of one layout, to the statements that its cells record, states them
+  through `Layout.state`'s own checks (`stating`, `images_problem`) and checks
+  the cells again, which then hold no single cut; the judge's tests hold that
+  each rule above is said where it applies. It doesn't reach Stick's own checks
+  of a diagram's statements, the procedural host's split of `at` among drawings,
   which it makes alike, the lowering's via choices, or what a drawing would draw
   of the edited statements. *Rejected:* the net as the top cell names it (a
   parent's statement doesn't cover a placed block's cuts, which the block's own
@@ -9677,15 +9687,16 @@ narrow for two contacts is a size that the block chose (rows.md, "A gate's head
 holds two cuts at least, ..."), so a statement of its single cut says nothing
 that the size doesn't, and asking for one only made blocks state whole nets and
 so drop the routing's second cuts with them. A gate's head isn't one: the rows
-make room for its two cuts, and a statement at one head is to come. Nothing that
-the routing or the lowering draws is one either. The rows record only the cuts
-that stand alone on their layer of their stack, so that a cell whose rows hold
-none records none, and the lowering records each cut that a via drew alone,
-which most cells hold: their records change, and nothing else, the GDS and the
-extraction of every block staying as they were. Before, the judge's comparison
-accepted a listed single cut that no statement covered, its ratio within any
-bound, so that a listing alone bypassed the statement that the user's rule asks
-for. *Rejected:* a statement that names a row's contact,
+make room for its two cuts, and a statement at the head drops the second
+(rows.md, "A head keeps one cut where a statement names it by its pin, ...").
+Nothing that the routing or the lowering draws is one either. The rows record
+only the cuts that stand alone on their layer of their stack, so that a cell
+whose rows hold none records none, and the lowering records each cut that a via
+drew alone, which most cells hold: their records change, and nothing else, the
+GDS and the extraction of every block staying as they were. Before, the judge's
+comparison accepted a listed single cut that no statement covered, its ratio
+within any bound, so that a listing alone bypassed the statement that the user's
+rule asks for. *Rejected:* a statement that names a row's contact,
 `single_cuts(at = [contact refs])` in a diagram (a choice about one thing is
 written on that thing, stick_format.md's "Stating a choice", and it would put in
 the diagram a statement of records alone, which tells the drawing nothing);

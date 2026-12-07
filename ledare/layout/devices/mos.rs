@@ -227,6 +227,38 @@ pub struct Row {
     /// device's size sets, its sources', drains', butted taps' and taps',
     /// where they stand in the row (`Sized`).
     pub sized: Vec<Sized>,
+    /// The cuts of each head that it was given to draw with one cut
+    /// (`RowOptions::heads`), where they stand in the row, each with its
+    /// head's terminal's strap ([`HeadCut`]).
+    pub heads: Vec<HeadCut>,
+}
+
+/// A cut of a head that a row was given to draw with one cut
+/// (`RowOptions::heads`), of any of the PDK's cut layers of its stack up to
+/// "m1", with the strap of the head's terminal, whose net is the cut's: the
+/// rows name the head by its terminal's pin, and the cell records its cuts
+/// by that name, which the statement of single cuts that named it covers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeadCut {
+    pub strap: Rect,
+    pub cut: Shape,
+}
+
+impl HeadCut {
+    /// The record with its strap and its cut moved as `moved` moves a
+    /// rectangle.
+    pub fn moved<E>(
+        &self,
+        moved: impl Fn(&Rect) -> std::result::Result<Rect, E>,
+    ) -> std::result::Result<HeadCut, E> {
+        Ok(HeadCut {
+            strap: moved(&self.strap)?,
+            cut: Shape {
+                rect: moved(&self.cut.rect)?,
+                ..self.cut.clone()
+            },
+        })
+    }
 }
 
 impl Row {
@@ -768,6 +800,12 @@ pub struct RowOptions {
     pub dummies: i64,
     /// The nets whose heads keep single cuts.
     pub single: Vec<String>,
+    /// The heads that keep one cut besides those on the nets of `single`,
+    /// each by its gate net and its place among the heads of that net with
+    /// a terminal, left to right from 0, as the row draws them: a head that
+    /// a statement of single cuts names by its pin (rows/native.rs's
+    /// `named_heads`).
+    pub heads: Vec<(String, usize)>,
     /// The marks between the groups, one fewer than the groups, or none.
     pub marks: Vec<String>,
     pub butted: bool,
@@ -1574,6 +1612,44 @@ fn drawn(
         m1_width,
         axis: None,
     };
+    // Whether each head is one that the row was given to draw with one cut
+    // (`RowOptions::heads`), by its place among its net's heads with a
+    // terminal: a dummies' head tied to its end region's pad has none.
+    let mut named: Vec<bool> = Vec::with_capacity(merged.len());
+    let mut counted: Vec<(&str, usize)> = Vec::new();
+    for head in &merged {
+        let tied = match head.end {
+            Some(end) => head.net == ends[end].first()?,
+            None => false,
+        };
+        if tied {
+            named.push(false);
+            continue;
+        }
+        let place = match counted.iter_mut().find(|(net, _)| *net == head.net) {
+            Some((_, seen)) => {
+                *seen += 1;
+                *seen - 1
+            }
+            None => {
+                counted.push((&head.net, 1));
+                0
+            }
+        };
+        named.push(
+            options
+                .heads
+                .iter()
+                .any(|(net, at)| *net == head.net && *at == place),
+        );
+    }
+    let head_cuts = |k: usize, net: &str| -> i64 {
+        if named[k] || options.single.iter().any(|n| n == net) {
+            1
+        } else {
+            2
+        }
+    };
     for (k, head) in merged.iter().enumerate() {
         let tied = match head.end {
             Some(end) => head.net == ends[end].first()?,
@@ -1584,11 +1660,7 @@ fn drawn(
             x1: head.x1,
             dims: dims(head.matched, None).clone(),
             matched: head.matched,
-            cuts: if options.single.contains(&head.net) {
-                1
-            } else {
-                2
-            },
+            cuts: head_cuts(k, &head.net),
             tied,
             fixed: head.matched || (joined_axis && k + 1 == merged.len()),
         });
@@ -1616,12 +1688,10 @@ fn drawn(
     }
     let mut bottom = head_bottom;
     let mut head_contacts: Vec<Rect> = Vec::new();
-    for head in &merged {
-        let cuts = if options.single.contains(&head.net) {
-            1
-        } else {
-            2
-        };
+    let mut heads_named: Vec<HeadCut> = Vec::new();
+    let cut_layers = &tech.pdk().layout.cuts;
+    for (k, head) in merged.iter().enumerate() {
+        let cuts = head_cuts(k, &head.net);
         let centre = plus(head_centre(tech, head.x0, head.x1)?, head.offset)?;
         let (head_shapes, pad) = draw_head_at(
             tech,
@@ -1640,6 +1710,17 @@ fn drawn(
                 .map(|s| s.rect),
         );
         bottom = bottom.min(fewest(head_shapes.iter().map(|s| s.rect.y0))?);
+        // A named head's cuts, its contacts' and its stack's up to "m1",
+        // which the strap below names; a tied head is never named.
+        let own_cuts: Vec<Shape> = if named[k] {
+            head_shapes
+                .iter()
+                .filter(|s| cut_layers.iter().any(|c| c.name == s.layer))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
         shapes.extend(head_shapes);
         if let Some(end) = head.end
             && head.net == ends[end].first()?
@@ -1662,6 +1743,7 @@ fn drawn(
         }
         let x0 = minus(centre, floor(m1_width, 2)?)?;
         let strap = Rect::checked(x0, bottom, plus(x0, m1_width)?, pad.y1)?;
+        heads_named.extend(own_cuts.into_iter().map(|cut| HeadCut { strap, cut }));
         terminals.push(Terminal {
             net: head.net.clone(),
             side: "gate",
@@ -1726,6 +1808,7 @@ fn drawn(
         end,
         butts,
         sized,
+        heads: heads_named,
     };
     Ok((row, sketch))
 }
@@ -2874,6 +2957,7 @@ pub fn tap_row(
         end: 0,
         butts: Vec::new(),
         sized,
+        heads: Vec::new(),
     })
 }
 

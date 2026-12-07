@@ -13,6 +13,7 @@ use expansion_rust_proto::ledare::stick::{
 };
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
+use placed_rust_proto::ledare::rows::contact;
 use placed_rust_proto::ledare::rows::object::Role;
 use placement_rust_proto::ledare::rows::Declarations;
 use procedural_host::Place;
@@ -117,6 +118,21 @@ pub(crate) struct Placed {
     /// index (`Expanded.frames`) without its tracks and columns, a
     /// diagram's alone; none of the rows' one frame, which has no name.
     pub frames: Vec<FrameIndex>,
+}
+
+impl Placed {
+    /// The rows' heads, each by its gate terminal's pin, which a statement of
+    /// single cuts names it by (`at`), with its net.
+    pub fn heads(&self) -> BTreeMap<&str, &str> {
+        (self.rows.rows.iter())
+            .flat_map(|row| &row.contacts)
+            .filter(|c| c.kind.as_known() == Some(contact::Kind::GATE))
+            .map(|c| {
+                let net = c.shape.as_option().map_or("", |s| s.net.as_str());
+                (c.name.as_str(), net)
+            })
+            .collect()
+    }
 }
 
 /// Where a statement goes among the outputs.

@@ -3454,7 +3454,8 @@ impl<'a> Checker<'a> {
             .is_some_and(|l| l.iter().any(|x| routed.contains(x.as_str())))
     }
 
-    /// The joins of single cuts' nets that write a `cuts`.
+    /// The joins of single cuts' nets that write a `cuts`, and their gate
+    /// joins that write a `head_cuts`, whose heads hold one cut already.
     fn cuts_of_single(&mut self, single: &BTreeMap<&str, Span>) {
         let mut found = Vec::new();
         for thing in &self.v.things {
@@ -3493,6 +3494,52 @@ impl<'a> Checker<'a> {
                     }
                     _ => {}
                 }
+            }
+        }
+        // Every gate join that states its heads' cuts: a wire's, a rail's
+        // and a strap's.
+        let mut heads = Vec::new();
+        for thing in &self.v.things {
+            match &thing.def {
+                Def::Wire(wire) => {
+                    for join in wire.joins.iter().flat_map(Item::joins) {
+                        if let Join::Gate(g) = join
+                            && g.head_cuts.is_some()
+                        {
+                            heads.push((g.range, g.net.clone()));
+                        }
+                    }
+                }
+                Def::Rail(rail) => {
+                    for join in &rail.joins {
+                        if let RailJoin::Gate(g) = join
+                            && g.head_cuts.is_some()
+                        {
+                            heads.push((g.range, g.net.clone()));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for strap in all_straps(self.v) {
+            for join in strap.joins.iter().flat_map(Item::joins) {
+                if let StrapJoin::Gate(g) = join
+                    && g.head_cuts.is_some()
+                {
+                    heads.push((g.range, g.net.clone()));
+                }
+            }
+        }
+        for (range, net) in heads {
+            if single.contains_key(net.as_str()) {
+                self.fail(
+                    range,
+                    format!(
+                        "{net:?} keeps single cuts by `single_cuts`, its heads among them, so its \
+                         gate joins state no `head_cuts`"
+                    ),
+                );
             }
         }
         for (range, net) in found {

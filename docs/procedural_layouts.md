@@ -960,6 +960,7 @@ and the block's own by its name alone:
         "upper/vss_landing",        # the subcell upper's
         "outer/pair/xn_foot",       # pair's, which outer places
         "slice(1)/unit(1)/vss_landing",  # a call's, by its cut's name
+        "upper/pair.xn.gate.1",     # a head of upper's row pair, by its pin
     ],
     "nets": ["vss", "xn"],
     "why": "...",
@@ -967,13 +968,18 @@ and the block's own by its name alone:
 ```
 
 A script's names hold no `/`, nor do its calls' cuts' names, so an entry's path
-is all of it before its last `/`. Each run states its own entries by their names
-there, so two subcells may name their vias alike, and a via that its drawing
-doesn't draw is refused there, `nonesuch is no routing object of the layout`. An
-entry whose path names no subcell that the variant draws, as one whose
-parameters change its call tree may leave out, is refused before anything draws,
-as a stale entry, naming it and the paths of the subcells that the variant
-draws.
+is all of it before its last `/`. A head's name is its pin's in its drawing,
+which holds no `/` either. Distinct subcells that a layout pairs are compared
+for no cut choice, not a net stated whole, not a via's `cuts`, not a head
+([lowering.md](lowering.md#single-cuts)), so a subcell's run refuses a head
+named by its path on a net that the subcell exports any pin of, in any form, at
+the first `export` of the net; a head on a net that it exports nothing of draws.
+Each run states its own entries by their names there, so two subcells may name
+their vias alike, and a via that its drawing doesn't draw is refused there,
+`nonesuch is no routing object of the layout`. An entry whose path names no
+subcell that the variant draws, as one whose parameters change its call tree may
+leave out, is refused before anything draws, as a stale entry, naming it and the
+paths of the subcells that the variant draws.
 
 ## The routing
 
@@ -1308,12 +1314,29 @@ script's block states them in its parameters' one top-level repeated
 `ledare.SingleCuts` field, with their reasons, and its exceptions file lists
 them in `guideline_decline` under `redundant_cuts`; the host states them, and
 the matched devices' least enclosures (`ledare.NoMatchedEnclosures`), before the
-script runs. Their `at` names vias of the routing; a row's own contact's cut,
-which the rows draw, needs no statement where the size of what it contacts holds
-one, as a diagram's doesn't
-([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)). A
-routing via's single cut that no statement covers fails the sign-off whether or
-not the exceptions file lists it, and the failure names the via by its `at`
+script runs. Their `at` names vias of the routing, and may name a row's gate
+head by its pin as `place_rows`' pins name it, `"tail.bias.gate.0"`, which the
+rows then draw with one cut where they draw two by default, apart from the
+head's net and its vias, as a diagram's `head_cuts` states it
+([lowering.md](lowering.md#single-cuts)). So that a name of `at` is a head's or
+a via's alone, the host refuses, after the run, once the rows are placed, any
+via whose name is a head's pin, whatever its `cuts`: one made before
+`place_rows`, and an image's copy, `pair.inn.gate.0` of an
+`image("pair.inn", ...)` that copies a via `gate.0`, at the call that made it. A
+`correspondence` or an `image` that pairs two heads of which the parameters keep
+one at one cut and not the other, by terminals at them or vias that stand at
+those, is refused at its call; its `about`, the centre, pairs nothing. Where the
+parameters name a head, the routing records the heads that each correspondence
+and image pairs, which the drawing step compares again. A subcell's head named
+by its path is refused where the subcell exports any pin of the head's net, as
+distinct subcells that a layout pairs are compared for no cut choice
+([lowering.md](lowering.md#single-cuts)): a net stated whole is covered in every
+drawing that draws it, but a net of another subcell that the layout pairs with
+it must be stated alike. A row's own contact's cut, which the rows draw, needs
+no statement where the size of what it contacts holds one, as a diagram's
+doesn't ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
+A routing via's single cut that no statement covers fails the sign-off whether
+or not the exceptions file lists it, and the failure names the via by its `at`
 entry, a subcell's path, `/` and its name (`first/landing`). Where a single cut
 that no via drew needs its net whole, the failure asks for the net, with its
 mirror image, in an entry's `nets` with no `at`, which states it in every

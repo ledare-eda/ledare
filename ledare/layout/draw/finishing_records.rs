@@ -263,6 +263,7 @@ fn named_again(n: &cell_rust_proto::ledare::NamedCut) -> cell_rust_proto::ledare
     cell_rust_proto::ledare::NamedCut {
         via: n.via.clone(),
         cut: MessageField::some(shape_again(n.cut.as_option(), false)),
+        head: n.head,
         ..Default::default()
     }
 }
@@ -1192,7 +1193,8 @@ impl<'t> Finishing<'_, 't> {
     /// The cuts that the routing's vias drew that the cell records, each
     /// via's name and its cut's layer, net and rectangle: those of the vias
     /// that statements name, then each that a via drew alone on its layer
-    /// (`Own.single_vias`), once.
+    /// (`Own.single_vias`), once; then each cut of a head that a statement
+    /// names by its pin, under the pin's name, marked `head`.
     fn named_cuts(&self) -> Result<Vec<NamedCut>, Stop> {
         let mut found = Vec::with_capacity(self.drawing.own.named_cuts.len());
         for object in self
@@ -1220,6 +1222,25 @@ impl<'t> Finishing<'_, 't> {
             };
             if !found.contains(&record) {
                 found.push(record);
+            }
+        }
+        // The cuts of the rows' heads that statements name by their pins,
+        // which the rows drew with one cut, as the rows finally stand
+        // (placement.proto's `Placed.head_cuts`).
+        if let Some(view) = RowsView::of(self)? {
+            for named in &view.placed.head_cuts {
+                let cut = named.cut.as_option().cloned().unwrap_or_default();
+                found.push(NamedCut {
+                    via: named.via.clone(),
+                    cut: MessageField::some(Shape {
+                        layer: cut.layer,
+                        net: cut.net,
+                        rect: rect_message(&cell_tree::rect(cut.rect.as_option())),
+                        ..Default::default()
+                    }),
+                    head: true,
+                    ..Default::default()
+                });
             }
         }
         Ok(found)

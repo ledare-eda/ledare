@@ -270,6 +270,7 @@ filegroup(
     name = "drawn_fixtures",
     testonly = True,
     srcs = [
+        "fixtures/head_cuts_half_turn_drawn.stk",
         "fixtures/pass_through_drawn.stk",
         "fixtures/pass_through_unpinned.stk",
         "fixtures/strap_pins_drawn.stk",
@@ -434,15 +435,16 @@ rust_test(
 # (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
 # beside it.
 # The fixtures that fixtures_test expands on gf180mcuD, each with its
-# parameters; strap_pins_drawn.stk, strap_width_rows.stk,
-# strap_span_drawn.stk and the pass-through's two, diagrams of both PDKs
-# that the lowered and drawing tests take on each, and
-# strap_span_parent.stk, which places the latter's cell, aren't.
+# parameters; head_cuts_half_turn_drawn.stk, strap_pins_drawn.stk,
+# strap_width_rows.stk, strap_span_drawn.stk and the pass-through's two,
+# diagrams of both PDKs that the lowered and drawing tests take on each,
+# and strap_span_parent.stk, which places the latter's cell, aren't.
 _FIXTURES = [
     fixture.removesuffix(".stk")
     for fixture in glob(
         ["fixtures/*.stk"],
         exclude = [
+            "fixtures/head_cuts_half_turn_drawn.stk",
             "fixtures/pass_through_drawn.stk",
             "fixtures/pass_through_unpinned.stk",
             "fixtures/strap_pins_drawn.stk",

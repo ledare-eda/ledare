@@ -57,7 +57,7 @@ use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
 use expansion_rust_proto::ledare::stick::{AxisHeight, FrameFill, PassedPin, RowPair, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
-    Correspondence, Pair,
+    Correspondence, HeadPairs, Pair,
     correspondence::{Axis, Transform},
 };
 use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
@@ -68,7 +68,7 @@ use stick_frontend::variant::{
 };
 use stick_frontend::{DeviceKind, Facts};
 
-use super::{Expander, origin, reach};
+use super::{Expander, origin, reach, written};
 use crate::contacts::{self, window};
 use crate::gaps;
 use placed::centroids;
@@ -169,6 +169,11 @@ fn image_window(a: &Rect, mirror: Mirror) -> Rect {
 struct Paired {
     /// The nodes that it pairs, each pair once, in the order of its points.
     pairs: Vec<(String, String)>,
+    /// The rows' heads that it pairs, by their pins, each pair once: the
+    /// gate straps of two sets of gate straps that it pairs, on a row's own
+    /// line or on a track, each with the image set's at its mirror place as
+    /// placed, whatever joins take them (graph.proto's `HeadPairs`).
+    heads: Vec<(String, String)>,
     /// Of each contact that it maps to one at its mirror place, which of a
     /// reach's joins each is, where either is one ([`reach::unlike`]).
     links: Vec<(Option<reach::Role>, Option<reach::Role>)>,
@@ -439,6 +444,10 @@ impl Expander<'_> {
         // that the statements make each other's images ([`reach::unlike`]).
         let mut unlike: BTreeSet<String> = BTreeSet::new();
         let mut linked: Vec<(String, String)> = Vec::new();
+        // Whether a gate join states the cuts of the heads that it lands on.
+        let states_heads = written::gate_joins(variant)
+            .iter()
+            .any(|g| g.head_cuts.is_some());
         for &frame in &variant.frames {
             for s in &variant.frame(frame).symmetry {
                 let name = if several {
@@ -463,12 +472,35 @@ impl Expander<'_> {
                 }
                 let Paired {
                     pairs,
+                    heads,
                     links,
                     missed,
                 } = self.pairs(s, centre, &name);
                 let (bad, images) = reach::unlike(&links);
                 unlike.extend(bad);
                 linked.extend(images);
+                // The heads that it pairs, where a join states a head's cuts,
+                // which the drawing step compares (draw/lowering.rs,
+                // `heads_paired`), written before anything below can pass the
+                // statement over: whether or not it pairs a node, so makes a
+                // correspondence, as one that asks only for mirrored fill
+                // pairs none; none where no join states a head's cuts, so
+                // that a diagram that states none writes the graph that it
+                // wrote before.
+                if states_heads && !heads.is_empty() {
+                    self.graph.head_pairs.push(HeadPairs {
+                        name: name.clone(),
+                        heads: heads
+                            .into_iter()
+                            .map(|(first, second)| Pair {
+                                first,
+                                second,
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    });
+                }
                 // Refused once every pin that it lists is in, after the
                 // passed pins' ([`Self::refuse_idle`]).
                 if pairs.is_empty() {
@@ -565,6 +597,8 @@ impl Expander<'_> {
                 pairs.push((a, b));
             }
         };
+        let mut heads: Vec<(String, String)> = Vec::new();
+        let mut heads_seen: BTreeSet<(String, String)> = BTreeSet::new();
         // Each pin without an image, its net and what takes it.
         let mut unpaired: Vec<(String, String, Span)> = Vec::new();
         let mut missed: Option<Missed> = None;
@@ -572,9 +606,6 @@ impl Expander<'_> {
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
-                    let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
-                        continue;
-                    };
                     let mirror = Mirror {
                         centre: if s.kind.swaps_x() {
                             centre.or_else(|| self.axis(set).map(|axis| 4 * axis))
@@ -582,6 +613,38 @@ impl Expander<'_> {
                             None
                         },
                         level: s.kind == SymmetryKind::MirrorX,
+                    };
+                    // Two sets of gate straps that it pairs, on a row's own
+                    // line or on a track: each gate strap with the image
+                    // set's at its mirror place as the rows place them, two
+                    // heads that it pairs, whatever joins take them or
+                    // their routing does.
+                    if set.gate && other.gate {
+                        let theirs = self.contacts_of(other);
+                        for p in self.contacts_of(set) {
+                            let image = theirs.iter().find(|q| {
+                                images(
+                                    &window(p),
+                                    contacts::layer_of(p),
+                                    &window(q),
+                                    contacts::layer_of(q),
+                                    mirror,
+                                )
+                            });
+                            if let Some(q) = image {
+                                let key = if p.name <= q.name {
+                                    (p.name.clone(), q.name.clone())
+                                } else {
+                                    (q.name.clone(), p.name.clone())
+                                };
+                                if heads_seen.insert(key) {
+                                    heads.push((p.name.clone(), q.name.clone()));
+                                }
+                            }
+                        }
+                    }
+                    let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
+                        continue;
                     };
                     let cells = |set: &Set| {
                         matches!(
@@ -673,6 +736,7 @@ impl Expander<'_> {
         }
         Paired {
             pairs,
+            heads,
             links,
             missed,
         }

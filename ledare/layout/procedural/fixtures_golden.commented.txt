@@ -1556,6 +1556,156 @@ gate_unknown_net.stk.star:16:5: fixture has no net 'typo'
     gate("pair", "typo")
     ^^^^^^^^^^^^^^^^^^^^
 
+== head_correspondence_alike.stk.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at head_correspondence_alike.stk.star:11
+    row("M3 M4", sd="down", name="loads") at head_correspondence_alike.stk.star:12
+    row("M1 M2", sd="up", name="pair") at head_correspondence_alike.stk.star:13
+    row("M0", sd="up", name="tail") at head_correspondence_alike.stk.star:14
+    tap("vss", name="ground") at head_correspondence_alike.stk.star:15
+rows' statements:
+  single cuts [inn, inp] at [pair.inn.gate.0, pair.inp.gate.1]: the input heads
+rows:
+  row "top" offset 6680 envelope -2220 6670 2220 7050
+  row "loads" offset 5995 envelope -2220 4775 2220 6465
+  row "pair" offset 3135 envelope -2270 2455 2270 4355
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6670 2220 7050
+  loads.outn.gate.0 outn on m1 at -1135 6155 -905 6415
+  loads.outp.gate.1 outp on m1 at 905 6155 1135 6415
+  loads.outn.sd.2 outn on m1 at -1135 5090 -905 5900
+  loads.outp.sd.3 outp on m1 at 905 5090 1135 5900
+  loads.vdd.sd.4 vdd on m1 at -2155 5090 -1925 5900
+  loads.vdd.sd.5 vdd on m1 at -115 5090 115 5900
+  loads.vdd.sd.6 vdd on m1 at 1925 5090 2155 5900
+  pair.inn.gate.0 inn on m1 at 905 2455 1135 2915
+  pair.inp.gate.1 inp on m1 at -1135 2455 -905 2915
+  pair.outn.sd.2 outn on m1 at -1135 3170 -905 4100
+  pair.outp.sd.3 outp on m1 at 905 3170 1135 4100
+  pair.tail.sd.4 tail on m1 at -2155 3170 -1925 4100
+  pair.tail.sd.5 tail on m1 at -115 3170 115 4100
+  pair.tail.sd.6 tail on m1 at 1925 3170 2155 4100
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  via inp_up m1 to m2 at pair.inp.gate.1
+  via inn_up m1 to m2 at pair.inn.gate.0
+segments:
+accesses:
+correspondences:
+  inputs: mirror_x about pair.inp.gate.1, pair.inn.gate.0
+    pair.inp.gate.1 ~ pair.inn.gate.0
+head pairs:
+  inputs:
+    pair.inp.gate.1 ~ pair.inn.gate.0
+provenance:
+  pair.inp.gate.1: head_correspondence_alike.stk.star:18:13: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: head_correspondence_alike.stk.star:19:13: one of the gate straps of `pair` on "inn"
+  inp_up: head_correspondence_alike.stk.star:20:5: the via `inp_up`, m1 to m2, at `pair.inp.gate.1`
+  inn_up: head_correspondence_alike.stk.star:21:5: the via `inn_up`, m1 to m2, at `pair.inn.gate.0`
+  inputs: head_correspondence_alike.stk.star:22:5: the correspondence `inputs`, mirror_x of 1 pair
+  row.top: head_correspondence_alike.stk.star:11:9: the bound of the row `top`, as the rows place it
+  row.loads: head_correspondence_alike.stk.star:12:9: the bound of the row `loads`, as the rows place it
+  row.pair: head_correspondence_alike.stk.star:13:9: the bound of the row `pair`, as the rows place it
+  row.tail: head_correspondence_alike.stk.star:14:9: the bound of the row `tail`, as the rows place it
+  row.ground: head_correspondence_alike.stk.star:15:9: the bound of the row `ground`, as the rows place it
+
+== head_correspondence_unalike.stk.star
+head_correspondence_unalike.stk.star:19:5: it pairs `pair.inp.gate.1` and `pair.inn.gate.0`, at the heads `pair.inp.gate.1` and `pair.inn.gate.0`, of which the layout's single cuts keep `pair.inp.gate.1` at one cut and not `pair.inn.gate.0`: name both heads in the parameters' `single_cuts` `at`, or neither, as mirror images keep their cuts alike
+    correspondence("inputs", [(inp, inn)], kind = "mirror_x", about = (inp, inn))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_image_about.stk.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at head_image_about.stk.star:12
+    row("M3 M4", sd="down", name="loads") at head_image_about.stk.star:13
+    row("M1 M2", sd="up", name="pair") at head_image_about.stk.star:14
+    row("M0", sd="up", name="tail") at head_image_about.stk.star:15
+    tap("vss", name="ground") at head_image_about.stk.star:16
+rows' statements:
+  single cuts [inp] at [pair.inp.gate.1]: the inp head alone
+rows:
+  row "top" offset 6680 envelope -2220 6670 2220 7050
+  row "loads" offset 5995 envelope -2220 4775 2220 6465
+  row "pair" offset 3135 envelope -2270 2455 2270 4355
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6670 2220 7050
+  loads.outn.gate.0 outn on m1 at -1135 6155 -905 6415
+  loads.outp.gate.1 outp on m1 at 905 6155 1135 6415
+  loads.outn.sd.2 outn on m1 at -1135 5090 -905 5900
+  loads.outp.sd.3 outp on m1 at 905 5090 1135 5900
+  loads.vdd.sd.4 vdd on m1 at -2155 5090 -1925 5900
+  loads.vdd.sd.5 vdd on m1 at -115 5090 115 5900
+  loads.vdd.sd.6 vdd on m1 at 1925 5090 2155 5900
+  pair.inn.gate.0 inn on m1 at 905 2455 1135 2915
+  pair.inp.gate.1 inp on m1 at -1135 2455 -905 2915
+  pair.outn.sd.2 outn on m1 at -1135 3170 -905 4100
+  pair.outp.sd.3 outp on m1 at 905 3170 1135 4100
+  pair.tail.sd.4 tail on m1 at -2155 3170 -1925 4100
+  pair.tail.sd.5 tail on m1 at -115 3170 115 4100
+  pair.tail.sd.6 tail on m1 at 1925 3170 2155 4100
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  via inp_up m1 to m2 at pair.inp.gate.1
+  via inn_up m1 to m2 at pair.inn.gate.0
+  junction joint on m2
+  junction copy.joint on m2
+segments:
+accesses:
+correspondences:
+  copy: mirror_x about pair.inp.gate.1, pair.inn.gate.0
+    joint ~ copy.joint
+provenance:
+  pair.inp.gate.1: head_image_about.stk.star:19:13: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: head_image_about.stk.star:20:13: one of the gate straps of `pair` on "inn"
+  inp_up: head_image_about.stk.star:21:5: the via `inp_up`, m1 to m2, at `pair.inp.gate.1`
+  inn_up: head_image_about.stk.star:22:5: the via `inn_up`, m1 to m2, at `pair.inn.gate.0`
+  joint: head_image_about.stk.star:25:10: the junction `joint` on m2
+  copy.joint: head_image_about.stk.star:23:5: the image of the junction `joint` under the image `copy`
+  copy: head_image_about.stk.star:23:5: the image `copy`, mirror_x of 1 thing
+  row.top: head_image_about.stk.star:12:9: the bound of the row `top`, as the rows place it
+  row.loads: head_image_about.stk.star:13:9: the bound of the row `loads`, as the rows place it
+  row.pair: head_image_about.stk.star:14:9: the bound of the row `pair`, as the rows place it
+  row.tail: head_image_about.stk.star:15:9: the bound of the row `tail`, as the rows place it
+  row.ground: head_image_about.stk.star:16:9: the bound of the row `ground`, as the rows place it
+
+== head_image_unalike.stk.star
+head_image_unalike.stk.star:21:5: it pairs `lift` and `other.lift`, at the heads `pair.inp.gate.1` and `pair.inn.gate.0`, of which the layout's single cuts keep `pair.inp.gate.1` at one cut and not `pair.inn.gate.0`: name both heads in the parameters' `single_cuts` `at`, or neither, as mirror images keep their cuts alike
+    image(
+    ^^^^^^
+
+== head_named_by_a_via.stk.star
+head_named_by_a_via.stk.star:19:5: the via's name `tail.bias.gate.0` is the pin of a head of the placed rows, on `bias`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    via("tail.bias.gate.0", bottom = "m1", top = "m2", at = bias)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_named_by_a_via_before_rows.stk.star
+head_named_by_a_via_before_rows.stk.star:10:5: the via's name `tail.bias.gate.0` is the pin of a head of the placed rows, on `bias`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    via("tail.bias.gate.0", bottom = "m1", top = "m2", at = joint)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_named_by_an_image_copy.stk.star
+head_named_by_an_image_copy.stk.star:24:5: the via's name `pair.inn.gate.0` is the pin of a head of the placed rows, on `inn`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    image("pair.inn", [lift], kind = "mirror_x", attach = {}, about = (left, right))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == holds.stk.star
 declarations:
   frame ""

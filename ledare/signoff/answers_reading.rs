@@ -765,6 +765,16 @@ fn whole_words(
             if one { "the join" } else { "a join" }
         ));
     }
+    if !w.dropped_heads.is_empty() {
+        let one = w.dropped_heads.len() == 1;
+        changes.push(format!(
+            "drop the `head_cuts = \"one\"` of its stated {} {}, on each gate join that lands on \
+             {}, as Stick refuses a `head_cuts` on a net of `single_cuts`",
+            if one { "head" } else { "heads" },
+            quoted(&w.dropped_heads),
+            if one { "it" } else { "one" }
+        ));
+    }
     for entry in &w.entries {
         let rest_nets: Vec<String> = entry
             .nets

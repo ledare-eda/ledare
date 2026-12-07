@@ -534,6 +534,9 @@ pub struct Gate {
     pub net: Spanned<String>,
     /// The room for cuts at each.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
+    /// The cuts of each head that it lands on, `"one"`: the head holds one
+    /// cut, on every cut layer of its stack, where the rows draw two.
+    pub head_cuts: Option<Formula<Option<types::HeadCuts>>>,
     /// The parts taken of the set, as a `contacts` join's.
     pub parts: Vec<Part>,
     /// The join, its words of parts included.
@@ -1182,6 +1185,8 @@ pub mod types {
     pub const COVERAGES: &[&str] = &["equal", "none"];
     /// `Cuts`' values.
     pub const CUTS: &[&str] = &["one", "two_x", "two_y"];
+    /// `HeadCuts`' values: a head's only choice, its one cut.
+    pub const HEAD_CUTS: &[&str] = &["one"];
 
     formula_type!(
         /// A net of the block's schematic, checked in each variant.
@@ -1216,6 +1221,9 @@ pub mod types {
     formula_type!(
         /// `"one"`, `"two_x"` or `"two_y"`.
         Cuts, String, |v| string(v), |e| e.str = Some(Strings::Of(CUTS)));
+    formula_type!(
+        /// `"one"`, a gate's head's cuts.
+        HeadCuts, String, |v| string(v), |e| e.str = Some(Strings::Of(HEAD_CUTS)));
     formula_type!(
     /// A `VEdge` or a list of them.
     VEdges, Vec<String>, |v| edges(v), |e| {

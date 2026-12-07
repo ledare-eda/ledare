@@ -211,6 +211,7 @@ pub fn row(kind: &str, active: Rect, shapes: Vec<Shape>) -> mos::Row {
         end: 0,
         butts: Vec::new(),
         sized: Vec::new(),
+        heads: Vec::new(),
     }
 }
 

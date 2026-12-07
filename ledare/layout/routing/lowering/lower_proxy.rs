@@ -1346,9 +1346,11 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
         "drawn.named_cuts",
     )?;
     for (i, named_cut) in named_cuts.iter_mut().enumerate() {
+        // The lowering's cuts are its vias' alone, never a row's head's.
         let NamedCut {
             via,
             cut,
+            head: _,
             __buffa_unknown_fields: _,
         } = named_cut;
         unmap_kinded_alias(
@@ -1377,9 +1379,11 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
         "drawn.single_vias",
     )?;
     for (i, single) in single_vias.iter_mut().enumerate() {
+        // The lowering's cuts are its vias' alone, never a row's head's.
         let NamedCut {
             via,
             cut,
+            head: _,
             __buffa_unknown_fields: _,
         } = single;
         unmap_kinded_alias(

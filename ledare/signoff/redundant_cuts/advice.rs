@@ -53,15 +53,18 @@ pub struct Source {
 /// (`Geometry.single_cuts`, `SubcellScope.single_cuts`): the drawing, a
 /// subcell's path or "" for the layout's own, its nets, its reason, and the
 /// vias that it names (`at`), each with its net where the drawing records
-/// its cut (`named_cuts`), None where it doesn't. A procedural layout's
-/// drawing records each parameters' entry that names a via of its own with
-/// the entry's nets whole and its own vias alone, by their names there.
+/// its cut (`named_cuts`), None where it doesn't; and of those, the rows'
+/// heads that it names by their pins, whose cuts the drawing records as a
+/// head's (`NamedCut.head`). A procedural layout's drawing records each
+/// parameters' entry that names a via of its own with the entry's nets
+/// whole and its own vias alone, by their names there.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Recorded {
     pub subcell: String,
     pub nets: Vec<String>,
     pub why: String,
     pub at: Vec<(String, Option<String>)>,
+    pub heads: Vec<String>,
 }
 
 /// An edit of a source layout's statements that the findings ask for
@@ -80,9 +83,11 @@ pub enum Edit {
 /// stated as their mirror images' images, each with its image, which a cut
 /// that no via drew asks for, or which is stated whole already; the items
 /// of the findings whose cuts that no via drew ask for it; of a stick
-/// diagram, the vias of those nets whose joins' `cuts = "one"` it drops; of
-/// a procedural layout, its parameters' entries that name vias of those
-/// nets, each with what to take out of it.
+/// diagram, the vias of those nets whose joins' `cuts = "one"` it drops,
+/// and the heads of those nets, by their pins, whose gate joins'
+/// `head_cuts = "one"` it drops; of a procedural layout, its parameters'
+/// entries that name vias or heads of those nets, each with what to take
+/// out of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Whole {
     pub cell: String,
@@ -92,6 +97,7 @@ pub struct Whole {
     pub mirrored: Vec<(String, String)>,
     pub items: Vec<String>,
     pub dropped: Vec<String>,
+    pub dropped_heads: Vec<String>,
     pub entries: Vec<EntryEdit>,
 }
 
@@ -357,6 +363,7 @@ fn whole_edits(
         }));
     };
     let mut dropped: Vec<String> = Vec::new();
+    let mut dropped_heads: Vec<String> = Vec::new();
     let mut entries: Vec<EntryEdit> = Vec::new();
     // Whether a statement's via goes, its net stated whole in the reach:
     // None where the cell records no cut of it and the statement states a
@@ -445,6 +452,9 @@ fn whole_edits(
             for (via, net) in &s.at {
                 let own = net.as_ref().map_or(touches, |n| group.contains(n));
                 match held(net, &s.nets) {
+                    // A head's `head_cuts` on its gate joins, a via's
+                    // `cuts` on its join.
+                    Some(true) if own && s.heads.contains(via) => dropped_heads.push(via.clone()),
                     Some(true) if own => dropped.push(via.clone()),
                     Some(_) => {}
                     None if touches => conflict(
@@ -464,6 +474,8 @@ fn whole_edits(
         }
         dropped.sort();
         dropped.dedup();
+        dropped_heads.sort();
+        dropped_heads.dedup();
     }
     let mut edits = Vec::new();
     if !nets.is_empty() {
@@ -475,6 +487,7 @@ fn whole_edits(
             mirrored,
             items,
             dropped,
+            dropped_heads,
             entries,
         }));
     }

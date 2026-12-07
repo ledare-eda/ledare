@@ -322,6 +322,7 @@ fn expand_once(
         paired: BTreeSet::new(),
         idle: Vec::new(),
         join_vias: BTreeMap::new(),
+        join_heads: BTreeMap::new(),
         statement_origins: Vec::new(),
         withins: Vec::new(),
         distances: Vec::new(),
@@ -593,6 +594,9 @@ pub(crate) struct Expander<'a> {
     /// The vias that each join made, or shares, by its place, which its
     /// `cuts` names.
     join_vias: written::JoinVias,
+    /// The heads that each gate join of a row of transistors takes, by the
+    /// join's place, by their pins, which its `head_cuts` names.
+    join_heads: written::JoinVias,
     /// The provenance of the spacings, widths and same metals, in the
     /// graph's order.
     statement_origins: Vec<Origin>,
@@ -1107,6 +1111,12 @@ impl<'a> Expander<'a> {
                     return Vec::new();
                 }
             }
+        }
+        if gate && transistor {
+            self.join_heads
+                .entry(range)
+                .or_default()
+                .extend(contacts.iter().map(|c| c.name.clone()));
         }
         contacts
             .into_iter()

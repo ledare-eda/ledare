@@ -30,6 +30,9 @@ message Graph {
   repeated SameMetal same_metals = 9;
   repeated Within withins = 10;
   repeated Distance distances = 11;
+  // The rows' gate heads that each pairing pairs as mirror images, in the
+  // order of the pairings (`HeadPairs`); the lowering reads none of it.
+  repeated HeadPairs head_pairs = 12;
 }
 
 // A node of the graph, by its kind.
@@ -203,6 +206,23 @@ message Correspondence {
   Transform transform = 4;
   // The axes on which the centre is wherever the pairs put it.
   repeated Axis free = 5;
+}
+
+// The rows' gate heads that one pairing pairs as mirror images, each pair
+// by its two heads' gate terminals' pins (`pair.inp.gate.1`), as what wrote
+// the graph paired them: a diagram's symmetry statement the gate straps of
+// two sets that it pairs, each with the image set's at its mirror place as
+// placed, whatever joins take them, and whether or not the statement pairs
+// any node of the routing, so makes a correspondence; a script's
+// `correspondence` or `image` the heads that the terminals that it pairs
+// stand at, or the vias that stand at those; never `about`, the centre.
+// Written only where a statement of single cuts names a head (`at`), as the
+// drawing step compares each pair's cuts (draw/lowering.rs, `heads_paired`).
+message HeadPairs {
+  // The pairing's name: its correspondence's, or, of a diagram's statement
+  // that pairs no node, the statement's.
+  string name = 1;
+  repeated Pair heads = 2;
 }
 
 // Two names, a node and its counterpart, or two pins.

@@ -455,6 +455,7 @@ String types with fixed values:
 | `Axis` | `"x"` `"y"` |
 | `Coverage` | `"none"` `"equal"` |
 | `Cuts` | `"one"` `"two_x"` `"two_y"` |
+| `HeadCuts` | `"one"` |
 | `PdkName` | the block's PDKs, which its parameters files are keyed by: `"gf180mcuD"` `"sky130A"` |
 
 String types checked against the block in each variant, from its schematic:
@@ -1612,7 +1613,7 @@ wire(
 
 via(column: Ref<Column>, *, cuts: F<Cuts>? = None) -> Via
 contacts(of: ContactsOf, net: Net, *, cuts: F<Cuts>? = None) -> Join
-gate(of: Of, net: Net, *, cuts: F<Cuts>? = None) -> Join
+gate(of: Of, net: Net, *, cuts: F<Cuts>? = None, head_cuts: F<HeadCuts>? = None) -> Join
 inner(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
 outer(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
 end() -> Join
@@ -2797,6 +2798,7 @@ drawing reports at the diagram's places, with each room's `cuts` and each gap's
 | Written | Says |
 | -- | -- |
 | `cuts = "one"` on a `contacts`, `gate` or `via` join | That via has room for one cut: the layout's `single_cuts` at that via. On a part's join, its part's vias alone; on a strap's `via(rail)`, its landing's via on the rail. |
+| `head_cuts = "one"` on a `gate` join | Each head that the join lands on holds one cut, on every cut layer of its stack, where the rows draw two: the layout's `single_cuts` at that head, by its pin. On a part's join, its part's heads alone. Its `cuts` still states the routing's via on the head. |
 | `cuts = "two_x"`, `cuts = "two_y"` on such a join | Room for two cuts, side by side left to right or one above the other: the layout's `two_cuts` at that via, `along = "x"` or `"y"`. |
 | `cuts = ` on a wire, rail or strap | The same of each of its joins with columns, and a strap's of its landings on rails too. A rail's says nothing of the straps that land on it. |
 | `single_cuts(nets)` | Every via of those nets has room for one cut: the layout's `single_cuts(nets)`. |
@@ -2836,11 +2838,65 @@ source holds one mcon at its width: widen it for a second", and the exceptions
 file pins its count as a statement's (see [Checks](layout.md#checks)). A net's
 `single_cuts` still covers the rows' cuts on it, and gives them its reason, as
 the StrongARM's `vdd` on gf180mcuD does for the one contact that each of two
-sources 0.7 µm wide holds. A gate's head holds two cuts but on a net that
-`single_cuts` states, as their count is the rows' choice. Any other single cut
-needs a statement, which a listing in the exceptions file can't stand in for:
-the sign-off names a routing via that no statement covers by its name in the
-block's choices, where its join is written with `cuts = "one"`.
+sources 0.7 µm wide holds. A gate's head holds two cuts, one below the other
+where its gates' span holds one, as their count is the rows' choice, but on a
+net that `single_cuts` states, or at a head that a `gate` join states with
+`head_cuts`. Any other single cut needs a statement, which a listing in the
+exceptions file can't stand in for: the sign-off names a routing via that no
+statement covers by its name in the block's choices, where its join is written
+with `cuts = "one"`.
+
+`head_cuts = "one"` on a `gate` join states the heads that it lands on, apart
+from their net: each holds one cut, on every cut layer of its stack, where its
+gates' span holds one, and as many as fit along it where that is more, as on a
+net that `single_cuts` states. A join's `cuts` is its via's on the head, which
+the routing draws; its `head_cuts` is the head's, which the rows draw, so one
+may keep one cut and the other two. The StrongARM on gf180mcuD shows why: its
+two inner gate joins of `clkb` keep one cut at their vias, as the track has no
+room along it for a second, while their heads keep two, as room below the row is
+cheap; a statement of `clkb` whole would have given up both.
+
+```python
+wire(
+    "clkb",
+    clkb_left,
+    outer(gate(left(pmos), "clkb"), -1),
+    inner(gate(left(pmos), "clkb", head_cuts = "one")),
+    inner(gate(right(pmos), "clkb", head_cuts = "one")),
+    outer(gate(right(pmos), "clkb"), -1),
+    clkb_right,
+)
+```
+
+A join takes whole heads: a gate strap is one head, the poly of a run of
+neighbouring gates on one net, and a part counts heads from the axis. A head
+across a row's axis, which both halves' last gates on one net join, is in both
+halves, so `gate(left(r), n)` and `gate(right(r), n)`, or their inner parts,
+both land on it; `head_cuts` then states it whole, and every join that lands on
+a head states the same, as a choice about one thing is written on it wherever it
+is written: one that states it beside one that doesn't is refused at both. Its
+mirror image under a symmetry statement says the same, as a via's `cuts` does,
+and the rows refuse a head of a mirrored row whose image across the axis keeps
+two cuts. `resolve` compares a join with its image's where the text pairs them.
+The expansion records every two gate straps that a statement pairs, from the
+rows' sets that it pairs, whatever joins take them and whether or not the
+statement pairs any node of the routing, and the drawing step refuses two that
+say otherwise: under a `half_turn` with `about`, which pairs the placed contacts
+at mirror places whatever their parts, and where two rows' gate wires leave
+unlike, so that the joins are no images, while the rows' gate straps still are.
+The checks compare one drawing's heads: two distinct subcells that the block's
+layout pairs are compared for no cut choice, not `head_cuts`, not a net's
+`single_cuts`, not a join's `cuts`, so a subcell's `head_cuts` and its partner's
+must be written alike ([lowering.md](lowering.md#single-cuts)). `None` leaves
+the rows' two, as any keyword's `None` does, so a formula states it for some
+variants, `head_cuts = "one" if p().narrow else None`. `head_cuts` is refused on
+any join but `gate`, with any value but `"one"`, and on a net that `single_cuts`
+names, whose heads hold one cut already. The expansion states each such head by
+its pin, as `place_rows` names it, `"pmos.clkb.gate.3"`, in the layout's
+`single_cuts` at the head's net, as a join's `cuts = "one"` states its via; the
+rows draw it with one cut, the cell records its cuts under that name, and the
+redundant cuts take them as the statement's, `clkb: contact`, which the
+exceptions file pins by exact count.
 
 `a` and `b` in `left_of` and `above` are labels: a column, a track, a wire or a
 `via` join (`tail_via := via(tail_left)` in the wire's list). The statements are
@@ -3235,6 +3291,15 @@ rows or the drawn cell, as below.
   with a reason, which the sign-off table gives, as the diagram's statement
   gives none, and rates Not followed; the block's parameters state none, which
   its layout's actions refuse.
+- **`head_cuts = `.** Reading: on any join but `gate`, and any value but
+  `"one"`. `resolve`: on a net of `single_cuts`, and a join and its image under
+  a symmetry statement that say otherwise. The expansion: two joins that land on
+  one head, one stating it and one not. The rows: a head of a mirrored row whose
+  image across the axis keeps two cuts. The drawing step: two heads that a
+  statement pairs, as the expansion records them, one keeping one cut and the
+  other two, as a `half_turn` with `about` pairs on the placed rows. `finish`: a
+  head of another net than its statement's. Sign-off: the redundant cuts take
+  the head's single cuts as the statement's, as at a via.
 - **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
   before it draws, and chooses the cuts in that mode.
 - **`left_of`, `above`.** Reading: an `above` that names contacts, and a

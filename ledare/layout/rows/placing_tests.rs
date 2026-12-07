@@ -928,3 +928,155 @@ fn the_placement_is_its_reading_then_its_placing() {
     assert_eq!(placed.request, whole.request);
     assert_eq!(placed.placed, whole.placed);
 }
+
+/// A statement of single cuts of `nets` at `at`.
+fn single_at(nets: &[&str], at: &[&str]) -> Statement {
+    Statement {
+        kind: Some(statement::Kind::SingleCuts(Box::new(
+            parameters::SingleCuts {
+                nets: strings(nets),
+                why: Some("the test's".to_string()),
+                at: strings(at),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+/// The rows of `declarations` of `package` placed with `statements`, as
+/// [`place_with`] places them, whole.
+fn placed_with(
+    package: &Package,
+    declarations: &Declarations,
+    statements: Vec<Statement>,
+) -> Result<Placement, Failed> {
+    let parameters = parameters("Pinned", &[]);
+    placement(
+        &Inputs {
+            block: BLOCK,
+            parameters: &parameters,
+            package,
+            tech: &tech(),
+            declarations,
+            statements: &Statements {
+                statements,
+                ..Default::default()
+            },
+            part: None,
+            form: Form::Diagram,
+        },
+        Carried {
+            cells: Vec::new(),
+            modules: true,
+            subcells: Vec::new(),
+        },
+    )
+}
+
+/// The pair, M1 and M2 a symmetric pair, which its mirrored row mirrors.
+fn symmetric() -> Package {
+    intended(vec![Intent {
+        kind: Some(intent::Kind::from(SymmetryPair {
+            a: "M1".to_string(),
+            b: "M2".to_string(),
+            ..Default::default()
+        })),
+        ..Default::default()
+    }])
+}
+
+/// The cuts of `placed`'s rows on `layer` of `net`.
+fn cuts_of(placed: &Placement, layer: &str, net: &str) -> usize {
+    let none = Rows::default();
+    let rows = placed.placed.rows.as_option().unwrap_or(&none);
+    rows.shapes
+        .iter()
+        .filter(|s| s.layer == layer && s.net == net)
+        .count()
+}
+
+#[test]
+fn a_head_that_a_statement_names_by_its_pin_keeps_one_cut() {
+    // M0's head on vb, a gate's span that holds one contact on gf180mcuD,
+    // draws two, one below the other, by default; named by its pin,
+    // `tail.vb.gate.0`, the first of the row's terminals sorted by side, it
+    // draws one, recorded by that name, and nothing else changes of the
+    // pair's heads. A name that no head has, a routing via's, is left to
+    // the lowering.
+    let declared = declarations(&[
+        row("pair", &["M1"], Some(&["M2"])),
+        row("tail", &["M0"], None),
+        tap("vss"),
+    ]);
+    let plain = placed_with(&symmetric(), &declared, Vec::new()).expect("the rows place");
+    let stated = placed_with(
+        &symmetric(),
+        &declared,
+        vec![single_at(&["vb"], &["tail.vb.gate.0", "t_vb.vb/x.via"])],
+    )
+    .expect("the rows place");
+    assert_eq!(cuts_of(&plain, "contact", "vb"), 2);
+    assert_eq!(cuts_of(&stated, "contact", "vb"), 1);
+    for net in ["inp", "inn"] {
+        assert_eq!(
+            cuts_of(&stated, "contact", net),
+            cuts_of(&plain, "contact", net)
+        );
+    }
+    let heads: Vec<(&str, &str, &str)> = (stated.placed.head_cuts.iter())
+        .map(|c| {
+            let cut = c.cut.as_option().expect("a cut");
+            (c.via.as_str(), cut.layer.as_str(), cut.net.as_str())
+        })
+        .collect();
+    assert_eq!(heads, [("tail.vb.gate.0", "contact", "vb")]);
+    assert!(stated.placed.head_cuts.iter().all(|c| c.head));
+    assert!(plain.placed.head_cuts.is_empty());
+}
+
+#[test]
+fn a_mirrored_row_s_head_is_named_with_its_image() {
+    // The pair's heads, inn's right of the axis and inp's left, each the
+    // other's image: one named alone is refused at the row, as a mirrored
+    // row's halves are drawn alike; both named draw one cut each.
+    let declared = declarations(&[
+        row("pair", &["M1"], Some(&["M2"])),
+        row("tail", &["M0"], None),
+        tap("vss"),
+    ]);
+    let alone = placed_with(
+        &symmetric(),
+        &declared,
+        vec![single_at(&["inp"], &["pair.inp.gate.1"])],
+    );
+    let Err(Failed::Unplaced(found)) = alone else {
+        panic!("a mirrored row's head named without its image is placed: {alone:?}");
+    };
+    let words = found.said();
+    assert!(
+        words.contains(
+            "the layout's single cuts name its head pair.inp.gate.1 but not that head's image \
+             across the row's axis, pair.inn.gate.0: name it too, as a mirrored row's halves \
+             are drawn alike"
+        ),
+        "{words}"
+    );
+    let both = placed_with(
+        &symmetric(),
+        &declared,
+        vec![
+            single_at(&["inp"], &["pair.inp.gate.1"]),
+            single_at(&["inn"], &["pair.inn.gate.0"]),
+        ],
+    )
+    .expect("the rows place");
+    let mut named: Vec<&str> = (both.placed.head_cuts.iter())
+        .map(|c| c.via.as_str())
+        .collect();
+    named.sort_unstable();
+    named.dedup();
+    assert_eq!(named, ["pair.inn.gate.0", "pair.inp.gate.1"]);
+    assert_eq!(cuts_of(&both, "contact", "inp"), 1);
+    assert_eq!(cuts_of(&both, "contact", "inn"), 1);
+}

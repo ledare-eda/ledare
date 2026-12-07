@@ -355,6 +355,41 @@ class DummySwitchesCheckTest(unittest.TestCase):
                 )
                 self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 
+    def test_a_head_stated_to_keep_one_cut_draws_one(self) -> None:
+        """The case `heads` states MD1's head, on clkb, to keep one cut
+        (`head_cuts = "one"`): it draws one cut on each cut layer of its
+        stack up to m1, where `switch`, the same diagram without it, draws
+        two, one below the other; M1's head, on clk, keeps its two in both.
+        The cell records the head's cuts by its pin, `sw.clkb.gate.1` (its
+        row, its net, and its place among the row's terminals: clk's head
+        is `sw.clk.gate.0`), which the statement of single cuts that the
+        expansion writes names, and nothing else's."""
+        stack = ("contact", "mcon")
+
+        def head_cuts(cell: Cell, net: str) -> dict[str, int]:
+            return {
+                layer: sum(1 for s in cell.shapes if s.layer == layer and s.net == net)
+                for layer in stack
+                if any(s.layer == layer for s in cell.shapes)
+            }
+
+        stated, plain = drawn(cases()["heads"]), drawn(cases()["switch"])
+        self.assertEqual(set(head_cuts(stated, "clkb").values()), {1})
+        self.assertEqual(set(head_cuts(plain, "clkb").values()), {2})
+        self.assertEqual(head_cuts(stated, "clk"), head_cuts(plain, "clk"))
+        self.assertEqual(set(head_cuts(stated, "clk").values()), {2})
+        heads = [n for n in stated.named_cuts if n.head]
+        self.assertEqual({n.via for n in heads}, {"sw.clkb.gate.1"})
+        self.assertEqual(
+            sorted(n.cut.layer for n in heads),
+            sorted(head_cuts(stated, "clkb")),
+        )
+        self.assertFalse(any(n.head for n in plain.named_cuts))
+        self.assertIn(
+            ("clkb",),
+            [tuple(s.nets) for s in stated.single_cuts if "sw.clkb.gate.1" in s.at],
+        )
+
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws each case's graph the same whatever its objects
         # are called (ledare/layout/routing/renaming.py).

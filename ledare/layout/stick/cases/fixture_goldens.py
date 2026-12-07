@@ -778,6 +778,17 @@ def fixtures(family: str) -> Iterator[Fixture]:
             CaseParameters(),
             at_fixture_tap_distance=True,
         )
+        # Ledare's own, which no picture had: the quad with heads stated to
+        # keep one cut (`head_cuts`), the load's joined across the axis and
+        # a pair of the lower quad's, each the other's image under the
+        # frame's mirror_x.
+        yield Fixture(
+            "quad_heads",
+            "crossings_quad_heads.stk",
+            crossings.QUAD,
+            CaseParameters(),
+            at_fixture_tap_distance=True,
+        )
     elif family == "diodes":
         # Ledare's own, which no picture had: rows of a diode.
         for name, schematic in (
@@ -814,6 +825,14 @@ def fixtures(family: str) -> Iterator[Fixture]:
             "dummy_switches.stk",
             dummy_switches.dummy_switch,
             CaseParameters(stepped=True),
+        )
+        # Ledare's own, which no picture had: the dummy's head stated to
+        # keep one cut (`head_cuts`), the switch's two.
+        yield Fixture(
+            "heads",
+            "dummy_switches_heads.stk",
+            dummy_switches.dummy_switch,
+            CaseParameters(),
         )
     elif family == "frames":
         # The pictures' names: the gaps between the frames that each draws

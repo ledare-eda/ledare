@@ -448,6 +448,7 @@ fn mirrored_row(row: &mos::Row) -> Result<mos::Row> {
         end: 0,
         butts: row.butts.iter().map(flip).collect::<Result<_>>()?,
         sized: Vec::new(),
+        heads: Vec::new(),
     })
 }
 

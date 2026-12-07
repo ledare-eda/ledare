@@ -576,6 +576,9 @@ pub struct Gate {
     pub net: String,
     /// The room for cuts at each; `None` where the lowering chooses.
     pub cuts: Option<Cuts>,
+    /// The cuts of each head that it lands on; `None` where the rows draw
+    /// two.
+    pub head_cuts: Option<HeadCuts>,
     /// The parts taken of the set, as a `contacts` join's.
     pub parts: Vec<Part>,
     /// The join, its words of parts included.
@@ -1346,6 +1349,30 @@ impl Cuts {
             Cuts::One => "one",
             Cuts::TwoX => "two_x",
             Cuts::TwoY => "two_y",
+        }
+    }
+}
+
+/// The cuts of a gate's head that a gate join states (`head_cuts`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum HeadCuts {
+    /// `"one"`: the head holds one cut, on every cut layer of its stack.
+    One,
+}
+
+impl HeadCuts {
+    /// The value named `name`.
+    pub fn new(name: &str) -> Option<HeadCuts> {
+        match name {
+            "one" => Some(HeadCuts::One),
+            _ => None,
+        }
+    }
+
+    /// Its name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HeadCuts::One => "one",
         }
     }
 }

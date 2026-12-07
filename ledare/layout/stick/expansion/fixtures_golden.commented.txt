@@ -6419,6 +6419,104 @@ provenance:
   row.ground: halves.stk:26:17: the bound of `ground`, as the rows place it
   metal.ground.vss: halves.stk:26:17: the metal on "vss" of `ground`, as the rows place it
 
+== head_cuts.stk
+nodes:
+  pin load.outn.gate.0 source load.outn.gate.0 native_area auto
+  via t_outn.outn/load.outn.gate.0.via m1 to m2
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  via t_in.inp/pair.inp.gate.1.via m1 to m2
+  via inp_col@t_in m2 to m3
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  via t_in.inn/pair.inn.gate.0.via m1 to m2
+  via inn_col@t_in m2 to m3
+segments:
+  t_outn.outn/load.outn.gate.0.escape on m1: load.outn.gate.0 down to t_outn.outn/load.outn.gate.0.via
+  t_in.inp/pair.inp.gate.1.escape on m1: pair.inp.gate.1 down to t_in.inp/pair.inp.gate.1.via
+  t_in.inp/inp_col-pair.inp.gate.1 on m2: inp_col@t_in right to t_in.inp/pair.inp.gate.1.via
+  t_in.inn/pair.inn.gate.0.escape on m1: pair.inn.gate.0 down to t_in.inn/pair.inn.gate.0.via
+  t_in.inn/pair.inn.gate.0-inn_col on m2: t_in.inn/pair.inn.gate.0.via right to inn_col@t_in
+accesses:
+  t_outn.outn/load.outn.gate.0 of load.outn.gate.0 at t_outn.outn/load.outn.gate.0.via down, envelope []
+  t_in.inp/pair.inp.gate.1 of pair.inp.gate.1 at t_in.inp/pair.inp.gate.1.via down, envelope []
+  t_in.inn/pair.inn.gate.0 of pair.inn.gate.0 at t_in.inn/pair.inn.gate.0.via down, envelope []
+orders:
+  left_of(inp_col, inn_col)/inp_col@t_in/inn_col@t_in: inp_col@t_in left of inn_col@t_in on m3, m2, own, labelled left_of(inp_col, inn_col)
+  above(t_outn, t_in)/t_outn.outn/load.outn.gate.0.via/t_in.inp/inp_col-pair.inp.gate.1: t_outn.outn/load.outn.gate.0.via above t_in.inp/inp_col-pair.inp.gate.1 on m2, own, labelled above(t_outn, t_in)
+  above(t_outn, t_in)/t_outn.outn/load.outn.gate.0.via/t_in.inn/pair.inn.gate.0-inn_col: t_outn.outn/load.outn.gate.0.via above t_in.inn/pair.inn.gate.0-inn_col on m2, own, labelled above(t_outn, t_in)
+  above(load, t_outn)/row.load/t_outn.outn/load.outn.gate.0.via: row.load above t_outn.outn/load.outn.gate.0.via, own, labelled above(load, t_outn)
+  above(t_outn, pair)/t_outn.outn/load.outn.gate.0.via/row.pair: t_outn.outn/load.outn.gate.0.via above row.pair, own, labelled above(t_outn, pair)
+  above(pair, t_in)/row.pair/t_in.inp/inp_col-pair.inp.gate.1: row.pair above t_in.inp/inp_col-pair.inp.gate.1, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inp/inp_col-pair.inp.gate.1/row.ground: t_in.inp/inp_col-pair.inp.gate.1 above row.ground, own, labelled above(t_in, ground)
+  above(pair, t_in)/row.pair/t_in.inn/pair.inn.gate.0-inn_col: row.pair above t_in.inn/pair.inn.gate.0-inn_col, own, labelled above(pair, t_in)
+  above(t_in, ground)/t_in.inn/pair.inn.gate.0-inn_col/row.ground: t_in.inn/pair.inn.gate.0-inn_col above row.ground, own, labelled above(t_in, ground)
+statements:
+  single cuts [outn] at [load.outn.gate.0]: the block's stick diagram states it; the block's exceptions file gives the reason
+  single cuts [inp] at [pair.inp.gate.1]: the block's stick diagram states it; the block's exceptions file gives the reason
+  single cuts [inn] at [pair.inn.gate.0]: the block's stick diagram states it; the block's exceptions file gives the reason
+provenance:
+  load.outn.gate.0: head_cuts.stk:19:25: one of `load`'s gate straps of "outn" in its left half
+  t_outn.outn/load.outn.gate.0.via: head_cuts.stk:19:25: the via of the wire of "outn" on `t_outn` over one of `load`'s gate straps of "outn" in its left half
+  pair.inp.gate.1: head_cuts.stk:25:42: one of `pair`'s gate straps of "inp" in its left half
+  t_in.inp/pair.inp.gate.1.via: head_cuts.stk:25:42: the via of the wire of "inp" on `t_in` over one of `pair`'s gate straps of "inp" in its left half
+  inp_col@t_in: head_cuts.stk:25:33: the via where `inp_col` joins the wire of "inp" on `t_in`
+  pair.inn.gate.0: head_cuts.stk:26:33: one of `pair`'s gate straps of "inn" in its right half
+  t_in.inn/pair.inn.gate.0.via: head_cuts.stk:26:33: the via of the wire of "inn" on `t_in` over one of `pair`'s gate straps of "inn" in its right half
+  inn_col@t_in: head_cuts.stk:26:78: the via where `inn_col` joins the wire of "inn" on `t_in`
+  t_outn.outn/load.outn.gate.0.escape: head_cuts.stk:19:25: the escape from one of `load`'s gate straps of "outn" in its left half to the wire of "outn" on `t_outn`
+  t_in.inp/pair.inp.gate.1.escape: head_cuts.stk:25:42: the escape from one of `pair`'s gate straps of "inp" in its left half to the wire of "inp" on `t_in`
+  t_in.inp/inp_col-pair.inp.gate.1: head_cuts.stk:25:21: a piece of the wire of "inp" on `t_in`
+  t_in.inn/pair.inn.gate.0.escape: head_cuts.stk:26:33: the escape from one of `pair`'s gate straps of "inn" in its right half to the wire of "inn" on `t_in`
+  t_in.inn/pair.inn.gate.0-inn_col: head_cuts.stk:26:21: a piece of the wire of "inn" on `t_in`
+  t_outn.outn/load.outn.gate.0: head_cuts.stk:19:25: the access from the wire of "outn" on `t_outn` to one of `load`'s gate straps of "outn" in its left half
+  t_in.inp/pair.inp.gate.1: head_cuts.stk:25:42: the access from the wire of "inp" on `t_in` to one of `pair`'s gate straps of "inp" in its left half
+  t_in.inn/pair.inn.gate.0: head_cuts.stk:26:33: the access from the wire of "inn" on `t_in` to one of `pair`'s gate straps of "inn" in its right half
+  left_of(inp_col, inn_col)/inp_col@t_in/inn_col@t_in: head_cuts.stk:10:17: the order of `inp_col` left of `inn_col`, as `columns` writes them and their metal on m3, m2 overlaps in height
+  above(t_outn, t_in)/t_outn.outn/load.outn.gate.0.via/t_in.inp/inp_col-pair.inp.gate.1: head_cuts.stk:24:17: the order of `t_outn` above `t_in`, as the frame's lines write them and both have wires on m2
+  above(t_outn, t_in)/t_outn.outn/load.outn.gate.0.via/t_in.inn/pair.inn.gate.0-inn_col: head_cuts.stk:24:17: the order of `t_outn` above `t_in`, as the frame's lines write them and both have wires on m2
+  above(load, t_outn)/row.load/t_outn.outn/load.outn.gate.0.via: head_cuts.stk:16:17: the order of `t_outn` below `load`, the nearest band above it in `rows`
+  above(t_outn, pair)/t_outn.outn/load.outn.gate.0.via/row.pair: head_cuts.stk:16:17: the order of `t_outn` above `pair`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inp/inp_col-pair.inp.gate.1: head_cuts.stk:24:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inp/inp_col-pair.inp.gate.1/row.ground: head_cuts.stk:24:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  above(pair, t_in)/row.pair/t_in.inn/pair.inn.gate.0-inn_col: head_cuts.stk:24:17: the order of `t_in` below `pair`, the nearest band above it in `rows`
+  above(t_in, ground)/t_in.inn/pair.inn.gate.0-inn_col/row.ground: head_cuts.stk:24:17: the order of `t_in` above `ground`, the nearest band below it in `rows`
+  native.top.rail: head_cuts.stk:14:17: the rail of `top`, as the rows place it
+  row.top: head_cuts.stk:14:17: the bound of `top`, as the rows place it
+  metal.top.vdd: head_cuts.stk:14:17: the metal on "vdd" of `top`, as the rows place it
+  native.load.outn.gate.0: head_cuts.stk:15:17: the support of one of `load`'s gate straps of "outn", as the rows place it
+  native.load.outn.sd.1: head_cuts.stk:15:17: the support of one of `load`'s contacts of "outn", as the rows place it
+  native.load.outp.sd.2: head_cuts.stk:15:17: the support of one of `load`'s contacts of "outp", as the rows place it
+  native.load.vdd.sd.3: head_cuts.stk:15:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.4: head_cuts.stk:15:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.5: head_cuts.stk:15:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  row.load: head_cuts.stk:15:17: the bound of `load`, as the rows place it
+  metal.load.outn: head_cuts.stk:15:17: the metal on "outn" of `load`, as the rows place it
+  metal.load.outp: head_cuts.stk:15:17: the metal on "outp" of `load`, as the rows place it
+  metal.load.vdd: head_cuts.stk:15:17: the metal on "vdd" of `load`, as the rows place it
+  native.pair.inn.gate.0: head_cuts.stk:23:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: head_cuts.stk:23:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: head_cuts.stk:23:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: head_cuts.stk:23:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: head_cuts.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: head_cuts.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: head_cuts.stk:23:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: head_cuts.stk:23:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: head_cuts.stk:23:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: head_cuts.stk:23:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: head_cuts.stk:23:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: head_cuts.stk:23:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: head_cuts.stk:23:17: the metal on "tail" of `pair`, as the rows place it
+  native.ground.rail: head_cuts.stk:28:17: the rail of `ground`, as the rows place it
+  row.ground: head_cuts.stk:28:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: head_cuts.stk:28:17: the metal on "vss" of `ground`, as the rows place it
+
+== head_cuts_differ_refused.stk
+refused: head_cuts_differ_refused.stk:19:25: this join and another land on the head load.outn.gate.0, and only one of them states `head_cuts`: write it on each join that lands on the head, alike
+                        gate(left(load), "outn", head_cuts = "one"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+refused: head_cuts_differ_refused.stk:20:25: this join and another land on the head load.outn.gate.0, and only one of them states `head_cuts`: write it on each join that lands on the head, alike
+                        gate(right(load), "outn"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == image_gaps.stk
 nodes:
   boundary vss_col.bottom on m3 side BOTTOM

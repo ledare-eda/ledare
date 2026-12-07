@@ -26,7 +26,11 @@
 //! once the rows are placed, place them again where they stand
 //! (`Layout._replaced`), as `apply` places rows again
 //! (`applied::placed_again`); the lowering is given the pins and objects of
-//! the rows as first placed, as the Python drawing's `draw` gave them.
+//! the rows as first placed, as the Python drawing's `draw` gave them. So do
+//! statements that name heads by their pins (`at`), which a diagram's
+//! expansion states once its rows are placed (`head_cuts`); the lowering is
+//! then given the pins as the rows stand, as its graph names pins alone, and
+//! the statements' heads stay out of the lowering's `at` (`lowered_stated`).
 //!
 //! A refusal that is the lowering's own carries, besides its words, what
 //! they were made from (`Refusal`, `LoweringRefusal`), which the program
@@ -49,7 +53,7 @@ pub mod applied;
 pub mod strips;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
@@ -73,7 +77,7 @@ use lowering_rust_proto::ledare::lowering::{
     Result as Outcome, Room as RoomMessage, RoomRequest as RoomRequestMessage, lowering_request,
     result,
 };
-use placed_rust_proto::ledare::rows::{Gap, gap};
+use placed_rust_proto::ledare::rows::{Gap, contact as placed_contact, gap};
 use placement_rust_proto::ledare::rows::{
     Again, At, Declarations, DeclaredFrame, DeclaredRow, FramesApart, Gaps, PlaceRequest, Placed,
     StatedGap, place_result, stated_gap,
@@ -399,8 +403,16 @@ fn prepare(
     let given = placed(drawing)?;
     abut(drawing, expanded)?;
     pins_at(drawing, inputs, module, expanded, said)?;
-    state(drawing, inputs, module, expanded)?;
+    let heads = state(drawing, inputs, module, expanded)?;
     let placed = placed(drawing)?;
+    // Of rows placed again for the heads that the expansion's statements
+    // name by their pins, the lowering takes the pins as they stand: the
+    // graph names pins alone, and only a diagram's expansion states a head
+    // once the rows are placed, a script's parameters stating theirs before
+    // its rows.
+    let given = if heads { placed.clone() } else { given };
+    named_alike(drawing, &graph, &module.name)?;
+    heads_paired(drawing, &graph, &module.name)?;
     Ok(Prepared {
         graph,
         given,
@@ -799,16 +811,18 @@ fn pins_at(
 
 /// The statements that the expansion states, stated as `Layout.state`
 /// states them on the placed rows, refused in its check's words. Those that
-/// change the nets whose rows' heads keep single cuts place the rows again
-/// (`replaced`), rolling back the statements added if that fails.
+/// change the nets whose rows' heads keep single cuts, or the heads that
+/// they name by their pins, place the rows again (`replaced`), rolling back
+/// the statements added if that fails; whether the rows were placed again
+/// for named heads alone, the nets unchanged.
 fn state(
     drawing: &mut Drawing,
     inputs: &Inputs,
     module: &Module,
     expanded: &Expanded,
-) -> Result<(), Refusal> {
+) -> Result<bool, Refusal> {
     if expanded.statements.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let mut call = Vec::new();
     for message in &expanded.statements {
@@ -832,13 +846,16 @@ fn state(
         cut: inputs.part.is_some(),
     };
     let single = statements::single_nets(&before);
+    let heads = single_heads(drawing, &before)?;
     let count = before.len();
     let now = match statements::stating(&layout, before, call) {
         Ok(Ok(now)) => now,
         Ok(Err(words)) => return Err(Failure::Refused(words).into()),
         Err(raised) => return Err(raised_failure(&module.name, raised)),
     };
-    let changed = statements::single_nets(&now) != single;
+    let nets_changed = statements::single_nets(&now) != single;
+    let heads_changed = single_heads(drawing, &now)? != heads;
+    let changed = nets_changed || heads_changed;
     let before_len = drawing.statements.len();
     for statement in now.into_iter().skip(count) {
         let key = draw_rows::key_of(&statement);
@@ -848,13 +865,14 @@ fn state(
         });
     }
     if changed {
-        // The rows' heads on the stated nets keep one cut.
+        // The rows' heads on the stated nets, and those that the statements
+        // name by their pins, keep one cut.
         if let Err(failure) = replaced(drawing, inputs, module) {
             drawing.statements.truncate(before_len);
             return Err(failure.into());
         }
     }
-    Ok(())
+    Ok(heads_changed && !nets_changed)
 }
 
 /// What the statements' check raised, as `Layout.state` of the layout
@@ -871,6 +889,187 @@ fn raised_failure(name: &str, error: statements::Raised) -> Refusal {
         statements::Said::Refused(words) => Refusal::raised_as(class, words),
         statements::Said::Traceback(class, words) => raised(name, class, words).into(),
     }
+}
+
+/// The pins of the placed rows' gate terminals, their heads, by name; none
+/// where no rows are placed.
+fn gate_pins(drawing: &Drawing) -> Result<BTreeSet<String>, Failure> {
+    Ok(heads_of(drawing)?.into_keys().collect())
+}
+
+/// The placed rows' heads, their gate terminals' pins, each with its net;
+/// none where no rows are placed.
+fn heads_of(drawing: &Drawing) -> Result<BTreeMap<String, String>, Failure> {
+    if drawing.rows.native.is_none() {
+        return Ok(BTreeMap::new());
+    }
+    let placed = placed(drawing)?;
+    Ok((placed.rows.as_option().into_iter())
+        .flat_map(|rows| &rows.rows)
+        .flat_map(|row| &row.contacts)
+        .filter(|c| c.kind.as_known() == Some(placed_contact::Kind::GATE))
+        .map(|c| {
+            let net = c.shape.as_option().map_or("", |s| s.net.as_str());
+            (c.name.clone(), net.to_string())
+        })
+        .collect())
+}
+
+/// Each head of the placed rows, by its pin, with whether the statements of
+/// single cuts keep it at one cut and what says so: the statement that names
+/// it (`at`), the one that states its net whole, or none.
+fn head_choices(
+    drawing: &Drawing,
+    stated: &[Stated],
+) -> Result<BTreeMap<String, (bool, String)>, Failure> {
+    let mut found = BTreeMap::new();
+    for (head, net) in heads_of(drawing)? {
+        let by = |s: &&Stated| match s {
+            Stated::SingleCuts(cuts) => cuts.at.contains(&head),
+            _ => false,
+        };
+        let whole = |s: &&Stated| match s {
+            Stated::SingleCuts(cuts) => cuts.at.is_empty() && cuts.nets.contains(&net),
+            _ => false,
+        };
+        let choice = if let Some(s) = stated.iter().find(by) {
+            (true, format!("{s} names it"))
+        } else if let Some(s) = stated.iter().find(whole) {
+            (true, format!("{s} states its net whole"))
+        } else {
+            (
+                false,
+                "no statement of single cuts names it or states its net whole".to_string(),
+            )
+        };
+        found.insert(head, choice);
+    }
+    Ok(found)
+}
+
+/// Why a pairing of heads of `graph` can't hold: of the heads that one pairs
+/// as mirror images, as what wrote the graph recorded them (graph.proto's
+/// `HeadPairs`), two of which `choices` keep one at one cut and the other at
+/// two, each with what says so ([`head_choices`]). A diagram's expansion
+/// records the gate straps of two sets that a statement pairs, at mirror
+/// places as placed, whatever joins take them and whether or not the
+/// statement pairs a node; a script's host the heads of the terminals that a
+/// `correspondence` or an `image` pairs, or of the vias that stand at them.
+/// Neither infers a pair from where two heads stand, and neither takes the
+/// centre, `about`, for one. A head that the rows didn't draw is passed
+/// over, as `finish` refuses a name of `at` that names nothing. None where
+/// every pair agrees.
+pub(crate) fn heads_unalike(
+    graph: &graph_rust_proto::ledare::routing::Graph,
+    choices: &BTreeMap<String, (bool, String)>,
+) -> Option<String> {
+    for h in &graph.head_pairs {
+        for pair in &h.heads {
+            let (Some(one), Some(two)) = (choices.get(&pair.first), choices.get(&pair.second))
+            else {
+                continue;
+            };
+            if one.0 == two.0 {
+                continue;
+            }
+            let ((kept, kept_by), (left, left_by)) = if one.0 {
+                ((&pair.first, &one.1), (&pair.second, &two.1))
+            } else {
+                ((&pair.second, &two.1), (&pair.first, &one.1))
+            };
+            return Some(format!(
+                "`{}` pairs the heads `{kept}` and `{left}` as mirror images: `{kept}` keeps one \
+                 cut, as {kept_by}, and `{left}` two, as {left_by}; mirror images keep their \
+                 cuts alike, so state both heads, or neither",
+                h.name
+            ));
+        }
+    }
+    None
+}
+
+/// Refuses a pairing of `graph` of two heads of the placed rows that the
+/// statements keep unalike ([`heads_unalike`]): the one check that every
+/// pairing of heads that the drawing holds reaches, by the pairs that what
+/// wrote the graph recorded.
+fn heads_paired(
+    drawing: &Drawing,
+    graph: &graph_rust_proto::ledare::routing::Graph,
+    name: &str,
+) -> Result<(), Failure> {
+    let choices = head_choices(drawing, &stated(drawing))?;
+    match heads_unalike(graph, &choices) {
+        Some(words) => Err(Failure::Refused(format!("{name}: {words}"))),
+        None => Ok(()),
+    }
+}
+
+/// The statements stated, as the lowering reads them: of each statement of
+/// single cuts that names the rows' heads by their pins, which the rows
+/// drew with one cut, the routing's vias of its `at` alone, and none of one
+/// that names heads alone, so that the lowering holds no head to a via's
+/// rules.
+fn lowered_stated(drawing: &Drawing) -> Result<Vec<Stated>, Failure> {
+    let stated = stated(drawing);
+    let heads = single_heads(drawing, &stated)?;
+    if heads.is_empty() {
+        return Ok(stated);
+    }
+    Ok(stated
+        .into_iter()
+        .filter_map(|s| match s {
+            Stated::SingleCuts(cuts) if cuts.at.iter().any(|v| heads.contains(v)) => {
+                let at: Vec<String> = (cuts.at.iter())
+                    .filter(|v| !heads.contains(*v))
+                    .cloned()
+                    .collect();
+                (!at.is_empty())
+                    .then_some(Stated::SingleCuts(statements::SingleCuts { at, ..cuts }))
+            }
+            other => Some(other),
+        })
+        .collect())
+}
+
+/// Refuses a name of the statements of single cuts (`at`) that is both a
+/// head's pin of the placed rows and a via of `graph`, which a script's host
+/// refuses where the via is named: the rows take a name of `at` that is a
+/// head's, and the lowering is never given it (`lowered_stated`), so that a
+/// via of the name would keep two cuts under a statement that names it.
+fn named_alike(
+    drawing: &Drawing,
+    graph: &graph_rust_proto::ledare::routing::Graph,
+    name: &str,
+) -> Result<(), Failure> {
+    use graph_rust_proto::ledare::routing::node::Kind;
+    let heads = single_heads(drawing, &stated(drawing))?;
+    if heads.is_empty() {
+        return Ok(());
+    }
+    let both: Vec<&str> = (graph.nodes.iter())
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) if heads.contains(&via.name) => Some(via.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    match both.first() {
+        Some(head) => Err(Failure::Refused(format!(
+            "{name}: `{head}` names both a head of the rows, its gate terminal's pin, and a via \
+             of the routing, which the statements of single cuts name: name the via otherwise"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The heads of the placed rows that `stated`'s statements of single cuts
+/// name by their pins (`at`), which the rows draw with one cut.
+fn single_heads(drawing: &Drawing, stated: &[Stated]) -> Result<BTreeSet<String>, Failure> {
+    let at = rows_inputs::single_at(stated);
+    if at.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let gates = gate_pins(drawing)?;
+    Ok(at.into_iter().filter(|name| gates.contains(name)).collect())
 }
 
 /// The statements stated, in their order.
@@ -1095,7 +1294,10 @@ fn snapshot<'a>(
             })
             .collect(),
         ports: inputs.part.as_ref().map(|part| part.ports.as_slice()),
-        stated: stated(drawing).iter().map(statements::to_message).collect(),
+        stated: lowered_stated(drawing)?
+            .iter()
+            .map(statements::to_message)
+            .collect(),
         shapes,
         extent,
         abutting,
@@ -1976,7 +2178,7 @@ pub fn state_of(
     inputs: &Inputs,
     expanded: &Expanded,
 ) -> Result<(), Refusal> {
-    state(drawing, inputs, top(inputs)?, expanded)
+    state(drawing, inputs, top(inputs)?, expanded).map(|_| ())
 }
 
 /// The placement's result held on `drawing` (`placed`).

@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                d_other := column("d", to = "bottom", pin = "bottom"),
+                g_left := column("g", to = "bottom", pin = "bottom"),
+                left_end(top, upper, lower, bottom),
+                d_col := column("d", to = "top", pin = "top"),
+                right_end(top, upper, lower, bottom),
+                g_col := column("g", to = "bottom", pin = "bottom"),
+                s_col := column("s", to = "top", pin = "top"),
+            ],
+            rows = [
+                top := rail("s", contacts(upper, "s"), s_col),
+                t_upper := track(wire("d", contacts(upper, "d"), d_col)),
+                upper := row("M1", sd = "up"),
+                t_upper_g := track(wire("g", gate(upper, "g", head_cuts = "one"), g_col)),
+                t_lower_g := track(wire("g", g_left, gate(lower, "g"), g_col)),
+                lower := row("M2", sd = "down"),
+                t_lower := track(wire("d", d_other, contacts(lower, "d"), d_col)),
+                t_s := track(wire("s", contacts(lower, "s"), s_col)),
+                bottom := rail("s", s_col),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["d", "s"]),
+    ],
+)
