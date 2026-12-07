@@ -674,7 +674,8 @@ pub fn named_elements<'p>(
 /// message itself, which a role of the same name may bind;
 /// whether it is a number's field, not a quantity's, as Python reads
 /// a float; whether it is an exact length (`ledare.Length`) or a PDK
-/// `*_nm` integer, typed here in `m` while the runner reads it in `nm`;
+/// `*_nm` integer, which the runner always reads in `nm` and which is typed
+/// in `nm` here;
 /// and the collection that it reads across, where it reads one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
@@ -764,7 +765,7 @@ fn crossing(
 }
 
 /// The unit of the figure that `path` reads of `message`, which `of` names,
-/// a quantity in its field's dimension, an exact length (`LENGTH`) in `m`'s,
+/// a quantity in its field's dimension, an exact length (`LENGTH`) in `nm`,
 /// as an integer of the PDK's descriptor named `*_nm` (`is_nanometres`), and
 /// a number in `1`; through its messages' fields, its maps' figures by
 /// their keys, its lists' by their positions, `error[0]`, from the end
@@ -787,7 +788,7 @@ pub fn read_path(
 /// The unit of the elements of the list that `path` of `message`, which `of`
 /// names, ends at, read whole, as a type's repeated quantity or number
 /// parameter takes it, `plates = r().plates`: a list of quantities in its
-/// field's dimension, of exact lengths in `m`'s, or of numbers in `1`, as
+/// field's dimension, of exact lengths in `nm`, or of numbers in `1`, as
 /// an element of one reads (`walk_fields`), walked to as `read_path` walks a
 /// path, through its maps' and its named lists' elements by their keys and
 /// its lists' by their positions, with whether it is a list; where it ends
@@ -963,7 +964,7 @@ fn walk_fields(
             }
             FieldType::Integer(_) if is_nanometres(of, first) => {
                 ends(&named, "a length", after)?;
-                return figure(Ok("m".to_string()), crossed, true);
+                return figure(Ok("nm".to_string()), crossed, true);
             }
             FieldType::Real | FieldType::Integer(_) => {
                 ends(&named, "a number", after)?;
@@ -1078,7 +1079,7 @@ fn walk_fields(
                     .expect("a list's elements' message is its pool's");
                 if element == LENGTH && cross == Across::Whole && index.is_none() {
                     return whole(&named, slice.is_some(), after, at)
-                        .and_then(|crossed| figure(Ok("m".to_string()), crossed, true));
+                        .and_then(|crossed| figure(Ok("nm".to_string()), crossed, true));
                 }
                 if let Some(index) = index {
                     named = format!("{named}[{index}]");
@@ -1101,7 +1102,7 @@ fn walk_fields(
                         "{named} is a length, which an expression reads whole, as a quantity of length"
                     ));
                 }
-                return figure(Ok("m".to_string()), crossed, true);
+                return figure(Ok("nm".to_string()), crossed, true);
             }
             FieldType::Message(name) => {
                 descriptor = pool
@@ -1156,7 +1157,7 @@ fn walk_fields(
                 let length = matches!(list, FieldType::IntegerList(_)) && is_nanometres(of, first);
                 let element = |crossed: Option<Crossed>| {
                     if length {
-                        figure(Ok("m".to_string()), crossed, true)
+                        figure(Ok("nm".to_string()), crossed, true)
                     } else {
                         Ok(Reading {
                             unit: "1".to_string(),
@@ -1228,7 +1229,7 @@ fn element_length(
         return Err(format!("{named} is {what}, as a quantity of length"));
     }
     Ok(Reading {
-        unit: "m".to_string(),
+        unit: "nm".to_string(),
         keyed: None,
         number: false,
         length: true,

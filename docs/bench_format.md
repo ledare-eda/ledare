@@ -873,15 +873,23 @@ spec(
   `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
   measure's quantity figure is in the exact unit string stated by its result
   field's `(ledare.dimension)`
-  ([measurement_types.md](measurement_types.md#a-type)), so the checker knows
-  its unit as well as the units of constants, numbers, `condition()`'s own
-  figures and `to(..., "<unit>")`: for a limit whose bounds read only those
-  (never a file's field such as `r()`, `p()` or `pdk()`, a swept axis, an exact
-  length or a statistic), the checker refuses mismatched units before anything
-  simulates — a range's bounds in two units (`between`), a tolerance not in its
-  target's differences' unit (`within`), or a relative tolerance about a level
-  or `degC` (`within_relative`). A requirement, parameter or PDK quantity read
-  alone keeps its file's unit.
+  ([measurement_types.md](measurement_types.md#a-type)), exact lengths
+  (`ledare.Length` and PDK `*_nm` integers) are in `nm`, `layout().area`,
+  `layout().width` and `layout().coupling[...]` are in `m^2`, `m` and `F`,
+  numeric fields (including `schematic().mosfets[...].multiplier`) are in `1`,
+  and constants, numbers, `condition()`'s own figures, tables whose cases are
+  all fixed in one unit, and `to(..., "<unit>")` (including nested inside an
+  expression whose operators preserve that unit, such as
+  `to(r().x, "dB") + q("0 dB")` or `2 * to(r().x, "V")`) have fixed units. For a
+  limit whose bounds know their exact units from those, the checker refuses
+  mismatched units before anything simulates — a range's bounds in two units
+  (`between`), a tolerance not in its target's differences' unit (`within`,
+  including a reference level such as `dBV`, `mW` about `dBm`, or `dB` about
+  `V`), or a relative tolerance about a level or `degC` (`within_relative`). The
+  checker also refuses a statistic (`sigma`, `mean`, `threshold_sensitivity`,
+  `current_factor_sensitivity`) whose samples are in a unit with no normative
+  unit such as `dB`, recommending `to(..., "V/V")` or `to(..., "W/W")`. A
+  requirement, parameter or PDK quantity read alone keeps its file's unit.
 
 ## Axes of the block's own
 

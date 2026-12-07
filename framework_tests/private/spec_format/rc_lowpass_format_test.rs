@@ -168,7 +168,7 @@ fn the_plates_floor_is_a_capacitance() {
     assert_eq!(
         spec_with("p().c_length, \"F\")", "p().c_length / p().c_width, \"F\")"),
         [
-            "rc_lowpass.spec:5:10: can't state (F/m^2)*m*m/m (at 5:13) in F: \"(F/m^2)*m*m/m\" doesn't convert to \"F\": they are of different dimensions; to(...) states a value in a unit of its own dimension"
+            "rc_lowpass.spec:5:10: can't state (F/m^2)*nm*nm/nm (at 5:13) in F: \"(F/m^2)*nm*nm/nm\" doesn't convert to \"F\": they are of different dimensions; to(...) states a value in a unit of its own dimension"
         ]
     );
 }

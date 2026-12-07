@@ -3278,3 +3278,152 @@ fn extractions_are_held_to_their_declared_result_type_and_fields_stated_units() 
          return it in \"V/V\", or state [(ledare.dimension) = \"mV/V\"] on the field"
     );
 }
+
+#[test]
+fn spec_statistics_of_db_samples_use_spec_writable_guidance() {
+    let pool = pool();
+    let mut responses = protocol::Responses::default();
+    for sample in 0..3 {
+        responses.responses.push(result(
+            &pool,
+            &format!("mc/0/gains/{sample}"),
+            Some(100.0 + sample as f64),
+        ));
+    }
+    for case in 0..16 {
+        responses.responses.push(result(
+            &pool,
+            &format!("grad/0/gains/{case}"),
+            Some(100.0 + case as f64),
+        ));
+    }
+
+    // All four `.spec` statistics refuse `dB` samples at run time in
+    // `spec_format::no_normative_unit`'s exact wording.
+    for (test_name, measure, stat, limit) in [
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "sigma",
+            "q(\"1 dB\")",
+        ),
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "mean",
+            "q(\"40 dB\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "threshold_sensitivity",
+            "q(\"1 dB/(V/m)\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "current_factor_sensitivity",
+            "q(\"1 dB/(%/mm)\")",
+        ),
+    ] {
+        let found = simple_report(
+            &format!(
+                r#"
+                "{test_name}": test(
+                    measures = [gains := {measure}],
+                    expect = [at_most({stat}(to(gains.gain, "dB")), {limit}, label = "s")],
+                ),
+                "#
+            ),
+            &responses,
+        );
+        assert!(found.measurements.is_empty(), "{stat}");
+        assert_eq!(found.errors.len(), 1, "{stat}: {:?}", found.errors);
+        let expected = spec_format::no_normative_unit(stat, "dB");
+        assert!(
+            found.errors[0].message.ends_with(&expected),
+            "{stat}: got {:?}, want suffix {:?}",
+            found.errors[0].message,
+            expected
+        );
+    }
+
+    // Every form recommended by `no_normative_unit` (`V/V` and `W/W` for each
+    // statistic) runs and records cleanly.
+    for (test_name, measure, stat, unit, limit) in [
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "sigma",
+            "V/V",
+            "q(\"100 V/V\")",
+        ),
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "sigma",
+            "W/W",
+            "q(\"100 W/W\")",
+        ),
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "mean",
+            "V/V",
+            "q(\"1000 V/V\")",
+        ),
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "mean",
+            "W/W",
+            "q(\"1000 W/W\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "threshold_sensitivity",
+            "V/V",
+            "q(\"1e6 (V/V)/(V/m)\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "threshold_sensitivity",
+            "W/W",
+            "q(\"1e6 (W/W)/(V/m)\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "current_factor_sensitivity",
+            "V/V",
+            "q(\"1e6 (V/V)/(%/mm)\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "current_factor_sensitivity",
+            "W/W",
+            "q(\"1e6 (W/W)/(%/mm)\")",
+        ),
+    ] {
+        let found = simple_report(
+            &format!(
+                r#"
+                "{test_name}": test(
+                    measures = [gains := {measure}],
+                    expect = [at_most({stat}(to(to(gains.gain, "dB"), "{unit}")), {limit}, label = "s")],
+                ),
+                "#
+            ),
+            &responses,
+        );
+        assert!(
+            found.errors.is_empty(),
+            "{stat} ({unit}): {:?}",
+            found.errors
+        );
+        assert_eq!(found.measurements.len(), 1, "{stat} ({unit})");
+    }
+}

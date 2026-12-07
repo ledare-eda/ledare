@@ -1820,6 +1820,397 @@ fn a_measures_figures_are_exact_in_their_fields_stated_units() {
 }
 
 #[test]
+fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_statically() {
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let area = "at_most(layout().area, r().max_area, label = \"area\")";
+    // Exact lengths (`ledare.Length` and PDK `*_nm`) are always given in `nm`.
+    assert_eq!(
+        spec_with(
+            level,
+            "between(p().unit_length, p().unit_length, q(\"1 um\"), label = \"l\")"
+        ),
+        ["spec:23:59: l: a range's bounds are in one unit, not in nm and um"]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(p().unit_length, pdk().grid_nm, q(\"1 um\"), label = \"l\")"
+        ),
+        [
+            "spec:23:56: l: a tolerance about a target in nm is in nm, the unit of its differences, not in um"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "between(p().unit_length, pdk().resistor_classes[\"poly_high\"].min_width_nm, q(\"1 um\"), label = \"l\")"
+        ),
+        ["spec:23:92: l: a range's bounds are in one unit, not in nm and um"]
+    );
+    for accepted in [
+        "between(p().unit_length, p().unit_length, q(\"1000 nm\"), label = \"l\")",
+        "within(p().unit_length, pdk().grid_nm, q(\"10 nm\"), label = \"l\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // `layout()` figures are always produced in m^2, m and F.
+    assert_eq!(
+        spec_with(
+            area,
+            "between(layout().area, layout().area, q(\"100 um^2\"), label = \"area\")"
+        ),
+        ["spec:41:70: area: a range's bounds are in one unit, not in m^2 and um^2"]
+    );
+    assert_eq!(
+        spec_with(
+            area,
+            "within(layout().width, layout().width, q(\"10 um\"), label = \"width\")"
+        ),
+        [
+            "spec:41:71: width: a tolerance about a target in m is in m, the unit of its differences, not in um"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            area,
+            "within(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outa\"], q(\"1 fF\"), label = \"c\")"
+        ),
+        [
+            "spec:41:111: c: a tolerance about a target in F is in F, the unit of its differences, not in fF"
+        ]
+    );
+    for accepted in [
+        "between(layout().area, layout().area, q(\"1e-10 m^2\"), label = \"area\")",
+        "within(layout().width, layout().width, q(\"1e-6 m\"), label = \"width\")",
+        "within(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outa\"], q(\"1e-15 F\"), label = \"c\")",
+    ] {
+        assert_eq!(
+            spec_with(area, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // `schematic().mosfets[...].multiplier` is fixed in `1`.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], schematic().mosfets[\"MN\"].multiplier * q(\"1 V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:97: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    // `process()` gradients come from the target's `BlockUnderTest` file, so
+    // they stay unfixed statically.
+    assert_eq!(
+        spec_with(
+            level,
+            "between(process().threshold_gradient, process().threshold_gradient, q(\"1 mV/mm\"), label = \"g\")"
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "between(process().current_factor_gradient, process().current_factor_gradient, q(\"1 1/m\"), label = \"g\")"
+        ),
+        Vec::<String>::new()
+    );
+    // Reference-level targets and tolerances in `within`: `dBV` as a tolerance
+    // is refused, `dBm` target with `mW` tolerance and `V` target with `dB`
+    // tolerance get the run's specific wording, `dB` about `dBV`/`dBm` is
+    // accepted, and an unfixed `V` target (`r().max_offset`) with `dB`
+    // tolerance is not falsely refused statically.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"1 V\"), q(\"2 V\"), q(\"1 dBV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:44: v: a tolerance about a target in V is in V, the unit of its differences, not in dBV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"1 dBV\"), q(\"2 dBV\"), q(\"1 dBV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:48: v: a tolerance about a target in dBV is in dB, the unit of its differences, not in dBV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"0 dBm\"), q(\"0 dBm\"), q(\"1 mW\"), label = \"p\")"
+        ),
+        [
+            "spec:23:48: p: a tolerance about a target in dBm is in dB, the unit of its differences, not in mW"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], q(\"1 V\"), q(\"1 dB\"), label = \"v\")"
+        ),
+        [
+            "spec:23:58: v: a tolerance about a target in V is in V, the unit of its differences, not in dB"
+        ]
+    );
+    for accepted in [
+        "within(q(\"1 dBV\"), q(\"2 dBV\"), q(\"1 dB\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], q(\"0 dBV\"), q(\"1 dB\"), label = \"v\")",
+        "within(q(\"1 W\"), q(\"0 dBm\"), q(\"1 dB\"), label = \"p\")",
+        "within(levels.voltages[\"out\"], r().max_offset, q(\"1 dB\"), label = \"v\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // A table whose cases are all fixed in one unit is exact statically; one
+    // with mixed case units or an unfixed case stays unfixed statically.
+    let uniform = format!(
+        "target = {{0: q(\"1 V\"), 1: q(\"2 V\")}}[condition()[\"mode\"]]\n{}",
+        SPEC.replace(
+            "passive_corners(),",
+            "passive_corners() * sweep(\"mode\", q(\"0 1\"), q(\"1 1\")),"
+        )
+        .replace(
+            level,
+            "within(levels.voltages[\"out\"], target, q(\"10 mV\"), label = \"level\")"
+        )
+    );
+    assert_eq!(
+        diagnostics(BENCH, &uniform),
+        [
+            "spec:24:56: level: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    let uniform_ok = uniform.replace("q(\"10 mV\")", "q(\"0.01 V\")");
+    assert_eq!(diagnostics(BENCH, &uniform_ok), Vec::<String>::new());
+    let mixed = uniform.replace("0: q(\"1 V\")", "0: q(\"1000 mV\")");
+    assert_eq!(diagnostics(BENCH, &mixed), Vec::<String>::new());
+    let unfixed_case = uniform.replace("0: q(\"1 V\")", "0: r().max_offset");
+    assert_eq!(diagnostics(BENCH, &unfixed_case), Vec::<String>::new());
+}
+
+#[test]
+fn nested_to_exactness_follows_expression_structure() {
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    // Refused: nested `to(...)` determines the expression's unit through `+`,
+    // `-`, `*`, `/`, unary `+`/`-`, `abs`, `min`, `max`, `sqrt`, `**`, and
+    // through a formula.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), q(\"1 V/V\"), label = \"g\")"
+        ),
+        [
+            "spec:23:78: g: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], 2 * to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:77: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") / 2, q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:77: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], +to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:74: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], abs(-to(r().max_offset, \"V\")), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:79: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:94: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") + r().max_offset, q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:90: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within_relative(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), 0.1, label = \"g\")"
+        ),
+        [
+            "spec:23:51: g: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance)"
+        ]
+    );
+    // Accepted: matching tolerances, and expressions whose unit still depends
+    // on an unfixed file field (left operand of `+`, first arg of `min`, or
+    // multiplying by an unfixed dimensionless quantity that could be `%`).
+    for accepted in [
+        "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), q(\"1 dB\"), label = \"g\")",
+        "within(levels.voltages[\"out\"], 2 * to(r().max_offset, \"V\"), q(\"0.01 V\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), q(\"0.01 V\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], r().max_offset + to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(r().max_offset, to(r().max_offset, \"V\")), q(\"10 mV\"), label = \"v\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // A protobuf `double` field is always a number (`1`), so multiplying by it
+    // preserves exactness; an unfixed dimensionless quantity (`condition()["frac"]`,
+    // which a sweep may state in `1` or `%`) stays unfixed statically.
+    assert_eq!(
+        spec_with(
+            kick,
+            "within(step.kick, r().fractions[0] * q(\"1 V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:48:70: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    let swept_frac = SPEC
+        .replace(
+            "passive_corners(),",
+            "passive_corners() * sweep(\"frac\", q(\"1 1\")),",
+        )
+        .replace(
+            level,
+            "within(levels.voltages[\"out\"], condition()[\"frac\"] * q(\"1 V\"), q(\"10 mV\"), label = \"v\")",
+        );
+    assert_eq!(diagnostics(BENCH, &swept_frac), Vec::<String>::new());
+}
+
+#[test]
+fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
+    let spec_for = |expect: &str| {
+        SPEC.replace(
+            "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),",
+            "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),\n                gains := monte_carlo(bench().response, samples = 30),\n                gain_cases := gradients(bench().response),",
+        )
+        .replace(
+            "at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\"),",
+            expect,
+        )
+    };
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for("at_most(sigma(to(gains.dc_gain, \"dB\")), q(\"1 dB\"), label = \"g\"),")
+        ),
+        [
+            "spec:34:25: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for("at_least(mean(to(gains.dc_gain, \"dB\")), q(\"40 dB\"), label = \"g\"),")
+        ),
+        [
+            "spec:34:26: mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(threshold_sensitivity(to(gain_cases.dc_gain, \"dB\")), q(\"1 dB/(V/m)\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: threshold_sensitivity: samples in dB establish no normative unit; state them in their linear unit, threshold_sensitivity(to(..., \"V/V\")) or threshold_sensitivity(to(..., \"W/W\"))"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(current_factor_sensitivity(to(gain_cases.dc_gain, \"dB\")), q(\"1 dB/(%/mm)\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: current_factor_sensitivity: samples in dB establish no normative unit; state them in their linear unit, current_factor_sensitivity(to(..., \"V/V\")) or current_factor_sensitivity(to(..., \"W/W\"))"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(sigma(to(offsets.offset, \"dBV\") - to(offsets.offset, \"dBV\")), q(\"1 dB\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))"
+        ]
+    );
+    // Accepted: every form the diagnostic recommends (`V/V` and `W/W` for each
+    // statistic), plus samples in their native linear unit or in a reference
+    // level (`dBV`, which has normative unit `V`).
+    for accepted in [
+        "at_most(sigma(to(to(gains.dc_gain, \"dB\"), \"V/V\")), q(\"10 V/V\"), label = \"g\"),",
+        "at_most(sigma(to(to(gains.dc_gain, \"dB\"), \"W/W\")), q(\"10 W/W\"), label = \"g\"),",
+        "at_least(mean(to(to(gains.dc_gain, \"dB\"), \"V/V\")), q(\"40 dB\"), label = \"g\"),",
+        "at_least(mean(to(to(gains.dc_gain, \"dB\"), \"W/W\")), q(\"40 dB\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"V/V\")), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"W/W\")), q(\"1 (W/W)/(V/m)\"), label = \"g\"),",
+        "at_most(current_factor_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"V/V\")), q(\"1 (V/V)/(%/mm)\"), label = \"g\"),",
+        "at_most(current_factor_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"W/W\")), q(\"1 (W/W)/(%/mm)\"), label = \"g\"),",
+        "at_most(sigma(gains.dc_gain), q(\"10 V/V\"), label = \"g\"),",
+        "at_least(mean(gains.dc_gain), q(\"40 dB\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(gain_cases.dc_gain), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
+        "at_most(sigma(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+        "at_most(mean(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &spec_for(accepted)),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+}
+
+#[test]
 fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(
         spec_with("    no_activity = \"biased at DC\",\n", ""),
@@ -3191,7 +3582,7 @@ fn a_list_of_numbers_is_read_of_the_block_alone_and_in_nm_where_integers_say() {
     let lists = "ledare.format_test.PdkLists";
     assert_eq!(
         read(lists, crate::expression::PDK, &["widths_nm", "#0"]),
-        Ok(("m".to_string(), false))
+        Ok(("nm".to_string(), false))
     );
     assert_eq!(
         read(lists, crate::expression::PDK, &["offsets_nm", "#-1"]),
@@ -4563,7 +4954,7 @@ fn a_spec_reads_the_pdks_descriptor() {
                 at_least(pdk().resistor_classes["poly_high"].min_width_nm, q("1 V"), label = "width")"#,
         ),
         [
-            "spec:33:76: width's value is in m and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
+            "spec:33:76: width's value is in nm and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
     // A formula of the spec reads it, which an expectation reads.
@@ -4672,7 +5063,7 @@ fn an_exact_length_reads_as_a_quantity_of_length() {
                 at_least(p().unit_length, q("1 V"), label = "length")"#
         ),
         [
-            "spec:33:43: length's value is in m and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
+            "spec:33:43: length's value is in nm and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
     // Whole, not by its fields.

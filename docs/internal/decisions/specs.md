@@ -3396,35 +3396,56 @@ of its kind; every expectation's value and limit of one dimension, a tolerance
 of its value's differences and a relative one a number, and, where it knows a
 limit's units as the run gives them, a range's bounds in one unit, a tolerance
 in its target's differences' unit itself and a relative one about no level or
-degC, as the expectation core holds them; and every hook answered either way,
-one DC state typical.** A name resolves to a requirement's or a parameter's
-field's dimension, a number's `1`, a fixture's parameter's dimension, a
-measure's result's field's exact unit (since both `program.py`'s `_checked` and
-the runner's extraction boundary in `figures.rs` hold every result's quantity to
-its field's stated `(ledare.dimension)`), and a statistic's figure's, a
-sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
-limit's unit is the run's (`fixed: true` / `known()`) where it reads no name but
-constants, numbers, the condition's own figures (which the runner gives in their
-fields' dimensions, vdd in V), and a measure's result's quantity figures (never
-an exact length `ledare.Length`, which the checker types in `m` while the runner
-gives it in `nm`, nor a statistic, which stays unfixed), or where
-`to(..., "<unit>")` states it, itself or through a formula, which keeps the unit
-that its expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
+degC, as the expectation core holds them, and refuses any statistic of samples
+in a unit with no normative unit (such as `dB`); and every hook answered either
+way, one DC state typical.** A name resolves to a requirement's or a parameter's
+field's dimension, a number's `1`, an exact length's (`ledare.Length` or PDK
+`*_nm`) `nm`, `layout()`'s framework unit (`m^2`, `m`, `F`), a fixture's
+parameter's dimension, a measure's result's field's exact unit (since both
+`program.py`'s `_checked` and the runner's extraction boundary in `figures.rs`
+hold every result's quantity to its field's stated `(ledare.dimension)`), and a
+statistic's figure's, a sensitivity's over its gradient's, and `pi()` is the
+constant, a number; so a limit's unit is known statically (`fixed: true`,
+propagated through expression structure by `expression_exact`, following
+`quantity::evaluator`'s unit rules across `+`, `-`, `*`, `/`, `**`, unary
+`+`/`-`, `abs`, `min`, `max`, `sqrt`, `log10`, `ln`, `exp` and nested
+`to(..., "<unit>")`) from constants, numbers, numeric fields (including
+`schematic().mosfets[...].multiplier` and `condition().supply_scale`), the
+condition's own figures (which the runner gives in their fields' dimensions,
+`vdd` in `V`), exact lengths (`nm`), `layout()` figures (`m^2`, `m`, `F`),
+tables whose cases are all fixed in one unit, and a measure's result's figures,
+or where `to(..., "<unit>")` fixes it, itself or through a formula, which keeps
+the exactness that its expression has in place. Thus
+`within(gain, q("0 V/V"), q("0.05 dB"))`,
 `within(v, condition().vdd / 2, q("10 mV"))`,
-`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))` and
-`between(each(m.levels), each(m.levels), q("5000 mV"))` are all refused at check
-time in the run's words, where a limit that reads a file's field (`r()`, `p()`,
-`pdk()`), whose unit its file states, or a swept axis or statistic, is held to
-its dimension, and `within_relative` about a field of degC is refused, as every
-unit of that dimension is an absolute temperature (ledare/spec/recording.rs);
-each error says what exists instead, and a name of an earlier version of the
-format, `parameters.x`, what to write now. An integer argument is a number, and
-a constant one, which the checker evaluates, is whole and within its field's
-width and signedness (`Integer`), and within 2^53 - 1 either way, beyond which a
-double may be another integer than the one written; the runner holds every value
-that it binds to the same (`Integer::refusal`). A repeated role left out binds
-nothing, as `[]` does, so that a spec's key of its map is refused. Before any of
-it, the checker holds the model to the reader's rules of structure
+`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
+`between(each(m.levels), each(m.levels), q("5000 mV"))`,
+`between(p().unit_length, p().unit_length, q("1 um"))`,
+`within(layout().width, layout().width, q("10 um"))`,
+`within(response.dc_gain, to(r().min_gain, "dB") + q("0 dB"), q("1 V/V"))`,
+`within(q("0 dBm"), q("0 dBm"), q("1 mW"))`, and
+`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))` are all refused at check time in
+the run's words (while `within` about a `dBV`/`dBm` target accepts `dB` and an
+unfixed `V`/`W` target with `dB` tolerance is left to run time), where a limit
+whose unit depends on a file's quantity field (`r()`, `p()`, `pdk()`), a
+`process()` gradient, a swept axis, a multi-unit or unfixed table, or a
+statistic is held to its dimension, and `within_relative` about a field of
+`degC` is refused, as every unit of that dimension is an absolute temperature
+(`ledare/spec/recording.rs`). Because every `.spec` statistic (`sigma`, `mean`,
+`threshold_sensitivity`, `current_factor_sensitivity`) calls the core with
+`unit = None`, samples in a unit with no normative unit (such as `dB`) are
+refused at check time and at run time (`ledare/spec/runner/evaluation.rs`) with
+shared `spec_format::no_normative_unit` wording recommending
+`{stat}(to(..., "V/V"))` or `{stat}(to(..., "W/W"))` (while
+`ledare/spec/statistics.rs` keeps its `unit=` guidance for direct core API
+callers); each error says what exists instead, and a name of an earlier version
+of the format, `parameters.x`, what to write now. An integer argument is a
+number, and a constant one, which the checker evaluates, is whole and within its
+field's width and signedness (`Integer`), and within 2^53 - 1 either way, beyond
+which a double may be another integer than the one written; the runner holds
+every value that it binds to the same (`Integer::refusal`). A repeated role left
+out binds nothing, as `[]` does, so that a spec's key of its map is refused.
+Before any of it, the checker holds the model to the reader's rules of structure
 (structure.rs, in the reader's words, names.rs): each name of its kind and once
 among its siblings, a bench's fixtures and measurements of one namespace, a
 file's formulas bound once, beside a bench's fixtures, and none named as a
