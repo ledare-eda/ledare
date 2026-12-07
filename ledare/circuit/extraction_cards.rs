@@ -5,8 +5,8 @@
 //! cards of the message as the grammar of Magic's netlist parses one
 //! (magic_netlist.rs's `Spice`), and the text written of them; and the
 //! message of a netlist that the extraction parsed and named
-//! (proposals/pdk_packages.md, step 3). The extraction's program builds the
-//! message of Magic's netlist and checks Magic's connectivity of the text
+//! (proposals/done/pdk_packages.md, step 3). The extraction's program builds
+//! the message of Magic's netlist and checks Magic's connectivity of the text
 //! that it writes of the message (`text`); the symmetry check's readings
 //! record the netlist of the message (`spice`). A circuit holds the
 //! message's cards as a body of typed cards (ledare/circuit/cards.rs's
@@ -437,7 +437,7 @@ pub fn spice(extraction: &Extraction) -> Result<Spice, Malformed> {
 
 /// The SPICE text of `extraction`, the marks of its fields and its netlist,
 /// as the extraction wrote it, `<name>_extracted.spice`, until step 6 of
-/// proposals/pdk_packages.md: `spice`'s netlist written as `Spice::text`
+/// proposals/done/pdk_packages.md: `spice`'s netlist written as `Spice::text`
 /// writes it.
 ///
 /// # Errors

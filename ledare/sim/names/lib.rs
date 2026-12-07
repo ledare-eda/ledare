@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Ledare's simulator-independent vector identities, card rule, label function
-//! and vocabulary-free probe walk (proposals/pdk_packages.md, "Ledare's names";
-//! decisions/netlists_and_simulation.md).
+//! and vocabulary-free probe walk (proposals/done/pdk_packages.md, "Ledare's
+//! names"; decisions/netlists_and_simulation.md).
 //!
 //! - [`identity`]: plot [`Role`]s, vector [`Kind`]s and registry units,
 //!   complex [`Part`]s, standard [`quantities`], and vector [`Identity`].

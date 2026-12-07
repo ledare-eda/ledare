@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Holds each PDK's `electromigration` tool configuration to its descriptor
-//! (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16; "What stays in
-//! the descriptor"): its own limits, `<pdk>_electromigration.txtpb`
+//! (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.16; "What stays
+//! in the descriptor"): its own limits, `<pdk>_electromigration.txtpb`
 //! compiled, are the descriptor's `signoff.electromigration`, which the
 //! pool's planning reads and a pool's identity hashes, so that the descriptor
 //! keeps them; and the filled configuration of a block that takes every

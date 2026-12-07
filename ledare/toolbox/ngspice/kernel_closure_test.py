@@ -16,7 +16,7 @@ and reruns every simulation too, which no list of files can show. What it
 must not link is the reader's: `waveforms_read`, the map (`memmap2`) and the
 decoder, so that an edit of the reader reruns no simulation; nor the deck
 compiler or the circuit's schema, which the compile program holds
-(proposals/pdk_packages.md, "The simulator"); the kernel's dependencies
+(proposals/done/pdk_packages.md, "The simulator"); the kernel's dependencies
 (`kernel_deps`, a query of the build's graph) are held to that."""
 
 from __future__ import annotations

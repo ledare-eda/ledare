@@ -3,7 +3,7 @@
 
 //! Fills a PDK's `ledare.HotCarriers` configuration from its PDK package's
 //! `ledare.PdkEstimate` read-part files and writes a
-//! `ledare.HotCarriersConfig` binary proto (proposals/pdk_packages.md,
+//! `ledare.HotCarriersConfig` binary proto (proposals/done/pdk_packages.md,
 //! "Step 2's toolbox split", 2.16).
 //!
 //! Usage:

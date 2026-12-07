@@ -144,7 +144,7 @@ class CompiledCallsTest(unittest.TestCase):
         batch of responses: the one whose simulation the compile program
         refuses, a probe of the testbench's own net, is that call's error, in
         the compile program's words, and the other's simulation compiles, as
-        alone (acceptance case 10 of proposals/pdk_packages.md, "Step 6's
+        alone (acceptance case 10 of proposals/done/pdk_packages.md, "Step 6's
         gate")."""
         bench = _divider()
         loaded = pdk_testing.load("gf180mcuD")

@@ -3,7 +3,7 @@
 
 """Holds the tables, records and build events that the readers of this
 package's sweeps wrote of one build's event file (check.sh) to how
-proposals/done/bazel_sweeps.md ("The table") and proposals/pdk_packages.md
+proposals/done/bazel_sweeps.md ("The table") and proposals/done/pdk_packages.md
 ("Acceptance") attribute each failure:
 - each report's into its own column, the variant's other columns standing;
 - a shared pool's, whose solve program fails a session that ngspice can't

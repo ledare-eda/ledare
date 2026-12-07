@@ -5,9 +5,10 @@
 one key where the build maps the solver's paths, and two where it doesn't,
 and is actually reused (equal nonces) when a shared cache is configured;
 and that a session is keyed by its set's models alone, so that an edit of
-one set's models reruns that set's sessions alone (proposals/pdk_packages.md,
-"The map of model sets"), which check.sh holds by editing the mismatch set's
-models between two builds of one cache (`--edited-from`).
+one set's models reruns that set's sessions alone
+(proposals/done/pdk_packages.md, "The map of model sets"), which check.sh holds
+by editing the mismatch set's models between two builds of one cache
+(`--edited-from`).
 
 Its argument is the listing of both pools' results (`sharing_results`),
 each session's protobuf and its plot's file, which the solver's template
@@ -152,7 +153,7 @@ def check_edit(before: str, after: str, edited: str) -> str:
     `edited`'s models, built with one shared cache, each session of the set
     `edited` ran again, its key's models changed, and each of another set
     didn't, its nonce kept, as a session is keyed by its set's models alone
-    (proposals/pdk_packages.md, "The map of model sets")."""
+    (proposals/done/pdk_packages.md, "The map of model sets")."""
     was, now = _sessions(before), _sessions(after)
     assert was.keys() == now.keys(), (sorted(was), sorted(now))
     reran, kept = 0, 0

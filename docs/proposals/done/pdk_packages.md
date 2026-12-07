@@ -1834,7 +1834,8 @@ results.
      records step 6's done-list, departures and measured counts, updates
      [Left for later](#left-for-later), verifies no old compile/merge binaries
      remain, and moves the proposal to `docs/proposals/done/pdk_packages.md`
-     with a stub at `docs/proposals/pdk_packages.md`.
+     with a stub at `docs/proposals/pdk_packages.md`. The stub was removed on
+     2026-12-07, every citation pointed here.
 
    Departures from the plan:
 

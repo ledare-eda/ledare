@@ -3,7 +3,7 @@
 
 //! Resolving per-simulation [`Bindings`] (`probes`, `nets`, `sources`, `kept`,
 //! `parts`, and `part_nets`) and `Kept` device quantities from a simulation's
-//! own fixture and its lowered [`DeckModel`] (`proposals/pdk_packages.md`,
+//! own fixture and its lowered [`DeckModel`] (`proposals/done/pdk_packages.md`,
 //! "The index" and "Ledare's names").
 
 use std::collections::{HashMap, HashSet};

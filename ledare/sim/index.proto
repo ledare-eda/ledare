@@ -3,7 +3,7 @@
 
 // What a pool's compile program made of one stage (`--compiled`), in
 // Ledare's format, which the pool's later rounds and its readers read
-// (proposals/pdk_packages.md, "The index").
+// (proposals/done/pdk_packages.md, "The index").
 
 syntax = "proto3";
 

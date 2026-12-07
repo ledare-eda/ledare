@@ -4,7 +4,7 @@
 //! Command-line parsing for toolbox pool-check programs that read their
 //! tool configuration via `--config=<path>` in place of `--answers` and
 //! `--signoff`, while leaving `signoff_pool_program` unchanged for the
-//! pool checks that have not yet moved (proposals/pdk_packages.md,
+//! pool checks that have not yet moved (proposals/done/pdk_packages.md,
 //! "Step 2's toolbox split", 2.14).
 
 use std::ffi::OsString;
@@ -165,7 +165,7 @@ pub fn arguments_with_config(
 /// Refuses `found`, the kind that a readings file states
 /// (`PoolReadings.kind`, or of the hot carrier check's file
 /// `HotCarriersReadings.kind`), unless it is `expected`, the readings that
-/// the program reads, its tool's `readings` (proposals/pdk_packages.md,
+/// the program reads, its tool's `readings` (proposals/done/pdk_packages.md,
 /// "Step 2's toolbox split", What is left to decide, 2): a file of another
 /// check's readings, of the same message, would hold nothing that the
 /// program reads, and it would pass with nothing checked, which no tool's

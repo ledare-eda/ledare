@@ -12,7 +12,7 @@ of the PDK's files (`signoff.answers`) with Ledare's estimates filled in
 the program reads it as the sign-off tool's configuration keeps it
 (`tool_config`, ledare/pdk/signoff_tool.proto), its fourteen hazards'
 answers and what the report carries of the rest, as the action's
-configuration holds the PDK's (proposals/pdk_packages.md, "Step 2's toolbox
+configuration holds the PDK's (proposals/done/pdk_packages.md, "Step 2's toolbox
 split", 2.17).
 
 An error that the program raised is raised here as its Python class, with

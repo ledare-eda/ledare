@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The rows' rule of which shared regions a row draws without a contact,
-//! case by case on each PDK's descriptor (proposals/uncontacted_stacks.md,
+//! case by case on each PDK's descriptor (proposals/done/uncontacted_stacks.md,
 //! "Which regions"): the series nodes of a module, rules 1 to 3, a port, a
 //! gate, a bulk, a passive's end, a diode's, an instance's pin, a device of
 //! two fingers or a multiplier of two, and a MOSFET's own other terminal;

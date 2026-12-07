@@ -13,7 +13,8 @@
 //! vocabulary (ledare/sim/compile/probed.rs).
 //!
 //! The rules, which the grammar of a module of SPICE text held until step 6
-//! of proposals/pdk_packages.md, each of what ngspice would read otherwise:
+//! of proposals/done/pdk_packages.md, each of what ngspice would read
+//! otherwise:
 //!
 //! - A card's name is R, C, X or D, then letters, digits and "_", its letter
 //!   its element's: X or D of a device, R of a resistor, C of a capacitor.

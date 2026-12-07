@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Renaming ngspice binary raw plot vectors by the request's role [`Table`]
-//! (`proposals/pdk_packages.md`, "The request's table, and the renaming").
+//! (`proposals/done/pdk_packages.md`, "The request's table, and the renaming").
 
 use std::collections::{BTreeMap, BTreeSet};
 

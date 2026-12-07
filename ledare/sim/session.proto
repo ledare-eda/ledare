@@ -13,7 +13,7 @@ import "ledare/sim/result.proto";
 // read-backs' records, and each plot's Arrow file beside it, named as the
 // stage's index names it (`Outputs`, ledare/sim/index.proto), which the
 // crate `waveforms_write` writes and `waveforms_read` reads, each column
-// named by Ledare's names (proposals/pdk_packages.md, "The session's
+// named by Ledare's names (proposals/done/pdk_packages.md, "The session's
 // result"). No plot is a message here.
 //
 // The solve program links this file's generated code, so a change to these
@@ -24,8 +24,8 @@ import "ledare/sim/result.proto";
 // gives (`Outputs.devices`); and the records of its read-backs, by the
 // names that the index gives (`Member.whole`, `Member.records`). Its plots
 // are files beside it. Its text outputs as ngspice wrote them, field 2, which
-// the kernel kept before step 6 of proposals/pdk_packages.md, are gone: the
-// request's format is the simulator's own (ledare/toolbox/ngspice/
+// the kernel kept before step 6 of proposals/done/pdk_packages.md, are gone:
+// the request's format is the simulator's own (ledare/toolbox/ngspice/
 // request.proto), and what a text output said is in the devices and records.
 message SessionResult {
   string request_digest = 1;

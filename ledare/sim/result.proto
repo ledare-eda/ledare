@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Typed outputs of a solver session's result: captured operating-point
-// device listings and read-back records (proposals/pdk_packages.md, "The
+// device listings and read-back records (proposals/done/pdk_packages.md, "The
 // session's result" and "The read-back's record"). Imported by
 // `ledare/sim/index.proto`, and by `ledare/sim/session.proto` at step 6's
 // switch.

@@ -2,17 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The driver of a PDK simulator's two programs for in-process callers
-//! (proposals/pdk_packages.md, "In-process callers"): it compiles a batch of
-//! simulations with the PDK's compile program once, as a pool's first stage
+//! (proposals/done/pdk_packages.md, "In-process callers"): it compiles a batch
+//! of simulations with the PDK's compile program once, as a pool's first stage
 //! (`compile`), and solves each of its sessions' requests with the PDK's solve
 //! program (`solve`, `solved`), each a process, as a pool's round runs them
 //! (ledare/spec/simulation.bzl, `LedareCompile` and the solver actions).
 //!
 //! What it knows of the programs is what the PDK's manifest names of them
 //! and their interfaces: the compile program's batch interface and the
-//! solver's contract (proposals/pdk_packages.md, "The compile program's batch
-//! interface" and "The solver's contract"). It reads no simulator's format:
-//! a request is bytes that it hands on.
+//! solver's contract (proposals/done/pdk_packages.md, "The compile program's
+//! batch interface" and "The solver's contract"). It reads no simulator's
+//! format: a request is bytes that it hands on.
 //!
 //! It leaves a batch in the directory that its caller gives: the stage's
 //! simulations (`simulations.binpb`), the compile program's index of them

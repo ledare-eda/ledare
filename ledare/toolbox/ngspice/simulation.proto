@@ -16,7 +16,7 @@
 // The simulator's format, which no framework code reads
 // (decisions/pdks_and_tools.md, "`Simulation` is the ngspice simulator's own
 // format"): it was the descriptor's `simulation` (pdk.proto's field 7)
-// until step 4 of proposals/pdk_packages.md, and a format of Ledare's
+// until step 4 of proposals/done/pdk_packages.md, and a format of Ledare's
 // (`ledare.Simulation`, ledare/pdk/simulation.proto) until step 6 split
 // what planning reads of it into `SimulatorFacts`; its field numbers stay.
 // The facts of how the PDK's devices are written as cards, which were its

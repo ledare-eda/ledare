@@ -3,8 +3,8 @@
 
 //! The solver kernel, the ngspice simulator's solve program: a session's
 //! request and models in, its directory of results out
-//! (proposals/pdk_packages.md, "The solver's contract"). Every solver action
-//! runs it alone (ledare/spec/simulation.bzl), so its binary and its
+//! (proposals/done/pdk_packages.md, "The solver's contract"). Every solver
+//! action runs it alone (ledare/spec/simulation.bzl), so its binary and its
 //! runfiles are in every solver action's key, and a change to a byte of it
 //! reruns every simulation of every block
 //! (//ledare/toolbox/ngspice:kernel_closure_test pins its closure). Keep it
@@ -151,7 +151,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The digest that names a request of `bytes`, its file's bytes as the
 /// compile program wrote them: their SHA-256, in lowercase hex, which names
-/// its session (proposals/pdk_packages.md, "The compile program's batch
+/// its session (proposals/done/pdk_packages.md, "The compile program's batch
 /// interface").
 pub fn digest(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))

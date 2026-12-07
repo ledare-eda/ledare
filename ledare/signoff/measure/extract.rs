@@ -49,7 +49,7 @@ use crate::transform::{FREQUENCY_HZ, GROUND, placed_in};
 
 /// The labels by which a simulation's readers find its vectors, which its
 /// bindings, the compile program's, give the names that they bind
-/// (proposals/pdk_packages.md, "The index"): the voltage of each of its
+/// (proposals/done/pdk_packages.md, "The index"): the voltage of each of its
 /// testbench's own nets and of each net inside its instances that it
 /// probes, by its instances and its name; the current of each of its
 /// testbench's own voltage sources, by its name; and the vectors of each

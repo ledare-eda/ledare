@@ -3,7 +3,7 @@
 
 """A type's planned responses compiled in process by the PDK's compile
 program, as the testing facade, `data_run.py` and `measured.py` compile a
-call (proposals/pdk_packages.md, "In-process callers"): each planned
+call (proposals/done/pdk_packages.md, "In-process callers"): each planned
 simulation written as a file of simulations of it alone, with its fixture
 and its choices of estimates (`PlannedSimulation.simulation`), and each
 call's simulations compiled together, as its own stage, so that a

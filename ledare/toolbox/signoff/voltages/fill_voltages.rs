@@ -3,7 +3,8 @@
 
 //! Fills a PDK's `ledare.Voltages` configuration from its PDK package's
 //! `ledare.EstimatePart` read-part files and writes a `ledare.VoltagesConfig`
-//! binary proto (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14).
+//! binary proto (proposals/done/pdk_packages.md, "Step 2's toolbox split",
+//! 2.14).
 //!
 //! Usage:
 //!

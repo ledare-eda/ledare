@@ -3,7 +3,7 @@
 
 //! Plots for the Rust tests of their readers, written as the kernel
 //! (toolbox/ngspice/solver) wrote them before step 6 of
-//! proposals/pdk_packages.md named their vectors, of raw plots that a test
+//! proposals/done/pdk_packages.md named their vectors, of raw plots that a test
 //! makes: a raw plot's Arrow file (`write_plot`), read back (`plot`); and the
 //! solve program run on a request of the ngspice simulator's into a session's
 //! directory as a solver action runs it (`simulate`). A raw plot is read with

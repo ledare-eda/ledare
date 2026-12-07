@@ -284,7 +284,7 @@ fn cornered_passive(device: &Device) -> bool {
 /// `pdk_capacitor` device across `package.modules`. A fact of the circuit,
 /// which the ngspice simulator's deck compiler reads to take a package's
 /// passive corner and the layout pools' grouping to find the conditions
-/// whose passive corner changes nothing (proposals/pdk_packages.md, "What
+/// whose passive corner changes nothing (proposals/done/pdk_packages.md, "What
 /// planning reads of the simulator").
 pub fn pdk_passives(package: &Package) -> bool {
     for module in &package.modules {

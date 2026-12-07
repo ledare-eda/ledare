@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Internal cross-stage state of the ngspice batch compile program (`--state` /
-// `--next-state`; proposals/pdk_packages.md, "The index"). Opaque to Ledare.
+// `--next-state`; proposals/done/pdk_packages.md, "The index"). Opaque to
+// Ledare.
 
 syntax = "proto3";
 

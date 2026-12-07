@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The rows' rule of which shared regions a row draws without a contact
-(step 4 of proposals/uncontacted_stacks.md, "Which regions"), case by case
+(step 4 of proposals/done/uncontacted_stacks.md, "Which regions"), case by case
 on each PDK, the rows placed as `Layout.place_rows` places them through the
 placement's request, which carries the block's module (rows/uncontacted.rs):
 a series node of two transistors drawn without a contact, shorter than a

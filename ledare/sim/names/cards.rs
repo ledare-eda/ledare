@@ -3,7 +3,7 @@
 
 //! The card-component rule with neighbours' letters, cell-device path
 //! expansion, and the crate's view of a module's typed body of cards,
-//! circuit.proto's `Cards` (proposals/pdk_packages.md, "Ledare's names").
+//! circuit.proto's `Cards` (proposals/done/pdk_packages.md, "Ledare's names").
 
 use std::collections::{HashMap, HashSet};
 

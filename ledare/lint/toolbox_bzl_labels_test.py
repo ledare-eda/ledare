@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Holds that no non-test `.bzl` file of `ledare/` outside `ledare/toolbox`
-names a label of the toolbox (proposals/pdk_packages.md, "The dependency
+names a label of the toolbox (proposals/done/pdk_packages.md, "The dependency
 test"; decisions/pdks_and_tools.md, "Ledare's non-test code names no PDK or
 PDK package, ...").
 

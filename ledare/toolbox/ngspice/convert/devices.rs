@@ -3,8 +3,8 @@
 
 //! Parsing ngspice's captured operating-point device listing (`show` after
 //! `set show_exact`) and converting it to `ledare.sim.Devices` via the
-//! request's `ListedDevice` table (`proposals/pdk_packages.md`, "The session's
-//! result").
+//! request's `ListedDevice` table (`proposals/done/pdk_packages.md`, "The
+//! session's result").
 //!
 //! Parsing matches `ledare/sim/op_point.rs`'s `devices`, keeping its exact
 //! block grammar, `"no operating point"` handling, `?????????` unset-value

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Escaped vector labels and Arrow column field names
-//! (proposals/pdk_packages.md, "Ledare's names", user's decision 24).
+//! (proposals/done/pdk_packages.md, "Ledare's names", user's decision 24).
 
 use crate::identity::{NameError, Part, is_quantity, quantities};
 

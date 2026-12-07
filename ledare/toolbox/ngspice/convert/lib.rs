@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Solve-side conversions for the ngspice simulator
-//! (`proposals/pdk_packages.md`, "The solve program's names, and the results'
-//! format"):
+//! (`proposals/done/pdk_packages.md`, "The solve program's names, and the
+//! results' format"):
 //!
 //! - [`plots`]: validates a role's request [`Table`] and renames an ngspice
 //!   raw plot's vectors into Ledare's escaped labels, kinds and units without

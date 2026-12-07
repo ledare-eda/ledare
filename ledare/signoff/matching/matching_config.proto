@@ -7,8 +7,8 @@
 // fill's records. A format of the framework's, as matching is Ledare's own
 // invariant on every PDK: `ledare_matching_config` (ledare/pdk_matching.bzl)
 // compiles and fills it for `ledare_pdk`'s `matching`, and the matching report
-// and the sign-off table read it (proposals/pdk_packages.md, "Step 2's toolbox
-// split", "What 2.18 gives a home first").
+// and the sign-off table read it (proposals/done/pdk_packages.md, "Step 2's
+// toolbox split", "What 2.18 gives a home first").
 
 syntax = "proto3";
 

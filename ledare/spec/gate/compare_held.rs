@@ -1294,10 +1294,10 @@ pub fn compare_held<A: Read, B: Read>(
 
 /// `pool` with what only one format writes cleared, so that a listing of the
 /// format before step 6 compares with one of step 6's on what step 6 holds
-/// equal (proposals/pdk_packages.md, "Step 6's gate"): of each column, what
-/// ngspice wrote, its name and its raw kind, which the resolver named apart
-/// of the deck before and which the compile program's table gives after; of
-/// each plot, its name, ngspice's before and its role's after; of each
+/// equal (proposals/done/pdk_packages.md, "Step 6's gate"): of each column,
+/// what ngspice wrote, its name and its raw kind, which the resolver named
+/// apart of the deck before and which the compile program's table gives after;
+/// of each plot, its name, ngspice's before and its role's after; of each
 /// device, ngspice's name; and of each read-back's file, what the lister
 /// before read of ngspice's text, which the solve program keeps of none since
 /// step 6, as its seed's record holds what it found; and of each simulation,

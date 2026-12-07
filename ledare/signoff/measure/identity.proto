@@ -33,7 +33,7 @@ message PoolIdentity {
   // The PDK's descriptor, `ledare.Pdk`'s bytes, as the planner reads it.
   bytes pdk = 3;
   // Was the PDK's simulator's configuration, by which the planner compiled
-  // its decks until step 6 of proposals/pdk_packages.md gave the stage's
+  // its decks until step 6 of proposals/done/pdk_packages.md gave the stage's
   // simulations to the PDK's compile program, whose action binds its own
   // files: the planner reads what Ledare's planning reads of the simulator
   // (`facts`).
@@ -66,7 +66,7 @@ message PoolIdentity {
   repeated string declined = 10;
   repeated Override overrides = 11;
   // Was, of a symmetry pool, the netlist extracted from the layout, its
-  // text, which step 6 of proposals/pdk_packages.md binds as its typed
+  // text, which step 6 of proposals/done/pdk_packages.md binds as its typed
   // result (`extraction`), as no format of Ledare's holds SPICE text.
   reserved 12;
   reserved "extracted";

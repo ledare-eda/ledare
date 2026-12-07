@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The gate's resolver on each case that proposals/pdk_packages.md's "Ledare's
-//! names" and "Step 6's gate" list, and on every vector that the pinned
-//! ngspice saves of a synthetic deck with `.options savecurrents_bsim4`, its
-//! models written in the test.
+//! The gate's resolver on each case that proposals/done/pdk_packages.md's
+//! "Ledare's names" and "Step 6's gate" list, and on every vector that the
+//! pinned ngspice saves of a synthetic deck with `.options savecurrents_bsim4`,
+//! its models written in the test.
 
 use std::collections::BTreeSet;
 use std::process::Command;

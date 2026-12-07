@@ -10,7 +10,7 @@
 //! - a pool's measurements, each a workflow of stages (`Measurement`), whose
 //!   steps plan simulations (`Simulation`), each its fixture, its condition
 //!   and its analyses, which the PDK's compile program compiles
-//!   (proposals/pdk_packages.md, "The compile program's batch interface");
+//!   (proposals/done/pdk_packages.md, "The compile program's batch interface");
 //! - a stage's plan and its simulations (`plan_stage`, `plan_stage`'s),
 //!   written in Ledare's format (`write_simulations`), the last stage's
 //!   refusal of more (`last_stage`), and a plan held to its pool
@@ -50,8 +50,9 @@ pub mod upb_maps;
 /// A PDK as a sign-off planner plans on it: its descriptor and what
 /// Ledare's planning reads of its simulator (`SimulatorFacts`), which a
 /// planner holds its conditions and its samples' sessions to, where the
-/// PDK's compile program compiles what it plans (proposals/pdk_packages.md,
-/// "What planning reads of the simulator"). It derefs to the descriptor.
+/// PDK's compile program compiles what it plans
+/// (proposals/done/pdk_packages.md, "What planning reads of the simulator"). It
+/// derefs to the descriptor.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Process {
     pub descriptor: Pdk,
@@ -395,7 +396,7 @@ fn workflow(type_name: &str, state: Vec<u8>) -> WorkflowState {
 
 /// A stage's file of simulations as it is written, each fixture once, by
 /// its bytes, in the order of the simulations that first simulate it
-/// (proposals/pdk_packages.md, "The simulations' format").
+/// (proposals/done/pdk_packages.md, "The simulations' format").
 #[derive(Debug, Default)]
 pub struct Simulations {
     file: StageSimulations,

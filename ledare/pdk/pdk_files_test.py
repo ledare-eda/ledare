@@ -279,7 +279,7 @@ class CompiledPdkFilesTest(unittest.TestCase):
         the simulator's order, `ordinary` and then `mismatch`, which a
         reader's list of a pool's results follows, so that a `Stored`
         reading's position names the directory that it named before step 6
-        (proposals/pdk_packages.md, "The map of model sets"): not in their
+        (proposals/done/pdk_packages.md, "The map of model sets"): not in their
         names' order, which a formatter's sorting of a dict would give."""
         for pdk in _pdks():
             with self.subTest(pdk=pdk):

@@ -7,9 +7,9 @@
 //! no Python: of its cells' message, its circuit, its PDK's descriptor and
 //! the sign-off tool's configuration, its fourteen hazards filled from the
 //! PDK package's estimates with the fills' records (ledare/pdk/
-//! signoff_tool.proto; proposals/pdk_packages.md, "Step 2's toolbox split",
-//! 2.17), (`measure`); and of the circuit alone, for a sweep that draws no
-//! layout (`measure_circuit`). Each check runs on its crate in main.py's
+//! signoff_tool.proto; proposals/done/pdk_packages.md, "Step 2's toolbox
+//! split", 2.17), (`measure`); and of the circuit alone, for a sweep that draws
+//! no layout (`measure_circuit`). Each check runs on its crate in main.py's
 //! order, an error that main.py caught in the report's `errors`, in its
 //! words, and one that it let through the program's error, by the class and
 //! the words that Python raised (`Raised`).

@@ -4,7 +4,7 @@
 //! Every PDK's DRC tool's judge configuration held to the decks that the DRC
 //! package runs on it (third_party/drc/<pdk>/decks.txtpb), as
 //! `pdk_catalogues_test` held the catalogue's deck answers until step 2's
-//! 2.18 of proposals/pdk_packages.md:
+//! 2.18 of proposals/done/pdk_packages.md:
 //!
 //! - each hazard that it answers by a deck, by a deck that the package runs,
 //!   with the rules that report the hazard, none of a deck of the hazard

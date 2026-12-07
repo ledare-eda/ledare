@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Holds each PDK's sign-off tool's configuration to the PDK's other files
-//! (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17 and 2.18):
+//! (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.17 and 2.18):
 //!
 //! - the PDK's own file (`<pdk>_signoff_tool.txtpb`) answers each of the
 //!   fourteen hazards, the descriptor's tap distance and matched cuts as the
@@ -10,7 +10,7 @@
 //!   and the contact coverage with the descriptor's widest source or drain
 //!   without a contact, which the rows read, where the PDK publishes one,
 //!   and with none where it doesn't, an estimate filling it after
-//!   (proposals/uncontacted_stacks.md, "How it is drawn"), and holds no
+//!   (proposals/done/uncontacted_stacks.md, "How it is drawn"), and holds no
 //!   fills, which only the fill writes;
 //! - its matched cuts' guidelines are those of the DRC tool's judge
 //!   configuration, which the DRC test judges beside the guideline deck;

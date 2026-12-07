@@ -6592,7 +6592,7 @@ fn equivalence_switch_vcvs_vccs_both_pdks_with_savecurrents_and_bindings() {
 }
 
 /// An edit of an early stage that changes the compile state while a later
-/// stage's simulations keep their bytes (proposals/pdk_packages.md, "Step
+/// stage's simulations keep their bytes (proposals/done/pdk_packages.md, "Step
 /// 6's gate"): stage 0 of a one-stage invocation `a` beside an adaptive one
 /// `b`, which share no session, and stage 1 of `b` alone, at another
 /// temperature. An edit of `a`'s analysis changes stage 0's state, so stage

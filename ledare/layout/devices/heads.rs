@@ -3,10 +3,10 @@
 
 //! Where a row's gate heads stand where the row draws a region without a
 //! contact, as one problem over the row, or over a mirrored row's two
-//! halves (proposals/uncontacted_stacks.md, "Gate heads"; decisions/rows.md,
-//! "A row's region drawn without a contact ..."): the problem as plain
-//! data, which `mos` builds from the heads as it draws them, and its exact
-//! solution.
+//! halves (proposals/done/uncontacted_stacks.md, "Gate heads";
+//! decisions/rows.md, "A row's region drawn without a contact ..."): the
+//! problem as plain data, which `mos` builds from the heads as it draws them,
+//! and its exact solution.
 //!
 //! Each half is a chain of heads, left to right in its own frame, and of
 //! the joins between its groups, one at each place where one group follows

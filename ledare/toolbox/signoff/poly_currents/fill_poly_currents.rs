@@ -5,7 +5,7 @@
 //! `poly_currents` or `narrow_poly`) from its PDK package's
 //! `ledare.PdkEstimate` read-part files, bundles poly's `ledare.LayerResistance`,
 //! and writes a `ledare.PolyCurrentsConfig` binary proto
-//! (proposals/pdk_packages.md, "Step 2's toolbox split", 2.15).
+//! (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.15).
 //!
 //! Usage:
 //!

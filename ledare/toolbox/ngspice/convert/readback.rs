@@ -3,7 +3,7 @@
 
 //! Checking ngspice's stress read-back `show` outputs against a
 //! `SessionRequest`'s `ReadBack` specification and producing
-//! `ledare.sim.Record`s (`proposals/pdk_packages.md`, "The read-back's
+//! `ledare.sim.Record`s (`proposals/done/pdk_packages.md`, "The read-back's
 //! record").
 //!
 //! Parsing (`shown`), arithmetic (`shift`, `terms`, `TOLERANCE`), scale
@@ -545,7 +545,7 @@ pub fn whole_record(spec: &ProtoReadBack) -> Result<Record, ConvertError> {
 
 /// Builds one seed's [`Record`] named `name` from its read-back `show` text(s).
 ///
-/// Matches `proposals/pdk_packages.md` ("The read-back's record") and
+/// Matches `proposals/done/pdk_packages.md` ("The read-back's record") and
 /// `ledare/spec/gate/held.rs`:
 /// - `shown` is run first with `"stress_<seed>.show"` (and then
 ///   `"stress_<seed>n.show"` when `negated_text` is `Some`), even if the whole

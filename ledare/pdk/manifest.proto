@@ -33,7 +33,7 @@ message PdkManifest {
   string descriptor = 3;
 
   // Was `signoff`, the PDK's sign-off catalogue, which step 2's 2.18 of
-  // proposals/pdk_packages.md deleted, each of its readers given a
+  // proposals/done/pdk_packages.md deleted, each of its readers given a
   // configuration of its own.
   reserved 4;
   reserved "signoff";
@@ -49,7 +49,7 @@ message PdkManifest {
   string root = 7;
 
   // Were the directories of Ledare's copy of the PDK's models and of its
-  // mismatch copy, which step 6 of proposals/pdk_packages.md gives as the
+  // mismatch copy, which step 6 of proposals/done/pdk_packages.md gives as the
   // simulator's sets of models (`model_sets`).
   reserved 8, 9;
   reserved "models_root", "mismatch_models_root";

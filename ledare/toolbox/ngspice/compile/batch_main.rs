@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Standalone ngspice batch compile binary (`//ledare/toolbox/ngspice/compile:ngspice_compile`,
-//! `proposals/pdk_packages.md`, "The compile program's batch interface").
+//! `proposals/done/pdk_packages.md`, "The compile program's batch interface").
 //!
 //! Usage:
 //!

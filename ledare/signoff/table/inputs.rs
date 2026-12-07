@@ -6,9 +6,9 @@
 //! (`listing.listed`); the PDK's descriptor, and the configurations whose
 //! figures and sources its lines quote, of the runs that answer its entries
 //! and of the matching invariant, which the Rust table reads of the build's
-//! files in place of the catalogue filled (proposals/pdk_packages.md, "Step
-//! 2's toolbox split", "What 2.18 gives a home first"); every check's report,
-//! the spec's shards and the circuit, and the
+//! files in place of the catalogue filled (proposals/done/pdk_packages.md,
+//! "Step 2's toolbox split", "What 2.18 gives a home first"); every check's
+//! report, the spec's shards and the circuit, and the
 //! rules that a KLayout deck checked (`read`); then what the block takes
 //! of Ledare's estimates there (`Listed`). The first refusal, in that order,
 //! is the one that table.py raised, in its words, but where it let an error

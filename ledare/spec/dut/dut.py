@@ -363,7 +363,7 @@ def block_under_test(
     # The block's choices of the simulator's estimates of a mismatch, in
     # their names' order, in physical units, which every Monte Carlo sample
     # of the check deals: the simulator's compile program converts each to
-    # its netlists' units (proposals/pdk_packages.md, "The simulations'
+    # its netlists' units (proposals/done/pdk_packages.md, "The simulations'
     # format").
     chosen_declined, chosen_overrides = mismatch_choices(estimated, declined, overrides)
     for estimate in sorted(estimated, key=lambda estimate: estimate.name):

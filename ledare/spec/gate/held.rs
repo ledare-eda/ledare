@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The held-equal listing (held.proto): what step 6 of
-//! proposals/pdk_packages.md holds equal of the pools across a change of
+//! proposals/done/pdk_packages.md holds equal of the pools across a change of
 //! their results' format, listed of the format of step 6 (`held_pool`) and
 //! compared by place (`compare_held`) (docs/internal/simulations.md, "The
 //! held-equal listing").

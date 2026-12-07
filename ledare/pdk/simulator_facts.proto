@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What Ledare's planning reads of a PDK's simulator, apart from the
-// simulator's own configuration (proposals/pdk_packages.md, "What planning
+// simulator's own configuration (proposals/done/pdk_packages.md, "What planning
 // reads of the simulator"): how many Monte Carlo samples it simulates in a
 // session, its corners, the cells whose mismatch its models add and with
 // what coefficient, and the cells whose mismatch its models draw, add or

@@ -3,7 +3,7 @@
 
 """Holds the Rust `fill_matching` binary to check_estimates.py's `filled`,
 which filled each PDK's `matching` answers set (answers.py) before 2.18 of
-proposals/pdk_packages.md: of each PDK's own matching figures and its
+proposals/done/pdk_packages.md: of each PDK's own matching figures and its
 estimates of `matching`, the filled figures, poly's resistance beside them
 and each fill's record byte for byte, as the PDK's built configuration holds
 them too; and of made-up estimates, the same fills and the same refusals in

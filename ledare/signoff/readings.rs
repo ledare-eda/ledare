@@ -84,8 +84,8 @@ pub enum Class {
     TechError,
     /// The grammar's `SpiceError` (ledare/circuit/magic_netlist.rs), recorded
     /// under the name of external_spice.py's, which it was until step 6 of
-    /// proposals/pdk_packages.md (`SPICE_ERROR`): of an extraction whose card
-    /// writer's text the grammar refuses, as the symmetry check's planner
+    /// proposals/done/pdk_packages.md (`SPICE_ERROR`): of an extraction whose
+    /// card writer's text the grammar refuses, as the symmetry check's planner
     /// parses it.
     SpiceError,
     /// ledare/signoff/symmetry/mirror.py's `MirrorError`, of matched groups

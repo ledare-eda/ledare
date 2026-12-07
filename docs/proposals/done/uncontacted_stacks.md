@@ -5,38 +5,44 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a series node drawn without a contact
 
-Status: proposed on 2026-12-06, and to be built, as the user decided
-([The user's decisions](#the-users-decisions)), after step 3 of
-[shared_via_any_offset.md](shared_via_any_offset.md), on which its step 4
-depends ([Steps](#steps)); the extraction's fix of a net's last resistor, which
-steps 3 and 4 needed, merged as #259. Step 1, the experiments, is done
-([Step 1's results](#step-1s-results)). Step 2 is built: the descriptor's two
-figures, a row drawing the regions that its plan names without a contact, its
-heads placed as one problem over the row, the cell's record of them and the
-contact coverage's skip, the regions named by Ledare's tests alone, so that no
-block's layout changed (decisions/rows.md, "A row draws the shared regions that
-its plan names without a contact, ..."). Step 3 is built: the GDS writer labels
-a net without metal on its diffusion, by which the extraction's renaming by
-location, unchanged, names the node, in a placed block too, so that step 2's
-cases, and two identical stacks side by side, extract with a clean names check
-and a probe of the node resolves, and no block's GDS changed
-(decisions/signoff.md, "A net without metal is labelled on its diffusion, ...").
-Step 4 is split in two ([Steps](#steps)). Step 4a is built: the rows decide
-which regions they draw without a contact by the rule of
-[Which regions](#which-regions), a tap row on the net and a matched group that
-would stand contacted unalike among what keeps a contact, `.` keeps a region's
-contact, a join on such a region's net is refused where it is resolved, in a
-diagram, in a script and across a subcell's cut, naming what asks for the
-contact, metal of the net that no join asks for is named at `finish`, and the
-refusal of two rows' gate straps that no reach joins offers `.`; every fixture
-of Ledare's whose rows held a region that the rule takes writes `.` there and
-draws as before, and no block of this repository holds one, in the
-configurations that the `block_layout` targets build (decisions/rows.md, "A row
-draws a shared region without a contact where its net is a series node that
-nothing else joins, ..." and "A join on the net of a region drawn without a
-contact is refused where it is resolved, ..."). Step 4b, the blocks redrawn, is
-not built. The figures before step 1 are of main `3b05805b4`, the commit that
-merged #228 ([What was measured](#what-was-measured)).
+Status: done on 2026-12-07: steps 1 to 4a built, and step 4b has nothing to do
+in this repository. Proposed on 2026-12-06 (#255), and built, as the user
+decided ([The user's decisions](#the-users-decisions)), after step 3 of
+[shared_via_any_offset.md](../shared_via_any_offset.md) (#266), on which its
+step 4 depended ([Steps](#steps)); the extraction's fix of a net's last
+resistor, which steps 3 and 4 needed, merged as #259. What remains is under
+[Left for later](#left-for-later).
+
+- **Step 1, the experiments** (#258, [Step 1's results](#step-1s-results)).
+- **Step 2** (#265): the descriptor's two figures, a row drawing the regions
+  that its plan names without a contact, its heads placed as one problem over
+  the row, the cell's record of them and the contact coverage's skip, the
+  regions named by Ledare's tests alone, so that no block's layout changed
+  (decisions/rows.md, "A row draws the shared regions that its plan names
+  without a contact, ...").
+- **Step 3** (#278): the GDS writer labels a net without metal on its diffusion,
+  by which the extraction's renaming by location, unchanged, names the node, in
+  a placed block too, and no block's GDS changed (decisions/signoff.md, "A net
+  without metal is labelled on its diffusion, ...").
+- **Step 4a** (#287): the rows decide which regions they draw without a contact
+  by rules 1 to 8 of [Which regions](#which-regions), rule 8 keeping a matched
+  group contacted alike as the user decided on 2026-12-07
+  ([The user's decisions](#the-users-decisions), 3); `.` keeps a region's
+  contact; a join on such a region's net is refused where it is resolved, in a
+  diagram, in a script and across a subcell's cut; metal of the net that no join
+  asks for is named at `finish`; and the refusal of two rows' gate straps that
+  no reach joins offers `.` (decisions/rows.md, "A row draws a shared region
+  without a contact where its net is a series node that nothing else joins, ..."
+  and "A join on the net of a region drawn without a contact is refused where it
+  is resolved, ...").
+- **Step 4b** has nothing to do in this repository. #287's census found no block
+  whose rows hold a region that the rule takes, in the configurations that the
+  `block_layout` targets build, each declared variant on each PDK; the six
+  fixtures that do are marked `.` and draw as before. The blocks that hold such
+  regions are downstream; #287 measured two of them ([Acceptance](#acceptance)).
+
+The figures before step 1 are of main `3b05805b4`, the commit that merged #228
+([What was measured](#what-was-measured)).
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -186,7 +192,8 @@ proposal changes layouts only after that is built.
 - **The estimate before layout doesn't share between devices.** The junction
   estimator gives a MOSFET's own fingers `shared_nm` between them and its ends
   `end_nm`; two single-finger MOSFETs in series get `end_nm` at both inner
-  terminals (`ledare/toolbox/ngspice/compile/spice_writer.rs`, `source_drain`).
+  terminals (`ledare/toolbox/ngspice/compile/writer/spice_writer.rs`,
+  `source_drain`).
 - **netgen compares MOSFETs as drawn.** Its reference describes merging MOSFETs
   in parallel; it has no series reduction of MOSFETs and none of parallel stacks
   whose inner nodes are apart.
@@ -653,61 +660,66 @@ no longer applied, which step 4 lists with each block's change.
 
 ## Steps
 
-1. **The experiments** (done, [Step 1's results](#step-1s-results)).
+1. **The experiments** (done, #258, [Step 1's results](#step-1s-results)).
 
-2. **The figures, the drawing and the heads, in fixtures.** The descriptor's two
-   figures, and `signoff_tool_agreement_test` holding the published width alike;
-   `mos_row` drawing a region without a contact where its options name it, its
-   net carried with it, at its length as [How it is drawn](#how-it-is-drawn)
-   says, its heads as [Gate heads](#gate-heads) says, with no terminal; the
-   row's record carrying those regions, drawing again from a record reading
-   them, so that the source-to-tap check holds such a row; and the contact
-   coverage skipping them where its figure is Ledare's estimate. Only Ledare's
-   test fixtures set the option, so no block's layout changes. Tests on both
-   PDKs as #228's `untaken_check_test`: DRC, LVS and the sign-off checks, the
-   source-to-tap check and the contact coverage among them, of a series pair, a
-   chain of three, a mirrored pair and a matched pair, each at the least length
-   and a longer one; and the heads' rule's cases one by one. Step 1's prototype
+2. **The figures, the drawing and the heads, in fixtures** (done, #265). The
+   descriptor's two figures, and `signoff_tool_agreement_test` holding the
+   published width alike; `mos_row` drawing a region without a contact where its
+   options name it, its net carried with it, at its length as
+   [How it is drawn](#how-it-is-drawn) says, its heads as
+   [Gate heads](#gate-heads) says, with no terminal; the row's record carrying
+   those regions, drawing again from a record reading them, so that the
+   source-to-tap check holds such a row; and the contact coverage skipping them
+   where its figure is Ledare's estimate. Only Ledare's test fixtures set the
+   option, so no block's layout changes. Tests on both PDKs as #228's
+   `untaken_check_test`: DRC, LVS and the sign-off checks, the source-to-tap
+   check and the contact coverage among them, of a series pair, a chain of
+   three, a mirrored pair and a matched pair, each at the least length and a
+   longer one; and the heads' rule's cases one by one. Step 1's prototype
    (`step1/uncontacted-prototype`, not pushed) is a reading, not a base.
 
-3. **The node's name, in fixtures** (built). The GDS writer's label on the
+3. **The node's name, in fixtures** (done, #278). The GDS writer's label on the
    diffusion's drawing layer; the names check's and the renaming's tests, a
    probe of the node after layout, a region cut in two refused, and the same
    node inside a placed block. Its fixtures at wider fingers extract since #259
    ([above](#lvs-parasitics-and-estimates)).
    `//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds them.
 
-4. **The rule, the mark and the refusals,** after shared_via_any_offset.md's
-   step 3 has merged, in two parts (the user's split, 2026-12-07):
+4. **The rule, the mark and the refusals** (done), after
+   shared_via_any_offset.md's step 3 had merged (#266), in two parts (the user's
+   split, 2026-12-07):
 
    - **4a, the rule, the mark and the refusals, no block's drawing changed**
-     (built). The rows decide by the rule above, of the block's module that the
-     placement's request carries, a subcell's rows too, and the request's tap
-     rows, every frame's (rows/uncontacted.rs), which replaced step 2's naming
-     of the regions by Ledare's tests, and keep every matched group contacted
-     alike (rule 8); `.` is read in a row's string, in a diagram and in a
-     script, and recorded with the row's plan (`TransistorRow.marks`); a join on
-     such a node, or a statement that orders against its contact, is refused
-     where it is resolved, in a diagram and in a script, naming what asks for
-     the contact, and a subcell's join on a port of its part says that the join
-     at the cut of the metal outside it finds no contact either, naming nothing
-     of the parent's, so that a parent's edit that leaves which nets cross the
-     cut leaves the subcell's inputs as they were; an open at `finish` of such a
-     node, metal of it that no join asks for, names the region and the `.`; the
-     expansion's refusal of two rows' gate straps that no reach joins names the
-     regions without a contact in their rows and offers `.` on each; the matched
-     series pair keeps its node's contact and passes the matching test, as two
-     stacks matched member by member, contacted alike without contacts, do,
-     which its tests show. Every fixture whose rows held a region that the rule
-     takes writes `.` there: #228's untaken pads' four diagrams and its script,
-     and the sign-off hazards' speed-critical fanout; no block of this
-     repository holds one, in the configurations that the `block_layout` targets
-     build, each declared variant on each PDK, as parameters outside them can
-     change fingers, widths or rows. The rule, the mark and the refusals are
-     recorded in rows.md, the part's cut in routing.md.
-   - **4b, the blocks redrawn.** Every block whose rows hold a region that
-     qualifies is redrawn without its `.` and its stubs, its golden with it, and
-     its stale sign-off declines with it, each listed with its change.
+     (done, #287). The rows decide by the rule above, of the block's module that
+     the placement's request carries, a subcell's rows too, and the request's
+     tap rows, every frame's (rows/uncontacted.rs), which replaced step 2's
+     naming of the regions by Ledare's tests, and keep every matched group
+     contacted alike (rule 8); `.` is read in a row's string, in a diagram and
+     in a script, and recorded with the row's plan (`TransistorRow.marks`); a
+     join on such a node, or a statement that orders against its contact, is
+     refused where it is resolved, in a diagram and in a script, naming what
+     asks for the contact, and a subcell's join on a port of its part says that
+     the join at the cut of the metal outside it finds no contact either, naming
+     nothing of the parent's, so that a parent's edit that leaves which nets
+     cross the cut leaves the subcell's inputs as they were; an open at `finish`
+     of such a node, metal of it that no join asks for, names the region and the
+     `.`; the expansion's refusal of two rows' gate straps that no reach joins
+     names the regions without a contact in their rows and offers `.` on each;
+     the matched series pair keeps its node's contact and passes the matching
+     test, as two stacks matched member by member, contacted alike without
+     contacts, do, which its tests show. Every fixture whose rows held a region
+     that the rule takes writes `.` there: #228's untaken pads' four diagrams
+     and its script, and the sign-off hazards' speed-critical fanout; no block
+     of this repository holds one, in the configurations that the `block_layout`
+     targets build, each declared variant on each PDK, as parameters outside
+     them can change fingers, widths or rows. The rule, the mark and the
+     refusals are recorded in rows.md, the part's cut in routing.md.
+   - **4b, the blocks redrawn** (nothing to do in this repository). Every block
+     whose rows hold a region that qualifies is redrawn without its `.` and its
+     stubs, its golden with it, and its stale sign-off declines with it, each
+     listed with its change. 4a's census found no such block here, so none is
+     redrawn; the blocks that hold such regions are downstream, and their
+     projects' to redraw.
 
 None of the steps changes the simulation pipeline (`ledare/toolbox/ngspice/`).
 Step 2's figures change both PDKs' descriptors, which every block's layout
@@ -727,17 +739,41 @@ other rerun of the same actions is queued or held there.
   one of their inner nodes resolves after layout. The gain control is 37.855 um
   wide or less, as step 1 drew it; the NAND's height is measured against step
   1's 6.070 um.
+
+  Met, on gf180mcuD, measured with #287 against the downstream project, with no
+  change to that repository:
+
+  - **The NAND**, its stub removed: 5.215 by 6.725 um, against 5.345 by 6.465 um
+    with `.`. It passes DRC, LVS, the sign-off checks and the names check, and
+    `DUT.x` probes after layout. It is 0.655 um taller than step 1's 6.070 um,
+    which was drawn at the contacted length with its gates unmoved: each of `a`
+    and `b` has its NMOS row's and its PMOS row's gate straps share one via, the
+    PMOS strap's escape reaching the NMOS strap's via along the track, and the
+    two reaching joins, `a`'s and `b`'s, overlap across the track, so the
+    lowering puts them in two lanes ([Left for later](#left-for-later)).
+  - **The gain control**, redrawn with each branch's transistors side by side:
+    37.855 by 22.025 um, within the bound of 37.855 um, against 39.935 um wide
+    contacted. It passes the same checks.
+
 - Every block of this repository without a region that qualifies draws the same
   drawing, as its layout golden shows where it has one (a golden hashes the
   canonical drawing, its shapes sorted and its source's places left out), and
   the same GDS and cell, byte for byte, at the same build settings, against
   outputs built before the change.
+
+  Met as the goldens show: by #287's census no block holds a region that the
+  rule takes, and no block's golden changed in #265, #278 or #287.
+
 - A block whose regions qualify and that is marked `.` on each draws the same
   shapes, pins and GDS as it does today. Its cell records the new marks with the
   row's plan (finishing_records.rs, `TransistorRow.marks`), and its golden
   hashes that record, so the golden's complete and metadata hashes change while
   its pin and shape hashes stay; the review of step 4's golden updates checks
   that the marks are all that differs.
+
+  No block of this repository is one. The six fixtures that are, #228's untaken
+  pads' four diagrams and its script, and the sign-off hazards' speed-critical
+  fanout, were marked `.` in #287 and draw as before.
 
 ## The user's decisions
 
@@ -800,9 +836,8 @@ On 2026-12-06:
 
 ## Open
 
-- **The mark's spelling.** This proposal writes `.` throughout, as it reads as a
-  contact and stands apart from the names as `~`, `/` and `|` do; another
-  spelling would change nothing else.
+Nothing. The mark's spelling, the last open question, is `.`, as #287 built it:
+it reads as a contact and stands apart from the names as `~`, `/` and `|` do.
 
 ## Rejected
 
@@ -862,6 +897,15 @@ On 2026-12-06:
 - **A stack of one gate as one long device.** Several short transistors in
   series on one gate make a long channel; whether the schematic may show one
   device where the layout draws several is a question of LVS, not of contacts.
+- **Two reaching joins that overlap across a track.** They take two lanes: in
+  the downstream NAND, each of `a` and `b` has its two rows' gate straps share
+  one via, by a reaching join along the track, and the two reaching joins
+  overlap across the track, so the lowering puts them in a lane each, and the
+  NAND stands 6.725 um tall, not step 1's 6.070 um ([Acceptance](#acceptance)).
+  This was passed to the workstream of
+  [shared_via_any_offset.md](../shared_via_any_offset.md) as a possible
+  improvement; its measuring case is this proposal's NAND,
+  `ledare/layout/stick/cases/uncontacted_nand.stk`.
 
 ## Step 1's results
 

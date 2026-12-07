@@ -225,7 +225,7 @@ struct NoiseTotals {
 }
 
 /// The noise totals of `plot`, a noise analysis's totals' plot, of each of
-/// `listed`, by the labels of their quantities (proposals/pdk_packages.md,
+/// `listed`, by the labels of their quantities (proposals/done/pdk_packages.md,
 /// "Ledare's names"); or why the plot has no totals.
 fn noise_totals(plot: &Waveforms, listed: &[Device]) -> Result<NoiseTotals, String> {
     let values: HashMap<String, f64> = values_by_label(plot)?.into_iter().collect();

@@ -226,7 +226,7 @@ impl<'a> Circuit<'a> {
                 format!("{}, a module of", path.join("/"))
             };
             // A module of cards, in the words of the SPICE text that its body was
-            // until step 6 of proposals/pdk_packages.md, which the reports keep.
+            // until step 6 of proposals/done/pdk_packages.md, which the reports keep.
             return Err(Error::Spice(format!(
                 "{what} SPICE text ({}), whose devices the check can't see",
                 module.name

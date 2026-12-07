@@ -39,7 +39,7 @@ message Declarations {
   repeated FillGroup fill_groups = 5;
   // Was `uncontacted`, the regions that Ledare's tests named to be drawn
   // without a contact, until the rows decided which by their rule (step 4
-  // of proposals/uncontacted_stacks.md; decisions/rows.md, "A row draws a
+  // of proposals/done/uncontacted_stacks.md; decisions/rows.md, "A row draws a
   // shared region without a contact where its net is a series node that
   // nothing else joins, ...").
   reserved 6;
