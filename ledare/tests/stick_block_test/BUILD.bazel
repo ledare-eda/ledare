@@ -1178,6 +1178,7 @@ py_test(
         "//ledare/layout:child_cells",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick/pin:pin_main",
+        "//ledare/layout/stick/pin:timing_out",
         "@rules_python//python/runfiles",
     ],
 )
