@@ -814,9 +814,15 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
 /// place: a frame that no `place_rows` takes; `top_to_bottom()` of frames
 /// side by side, as fill mirroring across the middle row is asked only of a
 /// layout of one frame, and a frame among several asks it of its own strip
-/// (`frame(..., top_to_bottom = True)`); and a frame's `axis` that names no
-/// `mirror_y` correspondence that the script made, nor a rail of the frame.
-pub(crate) fn check(recorder: &Recorder) -> Vec<Diagnostic> {
+/// (`frame(..., top_to_bottom = True)`); a frame's `axis` that names no
+/// `mirror_y` correspondence that the script made, nor a rail of the frame;
+/// and `top_to_bottom(axis = ...)` of the block's own layout of one frame
+/// (`own`, the run draws the block's own layout rather than a subcell's),
+/// whose fill is mirrored about its drawn box's middle row, which reads no
+/// source: `axis` states a subcell's height, which its cell records for a
+/// frame of its placer that relies on it, as Stick refuses a `mirror_y`'s
+/// `axis` in the block's own layout of one frame.
+pub(crate) fn check(recorder: &Recorder, own: bool) -> Vec<Diagnostic> {
     let mut failures = Vec::new();
     for frame in recorder.frames.iter().filter(|f| !f.taken) {
         failures.push(Diagnostic::at(
@@ -867,6 +873,25 @@ pub(crate) fn check(recorder: &Recorder) -> Vec<Diagnostic> {
         if let Some(words) = unmirrored(&whose, named) {
             failures.push(Diagnostic::at(&frame.place, words));
         }
+    }
+    // The block's own layout of one frame, whose fill reads no source.
+    if let (false, true, Some(place), Some(named)) = (
+        several,
+        own,
+        &recorder.top_to_bottom,
+        &recorder.top_to_bottom_axis,
+    ) {
+        failures.push(Diagnostic::at(
+            place,
+            format!(
+                "`top_to_bottom`'s `axis`, `{named}`, gives no height here: the block's own \
+                 layout of one frame mirrors its fill about its drawn box's middle row, which \
+                 reads no source; `axis` states the height about which a subcell's own layout \
+                 is its own image, which its cell records for a frame of its placer that relies \
+                 on it: drop it here"
+            ),
+        ));
+        return failures;
     }
     // A script of one frame's `top_to_bottom(axis = ...)`, held to what it
     // names as a frame's `axis` is.

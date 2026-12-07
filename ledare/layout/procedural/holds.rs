@@ -645,12 +645,15 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     /// `Cell.top_to_bottom`), as a one-frame stick diagram does by `mirror_y`
     /// without `within`. Suits a drawing that is its own image top to bottom
     /// or by a half turn; nothing checks the drawing against it. `axis`, a
-    /// str, names what establishes the height about which the drawing is
-    /// its own image, as a frame among several names it: a rail, a
-    /// `mirror_y` correspondence, or a row of cells whose subcell is its own
-    /// image top to bottom (`Expanded.top_to_bottom_axes`), which a
-    /// subcell's own drawing records in its cell for a frame of its placer
-    /// that relies on it; the checks after the run hold it to the rows.
+    /// str, of a subcell's own layout alone, names what establishes the
+    /// height about which the drawing is its own image, as a frame among
+    /// several names it: a rail, a `mirror_y` correspondence, or a row of
+    /// cells whose subcell is its own image top to bottom
+    /// (`Expanded.top_to_bottom_axes`), which a subcell's own drawing
+    /// records in its cell for a frame of its placer that relies on it; the
+    /// checks after the run hold it to the rows, and refuse it of the
+    /// block's own layout, whose fill is mirrored about its drawn box's
+    /// middle row.
     fn top_to_bottom<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,

@@ -313,11 +313,14 @@ A frame's `axis` names what establishes its axis height: a rail of the frame, a
 alone whose own layout is its own image top to bottom, whose cell records the
 height, which the placement moves into the frame; one that turns its subcell a
 quarter, which lays the subcell's axis across, or places none or other cells
-beside it, is refused at the call. A script of one frame's `top_to_bottom()`
-takes `axis` alike, a rail, a `mirror_y` correspondence or a row of cells, held
-to the rows once the script has run: a subcell's script so states the height
+beside it, is refused at the call. A subcell's script of one frame's
+`top_to_bottom()` takes `axis` alike, a rail, a `mirror_y` correspondence or a
+row of cells, held to the rows once the script has run: so it states the height
 about which it is its own image, which its cell records for a frame of its
-placer that relies on it (see [layout.md, Fill](layout.md#fill)).
+placer that relies on it (see [layout.md, Fill](layout.md#fill)). The block's
+own layout of one frame mirrors its fill about its drawn box's middle row, which
+reads no source, and refuses `axis` once the script has run, as Stick refuses a
+`mirror_y`'s `axis` there.
 
 ## Rows of cells
 
@@ -1421,23 +1424,28 @@ states itself,** as it states its images:
   spanning 70.002 to 90 µm across a 70.0025 µm middle row, starting 0.5 nm below
   the row, fills; the refusal about the axis is separate and unchanged — see
   [layout.md, Fill](layout.md#fill)). Stated twice, or of frames side by side,
-  is refused: a frame among several states it of its own strip.
+  is refused: a frame among several states it of its own strip. Its `axis` is a
+  subcell's alone, the height about which the subcell's own layout is its own
+  image, which its cell records for a frame of its placer that relies on it; the
+  block's own layout refuses it, as its fill reads no source.
 - **`frame(..., top_to_bottom = True, axis = ...)`** asks for that frame's strip
   of the fill to be mirrored top to bottom about its axis height, as a diagram's
   frame does by its `mirror_y` without `within` (`Cell.strips`;
   [layout.md, Fill](layout.md#fill)). A script's correspondence belongs to no
   frame, and its wiring may cross a seam, so the frame names what establishes
   the height, as a script names its pins: `axis` names a rail of the frame,
-  whose centre it is, or a `mirror_y` correspondence by its name, whose centre
-  it is, the midpoint of its `about` pins or, where its centre is free across
-  the lines, the height about which the lowering placed its pairs. Without
-  `axis` the frame takes its `images`, each pair's midpoint, which must agree.
-  `top_to_bottom = True` with neither, `axis` without it, an `axis` that names a
-  row of the frame that is no rail, and one that names no `mirror_y` that the
-  script made are refused, at the call or once the script has run; the drawing
-  refuses a frame whose sources give two heights. Nothing of a script's states a
-  frame's strip mirrored left to right: a pair that its rows mirror about its
-  axis does.
+  whose centre it is; a `mirror_y` correspondence by its name, whose centre it
+  is, the midpoint of its `about` pins or, where its centre is free across the
+  lines, the height about which the lowering placed its pairs; or a row of cells
+  of the frame that places a subcell alone whose own layout is its own image top
+  to bottom, the height that its cell records, moved where the row places it.
+  Without `axis` the frame takes its `images`, each pair's midpoint, which must
+  agree. `top_to_bottom = True` with neither, `axis` without it, an `axis` that
+  names a row of the frame that is neither a rail nor such a row of cells, and
+  one that names no `mirror_y` that the script made are refused, at the call or
+  once the script has run; the drawing refuses a frame whose sources give two
+  heights. Nothing of a script's states a frame's strip mirrored left to right:
+  a pair that its rows mirror about its axis does.
 - **`alike(gaps, why = ...)`** holds the gaps between rows equal, each by its
   two rows, the upper first,
   `alike([("loads", "pair"), ("pair", "tail")], why = ...)` (an `Alike`
