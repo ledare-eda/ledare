@@ -23,7 +23,7 @@ layout(
                         t_g := track(
                             wire(
                                 "g",
-                                contacts(x1, "g"),
+                                contacts(x1, "g", cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                                 pin = True,

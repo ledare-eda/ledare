@@ -1786,6 +1786,7 @@ mod mirrored_cases {
             dummies: Vec::new(),
             end: 0,
             butts,
+            sized: Vec::new(),
         }
     }
 
@@ -1837,6 +1838,7 @@ mod mirrored_cases {
             terminals: Vec::new(),
             turnable: false,
             clearance: 0,
+            sized: Vec::new(),
         }
     }
 
@@ -2327,4 +2329,175 @@ fn a_pad_keeps_its_space_from_one_grown_past_its_indexed_square() {
         );
     }
     assert!(straddled > 0, "no x1 grew past its indexed square");
+}
+
+/// The cuts that stand alone on their layer of a stack whose count the size
+/// of what it contacts sets, each with what holds it: a narrow finger's
+/// source's and drain's contacts and the cuts of their straps, which the
+/// rows record among their shapes; none of a wide finger's, nor of a head,
+/// whose two cuts the rows make room for.
+#[test]
+fn a_narrow_finger_s_lone_cuts_are_recorded_by_its_size() {
+    let t = tech("sky130A");
+    let narrow = Group {
+        width: 500,
+        ..matched_group("MD3", ("s", "d", "g"), 1, 150, false)
+    };
+    let options = |width: i64| RowOptions {
+        widths: vec![width],
+        ..RowOptions::default()
+    };
+    let drawn = mos::mos_row(&t, least_rows(), &[narrow], &options(500)).unwrap();
+    assert!(!drawn.sized.is_empty());
+    let mut held: Vec<(String, String, String, String)> = drawn
+        .sized
+        .iter()
+        .map(|s| {
+            (
+                s.device.clone(),
+                s.terminal.clone(),
+                s.cut.net.clone(),
+                s.cut.layer.clone(),
+            )
+        })
+        .collect();
+    held.sort();
+    held.dedup();
+    let layers: Vec<&str> = held.iter().map(|h| h.3.as_str()).collect();
+    assert!(layers.contains(&"mcon"), "{held:?}");
+    for (device, terminal, net, _) in &held {
+        assert_eq!(device, "MD3");
+        let expected = if net == "s" { "source" } else { "drain" };
+        assert_eq!(terminal, expected, "{held:?}");
+    }
+    for record in &drawn.sized {
+        assert!(drawn.shapes.contains(&record.cut), "{record:?}");
+        let alike = drawn
+            .shapes
+            .iter()
+            .filter(|s| {
+                s.layer == record.cut.layer
+                    && s.net == record.cut.net
+                    && s.rect.overlaps(&grown(&record.cut.rect, 400, 400).unwrap())
+            })
+            .count();
+        assert_eq!(alike, 1, "{record:?}");
+    }
+    let wide = matched_group("MD3", ("s", "d", "g"), 1, 150, false);
+    let drawn = mos::mos_row(&t, least_rows(), &[wide], &options(1000)).unwrap();
+    assert_eq!(drawn.sized, []);
+}
+
+/// A dummy's region of no device is a dummy's, and one that it shares with
+/// its group is the group's.
+#[test]
+fn a_dummy_s_lone_cuts_are_a_dummy_s() {
+    let t = tech("sky130A");
+    let narrow = Group {
+        width: 500,
+        ..matched_group("MD3", ("s", "d", "g"), 1, 150, false)
+    };
+    let options = RowOptions {
+        widths: vec![500],
+        dummies: 1,
+        ..RowOptions::default()
+    };
+    let drawn = mos::mos_row(&t, least_rows(), &[narrow], &options).unwrap();
+    let mut owners: Vec<(String, String)> = drawn
+        .sized
+        .iter()
+        .map(|s| (s.device.clone(), s.terminal.clone()))
+        .collect();
+    owners.sort();
+    owners.dedup();
+    assert_eq!(
+        owners,
+        [
+            (String::new(), "dummy".to_string()),
+            ("MD3".to_string(), "drain".to_string()),
+            ("MD3".to_string(), "source".to_string()),
+        ]
+    );
+}
+
+/// A resistor's head holds one contact across a strip too narrow for two,
+/// gf180mcuD's ppolyf_u at its least width, 0.8 um, which the drawing
+/// records as its head's, "a" or "b", each strip's; and its row's tap's
+/// cuts, which its caller names.
+#[test]
+fn a_narrow_resistor_s_heads_are_recorded_by_its_size() {
+    let t = tech("gf180mcuD");
+    let device = passives::Resistor {
+        a: "in".into(),
+        b: "out".into(),
+        body: "vss".into(),
+        cell: "ppolyf_u".into(),
+        width: 800,
+        length: 4000,
+        multiplier: 2,
+    };
+    let drawing =
+        passives::resistors(&t, least_rows(), &[("R1".into(), device)], &[], &[], &[]).unwrap();
+    let heads: Vec<(&str, &str, &str)> = drawing
+        .sized
+        .iter()
+        .filter(|s| s.terminal != "tap")
+        .map(|s| (s.device.as_str(), s.terminal.as_str(), s.cut.layer.as_str()))
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            ("R1", "a", "contact"),
+            ("R1", "b", "contact"),
+            ("R1", "a", "contact"),
+            ("R1", "b", "contact"),
+        ]
+    );
+    for record in &drawing.sized {
+        assert!(drawing.shapes.contains(&record.cut), "{record:?}");
+    }
+    let mut taps = drawing.sized.clone();
+    crate::named(&mut taps, "rows_r");
+    assert!(
+        taps.iter()
+            .filter(|s| s.terminal == "tap")
+            .all(|s| s.device == "rows_r")
+    );
+}
+
+/// A region that two groups share, stepped from a narrow group to a wider
+/// one, holds as many cuts as the wider's width does: its lone cuts are the
+/// wider's, which widening the narrower alone wouldn't add to.
+#[test]
+fn a_shared_region_s_lone_cuts_are_the_wider_group_s() {
+    let t = tech("sky130A");
+    let narrow = Group {
+        width: 400,
+        ..matched_group("MA", ("a", "x", "g1"), 1, 150, false)
+    };
+    let wide = Group {
+        width: 500,
+        ..matched_group("MB", ("x", "b", "g2"), 1, 150, false)
+    };
+    let options = RowOptions {
+        widths: vec![400, 500],
+        marks: vec![mos::SHARE.to_string()],
+        ..RowOptions::default()
+    };
+    let drawn = mos::mos_row(&t, least_rows(), &[narrow, wide], &options).unwrap();
+    let mut owners: Vec<(String, String, String)> = drawn
+        .sized
+        .iter()
+        .map(|s| (s.cut.net.clone(), s.device.clone(), s.terminal.clone()))
+        .collect();
+    owners.sort();
+    owners.dedup();
+    assert_eq!(
+        owners,
+        [
+            ("a".to_string(), "MA".to_string(), "source".to_string()),
+            ("b".to_string(), "MB".to_string(), "drain".to_string()),
+            ("x".to_string(), "MB".to_string(), "source".to_string()),
+        ]
+    );
 }

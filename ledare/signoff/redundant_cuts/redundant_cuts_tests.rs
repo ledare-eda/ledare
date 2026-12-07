@@ -18,6 +18,7 @@ fn text(name: &str) -> String {
 fn cut(path: &str, rect: Rect, net: &str) -> Cut {
     Cut {
         path: text(path),
+        cell: String::new(),
         scope: String::new(),
         rect,
         net: text(net),
@@ -182,4 +183,163 @@ fn a_net_past_ascii() {
     let (found, _) = findings(&[odd], &Statements::default());
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].item, "α: via");
+}
+
+/// A cut that the rows drew by its size is accepted with a reason that
+/// names what holds it; a statement whose nets cover it gives its reason
+/// instead.
+#[test]
+fn a_cut_that_a_size_sets() {
+    let key = (
+        String::new(),
+        String::new(),
+        text("via"),
+        rect(100, 100, 200, 200),
+    );
+    let mut statements = Statements::default();
+    statements.sized.insert(
+        key,
+        Sized {
+            device: text("MD3"),
+            terminal: text("source"),
+        },
+    );
+    let (found, stated) = findings(&[layer()], &statements);
+    assert!(found.is_empty());
+    assert_eq!(
+        stated,
+        [Stated {
+            item: text("a: via"),
+            cuts: 1,
+            why: text("MD3's source holds one via at its width: widen it for a second"),
+            at: vec![],
+            singles: vec![rect(100, 100, 200, 200)],
+        }]
+    );
+    statements.stated.insert(
+        (String::new(), String::new()),
+        HashMap::from([(text("a"), text("a bias line"))]),
+    );
+    let (_, stated) = findings(&[layer()], &statements);
+    assert_eq!(stated[0].why, text("a bias line"));
+}
+
+/// The reason of each part that a size sets.
+#[test]
+fn a_size_s_reasons() {
+    let reason = |device: &str, terminal: &str| {
+        Sized {
+            device: text(device),
+            terminal: text(terminal),
+        }
+        .reason("mcon")
+    };
+    assert_eq!(
+        reason("MD3", "drain"),
+        "MD3's drain holds one mcon at its width: widen it for a second"
+    );
+    assert_eq!(
+        reason("X1:MD3", "source"),
+        "X1:MD3's source holds one mcon at its width: widen it for a second"
+    );
+    assert_eq!(
+        reason("", "dummy"),
+        "a dummy's region holds one mcon at its width, its row's end group's: widen that for \
+         a second"
+    );
+    assert_eq!(
+        reason("M1", "butted tap"),
+        "M1's butted tap holds one mcon at its width: widen it for a second"
+    );
+    assert_eq!(
+        reason("ground", "tap"),
+        "tap row ground holds one mcon at its length: lengthen it for a second"
+    );
+    assert_eq!(
+        reason("R1", "a"),
+        "R1's head a holds one mcon at its width: widen it for a second"
+    );
+}
+
+/// A finding names the routing's vias that drew its single cuts, where
+/// the cell records them, each once and sorted, each with its drawing and
+/// its net there, and counts those that no via drew by their drawing and
+/// their net there; an accepted cut names none.
+#[test]
+fn a_finding_names_the_vias_that_drew_it() {
+    // Top's net a, by its cut at the bottom and a via's, and X1's net d,
+    // which top names a, by two that no via drew and a via's.
+    let mut five = layer();
+    for (y, path, net) in [(5100, "", "a"), (9100, "X1", "d"), (13100, "X1", "d")] {
+        let mut drawn = cut(path, rect(100, y, 200, y + 100), net);
+        drawn.named = text("a");
+        five.cuts.push(drawn);
+        five.lows[0]
+            .1
+            .push((rect(0, y - 100, 1000, y + 200), text("a")));
+        five.highs
+            .push((rect(0, y - 100, 1000, y + 200), text("a")));
+    }
+    let mut child = cut("X1", rect(100, 17100, 200, 17200), "d");
+    child.named = text("a");
+    five.cuts.push(child);
+    five.lows[0]
+        .1
+        .push((rect(0, 17000, 1000, 17300), text("a")));
+    five.highs.push((rect(0, 17000, 1000, 17300), text("a")));
+    let via = |name: &str, block: &str, subcell: &str, net: &str| Via {
+        name: text(name),
+        block: text(block),
+        subcell: text(subcell),
+        net: text(net),
+        ..Default::default()
+    };
+    let mut statements = Statements::default();
+    for (path, at, drawn) in [
+        (
+            "X1",
+            rect(100, 17100, 200, 17200),
+            via("t_b.d/m1.2.via", "X1", "", "d"),
+        ),
+        (
+            "",
+            rect(100, 100, 200, 200),
+            via("t_a.a/m1.1.via", "", "", "a"),
+        ),
+    ] {
+        statements
+            .vias
+            .insert((text(path), String::new(), text("via"), at), drawn);
+    }
+    let (found, _) = findings(&[five.clone()], &statements);
+    assert_eq!(
+        found[0].vias,
+        [
+            via("t_a.a/m1.1.via", "", "", "a"),
+            via("t_b.d/m1.2.via", "X1", "", "d")
+        ]
+    );
+    let unnamed = |block: &str, net: &str, cuts: usize| Unnamed {
+        block: text(block),
+        subcell: String::new(),
+        net: text(net),
+        cuts,
+        ..Default::default()
+    };
+    assert_eq!(
+        found[0].unnamed,
+        [unnamed("", "a", 1), unnamed("X1", "d", 2)]
+    );
+    let (found, _) = findings(&[layer()], &Statements::default());
+    assert!(found[0].vias.is_empty());
+    assert_eq!(found[0].unnamed, [unnamed("", "a", 1)]);
+    for (path, net) in [("", "a"), ("X1", "d")] {
+        statements.stated.insert(
+            (text(path), String::new()),
+            HashMap::from([(text(net), text("a bias line"))]),
+        );
+    }
+    let (found, stated) = findings(&[five], &statements);
+    assert!(found.is_empty());
+    assert_eq!(stated[0].cuts, 5);
 }

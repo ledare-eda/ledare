@@ -22,6 +22,19 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "3 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "vss"
+        cuts: 3
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -31,6 +44,19 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "vss"
+        cuts: 2
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
+      }
     }
     checked: "redundant_cuts"
     stated {
@@ -67,6 +93,19 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "3 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "vss"
+        cuts: 3
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -76,6 +115,19 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "vss"
+        cuts: 2
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
+      }
     }
     checked: "redundant_cuts"
     stated {
@@ -112,6 +164,21 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "a connection by one via1, between m1 and m2"
+      vias {
+        name: "vq"
+        net: "link"
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        alone {
+          vias {
+            name: "vq"
+            net: "link"
+            cell: "segment_bend_fc79c266e919"
+          }
+        }
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -121,6 +188,19 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "3 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "vss"
+        cuts: 3
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -130,6 +210,19 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "vss"
+        cuts: 2
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
+      }
     }
     checked: "redundant_cuts"
     stated {
@@ -159,6 +252,21 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "a connection by one via1, between m1 and m2"
+      vias {
+        name: "vq"
+        net: "link"
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        alone {
+          vias {
+            name: "vq"
+            net: "link"
+            cell: "segment_bend_954b147d49ce"
+          }
+        }
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -168,6 +276,19 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "3 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "vss"
+        cuts: 3
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -177,6 +298,19 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "vss"
+        cuts: 2
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
+      }
     }
     checked: "redundant_cuts"
     stated {

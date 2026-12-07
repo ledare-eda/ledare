@@ -743,6 +743,10 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             .into_iter()
             .map(decode)
             .collect::<Result<_, _>>()?,
+        single_vias: lowered(&own.single_vias)
+            .into_iter()
+            .map(decode)
+            .collect::<Result<_, _>>()?,
         to_edges: lowered(&own.to_edges)
             .into_iter()
             .map(decode)

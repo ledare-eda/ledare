@@ -782,14 +782,19 @@ with "A block may hold its devices' transients to a figure of its own, ...";
 
 **Every connection is two cuts at least, unless the block states that its nets,
 or the vias of the routing on them that it names, keep single cuts, with a
-reason.** The lowering makes room for a second cut at each via that it draws,
-keeping one where it finds none, which the check then holds, and the rows' gate
-heads hold two; the redundant cuts' check holds every single cut, and those on
-the nets that the block's parameters state (`single_cuts`, each variant its
-own), or of the vias that they name (`at`), are shortfalls that it accepts,
-which the sign-off table rates Not followed with the reason. A block drawn from
-a stick diagram states them in the diagram instead, its parameters' refused, and
-its exceptions file's `redundant_cuts` entries give the reasons, which its table
+reason, or the size of what the rows' cut contacts holds one.** The lowering
+makes room for a second cut at each via that it draws, keeping one where it
+finds none, which the check then holds, and the rows' gate heads hold two; the
+redundant cuts' check holds every single cut, and those on the nets that the
+block's parameters state (`single_cuts`, each variant its own), or of the vias
+that they name (`at`), are shortfalls that it accepts, which the sign-off table
+rates Not followed with the reason. So are the cuts that the rows record where a
+source's, a drain's, a tap's or a resistor's head's size holds one, with a
+reason that names what holds it (`Geometry.sized_cuts`). Any other single cut
+fails, listed or not, and the failure names the routing's via that drew it, or
+else its net in the drawing that drew it, to state. A block drawn from a stick
+diagram states them in the diagram instead, its parameters' refused, and its
+exceptions file's `redundant_cuts` entries give the reasons, which its table
 gives.
 [Details](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
 [the lowering](decisions/routing.md#routing-statements),

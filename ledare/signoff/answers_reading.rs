@@ -26,7 +26,7 @@ use list_rust_proto::ledare::{CheckBasis, CheckEntry};
 use listing::{Dict, Taken};
 use pdk_rust_proto::ledare::DeckRules;
 use python_format::{format_fixed, format_g, format_general, is_space, true_divide};
-use report_rust_proto::ledare::{SignoffFinding, SignoffReport};
+use report_rust_proto::ledare::{FindingNet, FindingVia, SignoffFinding, SignoffReport};
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 #[cfg(test)]
@@ -444,6 +444,456 @@ pub fn describe_finding(f: &SignoffFinding) -> String {
     text
 }
 
+/// What a block does of a redundant cut's finding `f` of `report`, single
+/// cuts that no statement covers, which a listing accepts none of: the
+/// finding's edits of the layouts' statements in words
+/// (`SignoffFinding.edits`), which the check decided of each source layout,
+/// net and mirror image across every finding of the report, every cut
+/// layer's and every placement's (redundant_cuts/advice.rs, `advise`;
+/// decisions/signoff.md, "The redundant cuts hold every connection to two
+/// cuts ..."):
+///
+/// - its vias stated alone: a stick diagram's with `cuts = "one"` on the
+///   join that makes each, as the block's choices name it, a subcell's
+///   under its def's name; a procedural layout's by its entry in the
+///   parameters' `at`, its drawing's path, `/` and its name;
+/// - each statement of nets whole that covers its cuts, a net with its
+///   mirror image, with what it changes of the statements that name their
+///   vias, as `single_cuts` refuses a net stated both whole and at its
+///   vias, and the rule of the statements of two cuts on those nets, which
+///   the cell doesn't record; or room for a second cut;
+/// - each conflict that the check couldn't decide, in its words.
+///
+/// A finding of no edit, as a report written before them, asks for its
+/// net's statement.
+pub fn unstated_advice(f: &SignoffFinding, report: &SignoffReport) -> String {
+    use report_rust_proto::ledare::cut_edit::Edit as Kind;
+    const ROOM: &str = "or make room for a second cut";
+    if f.edits.is_empty() {
+        return format!("state that its net keeps single cuts (`single_cuts`), {ROOM}");
+    }
+    let mut parts: Vec<String> = Vec::new();
+    // The finding's own vias of an edit that states vias alone, which
+    // holds every finding's of its layout.
+    let own = |a: &report_rust_proto::ledare::AloneVias| -> Vec<&FindingVia> {
+        f.vias
+            .iter()
+            .filter(|v| {
+                a.vias
+                    .iter()
+                    .any(|w| w.cell == v.cell && w.subcell == v.subcell && w.name == v.name)
+            })
+            .collect()
+    };
+    let words_of = |named: &[(String, &FindingVia)]| -> String {
+        and_joined(
+            &named
+                .iter()
+                .map(|(words, _)| words.clone())
+                .collect::<Vec<_>>(),
+        )
+    };
+    let mut stick: Vec<&FindingVia> = Vec::new();
+    for e in &f.edits {
+        if let Some(Kind::Alone(a)) = &e.edit
+            && !e.procedural
+        {
+            stick.extend(own(a));
+        }
+    }
+    if !stick.is_empty() {
+        let named = by_source(&stick);
+        let (drew, state) = (
+            if stick.len() == 1 { "it" } else { "them" },
+            if named.len() == 1 { "it" } else { "each" },
+        );
+        let def = if stick.iter().any(|v| !v.subcell.is_empty()) {
+            ", a subcell's under its def's name, the last of its path"
+        } else {
+            ""
+        };
+        parts.push(format!(
+            "the routing's {} {} drew {drew}: state {state} with `cuts = \"one\"` on the join that \
+             makes it in that layout's stick diagram (`.stk`), whose block's \
+             `:<block>_{}_choices` gives the join by the via's name, with its place and written \
+             so{def}, and the same on the join of each via's mirror image under the diagram's \
+             symmetry statements, as Stick requires a via and its image to say the same",
+            if named.len() == 1 { "via" } else { "vias" },
+            words_of(&named),
+            report.pdk
+        ));
+    }
+    // A procedural layout's vias alone, one entry of its parameters for all
+    // of them, every finding's, so that none is named twice.
+    for e in &f.edits {
+        let Some(Kind::Alone(a)) = &e.edit else {
+            continue;
+        };
+        let mine = own(a);
+        if !e.procedural || mine.is_empty() {
+            continue;
+        }
+        let named = by_source(&mine);
+        let all: Vec<&FindingVia> = a.vias.iter().collect();
+        let entries: Vec<String> = by_source(&all)
+            .iter()
+            .map(|(_, v)| format!("`{}` (`{}`)", at_entry(&v.subcell, &v.name), v.net))
+            .collect();
+        let (drew, state) = (
+            if mine.len() == 1 { "it" } else { "them" },
+            if named.len() == 1 { "it" } else { "each" },
+        );
+        parts.push(format!(
+            "the routing's {} {} drew {drew}: name {state} in the `at` of one `single_cuts` entry \
+             of its procedural layout's parameters (`.stk.star`) with every via of that layout \
+             that the report states alone, each its net among the entry's `nets`, {}, and each \
+             via's mirror images with it, as the lowering refuses a via named without the mirror \
+             images that it takes alike",
+            if named.len() == 1 { "via" } else { "vias" },
+            words_of(&named),
+            and_joined(&entries)
+        ));
+    }
+    for e in &f.edits {
+        match &e.edit {
+            Some(Kind::Whole(w)) => parts.push(whole_words(f, e, w)),
+            Some(Kind::Conflict(c)) => parts.push(c.words.clone()),
+            _ => {}
+        }
+    }
+    parts.join("; ")
+}
+
+/// A statement of nets whole, `w` of edit `e`, in words for finding `f`:
+/// the finding's cuts that it covers, the statement, its nets' mirror
+/// images, the statements of their vias that it changes, and the two
+/// cuts' rule.
+fn whole_words(
+    f: &SignoffFinding,
+    e: &report_rust_proto::ledare::CutEdit,
+    w: &report_rust_proto::ledare::WholeNets,
+) -> String {
+    const ROOM: &str = "or make room for a second cut";
+    const REFUSES: &str = "as `single_cuts` refuses a net stated both whole and at its vias";
+    // A statement of two cuts, a stick diagram's on a join or on what the
+    // join inherits its cuts from, a procedural layout's on the words of its
+    // script that make vias.
+    let two_cuts = if e.procedural {
+        "drop any `cuts = \"two_x\"` or `\"two_y\"` on the words of its script that make those \
+         nets' vias: a net stated whole leaves the lowering no cut to choose"
+    } else {
+        "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on the wires, rails \
+         or straps that they inherit them from: a net stated whole leaves the lowering no cut to \
+         choose"
+    };
+    let here = |cell: &str, subcell: &str, net: &str| {
+        cell == e.cell && (e.procedural || subcell == e.subcell) && w.nets.iter().any(|n| n == net)
+    };
+    let unnamed: Vec<&FindingNet> = f
+        .unnamed
+        .iter()
+        .filter(|u| here(&u.cell, &u.subcell, &u.net))
+        .collect();
+    let vias: Vec<&FindingVia> = f
+        .vias
+        .iter()
+        .filter(|v| here(&v.cell, &v.subcell, &v.net))
+        .collect();
+    let named = by_source(&vias);
+    // A stick diagram's vias by their names, of the one drawing; a
+    // procedural layout's each with its drawing.
+    let shown: Vec<String> = named
+        .iter()
+        .map(|(words, v)| {
+            if e.procedural {
+                words.clone()
+            } else {
+                format!("`{}`", v.name)
+            }
+        })
+        .collect();
+    let quoted = |items: &[String]| -> String {
+        and_joined(&items.iter().map(|i| format!("`{i}`")).collect::<Vec<_>>())
+    };
+    let mut blocks: Vec<&str> = Vec::new();
+    for b in unnamed
+        .iter()
+        .map(|u| u.block.as_str())
+        .chain(vias.iter().map(|v| v.block.as_str()))
+    {
+        if !blocks.contains(&b) {
+            blocks.push(b);
+        }
+    }
+    let cuts: i32 = unnamed.iter().map(|u| u.cuts).sum();
+    let subject = if cuts > 0 {
+        let mut drawings: Vec<(&str, Vec<&str>)> = Vec::new();
+        let mut nets: Vec<String> = Vec::new();
+        for u in &unnamed {
+            match drawings.iter_mut().find(|(s, _)| *s == u.subcell) {
+                Some((_, blocks)) if !blocks.contains(&u.block.as_str()) => blocks.push(&u.block),
+                Some(_) => {}
+                None => drawings.push((&u.subcell, vec![&u.block])),
+            }
+            if !nets.contains(&u.net) {
+                nets.push(u.net.clone());
+            }
+        }
+        let drawings: Vec<String> = drawings
+            .iter()
+            .map(|(subcell, blocks)| drawing_of(blocks, subcell))
+            .collect();
+        let some = if cuts == 1 {
+            "1 single cut".to_string()
+        } else {
+            format!("{cuts} single cuts")
+        };
+        let beside = match shown.len() {
+            0 => String::new(),
+            1 => format!(", where the routing's via {} drew another", shown[0]),
+            _ => format!(
+                ", where the routing's vias {} drew others",
+                and_joined(&shown)
+            ),
+        };
+        format!(
+            "its {some} on {} of {}, which no via of the routing drew{beside}",
+            quoted(&nets),
+            and_joined(&drawings)
+        )
+    } else {
+        let mut nets: Vec<String> = Vec::new();
+        for v in &vias {
+            if !nets.contains(&v.net) {
+                nets.push(v.net.clone());
+            }
+        }
+        let others: Vec<String> = w
+            .items
+            .iter()
+            .filter(|item| **item != f.item)
+            .map(|item| format!("`{item}`"))
+            .collect();
+        let because = if others.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", whose single cuts that no via drew, {}'s, ask for {} statement whole",
+                and_joined(&others),
+                if nets.len() == 1 { "its" } else { "their" }
+            )
+        };
+        format!(
+            "the routing's {} {} drew {}, on {}{because}",
+            if named.len() == 1 { "via" } else { "vias" },
+            and_joined(
+                &named
+                    .iter()
+                    .map(|(words, _)| words.clone())
+                    .collect::<Vec<_>>()
+            ),
+            if vias.len() == 1 { "it" } else { "them" },
+            quoted(&nets)
+        )
+    };
+    let keep = if w.nets.len() == 1 { "keeps" } else { "keep" };
+    let statement = if e.procedural {
+        format!(
+            "state that {} {keep} single cuts in every drawing of {}, by a `single_cuts` entry of \
+             its procedural layout's parameters (`.stk.star`) whose `nets` hold {}, with no `at`",
+            quoted(&w.nets),
+            layout_of(&blocks),
+            quoted(&w.nets)
+        )
+    } else {
+        let listed: Vec<String> = w.nets.iter().map(|n| format!("\"{n}\"")).collect();
+        format!(
+            "state that {} {keep} single cuts in that drawing, by `single_cuts([{}])` in its stick \
+             diagram",
+            quoted(&w.nets),
+            listed.join(", ")
+        )
+    };
+    let mut words = format!("{subject}: {statement}");
+    if !w.mirrored.is_empty() {
+        let images: Vec<String> = w
+            .mirrored
+            .iter()
+            .zip(&w.images)
+            .map(|(net, image)| {
+                if w.nets.contains(image) {
+                    format!("`{net}` as `{image}`'s mirror image under the schematic's symmetry")
+                } else {
+                    format!(
+                        "`{net}` as its mirror image under the schematic's symmetry, `{image}`, \
+                         is stated whole already"
+                    )
+                }
+            })
+            .collect();
+        words.push_str(&format!(
+            ", {}, as mirror images take their cuts alike",
+            and_joined(&images)
+        ));
+    }
+    if !e.procedural {
+        words.push_str(
+            ", naming too any partner that a symmetry statement of the diagram (`mirror_x`, \
+             `mirror_y` or `half_turn`) gives those nets, as Stick refuses a net of \
+             `single_cuts` whose partner under one keeps two cuts",
+        );
+    }
+    if !vias.is_empty() {
+        words.push_str(&format!(
+            ", which covers {} too",
+            if named.len() == 1 {
+                "that via"
+            } else {
+                "those vias"
+            }
+        ));
+    }
+    let mut changes: Vec<String> = Vec::new();
+    if !w.dropped.is_empty() {
+        let one = w.dropped.len() == 1;
+        changes.push(format!(
+            "drop the `cuts = \"one\"` of its stated {} {}, on {} or on the wire, rail or strap \
+             that {} inherits it from",
+            if one { "via" } else { "vias" },
+            quoted(&w.dropped),
+            if one { "its join" } else { "each one's join" },
+            if one { "the join" } else { "a join" }
+        ));
+    }
+    for entry in &w.entries {
+        let rest_nets: Vec<String> = entry
+            .nets
+            .iter()
+            .filter(|n| !entry.remove_nets.contains(n))
+            .cloned()
+            .collect();
+        let rest_at: Vec<String> = entry
+            .at
+            .iter()
+            .filter(|a| !entry.remove_at.contains(a))
+            .cloned()
+            .collect();
+        let mut out = vec![format!("{} out of `nets`", quoted(&entry.remove_nets))];
+        if !entry.remove_at.is_empty() {
+            out.push(format!("{} out of `at`", quoted(&entry.remove_at)));
+        }
+        // What stays of them all, as the drawings give the entries back
+        // together, whether one entry or several share the nets and reason.
+        let left = if rest_at.is_empty() {
+            ", as every such entry's is".to_string()
+        } else {
+            format!(
+                "; {} {} in `at`, with `nets` {}",
+                quoted(&rest_at),
+                if rest_at.len() == 1 { "stays" } else { "stay" },
+                quoted(&rest_nets)
+            )
+        };
+        changes.push(format!(
+            "in each of its parameters' `single_cuts` entries with `nets` {} and the reason \
+             \"{}\", whose `at` its drawings give together as {}, take {}, and drop each entry \
+             whose `at` is then empty{left}",
+            quoted(&entry.nets),
+            entry.why,
+            quoted(&entry.at),
+            out.join(" and ")
+        ));
+    }
+    if !changes.is_empty() {
+        words.push_str(&format!(", and {}, {REFUSES}", changes.join(", and ")));
+    } else if !vias.is_empty() {
+        words.push_str(&format!(
+            ", so that {} no statement of {} own, {REFUSES}",
+            if named.len() == 1 {
+                "it takes"
+            } else {
+                "they take"
+            },
+            if named.len() == 1 { "its" } else { "their" }
+        ));
+    }
+    format!("{words}; {two_cuts}; {ROOM}")
+}
+
+/// `vias` by their source, each via of a layout's drawing once, in their
+/// order, with every placement of it: its words, "`t` of the layout of
+/// placed blocks X1 and X2", and the via.
+fn by_source<'f>(vias: &[&'f FindingVia]) -> Vec<(String, &'f FindingVia)> {
+    let mut found: Vec<(&'f FindingVia, Vec<&'f str>)> = Vec::new();
+    for v in vias {
+        match found
+            .iter_mut()
+            .find(|(w, _)| w.cell == v.cell && w.subcell == v.subcell && w.name == v.name)
+        {
+            Some((_, blocks)) => {
+                if !blocks.contains(&v.block.as_str()) {
+                    blocks.push(&v.block);
+                }
+            }
+            None => found.push((v, vec![&v.block])),
+        }
+    }
+    found
+        .into_iter()
+        .map(|(v, blocks)| {
+            (
+                format!("`{}` of {}", v.name, drawing_of(&blocks, &v.subcell)),
+                v,
+            )
+        })
+        .collect()
+}
+
+/// A via's entry in a procedural layout's parameters' `single_cuts` `at`:
+/// its drawing's path, `/` and its name, or its name alone of the layout's
+/// own drawing (procedural/plan.rs, `owner_of`).
+fn at_entry(subcell: &str, name: &str) -> String {
+    if subcell.is_empty() {
+        name.to_string()
+    } else {
+        format!("{subcell}/{name}")
+    }
+}
+
+/// A layout in words by the placements of it, `blocks`, each by its
+/// instances' path: the top cell's own of "", a placed block's, or the
+/// layout of several placed blocks.
+fn layout_of(blocks: &[&str]) -> String {
+    match blocks {
+        [] | [""] => "the top cell's layout".to_string(),
+        [block] => format!("placed block {block}'s layout"),
+        _ => format!(
+            "the layout of placed blocks {}",
+            and_joined(&blocks.iter().map(|b| b.to_string()).collect::<Vec<_>>())
+        ),
+    }
+}
+
+/// A drawing in words: the layout of `blocks`, its placements (`layout_of`),
+/// and a subcell of it by its path.
+fn drawing_of(blocks: &[&str], subcell: &str) -> String {
+    let layout = layout_of(blocks);
+    if subcell.is_empty() {
+        layout
+    } else {
+        format!("subcell `{subcell}` of {layout}")
+    }
+}
+
+/// `items` joined as a list says them: "a", "a and b", "a, b and c".
+fn and_joined(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
 /// Whether a sign-off finding falls short (`falls_short`): over its
 /// figure, or, of a figure that the value must exceed, at it too, unless
 /// the value may be at it; or, of a check of a rule that states none, any.
@@ -657,20 +1107,35 @@ pub fn textproto_string(text: &str) -> String {
 /// counted check (`COUNTED`), its exact count (`count_bound`); `<at_most>`
 /// where either is none; and of any other check, none. None where it
 /// declines nothing: a rule's items are listed as they are named, apart.
-/// The redundant cuts' findings, single cuts that the block doesn't state,
-/// have none: a block accepts a single cut only by stating that its net
-/// keeps it, whose stated count its own entry to paste pins
-/// (`signoff_problems`), and an unstated one has no count for a pin.
+/// Of the redundant cuts, the entry declines the single cuts that the block
+/// states or that the rows drew by their size (`SignoffReport.stated`),
+/// each item with its exact count, summed over its reasons, as the stated
+/// cuts' problem asks (`signoff_problems`); a finding, a single cut that no
+/// statement covers, gets none, as it has no count for a pin and a listing
+/// accepts none of it.
 pub fn guideline_decline_entry(
     report: &SignoffReport,
     known: &Known,
     entry: &CheckEntry,
 ) -> Option<String> {
     let check = entry.key.as_str();
-    if check == REDUNDANT_CUTS {
-        return None;
-    }
     let listed = known.get(check);
+    if check == REDUNDANT_CUTS {
+        let items: Vec<String> = stated_counts(report)
+            .items
+            .into_iter()
+            .map(|(_, counted)| counted)
+            .filter(|(item, _)| listed.is_none_or(|items| !items.contains(item)))
+            .filter(|(item, _)| Section::listed(entry, item) == Section::GuidelineDeclines)
+            .map(|(item, count)| {
+                format!(
+                    "item {{ name: {} at_most: {count} }}",
+                    textproto_string(&item)
+                )
+            })
+            .collect();
+        return pasted(check, &report.pdk, &items);
+    }
     let counted = COUNTED.iter().any(|(hazard, _)| *hazard == check);
     let items: Vec<String> = short_findings(report)
         .items
@@ -696,6 +1161,12 @@ pub fn guideline_decline_entry(
             format!("item {{ name: {}{bound} }}", textproto_string(&f.item))
         })
         .collect();
+    pasted(check, &report.pdk, &items)
+}
+
+/// The entry to paste of `check` on `pdk` that declines `items`, each as
+/// the file writes one; None of none.
+fn pasted(check: &str, pdk: &str, items: &[String]) -> Option<String> {
     if items.is_empty() {
         return None;
     }
@@ -703,9 +1174,22 @@ pub fn guideline_decline_entry(
         "{check}: decline what guideline_declines doesn't list in the target's exceptions file: \
          guideline_decline {{ check: {} pdk: {} target: \"<target>\" why: \"<why>\" {} }}",
         textproto_string(check),
-        textproto_string(&report.pdk),
+        textproto_string(pdk),
         items.join(" ")
     ))
+}
+
+/// The redundant cuts' stated single cuts of `report`, by item in the order
+/// of their first: each item and its count, summed over its reasons.
+fn stated_counts(report: &SignoffReport) -> Dict<(String, i64)> {
+    let mut stated: Dict<(String, i64)> = Dict::new();
+    for found in &report.stated {
+        let entry = stated.entry(&pair(REDUNDANT_CUTS, &found.item), || {
+            (found.item.clone(), 0)
+        });
+        entry.1 += i64::from(found.cuts);
+    }
+    stated
 }
 
 /// The kind of a problem that fails a sign-off check, given where the
@@ -730,6 +1214,9 @@ pub enum ProblemKind {
     /// A stated single cut whose count its entry doesn't pin, its item and
     /// count `Problem::stated`.
     StatedPin,
+    /// A redundant cut's finding, a single cut that no statement covers,
+    /// which the target lists: a listing accepts no single cut.
+    UnstatedCuts,
     /// A matched-cuts statement that waives no cut.
     StaleStatement,
     /// A decline or an override of an estimate that the check didn't hold
@@ -812,12 +1299,14 @@ pub fn typed_signoff_problems(
         ));
     }
     let short = short_findings(report);
-    let mut stated: Dict<(String, i64)> = Dict::new();
+    let stated = stated_counts(report);
+    // Each stated item's reasons, in the order of their first.
+    let mut reasons: Dict<Vec<&str>> = Dict::new();
     for found in &report.stated {
-        let entry = stated.entry(&pair(REDUNDANT_CUTS, &found.item), || {
-            (found.item.clone(), 0)
-        });
-        entry.1 += i64::from(found.cuts);
+        let whys = reasons.entry(&pair(REDUNDANT_CUTS, &found.item), Vec::new);
+        if !whys.contains(&found.why.as_str()) {
+            whys.push(&found.why);
+        }
     }
     for found in &report.stated_matched_cuts {
         if found.cuts != 0 {
@@ -847,21 +1336,39 @@ pub fn typed_signoff_problems(
         ));
     }
     let entry_of = |hazard: &str, item: &str| known.get(hazard).and_then(|items| items.get(item));
-    for (_, (item, count)) in &stated.items {
+    for (key, (item, count)) in &stated.items {
         let listing = section(REDUNDANT_CUTS, item);
         let stated = Some((item.clone(), *count));
+        let why = reasons
+            .get(key)
+            .map_or(String::new(), |whys| whys.join("; "));
+        // The reasons, after a colon, where any is given.
+        let because = if why.is_empty() {
+            String::new()
+        } else {
+            format!(": {why}")
+        };
         match entry_of(REDUNDANT_CUTS, item) {
+            // A guideline's: the judge's entry to paste declines it with
+            // its count (`guideline_decline_entry`), one entry of the check.
+            None if listing == Section::GuidelineDeclines => problems.push(Problem {
+                kind: ProblemKind::StatedCuts,
+                text: format!(
+                    "redundant_cuts: {item} has {count} stated single cuts, which \
+                     guideline_declines doesn't decline on {}{because}; decline them with that \
+                     count in the target's exceptions file, as the sign-off judge's \
+                     guideline_decline entry to paste does",
+                    report.pdk
+                ),
+                stated,
+            }),
             None => problems.push(Problem {
                 kind: ProblemKind::StatedCuts,
                 text: format!(
-                    "redundant_cuts: {item} has {count} stated single cuts; {} them with that \
-                     count in the target's exceptions file: {} {{ check: \
+                    "redundant_cuts: {item} has {count} stated single cuts{because}; list them \
+                     with that count in the target's exceptions file: {} {{ check: \
                      \"redundant_cuts\" pdk: \"{}\" target: \"<target>\" why: \"<why>\" item {{ \
                      name: \"{item}\" at_most: {count} }} }}",
-                    match listing {
-                        Section::KnownViolations => "list",
-                        Section::GuidelineDeclines => "decline",
-                    },
                     listing.statement(),
                     report.pdk
                 ),
@@ -871,7 +1378,7 @@ pub fn typed_signoff_problems(
                 kind: ProblemKind::StatedPin,
                 text: format!(
                     "redundant_cuts: {item} has {count} stated single cuts, not the {} that its \
-                     {} pins",
+                     {} pins{because}",
                     pinned(*at_most),
                     listing.statement()
                 ),
@@ -884,16 +1391,23 @@ pub fn typed_signoff_problems(
         let (hazard, item) = (f.hazard.as_str(), f.item.as_str());
         let counted = COUNTED.iter().find(|(h, _)| *h == hazard);
         let listing = section(hazard, item);
-        // A redundant cut's finding is a single cut that the block doesn't
-        // state, which has no count (its value and its ratio are 0), apart
-        // from the stated cuts that an entry pins (`stated`, above). The
-        // decision accepts a single cut only by its statement
-        // (decisions/signoff.md, "The redundant cuts hold every connection
-        // to two cuts ..."), but an entry that lists an unstated one passes
-        // the comparison below, as its ratio is within any bound: a known
-        // gap, which blocks and Ledare's fixtures rely on today, so that
-        // refusing it means stating their cuts first.
+        // A redundant cut's finding is a single cut that no statement
+        // covers, which has no count (its value and its ratio are 0), apart
+        // from the stated cuts that an entry pins (`stated`, above): the
+        // decision accepts a single cut only by its statement, or by the
+        // size that sets it, which the report states (decisions/signoff.md,
+        // "The redundant cuts hold every connection to two cuts ..."), so
+        // that an entry that lists one accepts nothing.
+        let unstated = hazard == REDUNDANT_CUTS;
         match entry_of(hazard, item) {
+            None if unstated => problems.push(Problem::new(
+                ProblemKind::Unlisted,
+                format!(
+                    "{hazard}: {}, which no statement covers; {}",
+                    describe_finding(f),
+                    unstated_advice(f, report)
+                ),
+            )),
             None => problems.push(Problem::new(
                 ProblemKind::Unlisted,
                 format!(
@@ -901,6 +1415,18 @@ pub fn typed_signoff_problems(
                     describe_finding(f),
                     listing.name(),
                     report.pdk
+                ),
+            )),
+            Some(_) if unstated => problems.push(Problem::new(
+                ProblemKind::UnstatedCuts,
+                format!(
+                    "{hazard}: {}, which {} lists on {}, but no statement covers it, and a \
+                     listing accepts no single cut: {}, then pin the item to the count of its \
+                     single cuts that remain, or remove the item where none remains",
+                    describe_finding(f),
+                    listing.name(),
+                    report.pdk,
+                    unstated_advice(f, report)
                 ),
             )),
             Some((_, at_most)) if counted.is_some() => {

@@ -1057,6 +1057,9 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
         named_cuts=[
             cell_pb2.NamedCut(via=c.via, cut=shape(c.cut)) for c in drawn.named_cuts
         ],
+        single_vias=[
+            cell_pb2.NamedCut(via=c.via, cut=shape(c.cut)) for c in drawn.single_vias
+        ],
         orders_found=[statements_messages.message_of(o) for o in drawn.orders_found],
         end_rooms=[
             lowering_pb2.Owned(owner=o, shape=shape(s)) for o, s in drawn.end_rooms
@@ -1152,6 +1155,10 @@ def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
         named_cuts=tuple(
             NamedCut(c.via, _named_cut_shape(c, f"{field}.named_cuts[{i}]"))
             for i, c in enumerate(message.named_cuts)
+        ),
+        single_vias=tuple(
+            NamedCut(c.via, _named_cut_shape(c, f"{field}.single_vias[{i}]"))
+            for i, c in enumerate(message.single_vias)
         ),
         orders_found=ordered("orders_found"),
         end_rooms=tuple(

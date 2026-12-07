@@ -1006,24 +1006,27 @@ above that 1.311 pJ (requirements/sky130A.txtpb). On gf180mcuD the energy keeps
 16 % of its 3.69 pJ limit.
 
 MD3's and MD4's outer terminals, 0.5 µm wide, hold one contact on gf180mcuD (two
-need 0.83 µm) and one `mcon` on sky130A, and a net whose contacts keep one cut
-is stated whole (decisions/blocks.md, "A block's parameters state the nets whose
-connections keep single cuts, ..."): the parameters state `fn` and `fp` so, and
-the lowering then makes no room for a second cut at their vias, 5 `via1`s and 3
-`via2`s a side of which keep one. The room that it made took the cell from 230.9
-to 271.8 µm² on gf180mcuD and from 171.7 to 179.2 µm² on sky130A, as the same
-room took main's from 217.2 to 249.2 and from 155.1 to 167.7 µm². On sky130A,
-the two cuts that the lowering tried at M11's and at MD3's and MD4's `clkb` gate
-accesses, which can't be proven apart from the outputs' vias on the latch's `m2`
-and from `clk`'s via on the axis, took it to 173.1 µm² and kept `clk`'s via at
-one cut; the parameters name those four vias (`at`), which keep one cut.
-`tail2`'s vias at the PMOS row kept one cut on both PDKs (7 and 11), with
-another net's `m1` in their lanes. In `double_tail_procedural`, since
-2026-11-20, sky130A's `tail1` and `tail2` take two cuts in the same cell, and it
-no longer states them; on gf180mcuD two cuts at `tail2`'s fit in the same cell
-too, but move the symmetry test's nearest comparison, the outputs' capacitances
-to `tail2`, from 72.8 % to 82.5 % of its 0.0188 fF tolerance, so it keeps them
-at one.
+need 0.83 µm) and one `mcon` on sky130A, which the redundant cuts accept by that
+width since the user's decision of 2026-12-06 (decisions/signoff.md, "The
+redundant cuts hold every connection to two cuts ..."), the exceptions pinning
+them, so that `double_tail` on sky130A states neither net. Before it, a net
+whose contacts kept one cut was stated whole (decisions/blocks.md, "A block's
+parameters state the nets whose connections keep single cuts, ..."): the
+parameters state `fn` and `fp` so, and the lowering then makes no room for a
+second cut at their vias, 5 `via1`s and 3 `via2`s a side of which keep one. The
+room that it made took the cell from 230.9 to 271.8 µm² on gf180mcuD and from
+171.7 to 179.2 µm² on sky130A, as the same room took main's from 217.2 to 249.2
+and from 155.1 to 167.7 µm². On sky130A, the two cuts that the lowering tried at
+M11's and at MD3's and MD4's `clkb` gate accesses, which can't be proven apart
+from the outputs' vias on the latch's `m2` and from `clk`'s via on the axis,
+took it to 173.1 µm² and kept `clk`'s via at one cut; the parameters name those
+four vias (`at`), which keep one cut. `tail2`'s vias at the PMOS row kept one
+cut on both PDKs (7 and 11), with another net's `m1` in their lanes. In
+`double_tail_procedural`, since 2026-11-20, sky130A's `tail1` and `tail2` take
+two cuts in the same cell, and it no longer states them; on gf180mcuD two cuts
+at `tail2`'s fit in the same cell too, but move the symmetry test's nearest
+comparison, the outputs' capacitances to `tail2`, from 72.8 % to 82.5 % of its
+0.0188 fF tolerance, so it keeps them at one.
 
 `clkb` may fall up to 1 % of a period after `clk` rises
 (`clkb_delay_period_fraction`), and a dummy switch then turns that much apart

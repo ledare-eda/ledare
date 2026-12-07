@@ -303,6 +303,7 @@ pub fn drawn(
             .collect(),
         turnable: false,
         clearance: rules.space_nm,
+        sized: Vec::new(),
     })
 }
 

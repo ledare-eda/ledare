@@ -580,6 +580,11 @@ message Drawn {
   // own, which it draws; empty where nothing was open and the decide pass
   // drew.
   repeated DrawnPoint decided_points = 23;
+  // The cuts that its vias drew alone on their cut layers, each with its
+  // via's name, sorted by via and layer, which the cell records so that the
+  // redundant cuts' check names the via of a single cut that no statement
+  // covers (cell.proto's `Geometry.named_cuts`).
+  repeated ledare.NamedCut single_vias = 24;
 }
 
 message DrawnPoint {

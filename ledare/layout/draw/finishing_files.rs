@@ -99,6 +99,7 @@ pub(crate) fn canonical(mut cell: Cell) -> Cell {
             g.dummies.sort_by_key(|d| d.name.clone());
             g.single_cuts.sort_by_key(serialized);
             g.named_cuts.sort_by_key(serialized);
+            g.sized_cuts.sort_by_key(serialized);
             g.least_widths.sort_by_key(serialized);
             g.no_end_pads.sort_by_key(serialized);
             g.g13_lines.sort_by_key(serialized);
@@ -123,6 +124,7 @@ pub(crate) fn canonical(mut cell: Cell) -> Cell {
                 scope.no_end_pads.sort_by_key(serialized);
                 scope.least_widths.sort_by_key(serialized);
                 scope.named_cuts.sort_by_key(serialized);
+                scope.sized_cuts.sort_by_key(serialized);
                 scope.allow_unrelated_conductors.sort_by_key(serialized);
             }
             for shape in &mut g.shapes {

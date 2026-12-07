@@ -1291,12 +1291,20 @@ script's block states them in its parameters' one top-level repeated
 `ledare.SingleCuts` field, with their reasons, and its exceptions file lists
 them in `guideline_decline` under `redundant_cuts`; the host states them, and
 the matched devices' least enclosures (`ledare.NoMatchedEnclosures`), before the
-script runs. Their `at` names vias of the routing, so a row's own contact's cut,
-which the rows draw, is stated by its net whole, every via of the net with it,
-as a diagram's is
-([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
-**`same_metal` and `allow_unrelated_conductors` name a matched group** as a
-diagram's do
+script runs. Their `at` names vias of the routing; a row's own contact's cut,
+which the rows draw, needs no statement where the size of what it contacts holds
+one, as a diagram's doesn't
+([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)). A
+routing via's single cut that no statement covers fails the sign-off whether or
+not the exceptions file lists it, and the failure names the via by its `at`
+entry, a subcell's path, `/` and its name (`first/landing`). Where a single cut
+that no via drew needs its net whole, the failure asks for the net, with its
+mirror image, in an entry's `nets` with no `at`, which states it in every
+drawing, and says what goes of each entry that names the net's vias: every net
+stated whole and its vias, the entry dropped where it names no via then. Vias
+stated alone go into one entry, each named once, with their mirror images, which
+the lowering refuses a via named without. **`same_metal` and
+`allow_unrelated_conductors` name a matched group** as a diagram's do
 ([stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)):
 the layout's own devices by their names, or a group of a block that its rows of
 cells place by its members' paths, its instances' names from the script's own

@@ -17,6 +17,8 @@ package(
 rust_library(
     name = "redundant_cuts_rust",
     srcs = [
+        "advice.rs",
+        "advice_tests.rs",
         "redundant_cuts.rs",
         "redundant_cuts_tests.rs",
     ],

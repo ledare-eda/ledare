@@ -639,10 +639,25 @@ pub struct Placement {
     /// the lowering keeps (placed.proto's `Rows.beyond`,
     /// `stacking::least_apart`); none where no such bound raises a row.
     pub beyond: Vec<Apart>,
+    /// The cuts among `shapes` that stand alone on their layer of a stack
+    /// whose count its device's size sets, each with what holds it
+    /// (`devices::Sized`; placement.proto's `Placed.sized_cuts`).
+    pub sized: Vec<devices::Sized>,
 }
 
 fn moved(shape: &Shape, dx: i64, dy: i64) -> Shape {
     Shape::new(&shape.layer, shape.rect.moved(dx, dy), &shape.net)
+}
+
+/// `sized`, size records, each moved as [`moved`] moves its cut.
+fn moved_sized(sized: &[devices::Sized], dx: i64, dy: i64) -> Vec<devices::Sized> {
+    sized
+        .iter()
+        .map(|s| devices::Sized {
+            cut: moved(&s.cut, dx, dy),
+            ..s.clone()
+        })
+        .collect()
 }
 
 /// Python's `re.fullmatch(r"[A-Za-z0-9_]+", name)`.
@@ -763,7 +778,8 @@ fn rail_width(tech: &Tech, stated: i64, matched: bool, least: i64) -> Result<i64
 /// The tap row of `declaration` from x0 to x1, in place of `placeholder`:
 /// as many rows of contacts as it states, its rail as tall as it states,
 /// or the legacy `rail_widths` does, else the least, but on a `matched`
-/// group's net as tall as [`rail_width`] asks (native.py's `_tap_row`).
+/// group's net as tall as [`rail_width`] asks (native.py's `_tap_row`); its
+/// size records name it (`devices::named`).
 fn tap_row(
     given: &Given<'_>,
     placeholder: &mos::Row,
@@ -803,18 +819,21 @@ fn tap_row(
         width => width.whole().unwrap_or(0),
     };
     let width = rail_width(tech, stated, matched, rail.height())?;
-    if width == 0 {
-        return Ok(least);
-    }
-    Ok(mos::tap_row(
-        tech,
-        given.least,
-        &placeholder.kind,
-        &placeholder.net,
-        x0,
-        x1,
-        options(width),
-    )?)
+    let mut drawn = if width == 0 {
+        least
+    } else {
+        mos::tap_row(
+            tech,
+            given.least,
+            &placeholder.kind,
+            &placeholder.net,
+            x0,
+            x1,
+            options(width),
+        )?
+    };
+    devices::named(&mut drawn.sized, &declaration.name);
+    Ok(drawn)
 }
 
 /// A `RowsError` for a ring of an n-well's taps around a ring of the
@@ -1277,6 +1296,7 @@ fn moved_drawing(drawing: &Drawing, dy: i64) -> Drawing {
             .collect(),
         turnable: drawing.turnable,
         clearance: drawing.clearance,
+        sized: moved_sized(&drawing.sized, 0, dy),
     }
 }
 
@@ -1376,6 +1396,7 @@ fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> 
         terminals,
         turnable: drawing.turnable,
         clearance: drawing.clearance,
+        sized: moved_sized(&drawing.sized, dx, 0),
     })
 }
 
@@ -1711,6 +1732,16 @@ fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawin
             .collect::<Placing<_>>()?,
         turnable: drawing.turnable,
         clearance: drawing.clearance,
+        sized: drawing
+            .sized
+            .iter()
+            .map(|r| {
+                Ok(devices::Sized {
+                    cut: moved(&turn(&r.cut)?, dx, dy),
+                    ..r.clone()
+                })
+            })
+            .collect::<Placing<_>>()?,
     };
     Ok((drawn, rules.bottom.clone()))
 }
@@ -1781,6 +1812,7 @@ fn diode_row(given: &Given<'_>, declaration: &Diodes) -> Placing<Drawing> {
             .collect(),
         turnable: drawing.turnable,
         clearance: drawing.clearance,
+        sized: moved_sized(&drawing.sized, dx, 0),
     })
 }
 
@@ -3036,11 +3068,15 @@ fn place_frame(
     for r in &passive {
         let (drawing, bottom) = match r {
             Native::Resistors(declaration) => {
-                drawings.push((r.name(), resistor_row(given, declaration)?));
+                let mut drawing = resistor_row(given, declaration)?;
+                devices::named(&mut drawing.sized, &r.name());
+                drawings.push((r.name(), drawing));
                 continue;
             }
             Native::Diodes(declaration) => {
-                drawings.push((r.name(), diode_row(given, declaration)?));
+                let mut drawing = diode_row(given, declaration)?;
+                devices::named(&mut drawing.sized, &r.name());
+                drawings.push((r.name(), drawing));
                 continue;
             }
             Native::Capacitors(declaration) => capacitor_row(given, declaration)?,
@@ -3505,11 +3541,18 @@ fn place_frame(
     // The rows' shapes, bottom up: a row of cells' none, its cells' shapes
     // being the instances' that the drawing step places.
     let mut shapes: Vec<Shape> = Vec::new();
+    let mut sized: Vec<devices::Sized> = Vec::new();
     for r in &placed {
         match r {
-            Stacked::Row(r) => shapes.extend(r.shapes.iter().cloned()),
+            Stacked::Row(r) => {
+                shapes.extend(r.shapes.iter().cloned());
+                sized.extend(r.sized.iter().cloned());
+            }
             Stacked::Cells(_) => {}
-            Stacked::Drawing(d) => shapes.extend(d.shapes.iter().cloned()),
+            Stacked::Drawing(d) => {
+                shapes.extend(d.shapes.iter().cloned());
+                sized.extend(d.sized.iter().cloned());
+            }
         }
     }
     let mut ring_shapes = Vec::with_capacity(rings.len());
@@ -3687,6 +3730,7 @@ fn place_frame(
         edges,
         stepped,
         beyond,
+        sized,
     })
 }
 
@@ -4656,6 +4700,7 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         owners: native.owners.mapped(|s| moved(s, dx, dy)),
         rings: native.rings.iter().map(|r| r.moved(dx, dy)).collect(),
         edges: native.edges.mapped(|s| moved(s, dx, dy)),
+        sized: moved_sized(&native.sized, dx, dy),
         ..native.clone()
     }
 }
@@ -4813,6 +4858,10 @@ fn merged(
         beyond: placed
             .iter()
             .flat_map(|n| n.beyond.iter().cloned())
+            .collect(),
+        sized: placed
+            .iter()
+            .flat_map(|n| n.sized.iter().cloned())
             .collect(),
     })
 }

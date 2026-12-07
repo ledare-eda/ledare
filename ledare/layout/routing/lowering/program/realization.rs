@@ -1154,6 +1154,7 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
             .collect(),
         vias_found: BTreeSet::new(),
         named_cuts: Vec::new(),
+        single_vias: Vec::new(),
         orders_found: Vec::new(),
         end_rooms,
         discovery: Discovery::default(),

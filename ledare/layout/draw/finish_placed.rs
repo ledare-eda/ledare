@@ -244,6 +244,11 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
         .into_iter()
         .map(|m| Object::Lowered(m.encode_to_vec()))
         .collect();
+    drawing.own.single_vias = placed
+        .single_vias
+        .into_iter()
+        .map(|m| Object::Lowered(m.encode_to_vec()))
+        .collect();
     drawing.own.to_edges = placed
         .to_edges
         .into_iter()

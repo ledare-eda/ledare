@@ -157,6 +157,11 @@ message Placed {
   // Each diode that a row of a diode drew, once, in the order that they
   // were drawn.
   repeated Count diodes = 9;
+  // The cuts among the rows' shapes that stand alone on their layer of a
+  // stack whose count its device's size sets, where the rows put them, each
+  // with what holds it, which the drawing step records in the layout's
+  // cell (cell.proto's `Geometry.sized_cuts`).
+  repeated ledare.SizedCut sized_cuts = 10;
 }
 
 // What only the caller reads of a row.

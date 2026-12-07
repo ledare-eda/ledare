@@ -531,7 +531,10 @@ contacts as it states, ...", and the stack's rows are as many as fit); a second
 pass that refills a tap's cuts after its straps take their extents
 (`strip_cuts`, until proposals/done/cleanups.md's D2: two places drew one
 stack's cuts, and the rows' sources, drains and heads didn't pass through the
-second).
+second). A tap whose length still holds one cut on a layer of its stack has it
+recorded with the tap row's name, which the redundant cuts accept by that size
+(the user's decision of 2026-12-06; "A gate's head holds two cuts at least,
+...").
 
 **A tap row draws as many rows of contacts as it states, one by default, the tap
 as tall as holds them; where the PDK's contacts keep a larger space in an array,
@@ -943,16 +946,23 @@ row: a single gate's neighbours on other gates stand a gate's pitch away, where
 two contacts side by side (0.83 um of poly on gf180mcuD) would push every group
 apart; two tall cost the row one contact's pitch once, below its heads. A
 source's or a drain's contacts are as many as its width holds, as before: a
-finger too narrow for two is a size that the block chose. On a net that the
-block states keeps single cuts whole (a `single_cuts` statement without `at`, as
-a head is no routing object that a statement of vias names) a head keeps one
-cut: `place_rows` reads the statements made before it, and a statement made
-after it places the rows again where they stood, as a lowering that widens them
-does (draw/lowering.rs's `replaced`), so that a diagram's or a script's
-statement reaches its rows. *Rejected:* two contacts along the row (above); a
-head as it was, its single cut stated by every block (the default would be the
-exception that the user's reason rules out); the rows deciding by room alone (a
-row has no room to measure before the routing that it serves).
+finger too narrow for two is a size that the block chose, so the rows record
+each cut of its contacts and of its strap stack up to "m1" that stands alone on
+its layer (`Sized`, the cell's `sized_cuts`), as they do a butted tap's, a tap
+row's and a resistor's head's, and the redundant cuts accept it by that size,
+without a statement (the user's decision of 2026-12-06; signoff.md, "The
+redundant cuts hold every connection to two cuts ..."). A head's count is the
+rows' choice, so its cuts are no such record, and a statement at one head is to
+come. On a net that the block states keeps single cuts whole (a `single_cuts`
+statement without `at`, as a head is no routing object that a statement of vias
+names) a head keeps one cut: `place_rows` reads the statements made before it,
+and a statement made after it places the rows again where they stood, as a
+lowering that widens them does (draw/lowering.rs's `replaced`), so that a
+diagram's or a script's statement reaches its rows. *Rejected:* two contacts
+along the row (above); a head as it was, its single cut stated by every block
+(the default would be the exception that the user's reason rules out); the rows
+deciding by room alone (a row has no room to measure before the routing that it
+serves).
 
 **A matched device's contacts are enclosed by the PDK's figure on every side:
 the rows draw a matched transistor's sources' and drains' straps and its heads'

@@ -533,6 +533,7 @@ fn canonical(mut cell: Cell) -> Cell {
             g.dummies.sort_by_key(|d| d.name.clone());
             g.single_cuts.sort_by_key(bytes);
             g.named_cuts.sort_by_key(bytes);
+            g.sized_cuts.sort_by_key(bytes);
             g.least_widths.sort_by_key(bytes);
             g.no_end_pads.sort_by_key(bytes);
             g.g13_lines.sort_by_key(bytes);
@@ -557,6 +558,7 @@ fn canonical(mut cell: Cell) -> Cell {
                 scope.no_end_pads.sort_by_key(bytes);
                 scope.least_widths.sort_by_key(bytes);
                 scope.named_cuts.sort_by_key(bytes);
+                scope.sized_cuts.sort_by_key(bytes);
                 scope.allow_unrelated_conductors.sort_by_key(bytes);
             }
             for shape in &mut g.shapes {

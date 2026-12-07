@@ -114,7 +114,7 @@ today.
 | R30 | Two landing stacks on one terminal | likely | Limit | [decisions/blocks.md](../../internal/decisions/blocks.md), the voltage divider's port; a sentence in [Wires and joins](../../stick_format.md#wires-and-joins), step 1 |
 | R33 | More than one via where a join lands on a terminal | likely | Waits: a terminal whose one via fails electromigration | The resistor preamp's README, "Electromigration", step 1 |
 | R38 | `over` on a gate strap | yes | Limit | [Columns](../../stick_format.md#columns) |
-| R39 | A single cut at one of a row's own contacts, apart from its net's vias. A routing via's is named already, by `cuts = "one"` on its join | no: a script's `at` names routing vias alone | Waits: a redundant-cuts decline that the user won't accept | [Stating a choice](../../stick_format.md#stating-a-choice) and [procedural_layouts.md, Statements](../../procedural_layouts.md#statements), step 1: it has no text since framework_feedback.md was trimmed |
+| R39 | A single cut at one of a row's own contacts, apart from its net's vias. A routing via's is named already, by `cuts = "one"` on its join | no: a script's `at` names routing vias alone | Closed without a statement: the user decided on 2026-12-06 that the redundant cuts accept a row's cut whose size sets it at one, which the cell records (decisions/signoff.md, "The redundant cuts hold every connection to two cuts ...") | [Stating a choice](../../stick_format.md#stating-a-choice) and [procedural_layouts.md, Statements](../../procedural_layouts.md#statements), step 1: it has no text since framework_feedback.md was trimmed |
 | R41 | Passive leaves: the capacitor array and the RC low-pass | the RC low-pass | **Closed here:** steps 2 to 5 | — |
 | R45 | A track order that follows the children's sizes | likely | Waits: a second parent whose order follows its children's sizes | The buffer's README and [Rows of cells](../../stick_format.md#rows-of-cells), step 1 |
 | R46 | One of a child's several pins on a port | yes | A script's (decision 4). A diagram's form waits for the first diagram parent that needs one pin of several | [Rows of cells](../../stick_format.md#rows-of-cells); the decision entry of R3 |
@@ -753,7 +753,8 @@ missing:
   defect that is known and whose fix is the Stick thread's: a pin that is a MIM
   capacitor's bottom plate isn't to be given, and why.
 - **R39's sentence** says what is left of it: a row's own contact's cut is its
-  net's to state, where a routing via's is named.
+  net's to state, where a routing via's is named. Since the user's decision of
+  2026-12-06 it says that such a cut needs no statement where its size sets it.
 
 **Decision entries,** each one bold sentence with its reason, what it rejects
 and its trigger:

@@ -2761,12 +2761,19 @@ vias that the lowering chooses for, as the layout's statements do, so it is
 refused on any other, such as a via whose connection can't be by one cut. The
 vias of a crossing that choose together take one `cuts`, written on each of
 them, as a via and its mirror image do. A row's own contact's cut, which the
-rows draw, is no via of the routing's, so neither `cuts` nor a script's `at`
-names it: its net's `single_cuts` states it, and every via of the net with it,
-as the StrongARM states `vdd` on gf180mcuD for the one contact that each of two
-sources 0.7 µm wide holds, and lists the vias that keep one cut with them.
-Naming that cut alone waits for a net whose vias' single cuts a block can't
-accept.
+rows draw, is no via of the routing's, and needs no statement: where the size of
+what it contacts holds one, a source's or a drain's width, a tap's length or a
+resistor's width, and so one contact, or one cut of the straps over them up to
+`m1`, the redundant cuts accept it by that size and say what holds it, "MD3's
+source holds one mcon at its width: widen it for a second", and the exceptions
+file pins its count as a statement's (see [Checks](layout.md#checks)). A net's
+`single_cuts` still covers the rows' cuts on it, and gives them its reason, as
+the StrongARM's `vdd` on gf180mcuD does for the one contact that each of two
+sources 0.7 µm wide holds. A gate's head holds two cuts but on a net that
+`single_cuts` states, as their count is the rows' choice. Any other single cut
+needs a statement, which a listing in the exceptions file can't stand in for:
+the sign-off names a routing via that no statement covers by its name in the
+block's choices, where its join is written with `cuts = "one"`.
 
 `a` and `b` in `left_of` and `above` are labels: a column, a track, a wire or a
 `via` join (`tail_via := via(tail_left)` in the wire's list). The statements are

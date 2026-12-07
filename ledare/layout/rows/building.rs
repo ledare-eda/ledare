@@ -315,6 +315,15 @@ pub fn build_mos(
     for r in &right.butts {
         butts.push(mirrored_rect(r)?);
     }
+    // Each half's records, the right half's mirrored, once where the
+    // halves' shapes are one, as `unique` keeps them.
+    let mut sized = left.sized.clone();
+    for record in &right.sized {
+        let mirrored = record.at(mirrored_rect(&record.cut.rect)?);
+        if !sized.iter().any(|s| s.cut == mirrored.cut) {
+            sized.push(mirrored);
+        }
+    }
     Ok(mos::Row {
         shapes,
         terminals,
@@ -329,6 +338,7 @@ pub fn build_mos(
         dummies,
         end: 0,
         butts,
+        sized,
     })
 }
 
@@ -395,6 +405,11 @@ pub fn checked_shifted(row: &mos::Row, dx: i64, dy: i64) -> Result<mos::Row> {
         rail: row.rail.as_ref().map(moved).transpose()?,
         end: sum(row.end, dx)?,
         butts: row.butts.iter().map(moved).collect::<Result<_>>()?,
+        sized: row
+            .sized
+            .iter()
+            .map(|s| Ok(s.at(moved(&s.cut.rect)?)))
+            .collect::<Result<_>>()?,
         ..row.clone()
     })
 }
@@ -429,6 +444,11 @@ pub fn turned(row: &mos::Row) -> Result<mos::Row> {
         active: flipped_rect(&row.active)?,
         rail: row.rail.as_ref().map(flipped_rect).transpose()?,
         butts: row.butts.iter().map(flipped_rect).collect::<Result<_>>()?,
+        sized: row
+            .sized
+            .iter()
+            .map(|s| Ok(s.at(flipped_rect(&s.cut.rect)?)))
+            .collect::<Result<_>>()?,
         ..row.clone()
     })
 }

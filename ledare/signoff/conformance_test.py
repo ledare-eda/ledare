@@ -886,11 +886,13 @@ class ConformanceTest(unittest.TestCase):
         """The redundant cuts' fixture's connections by one cut, where
         Ledare's check answers the hazard, sky130A's x.18 and gf180mcuD's
         notes on single cuts, each held whether or not a second fits: its
-        pad's, between m1 and m2, where more fit, and its least NMOS's
-        source's and drain's, a cut each up to m1; its gate's head, two
-        cuts, passes. A second cut on the pad passes it, and the cell's
-        statement that their net keeps single cuts is the answer to them
-        all, which the report lists apart, with no finding."""
+        pad's, between m1 and m2, where more fit, a finding; its least
+        NMOS's source's and drain's, a cut each up to m1, which their width
+        sets, accepted by that size, which the report lists apart with what
+        holds each; its gate's head, two cuts, passes. A second cut on the
+        pad passes it, and the cell's statement that their net keeps single
+        cuts is the answer to them all, its reason in place of the size's,
+        which the report lists apart, with no finding."""
         self._listed("redundant_cuts")
         signoff = self._report("redundant_cuts")
         found = {
@@ -904,10 +906,17 @@ class ConformanceTest(unittest.TestCase):
         tech = Tech(self.pdk)
         via = tech.cut_between("m1", "m2")
         (contact,) = [c for c in answer.limits.cuts if tech.cut(c).above == "m1"]
-        self.assertEqual(sorted(found), sorted([f"b: {via.name}", f"b: {contact}"]))
+        self.assertEqual(sorted(found), [f"b: {via.name}"])
         self.assertIn(f"a connection by one {via.name}", found[f"b: {via.name}"])
-        self.assertIn(f"2 connections by one {contact}", found[f"b: {contact}"])
-        self.assertEqual(list(signoff.stated), [])
+        sized = sorted(
+            (
+                f"b: {contact}",
+                1,
+                f"M1's {terminal} holds one {contact} at its width: widen it for a second",
+            )
+            for terminal in ("drain", "source")
+        )
+        self.assertEqual([(s.item, s.cuts, s.why) for s in signoff.stated], sized)
         # The fixture's cell with a second cut on the pad, a pitch in from
         # its one, and with the statement that b keeps single cuts
         # (conformance_fixtures.py's `redundant_cuts_two` and
@@ -917,16 +926,17 @@ class ConformanceTest(unittest.TestCase):
             for case in ("redundant_cuts_two", "redundant_cuts_stated")
         ]
         # With two cuts, the pad's connection passes and the NMOS's are
-        # held; stated, none is held, and the report lists each item apart,
-        # with how many and the statement's reason.
+        # accepted by their size as before; stated, none is held, and the
+        # report lists each item apart, with how many and the statement's
+        # reason.
         self.assertEqual(
             [
                 [f.item for f in r.findings if f.hazard == "redundant_cuts"]
                 for r in reports
             ],
-            [[f"b: {contact}"], []],
+            [[], []],
         )
-        self.assertEqual(list(reports[0].stated), [])
+        self.assertEqual([(s.item, s.cuts, s.why) for s in reports[0].stated], sized)
         self.assertEqual(
             [(s.item, s.cuts, s.why) for s in reports[1].stated],
             sorted(

@@ -14,7 +14,7 @@ use tech::{LeastRows, Tech};
 
 use crate::mos::{self, TapOptions};
 use crate::primitives::{self, cut, cut_between, first_via};
-use crate::{Error, Rect, Result, Shape, as_own, bounding, ceil, floor, get, put};
+use crate::{Error, Rect, Result, Shape, Sized, alone, as_own, bounding, ceil, floor, get, put};
 
 /// What the drawing reads of a resistor of the schematic, a
 /// `PdkResistor`.
@@ -87,7 +87,10 @@ impl Terminal {
 }
 
 /// Devices' shapes and terminals, in their own coordinates (passives.py's
-/// `Drawing`).
+/// `Drawing`), and the cuts among the shapes that stand alone on their
+/// layer of a stack whose count its device's size sets: a resistor's
+/// heads' and a row's tap's (`Sized`), the tap's of no name, which the
+/// row's caller gives it (`crate::named`).
 ///
 /// Mirrored: `ledare.layout.devices.passives.Drawing`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,6 +99,7 @@ pub struct Drawing {
     pub terminals: Vec<Terminal>,
     pub turnable: bool,
     pub clearance: i64,
+    pub sized: Vec<Sized>,
 }
 
 impl Drawing {
@@ -182,6 +186,7 @@ fn draw_resistors(
     let head = rules.contact_end_nm + tech.enclosure(&rules.head, "contact")?.ends;
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
+    let mut sized: Vec<Sized> = Vec::new();
     let mut markers: Vec<(String, Vec<Rect>)> = Vec::new();
     // The markers placed so far, each by its layer, and whether its unit is
     // turned a quarter.
@@ -202,6 +207,7 @@ fn draw_resistors(
         };
         let held_here = held && matched.contains(name);
         let mut unit: Vec<Shape> = Vec::new();
+        let mut unit_sized: Vec<Sized> = Vec::new();
         let mut unit_markers: Vec<(String, Rect)> = Vec::new();
         let mut pads: Vec<(String, Vec<Rect>)> = Vec::new();
         let mut at = 0;
@@ -231,6 +237,8 @@ fn draw_resistors(
                 let contacts =
                     head_contacts(tech, rules, &Rect::checked(at, y0, at + width, y1)?, net)?;
                 let (stack, pad) = up_to_m1(tech, &contacts, net, held_here)?;
+                let held: Vec<Shape> = contacts.iter().chain(&stack).cloned().collect();
+                unit_sized.extend(alone(tech, name, terminal, &held));
                 unit.extend(contacts);
                 unit.extend(stack);
                 match pads.iter_mut().find(|(t, _)| t == terminal) {
@@ -316,6 +324,9 @@ fn draw_resistors(
         for s in &unit {
             shapes.push(Shape::new(&s.layer, placed(&s.rect)?, &s.net));
         }
+        for record in &unit_sized {
+            sized.push(record.at(placed(&record.cut.rect)?));
+        }
         for (layer, rect) in &own_markers {
             let rect = rect.moved(dx, dy);
             placed_markers.push((layer.clone(), rect, across));
@@ -363,6 +374,7 @@ fn draw_resistors(
             .iter()
             .map(|s| Shape::new(&s.layer, s.rect.moved(0, dy), &s.net)),
     );
+    sized.extend(tap.sized.iter().map(|s| s.at(s.cut.rect.moved(0, dy))));
     let sides = tech.enclosure("pplus", "tap")?.sides;
     let implant = tap.active.moved(0, dy).grown(sides, sides)?;
     shapes.push(Shape::new("pplus", implant, ""));
@@ -382,6 +394,7 @@ fn draw_resistors(
         terminals,
         turnable: true,
         clearance,
+        sized,
     })
 }
 
@@ -658,6 +671,7 @@ fn draw_capacitor(
         terminals,
         turnable: width == length,
         clearance: rules.space_nm,
+        sized: Vec::new(),
     })
 }
 
@@ -712,6 +726,7 @@ pub fn capacitor_unit(tech: &Tech, name: &str, device: &Capacitor) -> Result<Dra
         ],
         turnable: device.width == device.length,
         clearance: rules.space_nm,
+        sized: Vec::new(),
     })
 }
 
@@ -832,6 +847,11 @@ fn draw_diode(
             .iter()
             .map(|s| Shape::new(&s.layer, s.rect.moved(0, dy), &s.net)),
     );
+    let sized: Vec<Sized> = row
+        .sized
+        .iter()
+        .map(|s| s.at(s.cut.rect.moved(0, dy)))
+        .collect();
     let mut taps = vec![row.active.moved(0, dy)];
     if rules.ring {
         // The ring's other sides, tap alone, joined to the row's, so that
@@ -907,6 +927,7 @@ fn draw_diode(
         ],
         turnable: true,
         clearance,
+        sized,
     })
 }
 
@@ -946,6 +967,7 @@ pub fn with_matched_heads(tech: &Tech, drawing: Drawing, least: bool) -> Result<
         terminals,
         turnable,
         clearance,
+        sized,
     } = drawing;
     let mut widened = Vec::with_capacity(terminals.len());
     for (t, head) in terminals.into_iter().zip(found) {
@@ -968,6 +990,7 @@ pub fn with_matched_heads(tech: &Tech, drawing: Drawing, least: bool) -> Result<
         terminals: widened,
         turnable,
         clearance,
+        sized,
     })
 }
 

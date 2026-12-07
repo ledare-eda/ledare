@@ -323,6 +323,8 @@ impl<V> FromIterator<(String, V)> for Named<V> {
 /// (`pins_at`); the fingers drawn of each device; how many lowerings drew;
 /// why they kept vias at one cut, by group; the vias that statements of
 /// single cuts name that they found; the cuts that those vias drew, the
+/// cuts that their vias drew alone on their layers (`single_vias`), which
+/// the cell records apart from the named vias' cuts that G13 reads, the
 /// wires that they ended at the cell's edge and those that may meet a
 /// neighbour's, each its caller's object (`O`), which it holds as given;
 /// and the pads of the rooms that they kept for G13's end pads (`apply`).
@@ -335,6 +337,7 @@ pub struct Own<O> {
     pub cuts_kept: Named<String>,
     pub vias_found: BTreeSet<String>,
     pub named_cuts: Vec<O>,
+    pub single_vias: Vec<O>,
     pub to_edges: Vec<O>,
     pub meeting: Vec<O>,
     pub reserved_pads: Vec<Rect>,
@@ -350,6 +353,7 @@ impl<O> Default for Own<O> {
             cuts_kept: Named::default(),
             vias_found: BTreeSet::new(),
             named_cuts: Vec::new(),
+            single_vias: Vec::new(),
             to_edges: Vec::new(),
             meeting: Vec::new(),
             reserved_pads: Vec::new(),
@@ -409,6 +413,7 @@ impl<O> Own<O> {
     pub fn objects(&self) -> impl Iterator<Item = &O> {
         self.named_cuts
             .iter()
+            .chain(&self.single_vias)
             .chain(&self.to_edges)
             .chain(&self.meeting)
     }
