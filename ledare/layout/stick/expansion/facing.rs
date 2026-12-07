@@ -215,7 +215,7 @@ fn two_vias(pdk: &PdkLayers, layer: &str, upper: bool, lower: bool) -> Option<Tw
 /// `lower`: what two vias need ([`two_vias`]) and the layer's least space
 /// more, under which two joins that the rule takes share one via, those
 /// past what two vias need in the rule's second pass (reach.rs;
-/// proposals/shared_via_any_offset.md, "Decided", 1). The figures alone
+/// proposals/done/shared_via_any_offset.md, "Decided", 1). The figures alone
 /// leave pairs that the lowering can't draw with two vias, where one via's
 /// pad faces the other row's strap or a matched pad across a gap that
 /// nothing fills, which no figure of the vias gives: under a wire on m2,

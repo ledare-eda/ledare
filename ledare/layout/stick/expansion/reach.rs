@@ -7,7 +7,8 @@
 //! them, by the other's escape turned along the track to it: a joint
 //! (graph.proto's `Junction.joint`; decisions/routing.md, "Two rows'
 //! contacts, or two rows' gate straps, that face each other on one wire
-//! share one via, ..."; proposals/shared_via_any_offset.md, steps 3 to 5).
+//! share one via, ..."; proposals/done/shared_via_any_offset.md, steps 3 to
+//! 5 and the follow-up).
 //!
 //! The rule finds its pairs in two passes (run.rs), each after the aligned
 //! sharing, among the joins that share no via. The first takes candidates
@@ -19,7 +20,8 @@
 //! what two vias need and the escapes' metal's space more
 //! ([`facing::hand_off`]), which drew with a via each before it: in one pass
 //! with the hand-off a join could have a second candidate within it, and a
-//! pair that the first takes would keep its refusal.
+//! pair that the first takes would keep its refusal. Both passes draw a pair
+//! alike.
 //!
 //! In either pass a pair of candidates reaches ([`Expander::reaching_pairs`])
 //! where both are gate straps, or both are sources' or drains' contacts of
@@ -28,37 +30,33 @@
 //! its net a member of a matched group); each is the other's only
 //! candidate; the wire is one metal above their escapes and each window is
 //! one escape wide, so that each via has one place across; no other stop of
-//! the wire stands between the two across, nor at either's place; the wire
-//! keeps two stops at least once the two are one; no column stands in
-//! brackets with either; and their `cuts` agree, of every written join that
-//! takes either's terminal: none states one, or all that do state the same.
-//! Any other pair keeps today's rule: of the first pass the refusal, of the
-//! second a via each. Of a pair of the first pass, the join that is the
-//! wire's first or last stop keeps its via, as the stops stand before the
-//! reaching pairs share theirs, so that the wire's run spans what its text
-//! lists; where neither is, the upper one keeps it, as an aligned via is
-//! the upper one's. Of a pair of the second, the join whose own via the
-//! shared one is drawn as keeps it ([`Expander::kept`]): its mark's, its
-//! `cuts`' or its `no_end_pads`', where the other's would be other, and a
-//! via each where they ask for both; else as the first pass.
+//! the wire stands between the two across, nor at either's place; no column
+//! stands in brackets with either; and their `cuts` agree, of every written
+//! join that takes either's terminal: none states one, or all that do state
+//! the same. Any other pair keeps today's rule: of the first pass the
+//! refusal, of the second a via each. Of a pair that reaches, the join that
+//! is the wire's first or last stop reaches the other's via, as the stops
+//! stand before the reaching pairs share theirs; where both are, or
+//! neither, the lower one reaches the upper one's. Nothing else chooses: the
+//! shared via takes the `cuts` that either join states, a statement that
+//! names either join's via names it, and it takes the matched enclosure
+//! where either join's contact is marked, as an aligned via does.
 //!
 //! The keeping join keeps its via, its escape and its access; the reaching
 //! join's escape ends at a turn, a junction marked as a joint's,
 //! `<wire>/<contact>.turn`, from which a piece, `<wire>/<contact>.piece`, runs
 //! along the track on the escapes' metal to the kept via, and it has no
-//! access: the graph that a script's `reach` writes. Of the first pass, an
-//! order holds the wire's next stop beyond the reaching join beyond the
-//! turn, as the wire lists them, where that stop is no edge of the cell. Of
-//! the second, the run keeps its stops, the reaching join's a junction on
-//! the wire's metal, `<wire>/<contact>.stop`, which a distance of 0 holds at
-//! the turn's place across, so that its pieces are those that it has with a
-//! via each, holding the stops beyond across as they would: an order of the
-//! turn's would keep the next stop the turn's shapes' space beyond it,
-//! which the piece to the reaching join's via doesn't. The run's height is
-//! the lowering's to choose, as any wire's, and with it where the wire's and
-//! its columns' exported shapes stand, which one stack may put elsewhere
-//! than two would (decisions/routing.md, the user's decision of
-//! 2026-12-07).
+//! access: the graph that a script's `reach` writes. The run keeps the
+//! reaching join's stop, a junction on the wire's metal,
+//! `<wire>/<contact>.stop`, which a distance of 0 holds at the turn's place
+//! across, so that its run spans at least what the wire lists whichever join
+//! keeps the via, and holds the stops beyond across as with a via each.
+//! Where that stop is the wire's first or last, a tail,
+//! `<wire>/<contact>.tail`, ends the run past it, away from the kept via
+//! (run.rs), which the lowering draws as long as the run's least area or
+//! its pin's least length needs. The run's height is the lowering's to
+//! choose, as any wire's, and with it where the wire's and its columns'
+//! exported shapes stand.
 //!
 //! Two things are judged once every run is made. A symmetry statement maps
 //! the two joins of a pair to the two of another pair that reaches, the
@@ -74,7 +72,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use cell_rust_proto::ledare::Rect;
-use stick_frontend::variant::{Cuts, Def, Id, Item, Join, Released, StatementKind};
+use stick_frontend::variant::{Cuts, Def, Id, Item, Join};
 use stick_frontend::{DeviceKind, Span};
 
 use super::run::{Part, Run};
@@ -90,18 +88,6 @@ pub(super) struct Candidate {
     pub lower: usize,
     pub upper: usize,
     pub refusal: Option<String>,
-}
-
-/// Which join of a pair of the second pass keeps the via
-/// ([`Expander::kept`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Kept {
-    /// Either, as the first pass chooses.
-    Either,
-    Lower,
-    Upper,
-    /// Neither: the two ask for both, so the pair keeps a via each.
-    Neither,
 }
 
 /// A stop of a run as it stands before the reaching pairs share their vias:
@@ -123,10 +109,6 @@ pub(super) struct Pair {
     pub keeping: usize,
     pub reaching: usize,
     pub refusal: Option<String>,
-    /// Whether the second pass takes it, which keeps the wire's run as it
-    /// was with a via each: a junction at the reaching join's place on the
-    /// wire's metal, which its turn's place holds, stands for its via.
-    pub margin: bool,
 }
 
 /// Which of a reach's two joins a symmetry statement's point holds, by the
@@ -194,8 +176,9 @@ impl Expander<'_> {
     /// The pairs among `candidates` that the rule takes, of `run`, whose
     /// joins `taken` takes and `twice` takes again on the axis, its stops
     /// standing as `seats` say before the reaching pairs share their vias,
-    /// on the metal `top` (the module's documentation); in the second pass,
-    /// where `margin`, the join that keeps the via as [`Self::kept`] says.
+    /// on the metal `top` (the module's documentation), in the second pass
+    /// where `margin`, whose pairs that a statement's images or another
+    /// net's escape undid keep a via each.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn reaching_pairs(
         &self,
@@ -285,25 +268,14 @@ impl Expander<'_> {
             if l.abs_diff(u) != 1 || tied {
                 continue;
             }
-            // Two stops at least once the two are one.
-            if seats.len() < 3 {
-                continue;
-            }
+            // Of the two, the wire's first or last stop reaches the other's
+            // via; where both are, or neither, the lower one reaches the
+            // upper one's.
             let outer = |i: usize| i == 0 || i == seats.len() - 1;
-            let by_stops = if outer(l) {
+            let (keeping, reaching) = if outer(u) && !outer(l) {
                 (c.lower, c.upper)
             } else {
                 (c.upper, c.lower)
-            };
-            let (keeping, reaching) = if margin {
-                match self.kept(run, &joins(c.lower), &joins(c.upper), &cuts) {
-                    Kept::Either => by_stops,
-                    Kept::Lower => (c.lower, c.upper),
-                    Kept::Upper => (c.upper, c.lower),
-                    Kept::Neither => continue,
-                }
-            } else {
-                by_stops
             };
             // A pair of the second pass that a statement's images or another
             // net's escape undid keeps a via each ([`Expander::today`]).
@@ -315,95 +287,9 @@ impl Expander<'_> {
                 keeping,
                 reaching,
                 refusal: c.refusal.clone(),
-                margin,
             });
         }
         found
-    }
-
-    /// Which join of a pair of the second pass keeps the via, of `run`, the
-    /// pair whose lower join's terminal the written joins `lower` take and
-    /// whose upper one's `upper` take, the first of each its own, each one's
-    /// own `cuts` by its place in `cuts`. Two vias can stand on the pair, and
-    /// the run keeps its stops across, the reaching join's a junction at its
-    /// place (run.rs), so the shared via is drawn as the keeping join's own
-    /// would be, where it keeps:
-    ///
-    /// - a matched device's, where that join's contact is a matched device's
-    ///   metal and the other's isn't, and the descriptor gives a figure of
-    ///   the escapes' metal or the wire's around their cut: gf180mcuD's via1
-    ///   takes 120 nm of m1 and of m2 on every side, which the other's own
-    ///   via didn't, beside metal whose place that via's pad held; sky130A's
-    ///   none, as its figure is of li;
-    /// - with the `cuts` that that join's written joins state and the
-    ///   other's don't, which the text asked of its own via;
-    /// - named by the `no_end_pads` statements whose `at` names that join,
-    ///   where they are other than those that name the other.
-    ///
-    /// Each of these that holds asks for its join; where they ask for both,
-    /// [`Kept::Neither`], and the pair keeps a via each; where none holds,
-    /// [`Kept::Either`], the first pass's rule.
-    fn kept(
-        &self,
-        run: &Run,
-        lower: &[&Taken],
-        upper: &[&Taken],
-        cuts: &BTreeMap<Span, Option<Cuts>>,
-    ) -> Kept {
-        // Of each, whether it asks for the upper join.
-        let mut asked: BTreeSet<bool> = BTreeSet::new();
-        let (l, u) = (lower[0], upper[0]);
-        let layer = layer_of(l.contact);
-        let widens = self.pdk.cuts.get(layer).is_some_and(|(cut, ..)| {
-            self.pdk.matched_enclosure(layer, cut) > 0
-                || self.pdk.matched_enclosure(&run.layer, cut) > 0
-        });
-        if widens && l.contact.matched != u.contact.matched {
-            asked.insert(u.contact.matched);
-        }
-        let stated = |joins: &[&Taken]| -> BTreeSet<Cuts> {
-            joins
-                .iter()
-                .filter_map(|t| cuts.get(&t.range).copied().flatten())
-                .collect()
-        };
-        // The first pass's condition holds: the two state the same or one
-        // states none.
-        let (by_lower, by_upper) = (stated(lower), stated(upper));
-        if by_lower != by_upper {
-            asked.insert(!by_upper.is_empty());
-        }
-        // The `no_end_pads` statements that name each, by their places.
-        let naming = |joins: &[&Taken]| -> BTreeSet<u32> {
-            self.variant
-                .statements
-                .iter()
-                .filter(|s| match &s.kind {
-                    StatementKind::NoEndPads { at, .. } => at.iter().any(|j| match j {
-                        Released::Join { range, .. } => joins.iter().any(|t| t.range == *range),
-                        Released::Via(_) => false,
-                    }),
-                    _ => false,
-                })
-                .map(|s| s.range.start)
-                .collect()
-        };
-        let (of_lower, of_upper) = (naming(lower), naming(upper));
-        if of_lower != of_upper {
-            if of_lower.is_empty() {
-                asked.insert(true);
-            } else if of_upper.is_empty() {
-                asked.insert(false);
-            } else {
-                return Kept::Neither;
-            }
-        }
-        match (asked.contains(&false), asked.contains(&true)) {
-            (false, false) => Kept::Either,
-            (true, false) => Kept::Lower,
-            (false, true) => Kept::Upper,
-            (true, true) => Kept::Neither,
-        }
     }
 
     /// Whether `t`, a row's source or drain contact, keeps today's rule
@@ -412,7 +298,7 @@ impl Expander<'_> {
     /// drain on its net is a member of one of the block's matched groups
     /// (decisions/routing.md, "Two rows' contacts, or two rows' gate
     /// straps, that face each other on one wire share one via, ...";
-    /// proposals/shared_via_any_offset.md, "Decided", 2). By those intents,
+    /// proposals/done/shared_via_any_offset.md, "Decided", 2). By those intents,
     /// not by `Contact.matched`, which follows the enclosure that a
     /// `no_matched_enclosures` statement clears and that a device's other
     /// end on a resistance-critical net sets. The placed rows don't say

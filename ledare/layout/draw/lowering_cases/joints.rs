@@ -5,7 +5,7 @@
 //! joined on one via by a joint (graph.proto's `Junction.joint`;
 //! decisions/routing.md, "A joint of two rows' joins on one via is drawn as
 //! one region, ..."), each graph as steps 3 and 4 of the shared-via
-//! proposal's expansion emit it (proposals/shared_via_any_offset.md,
+//! proposal's expansion emit it (proposals/done/shared_via_any_offset.md,
 //! "Steps"; reaching.rs draws the expansion's own): the expansion's own
 //! graph of a wire on m2 with a column beside the keeping join, that join's
 //! via and access as today, and the reaching join added by hand, its pin,

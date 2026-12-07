@@ -2,18 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of two rows' gate straps of one wire that the expansion joins on
-//! one via by a reach (reaching.rs; proposals/shared_via_any_offset.md, step
-//! 3), each diagram placed on real rows, expanded, and where the rule takes
-//! the pair, lowered and its joint held to joints.rs' checks: which join
-//! keeps the via, by the wire's stops, with a column beside both joins, one
-//! on each side and an edge's pin; a third strap beside the pair; the
-//! stated cuts that the kept via takes and draws; the grid points on each
-//! side of what two vias need, both taken, the second by the rule's second
-//! pass (reaching_margin_tests.rs holds the rest of that pass); a reaching
-//! strap alone marked; and the
-//! symmetry statements whose images reach the same way, and those that
-//! don't, which keep today's refusal. The expansion's own tests hold the
-//! rest of the rule on moved straps (stick/expansion's reach_tests.rs).
+//! one via by a reach (reaching.rs; proposals/done/shared_via_any_offset.md,
+//! step 3 and the follow-up), each diagram placed on real rows, expanded,
+//! and where the rule takes the pair, lowered and its joint held to
+//! joints.rs' checks: which join keeps the via, by the wire's stops alone,
+//! the one that is the wire's first or last stop reaching the other's, with
+//! a column beside both joins, one on each side and an edge's pin; a third
+//! strap beside the pair; the stated cuts that the kept via takes and
+//! draws; the grid points on each side of what two vias need, both taken,
+//! the second by the rule's second pass (reaching_margin_tests.rs holds the
+//! rest of that pass); a reaching strap alone marked; and the symmetry
+//! statements whose images reach the same way, and those that don't, which
+//! keep today's refusal. The expansion's own tests hold the rest of the
+//! rule on moved straps (stick/expansion's reach_tests.rs).
 
 use cell_rust_proto::ledare::Shape;
 use expansion_cases::joints::{self, R};
@@ -151,13 +152,14 @@ fn reaches(
 }
 
 #[test]
-fn the_latchs_wire_keeps_the_via_at_its_outer_join() {
+fn the_latchs_wire_reaches_from_its_outer_join() {
     // `wire("op", op_c, gate(n_p, "op"), gate(p_p, "op"))`: the column
     // before both joins, so that the strap farther from it is the wire's
-    // last stop and keeps the via, the upper one or the lower one.
+    // last stop and reaches the via of the one nearer it, which keeps it,
+    // the upper one or the lower one.
     for pdk in PDKS {
-        for (upper_right, keeps) in [(true, "upper"), (false, "lower")] {
-            let label = format!("{pdk} latch, {keeps} outer");
+        for (upper_right, keeps) in [(true, "lower"), (false, "upper")] {
+            let label = format!("{pdk} latch, {keeps} inner");
             reaches(&label, pdk, 250, upper_right, &[], COLUMN, LATCH, "", keeps);
         }
     }
@@ -190,14 +192,14 @@ fn a_column_on_each_side_leaves_the_via_at_the_upper_join() {
 
 #[test]
 fn a_pin_at_an_edge_is_the_piece_from_the_edge_to_the_kept_via() {
-    // The wire to the left edge, its pin there, the reaching strap nearer
-    // the edge: the pin is the run from the edge to the kept via, over the
-    // reaching strap.
+    // The wire to the left edge, its pin there, the reaching strap farther
+    // from the edge, the wire's last stop: the pin is the run from the edge
+    // to the kept via, the strap nearer the edge.
     for pdk in PDKS {
         let label = format!("{pdk} pin at the left edge");
         let wire = "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), to = [\"left\"], pin = \
                     \"left\")";
-        let (lowered, joint) = reaches(&label, pdk, 250, false, &[], "", wire, "", "lower");
+        let (lowered, joint) = reaches(&label, pdk, 250, false, &[], "", wire, "", "upper");
         let pins: Vec<R> = lowered
             .pin_rects()
             .into_iter()
@@ -269,12 +271,12 @@ fn a_lower_strap_reaches_the_nearer_of_two_upper_ones() {
 }
 
 #[test]
-fn an_upper_strap_reaches_the_lower_ones_via_beside_a_third_of_its_own_row() {
-    // The third strap on the reaching strap's row: MG1 250 nm right of the
+fn a_lower_strap_reaches_the_upper_ones_via_beside_a_third_of_its_row() {
+    // The third strap on the keeping strap's row: MG1 250 nm right of the
     // lower row's MG0, and MG2 two devices' pitch right of MG1, the column
-    // after them all. MG0, the wire's first stop, keeps its via, which MG1
-    // reaches; MG2 takes a via of its own, and the keeping strap's pair with
-    // it is neither refused nor recorded.
+    // after them all. MG0, the wire's first stop, reaches the via of MG1,
+    // which keeps it; MG2 takes a via of its own, and the reaching strap's
+    // pair with it is neither refused nor recorded.
     let wire = "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), c)";
     for pdk in PDKS {
         let label = format!("{pdk} a third of the reaching row");
@@ -301,7 +303,7 @@ fn an_upper_strap_reaches_the_lower_ones_via_beside_a_third_of_its_own_row() {
         let lower = straps(&placed.rows, "lower");
         let (mg1, mg2, mg0) = (&upper[0], &upper[1], &lower[0]);
         assert_eq!(left(&mg1.1) - left(&mg0.1), 250, "{label}");
-        let joint = joint("t.g", &mg0.0, &mg1.0);
+        let joint = joint("t.g", &mg1.0, &mg0.0);
         let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
         assert_eq!(
             turns(&expanded),
@@ -309,7 +311,7 @@ fn an_upper_strap_reaches_the_lower_ones_via_beside_a_third_of_its_own_row() {
             "{label}"
         );
         assert!(expanded.apart.is_empty(), "{label}: {:?}", expanded.apart);
-        let (keeping, reach) = (mg0.1.clone(), mg1.1.clone());
+        let (keeping, reach) = (mg1.1.clone(), mg0.1.clone());
         let other = format!("t.g/{}.via", mg2.0);
         let lowered = reaching::lowered(placed, expanded)
             .unwrap_or_else(|e| panic!("{label}: refused: {}", e.refusal.failure.said()));
@@ -379,9 +381,9 @@ fn axis(cuts: &[R]) -> &'static str {
 
 #[test]
 fn the_kept_via_draws_the_cuts_that_the_joins_state() {
-    // The lower strap reaches the upper one's via, which takes the cuts
-    // that either join states, and draws them; two that differ keep today's
-    // refusal.
+    // The upper strap, the wire's last stop, reaches the lower one's via,
+    // which takes the cuts that either join states, and draws them; two
+    // that differ keep today's refusal.
     for pdk in PDKS {
         for (upper, lower, along) in [
             ("", "", None),
@@ -391,10 +393,10 @@ fn the_kept_via_draws_the_cuts_that_the_joins_state() {
             let label = format!("{pdk} cuts{upper}{lower}");
             let wire =
                 format!("wire(\"g\", c, gate(upper, \"g\"{upper}), gate(lower, \"g\"{lower}))");
-            let (lowered, joint) = reaches(&label, pdk, 250, true, &[], COLUMN, &wire, "", "upper");
+            let (lowered, joint) = reaches(&label, pdk, 250, true, &[], COLUMN, &wire, "", "lower");
             let (keeping, reach) = (
-                straps(&lowered.rows, "upper")[0].1.clone(),
                 straps(&lowered.rows, "lower")[0].1.clone(),
+                straps(&lowered.rows, "upper")[0].1.clone(),
             );
             let found = joints::drawn_at(&lowered, &keeping, &reach, &joint.via);
             let cuts = &found.stacks[&joint.via];
@@ -451,7 +453,7 @@ fn one_stack_draws_under_what_two_vias_need_and_at_it() {
         for offset in [figure - 5, figure] {
             let label = format!("{pdk} {offset} nm, marked {critical:?}");
             reaches(
-                &label, pdk, offset, true, critical, COLUMN, LATCH, "", "upper",
+                &label, pdk, offset, true, critical, COLUMN, LATCH, "", "lower",
             );
         }
     }
@@ -459,15 +461,16 @@ fn one_stack_draws_under_what_two_vias_need_and_at_it() {
 
 #[test]
 fn a_reaching_strap_alone_marked_encloses_the_kept_via_as_a_matched_devices() {
-    // MG0, the lower row's, alone a matched device's: its strap reaches the
-    // upper one's via, the kept via its first via through the joint, which
-    // takes gf180mcuD's 120 nm of m1 and of m2 around its cuts.
+    // MG0, the lower row's, alone a matched device's: its strap, the wire's
+    // last stop, reaches the upper one's via, the kept via its first via
+    // through the joint, which takes gf180mcuD's 120 nm of m1 and of m2
+    // around its cuts.
     let label = "gf180mcuD, the reaching strap alone marked";
     let (lowered, _) = reaches(
         label,
         "gf180mcuD",
         250,
-        true,
+        false,
         &["MG0"],
         COLUMN,
         LATCH,
@@ -522,9 +525,9 @@ fn halves() -> (Vec<Device>, Vec<(&'static str, &'static str)>) {
 #[test]
 fn a_mirror_x_pairs_two_reaches_where_their_images_reach_the_same_way() {
     // One wire over both halves, its column on the axis between them: each
-    // half's lower strap, the wire's first or last stop, keeps its via, and
-    // the statement maps each to the other, each reaching strap to the
-    // other, its turn to the other's.
+    // half's lower strap, the wire's first or last stop, reaches the upper
+    // one's via, and the statement maps each to the other, each reaching
+    // strap to the other, its turn to the other's.
     let symmetry = "                mirror_x(columns = {c: c}),\n";
     let wire = |to: &str| {
         format!(
@@ -547,8 +550,8 @@ fn a_mirror_x_pairs_two_reaches_where_their_images_reach_the_same_way() {
         let upper = straps(&placed.rows, "upper");
         let lower = straps(&placed.rows, "lower");
         assert_eq!(left(&upper[0].1) - left(&lower[0].1), 250, "{label}");
-        let left_joint = joint("t.g", &lower[0].0, &upper[0].0);
-        let right_joint = joint("t.g", &lower[1].0, &upper[1].0);
+        let left_joint = joint("t.g", &upper[0].0, &lower[0].0);
+        let right_joint = joint("t.g", &upper[1].0, &lower[1].0);
         let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
         assert_eq!(
             turns(&expanded),
@@ -579,8 +582,8 @@ fn a_mirror_x_pairs_two_reaches_where_their_images_reach_the_same_way() {
                 &label,
                 &lowered,
                 joint,
-                &lower[k].1,
                 &upper[k].1,
+                &lower[k].1,
                 true,
                 false,
             );
@@ -803,12 +806,12 @@ layout(
 }
 
 #[test]
-fn a_mirror_y_of_four_rows_reaches_where_each_pair_keeps_its_outer_join() {
+fn a_mirror_y_of_four_rows_reaches_where_each_pair_has_its_wires_last_stop() {
     // The two wires' pairs are each other's images, the upper and lower
-    // joins exchanged: the outer join keeps the via in both where each pair
-    // has its wire's last stop, which reach alike; where neither does, the
-    // upper join keeps it in both, which maps one's keeping strap to the
-    // other's reaching one, and neither reaches.
+    // joins exchanged: the outer join reaches the inner one's via in both
+    // where each pair has its wire's last stop, which reach alike; where
+    // neither does, the lower join reaches in both, which maps one's keeping
+    // strap to the other's reaching one, and neither reaches.
     let devices = [
         ("S1", "bias", 1000),
         ("S2", "bias", 500),
@@ -823,14 +826,14 @@ fn a_mirror_y_of_four_rows_reaches_where_each_pair_keeps_its_outer_join() {
     let two = "wire(\"g\", c, gate(FIRST, \"g\"), gate(SECOND, \"g\"), d)";
     let columns = format!("{COLUMN}                d := column(\"g\", to = \"top\"),\n");
     for pdk in PDKS {
-        let label = format!("{pdk} mirror_y, the outer joins keeping");
+        let label = format!("{pdk} mirror_y, the outer joins reaching");
         let placed = place("mirror_y", pdk, &four_rows(COLUMN, one), &devices, &[]);
         let strap = |row: &str| straps(&placed.rows, row)[0].clone();
         let (g1, g2, g3, g4) = (strap("r1"), strap("r2"), strap("r3"), strap("r4"));
         assert_eq!(left(&g1.1) - left(&g2.1), 250, "{label}");
         assert_eq!(left(&g4.1) - left(&g3.1), 250, "{label}");
-        let first = joint("t1.g", &g1.0, &g2.0);
-        let second = joint("t2.g", &g4.0, &g3.0);
+        let first = joint("t1.g", &g2.0, &g1.0);
+        let second = joint("t2.g", &g3.0, &g4.0);
         let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
         assert_eq!(
             turns(&expanded),
@@ -839,8 +842,8 @@ fn a_mirror_y_of_four_rows_reaches_where_each_pair_keeps_its_outer_join() {
         );
         let lowered = reaching::lowered(placed, expanded)
             .unwrap_or_else(|e| panic!("{label}: refused: {}", e.refusal.failure.said()));
-        assert_joint(&label, &lowered, &first, &g1.1, &g2.1, true, false);
-        assert_joint(&label, &lowered, &second, &g4.1, &g3.1, true, false);
+        assert_joint(&label, &lowered, &first, &g2.1, &g1.1, true, false);
+        assert_joint(&label, &lowered, &second, &g3.1, &g4.1, true, false);
         let label = format!("{pdk} mirror_y, the upper joins keeping");
         let placed = place(
             "mirror_y_two",

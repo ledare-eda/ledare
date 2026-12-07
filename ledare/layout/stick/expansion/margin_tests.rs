@@ -1,20 +1,20 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of the rule's second pass (reach.rs; proposals/shared_via_any_offset.md,
-//! step 5): two rows' gate straps, or contacts, past what two vias need and
-//! under the hand-off, the escapes' metal's space more, which two vias can
-//! stand on, joined on one via, on the small diagrams of reach_tests.rs, on
+//! Tests of the rule's second pass (reach.rs;
+//! proposals/done/shared_via_any_offset.md, step 5 and the follow-up): two
+//! rows' gate straps, or contacts, past what two vias need and under the
+//! hand-off, the escapes' metal's space more, which two vias can stand on,
+//! joined on one via, on the small diagrams of reach_tests.rs, on
 //! gf180mcuD, whose hand-off under a wire on m2 is 750 nm with neither join
 //! marked, 840 nm with one and 960 nm with both: the grid points on each
-//! side of it; the two passes; the run's stops that the pass holds across as
-//! with a via each; the join that keeps the via, whose own via the shared
-//! one is drawn as; a pair of a wire or a column that exports a pin, taken
-//! as any other; and the pairs that keep a via each, a wire of the two joins
-//! alone, joins that ask for both, and a pair that another net's escape
-//! crosses, each beside what the expansion makes past the hand-off. The lowering
-//! cases draw them on real rows (draw/lowering_cases'
-//! reaching_margin_tests.rs).
+//! side of it; the two passes; the run's stops, held across as with a via
+//! each; the stops alone choosing the join that keeps the via, whatever
+//! marks, `cuts` or statements name; a pair of a wire or a column that
+//! exports a pin, and of a wire of the two joins alone, taken as any other;
+//! and a pair that another net's escape crosses, which keeps a via each,
+//! beside what the expansion makes past the hand-off. The lowering cases
+//! draw them on real rows (draw/lowering_cases' reaching_margin_tests.rs).
 
 use expansion_rust_proto::ledare::stick::Expanded;
 use placed_rust_proto::ledare::rows::Rows;
@@ -82,11 +82,11 @@ const LATCH: &str = "wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias
 #[test]
 fn pairs_reach_under_the_hand_off_and_take_a_via_each_from_it_on() {
     // The upper strap at 0 and the lower one `apart` right of it on the
-    // latch's wire: the lower one, the wire's last stop, keeps its via. Under
-    // what two vias need the first pass takes the pair, from it to the last
-    // grid point under the hand-off the second, and from the hand-off on
-    // they take a via each, recorded, as today: neither marked, the keeping
-    // strap alone, and both.
+    // latch's wire: the lower one, the wire's last stop, reaches the upper
+    // one's via. Under what two vias need the first pass takes the pair, from
+    // it to the last grid point under the hand-off the second, and from the
+    // hand-off on they take a via each, recorded, as today: neither marked,
+    // the reaching strap alone, and both.
     let text = layout(COLUMN, &track(LATCH));
     for (marked, figure, hand_off) in [
         (&[][..], 520, 750),
@@ -96,7 +96,7 @@ fn pairs_reach_under_the_hand_off_and_take_a_via_each_from_it_on() {
         let at = |apart: i64| expanded_marked(&text, &[(UPPER, 0), (LOWER, apart)], marked);
         for apart in [figure - 5, figure, hand_off - 5] {
             let found = at(apart).unwrap_or_else(|e| panic!("{marked:?} {apart}: {e:?}"));
-            assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
+            assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
         }
         for apart in [hand_off, hand_off + 5] {
             let found = at(apart).unwrap_or_else(|e| panic!("{marked:?} {apart}: {e:?}"));
@@ -106,35 +106,35 @@ fn pairs_reach_under_the_hand_off_and_take_a_via_each_from_it_on() {
 }
 
 #[test]
-fn a_marked_join_keeps_its_via_in_the_margin() {
-    // The fourth finding: the upper strap alone a matched device's metal,
-    // which the wire's stops would have reach the lower one's via. Under
-    // what two vias need, 610 nm with one marked, the first pass takes the
-    // pair by the stops, and the kept via takes the matched enclosure, where
-    // nothing drew before (reach_tests.rs). In the margin the kept via would
-    // take it too, gf180mcuD's 120 nm of m1 and of m2 around the cut, 500 nm
-    // across where the lower strap's own pad was the least, beside metal
-    // that cleared that pad: so the upper strap keeps its via, a matched
-    // device's as it was, and the lower one reaches it, the run keeping its
-    // stop. From the hand-off, a via each.
+fn the_stops_alone_choose_the_join_that_keeps_the_via_in_the_margin() {
+    // The upper strap alone a matched device's metal: the lower one, the
+    // wire's last stop, reaches the upper one's via in both passes, as the
+    // stops say, and the kept via takes the matched enclosure where either
+    // join is marked (the lowering's). From the hand-off, a via each. The
+    // lower one alone marked: the same.
     let text = layout(COLUMN, &track(LATCH));
-    let at = |apart: i64| {
-        expanded_marked(&text, &[(UPPER, 0), (LOWER, apart)], &[UPPER])
-            .unwrap_or_else(|e| panic!("{apart}: {e:?}"))
-    };
-    assert_reaches(&at(605), "t_bias.bias", LOWER, UPPER, false, true);
-    for apart in [610, 835] {
-        assert_reaches(&at(apart), "t_bias.bias", UPPER, LOWER, true, false);
+    for marked in [UPPER, LOWER] {
+        let at = |apart: i64| {
+            expanded_marked(&text, &[(UPPER, 0), (LOWER, apart)], &[marked])
+                .unwrap_or_else(|e| panic!("{marked} {apart}: {e:?}"))
+        };
+        for apart in [605, 610, 835] {
+            assert_reaches(&at(apart), "t_bias.bias", UPPER, LOWER, true, false);
+        }
+        assert_a_via_each(&at(840), "t_bias.bias", UPPER, LOWER, true);
     }
-    assert_a_via_each(&at(840), "t_bias.bias", UPPER, LOWER, true);
-    // What asks for the upper strap and what asks for the lower one: the
-    // upper one's mark and the lower one's `cuts`, a via each.
+    // The upper one's mark and the lower one's `cuts`, which asked for both
+    // joins before: the stops choose, and the kept via takes the `cuts`.
     let text = layout(
         COLUMN,
         &track("wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias\", cuts = \"two_y\"))"),
     );
     let found = expanded_marked(&text, &[(UPPER, 0), (LOWER, 700)], &[UPPER]).unwrap();
-    assert_a_via_each(&found, "t_bias.bias", UPPER, LOWER, true);
+    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+    assert_eq!(
+        two_cut_vias(&found),
+        [vec!["t_bias.bias/upper.bias.gate.0.via".to_string()]]
+    );
 }
 
 #[test]
@@ -149,12 +149,12 @@ fn contacts_reach_under_the_hand_off_by_each_marking() {
     ] {
         let at = |apart: i64| expanded_marked(&text, &[(UPPER_D, 0), (LOWER_D, apart)], marked);
         let found = at(hand_off - 5).unwrap();
-        assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
+        assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, false);
         let found = at(hand_off).unwrap();
         assert_a_via_each(&found, "t_tail.tail", UPPER_D, LOWER_D, true);
     }
-    // The upper drain alone marked, which the stops would have reach: it
-    // keeps its via, a matched device's as it was, under the hand-off.
+    // The upper drain alone marked: the lower one, the wire's last stop,
+    // reaches its via, a matched device's, under the hand-off.
     let at =
         |apart: i64| expanded_marked(&text, &[(UPPER_D, 0), (LOWER_D, apart)], &[UPPER_D]).unwrap();
     assert_reaches(&at(835), "t_tail.tail", UPPER_D, LOWER_D, true, false);
@@ -216,12 +216,12 @@ fn the_second_pass_keeps_the_first_passs_reach_beside_a_farther_join_in_the_marg
 }
 
 #[test]
-fn a_wire_of_the_two_joins_alone_keeps_a_via_each_in_the_margin() {
-    // The first finding: once the two are one via the wire has no run,
-    // which `pin = True` exports and a `width` of its net sizes. In the
-    // margin it keeps a via each, as before the step, plain, with its pin
-    // and with its width, and the pair is recorded, as before; in the band
-    // it is refused, as before (reach_tests.rs).
+fn a_wire_of_the_two_joins_alone_reaches_in_the_margin() {
+    // A wire of the two joins alone, 600 nm apart: the lower strap reaches
+    // the upper one's via, as both are the wire's ends, and the run, from
+    // the kept via to the stop over the lower strap, ends past it at a
+    // tail, plain, with its pin and with its width, nothing recorded; its
+    // `pin = True` exports the whole run.
     let wire = "wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\")";
     for (options, statements) in [("", ""), (", pin = True", ""), ("", "width")] {
         let mut text = layout("", &track(&format!("{wire}{options})")));
@@ -233,17 +233,22 @@ fn a_wire_of_the_two_joins_alone_keeps_a_via_each_in_the_margin() {
         }
         let found = expanded_marked(&text, &[(UPPER, 0), (LOWER, 600)], &[])
             .unwrap_or_else(|e| panic!("{options}{statements}: {e:?}"));
-        assert_a_via_each(&found, "t_bias.bias", UPPER, LOWER, true);
+        assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+        let tail = format!("t_bias.bias/{LOWER}.tail");
+        assert!(
+            graph(&found).segments.iter().any(|s| s.end == tail),
+            "{options}{statements}: the tail"
+        );
         if !options.is_empty() {
-            let exports: Vec<&str> = graph(&found)
+            let exports: Vec<(&str, bool)> = graph(&found)
                 .exports
                 .iter()
-                .map(|e| e.segment.as_str())
+                .map(|e| (e.segment.as_str(), e.run))
                 .collect();
             assert_eq!(
                 exports,
-                ["t_bias.bias/upper.bias.gate.0-lower.bias.gate.0"],
-                "the whole wire, its one piece"
+                [("t_bias.bias/upper.bias.gate.0-lower.bias.gate.0", true)],
+                "the whole run"
             );
         }
     }
@@ -299,13 +304,14 @@ fn a_pair_in_the_margin_is_taken_whatever_its_wire_or_its_columns_export() {
 }
 
 #[test]
-fn a_pair_of_the_second_pass_keeps_its_wires_stops_across() {
+fn a_pair_keeps_its_wires_stops_across() {
     // The run keeps its stops: the reaching strap's a junction on m2 in place
     // of its via, which a distance of 0 holds at its turn's place across, so
     // that the run's pieces are those that it has with a via each, between
-    // the same nodes but that one, and hold the column beyond the reaching
-    // strap across as they would, with no order of the turn's. The lowering
-    // chooses the run's height, as any wire's.
+    // the same nodes but that one, with no order of the turn's; and as the
+    // reaching strap is the wire's last stop, a piece past it to a tail,
+    // away from the kept via. The lowering chooses the run's height, as any
+    // wire's, and the tail's length, a grid step at least.
     let text = layout(COLUMN, &track(LATCH));
     let pieces = |found: &Expanded| -> Vec<(String, String, String)> {
         graph(found)
@@ -315,49 +321,60 @@ fn a_pair_of_the_second_pass_keeps_its_wires_stops_across() {
             .map(|s| (s.name.clone(), s.start.clone(), s.end.clone()))
             .collect()
     };
-    let found = expanded_marked(&text, &[(UPPER, 0), (LOWER, 600)], &[]).unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
-    let stop = format!("t_bias.bias/{UPPER}.stop");
-    let turn = format!("t_bias.bias/{UPPER}.turn");
-    let kept = format!("t_bias.bias/{LOWER}.via");
-    assert_eq!(
-        pieces(&found),
-        [
-            (
-                format!("t_bias.bias/c-{UPPER}"),
-                "c@t_bias".to_string(),
-                stop.clone()
-            ),
-            (format!("t_bias.bias/{UPPER}-{LOWER}"), stop.clone(), kept),
-        ]
-    );
-    let held: Vec<(&str, &str, i64)> = graph(&found)
-        .distances
-        .iter()
-        .map(|d| (d.first.as_str(), d.second.as_str(), d.most))
-        .collect();
-    assert_eq!(held, [(stop.as_str(), turn.as_str(), 0)]);
-    assert!(
-        graph(&found)
-            .orders
+    for apart in [300, 600] {
+        let found = expanded_marked(&text, &[(UPPER, 0), (LOWER, apart)], &[]).unwrap();
+        assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+        let stop = format!("t_bias.bias/{LOWER}.stop");
+        let turn = format!("t_bias.bias/{LOWER}.turn");
+        let tail = format!("t_bias.bias/{LOWER}.tail");
+        let kept = format!("t_bias.bias/{UPPER}.via");
+        assert_eq!(
+            pieces(&found),
+            [
+                (
+                    format!("t_bias.bias/c-{UPPER}"),
+                    "c@t_bias".to_string(),
+                    kept.clone()
+                ),
+                (format!("t_bias.bias/{UPPER}-{LOWER}"), kept, stop.clone()),
+                (
+                    format!("t_bias.bias/{LOWER}-{LOWER}.tail"),
+                    stop.clone(),
+                    tail
+                ),
+            ],
+            "{apart}"
+        );
+        let held: Vec<(&str, &str, i64)> = graph(&found)
+            .distances
             .iter()
-            .all(|o| !o.items.contains(&turn)),
-        "{:?}",
-        graph(&found).orders
-    );
-    // Past the hand-off, a via each: the same pieces between the same nodes,
-    // but the upper strap's via in its junction's place.
-    let before = expanded_marked(&text, &[(UPPER, 0), (LOWER, 2000)], &[]).unwrap();
-    assert_a_via_each(&before, "t_bias.bias", UPPER, LOWER, true);
-    let via = format!("t_bias.bias/{UPPER}.via");
-    let renamed: Vec<(String, String, String)> = pieces(&found)
-        .into_iter()
-        .map(|(name, start, end)| {
-            let swap = |n: String| if n == stop { via.clone() } else { n };
-            (name, swap(start), swap(end))
-        })
-        .collect();
-    assert_eq!(renamed, pieces(&before));
+            .map(|d| (d.first.as_str(), d.second.as_str(), d.most))
+            .collect();
+        assert_eq!(held, [(stop.as_str(), turn.as_str(), 0)], "{apart}");
+        assert!(
+            graph(&found)
+                .orders
+                .iter()
+                .all(|o| !o.items.contains(&turn)),
+            "{:?}",
+            graph(&found).orders
+        );
+        // Past the hand-off, a via each: the same pieces between the same
+        // nodes but the lower strap's via in its junction's place, and no
+        // tail.
+        let before = expanded_marked(&text, &[(UPPER, 0), (LOWER, 2000)], &[]).unwrap();
+        assert_a_via_each(&before, "t_bias.bias", UPPER, LOWER, true);
+        let via = format!("t_bias.bias/{LOWER}.via");
+        let renamed: Vec<(String, String, String)> = pieces(&found)
+            .into_iter()
+            .take(2)
+            .map(|(name, start, end)| {
+                let swap = |n: String| if n == stop { via.clone() } else { n };
+                (name, swap(start), swap(end))
+            })
+            .collect();
+        assert_eq!(renamed, pieces(&before), "{apart}");
+    }
 }
 
 /// The vias that `expanded`'s statements of no end pads name.
@@ -381,14 +398,12 @@ fn two_cut_vias(expanded: &Expanded) -> Vec<Vec<String>> {
 }
 
 #[test]
-fn a_join_whose_via_the_text_names_keeps_it_in_the_margin() {
-    // The fifth finding: a `no_end_pads` whose `at` names a join by its label
-    // named that join's own via, and the join's `cuts` asked for that via's
-    // cuts. In the margin the join so named keeps its via, the statement
-    // naming the via that it named, and the other reaches it; where both are
-    // named by other statements, or one asks for each join, a via each, as
-    // before. In the band the first pass keeps the via by the stops, and the
-    // statement names the kept via (reach_tests.rs).
+fn a_statement_or_cuts_that_name_either_join_name_the_shared_via() {
+    // A `no_end_pads` whose `at` names either join by its label, and either
+    // join's `cuts`, choose nothing: the stops choose, the lower strap, the
+    // wire's last stop, reaching the upper one's via, in the band and in the
+    // margin, and the statement names the shared via, and the `cuts` are its
+    // own, as of an aligned via.
     let labelled = |upper: &str, lower: &str, statements: &[&[&str]]| {
         let named: Vec<&str> = statements.iter().flat_map(|s| s.iter().copied()).collect();
         let label = |name: &str| {
@@ -426,52 +441,38 @@ fn a_join_whose_via_the_text_names_keeps_it_in_the_margin() {
         }
         text
     };
-    let upper_via = "t_bias.bias/upper.bias.gate.0.via".to_string();
-    let lower_via = "t_bias.bias/lower.bias.gate.0.via".to_string();
+    let kept = "t_bias.bias/upper.bias.gate.0.via".to_string();
     let at = |text: &str, apart: i64| {
         expanded_marked(text, &[(UPPER, 0), (LOWER, apart)], &[])
             .unwrap_or_else(|e| panic!("{apart}: {e:?}"))
     };
-    // By the stops the lower strap, the wire's last, would keep. Named
-    // alone, the upper one keeps, and the statement names its via, as
-    // before; so with the lower one named, its own.
-    let found = at(&labelled("", "", &[&["u_g"]]), 600);
-    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
-    assert_eq!(released(&found), [vec![upper_via.clone()]]);
-    let found = at(&labelled("", "", &[&["l_g"]]), 600);
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
-    assert_eq!(released(&found), [vec![lower_via.clone()]]);
-    // Both named by one statement: either, by the stops, and the statement
-    // names the kept via, which it named before.
-    let found = at(&labelled("", "", &[&["u_g", "l_g"]]), 600);
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
-    assert_eq!(released(&found), [vec![lower_via.clone()]]);
-    // Each by a statement of its own: a via each, each naming its own.
-    let found = at(&labelled("", "", &[&["u_g"], &["l_g"]]), 600);
-    assert_a_via_each(&found, "t_bias.bias", UPPER, LOWER, true);
-    assert_eq!(
-        released(&found),
-        [vec![upper_via.clone()], vec![lower_via.clone()]]
-    );
-    // In the band, by the stops: the statement names the kept via.
-    let found = at(&labelled("", "", &[&["u_g"]]), 300);
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
-    assert_eq!(released(&found), [vec![lower_via.clone()]]);
-    // A join's own `cuts`: it keeps its via in the margin, with them, as
-    // before; the same on both, either, by the stops.
-    let two = ", cuts = \"two_y\"";
-    let found = at(&labelled(two, "", &[]), 600);
-    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
-    assert_eq!(two_cut_vias(&found), [vec![upper_via.clone()]]);
-    for (upper, lower) in [("", two), (two, two)] {
-        let found = at(&labelled(upper, lower, &[]), 600);
-        assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
-        assert_eq!(two_cut_vias(&found), [vec![lower_via.clone()]]);
+    for apart in [300, 600] {
+        for (named, released_vias) in [
+            (&[&["u_g"][..]][..], vec![vec![kept.clone()]]),
+            (&[&["l_g"][..]][..], vec![vec![kept.clone()]]),
+            (&[&["u_g", "l_g"][..]][..], vec![vec![kept.clone()]]),
+            (
+                &[&["u_g"][..], &["l_g"][..]][..],
+                vec![vec![kept.clone()], vec![kept.clone()]],
+            ),
+        ] {
+            let found = at(&labelled("", "", named), apart);
+            assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+            assert_eq!(released(&found), released_vias, "{apart} {named:?}");
+        }
+        let two = ", cuts = \"two_y\"";
+        for (upper, lower) in [(two, ""), ("", two), (two, two)] {
+            let found = at(&labelled(upper, lower, &[]), apart);
+            assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+            assert_eq!(two_cut_vias(&found), [vec![kept.clone()]], "{apart}");
+        }
+        // The upper join's `cuts` and a statement that names the lower one,
+        // which asked for both joins before: one via, the stops', with both.
+        let found = at(&labelled(two, "", &[&["l_g"]]), apart);
+        assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+        assert_eq!(two_cut_vias(&found), [vec![kept.clone()]], "{apart}");
+        assert_eq!(released(&found), [vec![kept.clone()]], "{apart}");
     }
-    // The upper join's `cuts` and a statement that names the lower one: a
-    // via each.
-    let found = at(&labelled(two, "", &[&["l_g"]]), 600);
-    assert_a_via_each(&found, "t_bias.bias", UPPER, LOWER, true);
 }
 
 #[test]
@@ -541,7 +542,7 @@ fn a_column_in_brackets_beside_a_pair_of_the_margin_is_judged_as_before() {
         .map(|(found, _)| found)
     };
     let found = expand(-2000, 600).unwrap();
-    assert_reaches(&found, "t_outn.outn", lower, upper, false, true);
+    assert_reaches(&found, "t_outn.outn", upper, lower, true, false);
     let before = expand(-2000, 2600).unwrap();
     assert_a_via_each(&before, "t_outn.outn", upper, lower, true);
     let refused = expand(4000, 600).err().unwrap_or_default();

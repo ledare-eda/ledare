@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of two rows' contacts of one wire that the expansion joins on one
-//! via by a reach (reaching.rs; proposals/shared_via_any_offset.md, step
-//! 4), each diagram placed on real rows of NMOS whose drains of "d" face
-//! each other, expanded, and where the rule takes the pair, lowered and its
-//! joint held to joints.rs' checks: the wire's outer join keeping the via;
+//! via by a reach (reaching.rs; proposals/done/shared_via_any_offset.md,
+//! step 4 and the follow-up), each diagram placed on real rows of NMOS
+//! whose drains of "d" face each other, expanded, and where the rule takes
+//! the pair, lowered and its joint held to joints.rs' checks: the wire's
+//! outer join reaching the inner one's via;
 //! the pairs that the block's intents except, a matched group's device's or
 //! a resistance-critical net's, which keep today's refusal, a
 //! `no_matched_enclosures` statement notwithstanding; the grid points at
@@ -209,20 +210,20 @@ fn reaches(
 }
 
 #[test]
-fn two_rows_drains_reach_the_via_of_the_wires_outer_drain() {
+fn two_rows_drains_reach_from_the_wires_outer_drain() {
     // The column before both drains: the one farther from it, the wire's
-    // last stop, keeps the via, the upper one or the lower one; with a
-    // column on each side, neither is the wire's end and the upper one
-    // keeps it, the second column right of the rows' ends, as the drains
-    // stand at the rows' right ends.
+    // last stop, reaches the via of the one nearer it, which keeps it, the
+    // upper one or the lower one; with a column on each side, neither is the
+    // wire's end and the upper one keeps it, the second column right of the
+    // rows' ends, as the drains stand at the rows' right ends.
     let columns = format!(
         "{COLUMN}                right_end(upper, lower, ground),\n                e := \
          column(\"d\", to = \"top\"),\n"
     );
     let both = "wire(\"d\", c, contacts(upper, \"d\"), contacts(lower, \"d\"), e)";
     for pdk in PDKS {
-        for (upper_right, keeps) in [(true, "upper"), (false, "lower")] {
-            let label = format!("{pdk} drains, {keeps} outer");
+        for (upper_right, keeps) in [(true, "lower"), (false, "upper")] {
+            let label = format!("{pdk} drains, {keeps} inner");
             reaches(&label, pdk, 250, upper_right, COLUMN, LATCH, keeps);
         }
         let label = format!("{pdk} drains, two columns");
@@ -333,7 +334,7 @@ fn drains_reach_under_what_two_vias_need_and_at_it() {
     for (pdk, under) in [("gf180mcuD", [5, 515, 520]), ("sky130A", [5, 395, 400])] {
         for offset in under {
             let label = format!("{pdk} drains {offset} nm");
-            reaches(&label, pdk, offset, true, COLUMN, LATCH, "upper");
+            reaches(&label, pdk, offset, true, COLUMN, LATCH, "lower");
         }
     }
 }
@@ -376,11 +377,11 @@ fn too_near(pdk: &str, most: i64) -> String {
 
 #[test]
 fn the_kept_via_draws_the_cuts_that_the_drains_joins_state() {
-    // The upper drain, the wire's last stop, keeps its via, which the lower
-    // one reaches: the via takes the cuts that the reaching join states, or
-    // the keeping one, or both alike, and draws them, two along the stated
-    // axis; two that differ keep today's refusal at both joins, as a pair
-    // whose one via would be asked for two ways.
+    // The upper drain, the wire's last stop, reaches the lower one's via:
+    // the via takes the cuts that the reaching join states, or the keeping
+    // one, or both alike, and draws them, two along the stated axis; two
+    // that differ keep today's refusal at both joins, as a pair whose one
+    // via would be asked for two ways.
     for pdk in PDKS {
         for (upper, lower, along) in [
             ("", ", cuts = \"two_y\"", "y"),
@@ -391,12 +392,12 @@ fn the_kept_via_draws_the_cuts_that_the_drains_joins_state() {
             let wire = format!(
                 "wire(\"d\", c, contacts(upper, \"d\"{upper}), contacts(lower, \"d\"{lower}))"
             );
-            let (lowered, joint) = reaches(&label, pdk, 250, true, COLUMN, &wire, "upper");
-            let [(_, keeping)] = &contacts(&lowered.rows, "upper", "d")[..] else {
-                panic!("{label}: one upper drain");
-            };
-            let [(_, reaching)] = &contacts(&lowered.rows, "lower", "d")[..] else {
+            let (lowered, joint) = reaches(&label, pdk, 250, true, COLUMN, &wire, "lower");
+            let [(_, keeping)] = &contacts(&lowered.rows, "lower", "d")[..] else {
                 panic!("{label}: one lower drain");
+            };
+            let [(_, reaching)] = &contacts(&lowered.rows, "upper", "d")[..] else {
+                panic!("{label}: one upper drain");
             };
             let found = joints::drawn_at(&lowered, keeping, reaching, &joint.via);
             let cuts = &found.stacks[&joint.via];
@@ -444,9 +445,9 @@ fn halves() -> (Vec<Device>, Vec<(&'static str, &'static str)>) {
 #[test]
 fn a_mirror_x_pairs_two_reaching_drains_whose_images_reach_the_same_way() {
     // One wire over both halves, its column on the axis between them: each
-    // half's lower drain, the wire's first or last stop, keeps its via, and
-    // the statement maps each to the other, each reaching drain to the
-    // other, its turn to the other's.
+    // half's lower drain, the wire's first or last stop, reaches the upper
+    // one's via, and the statement maps each to the other, each reaching
+    // drain to the other, its turn to the other's.
     let symmetry = "                mirror_x(columns = {c: c}),\n";
     let wire = "wire(\"d\", contacts(left(upper), \"d\"), contacts(left(lower), \"d\"), c, \
                 contacts(right(upper), \"d\"), contacts(right(lower), \"d\"))";
@@ -473,8 +474,8 @@ fn a_mirror_x_pairs_two_reaching_drains_whose_images_reach_the_same_way() {
         let lower = contacts(&placed.rows, "lower", "d");
         assert_eq!((upper.len(), lower.len()), (2, 2), "{label}");
         assert_eq!(left(&upper[0].1) - left(&lower[0].1), 250, "{label}");
-        let left_joint = joint_of("t.d", "d", &lower[0].0, &upper[0].0);
-        let right_joint = joint_of("t.d", "d", &lower[1].0, &upper[1].0);
+        let left_joint = joint_of("t.d", "d", &upper[0].0, &lower[0].0);
+        let right_joint = joint_of("t.d", "d", &upper[1].0, &lower[1].0);
         let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
         assert_eq!(
             turns(&expanded),
@@ -503,8 +504,8 @@ fn a_mirror_x_pairs_two_reaching_drains_whose_images_reach_the_same_way() {
                 &label,
                 &lowered,
                 joint,
-                &lower[k].1,
                 &upper[k].1,
+                &lower[k].1,
                 true,
                 false,
             );

@@ -658,6 +658,17 @@ impl Expander<'_> {
     fn pairs(&mut self, s: &Symmetry, centre: Option<i64>, name: &str) -> Paired {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+        // The tails that end runs past reaching joins at the wires' ends
+        // (run.rs), which pair as their turns do.
+        let tails: BTreeSet<String> = self
+            .graph
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                Some(node::Kind::Junction(j)) if j.name.ends_with(".tail") => Some(j.name.clone()),
+                _ => None,
+            })
+            .collect();
         let mut push = |a: String, b: String| {
             let key = if a <= b {
                 (a.clone(), b.clone())
@@ -740,7 +751,9 @@ impl Expander<'_> {
                         // A reach's joins are the via that they share,
                         // and its reaching join's turn pairs with its
                         // image's, which reaches as it does, at that
-                        // join's place across and the wire's height.
+                        // join's place across and the wire's height, and
+                        // its tail, where the run ends past it, with its
+                        // image's.
                         if let Some(q) = image
                             && (p.reach.is_some() || q.reach.is_some())
                         {
@@ -750,6 +763,11 @@ impl Expander<'_> {
                                 && !b.keeps
                             {
                                 push(a.turn.clone(), b.turn.clone());
+                                let tail = |turn: &str| turn.replace(".turn", ".tail");
+                                let (ta, tb) = (tail(&a.turn), tail(&b.turn));
+                                if tails.contains(&ta) && tails.contains(&tb) {
+                                    push(ta, tb);
+                                }
                             }
                         }
                         match (&p.node, image) {
