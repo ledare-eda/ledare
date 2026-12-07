@@ -274,7 +274,8 @@ def bounded(
     interrupted, it is stopped with every process that it started
     (`_stop`), at the deadline a `Stopped` that names it as `what`. No
     `with` holds the process, whose exit waits for it however long: where
-    it can't be stopped, `_stop` raises, and nothing waits for it."""
+    its group refuses the signal and doesn't go within `_stop`'s bounded
+    waits, `_stop` raises, and nothing waits for it after."""
     if deadline is None:
         return subprocess.run(argv, capture_output=True, text=True, check=False)
     process = subprocess.Popen(

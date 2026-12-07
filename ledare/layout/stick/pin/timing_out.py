@@ -40,8 +40,8 @@ def timing_out(
     a `subprocess.TimeoutExpired`, so that `bounded` stops it, with its
     group, as at its deadline, while it runs: the deadlines that the
     picked processes were given, in order. Every other process runs to its
-    end without its deadline, so that no test waits on the machine's
-    speed."""
+    end without its deadline, so that the machine's load can't decide
+    which process times out."""
     given: list[float | None] = []
     # The stand-ins started, until their first wait: a process whose start
     # fails is none of them.
