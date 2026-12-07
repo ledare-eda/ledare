@@ -622,8 +622,8 @@ solver's action's result, keyed by its request, which serves each pool, block
 and branch that asks for it where path mapping is set and the cache still holds
 it. A call is a measure at a condition; it may plan several simulations, over a
 search's stages, several calls may read one session, and an instance's
-`at = pvt(...)` simulates at another condition than its test's. A group cites
-several calls. A call that failed has a status and perhaps no plot. So what
+`at = pvt(...)` simulates at another condition than its test's. A group can cite
+zero or more calls. A call that failed has a status and perhaps no plot. So what
 joins the levels is links that are written, a verdict to its calls and a call to
 the plots that it read and the condition that they were simulated at; and what
 was simulated, a block, its netlist and a sweep's variant's parameters, is the
