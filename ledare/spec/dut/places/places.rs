@@ -12,12 +12,17 @@
 //! with an [`Error`] without panicking rather than mirroring Python's
 //! incidental exceptions or clamped slices.
 //!
-//! Like the net-name walk that it reuses, it refuses a hierarchy deeper than
-//! `net_names::LEVELS`, 300 levels, with Python's RecursionError, where
-//! places.py walked a few hundred levels further. The drawing program refuses
-//! such a hierarchy too (ledare/layout/draw/row_cells.rs, `LEVELS`), so no
-//! cell of one is drawn, and neither the drawn nor the extracted path of a
-//! block under test, both of which read a drawn cell, meets the limit.
+//! It refuses a circuit nested deeper than `net_names::LEVELS`, 300 levels,
+//! with Python's RecursionError, where places.py walked a few hundred levels
+//! further, to Python's recursion limit: deliberately, as every Rust walk of a
+//! circuit in Ledare refuses one (the net-name walk that it reuses, which the
+//! extraction tool and sign-off read, and the drawing program,
+//! ledare/layout/draw/row_cells.rs's `LEVELS`), and as walking deeper here
+//! alone would mean a second copy of the net-name walk
+//! (docs/proposals/block_under_test_in_rust.md, "What it doesn't carry over").
+//! No block or fixture nests near it; a block under test reaches it only where
+//! a test draws and extracts a shallower circuit than the block's schematic
+//! with the same flat netlist, and its check then fails with that error.
 //!
 //! - [`drawn`]: the places of a drawn cell's MOSFET fingers, from the cell's
 //!   centre, without the dummies that the cells report.
