@@ -377,26 +377,43 @@ lifetime at 125 °C. Three placements on each PDK by the two lengths: the drains
 a long one; and 800 and 600 nm, a via each. Each signs off by finish, DRC, LVS,
 matching and the electromigration check.
 
-The extraction's resistance from MA's drain to the pin of `out`, by the
-extracted resistors, MB open; MA is the same device in all three:
+The extraction's resistance from each drain to the pin of `out`, by the
+extracted resistors, the other drain open: the whole path, through the drain's
+contacts, its escape, the joint or a via of its own, the wire's run on m2 and
+the column. MA, the upper drain, is the same device in all three placements and
+reaches in the first two, where MB keeps the via:
 
-| PDK | A via of its own | Reaching, short piece | Reaching, long piece |
-| -- | -- | -- | -- |
-| gf180mcuD | 6.84 Ω | 6.97 Ω, +1.9% | 6.98 Ω, +2.1% |
-| sky130A | 37.27 Ω | 37.51 Ω, +0.6% | 37.68 Ω, +1.1% |
+| PDK | Drain | A via each | Short piece | Long piece |
+| -- | -- | -- | -- | -- |
+| gf180mcuD | MA, reaching | 6.84 Ω | 6.97 Ω | 6.98 Ω |
+| gf180mcuD | MB, keeping | 6.97 Ω | 7.02 Ω | 9.26 Ω |
+| sky130A | MA, reaching | 37.27 Ω | 37.51 Ω | 37.68 Ω |
+| sky130A | MB, keeping | 37.44 Ω | 37.31 Ω | 37.30 Ω |
 
-The differences hold the wire's run on m2 to the pin too, which moves with the
-drains. The piece's own metal is under two squares of m1 at the band's end on
-either PDK, under 0.2 Ω at m1's 0.090 Ω and 0.125 Ω a square. Magic leaves each
-net reduced to its terminals, so the piece isn't parted from the escape and the
-pad. Neither PDK's figure passes a few percent of the drain's own path.
+The placements differ in more than the piece: MB's length moves its drain, and
+with it the kept via's place and the m2 run from the column. So the differences
+are of whole paths: MA's is 0.13 and 0.14 Ω longer than with a via of its own on
+gf180mcuD, 1.9 and 2.1%, and 0.24 and 0.41 Ω on sky130A, 0.6 and 1.1%, while
+MB's, which no piece joins, measures 6.97, 7.02 and 9.26 Ω on gf180mcuD. Magic
+leaves each net reduced to its terminals, so the extraction doesn't part the
+piece from the rest of the path.
+
+Of the drawn metal, the length that the reach adds to MA's path runs along the
+track from the reaching escape's edge to the kept via's nearest cut, on m1 at
+least as wide as the escape, the piece's and the region's and pad's beside it: 5
+and 255 nm on gf180mcuD, short and long, and 0 and 70 nm on sky130A, whose short
+placement stands a cut over the reaching escape. That is at most 1.1 squares of
+the escape's width, 0.10 Ω at gf180mcuD's 0.090 Ω a square and 0.06 Ω at
+sky130A's 0.125 Ω. The piece's drawn rectangle is longer, 515 by 140 nm in
+sky130A's long placement, as it runs from the turn into the kept via's pad.
 
 The electromigration check holds the one via, which carries both drains' 100 uA
 through its two cuts: 0.050 mA a cut on gf180mcuD, 0.28 of via1's 0.18 mA at 125
-°C, and 0.052 mA a cut on sky130A, 0.48 of 0.108 mA, where a via each holds its
-busier one at 0.22 and 0.43. So the one via reaches its limit at about 360 uA
-together on gf180mcuD and 210 uA on sky130A at that temperature, and the piece
-carries one drain's current, as its escape does. All six pass.
+°C, GF180MCU's figure, and 0.052 mA a cut on sky130A, 0.48 of 0.108 mA, Ledare's
+estimate at 125 °C, GF180MCU's derating with temperature applied to SKY130's
+figure at 90 °C (`estimated_electromigration_at_125c`). With a via each, the
+busier via holds 0.22 and 0.43 of the same figures. The piece and each escape
+carry one drain's current. All six pass.
 
 ### Not measured
 

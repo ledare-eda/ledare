@@ -1226,8 +1226,9 @@ rust_test(
 # and, where the rule takes the pair, lowered and held to the joint's
 # checks; the pairs that the block's intents except, refused as today.
 # Alone (2026-12-07), 6.2 s at a 1-minute load of 2 to 5 on 18 cores and 19.0 s
-# beside four single-threaded sweeps, so about 38 s in a full run at the most:
-# medium, whose 300 s holds four times that, as small's 60 s doesn't. See
+# beside four single-threaded sweeps, so about 38 s in a full run at the most;
+# with the stated cuts' cases, 8.3 s alone at a load of 3: medium, whose 300 s
+# holds four times that, as small's 60 s doesn't. See
 # decisions/netlists_and_simulation.md, "A test's size is the least whose
 # timeout ...".
 rust_test(

@@ -1641,9 +1641,9 @@ ledare_exceptions(
 # centred, so the two lengths place the drains apart across. Its use drives
 # `current` into out, which the two sink, their gates at the supply: the DC
 # state at which the electromigration check holds the one via that they
-# share, and the extraction gives each drain's resistance to the wire, by
-# which the piece was qualified (the proposal's "Two rows' drains on a
-# piece"). Three placements on each PDK: `drains_reached` a short piece, 250
+# share, and the extraction gives each drain's whole path's resistance to
+# the wire's pin, by which the joint of contacts was qualified (the
+# proposal's "Two rows' drains on a piece"). Three placements on each PDK: `drains_reached` a short piece, 250
 # nm on gf180mcuD and 150 nm on sky130A, `drains_reached_long` a long one,
 # 500 and 375 nm, each under what two vias need, and `drains_reached_apart`
 # a via each, 800 and 600 nm, for the drains' resistance with a via of their

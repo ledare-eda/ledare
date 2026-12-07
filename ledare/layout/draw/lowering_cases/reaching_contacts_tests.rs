@@ -9,10 +9,11 @@
 //! the pairs that the block's intents except, a matched group's device's or
 //! a resistance-critical net's, which keep today's refusal, a
 //! `no_matched_enclosures` statement notwithstanding; the grid points at
-//! the aligned boundary and on each side of what two vias need; and a
-//! `mirror_x` whose images reach the same way. The expansion's own tests
-//! hold the rest of the rule on moved contacts (stick/expansion's
-//! reach_tests.rs).
+//! the aligned boundary and on each side of what two vias need; the cuts
+//! that either join states, which the kept via draws, and two that differ,
+//! which keep today's refusal; and a `mirror_x` whose images reach the same
+//! way. The expansion's own tests hold the rest of the rule on moved
+//! contacts (stick/expansion's reach_tests.rs).
 
 use cell_rust_proto::ledare::Shape;
 use expansion_cases::joints::{self, Joint};
@@ -355,6 +356,83 @@ fn drains_reach_under_what_two_vias_need_and_take_a_via_each_from_it_on() {
         let label = format!("{pdk} drains {from} nm");
         let placed = placed_at(&label, pdk, from, true, Intents::default(), COLUMN, LATCH);
         a_via_each(&label, placed).unwrap_or_else(|said| panic!("{label}: refused: {said}"));
+    }
+}
+
+/// The axis of two cuts: "x" where they stand side by side, "y" where one
+/// stands above the other.
+fn axis(cuts: &[joints::R]) -> &'static str {
+    match cuts {
+        [a, b] if a.1 == b.1 && a.0 != b.0 => "x",
+        [a, b] if a.0 == b.0 && a.1 != b.1 => "y",
+        _ => "neither",
+    }
+}
+
+/// Today's refusal of the upper and the lower drain of "d" `most` nm
+/// apart across on `pdk`, each unmarked, on the wire of "d" on `t`.
+fn too_near(pdk: &str, most: i64) -> String {
+    let (two, why, escape) = match pdk {
+        "gf180mcuD" => (
+            520,
+            "their via1 cuts are 260 nm with 260 nm between them",
+            230,
+        ),
+        _ => (
+            400,
+            "their pads on m1 are at least 260 nm across with 140 nm between them",
+            140,
+        ),
+    };
+    format!(
+        "one of `upper`'s contacts of \"d\" and one of `lower`'s contacts of \"d\", which the \
+         wire of \"d\" on `t` takes, stand too near across for a via each and not aligned for \
+         one via that both share: their vias can stand at most {most} nm apart across, and two \
+         vias need {two} nm, as {why}; and one via that both share needs their windows to \
+         overlap across by {escape} nm, the width of its escapes on m1, and they don't overlap: \
+         put each row's contacts on a track of its own, and join the two tracks' wires of \"d\" \
+         by the net's column"
+    )
+}
+
+#[test]
+fn the_kept_via_draws_the_cuts_that_the_drains_joins_state() {
+    // The upper drain, the wire's last stop, keeps its via, which the lower
+    // one reaches: the via takes the cuts that the reaching join states, or
+    // the keeping one, or both alike, and draws them, two along the stated
+    // axis; two that differ keep today's refusal at both joins, as a pair
+    // whose one via would be asked for two ways.
+    for pdk in PDKS {
+        for (upper, lower, along) in [
+            ("", ", cuts = \"two_y\"", "y"),
+            (", cuts = \"two_x\"", "", "x"),
+            (", cuts = \"two_x\"", ", cuts = \"two_x\"", "x"),
+        ] {
+            let label = format!("{pdk} drains, cuts{upper}{lower}");
+            let wire = format!(
+                "wire(\"d\", c, contacts(upper, \"d\"{upper}), contacts(lower, \"d\"{lower}))"
+            );
+            let (lowered, joint) = reaches(&label, pdk, 250, true, COLUMN, &wire, "upper");
+            let [(_, keeping)] = &contacts(&lowered.rows, "upper", "d")[..] else {
+                panic!("{label}: one upper drain");
+            };
+            let [(_, reaching)] = &contacts(&lowered.rows, "lower", "d")[..] else {
+                panic!("{label}: one lower drain");
+            };
+            let found = joints::drawn_at(&lowered, keeping, reaching, &joint.via);
+            let cuts = &found.stacks[&joint.via];
+            assert_eq!(axis(cuts), along, "{label}: {cuts:?}");
+        }
+        let label = format!("{pdk} drains, cuts that differ");
+        let wire = "wire(\"d\", c, contacts(upper, \"d\", cuts = \"two_x\"), contacts(lower, \
+                    \"d\", cuts = \"two_y\"))";
+        let placed = placed_at(&label, pdk, 250, true, Intents::default(), COLUMN, wire);
+        let said = reaching::expanded(&placed).err().unwrap_or_default();
+        assert_eq!(
+            said.matches(&too_near(pdk, 250)).count(),
+            2,
+            "{label}: {said}"
+        );
     }
 }
 

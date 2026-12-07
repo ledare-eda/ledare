@@ -10506,30 +10506,36 @@ group's device, one whose mark a `no_matched_enclosures` statement clears, and
 two of a resistance-critical net; the expansion's reach_tests.rs holds the rest
 on moved drains; and the fixture `drains_reached` in framework_tests/private,
 whose two NMOS sink a use's 100 uA through one shared via, signs off by finish,
-DRC, LVS, matching and the electromigration check on both PDKs, by which the
-piece was qualified before the rule was on: it adds about 2% to a drain's
-extracted resistance to the wire's pin on gf180mcuD and about 1% on sky130A, and
-the shared via carries 0.28 and 0.48 of its limit at 125 °C (the proposal's
-"What was measured", "Two rows' drains on a piece"). No block's expansion golden
-or layout golden changed (2026-12-07, `//framework_tests/...`), as a block that
-draws has no pair in the band, which the expansion refused before. *Rejected:*
-the exception by `Contact.matched` (it follows the enclosure, as above);
-recording each contact's devices in the placed rows (a change of the rows'
-message and of the devices' terminals, for the pairs of a row that holds a
-matched group's member beside a device of none on one net); a word or a keyword
-that asks for the piece (the offset that it answers isn't in the text, a word
-would be written on one PDK and not the other, and facing joins share a via
-already); the lowering choosing between one via and two (it takes a graph and
-places it, and a second lowering where the first failed costs its time and may
-fail for another cause); one via for every two rows' joins however far apart (a
-long piece blocks the escapes' metal across the track and moves layouts that
-draw, the folded cascode's among them); the via always at the upper join (where
-the lower is the wire's last stop, the run would end short of it, and the pin
-with it); reaching only by the bound before step 1 (matched straps 520 to 720 nm
-apart on gf180mcuD would still fail); the margin past the figures in this step
-(it takes pairs that draw: step 5); the image condition judged by expanding
-again without the pairs that fail it (each such pair is refused either way, as a
-candidate that the rule doesn't take keeps the refusal).
+DRC, LVS, matching and the electromigration check on both PDKs, which qualified
+the joint of contacts before the rule was on. The reaching drain's whole
+extracted path to the wire's pin is 0.13 and 0.14 Ω longer than with a via of
+its own on gf180mcuD, 1.9 and 2.1%, and 0.24 and 0.41 Ω on sky130A, 0.6 and
+1.1%, across placements whose kept via and m2 run differ too, where the keeping
+drain's path, which no piece joins, measures 6.97 to 9.26 Ω on gf180mcuD. The
+metal that the reach adds, from the reaching escape's edge to the kept via's
+nearest cut along the track, is at most 255 nm, 1.1 squares of the escape's
+width. The shared via carries 0.28 of gf180mcuD's via1 limit at 125 °C and 0.48
+of Ledare's estimate of sky130A's, derated to 125 °C (the proposal's "What was
+measured", "Two rows' drains on a piece"). No block's expansion golden or layout
+golden changed (2026-12-07, `//framework_tests/...`), as a block that draws has
+no pair in the band, which the expansion refused before. *Rejected:* the
+exception by `Contact.matched` (it follows the enclosure, as above); recording
+each contact's devices in the placed rows (a change of the rows' message and of
+the devices' terminals, for the pairs of a row that holds a matched group's
+member beside a device of none on one net); a word or a keyword that asks for
+the piece (the offset that it answers isn't in the text, a word would be written
+on one PDK and not the other, and facing joins share a via already); the
+lowering choosing between one via and two (it takes a graph and places it, and a
+second lowering where the first failed costs its time and may fail for another
+cause); one via for every two rows' joins however far apart (a long piece blocks
+the escapes' metal across the track and moves layouts that draw, the folded
+cascode's among them); the via always at the upper join (where the lower is the
+wire's last stop, the run would end short of it, and the pin with it); reaching
+only by the bound before step 1 (matched straps 520 to 720 nm apart on gf180mcuD
+would still fail); the margin past the figures in this step (it takes pairs that
+draw: step 5); the image condition judged by expanding again without the pairs
+that fail it (each such pair is refused either way, as a candidate that the rule
+doesn't take keeps the refusal).
 
 Beyond those bounds what the lowering draws decides, which the escapes' least
 figures don't give: under a wire on m3, gf180mcuD's matched gate straps' stacks
