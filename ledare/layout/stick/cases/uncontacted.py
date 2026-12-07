@@ -17,7 +17,7 @@ least length or `p.length`:
   the tail to its inner node, gated by inp or inn, and a cascode on casc
   from it to its output (uncontacted_mirrored.stk);
 - `stacks`: two of `series` side by side, of the same outer nets and gates,
-  through x0 and x1, whose names after extraction step 3's test holds
+  through xa and xb, whose names after extraction step 3's test holds
   (uncontacted_stacks.stk, fixture_goldens.py's `UNCONTACTED_STACKS`);
 - `pmos_series`: `series` of PMOS in an n-well, from vdd, whose diffusion
   Magic reads by rules of its own (uncontacted_pmos.stk, fixture_goldens.py's
@@ -99,16 +99,16 @@ def chain(p: CaseParameters, pdk: Pdk) -> str:
 @schematic_script(parameters=CaseParameters)
 def stacks(p: CaseParameters, pdk: Pdk) -> str:
     """Two of `series` side by side, of the same outer nets and gates: MNA0
-    and MNB0 through x0, MNA1 and MNB1 through x1, so that only where each
+    and MNB0 through xa, MNA1 and MNB1 through xb, so that only where each
     inner node is tells them apart (step 3 of proposals/uncontacted_stacks.md,
     uncontacted_stacks.stk)."""
     w, l = p.width, length(p, pdk)
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-    nmos("MNA0", "core", d = "x0", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB0", "core", d = "y", g = "b", s = "x0", b = "vss", w = {w}, l = {l})
-    nmos("MNA1", "core", d = "x1", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB1", "core", d = "y", g = "b", s = "x1", b = "vss", w = {w}, l = {l})
+    nmos("MNA0", "core", d = "xa", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB0", "core", d = "y", g = "b", s = "xa", b = "vss", w = {w}, l = {l})
+    nmos("MNA1", "core", d = "xb", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB1", "core", d = "y", g = "b", s = "xb", b = "vss", w = {w}, l = {l})
     """
 
 

@@ -664,7 +664,7 @@ UNCONTACTED = (
 )
 
 # Two identical series stacks side by side, `MNA0 MNB0 MNB1 MNA1`, their
-# inner nodes x0 and x1 drawn without a contact, at the least length:
+# inner nodes xa and xb drawn without a contact, at the least length:
 # connectivity alone can't tell the two nodes apart, which the names after
 # extraction do (step 3 of proposals/uncontacted_stacks.md); drawn by its
 # names' test alone.
