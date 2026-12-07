@@ -172,3 +172,42 @@ offered the fix: list the column among the strap's joins, or don't take the
 rail on to it. Better, the decide pass could keep two unjoined shapes of one
 net apart as it keeps two nets, or the expansion could join a rail's metal
 taken on past an end to a strap that lands at that end.
+
+## The diagram joined in the gaps alone, measured
+
+`fd_ota.stk` at this note's commit joins its frames in the gaps between them
+alone, with no bus under the frames: each frame's own nets on its own tracks,
+and only these carried across a gap, each to a side column of the next frame
+(or a pass-through track of a frame that a net crosses):
+
+| Gap | Nets carried across |
+| -- | -- |
+| bias, input | `ibias`, `nbias`, `vdd`; `vss` by the straps between bottom rails |
+| input, output | `ibias`, `nbias`, `cmfb`, `xa`, `xb`, `vdd`, `vss` |
+| output, compensation | `xa`, `xb`, `outp`, `outn`, `nbias`, `cmfb`, `vdd`, `vss` |
+| compensation, CMFB | `cm`, `nbias`, `cmfb`, `vdd`, `vss` |
+
+`nbias` and `cmfb` cross the output and compensation frames on a track of each,
+`vdd` crosses the compensation frame on a strap at the output's top rail, `outp`
+crosses the output frame and `outn` and `xb` the compensation frame on a track
+of each. Each frame's subset, its others dropped with everything that names
+them, was drawn at the build's limits (`bazel build --jobs=8
+//blocks/fd_ota:fd_ota_<pdk>_layout`), the decide pass's work read from the
+drawing's record (`--failure`, `--drawn`) where it lowered and `finish` then
+refused the devices of the frames left out; the build's limits are 50 units a
+level of a solve and 200 a metric in all.
+
+| Frames | sky130A | gf180mcuD |
+| -- | -- | -- |
+| bias, input | lowers: decide 46.2 units, single cut 2.5; 597 open orders | lowers: decide 67.6, single cut 1.5; 557 open orders |
+| input, output | fails: the decide pass's single-cut level stops at 50 units; 993 orders, 86 rooms, 22 row gaps, 1751 pads' sides open | fails: the decide pass's budget, 200, spent; 975 orders, 86 rooms, 1711 pads' sides open |
+| output, compensation | solves, then the proof lacks a separation between the output's `ibias` wire on `t_ib34` and the compensation's MIM row (`row.cc`), m2 | lowers: decide 45.7, single cut 0.5; 529 open orders |
+| compensation, CMFB | lowers: decide 59.6, single cut 0.1; 722 open orders | lowers: decide 35.2, single cut 0.06; 581 open orders |
+| bias, input, output | fails: single-cut level at 50; 1127 orders, 1903 pads' sides | fails: single-cut level at 50; 1097 orders, 1886 pads' sides |
+| input, output, compensation | fails: the lengths' level at 50 (63.5 spent); 1816 orders, 2970 pads' sides | fails: single-cut level at 50; 1469 orders, 2379 pads' sides, 134 frame clearances |
+| output, compensation, CMFB | fails: single-cut level at 50; 2831 orders, 4720 pads' sides | fails: budget 200 spent; 2208 orders, 3835 pads' sides, 157 frame clearances |
+| all five | fails: single-cut level at 50; 4771 orders, 158 rooms, 32 row gaps, 4 frame gaps, 7920 pads' sides | fails: single-cut level at 50; 3975 orders, 155 rooms, 6653 pads' sides, 157 frame clearances |
+
+`stick_pin` at its default raised limits (`1000,10000000,11000`) on all five
+frames, on each PDK, was stopped by SIGINT at 30 minutes, inside the free
+lowering, with no result.
