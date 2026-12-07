@@ -9593,29 +9593,32 @@ reads the cell flat:
   and the entry goes where it names no via then. Entries of the same nets and
   reason, which the records can't tell apart, are edited alike. Every other via
   is stated alone, each via of a source layout in one edit, however many
-  findings, placements and cut layers it drew single cuts at, so that a
-  procedural layout's parameters name it once: at its join, a subcell's found in
-  the choices under its def's name, or in one entry of the parameters' `at`,
-  path and name, with its net. A statement's via whose net the cell records no
-  cut of is a conflict in words with its rule, which prescribes nothing.
+  findings, placements and cut layers it drew single cuts at, which a finding
+  gives only where one of its own vias is in it, so that a procedural layout's
+  parameters name it once: at its join, a subcell's found in the choices under
+  its def's name, or in one entry of the parameters' `at`, path and name, with
+  its net. A statement's via whose net the cell records no cut of is a conflict
+  in words with its rule, which prescribes nothing.
 - what the flat report can't see the advice states as rules, worded where they
   apply, and the layout's own validation, whose words name what it refuses, is
   the final check of them: of every statement of nets whole, that a statement of
-  two cuts on those nets goes too, on a join or on the wire, rail or strap that
-  the join inherits its `cuts` from, or a procedural layout's, as a net whole
-  leaves the lowering no cut to choose (the cell records no statement of two
-  cuts, so the advice can't name each); of a stick diagram's, that the nets'
-  partners under its symmetry statements (`mirror_x`, `mirror_y`, `half_turn`)
-  go into `single_cuts` too, as Stick refuses a net there whose partner keeps
-  two cuts (stick/frontend/checks.rs), a rule of the diagram's frames apart from
-  the schematic's pairs that `Layout.state` holds and the advice closes over; of
-  a dropped `cuts`, that it may be a wire's, rail's or strap's that the join
-  inherits (a rail's bare landing takes its strap's, stick/frontend/resolve.rs),
-  which the cell doesn't tell; and of every via stated alone, that its mirror
-  images are stated with it, at their joins or in `at`, as Stick requires a via
-  and its image to say the same and the lowering refuses a via named without the
-  mirror images that it takes alike (rules/via_choices.rs), which a parent's
-  extra cut can keep out of the flat findings.
+  two cuts on those nets goes too, a stick diagram's on a join or on the wire,
+  rail or strap that the join inherits its `cuts` from, a procedural layout's on
+  the words of its script that make the vias, each said in its own layout's
+  terms, as a net whole leaves the lowering no cut to choose (the cell records
+  no statement of two cuts, so the advice can't name each); of a stick
+  diagram's, that the nets' partners under its symmetry statements (`mirror_x`,
+  `mirror_y`, `half_turn`) go into `single_cuts` too, as Stick refuses a net
+  there whose partner keeps two cuts (stick/frontend/checks.rs), a rule of the
+  diagram's frames apart from the schematic's pairs that `Layout.state` holds
+  and the advice closes over; of a dropped `cuts`, that it may be a wire's,
+  rail's or strap's that the join inherits (a rail's bare landing takes its
+  strap's, stick/frontend/resolve.rs), which the cell doesn't tell; and of every
+  via stated alone, that its mirror images are stated with it, at their joins or
+  in `at`, as Stick requires a via and its image to say the same and the
+  lowering refuses a via named without the mirror images that it takes alike
+  (rules/via_choices.rs), which a parent's extra cut can keep out of the flat
+  findings.
 - the test (signoff/cells' advice_validation_tests.rs) applies the edits of each
   scenario that review raised, a renamed child net, across cut layers, existing
   statements of vias, a procedural layout across subcells, its `at` paths,

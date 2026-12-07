@@ -575,10 +575,17 @@ fn whole_words(
 ) -> String {
     const ROOM: &str = "or make room for a second cut";
     const REFUSES: &str = "as `single_cuts` refuses a net stated both whole and at its vias";
-    const TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on \
-                            the wires, rails or straps that they inherit them from, or their \
-                            procedural statements: a net stated whole leaves the lowering no cut \
-                            to choose";
+    // A statement of two cuts, a stick diagram's on a join or on what the
+    // join inherits its cuts from, a procedural layout's on the words of its
+    // script that make vias.
+    let two_cuts = if e.procedural {
+        "drop any `cuts = \"two_x\"` or `\"two_y\"` on the words of its script that make those \
+         nets' vias: a net stated whole leaves the lowering no cut to choose"
+    } else {
+        "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on the wires, rails \
+         or straps that they inherit them from: a net stated whole leaves the lowering no cut to \
+         choose"
+    };
     let here = |cell: &str, subcell: &str, net: &str| {
         cell == e.cell && (e.procedural || subcell == e.subcell) && w.nets.iter().any(|n| n == net)
     };
@@ -775,19 +782,22 @@ fn whole_words(
         if !entry.remove_at.is_empty() {
             out.push(format!("{} out of `at`", quoted(&entry.remove_at)));
         }
+        // What stays of them all, as the drawings give the entries back
+        // together, whether one entry or several share the nets and reason.
         let left = if rest_at.is_empty() {
-            "which leaves it no via: drop it".to_string()
+            ", as every such entry's is".to_string()
         } else {
             format!(
-                "which leaves `nets` {} and `at` {}",
-                quoted(&rest_nets),
-                quoted(&rest_at)
+                "; {} {} in `at`, with `nets` {}",
+                quoted(&rest_at),
+                if rest_at.len() == 1 { "stays" } else { "stay" },
+                quoted(&rest_nets)
             )
         };
         changes.push(format!(
-            "in its parameters' `single_cuts` entry with `nets` {} and the reason \"{}\", whose \
-             `at` its drawings give as {} (each entry of those `nets` and reason alike), take {}, \
-             {left}",
+            "in each of its parameters' `single_cuts` entries with `nets` {} and the reason \
+             \"{}\", whose `at` its drawings give together as {}, take {}, and drop each entry \
+             whose `at` is then empty{left}",
             quoted(&entry.nets),
             entry.why,
             quoted(&entry.at),
@@ -807,7 +817,7 @@ fn whole_words(
             if named.len() == 1 { "its" } else { "their" }
         ));
     }
-    format!("{words}; {TWO_CUTS}; {ROOM}")
+    format!("{words}; {two_cuts}; {ROOM}")
 }
 
 /// `vias` by their source, each via of a layout's drawing once, in their

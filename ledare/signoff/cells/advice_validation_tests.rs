@@ -532,8 +532,8 @@ fn advice_covers_a_net_across_cut_layers() {
         assert!(
             words.contains(
                 "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on the \
-                 wires, rails or straps that they inherit them from, or their procedural \
-                 statements: a net stated whole leaves the lowering no cut to choose"
+                 wires, rails or straps that they inherit them from: a net stated whole leaves \
+                 the lowering no cut to choose"
             ),
             "{words}"
         );

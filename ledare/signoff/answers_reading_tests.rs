@@ -746,10 +746,15 @@ fn strings(items: &[&str]) -> Vec<String> {
 /// mirror images, at their joins or in `at`.
 #[test]
 fn the_advice_says_each_edit() {
+    // The rule of the statements of two cuts on nets stated whole, in each
+    // layout's own words.
     const TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on \
-                            the wires, rails or straps that they inherit them from, or their \
-                            procedural statements: a net stated whole leaves the lowering no cut \
-                            to choose; or make room for a second cut";
+                            the wires, rails or straps that they inherit them from: a net stated \
+                            whole leaves the lowering no cut to choose; or make room for a second \
+                            cut";
+    const SCRIPT_TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on the words of its \
+                                   script that make those nets' vias: a net stated whole leaves \
+                                   the lowering no cut to choose; or make room for a second cut";
     const REFUSES: &str = "as `single_cuts` refuses a net stated both whole and at its vias";
     const MIRROR_JOIN: &str = "and the same on the join of each via's mirror image under the \
                                diagram's symmetry statements, as Stick requires a via and its \
@@ -948,18 +953,19 @@ fn the_advice_says_each_edit() {
             "its 1 single cut on `clk` of subcell `first` of placed block X1's layout, which no \
              via of the routing drew: state that `clk` keeps single cuts in every drawing of \
              placed block X1's layout, by a `single_cuts` entry of its procedural layout's \
-             parameters (`.stk.star`) whose `nets` hold `clk`, with no `at`, and in its \
-             parameters' `single_cuts` entry with `nets` `clk` and `data` and the reason \"w\", \
-             whose `at` its drawings give as `clk_landing` and `data_landing` (each entry of \
-             those `nets` and reason alike), take `clk` out of `nets` and `clk_landing` out of \
-             `at`, which leaves `nets` `data` and `at` `data_landing`, and in its parameters' \
-             `single_cuts` entry with `nets` `clk` and the reason \"w\", whose `at` its drawings \
-             give as `landing2` and `second/tap` (each entry of those `nets` and reason alike), \
-             take `clk` out of `nets` and `landing2` and `second/tap` out of `at`, which leaves \
-             it no via: drop it, {REFUSES}; {TWO_CUTS}"
+             parameters (`.stk.star`) whose `nets` hold `clk`, with no `at`, and in each of its \
+             parameters' `single_cuts` entries with `nets` `clk` and `data` and the reason \"w\", \
+             whose `at` its drawings give together as `clk_landing` and `data_landing`, take \
+             `clk` out of `nets` and `clk_landing` out of `at`, and drop each entry whose `at` is \
+             then empty; `data_landing` stays in `at`, with `nets` `data`, and in each of its \
+             parameters' `single_cuts` entries with `nets` `clk` and the reason \"w\", whose `at` \
+             its drawings give together as `landing2` and `second/tap`, take `clk` out of `nets` \
+             and `landing2` and `second/tap` out of `at`, and drop each entry whose `at` is then \
+             empty, as every such entry's is, {REFUSES}; {SCRIPT_TWO_CUTS}"
         )
     );
     assert!(!words.contains(PARTNERS), "{words}");
+    assert!(!words.contains(TWO_CUTS), "{words}");
     // A conflict, in its words, beside its statement.
     let mut f = finding("clk: via1", vec![], vec![unnamed("top", "", "", "clk")]);
     f.edits = vec![

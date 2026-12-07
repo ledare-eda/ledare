@@ -1510,9 +1510,8 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
     // X1 and X2 place one layout, `half`, whose statement of g whole
     // covers both placements' cuts and its via, said once.
     let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on the \
-                    wires, rails or straps that they inherit them from, or their procedural \
-                    statements: a net stated whole leaves the lowering no cut to choose; or make \
-                    room for a second cut";
+                    wires, rails or straps that they inherit them from: a net stated whole leaves \
+                    the lowering no cut to choose; or make room for a second cut";
     let partners = "naming too any partner that a symmetry statement of the diagram \
                     (`mirror_x`, `mirror_y` or `half_turn`) gives those nets, as Stick refuses a \
                     net of `single_cuts` whose partner under one keeps two cuts";
@@ -1621,10 +1620,13 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
             ..Default::default()
         }
     };
-    let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on the \
-                    wires, rails or straps that they inherit them from, or their procedural \
-                    statements: a net stated whole leaves the lowering no cut to choose; or make \
-                    room for a second cut";
+    let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on the words of its script that \
+                    make those nets' vias: a net stated whole leaves the lowering no cut to \
+                    choose; or make room for a second cut";
+    let stick_two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on \
+                          the wires, rails or straps that they inherit them from: a net stated \
+                          whole leaves the lowering no cut to choose; or make room for a second \
+                          cut";
     let partners = "naming too any partner that a symmetry statement of the diagram \
                     (`mirror_x`, `mirror_y` or `half_turn`) gives those nets, as Stick refuses a \
                     net of `single_cuts` whose partner under one keeps two cuts";
@@ -1656,11 +1658,11 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
              where the routing's via `tail` of subcell `first` of the top cell's layout drew \
              another: state that `clk` keeps single cuts in every drawing of the top cell's \
              layout, by a `single_cuts` entry of its procedural layout's parameters (`.stk.star`) \
-             whose `nets` hold `clk`, with no `at`, which covers that via too, and in its \
-             parameters' `single_cuts` entry with `nets` `clk` and the reason \"a pin's\", whose \
-             `at` its drawings give as `first/landing` (each entry of those `nets` and reason \
-             alike), take `clk` out of `nets` and `first/landing` out of `at`, which leaves it no \
-             via: drop it, as `single_cuts` refuses a net stated both whole and at its vias; \
+             whose `nets` hold `clk`, with no `at`, which covers that via too, and in each of its \
+             parameters' `single_cuts` entries with `nets` `clk` and the reason \"a pin's\", whose \
+             `at` its drawings give together as `first/landing`, take `clk` out of `nets` and \
+             `first/landing` out of `at`, and drop each entry whose `at` is then empty, as every \
+             such entry's is, as `single_cuts` refuses a net stated both whole and at its vias; \
              {two_cuts}"
         )
     );
@@ -1677,7 +1679,7 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
              symmetry statements, as Stick requires a via and its image to say the same; its 1 \
              single cut on `clk` of the top cell's layout, which no via of the routing drew: state \
              that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in its \
-             stick diagram, {partners}; {two_cuts}"
+             stick diagram, {partners}; {stick_two_cuts}"
         )
     );
 }

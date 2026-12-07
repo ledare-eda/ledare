@@ -269,11 +269,12 @@ pub fn advise(findings: &mut [Finding], sources: &BTreeMap<String, Source>) {
     for f in findings.iter_mut() {
         let mut edits: Vec<Edit> = Vec::new();
         // The edits that state its vias alone, in the order of their
-        // reaches.
+        // reaches: each that holds one of its own vias, no statement of a net
+        // whole covering it, and no other.
         let mut met: Vec<Reach> = Vec::new();
         for v in &f.vias {
             let r = reach(&v.cell, &v.subcell);
-            if met.contains(&r) {
+            if met.contains(&r) || whole.get(&r).is_some_and(|nets| nets.contains(&v.net)) {
                 continue;
             }
             if let Some(edit) = alone.get(&r) {

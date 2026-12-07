@@ -384,3 +384,38 @@ fn a_via_of_two_findings_is_stated_alone_once() {
         ["other", "stack"]
     );
 }
+
+/// A finding whose cuts a statement of their net whole covers gives no
+/// edit that states another finding's vias alone, though they share a
+/// drawing: `clk: via1`, whose via `t` an unnamed cut of `clk` on via2
+/// makes whole, gives that statement alone, and `data: via1` the edit that
+/// states `data_landing` alone; in a stick diagram and in a procedural
+/// layout.
+#[test]
+fn a_finding_gives_only_the_edits_of_its_own_cuts() {
+    for procedural in [false, true] {
+        let source = Source {
+            procedural,
+            ..Default::default()
+        };
+        let mut found = vec![
+            finding("clk: via1", vec![via("t", "top", "", "", "clk")], vec![]),
+            finding("clk: via2", vec![], vec![unnamed("top", "", "", "clk")]),
+            finding(
+                "data: via1",
+                vec![via("data_landing", "top", "", "", "data")],
+                vec![],
+            ),
+        ];
+        advise(&mut found, &sources("top", source));
+        assert!(
+            found[0].edits.iter().all(|e| matches!(e, Edit::Whole(_))),
+            "{procedural}: {:?}",
+            found[0].edits
+        );
+        assert_eq!(whole(&found[0].edits)[0].nets, ["clk"]);
+        assert_eq!(found[2].edits.len(), 1, "{:?}", found[2].edits);
+        let a = alone(&found[2].edits);
+        assert_eq!(a[0].vias[0].name, "data_landing");
+    }
+}
