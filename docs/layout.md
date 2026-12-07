@@ -483,7 +483,7 @@ placed = place_rows([
   route the node or to keep a layout as it was. A device of two fingers keeps
   its contacts; two stacks side by side, `vss A x B y B x A vss`, are the
   schematic's to state, a transistor a finger and each stack's node a net of its
-  own, `x0` and `x1`. A matched group's members are compared by where their
+  own, `xa` and `xb`. A matched group's members are compared by where their
   contacts stand, each member's source, and each member's drain, all with a
   contact or all without, so the rows keep a matched group contacted alike:
   where the regions that they would draw without a contact leave some members'

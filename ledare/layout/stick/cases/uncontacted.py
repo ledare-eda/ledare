@@ -132,17 +132,17 @@ def pmos_series(p: CaseParameters, pdk: Pdk) -> str:
 
 @schematic_script(parameters=CaseParameters)
 def stacks_matched(p: CaseParameters, pdk: Pdk) -> str:
-    """`stacks`, MNA0 and MNA1 a matched group, and MNB0 and MNB1: each
-    group's members contacted alike, each drain or each source without a
-    contact, the other side with one (the proposal's "Matched devices and
-    mirrored rows")."""
+    """`stacks`, its inner nodes xa and xb, MNA0 and MNA1 a matched group,
+    and MNB0 and MNB1: each group's members contacted alike, each drain or
+    each source without a contact, the other side with one (the proposal's
+    "Matched devices and mirrored rows")."""
     w, l = p.width, length(p, pdk)
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-    nmos("MNA0", "core", d = "x0", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB0", "core", d = "y", g = "b", s = "x0", b = "vss", w = {w}, l = {l})
-    nmos("MNA1", "core", d = "x1", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB1", "core", d = "y", g = "b", s = "x1", b = "vss", w = {w}, l = {l})
+    nmos("MNA0", "core", d = "xa", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB0", "core", d = "y", g = "b", s = "xa", b = "vss", w = {w}, l = {l})
+    nmos("MNA1", "core", d = "xb", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB1", "core", d = "y", g = "b", s = "xb", b = "vss", w = {w}, l = {l})
     intents([minimal_match(["MNA0", "MNA1"]), minimal_match(["MNB0", "MNB1"])])
     """
 

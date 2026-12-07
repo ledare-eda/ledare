@@ -486,15 +486,15 @@ fn judged(
 }
 
 /// Two stacks side by side, as uncontacted_stacks.stk's row
-/// `MNA0 MNB0 MNB1 MNA1`: MNA0 from vss to x0 and MNB0 from x0 to y, then
-/// MNB1 and MNA1 turned, through x1; the marks `marks`.
+/// `MNA0 MNB0 MNB1 MNA1`: MNA0 from vss to xa and MNB0 from xa to y, then
+/// MNB1 and MNA1 turned, through xb; the marks `marks`.
 fn stacks_row(marks: &[&str]) -> MosRow {
     plan(
         vec![
-            group("MNA0", ("vss", "x0", "a"), 1000),
-            group("MNB0", ("x0", "y", "b"), 1000),
-            group("MNB1", ("x1", "y", "b"), 1000).flip(),
-            group("MNA1", ("vss", "x1", "a"), 1000).flip(),
+            group("MNA0", ("vss", "xa", "a"), 1000),
+            group("MNB0", ("xa", "y", "b"), 1000),
+            group("MNB1", ("xb", "y", "b"), 1000).flip(),
+            group("MNA1", ("vss", "xb", "a"), 1000).flip(),
         ],
         marks,
     )
@@ -502,10 +502,10 @@ fn stacks_row(marks: &[&str]) -> MosRow {
 
 fn stacks_nodes() -> BTreeMap<String, [String; 2]> {
     let devices = vec![
-        transistor("MNA0", mosfet("x0", "a", "vss")),
-        transistor("MNB0", mosfet("y", "b", "x0")),
-        transistor("MNA1", mosfet("x1", "a", "vss")),
-        transistor("MNB1", mosfet("y", "b", "x1")),
+        transistor("MNA0", mosfet("xa", "a", "vss")),
+        transistor("MNB0", mosfet("y", "b", "xa")),
+        transistor("MNA1", mosfet("xb", "a", "vss")),
+        transistor("MNB1", mosfet("y", "b", "xb")),
     ];
     series_nodes(&module(&["y", "a", "b", "vss"], devices, Vec::new()))
 }

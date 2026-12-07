@@ -263,10 +263,10 @@ class UncontactedRuleTest(unittest.TestCase):
             )
             stacks = _devices(
                 tech,
-                ("MNA0", "x0", "a", "vss", 1000, 1, 1),
-                ("MNB0", "y", "b", "x0", 1000, 1, 1),
-                ("MNA1", "x1", "a", "vss", 1000, 1, 1),
-                ("MNB1", "y", "b", "x1", 1000, 1, 1),
+                ("MNA0", "xa", "a", "vss", 1000, 1, 1),
+                ("MNB0", "y", "b", "xa", 1000, 1, 1),
+                ("MNA1", "xb", "a", "vss", 1000, 1, 1),
+                ("MNB1", "y", "b", "xb", 1000, 1, 1),
             )
             with self.subTest(pdk=name):
                 placed = _placed(tech, "MNA MNB MNC", chain)
@@ -279,8 +279,8 @@ class UncontactedRuleTest(unittest.TestCase):
                 self.assertEqual(_uncontacted(placed), [("nmos", (0, 1, 2))])
                 placed = _placed(tech, "MNA0 MNB0 MNB1 MNA1", stacks, ports=("y",))
                 self.assertEqual(_uncontacted(placed), [("nmos", (0, 2))])
-                self.assertFalse(_contacted(placed, "x0"))
-                self.assertFalse(_contacted(placed, "x1"))
+                self.assertFalse(_contacted(placed, "xa"))
+                self.assertFalse(_contacted(placed, "xb"))
                 self.assertTrue(_contacted(placed, "y"))
 
     def test_a_mirrored_row_s_regions_and_its_axis(self) -> None:
