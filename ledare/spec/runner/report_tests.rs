@@ -5423,12 +5423,65 @@ spec(
             extractions: one(),
             expect: Outcome::BothAccept,
         },
+        // Formula subtracting a literal alias from a file-supplied reference
+        // level (`dBV`) records in `dB`: same-unit `dB` range accepted, while
+        // `dB`/`mV` range is refused at both plan and run.
+        Case {
+            name: "formula_subtract_file_dbv_same_unit_range_accepted",
+            spec_src: r#"reference = q("0.001 V")
+alias = reference
+low = r().target - alias
+high = r().target - q("0.0005 V")
+
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "units": test(
+            expect = [between(low, low, high, label = "offset")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("target", -40.0, "dBV")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "formula_subtract_file_dbv_mv_range_refused",
+            spec_src: r#"reference = q("0.001 V")
+alias = reference
+low = r().target - alias
+
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "units": test(
+            expect = [between(low, low, q("1 mV"), label = "offset")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("target", -40.0, "dBV")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "offset: a range's bounds are in one unit, not in dB and mV",
+                expected_plan_errors: 1,
+            },
+        },
     ];
 
     assert_eq!(
         cases.len(),
-        54,
-        "expected all 41 #305 cases plus 13 extra probes"
+        56,
+        "expected all 41 #305 cases plus 15 extra probes"
     );
     for case in &cases {
         run_case(case);

@@ -3493,42 +3493,51 @@ failed the run).
 **When a target's checks are planned (`spec_runner::plan::plan`),
 `ledare/spec/runner/limit_units.rs` checks every `between`, `within` and
 `within_relative` expectation (including values wrapped in `each`, `every` or
-`sum`) whose scalar bounds' units are fixed by the target's files, its planned
-sweeps, non-population measures' declared fields and plain value formulas of
-those, calling the three shared bound predicates in `ledare/spec/recording.rs`
-(`check_between_units`, `check_within_units`,
-`check_within_relative_target_unit`), and refuses before anything simulates if
-the run would refuse those units; every other unit refusal is the run's, after
-simulating.** The check runs once in `plan::plan` before any request is built,
-over the tests and resolved conditions that planning selects
+`sum`) whose required operands have exact scalar units fixed by the target's
+files, its planned sweeps, non-population measures' declared fields and plain
+value formulas of those, calling the three shared bound predicates in
+`ledare/spec/recording.rs` (`check_between_units`, `check_within_units`,
+`check_within_relative_target_unit`), and refuses a resolved bound-unit mismatch
+before anything simulates (even if a run might stop earlier for another reason
+before reaching that expectation); every other unit check is deferred to
+recording after simulating, where it runs if the expectation is reached.** The
+check runs once in `plan::plan` before any request is built, over the tests and
+resolved conditions that planning selects
 (`checked(spec, unsimulated, defers_layout)?.run`, `spec_formulas.expanded`,
-`resolve(&expanded, pdk)`), deduplicating conditions by their swept-axis unit
-signature so large sweeps pay once per distinct axis-unit tuple. A bound is
-eligible iff it is not a crossing bound (`!each`), converts with
+`resolve(&expanded, pdk)`), deduplicating each test's conditions by the unit
+tuple of only the swept axes read by that test's 3-predicate limits so large
+sweeps pay once per distinct relevant axis-unit tuple. An operand is eligible
+iff it is not a crossing bound (`!each`), converts with
 `spec_format::tree(bound, true)` with no statistics and earlier literal aliases
 substituted in place (matching `Formulas::in_place`), every name resolves to an
 exact unit — a non-population measure's non-crossed figure via
 `spec_format::read_path(..., Across::Never)` whose unit is not `"any"`, a plain
-value formula (`formula::Value::Expression` / `Held::Value`) resolved once per
-distinct swept-axis unit signature in written order (`0..spec.formulas.len()`,
-with no recursion across formulas, and with `Held::Table`, `Held::Keyed`,
-`Held::Conditions`, `Held::Unset` and anything that reaches one treated as
+value formula (`formula::Value::Expression` / `Held::Value`) resolved
+iteratively in written order (`0..spec.formulas.len()`, with no recursion across
+formulas, sparse caching of reached axis-independent formulas across the spec,
+and one reused sparse working map cleared per distinct axis signature for
+reached axis-dependent formulas so memory stays linear in the formulas read
+rather than `formulas × signatures`; `Held::Table`, `Held::Keyed`,
+`Held::Conditions`, `Held::Unset` and anything that reaches one are treated as
 `Unknown`), or a framework name (`p()`, `r()`, `pdk()`, `condition()`,
 `condition()["<axis>"]`, `layout()`, `process()`, `schematic()`) read through
 `Scope::named` on the same `Messages` and `BlockUnderTest` the run reads (unset
 or unreadable is `Unknown`, never an error) — and
 `quantity::evaluator::check(&tree, &units)` succeeds (a `check` error is
-`Unknown`). `between` requires both bounds known, `within` requires target and
-tolerance known, and `within_relative` requires target alone known; everything
-else is `Unknown` and left to the run. Refusals report the spec's location
-(`expectation.place`), the shared predicate's exact message (naming the written
-label template under `each(...)` rather than expanding `{}`), and a
-parenthesized provenance note (such as `(r().min_dc_gain is in dB)`) for
-non-fixed sources, deduplicated across conditions. Nothing else is checked at
-plan time: no `at_least`/`at_most`, no label inventory, no one-unit-per-label
-pass, no collision detection, and no imitation of table/keyed selection,
-staging, aggregation or naming, so by construction — and verified by
-`plan_accepts_every_cleanly_recorded_run` in
+`Unknown`). Eligibility applies only to the operands each rule needs: `between`
+requires both bounds known, `within` requires target and tolerance known, and
+`within_relative` requires target alone known (so `within_relative` with an
+eligible scalar target and a crossing fraction is still decided at plan);
+everything else is `Unknown` and deferred to recording if reached. Refusals
+report in spec order (test order, then expectation order, then first refusing
+condition order) with the spec's location (`expectation.place`), the shared
+predicate's exact message (naming the written label template under `each(...)`
+rather than expanding `{}`), and a parenthesized provenance note (such as
+`(r().min_dc_gain is in dB)`) for non-fixed sources, deduplicated across
+conditions. Nothing else is checked at plan time: no `at_least`/`at_most`, no
+label inventory, no one-unit-per-label pass, no collision detection, and no
+imitation of table/keyed selection, staging, aggregation or naming, so by
+construction — and verified by `plan_accepts_every_cleanly_recorded_run` in
 `ledare/spec/runner/report_tests.rs` — whenever the run records cleanly,
 planning accepts. *Rejected:* the re-typing pass of PR #305 (imitated the run's
 selection, staging, aggregation and naming; ten disagreements in two reviews);

@@ -16,11 +16,14 @@
 //! else is treated as unknown and left to the run, preserving the one-sided
 //! guarantee that if the run records cleanly then planning accepts.
 //!
-//! Plain value formulas read by eligible limits are resolved once per distinct
-//! swept-axis unit signature in their written order (`0..spec.formulas.len()`),
-//! matching the non-recursive evaluation order of `spec_format::Values`: a
-//! formula may read only earlier ones, so resolving a formula or a bound never
-//! recurses across formulas.
+//! Plain value formulas read by eligible limits are resolved iteratively in
+//! written order (`0..spec.formulas.len()`), matching the non-recursive
+//! evaluation order of `spec_format::Values`: a formula may read only earlier
+//! ones, so resolving a formula or a bound never recurses across formulas.
+//! Formulas independent of swept axes are cached sparsely once for the spec;
+//! formulas that transitively read a swept axis are resolved into one reused
+//! sparse working map per distinct swept-axis signature, so memory stays linear
+//! in the formulas actually reached rather than `formulas × signatures`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,26 +64,55 @@ pub struct LimitOutcome {
 }
 
 /// Checks every eligible `between`, `within`, and `within_relative` limit of
-/// `planned_tests`, returning every distinct plan error in spec order.
+/// `planned_tests`, returning every distinct plan error in spec order (test
+/// order, then expectation order, then first refusing condition order).
 pub fn check_plan_limits(check: &Check, planned_tests: &[(&Test, Vec<Condition>)]) -> Vec<String> {
     inspect_plan_limits(check, planned_tests).0
 }
 
-/// Memoization slot for one formula in `spec.formulas` under a given swept-axis
-/// unit signature.
-#[derive(Clone)]
-enum FormulaSlot {
-    Pending,
-    Resolved(Option<BoundUnit>),
+/// Resource bounds observed during [`inspect_plan_limits_with_stats`].
+#[cfg(test)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PlanLimitStats {
+    /// Peak combined entries stored in the invariant and axis-dependent sparse
+    /// formula maps at any point during checking.
+    pub peak_formula_cache_entries: usize,
+    /// Total distinct condition signatures actually checked across planned tests.
+    pub conditions_checked: usize,
 }
 
 /// Checks every eligible `between`, `within`, and `within_relative` limit of
-/// `planned_tests`, returning both the deduplicated plan errors and the
-/// per-expectation decision outcomes.
+/// `planned_tests`, returning both the deduplicated plan errors in spec order
+/// and the per-expectation decision outcomes.
 pub fn inspect_plan_limits(
     check: &Check,
     planned_tests: &[(&Test, Vec<Condition>)],
 ) -> (Vec<String>, Vec<LimitOutcome>) {
+    let (errors, outcomes, _stats) = inspect_plan_limits_inner(check, planned_tests);
+    (errors, outcomes)
+}
+
+#[cfg(test)]
+pub(crate) fn inspect_plan_limits_with_stats(
+    check: &Check,
+    planned_tests: &[(&Test, Vec<Condition>)],
+) -> (Vec<String>, Vec<LimitOutcome>, PlanLimitStats) {
+    let (errors, outcomes, (peak_formula_cache_entries, conditions_checked)) =
+        inspect_plan_limits_inner(check, planned_tests);
+    (
+        errors,
+        outcomes,
+        PlanLimitStats {
+            peak_formula_cache_entries,
+            conditions_checked,
+        },
+    )
+}
+
+fn inspect_plan_limits_inner(
+    check: &Check,
+    planned_tests: &[(&Test, Vec<Condition>)],
+) -> (Vec<String>, Vec<LimitOutcome>, (usize, usize)) {
     let has_three_predicate_limit = planned_tests.iter().any(|(test, _)| {
         test.expectations.iter().any(|stated| {
             matches!(
@@ -94,7 +126,7 @@ pub fn inspect_plan_limits(
         })
     });
     if !has_three_predicate_limit {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Vec::new(), (0, 0));
     }
 
     let prepared_formulas = prepare_formulas(check.spec);
@@ -117,12 +149,16 @@ pub fn inspect_plan_limits(
         .map(|t| (t.name.as_str(), t.result.as_str()))
         .collect();
 
-    // Formula units depend only on the target's files/block and the condition's
-    // swept-axis units (never on a test's measures), so cache them across tests
-    // by swept-axis unit signature and resolve only the formulas transitively
-    // read by eligible 3-predicate limits.
-    let mut formulas_by_axes: BTreeMap<Vec<(&str, &str)>, Vec<FormulaSlot>> = BTreeMap::new();
-    let no_slots: [FormulaSlot; 0] = [];
+    // Sparse caches bounded by the formulas actually reached (never
+    // `formulas × signatures`):
+    // - `invariant_formulas` holds reached formulas that never read a swept
+    //   axis (resolved at most once across the entire spec).
+    // - `axis_formulas` is a single reused working map cleared for each
+    //   distinct swept-axis signature.
+    let mut invariant_formulas: BTreeMap<usize, Option<BoundUnit>> = BTreeMap::new();
+    let mut axis_formulas: BTreeMap<usize, Option<BoundUnit>> = BTreeMap::new();
+    let mut peak_formula_cache_entries = 0usize;
+    let mut conditions_checked = 0usize;
 
     let mut errors = Vec::new();
     let mut seen_errors = BTreeSet::new();
@@ -141,56 +177,97 @@ pub fn inspect_plan_limits(
             continue;
         }
 
-        let unique_conditions = deduplicate_conditions(conditions);
         let test_measures = classify_measures(test, &bench_types, &type_results);
-        let needed_formulas =
-            collect_needed_formulas(&prepared_limits, &prepared_formulas, &test_measures);
+        let (needed_formulas, needed_axes) =
+            collect_needed(&prepared_limits, &prepared_formulas, &test_measures);
+        let unique_conditions = deduplicate_conditions(conditions, &needed_axes);
+        conditions_checked += unique_conditions.len();
 
         let mut decided_all = vec![!unique_conditions.is_empty(); prepared_limits.len()];
         let mut refused_any = vec![false; prepared_limits.len()];
+        // Collect per-expectation refusals so errors are emitted strictly in
+        // spec order (test order, then expectation order, then condition order)
+        // even when an earlier signature refuses a later expectation first.
+        let mut slot_errors: Vec<Vec<String>> = vec![Vec::new(); prepared_limits.len()];
 
-        for (axis_key, condition) in unique_conditions {
-            let scope = Scope {
-                messages: check.messages,
-                condition,
-                vdd: 0.0,
-                local: &empty_local,
-                formulas: &empty_values,
-                block: Some(check.block),
-            };
-            let formula_units: &[FormulaSlot] = if needed_formulas.is_empty() {
-                &no_slots
-            } else {
-                let slots = formulas_by_axes
-                    .entry(axis_key)
-                    .or_insert_with(|| vec![FormulaSlot::Pending; prepared_formulas.trees.len()]);
-                resolve_needed_formulas(&prepared_formulas, &needed_formulas, &scope, slots);
-                slots.as_slice()
-            };
-            let resolver = Resolver {
-                check,
-                formula_indices: &prepared_formulas.indices,
-                formula_units,
-                test_measures: &test_measures,
-                scope: &scope,
-            };
-            for (slot, (stated, _, prepared)) in prepared_limits.iter().enumerate() {
-                match resolver.check_limit(stated, prepared) {
-                    LimitCheck::Unknown => {
-                        decided_all[slot] = false;
-                    }
-                    LimitCheck::Accepted => {}
-                    LimitCheck::Refused(message) => {
-                        refused_any[slot] = true;
-                        let formatted = at_place(check.spec_file, stated, &message);
-                        if seen_errors.insert(formatted.clone()) {
-                            errors.push(formatted);
+        if let Some(&first_condition) = unique_conditions.first() {
+            if !needed_formulas.is_empty() {
+                let scope = Scope {
+                    messages: check.messages,
+                    condition: first_condition,
+                    vdd: 0.0,
+                    local: &empty_local,
+                    formulas: &empty_values,
+                    block: Some(check.block),
+                };
+                resolve_invariant_formulas(
+                    &prepared_formulas,
+                    &needed_formulas,
+                    &scope,
+                    &mut invariant_formulas,
+                );
+                peak_formula_cache_entries =
+                    peak_formula_cache_entries.max(invariant_formulas.len());
+            }
+
+            let axis_needed: Vec<usize> = needed_formulas
+                .iter()
+                .copied()
+                .filter(|&idx| prepared_formulas.depends_on_axis[idx])
+                .collect();
+
+            for condition in unique_conditions {
+                axis_formulas.clear();
+                let scope = Scope {
+                    messages: check.messages,
+                    condition,
+                    vdd: 0.0,
+                    local: &empty_local,
+                    formulas: &empty_values,
+                    block: Some(check.block),
+                };
+                if !axis_needed.is_empty() {
+                    resolve_axis_formulas(
+                        &prepared_formulas,
+                        &axis_needed,
+                        &scope,
+                        &invariant_formulas,
+                        &mut axis_formulas,
+                    );
+                    peak_formula_cache_entries = peak_formula_cache_entries
+                        .max(invariant_formulas.len() + axis_formulas.len());
+                }
+                let resolver = Resolver {
+                    check,
+                    formula_indices: &prepared_formulas.indices,
+                    formula_depends_on_axis: &prepared_formulas.depends_on_axis,
+                    invariant_formulas: &invariant_formulas,
+                    axis_formulas: &axis_formulas,
+                    test_measures: &test_measures,
+                    scope: &scope,
+                };
+                for (slot, (stated, _, prepared)) in prepared_limits.iter().enumerate() {
+                    match resolver.check_limit(stated, prepared) {
+                        LimitCheck::Unknown => {
+                            decided_all[slot] = false;
+                        }
+                        LimitCheck::Accepted => {}
+                        LimitCheck::Refused(message) => {
+                            refused_any[slot] = true;
+                            let formatted = at_place(check.spec_file, stated, &message);
+                            if seen_errors.insert(formatted.clone()) {
+                                slot_errors[slot].push(formatted);
+                            }
                         }
                     }
                 }
             }
+            axis_formulas.clear();
         }
 
+        for errs in slot_errors {
+            errors.extend(errs);
+        }
         for (slot, (stated, kind, _)) in prepared_limits.iter().enumerate() {
             outcomes.push(LimitOutcome {
                 test: test.name.clone(),
@@ -202,25 +279,41 @@ pub fn inspect_plan_limits(
         }
     }
 
-    (errors, outcomes)
+    (
+        errors,
+        outcomes,
+        (peak_formula_cache_entries, conditions_checked),
+    )
 }
 
-/// Keeps the first condition for each distinct swept-axis unit signature.
+/// Keeps the first condition for each distinct unit tuple of `needed_axes`.
 ///
 /// Nothing in the eligibility rule reads a condition's corner, temperature
 /// value, supply value, sample number, gradient, or swept axis numeric value;
-/// only swept-axis names and units vary across a test's conditions.
-fn deduplicate_conditions(conditions: &[Condition]) -> Vec<(Vec<(&str, &str)>, &Condition)> {
-    let mut seen: BTreeSet<Vec<(&str, &str)>> = BTreeSet::new();
+/// only the presence and unit of swept axes read by the test's 3-predicate
+/// limits (directly or through their plain value formulas) can vary across
+/// conditions. When `needed_axes` is empty, at most the first condition is
+/// checked in O(1).
+fn deduplicate_conditions<'a>(
+    conditions: &'a [Condition],
+    needed_axes: &BTreeSet<&str>,
+) -> Vec<&'a Condition> {
+    if conditions.is_empty() {
+        return Vec::new();
+    }
+    if needed_axes.is_empty() {
+        return vec![&conditions[0]];
+    }
+    let axes: Vec<&str> = needed_axes.iter().copied().collect();
+    let mut seen: BTreeSet<Vec<Option<&str>>> = BTreeSet::new();
     let mut unique = Vec::new();
     for condition in conditions {
-        let key: Vec<(&str, &str)> = condition
-            .values
+        let key: Vec<Option<&str>> = axes
             .iter()
-            .map(|(name, _, unit)| (name.as_str(), unit.as_str()))
+            .map(|&axis| condition.swept_value(axis).map(|(_, unit)| unit))
             .collect();
-        if seen.insert(key.clone()) {
-            unique.push((key, condition));
+        if seen.insert(key) {
+            unique.push(condition);
         }
     }
     unique
@@ -269,6 +362,12 @@ struct PreparedFormulas<'a> {
     /// Direct earlier formula indices (`< idx`) read by each plain value
     /// formula, in order, matching `Formulas::reads`.
     reads: Vec<Vec<usize>>,
+    /// Swept axis names (`condition()["<axis>"]`) read directly by each plain
+    /// value formula.
+    direct_axes: Vec<Vec<String>>,
+    /// True when a plain value formula reads a swept axis directly or
+    /// transitively through an earlier formula.
+    depends_on_axis: Vec<bool>,
 }
 
 /// Pre-converts `spec.formulas` in written order in O(N log N) time,
@@ -278,12 +377,16 @@ fn prepare_formulas(spec: &Spec) -> PreparedFormulas<'_> {
     let mut literals: BTreeMap<&str, Expr<Location>> = BTreeMap::new();
     let mut trees = Vec::with_capacity(spec.formulas.len());
     let mut reads = Vec::with_capacity(spec.formulas.len());
+    let mut direct_axes = Vec::with_capacity(spec.formulas.len());
+    let mut depends_on_axis = Vec::with_capacity(spec.formulas.len());
     for (at, bound) in spec.formulas.iter().enumerate() {
         let is_first = !indices.contains_key(bound.name.as_str());
         if is_first {
             indices.insert(bound.name.as_str(), at);
         }
         let mut formula_reads = Vec::new();
+        let mut formula_axes = Vec::new();
+        let mut formula_depends_on_axis = false;
         let tree = match &bound.value {
             Some(formula::Value::Expression(expr)) => spec_format::tree(expr, false)
                 .ok()
@@ -297,12 +400,21 @@ fn prepare_formulas(spec: &Spec) -> PreparedFormulas<'_> {
                         literals.insert(bound.name.as_str(), converted.tree.clone());
                     }
                     for (path, _) in spec_format::names(&converted.tree) {
-                        if let [root] = path
+                        if let Some(axis) = spec_format::axis_of(path) {
+                            formula_depends_on_axis = true;
+                            if !formula_axes.iter().any(|seen: &String| seen == axis) {
+                                formula_axes.push(axis.to_string());
+                            }
+                        } else if let [root] = path
                             && let Some(&read_idx) = indices.get(root.as_str())
                             && read_idx < at
-                            && !formula_reads.contains(&read_idx)
                         {
-                            formula_reads.push(read_idx);
+                            if depends_on_axis[read_idx] {
+                                formula_depends_on_axis = true;
+                            }
+                            if !formula_reads.contains(&read_idx) {
+                                formula_reads.push(read_idx);
+                            }
                         }
                     }
                     converted.tree
@@ -311,12 +423,16 @@ fn prepare_formulas(spec: &Spec) -> PreparedFormulas<'_> {
         };
         trees.push(tree);
         reads.push(formula_reads);
+        direct_axes.push(formula_axes);
+        depends_on_axis.push(formula_depends_on_axis);
     }
     PreparedFormulas {
         indices,
         literals,
         trees,
         reads,
+        direct_axes,
+        depends_on_axis,
     }
 }
 
@@ -347,18 +463,22 @@ fn substitute_literals(tree: &mut Expr<Location>, literals: &BTreeMap<&str, Expr
     }
 }
 
-/// Collects the transitive set of formula indices read by `prepared_limits`
-/// (excluding names shadowed by `test_measures`), iteratively without recursing
-/// across formulas, matching `spec_format::Values::get`.
-fn collect_needed_formulas(
-    prepared_limits: &[(&Expectation, &'static str, PreparedLimit)],
-    prepared: &PreparedFormulas<'_>,
+/// Collects both the transitive set of formula indices and the set of swept
+/// axis names read by `prepared_limits` (excluding names shadowed by
+/// `test_measures`), iteratively without recursing across formulas, matching
+/// `spec_format::Values::get`.
+fn collect_needed<'a>(
+    prepared_limits: &'a [(&Expectation, &'static str, PreparedLimit)],
+    prepared: &'a PreparedFormulas<'_>,
     test_measures: &BTreeMap<&str, MeasureKind<'_>>,
-) -> BTreeSet<usize> {
+) -> (BTreeSet<usize>, BTreeSet<&'a str>) {
     let mut stack = Vec::new();
-    let mut seed_tree = |tree: &Expr<Location>| {
+    let mut needed_axes = BTreeSet::new();
+    let mut seed_tree = |tree: &'a Expr<Location>| {
         for (path, _) in spec_format::names(tree) {
-            if let [root] = path
+            if let Some(axis) = spec_format::axis_of(path) {
+                needed_axes.insert(axis);
+            } else if let [root] = path
                 && !test_measures.contains_key(root.as_str())
                 && let Some(&idx) = prepared.indices.get(root.as_str())
             {
@@ -391,29 +511,32 @@ fn collect_needed_formulas(
             }
         }
     }
-    let mut needed = BTreeSet::new();
+    let mut needed_formulas = BTreeSet::new();
     while let Some(idx) = stack.pop() {
-        if !needed.insert(idx) {
+        if !needed_formulas.insert(idx) {
             continue;
+        }
+        for axis in &prepared.direct_axes[idx] {
+            needed_axes.insert(axis.as_str());
         }
         stack.extend(prepared.reads[idx].iter().copied());
     }
-    needed
+    (needed_formulas, needed_axes)
 }
 
-/// Resolves every pending formula in `needed` in ascending written order
-/// (`0..prepared.trees.len()`). Because `needed` is transitively closed and a
-/// formula may read only earlier ones, every formula dependency is already
-/// `FormulaSlot::Resolved` in `slots[..idx]` and no recursion over formulas
+/// Resolves every uncached axis-independent formula in `needed` in ascending
+/// written order (`0..prepared.trees.len()`). Because `needed` is transitively
+/// closed and an invariant formula only reads earlier invariant formulas, every
+/// dependency is already in `invariant_formulas` and no recursion over formulas
 /// occurs.
-fn resolve_needed_formulas(
+fn resolve_invariant_formulas(
     prepared: &PreparedFormulas<'_>,
     needed: &BTreeSet<usize>,
     scope: &Scope<'_>,
-    slots: &mut [FormulaSlot],
+    invariant_formulas: &mut BTreeMap<usize, Option<BoundUnit>>,
 ) {
     for &idx in needed {
-        if matches!(slots[idx], FormulaSlot::Resolved(_)) {
+        if prepared.depends_on_axis[idx] || invariant_formulas.contains_key(&idx) {
             continue;
         }
         let unit = prepared.trees[idx].as_ref().and_then(|tree| {
@@ -425,15 +548,48 @@ fn resolve_needed_formulas(
                     if !rest.is_empty() || read_idx >= idx {
                         return None;
                     }
-                    return match &slots[read_idx] {
-                        FormulaSlot::Resolved(unit) => unit.clone(),
-                        FormulaSlot::Pending => None,
-                    };
+                    return invariant_formulas.get(&read_idx).cloned().flatten();
                 }
                 resolve_framework_name(scope, path)
             })
         });
-        slots[idx] = FormulaSlot::Resolved(unit);
+        invariant_formulas.insert(idx, unit);
+    }
+}
+
+/// Resolves every axis-dependent formula in `axis_needed` (already sorted in
+/// ascending written order) for one condition's swept-axis signature into the
+/// reused working map `axis_formulas`. Earlier invariant dependencies come from
+/// `invariant_formulas` and earlier axis-dependent dependencies come from
+/// `axis_formulas`, with no recursion over formulas.
+fn resolve_axis_formulas(
+    prepared: &PreparedFormulas<'_>,
+    axis_needed: &[usize],
+    scope: &Scope<'_>,
+    invariant_formulas: &BTreeMap<usize, Option<BoundUnit>>,
+    axis_formulas: &mut BTreeMap<usize, Option<BoundUnit>>,
+) {
+    for &idx in axis_needed {
+        let unit = prepared.trees[idx].as_ref().and_then(|tree| {
+            resolve_tree_with(tree, |path| {
+                let [root, rest @ ..] = path else {
+                    return None;
+                };
+                if let Some(&read_idx) = prepared.indices.get(root.as_str()) {
+                    if !rest.is_empty() || read_idx >= idx {
+                        return None;
+                    }
+                    let table = if prepared.depends_on_axis[read_idx] {
+                        &*axis_formulas
+                    } else {
+                        invariant_formulas
+                    };
+                    return table.get(&read_idx).cloned().flatten();
+                }
+                resolve_framework_name(scope, path)
+            })
+        });
+        axis_formulas.insert(idx, unit);
     }
 }
 
@@ -515,7 +671,9 @@ enum LimitCheck {
 struct Resolver<'a> {
     check: &'a Check<'a>,
     formula_indices: &'a BTreeMap<&'a str, usize>,
-    formula_units: &'a [FormulaSlot],
+    formula_depends_on_axis: &'a [bool],
+    invariant_formulas: &'a BTreeMap<usize, Option<BoundUnit>>,
+    axis_formulas: &'a BTreeMap<usize, Option<BoundUnit>>,
     test_measures: &'a BTreeMap<&'a str, MeasureKind<'a>>,
     scope: &'a Scope<'a>,
 }
@@ -618,10 +776,12 @@ impl Resolver<'_> {
             if !rest.is_empty() {
                 return None;
             }
-            return match self.formula_units.get(idx) {
-                Some(FormulaSlot::Resolved(unit)) => unit.clone(),
-                Some(FormulaSlot::Pending) | None => None,
+            let table = if self.formula_depends_on_axis[idx] {
+                self.axis_formulas
+            } else {
+                self.invariant_formulas
             };
+            return table.get(&idx).cloned().flatten();
         }
         resolve_framework_name(self.scope, path)
     }
