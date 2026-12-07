@@ -14,7 +14,7 @@ use dut_records::block::{
     chosen_mismatches, estimated_squares, layout_size, mismatch_choices, ohms, record_resting,
     record_stressed, stress_coefficients, stress_fingers, taken_mismatches, with_stress,
 };
-use dut_records::coupling::{coupling, wiring_coupling};
+use dut_records::coupling::{coupling, coupling_field_bytes, wiring_coupling};
 use dut_records::extracted::{self, EstimatedSquares, Extracted, OwnFill, of_extraction};
 use dut_rust_proto::ledare::dut::BlockUnderTest;
 use records_fixtures_rust_proto::ledare::dut::fixtures::{
@@ -310,16 +310,27 @@ fn coupling_and_wiring_coupling_match_python() {
         if case.error.is_empty() {
             let got = result.unwrap_or_else(|e| panic!("{}: unexpected error {e}", case.name));
             assert_eq!(got, case.expected, "{}: wiring_coupling map", case.name);
-            let holder = BlockUnderTest {
-                coupling: got,
-                ..Default::default()
-            };
+            let wire_bytes = coupling_field_bytes(&got);
             assert_eq!(
-                holder.encode_to_vec(),
-                case.block_bytes,
-                "{}: BlockUnderTest.coupling bytes",
+                wire_bytes, case.block_bytes,
+                "{}: BlockUnderTest.coupling field 15 bytes (upb order)",
                 case.name
             );
+            let decoded: BlockUnderTest =
+                build_decode::decode(&wire_bytes).expect("decode coupling field bytes");
+            assert_eq!(decoded.coupling, got, "{}: decoded round-trip", case.name);
+            if case.name.starts_with("wiring_prefix_keys_") {
+                let buffa_bytes = BlockUnderTest {
+                    coupling: got,
+                    ..Default::default()
+                }
+                .encode_to_vec();
+                assert_ne!(
+                    buffa_bytes, case.block_bytes,
+                    "{}: prefix keys must distinguish upb order from buffa's BTreeMap order",
+                    case.name
+                );
+            }
         } else {
             assert_eq!(
                 result.unwrap_err().to_string(),

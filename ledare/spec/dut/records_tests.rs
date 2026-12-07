@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use buffa::{EnumValue, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
     Cell, ExternalGds, Geometry, Library, Pin, Placement, Rect as ProtoRect, Shape, cell,
 };
@@ -17,6 +17,7 @@ use circuit_rust_proto::ledare::{
     Aggressor, Cards, Connection, Device, Instance, Intent, Module, Mosfet, Netlist, Package,
     PdkResistor, Polarity, Port, Sensitive, SymmetryPair, device, intent, module, port,
 };
+use dut_rust_proto::ledare::dut::{BlockUnderTest, Coupling};
 use estimate_part_rust_proto::ledare::{
     Basis, ClassStress, DiffusionStress, EstimatePart, Firmness, MismatchEstimate, estimate_part,
 };
@@ -32,8 +33,9 @@ use crate::block::{
     record_resting, record_stressed, stress_coefficients, stress_fingers, stress_scale,
     stress_uses, stress_words, taken_mismatches, with_stress,
 };
-use crate::coupling::{self, coupling, wiring_coupling};
+use crate::coupling::{self, coupling, coupling_field_bytes, wiring_coupling};
 use crate::extracted::{self, EstimatedSquares, Extracted, OwnFill, of_extraction, require_lvs};
+use crate::upb_maps::upb_order;
 
 fn qty(value: f64, unit: &str) -> Quantity {
     Quantity {
@@ -1423,4 +1425,78 @@ fn coupling_absolute_differential_schematic_and_wiring() {
         let chosen = chosen_stress(&est, 1, &BTreeSet::new(), &BTreeMap::new()).unwrap();
         assert_eq!(chosen.basis, expected);
     }
+}
+
+#[test]
+fn coupling_field_bytes_writes_both_map_levels_in_upb_order() {
+    let mut keys = vec!["clk", "clkb", "clk_b", "bias", "bias_ref", ""];
+    keys.sort_by(|a, b| upb_order(a, b));
+    assert_eq!(keys, ["bias_ref", "bias", "clk_b", "clkb", "clk", ""]);
+
+    let mut bias_aggrs = BTreeMap::new();
+    bias_aggrs.insert("clk".to_string(), qty(1e-15, "F"));
+    bias_aggrs.insert("clk_b".to_string(), qty(2e-15, "F"));
+    bias_aggrs.insert("clkb".to_string(), qty(0.0, "F"));
+    let mut bias_ref_aggrs = BTreeMap::new();
+    bias_ref_aggrs.insert("clk".to_string(), qty(3e-15, "F"));
+    bias_ref_aggrs.insert("clk_b".to_string(), qty(4e-15, "F"));
+
+    let mut map = BTreeMap::new();
+    map.insert(
+        "bias".to_string(),
+        Coupling {
+            aggressors: bias_aggrs,
+            ..Default::default()
+        },
+    );
+    map.insert(
+        "bias_ref".to_string(),
+        Coupling {
+            aggressors: bias_ref_aggrs,
+            ..Default::default()
+        },
+    );
+
+    let bytes = coupling_field_bytes(&map);
+    // Decodes cleanly back into BlockUnderTest with identical typed maps.
+    let decoded = BlockUnderTest::decode_from_slice(&bytes).unwrap();
+    assert_eq!(decoded.coupling, map);
+
+    // Buffa's lexicographical BTreeMap encoding differs on prefix keys.
+    let buffa_bytes = BlockUnderTest {
+        coupling: map.clone(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    assert_ne!(bytes, buffa_bytes);
+
+    // First entry on the wire must be "bias_ref", with "clk_b" before "clk".
+    let pos_bias_ref = bytes
+        .windows(b"bias_ref".len())
+        .position(|w| w == b"bias_ref")
+        .unwrap();
+    let pos_bias_only = bytes
+        .windows(b"\x04bias\x12".len())
+        .position(|w| w == b"\x04bias\x12")
+        .unwrap();
+    assert!(pos_bias_ref < pos_bias_only);
+    let first_section = &bytes[pos_bias_ref..pos_bias_only];
+    let pos_clk_b = first_section
+        .windows(b"clk_b".len())
+        .position(|w| w == b"clk_b")
+        .unwrap();
+    let pos_clk = first_section
+        .windows(b"\x03clk\x12".len())
+        .position(|w| w == b"\x03clk\x12")
+        .unwrap();
+    assert!(pos_clk_b < pos_clk);
+
+    // Empty coupling produces empty wire bytes; empty Coupling entry writes field 2 length 0.
+    assert!(coupling_field_bytes(&BTreeMap::new()).is_empty());
+    let mut empty_aggr = BTreeMap::new();
+    empty_aggr.insert("ibias".to_string(), Coupling::default());
+    assert_eq!(
+        coupling_field_bytes(&empty_aggr),
+        [0x7a, 9, 0x0a, 5, b'i', b'b', b'i', b'a', b's', 0x12, 0x00]
+    );
 }

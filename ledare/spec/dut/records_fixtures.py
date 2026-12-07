@@ -769,6 +769,35 @@ C5 aux inn 0.5f
 """,
     )
 
+    # Prefix keys at both map levels: victims `bias` / `bias_ref` and
+    # aggressors `clk` / `clk_b` / `clkb`, where upb writes the longer key
+    # before its prefix (`bias_ref` before `bias`, `clk_b` before `clkb`
+    # before `clk`) while buffa's lexicographical BTreeMap writes the prefix
+    # first.
+    nl_prefix = Netlist()
+    prefix_block = nl_prefix.build(
+        "prefix_keys",
+        [
+            bias("bias", no_connect=True),
+            bias("bias_ref", no_connect=True),
+            clock("clk", no_connect=True),
+            clock("clk_b", no_connect=True),
+            clock("clkb", no_connect=True),
+            ground("vss", no_connect=True),
+        ],
+    )
+    prefix_dut = _extracted_caps(
+        pdk,
+        prefix_block,
+        """
+C1 clk.n0 bias.t0 1.25f
+C2 clk_b bias 2.5f
+C3 clkb.n1 bias.n0 0.75f
+C4 clk bias_ref 3.0f
+C5 clk_b.t0 bias_ref.n1 4.5f
+""",
+    )
+
     # Plain block (no sensitive nets) and bias-only block (no aggressors).
     plain = Netlist().build("plain", [out("out", no_connect=True)])
     bias_only = Netlist().build(
@@ -803,6 +832,8 @@ C5 aux inn 0.5f
     add_coupling("pair_schematic", pair, "inp", True)
     add_coupling("partial_hier_inp_diff", partial_dut, "inp", True)
     add_coupling("partial_hier_inp_abs", partial_dut, "inp", False)
+    add_coupling("prefix_keys_bias", prefix_dut, "bias")
+    add_coupling("prefix_keys_bias_ref", prefix_dut, "bias_ref")
 
     def add_wiring(name: str, dut: Block) -> None:
         wc = suite.wiring_cases.add(name=name, dut=dut.package)
@@ -824,6 +855,8 @@ C5 aux inn 0.5f
     add_wiring("wiring_pair_extracted", pair_dut)
     add_wiring("wiring_pair_schematic", pair)
     add_wiring("wiring_partial_hier", partial_dut)
+    add_wiring("wiring_prefix_keys_extracted", prefix_dut)
+    add_wiring("wiring_prefix_keys_schematic", prefix_block)
     add_wiring("wiring_plain", plain)
     add_wiring("wiring_bias_only", bias_only)
     add_wiring("wiring_bare_fails", bare)

@@ -1,12 +1,21 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounding box of a `cell.proto` `Library`'s top cell (`Cell.bbox` on
-//! `from_library(library)`).
+//! Bounding box of a validated `cell.proto` `Library`'s top cell (`Cell.bbox`
+//! on `from_library(library)`).
+//!
+//! Expects a `Library` that the caller has already read and validated: it
+//! checks the structural invariants needed to compute the bounding box
+//! (missing cells, duplicate placement names, cycles, invalid rectangles,
+//! empty cells, and 64-bit coordinate overflow) and does not repeat all of
+//! `from_library`'s record validation (for example, turned-device plate
+//! checks).
 //!
 //! Minimal copy of `geometry::{Rect, Transform}`, `cell_tree::Tree::made`, and
 //! `block_golden::cell_box`, kept local because `//ledare/layout/model`'s
-//! visibility excludes `//ledare/spec/dut`.
+//! visibility excludes `//ledare/spec/dut`. To be folded into the shared
+//! `cell_tree` bounding box (such as `ledare/spec/dut/places/bbox.rs`) when
+//! assembling the program.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -221,7 +230,8 @@ fn begin_cell<'a>(
 }
 
 /// The bounding box of `library`'s top cell over every shape, pin and placed
-/// block, matching `from_library(library).bbox`.
+/// block, matching `from_library(library).bbox` for a `Library` that the
+/// caller has already read and validated.
 pub(crate) fn top_bbox(library: &Library) -> Result<Rect, CellError> {
     let mut messages: HashMap<&str, usize> = HashMap::new();
     for (at, cell) in library.cells.iter().enumerate() {

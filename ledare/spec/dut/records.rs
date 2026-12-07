@@ -14,20 +14,22 @@
 //! `circuit::validate::validate`, `circuit::symmetry::partial`,
 //! `circuit::intents::classified_nets`, `circuit::devices::terminals`,
 //! `estimates::{firmness_words, estimated_words, stresses, stress_cells}`,
-//! `quantity::value_in`, `python_format::{format_g, format_general,
-//! format_fixed, splitlines, true_divide}`, and `ledare_literals::quoted`.
+//! `planned_estimates::basis_words`, `quantity::value_in`,
+//! `python_format::{format_g, format_general, format_fixed, splitlines,
+//! true_divide}`, and `ledare_literals::quoted`.
 //!
 //! Keeps minimal local copies of three helpers whose crates cannot be linked
 //! here without editing existing targets (to be folded in a later cleanup):
 //!
-//! - `words::basis_words` (`estimates.py`'s `BASIS`; `estimates.rs` has
-//!   `firmness_words` and `estimated_words` alone);
-//! - `cell_box` (top-cell bounding box of `cell.proto`'s `Library`, from
-//!   `cell_tree.rs` / `geometry.rs`, whose package visibility excludes
+//! - `cell_box` (top-cell bounding box of a validated `cell.proto` `Library`,
+//!   from `cell_tree.rs` / `geometry.rs`, whose package visibility excludes
 //!   `//ledare/spec/dut`);
 //! - `net_names` (`flat_nets`, `net`, typed-card `capacitors` and pair
 //!   `capacitances`, from `ledare/circuit/net_names.rs`, whose visibility is
-//!   restricted to `symmetry` and `extraction`, and `parasitics.py`).
+//!   restricted to `symmetry` and `extraction`, and `parasitics.py`);
+//! - `upb_maps` (`upb_order`, `varint`, `delimited`, `map`, from
+//!   `ledare/signoff/measure/upb_maps.rs`, whose crate `prepared_rust`
+//!   restricts visibility to `signoff`, `spec/gate`, and `pools`).
 
 #![deny(missing_docs)]
 
@@ -36,7 +38,7 @@ mod cell_box;
 pub mod coupling;
 pub mod extracted;
 mod net_names;
-mod words;
+mod upb_maps;
 
 #[cfg(test)]
 #[path = "records_tests.rs"]

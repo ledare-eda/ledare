@@ -257,7 +257,7 @@ pub fn chosen_stress(
             estimate.name
         ))
     })?;
-    let basis = crate::words::basis_words(estimate.basis).ok_or_else(|| {
+    let basis = planned_estimates::basis_words(estimate.basis).ok_or_else(|| {
         Error::Estimate(format!(
             "{} states no basis, which its words name",
             estimate.name
@@ -519,7 +519,7 @@ pub fn chosen_mismatch(
             estimate.name
         ))
     })?;
-    let basis = crate::words::basis_words(estimate.basis).ok_or_else(|| {
+    let basis = planned_estimates::basis_words(estimate.basis).ok_or_else(|| {
         Error::Estimate(format!(
             "{} states no basis, which its words name",
             estimate.name
@@ -605,6 +605,13 @@ pub fn taken_mismatches(
 /// cell name (`dut.py`'s `BlockUnderTest.cells` via
 /// `stress_estimates.coefficients`).
 ///
+/// Unlike `dut.py`'s `stress_estimates.coefficients(pdk, stressed or None)` —
+/// which falls back to loading the PDK's own stress-estimate coefficient files
+/// when `stressed` is empty — this helper takes resolved parts only and
+/// returns an empty vector for an empty slice. The caller assembling
+/// `BlockUnderTest` resolves that fallback and passes the PDK's default stress
+/// parts when no override list was loaded.
+///
 /// # Errors
 ///
 /// Returns [`Error::PdkEstimate`] if `estimates::stress_cells` fails.
@@ -684,10 +691,16 @@ pub fn check_library_top(
 /// The bounding-box size of `library`'s top cell over every shape, pin and
 /// placed block (`block.py`'s `layout_size(read_cell(library))`).
 ///
+/// Expects a `Library` that the caller has already read and validated: this
+/// computes the bounding box over shapes, pins and placements without
+/// repeating all of Python `from_library`'s cell-record checks (such as
+/// turned-device plate validation).
+///
 /// # Errors
 ///
-/// Returns [`Error::Cell`] if `library` is malformed or its top cell (or a
-/// placed cell) is empty or overflows 64 bits.
+/// Returns [`Error::Cell`] if `library` fails structural bounding-box checks
+/// (missing cell, duplicate placement name, cycle, invalid rectangle, empty
+/// cell, or 64-bit coordinate overflow).
 pub fn layout_size(library: &Library) -> Result<LayoutSize, Error> {
     let bbox =
         crate::cell_box::top_bbox(library).map_err(|error| Error::Cell(error.to_string()))?;

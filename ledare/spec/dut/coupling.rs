@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use buffa::DefaultInstance;
+use buffa::{DefaultInstance, Message};
 use circuit::intents::{Classification, classified_nets};
 use circuit::modules::Modules;
 use circuit::symmetry;
@@ -203,4 +203,39 @@ pub fn wiring_coupling(
         );
     }
     Ok(found)
+}
+
+/// Field number of `BlockUnderTest.coupling` in `ledare/spec/dut/dut.proto`.
+pub const COUPLING_FIELD: u32 = 15;
+
+/// Encodes `coupling` (`BlockUnderTest.coupling`, field 15) as Python's
+/// protobuf (upb) writes it deterministically: both `BlockUnderTest.coupling`
+/// and each `Coupling.aggressors` map in upb's key order (longer key before
+/// any proper prefix, e.g. `"clk_b"` before `"clk"`), where buffa's ordered
+/// maps write the shorter prefix first.
+///
+/// The returned bytes are the exact wire encoding of field 15 (empty when
+/// `coupling` is empty), so the assembling program can write them in field
+/// 15's place without re-encoding `coupling` through buffa.
+#[must_use]
+pub fn coupling_field_bytes(coupling: &BTreeMap<String, Coupling>) -> Vec<u8> {
+    let mut out = Vec::new();
+    crate::upb_maps::map(
+        COUPLING_FIELD,
+        coupling,
+        |into, entry| {
+            let mut value = Vec::new();
+            crate::upb_maps::map(
+                1,
+                &into.aggressors,
+                |quantity, aggr_entry| {
+                    crate::upb_maps::delimited(2, &quantity.encode_to_vec(), aggr_entry);
+                },
+                &mut value,
+            );
+            crate::upb_maps::delimited(2, &value, entry);
+        },
+        &mut out,
+    );
+    out
 }
