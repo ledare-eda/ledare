@@ -26,6 +26,7 @@
 
 use std::fmt;
 
+pub mod heads;
 pub mod mos;
 pub mod passives;
 pub mod primitives;

@@ -1859,6 +1859,143 @@ the rows' gaps and the routing hold, so that a pad could move the rows); a track
 of the net's own, as downstream blocks drew (a track of height for a node that
 needs no routing).
 
+**A row draws the shared regions that its plan names without a contact, as long
+as the descriptor's figure or as the heads beside them need, its heads placed as
+one problem over the row, a mirrored row's over both halves, and the cell
+records them with its plan; until the rows decide which regions by their rule,
+only Ledare's tests name them (step 2 of proposals/uncontacted_stacks.md).** A
+row's plan holds the joins between its groups, each by the left one's index, a
+mirrored row's with their images, whose regions it draws without a contact
+(`MosRow.uncontacted`, placement.proto's `Plan.uncontacted`). The placement sets
+them of the joins that the declarations name by row
+(`Declarations.uncontacted`), which no front end or host writes: a test adds
+them to the declarations that a front end wrote (drawers/diagram_edits.py's
+`TestEdits`), which every placement of the rows, the build's, the drawing
+program's and each again, reads, as the rows' step and a placement again carry
+them (rows/from_message.rs, draw/lowering.rs). It keeps those whose groups share
+diffusion at one width, neither a dummy, in both halves of a mirrored row, on a
+PDK whose descriptor gives such a region's length (`mos::uncontacted_joins`,
+native.rs's `uncontacted_of`), so that a region and its image are both drawn
+without a contact or both with one, a region stepped between two widths keeps
+its contact, a geometry of its own, and a descriptor without the figure draws
+every region contacted (pdks_and_tools.md, "A PDK's descriptor gives the length
+of a region between two gates that the rows draw without a contact, ..."); a
+join that no two groups make is refused. Step 4 replaces the tests' naming with
+the rule, the mark `.` and the refusals.
+
+`mos_row` draws such a region as the diffusion between the gates alone: no
+contact, strap, pad or terminal, so that `contacts(row, net)` has none of it to
+give and #228's growth no pad to size, its diffusion of the net between its
+groups, which the region carries, as no contact gives it (`regions_diff`). Its
+length is the descriptor's `uncontacted_nm`, or what the heads beside it need,
+on the grid, where a contacted region's is `shared_nm`, a matched group's
+straps' need or `head_spacing`'s, as before.
+
+The heads: where a row has such a region, the rows place its heads, the merged
+heads that `mos_row` draws, one per run of groups on a gate net, as one problem
+over the row in its upright frame (devices/heads.rs, from what `mos_row` draws,
+`placed_sketches`):
+
+- **What may move.** Each head may stand off the centre of its run of gates on
+  the grid, left by no more than its poly reaches past that run on the right
+  when centred and right by no more than it reaches on the left, which differ by
+  a grid step where its centre snaps (an unmatched 285 nm gate on gf180mcuD
+  reaches 40 nm left and 35 nm right), so that its poly still covers its gates
+  (`head_offsets`). A head with the matched enclosure doesn't move, as its
+  straps and its members' surroundings are to stay alike, nor one drawn whole
+  across a mirrored row's axis.
+- **What must hold.** Between every two neighbouring heads, across the fixed gap
+  or the region without a contact between them, poly's least space and, where
+  either is matched, each strap's drawn space, measured on the heads as drawn at
+  their places, their straps and a gate terminal's strap on "m1" among them
+  (`head_reaches`). A contacted region keeps the length that the rows give it
+  with centred heads, so a head moves into it only as far as that length still
+  holds; a region without a contact is at least the figure. At a mirrored row's
+  axis, where the halves' last heads are two, those spaces hold between them as
+  placed, the right one reflected, across the contacted region there or the
+  halves' gap, which keep their lengths and `axis_clearance`.
+- **What it chooses.** The regions without a contact shortest in sum; then the
+  heads nearest their centres in sum; then the heads read left to right, the
+  left half's and then the right half's in its own frame, each nearest its
+  centre first, left of it before right of it by as much.
+- **A mirrored row** is one problem over both halves: each half's heads are its
+  own, in its own frame, which may run unlike its image's where gate nets have
+  no image (building_tests.rs's `heads`), and a region without a contact and its
+  image take one length, the longer that either half's heads need, counted once.
+
+The solution is exact over the problem as modelled: dynamic programming over the
+groups' places, a state the places of the heads that hold the group at that
+place in each half, its cost the three criteria in turn, the third a vector of
+each head's rank among its places, which every way to a state has filled for the
+same heads (devices/heads.rs's `placed`). Every head's reaches are measured
+where it stands, but one: a head of a mirrored row whose run spans a region
+without a contact whose image stands between two heads of the other half, the
+other half setting the region's length and so its span. It may not move, and is
+held to an envelope, the most that it reaches at any length that the region
+could take, as its contacts' places move with its span; the envelope is
+conservative, and can rule out a shorter placement that the head as drawn would
+keep (a gf180mcuD probe of three groups a half, the left's matched, chose 355
+and 260 nm where 300 and 260 nm kept every space). Such a head is refused where
+its span is shorter than its contacts need, as its place would then move with
+the region's length (`placed_sketches`), which no head on either PDK is: its two
+gates and the region between them are longer than its contacts' poly. A place's
+states are the products of the halves' heads' places there, so a row that isn't
+mirrored takes its places times P² steps at most, and a mirrored one its places
+times P⁴, P the most places of a head, 37 on sky130A at the least length; each
+step copies its cost, the vector of a rank a head, and on a tie compares two of
+them whole, so the work is at most those steps times H, the row's heads, as is
+the memory that the states' costs hold. The review measured mirrored rows of 20,
+64 and 128 heads a half, 37 places each, at 2.4, 8.7 and 19.2 CPU seconds, 103
+MB at 128, and a row of 1,000 heads that isn't mirrored at 0.13 s. A row with no
+region without a contact draws as before, every head centred, byte for byte. By
+that arithmetic an isolated pair of gate nets draws the region at the figure,
+260 nm on gf180mcuD and 210 nm on sky130A at the least length, gf180mcuD's heads
+20 nm left and 40 nm right, the first nearest its centre; a chain of three's two
+regions at 280 nm each on gf180mcuD and 300 nm on sky130A, its middle head
+centred; and two matched gf180mcuD groups 360 nm long at 355 nm, their matched
+pads 50 nm past their gates and "m1"'s drawn space, where `head_spacing`'s
+allowance of a grid step for a centred head of unknown place gives 370 nm.
+
+The cell records them with the row's plan (cell.proto's
+`TransistorRow.uncontacted`, finishing_records.rs), and sign-off draws the row
+again from its record (`building::redrawn`), its regions without a contact as
+recorded and its heads placed by the same rule, of the row's plan, the
+descriptor and the cell's records of the rows' figures kept at the PDK's least
+and the nets that keep single cuts (`least_rows`, `single_cuts`;
+signoff/cells/sources.rs), by which the rows drew it; a record without them,
+every cell before them, draws every region contacted, as it was drawn. Python's
+values of the plan and the record carry them too (native.py's `MosRow`,
+cell.py's `TransistorRowRecord`).
+
+The tests: devices/heads_tests.rs holds the problem case by case, on each PDK's
+descriptor (the pair, its tie-break, the chain's middle, the review's four gates
+of sky130A, 150, 280, 280 and 150 nm long, the outer regions without a contact
+and the middle one contacted, matched heads, a head that reaches unlike amounts
+on its two sides, a descriptor without the figure and a step, which draws and
+keeps its contact) and the solver on problems of its own (a fixed gap that holds
+its heads, a mirrored row's axis); rows/building_tests.rs a mirrored row of
+unlike heads, a head across the axis and the halves' last heads across a
+contacted axis region, and a recorded row drawn again; and
+stick/cases/uncontacted_check_test\_<pdk> draws a series pair, a chain of three,
+a mirrored pair of stacks and a matched pair, at the least length and twice it,
+of the narrowest fingers that hold a contact, through DRC, LVS and the sign-off
+checks, which read the record, and fail without it: the contact coverage leaves
+the regions out however the cell tiles them, and the source's distance to its
+taps, whose findings the fixtures' tracks between their rows and taps make,
+holds each least to the case's drawn contacted. *Rejected:* step 1's local rule,
+each head moved away from its region alone (two moved heads met across a
+contacted region, as the review's four gates of sky130A showed, and ties were
+open); `head_spacing`'s allowances for the regions without a contact (they hold
+a centred head of unknown place, where the problem measures each head where it
+stands); each half of a mirrored row placed alone (the halves' regions and their
+images would take unlike lengths); enumerating every placement (exponential in
+the heads, where the chain's states are a few dozen places a head); recording
+the heads' places in the cell (the rule reads what the drawing again reads
+already, the plan, the devices that it names, the descriptor and the cell's
+`least_rows` and `single_cuts` records, so a record of the places could only
+disagree); a syntax of the regions in a row's string before step 4 (the mark
+`.`, the rule and their refusals are its step's).
+
 ## Tests
 
 **A matrix of rows is checked with each PDK's signoff DRC, unrouted, and dummies

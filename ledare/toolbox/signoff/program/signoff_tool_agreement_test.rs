@@ -7,7 +7,11 @@
 //! - the PDK's own file (`<pdk>_signoff_tool.txtpb`) answers each of the
 //!   fourteen hazards, the descriptor's tap distance and matched cuts as the
 //!   descriptor does, which drawing reads ("What stays in the descriptor"),
-//!   and holds no fills, which only the fill writes;
+//!   and the contact coverage with the descriptor's widest source or drain
+//!   without a contact, which the rows read, where the PDK publishes one,
+//!   and with none where it doesn't, an estimate filling it after
+//!   (proposals/uncontacted_stacks.md, "How it is drawn"), and holds no
+//!   fills, which only the fill writes;
 //! - its matched cuts' guidelines are those of the DRC tool's judge
 //!   configuration, which the DRC test judges beside the guideline deck;
 //! - the hazards that every report begins with as unchecked (`unchecked`),
@@ -140,6 +144,27 @@ fn each_pdk_s_sign_off_tool_agrees_with_its_other_files() {
             own.matched_cuts.as_option().map(Message::encode_to_vec),
             held.matched_cuts.as_option().map(Message::encode_to_vec),
             "{pdk}: {pdk}_signoff_tool.txtpb's matched_cuts differ from the descriptor's"
+        );
+        // The widest source or drain without a contact that the PDK
+        // publishes: the descriptor's, which the rows read, and the one
+        // that the PDK's own file answers the contact coverage with, 0
+        // where either gives none; the estimate that fills the
+        // configuration where the PDK publishes none isn't held.
+        let published = descriptor
+            .source_drain
+            .as_option()
+            .map_or(0, |s| s.widest_uncontacted_nm);
+        let answered = match &own.contact_coverage.answer {
+            Some(hazards::contact_coverage::Answer::Limits(limits)) => {
+                limits.diffusion_without_contact_nm
+            }
+            _ => 0,
+        };
+        assert_eq!(
+            published, answered,
+            "{pdk}: the descriptor's widest source or drain without a contact \
+             (source_drain.widest_uncontacted_nm) differs from {pdk}_signoff_tool.txtpb's \
+             contact_coverage (diffusion_without_contact_nm)"
         );
         assert!(
             own.fills.is_empty(),

@@ -261,7 +261,8 @@ pyo3_module(
 # The tree against `Library.FromString` and `from_library`, its walk, its
 # shapes, its records, its nets (cell.py's `Nets`, of each file's circuit)
 # and its placements, on every cells file, on made libraries and circuits
-# and on seeded changes to the files' bytes.
+# and on seeded changes to the files' bytes. 8.5 s alone on ARM64, most of it
+# the 40,000 and 6,000 seeded libraries; small's 60 s holds seven times it.
 py_test(
     name = "cell_tree_test",
     size = "small",

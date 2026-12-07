@@ -763,13 +763,15 @@ thread_local! {
 }
 
 /// A shape of the cell flat, as `Cell.flat` gives it: its path, its cell's
-/// place among the cells made and its shape's among the cell's, and its
-/// rectangle where it is.
+/// place among the cells made and its shape's among the cell's, its
+/// rectangle where it is, and the placement that it is in, by the walk's
+/// count of its entries (`cell_tree::Flat::serial`).
 struct Placed {
     path: Arc<str>,
     cell: usize,
     shape: usize,
     rect: Rect,
+    serial: u64,
 }
 
 impl Placed {
@@ -920,6 +922,7 @@ impl Cells {
                 cell: shape.cell,
                 shape: shape.shape,
                 rect: shape.rect,
+                serial: shape.serial,
             });
         }
         #[cfg(test)]
@@ -943,11 +946,20 @@ impl Cells {
     /// The contact coverage's findings (the contact coverage's Python's `findings`)
     /// by `hazard`, on the descriptor's cuts: of the sources and drains,
     /// then of each conductor that the figures name; of every item with
-    /// `every`.
+    /// `every`. With `recorded`, where the sources' and drains' figure is
+    /// Ledare's estimate, whose subject is how a contacted region is fed
+    /// along its width, the regions that the rows record as drawn without
+    /// a contact are left out before the shapes are read by net, each
+    /// shape of a region's net within its area among its own placement's
+    /// shapes of its scope, however the cell tiles it (`uncontacted_regions`), as no
+    /// contact feeds them: a region drawn without a contact that no record
+    /// lists, another cell's shape over a recorded region among them, is read
+    /// as any other.
     pub fn contact_coverage(
         &self,
         hazard: &ContactCoverage,
         every: bool,
+        recorded: bool,
     ) -> Result<Vec<SignoffFinding>, Failure> {
         use signoff_rust_proto::ledare::contact_coverage::Answer;
         let Some(Answer::Limits(rules)) = &hazard.answer else {
@@ -966,11 +978,36 @@ impl Cells {
             }
         }
         layers.extend(rules.conductors.iter().map(|c| c.layer.as_str()));
+        let skipped = if recorded {
+            self.uncontacted_regions()?
+        } else {
+            Vec::new()
+        };
         let reading = self.reading(Some(&layers))?;
         let mut found = Vec::new();
         let diff = reading.on("diff");
         let net_of = |k: usize| reading.shape(k).message(&self.tree).net.is_empty();
-        let sources: Vec<usize> = diff.iter().copied().filter(|&k| !net_of(k)).collect();
+        // A shape of a recorded region's own placement of its cell and its
+        // scope, of its net, within its area, however the cell tiles the
+        // region, is of the region; a shape of another cell, of another
+        // placement of the same cell or of another scope never is, whatever
+        // its net's name.
+        let recorded_region = |k: usize| {
+            let shape = reading.shape(k);
+            let message = shape.message(&self.tree);
+            skipped.iter().any(|r| {
+                r.serial == shape.serial
+                    && r.cell == shape.cell
+                    && r.scope == message.scope
+                    && r.net == message.net
+                    && r.area.contains(&shape.rect)
+            })
+        };
+        let sources: Vec<usize> = diff
+            .iter()
+            .copied()
+            .filter(|&k| !net_of(k) && !recorded_region(k))
+            .collect();
         if !sources.is_empty() {
             let channels: Vec<Rect> = diff
                 .iter()

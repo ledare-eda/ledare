@@ -534,6 +534,7 @@ fn of_ways_together_that_rank_alike_the_first_in_the_products_order_wins() {
             dummies: 0,
             butted: false,
             marks: Vec::new(),
+            uncontacted: Vec::new(),
         })
     };
     let mut planned = vec![
@@ -2118,6 +2119,7 @@ fn a_planned_rows_bulk_is_its_first_groups() {
             dummies: 0,
             butted: false,
             marks: Vec::new(),
+            uncontacted: Vec::new(),
         };
         assert_eq!(row.bulk(), bulks.first().copied(), "{bulks:?}");
     }

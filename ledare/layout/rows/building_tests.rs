@@ -134,6 +134,7 @@ fn mos_row(groups: Vec<Group>, images: Option<Vec<Group>>, marks: &[&str]) -> Mo
         dummies: 0,
         butted: false,
         marks: marks.iter().map(|m| m.to_string()).collect(),
+        uncontacted: Vec::new(),
     }
 }
 
@@ -1300,4 +1301,220 @@ fn a_mirrored_rows_pads_grown_off_their_centres_are_mirror_images() {
         }
     }
     assert!(off_centre > 0, "no drawn space forced a pad off its centre");
+}
+
+/// The x span of the diffusion of `net` in `row`, of one region.
+fn region_of(row: &mos::Row, net: &str) -> Rect {
+    let found: Vec<&Shape> = row
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && s.net == net)
+        .collect();
+    let [one] = found[..] else {
+        panic!("one region of {net}: {found:?}");
+    };
+    one.rect
+}
+
+/// Whether a contact stands on `region`.
+fn contacted(row: &mos::Row, region: &Rect) -> bool {
+    row.shapes
+        .iter()
+        .any(|s| s.layer == "contact" && region.contains(&s.rect))
+}
+
+/// The one region of `net` in `row` that no contact stands on.
+fn bare_region(row: &mos::Row, net: &str) -> Rect {
+    let found: Vec<Rect> = row
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && s.net == net && !contacted(row, &s.rect))
+        .map(|s| s.rect)
+        .collect();
+    let [one] = found[..] else {
+        panic!("one region of {net} without a contact: {found:?}");
+    };
+    one
+}
+
+/// The pairs of `row`'s poly of different nets nearer than poly's space.
+fn poly_closer(tech: &Tech, row: &mos::Row) -> Vec<(Shape, Shape)> {
+    let poly: Vec<Shape> = row
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "poly")
+        .cloned()
+        .collect();
+    closer(&poly, tech.space("poly", None).unwrap())
+}
+
+/// The middle of the gate terminal's strap on `net`.
+fn terminal(row: &mos::Row, net: &str) -> i64 {
+    let strap = row
+        .terminals
+        .iter()
+        .find(|t| t.side == "gate" && t.net == net)
+        .unwrap_or_else(|| panic!("a terminal on {net}"))
+        .strap;
+    (strap.x0 + strap.x1).div_euclid(2)
+}
+
+/// The halves of `heads`, whose heads run unlike, one on the left across
+/// two groups and two on the right, its region n and n2's image drawn
+/// without a contact: one problem over both halves. Within the left
+/// half's head, n has no heads to keep apart; between the right half's
+/// two, n2 does, h's head moving away from it; and n takes n2's length,
+/// the figure, so that the diffusion stays alike.
+#[test]
+fn a_mirrored_rows_unlike_halves_place_their_heads_as_one_problem() {
+    for name in PDKS {
+        let tech = tech(name);
+        let mut row = case(&tech, "heads");
+        let today = built(&tech, &row);
+        row.uncontacted = vec![0];
+        let drawn = built(&tech, &row);
+        let (n, n2) = (bare_region(&drawn, "n"), bare_region(&drawn, "n2"));
+        let figure = tech.pdk().source_drain.uncontacted_nm;
+        assert_eq!((n.width(), n2.width()), (figure, figure), "{name}");
+        assert_eq!((n.x0, n.x1), (-n2.x1, -n2.x0), "{name}: mirror images");
+        assert!(
+            today
+                .shapes
+                .iter()
+                .all(|s| s.layer != "diff" || s.net.is_empty() || contacted(&today, &s.rect)),
+            "{name}"
+        );
+        // h's head, of the right half, mirrored: off its centre away from
+        // n2, to the right; g's heads stay centred on their gates.
+        let gate = |row: &mos::Row, net: &str| {
+            let gates: Vec<Rect> = row
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "poly" && s.net == net && s.rect.y1 > 0)
+                .map(|s| s.rect)
+                .collect();
+            let x0 = gates.iter().map(|r| r.x0).min().unwrap();
+            let x1 = gates.iter().map(|r| r.x1).max().unwrap();
+            (x0 + x1).div_euclid(2)
+        };
+        assert!(terminal(&drawn, "h") > gate(&drawn, "h"), "{name}");
+        assert!(closer(&drawn.shapes, 0).is_empty(), "{name}");
+        assert!(poly_closer(&tech, &drawn).is_empty(), "{name}");
+    }
+}
+
+/// Both halves end on t, gated by g, one group each on their last head:
+/// one head across the axis, which doesn't move, drawn whole and
+/// symmetric; the outer heads move away from x and its image.
+#[test]
+fn a_head_across_the_axis_doesnt_move() {
+    for name in PDKS {
+        let tech = tech(name);
+        let half = |o: &str, x: &str, a: &str, prefix: &str| {
+            vec![
+                nfet(&tech, &format!("{prefix}0"), (o, x, a), 1, 0),
+                nfet(&tech, &format!("{prefix}1"), (x, "t", "g"), 1, 0),
+            ]
+        };
+        let mut row = mos_row(
+            half("o1", "x", "a", "L"),
+            Some(half("o2", "x2", "a2", "R")),
+            &[],
+        );
+        row.uncontacted = vec![0];
+        let drawn = built(&tech, &row);
+        let heads = across(&drawn.shapes, "poly");
+        let [head] = heads[..] else {
+            panic!("{name}: one head across the axis, {heads:?}");
+        };
+        assert_eq!(
+            (head.net.as_str(), head.rect.x0),
+            ("g", -head.rect.x1),
+            "{name}"
+        );
+        let figure = tech.pdk().source_drain.uncontacted_nm;
+        assert_eq!(region_of(&drawn, "x").width(), figure, "{name}");
+        assert_eq!(region_of(&drawn, "x2").width(), figure, "{name}");
+        assert!(
+            terminal(&drawn, "a") < 0 && terminal(&drawn, "a2") > 0,
+            "{name}"
+        );
+        assert!(closer(&drawn.shapes, 0).is_empty(), "{name}");
+        assert!(poly_closer(&tech, &drawn).is_empty(), "{name}");
+    }
+}
+
+/// Both halves end on t, their last gates on i1 and i2: the contacted
+/// region at the axis keeps its length, and the two last heads, as placed,
+/// the right one reflected, keep poly's space across it; x and its image
+/// take one length.
+#[test]
+fn the_halves_last_heads_keep_their_space_across_the_axis() {
+    for name in PDKS {
+        let tech = tech(name);
+        let half = |o: &str, x: &str, i: &str, prefix: &str| {
+            vec![
+                nfet(&tech, &format!("{prefix}0"), (o, x, "c"), 1, 0),
+                nfet(&tech, &format!("{prefix}1"), (x, "t", i), 1, 0),
+            ]
+        };
+        let mut row = mos_row(
+            half("o1", "x", "i1", "L"),
+            Some(half("o2", "x2", "i2", "R")),
+            &[],
+        );
+        let today = built(&tech, &row);
+        row.uncontacted = vec![0];
+        let drawn = built(&tech, &row);
+        assert_eq!(
+            region_of(&drawn, "t").width(),
+            region_of(&today, "t").width(),
+            "{name}"
+        );
+        assert!(contacted(&drawn, &region_of(&drawn, "t")), "{name}");
+        let (x, x2) = (region_of(&drawn, "x"), region_of(&drawn, "x2"));
+        assert_eq!((x.x0, x.x1), (-x2.x1, -x2.x0), "{name}: mirror images");
+        assert!(poly_closer(&tech, &drawn).is_empty(), "{name}");
+        assert!(closer(&drawn.shapes, 0).is_empty(), "{name}");
+    }
+}
+
+/// A row recorded with regions drawn without a contact is drawn again as
+/// the rows drew it, its heads placed by the same rule; a plan of none
+/// draws every region contacted, as it was drawn.
+#[test]
+fn a_recorded_row_without_contacts_is_redrawn_as_drawn() {
+    for name in PDKS {
+        let tech = tech(name);
+        let mut plans = vec![
+            mos_row(
+                vec![
+                    nfet(&tech, "A", ("vss", "x", "a"), 1, 0),
+                    nfet(&tech, "B", ("x", "z", "b"), 1, 0),
+                    nfet(&tech, "C", ("z", "y", "c"), 1, 0),
+                ],
+                None,
+                &[],
+            ),
+            case(&tech, "heads"),
+        ];
+        plans[0].uncontacted = vec![0, 1];
+        plans[1].uncontacted = vec![0];
+        for plan in plans {
+            for up in [true, false] {
+                let plan = MosRow { up, ..plan.clone() };
+                let drawn = build_mos(&tech, least(), &plan, &[], &widths(&plan), &[]).unwrap();
+                let drawn = if up { drawn } else { turned(&drawn).unwrap() };
+                let expected = shifted(&drawn, 1005 - drawn.active.x0, -2010 - drawn.active.y0);
+                let found = redrawn(&tech, least(), &plan, &[], (1005, -2010)).unwrap();
+                assert_eq!(found, expected, "{name}, up {up}");
+                let contacted = MosRow {
+                    uncontacted: Vec::new(),
+                    ..plan.clone()
+                };
+                let again = redrawn(&tech, least(), &contacted, &[], (1005, -2010)).unwrap();
+                assert_ne!(again.shapes, found.shapes, "{name}, up {up}");
+            }
+        }
+    }
 }

@@ -292,6 +292,15 @@ impl Configured {
     fn filled(&self, hazard: &str) -> bool {
         self.config.fills.iter().any(|f| f.hazard == hazard)
     }
+
+    /// Whether an estimate filled `field` of `hazard`'s answer: the field
+    /// itself, or the whole answer, as an estimate of no field fills it.
+    fn filled_field(&self, hazard: &str, field: &str) -> bool {
+        self.config
+            .fills
+            .iter()
+            .any(|f| f.hazard == hazard && (f.field.is_empty() || f.field == field))
+    }
 }
 
 /// A report being written, with what each check held.
@@ -457,10 +466,17 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
         }
     }
     let every = filled.filled("contact_coverage");
-    w.found
-        .findings
-        .extend(cells.contact_coverage(&answers.contact_coverage, every)?);
-    w.checked("contact_coverage");
+    // Where the sources' and drains' figure is Ledare's estimate, the
+    // regions that the rows record as drawn without a contact are left out.
+    let recorded = filled.filled_field("contact_coverage", "diffusion_without_contact_nm");
+    match cells.contact_coverage(&answers.contact_coverage, every, recorded) {
+        Ok(found) => {
+            w.found.findings.extend(found);
+            w.checked("contact_coverage");
+        }
+        Err(Failure::Rebuild(words)) => w.error("contact_coverage", words),
+        Err(failure) => return Err(failure.into()),
+    }
     // The matched devices' cuts, found before the redundant cuts, as the
     // matched cuts' error is held for their turn.
     let mut cuts_found = false;

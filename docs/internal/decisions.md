@@ -647,6 +647,18 @@ block's checks read what its layout action drew, so that they judge the same
 cells without drawing them again.
 [Details](decisions/layout_library.md#golden-tests).
 
+**A row draws the shared regions that its plan names without a contact, at the
+descriptor's length or as the heads beside them need, its heads placed as one
+problem over the row, and the cell records them, which sign-off reads.** The
+descriptor gives the length and the published widest source or drain without a
+contact; the rows place the heads by one exact rule, which sign-off's drawing
+again repeats from the record; where the contact coverage's figure is Ledare's
+estimate, it leaves the recorded regions out. Only Ledare's tests name such
+regions until step 4 of proposals/uncontacted_stacks.md.
+[Details](decisions/rows.md#rows),
+[the figures](decisions/pdks_and_tools.md#pdks),
+[the contact coverage](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts).
+
 ## Sign-off
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions

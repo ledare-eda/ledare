@@ -806,7 +806,7 @@ fn a_check_of_the_conductors_keeps_its_own_layers() {
         ..Default::default()
     };
     PATHS.with(|made| made.set(0));
-    let found = read.contact_coverage(&hazard, true).unwrap();
+    let found = read.contact_coverage(&hazard, true, false).unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(KEPT.with(std::cell::Cell::get), 2);
     assert_eq!(PATHS.with(std::cell::Cell::get), 1);

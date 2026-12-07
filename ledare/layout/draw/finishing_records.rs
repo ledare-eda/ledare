@@ -287,6 +287,7 @@ fn transistor_row_again(r: &TransistorRow) -> TransistorRow {
         dummies: r.dummies,
         butted: r.butted,
         marks: r.marks.clone(),
+        uncontacted: r.uncontacted.clone(),
         ..Default::default()
     }
 }
@@ -1135,6 +1136,7 @@ impl<'t> Finishing<'_, 't> {
                 dummies: int32(plan.dummies)?,
                 butted: plan.butted,
                 marks: plan.marks.clone(),
+                uncontacted: plan.uncontacted.clone(),
                 ..Default::default()
             });
         }

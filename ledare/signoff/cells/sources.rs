@@ -207,6 +207,29 @@ struct Part<'c> {
     /// What it drew again, by a row's diffusion or a tap's rectangle,
     /// shared with each reader of it.
     again: HashMap<Rect, Rc<Again>>,
+    /// The cell's place among the tree's cells, whose geometry holds its
+    /// shapes, the placement of it that the part is of, by the walk's count
+    /// of its entries as the cell's flat shapes count them
+    /// (`cell_tree::Flat::serial`, 0 for the top), and the subcell's scope
+    /// that holds them, "" for the cell's own.
+    cell: usize,
+    serial: u64,
+    scope: &'c str,
+}
+
+/// A region of diffusion that a row records as drawn without a contact,
+/// where it stands in the top, as the contact coverage reads it
+/// ([`Cells::uncontacted_regions`]): the place among the tree's cells of the
+/// cell whose geometry holds its shapes, the placement of that cell whose
+/// row records it, by the walk's count of its entries as its flat shapes
+/// count them, the scope of the subcell that its row is of, "" for the
+/// cell's own, its net as the cell names it, and the area that it covers.
+pub(super) struct Recorded {
+    pub cell: usize,
+    pub serial: u64,
+    pub scope: String,
+    pub net: String,
+    pub area: Rect,
 }
 
 /// What a part reads of its cell: its own shapes, the shapes of its scope
@@ -222,13 +245,18 @@ struct Records<'c> {
 impl<'c> Part<'c> {
     /// Of a cell whose module is `module`, with the dummies `dummies`, its
     /// records `records` and its drawing's shapes `shapes`, where
-    /// `transform` places it.
+    /// `transform` places it; the cell at `cell` among the tree's, of the
+    /// placement that the walk entered `serial`th and the subcell's scope
+    /// `scope`, "" for the cell's own.
+    #[allow(clippy::too_many_arguments)]
     fn of(
         module: &'c Module,
         dummies: &'c [circuit_rust_proto::ledare::Device],
         records: Records<'c>,
         shapes: Vec<(&'c str, Rect)>,
         transform: Transform,
+        (cell, serial): (usize, u64),
+        scope: &'c str,
     ) -> Part<'c> {
         let devices = match &module.body {
             Some(module::Body::Netlist(netlist)) => &netlist.devices[..],
@@ -282,6 +310,9 @@ impl<'c> Part<'c> {
             transform,
             drawn: source_taps::Drawing::new(drawn),
             again: HashMap::new(),
+            cell,
+            serial,
+            scope,
         }
     }
 
@@ -332,6 +363,10 @@ impl<'c> Part<'c> {
             dummies: i64::from(row.dummies),
             butted: row.butted,
             marks: row.marks.clone(),
+            // Its regions drawn without a contact, which the rows draw
+            // again with their heads placed as they placed them; none in a
+            // record of none, every region contacted, as it was drawn.
+            uncontacted: row.uncontacted.iter().map(|&join| join as usize).collect(),
         };
         let built = rows::building::redrawn(
             tech,
@@ -761,22 +796,33 @@ impl Cells {
             own: Vec::new(),
             taps: HashMap::new(),
         };
-        // The cells open, each its place, where it stands, and its next
-        // instance.
-        let mut open: Vec<(usize, Transform, usize)> = Vec::new();
-        let mut entering = Some((0usize, IDENTITY));
+        // The cells open, each its place, where it stands, its next
+        // instance, and whether its parts are drawn again: a cell placed
+        // that has a module and isn't drawn elsewhere, none below one that
+        // hasn't. Every instance is entered, those below a cell whose parts
+        // aren't too, so that each placement's count of the walk's entries,
+        // depth first, the top 0, is its flat shapes' (`Flat::serial`).
+        let mut open: Vec<(usize, Transform, usize, bool)> = Vec::new();
+        let mut entering = Some((0usize, IDENTITY, true));
+        let mut entered: u64 = 0;
         loop {
-            if let Some((at, transform)) = entering.take() {
+            if let Some((at, transform, above)) = entering.take() {
+                let serial = entered;
+                entered += 1;
                 let module = modules.get(self.tree.name(at)).copied();
-                if let (None, Some(module)) = (self.tree.external(at), module) {
-                    let own = self.parts_of(&mut found, at, module, transform)?;
-                    if at == 0 && open.is_empty() && found.own.is_empty() {
-                        found.own = own;
+                let live = match (above, self.tree.external(at), module) {
+                    (true, None, Some(module)) => {
+                        let own = self.parts_of(&mut found, (at, serial), module, transform)?;
+                        if at == 0 && open.is_empty() && found.own.is_empty() {
+                            found.own = own;
+                        }
+                        true
                     }
-                    open.push((at, transform, 0));
-                }
+                    _ => false,
+                };
+                open.push((at, transform, 0, live));
             }
-            let Some((at, transform, next)) = open.last_mut() else {
+            let Some((at, transform, next, live)) = open.last_mut() else {
                 break;
             };
             let Some(instance) = self.tree.cells()[*at].instances.get(*next) else {
@@ -788,7 +834,7 @@ impl Cells {
                 .transform
                 .checked_then(transform)
                 .ok_or(Failure::Overflow)?;
-            entering = Some((instance.cell, placed));
+            entering = Some((instance.cell, placed, *live));
         }
         Ok(found)
     }
@@ -801,7 +847,7 @@ impl Cells {
     fn parts_of<'c>(
         &'c self,
         found: &mut Redrawing<'c>,
-        at: usize,
+        (at, serial): (usize, u64),
         module: &'c Module,
         transform: Transform,
     ) -> Result<Vec<usize>, Failure> {
@@ -826,12 +872,20 @@ impl Cells {
                 .map(|(s, r)| (s.layer.as_str(), *r))
                 .collect(),
             transform,
+            (at, serial),
+            "",
         ));
         let mut held: HashMap<&str, (usize, Transform)> = HashMap::new();
         let mut order: Vec<&str> = Vec::new();
         for scope in &geometry.subcells {
-            let (part, back) =
-                self.scope_part(found, module, geometry, &shapes, scope, &transform)?;
+            let (part, back) = self.scope_part(
+                found,
+                (at, serial, geometry),
+                module,
+                &shapes,
+                scope,
+                &transform,
+            )?;
             if held.insert(&scope.path, (part, back)).is_none() {
                 order.push(&scope.path);
             }
@@ -859,8 +913,8 @@ impl Cells {
     fn scope_part<'c>(
         &'c self,
         found: &mut Redrawing<'c>,
+        (at, serial, geometry): (usize, u64, &'c cell_rust_proto::ledare::Geometry),
         module: &'c Module,
-        geometry: &'c cell_rust_proto::ledare::Geometry,
         shapes: &[(&'c ShapeMessage, Rect)],
         scope: &'c SubcellScope,
         transform: &Transform,
@@ -890,8 +944,80 @@ impl Cells {
             },
             drawn,
             placed,
+            (at, serial),
+            &scope.path,
         ));
         Ok((found.parts.len() - 1, back))
+    }
+
+    /// The regions of diffusion that the drawing's rows record as drawn
+    /// without a contact (cell.proto's `TransistorRow.uncontacted`), each
+    /// with the cell, the placement of it and the subcell's scope whose row
+    /// it is, its net as the cell names it, and the area that it covers
+    /// where it stands in the top ([`Recorded`]): of each row that the cell, a block that it places or
+    /// a subcell that its drawing flattened records with such regions, drawn
+    /// again from its record as the source's distance to its taps draws it
+    /// and held to the cell's drawing so (`Part::row`), its diffusion with a
+    /// net that no contact reaches. The hold compares the diffusion's area,
+    /// whatever rectangles tile it, so a reader takes each region as the
+    /// area that it covers among its own placement's shapes of its scope,
+    /// not as a rectangle of the cell's, and never as another cell's, another
+    /// placement's of the same cell or another scope's, whose net of the
+    /// same name is another net. A placement is told by the walk's count of
+    /// its entries, not by its path, whose joined names may hold a "/" or
+    /// be "", so that two placements can have one. None, and nothing
+    /// read of the circuit, where no record lists one. A row whose drawing
+    /// again isn't the cell's is the check's error, naming the row
+    /// (`Failure::Rebuild`).
+    pub(super) fn uncontacted_regions(&self) -> Result<Vec<Recorded>, Failure> {
+        let listed = |rows: &[TransistorRow]| rows.iter().any(|r| !r.uncontacted.is_empty());
+        let any = (0..self.tree.cells().len()).any(|at| {
+            let geometry = self.tree.geometry(at);
+            listed(&geometry.transistor_rows)
+                || geometry
+                    .subcells
+                    .iter()
+                    .any(|scope| listed(&scope.transistor_rows))
+        });
+        let mut found = Vec::new();
+        if !any {
+            return Ok(found);
+        }
+        let package = self.package()?;
+        let mut rows = self.redrawing(package)?;
+        for part in 0..rows.parts.len() {
+            for record in 0..rows.parts[part].transistor_rows.len() {
+                if rows.parts[part].transistor_rows[record]
+                    .uncontacted
+                    .is_empty()
+                {
+                    continue;
+                }
+                let again = rows.parts[part].row(&self.tech, record)?;
+                let placed = again.placed(&rows.parts[part].transform)?;
+                let contacts: Vec<Rect> = placed
+                    .shapes
+                    .iter()
+                    .filter(|s| s.layer == "contact")
+                    .map(|s| s.rect)
+                    .collect();
+                for shape in &placed.shapes {
+                    if shape.layer == "diff"
+                        && !shape.net.is_empty()
+                        && !contacts.iter().any(|c| c.overlaps(&shape.rect))
+                    {
+                        found.push(Recorded {
+                            cell: rows.parts[part].cell,
+                            serial: rows.parts[part].serial,
+                            scope: rows.parts[part].scope.to_owned(),
+                            net: shape.net.clone(),
+                            area: shape.rect,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// The source's distance to its taps' findings and how many devices it

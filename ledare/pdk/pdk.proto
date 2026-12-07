@@ -120,6 +120,22 @@ message SourceDrain {
   int64 shared_nm = 1;
   // A region at an end of the row, from the gate to the diffusion's edge.
   int64 end_nm = 2;
+  // A region between two gates that the rows draw without a contact, a
+  // series node that nothing else joins: the least length of diffusion
+  // between two gates that the PDK allows, which the rows draw such a
+  // region at or longer where the gates' heads need it
+  // (ledare/layout/devices/mos.rs). 0 where the descriptor gives none: the
+  // rows then draw every region contacted. No netlist reads it: the
+  // estimate before layout gives two devices in series an end region each.
+  int64 uncontacted_nm = 3;
+  // The widest source or drain without a contact, along its gate, that the
+  // PDK publishes, by which the rows' rule of which regions they draw
+  // without a contact keeps a wider region's (step 4 of
+  // proposals/uncontacted_stacks.md); 0 where the PDK publishes none. The
+  // sign-off tool's configuration keeps its own copy for the contact
+  // coverage (`ContactCoverageRules.diffusion_without_contact_nm`), which
+  // its agreement test holds equal.
+  int64 widest_uncontacted_nm = 4;
 }
 
 // Whether a PDK resistor class's models give its thermal noise, sqrt(4kTR).

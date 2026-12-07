@@ -1217,6 +1217,7 @@ fn place_again(
     }
     declarations.meets = original.meets.clone();
     declarations.fill_groups = original.fill_groups.clone();
+    declarations.uncontacted = original.uncontacted.clone();
     let (own, between) = &rows_state.gap_sources;
     for (frame, sources) in declarations.frames.iter_mut().zip(own) {
         for (gap, source) in frame.gaps.iter_mut().zip(sources) {

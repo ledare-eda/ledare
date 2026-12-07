@@ -73,6 +73,46 @@ and has no `when` marker scope, so merging them would alter layouts); keying
 tables on `pdk.name` in Rust (silently drops rules for any renamed or new PDK
 and violates the rule that non-test `ledare/` code names no PDK).
 
+**A PDK's descriptor gives the length of a region between two gates that the
+rows draw without a contact, `source_drain.uncontacted_nm`, and, where the PDK
+publishes one, the widest source or drain without a contact,
+`source_drain.widest_uncontacted_nm`: gf180mcuD's PL.3b, 260 nm, and no width;
+sky130A's poly.2, 210 nm, and licon.12's 5.7 µm (step 2 of
+proposals/uncontacted_stacks.md).** The rows draw such a region at the length or
+as their heads need more (rows.md, "A row draws the shared regions that its plan
+names without a contact, ..."), and the rule of which regions they draw so keeps
+a region wider than the published width contacted (the proposal's rule 7, its
+step 4's), so both are figures that a program which draws reads, which the
+descriptor holds ("A sign-off answer is in a file that only its readers load,
+..." below); the placement's request carries the descriptor and never the
+sign-off tool's configuration. gf180mcuD's length is PL.3b's "Poly2 Space on
+COMP for low active sheet resistivity", 0.26 µm for the 3.3 V devices that the
+rows draw, a guideline that the package's deck checks (step 1 drew 0.24 µm and
+its DRC test failed on `PL.3b_LV`), rather than PL.2's 0.24 µm; sky130A's is
+poly's space. sky130A's width is licon.12's "Max SD width without licon", which
+its sign-off tool's configuration answers the contact coverage with too
+(`diffusion_without_contact_nm`), the descriptor's copy and the configuration's
+held equal by `signoff_tool_agreement_test`, which holds the PDK's own file's
+figure, 0 where it answers unchecked, to the descriptor's, 0 where it gives
+none; so gf180mcuD's estimate of 0.305 µm, which fills its configuration's
+answer afterward, isn't held, and isn't in its descriptor, which holds only the
+PDK's figures ("A descriptor holds the PDK's figures as the PDK states them;
+..."). A descriptor without the length draws every region contacted, as every
+descriptor did before it. No netlist reads either figure: the estimate before
+layout gives two transistors in series an end region each, contacted or not (the
+proposal's "LVS, parasitics and estimates"). Adding them reruns every block's
+layout and its checks once, though nothing drawn changes
+(proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns every
+block's layout checks"). *Rejected:* the rows reading the width from the
+sign-off tool's configuration (no program that draws loads it, by the entry
+cited); PL.2's 0.24 µm on gf180mcuD (20 nm less a node, against a guideline that
+the deck enforces and whose cost below it nothing models); the width in the
+descriptor alone (the contact coverage would read the descriptor, which every
+layout and check reruns on); gf180mcuD's estimate as its descriptor's width (not
+the PDK's figure, and the rows don't hold the contact coverage's estimate, whose
+subject is a contacted region's feed: signoff.md, "Where the sources' and
+drains' figure is Ledare's estimate, ...").
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
 generator serves every PDK. Escape hatch: a block may use a PDK-specific cell by
