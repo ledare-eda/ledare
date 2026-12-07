@@ -967,9 +967,6 @@ fn device(name: &str, g: &str, s: &str, d: &str) -> Device {
     }
 }
 
-/// The tests' block: nets, MOSFETs M1, M2 and M4 and a resistor, M1 and M2
-/// a matched group that asks for the same metal, and M2 and M4 one that
-/// doesn't.
 /// A module "blk" of `nets` alone.
 fn of_nets(nets: &[&str]) -> Module {
     Module {
@@ -982,6 +979,9 @@ fn of_nets(nets: &[&str]) -> Module {
     }
 }
 
+/// The tests' block: nets, MOSFETs M1, M2 and M4 and a resistor, M1 and M2
+/// a matched group that asks for the same metal, and M2 and M4 one that
+/// doesn't.
 fn block() -> Module {
     let group = |members: &[&str], equal: bool| Intent {
         kind: Some(intent::Kind::Match(Box::new(MatchGroup {
@@ -1363,8 +1363,8 @@ fn a_statements_nets_are_each_refused_in_a_nets_words() {
         Some("blk has no net 'zz'")
     );
     assert_eq!(
-        nets_problem(&module, "blk", ["yy", "a", "zz"]).as_deref(),
-        Some("blk has no net 'yy'; blk has no net 'zz'")
+        nets_problem(&module, "blk", ["zz", "a", "yy"]).as_deref(),
+        Some("blk has no net 'zz'; blk has no net 'yy'")
     );
 }
 
