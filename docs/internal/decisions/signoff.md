@@ -3402,23 +3402,21 @@ regions that its plan names without a contact, ..."), has no metal, so a label
 on metal gave it none, and Magic named it after a corner (`a_n21_156`): the
 names check found its two transistors on a net that the schematic hasn't, and
 post-layout verification refused the extraction (ledare/layout/extracted.py).
-The GDS writer labels a net without a pin and without metal on its shapes on the
-rows' diffusion layer, `diff`: at the centre, snapped down to the grid, of the
-first of them, lowest-left first, that holds that point strictly inside it, on
-the PDK's drawing layer of it (gf180mcuD's COMP 22/0, sky130A's diff 65/20) and
-with property 1, as every net's label (cell_gds.rs's `labelled`). A point
-strictly inside a rectangle of the net's diffusion is inside the diffusion and
-off its edges, so that Magic finds the region under the label. The rows draw the
-region as one rectangle between its two gates, its net its own, whose centre is
-off the gates' channels and the diffusion's sides. A cell may tile a region in
-more, and the lowest-left of them may hold no such point: a square of one grid
-step at the region's lower left puts its centre, snapped down, on the region's
-corner, where Magic on sky130A attached no label, and both transistors were on a
-node named after a corner (on gf180mcuD it named the node). So the writer passes
-over a rectangle without room, and refuses a net none of whose rectangles has
-it, one at least two grid steps wide and tall, naming the cell and the net,
-rather than write a label that Magic may not attach. The metal's labels keep
-their rule, a lowest-left shape's centre snapped down. Step 1 of
+The GDS writer labels a net without a pin and without metal at a grid point
+strictly inside a grid-shrunk rectangle of its diffusion and off the cell's
+poly, on the PDK's drawing layer of the rows' diffusion layer, `diff`
+(gf180mcuD's COMP 22/0, sky130A's diff 65/20), with property 1, as every net's
+label (cell_gds.rs's `on_diffusion`). Of the net's shapes on `diff`, lowest-left
+first, it takes the first whose rectangle, its lower edges snapped up to the
+grid and its upper edges down, holds its own centre snapped down strictly inside
+it, that point neither inside nor on any of the cell's `poly` rectangles; it
+refuses a net that no shape passes, naming the cell and the net. The
+precondition is the rows': they draw such a region as one rectangle on the grid
+between two gates, its net its own, the channels under the gates carrying none.
+The shrinking and the poly guard what the writer is given otherwise: Magic
+rounds an edge off the grid to it, and diffusion under a gate is a channel,
+which Magic doesn't read as the node. The metal's labels keep their rule, a
+lowest-left shape's centre snapped down. Step 1 of
 proposals/uncontacted_stacks.md found that Magic names the node by such a label
 under both of each PDK's setups, LVS's and the extraction's, with DRC and LVS
 unchanged; Magic reads a PMOS's diffusion, in an n-well, by rules of its own,
@@ -3446,8 +3444,10 @@ pieces in the layout"), a naming problem that post-layout verification refuses;
 LVS finds the break too. The renaming doesn't refuse it: the unlabelled piece
 keeps its name in both copies, so no two nets take one name.
 `//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds each of these
-on step 2's cases, a PMOS pair and two stacks side by side, and a region tiled
-with a square of one grid step at its corner. *Rejected:* the label datatypes
+on step 2's cases, a PMOS pair and two stacks side by side, and the series
+pair's region tiled three ways, its union unchanged: with a square of one grid
+step at its corner, that square a nanometre off the grid, and with a strip
+across the left gate's channel first. *Rejected:* the label datatypes
 (gf180mcuD's COMP_Label 22/10, which Magic's cifin doesn't read, and sky130A's
 65/6, with which Magic left the NMOS pair's terminals on a node named after a
 corner); naming the node by its two terminals (no connectivity tells two
@@ -3455,9 +3455,11 @@ identical stacks' inner nodes apart); a label on each piece of a net's diffusion
 (Magic joins pieces of one name, which would hide a break from LVS, above);
 labelling a net's diffusion where it has metal too (a label more in every
 block's GDS, which names nothing that the metal's doesn't); the lowest-left
-rectangle's centre whatever its room, as on metal (the tiled region above lost
-its name on sky130A); a point found inside the union of a net's diffusion where
-no one rectangle has room (a search of its own for a tiling that no row draws).
+rectangle's centre whatever its room, as on metal, and the first rectangle that
+holds its centre strictly inside it as drawn (Magic left x unnamed by a label at
+the region's corner and at a tile's corner off the grid on sky130A, and under a
+gate on both PDKs); a point found inside the union of a net's diffusion where no
+one rectangle has room (a search of its own for a tiling that no row draws).
 
 **Nets inside blocks are named as ngspice names them in the schematic.** In a
 flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes X1

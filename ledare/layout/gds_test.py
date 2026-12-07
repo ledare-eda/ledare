@@ -227,12 +227,11 @@ def _gdstk_library(top: Cell, tech: Tech) -> gdstk.Library:
                     texttype=layer.label.datatype,
                 )
             )
-        for net, shape in sorted(_gdstk_labelled(cell, tech).items()):
+        for net, (shape, x, y) in sorted(_gdstk_labelled(cell, tech).items()):
             gds = tech.layer(shape.layer).gds
-            r = shape.rect
             label = gdstk.Label(
                 net,
-                (_gdstk_um(tech.snap_down(r.cx)), _gdstk_um(tech.snap_down(r.cy))),
+                (_gdstk_um(x), _gdstk_um(y)),
                 layer=gds.layer,
                 texttype=gds.datatype,
             )
@@ -256,18 +255,21 @@ def _gdstk_library(top: Cell, tech: Tech) -> gdstk.Library:
     return result
 
 
-def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, Shape]:
-    """The shape of each of `cell`'s nets that its label goes on: one on the
-    lowest metal the net has a shape on, the lowest-left of them; or, of a
-    net without metal, the first of its diffusion's shapes, lowest-left
-    first, whose centre snapped down stands strictly inside it, a
-    ValueError where none does; as the crate labels them since step 3 of
+def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, tuple[Shape, int, int]]:
+    """The shape of each of `cell`'s nets that its label goes on, and where:
+    of a net with metal, the lowest-left of its shapes on the lowest metal
+    it has one on, at its centre snapped down; of a net without metal, the
+    first of its diffusion's shapes, lowest-left first, that has a grid
+    point strictly inside it shrunk to the grid, at that rectangle's centre
+    snapped down, and neither inside nor on the cell's poly, a ValueError
+    where none has; as the crate labels them since step 3 of
     proposals/uncontacted_stacks.md. Nets with pins have none: their pins'
     labels name them, and Magic joins pieces with the same label, so a
     second label would hide a break between them from LVS."""
     pins = {pin.net for pin in cell.pins}
     chosen: dict[str, Shape] = {}
     diffusion: dict[str, list[Shape]] = {}
+    poly = [shape.rect for shape in cell.shapes if shape.layer == "poly"]
 
     def key(shape: Shape) -> tuple[int, int, int, int, int]:
         r = shape.rect
@@ -283,11 +285,21 @@ def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, Shape]:
         known = chosen.get(shape.net)
         if known is None or key(shape) < key(known):
             chosen[shape.net] = shape
+    found = {
+        net: (shape, tech.snap_down(shape.rect.cx), tech.snap_down(shape.rect.cy))
+        for net, shape in chosen.items()
+    }
 
-    def room(shape: Shape) -> bool:
+    def place(shape: Shape) -> tuple[int, int] | None:
         r = shape.rect
-        x, y = tech.snap_down(r.cx), tech.snap_down(r.cy)
-        return r.x0 < x < r.x1 and r.y0 < y < r.y1
+        x0, y0 = tech.snap_up(r.x0), tech.snap_up(r.y0)
+        x1, y1 = tech.snap_down(r.x1), tech.snap_down(r.y1)
+        x, y = tech.snap_down((x0 + x1) // 2), tech.snap_down((y0 + y1) // 2)
+        if not (x0 < x < x1 and y0 < y < y1):
+            return None
+        if any(p.x0 <= x <= p.x1 and p.y0 <= y <= p.y1 for p in poly):
+            return None
+        return x, y
 
     for net, shapes in diffusion.items():
         if net in chosen:
@@ -295,11 +307,12 @@ def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, Shape]:
         ordered = sorted(
             shapes, key=lambda s: (s.rect.y0, s.rect.x0, s.rect.y1, s.rect.x1)
         )
-        found = [shape for shape in ordered if room(shape)]
-        if not found:
+        places = [(shape, at) for shape in ordered if (at := place(shape)) is not None]
+        if not places:
             raise ValueError(f"{cell.name}: net {net} has no room for its label")
-        chosen[net] = found[0]
-    return chosen
+        shape, (x, y) = places[0]
+        found[net] = (shape, x, y)
+    return found
 
 
 def _gdstk_bytes(top: Cell, tech: Tech) -> bytes:
@@ -467,32 +480,55 @@ class WriteTest(unittest.TestCase):
     def test_a_tiled_region_is_labelled_strictly_inside_its_diffusion(
         self,
     ) -> None:
-        """x tiled as three rectangles of one union, the lowest-left a grid
-        step square, whose centre snapped down is the union's corner: the
-        label is at the centre of the first rectangle that holds it
-        strictly inside, as the oracle's; and a net whose diffusion is
-        strips a grid step wide, none of which has room, has no file."""
+        """A label at a grid point strictly inside the first rectangle of a
+        net's diffusion, lowest-left first, shrunk to the grid, and off the
+        cell's poly, as the oracle's: x tiled as three rectangles of one
+        union, the lowest-left a grid step square, whose centre snapped down
+        is the union's corner; the same with that square a nanometre off the
+        grid, where its centre is inside it as drawn but on its corner once
+        shrunk to the grid; and x retiled so that the first rectangle with
+        room spans the left gate's channel, its centre under the gate's
+        poly. And a net whose diffusion is strips a grid step wide, none of
+        which has room, has no file."""
+        tiled = (
+            Rect(-105, 780, -100, 785),
+            Rect(-100, 780, 105, 1200),
+            Rect(-105, 785, -100, 1200),
+        )
+        off_grid = (Rect(-106, 779, -100, 785), *tiled[1:])
+        channel = (
+            Rect(-105, 780, -100, 1200),
+            Rect(-105, 790, 105, 1200),
+            Rect(-100, 780, 105, 785),
+            Rect(-100, 785, 105, 790),
+            Rect(-225, 785, -95, 795),
+        )
+        cases = (("tiled", tiled, 990), ("off_grid", off_grid, 990))
         for pdk in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=pdk):
-                tech = Tech(pdk_testing.load(pdk))
-                diff = tech.layer("diff").gds
-                cell = Cell("tiled")
-                cell.add("diff", Rect(-105, 780, -100, 785), "x")
-                cell.add("diff", Rect(-100, 780, 105, 1200), "x")
-                cell.add("diff", Rect(-105, 785, -100, 1200), "x")
-                cell.freeze()
-                labels = [
-                    (label.text, label.layer, label.texttype, *label.origin)
-                    for label in _cells(
-                        gdstk.read_gds(str(self._written(cell, tech)), unit=1e-9)
-                    )["tiled"].labels
-                ]
-                self.assertEqual(labels, [("x", diff.layer, diff.datatype, 0, 990)])
-                oracle = [
-                    (label.text, label.layer, label.texttype, *label.origin)
-                    for label in _read(_gdstk_bytes(cell, tech))["tiled"].labels
-                ]
-                self.assertEqual(labels, oracle)
+            tech = Tech(pdk_testing.load(pdk))
+            diff = tech.layer("diff").gds
+            for name, rects, y in (*cases, ("channel", channel, 995)):
+                with self.subTest(pdk=pdk, case=name):
+                    cell = Cell(name)
+                    if name == "channel":
+                        cell.add("poly", Rect(-255, 500, -105, 1500), "a")
+                        cell.add("diff", Rect(-255, 780, -105, 1200), "")
+                    for rect in rects:
+                        cell.add("diff", rect, "x")
+                    cell.freeze()
+                    labels = [
+                        (label.text, label.layer, label.texttype, *label.origin)
+                        for label in _cells(
+                            gdstk.read_gds(str(self._written(cell, tech)), unit=1e-9)
+                        )[name].labels
+                    ]
+                    self.assertEqual(labels, [("x", diff.layer, diff.datatype, 0, y)])
+                    oracle = [
+                        (label.text, label.layer, label.texttype, *label.origin)
+                        for label in _read(_gdstk_bytes(cell, tech))[name].labels
+                    ]
+                    self.assertEqual(labels, oracle)
+            with self.subTest(pdk=pdk, case="strips"):
                 strips = Cell("strips")
                 strips.add("diff", Rect(0, 0, 5, 360), "x")
                 strips.add("diff", Rect(5, 0, 10, 360), "x")

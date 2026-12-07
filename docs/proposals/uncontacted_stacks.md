@@ -432,11 +432,12 @@ Before step 3, a node without metal got no label from the GDS writer, which
 labelled a net only on metal: Magic named it after a corner of it
 (`a_n26_160#`), and the names check failed. Step 3's GDS writer labels such a
 net on its diffusion, on the diffusion's drawing layer, gf180mcuD's COMP 22/0
-and sky130A's diff 65/20, strictly inside a rectangle of it
-(decisions/signoff.md, "A net without metal is labelled on its diffusion, ...").
-Step 1 found that Magic names the node by it under both of each PDK's setups,
-LVS's and the extraction's, with DRC and LVS unchanged, and that the names check
-passes, on the narrowest pairs, whose extraction the grammar took
+and sky130A's diff 65/20, at a grid point strictly inside a grid-shrunk
+rectangle of it and off the cell's poly (decisions/signoff.md, "A net without
+metal is labelled on its diffusion, ..."). Step 1 found that Magic names the
+node by it under both of each PDK's setups, LVS's and the extraction's, with DRC
+and LVS unchanged, and that the names check passes, on the narrowest pairs,
+whose extraction the grammar took
 ([LVS, parasitics and estimates](#lvs-parasitics-and-estimates)). The label
 datatypes don't serve: gf180mcuD's COMP_Label 22/10 isn't read by Magic's cifin,
 and with sky130A's 65/6 Magic made an unused node of the NMOS pair's net on

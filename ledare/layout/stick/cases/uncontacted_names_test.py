@@ -4,9 +4,8 @@
 """The names of the regions drawn without a contact after extraction, on a
 PDK (step 3 of proposals/uncontacted_stacks.md). Such a region's net has no
 metal, so the GDS writer labels it on its diffusion, on the diffusion's
-drawing layer, at the centre, snapped down, of the first of its shapes,
-lowest-left first, that holds it strictly inside (cell_gds.rs's
-`labelled`); the extraction names it as it names every net, by where Magic
+drawing layer, at a grid point strictly inside a grid-shrunk rectangle of
+it and off the cell's poly (cell_gds.rs's `on_diffusion`); the extraction names it as it names every net, by where Magic
 puts it, from the copy with every net labelled (ledare/toolbox/extraction/
 named.rs), and the names check holds it to the schematic.
 
@@ -28,10 +27,12 @@ named.rs), and the names check holds it to the schematic.
 - A bench's probe of the series pair's inner node resolves in the block
   made of its extraction (`verified.extract_verified`), whose cards
   simulation reads, by the runner's probe walk (`decode.probed`).
-- The series pair's region tiled as three rectangles, the lowest-left a
-  square of one grid step whose centre snapped down is the region's corner:
-  the label stands strictly inside the first rectangle with room, and x is
-  named, where on sky130A the corner left it unnamed.
+- The series pair's region retiled three ways, its union of active
+  unchanged, where the first rectangle's centre as drawn left x unnamed on
+  sky130A: with a square of one grid step at its corner, that square a
+  nanometre off the grid, and with a strip across the left gate's channel
+  first. Each passes LVS, its label stands at a grid point strictly inside
+  a grid-shrunk rectangle of x and off the poly, and x is named.
 - A region cut in two is refused: one piece takes the label and the other
   keeps Magic's name of a corner, which the names check finds on a net that
   the schematic hasn't; and LVS finds the break.
@@ -216,6 +217,40 @@ def _regions(library: cell_pb2.Library, net: str) -> list[Rect]:
         for s in top.geometry.shapes
         if s.layer == "diff" and s.net == net
     ]
+
+
+def _tile(cell: cell_pb2.Cell, tiling: str, grid: int) -> None:
+    """`cell`'s region of x retiled by `tiling`, its union of active
+    unchanged (`test_a_region_tiled_otherwise_is_named`): "corner",
+    "off_grid" or "channel"."""
+    (shape,) = [s for s in cell.geometry.shapes if s.layer == "diff" and s.net == "x"]
+    x0, y0, x1, y1 = shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1
+
+    def add(left: int, bottom: int, right: int, top: int) -> cell_pb2.Shape:
+        added = cell.geometry.shapes.add()
+        added.CopyFrom(shape)
+        added.rect.x0, added.rect.y0 = left, bottom
+        added.rect.x1, added.rect.y1 = right, top
+        return added
+
+    if tiling == "channel":
+        # A strip a grid step wide at the left, one a grid step tall twice
+        # along the bottom, the rest above, and a strip from 120 nm into the
+        # left gate's channel to two grid steps into the region, whose
+        # centre is the first with room as drawn.
+        shape.rect.x1 = x0 + grid
+        add(x0, y0 + 2 * grid, x1, y1)
+        add(x0 + grid, y0, x1, y0 + grid)
+        add(x0 + grid, y0 + grid, x1, y0 + 2 * grid)
+        add(x0 - 120, y0 + grid, x0 + 2 * grid, y0 + 3 * grid)
+        return
+    # The lower-left square of one grid step, the rest to its right and
+    # above it.
+    shape.rect.x1, shape.rect.y1 = x0 + grid, y0 + grid
+    add(x0 + grid, y0, x1, y1)
+    add(x0, y0 + grid, x0 + grid, y1)
+    if tiling == "off_grid":
+        shape.rect.x0, shape.rect.y0 = x0 - 1, y0 - 1
 
 
 def _bench(dut: Block) -> Block:
@@ -421,38 +456,54 @@ class UncontactedNamesTest(unittest.TestCase):
                 )
 
     def test_a_region_tiled_otherwise_is_named(self) -> None:
-        # x's region drawn as three rectangles of the same union, its
-        # lower-left corner a square of one grid step, whose centre snapped
-        # down is the union's corner, where Magic left x unnamed on
-        # sky130A: the label stands strictly inside the first rectangle
-        # with room, and x is named on both its transistors.
+        # x's region retiled, its union of active unchanged, as reviews drew
+        # it, where the centre snapped down of the first rectangle with room
+        # as drawn left x unnamed on sky130A: "corner", three rectangles,
+        # the lower-left a square of one grid step, whose centre is the
+        # region's corner; "off_grid", that square a nanometre past the
+        # grid at its lower left, its centre inside it as drawn but on its
+        # corner once shrunk to the grid; and "channel", the first rectangle
+        # with room a strip that spans the left gate's channel, its centre
+        # under the gate. Each passes LVS, its label stands at a grid point
+        # strictly inside a rectangle of x shrunk to the grid and off the
+        # cell's poly, and x is named on both its transistors.
         (case, *_) = fixture_goldens.UNCONTACTED
-        library = case.drawn(PDK).cell.library(PDK)
         package = case.case.block(PDK).package
-        (top,) = [c for c in library.cells if c.name == library.top]
-        (corner,) = [
-            s for s in top.geometry.shapes if s.layer == "diff" and s.net == "x"
-        ]
         grid = Tech(pdk_testing.load(PDK)).grid
-        right = top.geometry.shapes.add()
-        right.CopyFrom(corner)
-        above = top.geometry.shapes.add()
-        above.CopyFrom(corner)
-        right.rect.x0 = corner.rect.x1 = corner.rect.x0 + grid
-        above.rect.y0 = corner.rect.y1 = corner.rect.y0 + grid
-        above.rect.x1 = corner.rect.x1
-        drawing = _written(library, "tiled")
-        lvs = _lvs(drawing, library, package, "tiled")
-        self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
-        extraction = _extracted(drawing, package, "tiled")
-        self.assertEqual(extraction.naming_problem, "")
-        on = _on(extraction, "x")
-        self.assertEqual(sorted(nets[1] for nets in on.values()), ["a", "b"], on)
-        ((_, _, x, y),) = _net_labels(drawing)["x"]
-        self.assertTrue(
-            any(r.x0 < x < r.x1 and r.y0 < y < r.y1 for r in _regions(library, "x")),
-            (x, y, _regions(library, "x")),
-        )
+        for tiling in ("corner", "off_grid", "channel"):
+            with self.subTest(tiling=tiling):
+                library = case.drawn(PDK).cell.library(PDK)
+                (top,) = [c for c in library.cells if c.name == library.top]
+                _tile(top, tiling, grid)
+                name = f"tiled_{tiling}"
+                drawing = _written(library, name)
+                lvs = _lvs(drawing, library, package, name)
+                self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+                extraction = _extracted(drawing, package, name)
+                self.assertEqual(extraction.naming_problem, "")
+                on = _on(extraction, "x")
+                self.assertEqual(
+                    sorted(nets[1] for nets in on.values()), ["a", "b"], on
+                )
+                ((_, _, x, y),) = _net_labels(drawing)["x"]
+                shrunk = [
+                    (-(-r.x0 // grid) * grid, -(-r.y0 // grid) * grid)
+                    + (r.x1 // grid * grid, r.y1 // grid * grid)
+                    for r in _regions(library, "x")
+                ]
+                self.assertTrue(
+                    any(x0 < x < x1 and y0 < y < y1 for x0, y0, x1, y1 in shrunk),
+                    (x, y, shrunk),
+                )
+                self.assertFalse(
+                    any(
+                        s.layer == "poly"
+                        and s.rect.x0 <= x <= s.rect.x1
+                        and s.rect.y0 <= y <= s.rect.y1
+                        for s in top.geometry.shapes
+                    ),
+                    (x, y),
+                )
 
     def test_a_region_cut_in_two_is_refused(self) -> None:
         # x's region drawn as two pieces with a gap of no diffusion between

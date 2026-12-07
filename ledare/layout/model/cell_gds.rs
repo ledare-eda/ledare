@@ -32,14 +32,14 @@
 //!   (`outlines::fractured`), as gdstk cut one of more than 199;
 //!   each pin its rectangle on the layer's pin layer and its
 //!   net's label at its centre, rounded down, on its label layer; each
-//!   other net on metal a label at its lowest-left shape on its lowest
-//!   metal, and each other net without metal but on diffusion one at the
-//!   first of its diffusion's shapes, lowest-left first, whose centre
-//!   snapped down stands strictly inside it, on the shape's drawing layer,
-//!   at its centre snapped down to the grid, with GDS property 1, "net",
-//!   sorted by net, and a net on neither, as one of poly or a well alone,
-//!   none; each placement a reference with property 61, its instance's
-//!   name.
+//!   other net on metal a label at the centre, snapped down to the grid,
+//!   of its lowest-left shape on its lowest metal, and each other net
+//!   without metal but on diffusion one at a grid point strictly inside
+//!   the first of its diffusion's shapes, lowest-left first, shrunk to the
+//!   grid, and off the cell's poly (`on_diffusion`), each on its shape's
+//!   drawing layer, with GDS property 1, "net", sorted by net, and a net
+//!   on neither, as one of poly or a well alone, none; each placement a
+//!   reference with property 61, its instance's name.
 //!
 //! A coordinate is gdstk's of the micrometres that the Python gave it, a
 //! length in nm divided by 1000 as Python's `/` divides it, times 1000 as
@@ -193,9 +193,8 @@ pub fn read(library: &[u8]) -> Result<Library, buffa::DecodeError> {
 /// which no GDS holds; a cell drawn elsewhere, as the module `externals`
 /// refuses it; a layer that the PDK doesn't have, a pin on a layer without
 /// pin layers, in the order that its `make` read the cells, depth first
-/// from the top; a net without metal whose diffusion has no rectangle that
-/// holds its centre, snapped down to the grid, strictly inside it, Ledare's
-/// own, where its label would stand where Magic might name nothing by it.
+/// from the top; a net without metal none of whose diffusion's rectangles
+/// has a place for its label (`on_diffusion`), Ledare's own.
 /// And of what its callers never give: a placement of a cell that the
 /// library doesn't hold, or of a turn that isn't a quarter's, a cell of no
 /// body.
@@ -504,8 +503,7 @@ impl<'a, R: Rules> Writer<'a, R> {
         // its first shape stood.
         let mut united: HashMap<(&str, &str), Option<usize>> = HashMap::new();
         for shape in &geometry.shapes {
-            if shape.relaxed_strip && (rules.metal(&shape.layer).is_some() || shape.layer == "poly")
-            {
+            if shape.relaxed_strip && (rules.metal(&shape.layer).is_some() || shape.layer == POLY) {
                 united.insert((shape.layer.as_str(), shape.net.as_str()), None);
             }
         }
@@ -560,37 +558,35 @@ impl<'a, R: Rules> Writer<'a, R> {
                 pin.net.clone(),
             ))));
         }
+        // The cell's poly, which a diffusion's label keeps off, read where a
+        // net without metal has one.
+        let mut poly: Option<Vec<Rect>> = None;
         for (net, on) in labelled(geometry, rules) {
-            // A shape's centre, snapped down to the grid.
-            let snapped = |shape: &cell_rust_proto::ledare::Shape| {
-                let rect = shape.rect.as_option().cloned().unwrap_or_default();
-                let x = rules.snap_down(middle(rect.x0, rect.x1)).map_err(raised)?;
-                let y = rules.snap_down(middle(rect.y0, rect.y1)).map_err(raised)?;
-                Ok::<_, Refusal<R::Error>>((rect, x, y))
-            };
             let (shape, x, y) = match on {
                 Labelled::Metal(shape) => {
-                    let (_, x, y) = snapped(shape)?;
+                    let rect = shape.rect.as_option().cloned().unwrap_or_default();
+                    let x = rules.snap_down(middle(rect.x0, rect.x1)).map_err(raised)?;
+                    let y = rules.snap_down(middle(rect.y0, rect.y1)).map_err(raised)?;
                     (shape, x, y)
                 }
                 Labelled::Diffusion(shapes) => {
-                    let mut found = None;
-                    for shape in shapes {
-                        let (r, x, y) = snapped(shape)?;
-                        if r.x0 < x && x < r.x1 && r.y0 < y && y < r.y1 {
-                            found = Some((shape, x, y));
-                            break;
-                        }
-                    }
-                    found.ok_or_else(|| {
-                        Refusal::Value(format!(
-                            "{name}: net {net} has no metal, so its label goes on its diffusion, \
-                             but no rectangle of it holds its centre, snapped down to the grid, \
-                             strictly inside it, where Magic would name the net by it: draw \
-                             the diffusion with a rectangle at least two grid steps wide and \
-                             tall"
-                        ))
-                    })?
+                    let poly = poly.get_or_insert_with(|| {
+                        (geometry.shapes.iter())
+                            .filter(|s| s.layer == POLY)
+                            .map(|s| s.rect.as_option().cloned().unwrap_or_default())
+                            .collect()
+                    });
+                    on_diffusion(&shapes, poly, rules)
+                        .map_err(raised)?
+                        .ok_or_else(|| {
+                            Refusal::Value(format!(
+                                "{name}: net {net} has no metal, so its label goes on its \
+                                 diffusion, but no rectangle of it, shrunk to the grid, holds a \
+                                 grid point at its centre strictly inside it and off the cell's \
+                                 poly: draw the diffusion with a rectangle on the grid at least \
+                                 two grid steps wide and tall, off the gates"
+                            ))
+                        })?
                 }
             };
             let layer = rules.layer(&shape.layer).map_err(raised)?.drawing;
@@ -648,30 +644,64 @@ fn angle(rotation: i32) -> Real {
 /// net has no metal, on the PDK's drawing layer of it.
 const DIFFUSION: &str = "diff";
 
+/// Ledare's layer of poly: the gates, over the channels' diffusion, which
+/// carries no net; and a layer whose relaxed strips are united.
+const POLY: &str = "poly";
+
+/// Where the label of a net without metal goes, of its diffusion's
+/// `shapes` in their order, the first that has one: a grid point strictly
+/// inside the shape shrunk to the grid, its lower edges snapped up and its
+/// upper edges down, at that rectangle's centre snapped down, and neither
+/// inside nor on any of the cell's `poly`. The rows draw such a region as
+/// one rectangle on the grid between two gates, off their poly, which the
+/// first shape is; the shrinking and the poly guard what the writer is
+/// given otherwise: an edge off the grid, which Magic rounds to it, and
+/// diffusion under a gate, a channel, which Magic doesn't read as the node.
+fn on_diffusion<'g, R: Rules>(
+    shapes: &[&'g cell_rust_proto::ledare::Shape],
+    poly: &[Rect],
+    rules: &R,
+) -> Result<Option<(&'g cell_rust_proto::ledare::Shape, i64, i64)>, R::Error> {
+    // Each coordinate within 32 bits, checked when its shape was written.
+    let negated = |v: i64| v.checked_neg().expect("a shape's coordinate, checked");
+    let up = |v: i64| Ok::<_, R::Error>(negated(rules.snap_down(negated(v))?));
+    for &shape in shapes {
+        let r = shape.rect.as_option().cloned().unwrap_or_default();
+        let (x0, y0) = (up(r.x0)?, up(r.y0)?);
+        let (x1, y1) = (rules.snap_down(r.x1)?, rules.snap_down(r.y1)?);
+        let x = rules.snap_down(middle(x0, x1))?;
+        let y = rules.snap_down(middle(y0, y1))?;
+        let inside = x0 < x && x < x1 && y0 < y && y < y1;
+        let covered = (poly.iter()).any(|p| p.x0 <= x && x <= p.x1 && p.y0 <= y && y <= p.y1);
+        if inside && !covered {
+            return Ok(Some((shape, x, y)));
+        }
+    }
+    Ok(None)
+}
+
 /// A shape's place among a net's for its label: its rectangle's y0, x0,
 /// y1 and x1, the least first, after its metal's, of a metal.
 type Lowest = (i64, i64, i64, i64);
 
 /// The shapes that a net's label may go on: of a net with metal, the
 /// lowest-left of its shapes on the lowest metal that it has one on, the
-/// first of equals; of a net without metal, its diffusion's shapes,
-/// lowest-left first, equals in the cell's order, the label at the centre
-/// of the first whose centre, snapped down to the grid, stands strictly
-/// inside it.
+/// first of equals, the label at its centre snapped down to the grid; of a
+/// net without metal, its diffusion's shapes, lowest-left first, equals in
+/// the cell's order, the label where `on_diffusion` puts it.
 enum Labelled<'g> {
     Metal(&'g cell_rust_proto::ledare::Shape),
     Diffusion(Vec<&'g cell_rust_proto::ledare::Shape>),
 }
 
-/// gds.py's `_labelled`: where the label of each net without a pin goes,
-/// sorted by net, as Python sorts strs, by code point, as UTF-8's bytes
-/// sort. A net with metal on its metal; a net without metal on its
-/// diffusion, which is a region that the rows draw without a contact,
-/// between two transistors in series that nothing else joins, which
-/// Magic's extraction names by a label on the diffusion's drawing layer
-/// that stands inside it (decisions/signoff.md, "A net without metal is
-/// labelled on its diffusion, ..."); a net on neither, as one of poly or a
-/// well alone, has no label.
+/// Where the label of each net without a pin goes, sorted by net, as
+/// Python sorts strs, by code point, as UTF-8's bytes sort: a net with
+/// metal on its metal; a net without metal on its diffusion, a region that
+/// the rows draw without a contact between two transistors in series that
+/// nothing else joins, whose label on the diffusion's drawing layer
+/// Magic's extraction names the node by (decisions/signoff.md, "A net
+/// without metal is labelled on its diffusion, ..."); a net on neither, as
+/// one of poly or a well alone, none.
 fn labelled<'g, R: Rules>(
     geometry: &'g cell_rust_proto::ledare::Geometry,
     rules: &R,

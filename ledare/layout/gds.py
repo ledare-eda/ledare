@@ -6,17 +6,17 @@
 Only the framework writes files; layout generators make `Cell`s.
 
 Besides the shapes and pins, each pin's net is named by its pin's label,
-and each other net of a cell is labelled once with its name: a net on metal
-at the centre of the lowest-left of its shapes on its lowest metal, on the
-metal's drawing layer (which Magic reads as the net's name, not a pin); a
-net without metal but on diffusion, a region that the rows draw without a
-contact, on the diffusion's drawing layer, at the centre of the first of
-its diffusion's rectangles, lowest-left first, that holds that point
-strictly inside it, a ValueError where none does (decisions/signoff.md, "A
-net without metal is labelled on its diffusion, ..."); each with GDS
-property `names.NET_LABEL_PROPERTY`, each centre snapped down to the grid,
-so that extracted netlists have the schematic's net names. A net on
-neither, as one of poly or a well alone, has no label. References carry
+and a net without a pin is labelled once with its name only where it has
+metal or diffusion: a net on metal at the centre, snapped down to the grid,
+of the lowest-left of its shapes on its lowest metal, on the metal's drawing
+layer (which Magic reads as the net's name, not a pin); a net without metal
+but on diffusion, a region that the rows draw without a contact, on the
+diffusion's drawing layer, at a grid point strictly inside a grid-shrunk
+rectangle of its diffusion and off the cell's poly, a ValueError where it
+has none (cell_gds.rs's `on_diffusion`; decisions/signoff.md, "A net
+without metal is labelled on its diffusion, ..."); each with GDS property
+`names.NET_LABEL_PROPERTY`, so that extracted netlists have the schematic's
+net names. A net on neither, as one of poly or a well alone, has no label. References carry
 their instance's name as property `names.INSTANCE_NAME_PROPERTY`, which
 Magic reads as the instance's name.
 
@@ -65,7 +65,7 @@ def _gds(cells: cell_pb2.Library, tech: Tech, cut: bool) -> bytes:
 def library(top: Cell, tech: Tech) -> gdstk.Library:
     """`top` and the cells it places, as a gdstk library: a ValueError where
     one is a subcell's (`Cell.subcell`), or where a net without metal has no
-    room for its label inside its diffusion. Its polygons are whole: the unions
+    place for its label on its diffusion. Its polygons are whole: the unions
     of relaxed strips, which `write` cuts into pieces at `cell_gds`'s limit,
     and the cells drawn elsewhere's, which `write` refuses past it."""
     with tempfile.TemporaryDirectory() as directory:
@@ -84,5 +84,5 @@ def write_library(cells: cell_pb2.Library, tech: Tech, path: Path | str) -> None
     `write` writes the cell, its unions cut at `cell_gds`'s limit: a
     ValueError where one is a subcell's, a cell drawn elsewhere with a
     polygon of more vertices than the limit, or a net without metal has no
-    room for its label inside its diffusion."""
+    place for its label on its diffusion."""
     Path(path).write_bytes(_gds(cells, tech, cut=True))
