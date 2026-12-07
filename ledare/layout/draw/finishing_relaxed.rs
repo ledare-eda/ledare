@@ -391,9 +391,10 @@ impl ForeignCutIndex {
         })
     }
 
-    /// Unseen foreign cuts reached by an own conductor shape `(net, layer, rect)`,
-    /// in their original order.
-    pub(crate) fn discover(&mut self, net: &str, layer: &str, rect: &Rect) -> Vec<Flat> {
+    /// Foreign cuts reached on `layer` by an own conductor shape `(net, layer, rect)`,
+    /// in their original order, including cuts already enrolled via another conductor
+    /// or an earlier shape so the round worklist re-checks affected cut/conductor pairs.
+    pub(crate) fn affected(&mut self, net: &str, layer: &str, rect: &Rect) -> Vec<Flat> {
         let Some((near, entries)) = self.by_net.get(net) else {
             return Vec::new();
         };
@@ -403,9 +404,6 @@ impl ForeignCutIndex {
         let mut found: Vec<usize> = Vec::new();
         for hit in hits {
             let cut_idx = entries[hit];
-            if self.seen.contains(&cut_idx) {
-                continue;
-            }
             let cut = &self.cuts[cut_idx];
             let reached = match self.reading {
                 relaxed_fill::Reading::Enclosures => rect.overlaps(&cut.rect),
@@ -419,9 +417,11 @@ impl ForeignCutIndex {
         }
         found.sort_unstable();
         found.dedup();
+        for &idx in &found {
+            self.seen.insert(idx);
+        }
         found
             .into_iter()
-            .filter(|&idx| self.seen.insert(idx))
             .map(|idx| self.cuts[idx].clone())
             .collect()
     }
@@ -464,36 +464,6 @@ impl ForeignCutIndex {
             .into_iter()
             .filter(|&idx| self.seen.insert(idx))
             .map(|idx| self.cuts[idx].clone())
-            .collect()
-    }
-}
-
-/// `relaxed_pads::Landings` paired with a `ForeignCutIndex` so pads and notch
-/// fills drawn in a round discover newly reached foreign cuts for the next.
-struct Discovering<'a> {
-    landings: relaxed_pads::Landings<'a>,
-    index: &'a mut ForeignCutIndex,
-}
-
-impl relaxed_pads::Candidates<std::convert::Infallible> for Discovering<'_> {
-    fn read(
-        &mut self,
-        tech: &tech::Tech,
-        cut: usize,
-        at: &relaxed_pads::Scoped,
-        shapes: &relaxed_pads::NetShapes,
-    ) -> Result<
-        Vec<(relaxed_pads::Scoped, relaxed_pads::Scoped)>,
-        relaxed_pads::Stop<std::convert::Infallible>,
-    > {
-        self.landings.read(tech, cut, at, shapes)
-    }
-
-    fn discover(&mut self, added: &Kept) -> Vec<relaxed_pads::Scoped> {
-        self.index
-            .discover(&added.net, &added.layer, &added.rect)
-            .into_iter()
-            .map(|c| scoped(&c, false))
             .collect()
     }
 }
@@ -1111,13 +1081,10 @@ impl Finishing<'_, '_> {
         // The relaxed enclosures, then the end pads: each room of the
         // shapes as flattened, each pass's obstacles in the canonical order.
         let room = self.room_of(&shared, box_, &current)?;
-        let mut reading = Discovering {
-            landings: relaxed_pads::Landings {
-                reading: relaxed_fill::Reading::Enclosures,
-                drawn: &drawn,
-                directed: false,
-            },
-            index: &mut enclosure_index,
+        let mut reading = relaxed_pads::Landings {
+            reading: relaxed_fill::Reading::Enclosures,
+            drawn: &drawn,
+            directed: false,
         };
         let pad_images_map = pad_images.clone();
         let options = relaxed_pads::Options {
@@ -1139,6 +1106,7 @@ impl Finishing<'_, '_> {
             &obstacles,
             &options,
             &mut reading,
+            &mut enclosure_index,
         )
         .map_err(|s| self.pads_failed(s))?;
         let mut filled: HashSet<Kept> = HashSet::new();
@@ -1180,13 +1148,10 @@ impl Finishing<'_, '_> {
             )
             .collect();
         let room = self.room_of(&shared, box_, &current)?;
-        let mut reading = Discovering {
-            landings: relaxed_pads::Landings {
-                reading: relaxed_fill::Reading::EndPads,
-                drawn: &drawn,
-                directed: true,
-            },
-            index: &mut pad_index,
+        let mut reading = relaxed_pads::Landings {
+            reading: relaxed_fill::Reading::EndPads,
+            drawn: &drawn,
+            directed: true,
         };
         let options = relaxed_pads::Options {
             images: &pad_images_map,
@@ -1207,6 +1172,7 @@ impl Finishing<'_, '_> {
             &obstacles,
             &options,
             &mut reading,
+            &mut pad_index,
         )
         .map_err(|s| self.pads_failed(s))?;
         for outcome in &end_pads {
@@ -1527,9 +1493,24 @@ fn run_end_pads(
     obstacles: &[relaxed_pads::Scoped],
     options: &relaxed_pads::Options<'_>,
     reading: &mut dyn relaxed_pads::Candidates<std::convert::Infallible>,
+    index: &mut ForeignCutIndex,
 ) -> Result<Vec<relaxed_pads::EndPad>, relaxed_pads::Stop<std::convert::Infallible>> {
+    let mut discover = |added: &Kept| {
+        index
+            .affected(&added.net, &added.layer, &added.rect)
+            .into_iter()
+            .map(|c| scoped(&c, false))
+            .collect()
+    };
     let found = relaxed_pads::end_pads_discovering::<std::convert::Infallible>(
-        tech, tech, room, cuts, obstacles, options, reading,
+        tech,
+        tech,
+        room,
+        cuts,
+        obstacles,
+        options,
+        reading,
+        &mut discover,
     )?;
     if let Some(passes) = pad_passes {
         passes.push(crate::PadPass {

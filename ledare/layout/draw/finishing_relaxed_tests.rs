@@ -813,4 +813,24 @@ fn foreign_cut_index_includes_poly_contacts_and_is_linear_on_shared_net() {
             "expected O(own shapes) inspections for {reading:?}, got {inspected}"
         );
     }
+
+    // 3. `affected` returns a foreign cut already enrolled via one conductor
+    // (m2) when a later pad lands on its other conductor (m1).
+    let shared_via = Flat {
+        source: generated,
+        scope: "X1".into(),
+        ..flat("via1", r(-130, -130, 130, 130), "p")
+    };
+    let mut multi = ForeignCutIndex::build(
+        &tech,
+        relaxed_fill::Reading::EndPads,
+        std::slice::from_ref(&shared_via),
+        &Recorded::default(),
+    )
+    .expect("build multi-conductor index");
+    let first = multi.discover_all(&tech, &[flat("m2", r(-190, -190, 190, 190), "p")]);
+    assert_eq!(first.len(), 1);
+    let second = multi.affected("p", "m1", &r(-700, -140, -500, 140));
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0].rect, shared_via.rect);
 }

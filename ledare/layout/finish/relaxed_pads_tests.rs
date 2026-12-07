@@ -2951,14 +2951,10 @@ fn ineligible_foreign_conductor_is_rejected_before_building_components() {
 }
 
 #[test]
-fn still_ends_reconciles_surviving_geometry_after_withdrawal() {
-    // When a pad added during rounds is withdrawn:
-    // 1. A foreign cut that got `COVERED` solely from the withdrawn pad (and is
-    //    no longer owned in the surviving geometry) has its stale `COVERED`
-    //    outcome removed.
-    // 2. A cut whose surviving end had no outcome (because the withdrawn pad
-    //    covered or hid it during the rounds) gets a recorded blocker so the
-    //    surviving geometry leaves no unjudged end.
+fn exposed_end_after_withdrawal_is_rejudged_not_stamped_with_unrelated_blocker() {
+    // 1. `reconcile_surviving` drops a stale `COVERED` outcome on an unowned
+    // foreign cut and returns any exposed cut in `unjudged_cuts` instead of
+    // fabricating a blocker from withdrawals elsewhere in the cell.
     let gf = gf();
     let foreign_cut = Scoped {
         shape: s("via1", -130, -130, 130, 130, "a"),
@@ -2976,18 +2972,10 @@ fn still_ends_reconciles_surviving_geometry_after_withdrawal() {
     let exposed_m1 = own(s("m1", 2000 - 140, -190, 2000 + 140, 1000, "b"));
     let cuts = [foreign_cut.clone(), exposed_cut.clone()];
     let ordered_idx = [0usize, 1usize];
-    let obstacles = ordered(vec![
-        foreign_cut.clone(),
-        child_m1.clone(),
-        exposed_cut.clone(),
-        exposed_m1.clone(),
-    ]);
+    let obstacles = ordered(vec![foreign_cut, child_m1.clone(), exposed_cut, exposed_m1]);
     let mut drawn = Drawn::new();
     drawn.push("m1", "a", "X1".into(), child_m1.shape.rect);
-    let withdrawn_pad = s("m1", -190, -190, 190, 190, "a");
-    let added_shapes = HashSet::from([withdrawn_pad]);
-    // Pretend `foreign_cut` had gotten `COVERED` from `withdrawn_pad`, while
-    // `exposed_cut` had no outcome in `outcomes` because a withdrawn pad hid it.
+    let added_shapes = HashSet::from([s("m1", -190, -190, 190, 190, "a")]);
     let outcomes = vec![EndPad {
         cut: 0,
         line: child_m1,
@@ -2995,13 +2983,12 @@ fn still_ends_reconciles_surviving_geometry_after_withdrawal() {
         why: COVERED.into(),
         fills: Vec::new(),
     }];
-    let images = HashMap::new();
     let mut reading = Landings {
         reading: Reading::EndPads,
         drawn: &drawn,
         directed: true,
     };
-    let reconciled = still_ends::<Infallible>(
+    let Surviving { kept, unjudged, .. } = reconcile_surviving::<Infallible>(
         &gf,
         &gf,
         &room(Rect::new(-3000, -3000, 5000, 5000)),
@@ -3009,13 +2996,265 @@ fn still_ends_reconciles_surviving_geometry_after_withdrawal() {
         &cuts,
         &ordered_idx,
         &obstacles,
-        &options(&images, &[]),
         &added_shapes,
         &mut reading,
     )
-    .expect("still_ends");
-    assert_eq!(reconciled.len(), 1, "{reconciled:?}");
-    assert_eq!(reconciled[0].cut, 1);
-    assert!(reconciled[0].pad.is_none());
-    assert_eq!(reconciled[0].why, UNCOVERED_NOTCH);
+    .expect("reconcile_surviving");
+    assert!(
+        kept.is_empty(),
+        "stale foreign COVERED must be dropped: {kept:?}"
+    );
+    assert_eq!(unjudged, vec![1]);
+
+    // 2. End-to-end through `end_pads`: net `a` triggers a real withdrawal in
+    // `withdrawn_notches` (as in `a_pad_that_a_withdrawn_pad_covered_goes_without_too`),
+    // while an isolated cut on net `b` is suppressed during the initial rounds
+    // and exposed only after the withdrawal. Re-judging runs the full proposal
+    // checks on net `b`:
+    //   - when unblocked, net `b` gets its pad drawn (never a fabricated notch blocker);
+    //   - when blocked by another net `c`, net `b` gets its real spacing blocker.
+    struct HiddenUntilWithdrawn {
+        inner: Read,
+        hidden_cut: usize,
+        hide_calls: usize,
+    }
+    impl Candidates<Infallible> for HiddenUntilWithdrawn {
+        fn read(
+            &mut self,
+            tech: &Tech,
+            cut: usize,
+            at: &Scoped,
+            shapes: &NetShapes,
+        ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+            if cut == self.hidden_cut && self.hide_calls > 0 {
+                self.hide_calls -= 1;
+                return Ok(Vec::new());
+            }
+            self.inner.read(tech, cut, at, shapes)
+        }
+    }
+
+    let lower = s("via1", -130, -35, 130, 225, "a");
+    let upper = s("via1", -130, 485, 130, 745, "a");
+    let strip = Kept {
+        relaxed_strip: true,
+        ..s("m1", -180, -95, 180, 220, "a")
+    };
+    let b_cut = s("via1", 3000 - 130, -130, 3000 + 130, 130, "b");
+    let b_m1 = s("m1", 3000 - 140, -190, 3000 + 140, 1000, "b");
+    let cuts = [own(lower.clone()), own(upper.clone()), own(b_cut.clone())];
+    let base_obstacles = vec![
+        own(strip),
+        own(s("m1", -130, -95, 130, 805, "a")),
+        own(s("m1", 270, -740, 530, -340, "y")),
+        own(lower),
+        own(upper),
+        own(b_cut),
+        own(b_m1),
+    ];
+    let images = HashMap::new();
+    let big_room = room(Rect::new(-3000, -3000, 6000, 3000));
+
+    // Subcase A: net `b` is isolated and unblocked -> re-judging draws its pad.
+    let mut cand_unblocked = HiddenUntilWithdrawn {
+        inner: Read(Reading::EndPads),
+        hidden_cut: 2,
+        hide_calls: 2,
+    };
+    let found = end_pads(
+        &gf,
+        &gf,
+        &big_room,
+        &cuts,
+        &ordered(base_obstacles.clone()),
+        &options(&images, &[]),
+        &mut cand_unblocked,
+    )
+    .expect("end_pads unblocked");
+    let b_outcome = found
+        .iter()
+        .find(|o| o.cut == 2)
+        .expect("outcome for cut 2");
+    assert!(
+        b_outcome.pad.is_some() && b_outcome.why.is_empty(),
+        "isolated exposed end on net b must be padded, not given a fabricated blocker: {b_outcome:?}"
+    );
+    let a_upper = found
+        .iter()
+        .find(|o| o.cut == 1)
+        .expect("outcome for cut 1");
+    assert_eq!(a_upper.why, UNCOVERED_NOTCH);
+
+    // Subcase B: another net `c` blocks net `b` -> re-judging records SPACING.
+    let mut blocked_obstacles = base_obstacles;
+    blocked_obstacles.push(own(s("m1", 3220, -300, 3500, 300, "c")));
+    let mut cand_blocked = HiddenUntilWithdrawn {
+        inner: Read(Reading::EndPads),
+        hidden_cut: 2,
+        hide_calls: 2,
+    };
+    let found_blocked = end_pads(
+        &gf,
+        &gf,
+        &big_room,
+        &cuts,
+        &ordered(blocked_obstacles),
+        &options(&images, &[]),
+        &mut cand_blocked,
+    )
+    .expect("end_pads blocked");
+    let b_blocked = found_blocked
+        .iter()
+        .find(|o| o.cut == 2)
+        .expect("outcome for cut 2");
+    assert!(b_blocked.pad.is_none());
+    assert_eq!(
+        b_blocked.why, SPACING,
+        "blocked exposed end on net b must get its real spacing blocker: {b_blocked:?}"
+    );
+}
+
+#[test]
+fn late_round_pad_acquiring_second_conductor_on_enrolled_foreign_cut_is_judged() {
+    // A foreign `via2` (`target`, index 0) is already enrolled before round 1
+    // because parent `m3` lands on it. Four chained `m2` cuts cascade across
+    // rounds 1..4; the pad placed in round 4 reaches `target` on `m2`.
+    // Round 5 must run on the affected worklist (without re-reading unrelated
+    // already-decided cuts) and pad `target` on `m2` as well as `m3`.
+    let gf = gf();
+    let target = Scoped {
+        shape: s("via2", -130, -130, 130, 130, "a"),
+        scope: "X1".into(),
+        source: 1,
+        own: false,
+    };
+    let chain_x = |k: i64| 2_000 * (k + 1);
+    let mut cuts: Vec<Scoped> = vec![target.clone()];
+    for k in 0..4 {
+        let x = chain_x(k);
+        cuts.push(own(s("via1", x - 130, -130, x + 130, 130, "a")));
+    }
+    // Add 20 unrelated cuts on other nets to verify round 5 reads only the
+    // affected worklist rather than rescanning every enrolled cut.
+    for u in 0..20_i64 {
+        let x = 20_000 + u * 2_000;
+        cuts.push(own(s(
+            "via1",
+            x - 130,
+            -130,
+            x + 130,
+            130,
+            &format!("u{u}"),
+        )));
+    }
+    let obstacles = ordered(cuts.clone());
+    let m3_line = own(s("m3", -140, -190, 140, 1000, "a"));
+    let m3_pad = own(s("m3", -200, -190, 200, 190, "a"));
+    let m2_line = own(s("m2", -1000, -140, 190, 140, "a"));
+    let m2_pad = own(s("m2", -190, -200, 190, 200, "a"));
+    let pad_for = |k: i64| {
+        let x = chain_x(k);
+        own(s("m2", x - 190, -190, x + 190, 190, "a"))
+    };
+    let line_for = |k: i64| {
+        let x = chain_x(k);
+        own(s("m2", x - 140, -190, x + 140, 1000, "a"))
+    };
+
+    struct FourRoundCascade {
+        m3_line: Scoped,
+        m3_pad: Scoped,
+        m2_line: Scoped,
+        m2_pad: Scoped,
+        chain_lines: Vec<Scoped>,
+        chain_pads: Vec<Scoped>,
+        unrelated_reads: usize,
+    }
+    impl Candidates<Infallible> for FourRoundCascade {
+        fn read(
+            &mut self,
+            _tech: &Tech,
+            cut: usize,
+            _at: &Scoped,
+            shapes: &NetShapes,
+        ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+            let has_pad = |pad: &Scoped| shapes.all().iter().any(|s| s.shape == pad.shape);
+            match cut {
+                0 => {
+                    let mut out = vec![(self.m3_line.clone(), self.m3_pad.clone())];
+                    // `target` acquires its `m2` landing only after round 4 adds `chain_pads[3]`.
+                    if has_pad(&self.chain_pads[3]) {
+                        out.push((self.m2_line.clone(), self.m2_pad.clone()));
+                    }
+                    Ok(out)
+                }
+                1 => Ok(vec![(
+                    self.chain_lines[0].clone(),
+                    self.chain_pads[0].clone(),
+                )]),
+                2..=4 => {
+                    let k = cut - 1;
+                    if has_pad(&self.chain_pads[k - 1]) {
+                        Ok(vec![(
+                            self.chain_lines[k].clone(),
+                            self.chain_pads[k].clone(),
+                        )])
+                    } else {
+                        Ok(Vec::new())
+                    }
+                }
+                _ => {
+                    self.unrelated_reads += 1;
+                    Ok(Vec::new())
+                }
+            }
+        }
+    }
+
+    let mut cand = FourRoundCascade {
+        m3_line,
+        m3_pad,
+        m2_line,
+        m2_pad,
+        chain_lines: (0..4).map(line_for).collect(),
+        chain_pads: (0..4).map(pad_for).collect(),
+        unrelated_reads: 0,
+    };
+    let round4_pad = pad_for(3).shape;
+    let target_cut = target.clone();
+    let mut discover = |added: &Kept| -> Vec<Scoped> {
+        if *added == round4_pad {
+            vec![target_cut.clone()]
+        } else {
+            Vec::new()
+        }
+    };
+    let images = HashMap::new();
+    let big_room = room(Rect::new(-5_000, -5_000, 70_000, 5_000));
+    let found = end_pads_discovering(
+        &gf,
+        &gf,
+        &big_room,
+        &mut cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut cand,
+        &mut discover,
+    )
+    .expect("end_pads_discovering");
+
+    let mut target_layers: Vec<(&str, bool)> = found
+        .iter()
+        .filter(|o| o.cut == 0)
+        .map(|o| (o.line.shape.layer.as_str(), o.pad.is_some()))
+        .collect();
+    target_layers.sort();
+    assert_eq!(
+        target_layers,
+        vec![("m2", true), ("m3", true)],
+        "target must be padded on both m3 (round 1) and m2 (round 5): {found:?}"
+    );
+    // Unrelated cuts were read only during the initial 4 rounds (4 * 20 = 80),
+    // never rescanned in round 5+ when only `target` was in the affected worklist.
+    assert_eq!(cand.unrelated_reads, 80);
 }

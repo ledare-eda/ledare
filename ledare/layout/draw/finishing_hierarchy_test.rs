@@ -1201,4 +1201,168 @@ fn pass_through_copy_does_not_trigger_parent_end_pad_or_enclosure() {
         with_own.cell.shapes,
         with_own.cell.placements
     );
+
+    // 3. A 280 nm child pin held at minimum width by the child's `least_widths`
+    // statement:
+    // - When another net's m3 blocks G13 widening in the parent, the parent
+    //   draws only the scoped `pass_through` copy (`scope = "X1"`), so the
+    //   parent owns neither enclosure nor end pad on the child's via2.
+    // - When the parent has room to widen the 280 nm copy, G13's width pass
+    //   draws the widening strip under the passing cell (`scope = ""`, per
+    //   docs/internal/decisions/signoff.md), and EndPads discovers and judges
+    //   the child's via2 so finishing matches `records.rs`.
+    let narrow_child_statements = Statements {
+        statements: vec![
+            Statement {
+                kind: Some(statement::Kind::NoEndPads(Box::new(RelaxationStatement {
+                    nets: vec!["p".into()],
+                    layers: vec!["m3".into()],
+                    why: "child leaves m3 unpadded".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Statement {
+                kind: Some(statement::Kind::LeastEnclosures(Box::new(
+                    RelaxationStatement {
+                        nets: vec!["p".into()],
+                        layers: vec!["m3".into()],
+                        why: "child leaves m3 at 60 nm".into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            Statement {
+                kind: Some(statement::Kind::LeastWidths(Box::new(
+                    RelaxationStatement {
+                        nets: vec!["p".into()],
+                        layers: vec!["m3".into()],
+                        why: "child holds m3 at 280 nm".into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let (narrow_mod, narrow_lib, narrow_bytes) = finish_single_port_child(
+        "pt_narrow_via_child",
+        "p",
+        vec![
+            shape("res_mk", "", -1000, -1000, 2000, 2000, ShapeSource::BLOCK),
+            shape("m2", "p", -200, -200, 200, 200, ShapeSource::BLOCK),
+            shape("via2", "p", -130, -130, 130, 130, ShapeSource::GENERATED),
+            shape("m3", "p", -190, -140, 1000, 140, ShapeSource::BLOCK),
+        ],
+        vec![Pin {
+            net: "p".into(),
+            layer: "m3".into(),
+            rect: rect(-190, -140, 1000, 140),
+            ..Default::default()
+        }],
+        narrow_child_statements,
+    );
+
+    // 3a. Widening blocked in parent by neighboring m3 on net `q` (280 nm space
+    // on both sides -> no room to widen): parent adds no strips and no outcomes.
+    let (mut blocked_pt, mut blocked_inputs, bdx, bdy) = place_single_port_parent(
+        "pt_narrow_blocked",
+        &narrow_mod,
+        &narrow_lib,
+        &narrow_bytes,
+        "p",
+        true,
+        Statements::default(),
+    );
+    blocked_inputs.package.modules[0].ports.push(port_io("q"));
+    if let Some(module::Body::Netlist(netlist)) = &mut blocked_inputs.package.modules[0].body {
+        netlist.nets.push("q".into());
+    }
+    blocked_pt.cell.shapes.push(shape(
+        "m3",
+        "q",
+        bdx - 190,
+        bdy + 420,
+        bdx + 1560,
+        bdy + 700,
+        ShapeSource::BLOCK,
+    ));
+    blocked_pt.cell.shapes.push(shape(
+        "m3",
+        "q",
+        bdx - 190,
+        bdy - 700,
+        bdx + 1560,
+        bdy - 420,
+        ShapeSource::BLOCK,
+    ));
+    blocked_pt.cell.shapes.push(shape(
+        "m3",
+        "q",
+        bdx + 1280,
+        bdy - 700,
+        bdx + 1560,
+        bdy + 700,
+        ShapeSource::BLOCK,
+    ));
+    blocked_pt.cell.pins.push(Pin {
+        net: "q".into(),
+        layer: "m3".into(),
+        rect: rect(bdx + 1280, bdy - 700, bdx + 1560, bdy + 700),
+        ..Default::default()
+    });
+    let (checked, failure, passes) =
+        draw_finishing::checked_pad_passes(&mut blocked_pt, &mut blocked_inputs);
+    assert!(failure.is_none(), "blocked narrow pt failure: {failure:?}");
+    assert_eq!(
+        checked.terminal, "freeze",
+        "blocked narrow pt refusal: {:?}, steps: {:?}",
+        checked.refusal, checked.steps
+    );
+    assert!(
+        passes[0].cuts.is_empty() && passes[1].cuts.is_empty(),
+        "unwidened 280 nm pass_through copy must not discover foreign cuts: enc={:?} pad={:?}",
+        passes[0].cuts,
+        passes[1].cuts
+    );
+    assert!(
+        blocked_pt.cell.end_pad_outcomes.is_empty(),
+        "unwidened 280 nm pass_through copy must produce no parent end_pad_outcomes: {:?}",
+        blocked_pt.cell.end_pad_outcomes
+    );
+
+    // 3b. Widening unblocked in parent: parent's width pass emits its own
+    // unscoped widening strip, so EndPads discovers and judges the child's via2.
+    let (mut widened_pt, mut widened_inputs, _, _) = place_single_port_parent(
+        "pt_narrow_widened",
+        &narrow_mod,
+        &narrow_lib,
+        &narrow_bytes,
+        "p",
+        true,
+        Statements::default(),
+    );
+    let (checked, failure, passes) =
+        draw_finishing::checked_pad_passes(&mut widened_pt, &mut widened_inputs);
+    assert!(failure.is_none(), "widened narrow pt failure: {failure:?}");
+    assert_eq!(
+        checked.terminal, "freeze",
+        "widened narrow pt refusal: {:?}, steps: {:?}",
+        checked.refusal, checked.steps
+    );
+    assert!(
+        passes[1].cuts.iter().any(|c| c.layer == "via2"),
+        "parent widening strip on 280 nm pass_through copy must enroll child via2 in EndPads"
+    );
+    assert!(
+        widened_pt
+            .cell
+            .end_pad_outcomes
+            .iter()
+            .any(|o| o.metal == "m3" && o.drawn),
+        "parent widening strip must cause EndPads to judge child via2: {:?}",
+        widened_pt.cell.end_pad_outcomes
+    );
 }
