@@ -757,9 +757,13 @@ fn a_caller_that_asks_to_stop_before_a_program_gets_none_run() {
 
 #[test]
 fn a_program_that_exits_before_the_first_ask_is_asked_after() {
-    // A program that ends at once, before `ASK_EVERY`: the caller, asked
-    // before it starts and once it has exited, stops the batch after it,
-    // before any program that would follow.
+    // A program that ends at once: the caller, asked before it starts and
+    // once it has exited, stops the batch after it, before any program that
+    // would follow. The caller asks to stop only once the program has run,
+    // as the program may take longer than `ASK_EVERY` to start where
+    // starting a process is slow (macOS's sandbox): an ask while it runs,
+    // before it has run, must not stop it, or the test would measure the
+    // system's start-up time rather than the driver.
     let here = scratch("after");
     let ran = here.join("ran");
     let marks = program(&here.join("marks"), &format!("touch {}\n", ran.display()));
@@ -767,12 +771,13 @@ fn a_program_that_exits_before_the_first_ask_is_asked_after() {
     let mut asked = 0;
     let error = compile(b"", &given, &here, &mut || {
         asked += 1;
-        asked > 1
+        ran.exists()
     })
     .unwrap_err();
     assert_eq!(described(&error).0, "interrupted");
     assert!(ran.exists());
-    assert_eq!(asked, 2);
+    // Once before it starts and at least once after it has run.
+    assert!(asked >= 2, "asked {asked} times");
 }
 
 #[test]
