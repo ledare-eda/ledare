@@ -152,8 +152,8 @@ proposal changes layouts only after that is built.
   extraction renames the nets of a pins-only extraction by location from a copy
   with every net labelled (`ledare/toolbox/extraction/named.rs`), and the names
   check fails a net that it can't name (signoff.md, "Extraction checks the
-  labels against the schematic"). A node without metal had no shape to label,
-  until step 3 labelled it on its diffusion.
+  labels against the schematic"). A node without metal had no metal shape to
+  label, until step 3 labelled it on its diffusion.
 - **The extraction takes diffusion's resistance out.** It reads a copy of the
   PDK's Magic tech file that gives diffusion a negligible sheet resistance, the
   diffusion's resistance being the models', by the squares that Ledare estimates
