@@ -48,6 +48,15 @@ and of the reports cited. Built so far across these pull requests:
   use does; a sky130A input overshoot of 1.03 of Ledare's estimate of |V_GB|
   remains a known violation at the highest supply, with two ways to clear it in
   the block's README.
+- **#301 (step 5):** diagnosability of frames side by side. (a) The drawing
+  gives each lowering request its diagram's frames and items (lowering.proto's
+  `Parts`, draw/drawing_parts.rs). A conflict's narrowing drops them whole, by
+  plain solves, before rows, and names those that it kept (`Conflict.parts`). A
+  narrowing that stops says its rows by them, not its first 30. Its solves get a
+  fifth of the work limit asked for, 10 at a build's. On `a_three_frames.stk` it
+  now ends with 8 rows where it stopped at 199,510. (b) The front end refuses a
+  strap that lands on a rail's end beyond which the rail lists a column that the
+  strap doesn't, saying to move the join to the strap. No layout moved.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
