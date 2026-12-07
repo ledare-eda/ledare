@@ -26,7 +26,8 @@
 //! square across a seam; a well that no strip's fill reaches is no refusal of
 //! it, nor one whose image only a flip that no part takes would bring near,
 //! and one across a seam beside a mirrored strip is; an axis height off the
-//! grid is refused, and one halfway between its points fills on it; the count compares
+//! grid is refused, and one halfway between its points fills on it; a well
+//! whose box alone spans a mirrored part fills; the count compares
 //! two complete fills and names the frames; a cell that also asks for fill
 //! mirrored across its middle row is refused; and a placed block gives way in
 //! pairs under its placer's metal.
@@ -2126,8 +2127,8 @@ fn an_axis_height_off_the_grid_is_refused_and_one_halfway_on_it_fills_on_it() {
     .expect_err("refused");
     assert!(
         refused.contains(
-            "blk's strip of the frame a is mirrored top to bottom about y = 20000.5 nm, off the \
-             PDK's grid"
+            "blk's strip of the frame a is mirrored top to bottom about y = 20000.5 nm, neither \
+             on the PDK's grid"
         ),
         "{refused}"
     );
@@ -2150,4 +2151,57 @@ fn an_axis_height_off_the_grid_is_refused_and_one_halfway_on_it_fills_on_it() {
         .map(|&k| flipped_about(k, None, Some(40_005)))
         .collect();
     assert_eq!(imaged, held, "a's part isn't its own image");
+}
+
+#[test]
+fn a_well_whose_box_alone_spans_a_mirrored_part_fills() {
+    // The review's third case: b's strip, from 0 to 20 um, mirrored top to
+    // bottom about y = 20 um, between two strips that mirror nothing; a well
+    // in a U upside down, its arms 70 um either side of b's strip, across b's
+    // axis height's extension, and its cap from 110 um up. The well and its
+    // image stand at least 70 um from b's part, though its box spans the
+    // part's share: it fills. Its right arm moved 30 um from b's strip is
+    // refused.
+    let pdk = descriptor();
+    let box_um = (-100.0, 0.0, 120.0, 140.0);
+    let strips = BTreeMap::from([(
+        "blk".to_string(),
+        vec![
+            strip("a", -100_000, 0, None, None),
+            strip("b", 0, 20_000, None, Some(40_000)),
+            strip("c", 20_000, 120_000, None, None),
+        ],
+    )]);
+    let plan = plans(&[(
+        "blk",
+        Plan {
+            mirrored: true,
+            ..Plan::default()
+        },
+    )]);
+    let with_well = |right: f64| {
+        let mut blk = block(&pdk, "blk", box_um);
+        blk.polygons.extend(stepped(
+            &pdk,
+            &[
+                (-75.0, 10.0),
+                (-70.0, 10.0),
+                (-70.0, 110.0),
+                (right, 110.0),
+                (right, 10.0),
+                (right + 5.0, 10.0),
+                (right + 5.0, 130.0),
+                (-75.0, 130.0),
+            ],
+        ));
+        fill_testing::filled_with_strips(&[blk], "blk", &plan, &strips)
+    };
+    with_well(90.0).expect("a well whose box alone spans b's part fills");
+    let refused = with_well(50.0).expect_err("refused");
+    assert!(
+        refused
+            .contains("which isn't a rectangle, joined to shapes across the frame's axis height")
+            && refused.contains("the frame b's strip is mirrored top to bottom about y = 20000 nm"),
+        "{refused}"
+    );
 }

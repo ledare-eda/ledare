@@ -1335,24 +1335,102 @@ fn a_strips_axes_are_on_the_grid_and_its_axis_height_on_it_or_halfway() {
     assert_eq!(
         spanning("c", &strips(None, Some(40_001)), box_nm, 5),
         Err(FillError(
-            "c's strip of the frame a is mirrored top to bottom about y = 20000.5 nm, off the \
-             PDK's grid of 5 nm and off its half steps, where each image of a square on the grid \
-             would stand off it: a strip's axis height is on the grid or halfway between two of \
-             its points"
+            "c's strip of the frame a is mirrored top to bottom about y = 20000.5 nm, neither on \
+             the PDK's grid of 5 nm nor halfway between two of its points (twice it, 40001 nm, \
+             isn't a multiple of 5 nm), so each image of a square on the grid would stand off it"
                 .to_string()
         ))
     );
     assert_eq!(
         spanning("c", &strips(Some(-10_001), None), box_nm, 5),
         Err(FillError(
-            "c's strip of the frame a is mirrored left to right about x = -10001 nm, off the \
-             PDK's grid of 5 nm, where each image of a square on the grid would stand off it: a \
-             strip's axis left to right is on the grid"
+            "c's strip of the frame a is mirrored left to right about x = -10001 nm, neither on \
+             the PDK's grid of 5 nm nor halfway between two of its points (twice it, -20002 nm, \
+             isn't a multiple of 5 nm), so each image of a square on the grid would stand off it"
                 .to_string()
         ))
     );
+    // On a grid of an even step, 10 nm, an axis either way may stand halfway
+    // between two of its points, twice it a multiple of the step: about x =
+    // 15 nm or y = 15 nm, each image of a square on the grid stays on it;
+    // about 12 nm, it doesn't.
+    let ten = |axis_x: Option<i64>, twice: Option<i64>| {
+        vec![
+            read_strip("a", -20_000, 0, axis_x, twice),
+            read_strip("b", 0, 20_000, None, None),
+        ]
+    };
+    let at = |x: i64| -10_000 + x;
+    assert_eq!(spanning("c", &ten(Some(at(15)), None), box_nm, 10), Ok(()));
+    assert_eq!(
+        spanning("c", &ten(None, Some(2 * 20_000 + 30)), box_nm, 10),
+        Ok(())
+    );
+    assert!(spanning("c", &ten(Some(at(12)), None), box_nm, 10).is_err());
+    assert!(spanning("c", &ten(None, Some(2 * 20_000 + 24)), box_nm, 10).is_err());
     assert_eq!(
         spanning("c", &strips(Some(-10_001), Some(40_001)), box_nm, 0),
         Ok(())
+    );
+}
+
+#[test]
+fn a_group_reaches_a_part_by_one_of_its_rectangles_not_by_its_box() {
+    // A part from 0 to 20 um, mirrored top to bottom about y = 20 um: a well
+    // in a U upside down whose arms stand 70 um either side of it and whose
+    // cap starts at 110 um, its box across the part's share, reaches it by
+    // none of its rectangles, nor their images, and is no refusal of it.
+    let twice = Twice { x: 0, y: 40_000 };
+    let reach = grown((0, 0, 20_000, 20_000), crate::MARGIN_NM);
+    let up = [(false, true)];
+    let cap: Vec<(i64, i64)> = vec![
+        (-75_000, 10_000),
+        (-70_000, 10_000),
+        (-70_000, 110_000),
+        (90_000, 110_000),
+        (90_000, 10_000),
+        (95_000, 10_000),
+        (95_000, 130_000),
+        (-75_000, 130_000),
+    ];
+    let drawn: Vec<&[(i64, i64)]> = vec![cap.as_slice()];
+    let region = Region::of(rectangles_of(&drawn, "c", (21, 0)).unwrap());
+    assert!(reaches(
+        rect(-75_000, 10_000, 95_000, 130_000),
+        reach,
+        twice,
+        &up
+    ));
+    let above = |y1: i64| 2 * y1 > twice.y;
+    let relevant = |r: Rect| reaches(r, reach, twice, &up);
+    let found = |relevant: Option<&dyn Fn(Rect) -> bool>| {
+        unsure_about(
+            &drawn,
+            &region,
+            None,
+            Some(&above as &dyn Fn(i64) -> bool),
+            relevant,
+        )
+        .map(|(_, doubt, line)| (doubt, line))
+    };
+    assert_eq!(found(Some(&relevant)), None);
+    assert_eq!(found(None), Some((Doubt::NotRectangle, Line::Row)));
+    // Its arm moved within reach, 30 um right of the part: refused.
+    let near: Vec<(i64, i64)> = cap
+        .iter()
+        .map(|&(x, y)| (if x >= 90_000 { x - 40_000 } else { x }, y))
+        .collect();
+    let drawn: Vec<&[(i64, i64)]> = vec![near.as_slice()];
+    let region = Region::of(rectangles_of(&drawn, "c", (21, 0)).unwrap());
+    assert_eq!(
+        unsure_about(
+            &drawn,
+            &region,
+            None,
+            Some(&above as &dyn Fn(i64) -> bool),
+            Some(&relevant)
+        )
+        .map(|(_, doubt, line)| (doubt, line)),
+        Some((Doubt::NotRectangle, Line::Row))
     );
 }

@@ -1080,28 +1080,33 @@ fn strip_refused(
     ))
 }
 
-/// Whether a group of a boundary's region whose box is `group` can reach
-/// the fill of a strip's part's run within `reach`, the part's share grown by
-/// `crate::MARGIN_NM`: the group, or its image by one of `flips`, the part's
-/// own, about the strip's lines, `twice`, meets it, edges included. A group
-/// that neither does stands farther from every square of the run, and so do
-/// the images that the run uses, than any distance that a generator keeps
-/// (the bound that `MARGIN_NM` states): the run is given none of their
-/// shapes' images or rings (`strip_part`), so how the fill would image the
-/// group can't matter there. An image by a flip that the part doesn't take,
-/// though it lands in the strip, is no image of the part's.
-fn reaches(group: Rect, reach: BoxNm, twice: Twice, flips: &[(bool, bool)]) -> bool {
+/// Whether a rectangle of a boundary's region, `rect`, or a group's box,
+/// can reach the fill of a strip's part's run within `reach`, the part's
+/// share grown by `crate::MARGIN_NM`: it, or its image by one of `flips`, the
+/// part's own, about the strip's lines, `twice`, meets it, edges included. A
+/// group none of whose rectangles does (`unsure_about` takes a group's box
+/// first, as a quick refusal of a group far from the part) stands farther
+/// from every square of the run, and so do the images that the run uses,
+/// than any distance that a generator keeps (the bound that `MARGIN_NM`
+/// states): the run is given none of their shapes' images or rings
+/// (`strip_part`), so how the fill would image the group can't matter there.
+/// An image by a flip that the part doesn't take, though it lands in the
+/// strip, is no image of the part's.
+fn reaches(rect: Rect, reach: BoxNm, twice: Twice, flips: &[(bool, bool)]) -> bool {
     let near = |r: Rect| r.x0 <= reach.2 && reach.0 <= r.x1 && r.y0 <= reach.3 && reach.1 <= r.y1;
-    near(group) || (flips.iter()).any(|&(x, y)| near(twice.rect(group, x, y)))
+    near(rect) || (flips.iter()).any(|&(x, y)| near(twice.rect(rect, x, y)))
 }
 
 /// Refused where the strips of `cell`, whose drawn box is `box_nm`, don't
 /// start at the box's left edge and end at its right, where one's axis
 /// height isn't inside the box's height, and, of a PDK whose manufacturing
-/// grid is `grid` nm (none of 0), where one's axis left to right isn't on the
-/// grid or its axis height isn't on it or halfway between two of its points:
-/// each image of a square on the grid about such an axis would stand off it,
-/// as twice the axis, less the square's coordinate, isn't on it. What of a
+/// grid is `grid` nm (none of 0), where an axis either way, given twice, isn't
+/// a multiple of the grid: one neither on the grid nor halfway between two
+/// of its points, about which each image of a square on the grid would stand
+/// off it, as twice the axis, less the square's coordinate, isn't on it. An
+/// axis halfway is accepted either way (15 nm on a grid of 10 nm); on a grid
+/// of an odd number of nm, as both PDKs' 5 nm, a whole-nm axis left to right
+/// is so on the grid alone. What of a
 /// strip the box and the PDK tell, as `plans` refuses the rest (fill.rs's
 /// `strips_of`); checked whether or not the cell's fill is mirrored
 /// (`Run::filled`).
@@ -1142,19 +1147,21 @@ pub(crate) fn spanning(
         {
             return Err(failed(format!(
                 "{cell}'s strip of the frame {} is mirrored left to right about x = {axis} nm, \
-                 off the PDK's grid of {grid} nm, where each image of a square on the grid would \
-                 stand off it: a strip's axis left to right is on the grid",
-                strip.frame
+                 neither on the PDK's grid of {grid} nm nor halfway between two of its points \
+                 (twice it, {} nm, isn't a multiple of {grid} nm), so each image of a square on \
+                 the grid would stand off it",
+                strip.frame,
+                2 * axis
             )));
         }
         if let Some(twice) = strip.twice_axis_y
             && twice % grid != 0
         {
             return Err(failed(format!(
-                "{cell}'s strip of the frame {} is mirrored top to bottom about y = {} nm, off \
-                 the PDK's grid of {grid} nm and off its half steps, where each image of a \
-                 square on the grid would stand off it: a strip's axis height is on the grid or \
-                 halfway between two of its points",
+                "{cell}'s strip of the frame {} is mirrored top to bottom about y = {} nm, \
+                 neither on the PDK's grid of {grid} nm nor halfway between two of its points \
+                 (twice it, {twice} nm, isn't a multiple of {grid} nm), so each image of a square \
+                 on the grid would stand off it",
                 strip.frame,
                 halved(twice)
             )));
@@ -1305,7 +1312,7 @@ fn strip_part(
     let right = |x1: i64| 2 * x1 > twice.x;
     let above = |y1: i64| 2 * y1 > twice.y;
     let flip = |r: Rect, x: bool, y: bool| twice.rect(r, x, y);
-    let relevant = |group: Rect| reaches(group, reach, twice, flips);
+    let relevant = |rect: Rect| reaches(rect, reach, twice, flips);
     let across = Across {
         flips,
         flip: &flip,
@@ -1606,8 +1613,8 @@ fn worded(doubt: Doubt, line: Line) -> (&'static str, &'static str, bool) {
 /// row. The lines are those that `right` and `above` test where given, each of
 /// a rightmost edge's or a top's integer, whether it stands past the line, a
 /// test false up to some integer and true past it; the axis tested before the
-/// row, shape by shape; of the groups, whose boxes are of the whole region,
-/// those alone that `relevant` takes where it is given. None where there is
+/// row, shape by shape; of the groups, of the whole region, those alone of
+/// which `relevant` takes a rectangle, where it is given, its box first. None where there is
 /// none, and then each polygon is imaged where its part is. A layout of one frame's lines are its axis, x =
 /// 0, and its middle row, by the Python fill's tests of a polygon of gdstk's
 /// union (`hidden_rings_checked`); a strip's, its frame's axis and axis
@@ -1666,6 +1673,17 @@ fn unsure_about<'a>(
             y1: found.y1.max(r.y1),
         };
     }
+    // Of `relevant`, the groups that it takes: those of which a rectangle of
+    // the region passes it, the group's box first, which rejects a group far
+    // from it quickly; not the box alone, which may reach where none of the
+    // group's rectangles does, as a well's U around a strip's part.
+    let taken: std::collections::HashSet<usize> = match relevant {
+        None => std::collections::HashSet::new(),
+        Some(relevant) => (region.rects.iter().enumerate())
+            .filter(|&(k, r)| relevant(boxes[&groups[k]]) && relevant(*r))
+            .map(|(k, _)| groups[k])
+            .collect(),
+    };
     for &points in drawn {
         // The cells that the shape covers: `hidden_rings` read every shape
         // as rectilinear before.
@@ -1675,12 +1693,11 @@ fn unsure_about<'a>(
         let Some(first) = cells.first() else {
             continue;
         };
-        let group = boxes[&groups[region.holding(&rows, first.x0, first.y0)]];
-        if let Some(relevant) = relevant
-            && !relevant(group)
-        {
+        let held = groups[region.holding(&rows, first.x0, first.y0)];
+        if relevant.is_some() && !taken.contains(&held) {
             continue;
         }
+        let group = boxes[&held];
         // Its box, where it is a rectangle.
         let rectangle = Region::of(cells.clone()).rects;
         let rectangle = (rectangle.len() == 1).then(|| rectangle[0]);
