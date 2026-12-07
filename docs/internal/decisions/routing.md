@@ -11530,37 +11530,38 @@ nets) and refuses through `Facts::net_problem`, which calls `net_problem`; its
 crate depends on the statements' crate, which comes before `stick/` in the
 layout's order and which the rows' crate, which the front end used already,
 depends on, and it names no type of statements.proto. The procedural host
-refuses the net of five words at the call (`Inputs::net_problem`): `contacts`,
-`gate` and `contact_set` before the row's contacts or the cells' pins of it,
-`export` before whether it is a port, as a pin's net is its wire's, and
-`matched_nets` before its counterpart; its statements reach the statements'
-checks, which it runs at the call; a script's rail, which `rail()` returns
-unchecked, reaches the rows' check at `place_rows()`, where Stick's front end
-refuses a rail's net as it resolves it; and its shapes reach the drawing's
-check. A shield's net and its shield are each checked so before whether the
-shield is a supply or a ground, as Stick's front end checks both; whether the
-net has a column the drawing finds of a net that exists. Stick's expansion
-refuses none, as a diagram's nets were the front end's. A statement that names
-several such nets is refused once, each net in these words, joined by `; ` in
-the order given (`statements::nets_problem`): a width's, a spacing's, single
-cuts' and a relaxation's nets sorted, a shield's net before its shield. A
-block's module's name is its schematic's base name and a hash of the module's
-content (`canonical::module_hash`, of a script's schematic and a drawn one
-alike), and `stick_check`, which checks every variant at once, merges a
-diagnostic of one place and one message across the variants: variants of one
-schematic content share the module's name and one diagnostic, and variants whose
-schematics differ, their sizes among them, get one each; the build's steps check
-one variant each. A refusal of another fault keeps its words, of a net that the
-schematic has: a row's contacts or gate straps on it that are none, a row of
-cells' set of no pin of it, an export of it that is no port, a shield of it that
-has no column, a shield that is no supply or ground, a net that is its own image
-under the schematic's pairs; and a `width` or `single_cuts` that names no net, a
-via joined to no terminal, the lowering's net "of the graph, its pins or what is
-drawn before it", a port that the schematic hasn't, and the nets of a drawn
-schematic's intents, which the schematic's own checks read. Python's
-`MatchedNets`, the routing inspection's, still finds such a net no distinct
-counterpart: it is no front end's, and Python reaches `net_problem` through no
-binding. Tests: the statements' `a_net_is_the_blocks_or_none`,
+refuses the net of five words at the call, each by `statements::net_problem`
+(the first four through `Inputs::net_problem`): `contacts`, `gate` and
+`contact_set` before the row's contacts or the cells' pins of it, `export`
+before whether it is a port, as a pin's net is its wire's, and `matched_nets`
+before its counterpart; its statements reach the statements' checks, which it
+runs at the call; a script's rail, which `rail()` returns unchecked, reaches the
+rows' check at `place_rows()`, where Stick's front end refuses a rail's net as
+it resolves it; and its shapes reach the drawing's check. A shield's net and its
+shield are each checked so before whether the shield is a supply or a ground, as
+Stick's front end checks both; whether the net has a column the drawing finds of
+a net that exists. Stick's expansion refuses none, as a diagram's nets were the
+front end's. A statement that names several such nets is refused once, each net
+in these words, joined by `; ` in the order given (`statements::nets_problem`):
+a width's, a spacing's, single cuts' and a relaxation's nets sorted, a shield's
+net before its shield. A block's module's name is its schematic's base name and
+a hash of the module's content (`canonical::module_hash`, of a script's
+schematic and a drawn one alike), and `stick_check`, which checks every variant
+at once, merges a diagnostic of one place and one message across the variants:
+variants of one schematic content share the module's name and one diagnostic,
+and variants whose schematics differ, their sizes among them, get one each; the
+build's steps check one variant each. A refusal of another fault keeps its
+words, of a net that the schematic has: a row's contacts or gate straps on it
+that are none, a row of cells' set of no pin of it, an export of it that is no
+port, a shield of it that has no column, a shield that is no supply or ground, a
+net that is its own image under the schematic's pairs; and a `width` or
+`single_cuts` that names no net, a via joined to no terminal, the lowering's net
+"of the graph, its pins or what is drawn before it", a port that the schematic
+hasn't, and the nets of a drawn schematic's intents, which the schematic's own
+checks read. Python's `MatchedNets`, the routing inspection's, still finds such
+a net no distinct counterpart: it is no front end's, and Python reaches
+`net_problem` through no binding. Tests: the statements'
+`a_net_is_the_blocks_or_none`,
 `a_statements_nets_are_each_refused_in_a_nets_words` and
 `a_shield_and_the_net_that_it_shields_are_the_schematics`, and the statements'
 checks' tests, in statements/, draw/ (draw_layout_rules_test,
