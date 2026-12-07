@@ -211,7 +211,10 @@ row's rail (`ground.rail`), a passive terminal (`chain.R0.a`) or a cell's pin
 it, a row's word after it, a row that no `place_rows` takes and a second
 `place_rows` of one layout, the block's own or a subcell's, are errors at their
 calls. `least_spaces` of `"poly"` or `"diff"`, which the rows draw by, comes
-before it.
+before it. A `rail`'s net, a ring's and a second ring's among them, is one of
+the schematic's: `place_rows` refuses a rail on any other at the rail's word,
+`<module> has no net '<net>'`, on every PDK alike, as the drawing refuses a
+shape on such a net ([layout.md](layout.md#rows)).
 
 **Frames stand side by side** where `place_rows` is given frames in place of
 rows, as a diagram's frames stand ([stick_format.md](stick_format.md)), placed
