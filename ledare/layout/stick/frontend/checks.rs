@@ -28,6 +28,20 @@ use crate::variant::*;
 /// A place left to right: a frame's index, then an index in its `columns`.
 pub(crate) type X = (usize, usize);
 
+/// Why the written order forces two columns of one frame apart across x,
+/// so that a `mirror_y` cannot pair them at one x.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ForcedApart {
+    /// Metal on these layers overlaps in height, so `columns` orders the
+    /// first left of the second directly.
+    Overlap(Vec<String>),
+    /// A `left_of` statement orders the first left of the second directly.
+    LeftOf,
+    /// A chain of bound orders (through an intervening column, a shared band
+    /// or `left_of`) forces the first left of the second.
+    BoundChain,
+}
+
 /// What the checks read of the variant's written order.
 pub(crate) struct Index<'v> {
     pub variant: &'v Variant,
@@ -463,6 +477,84 @@ impl<'v> Index<'v> {
             .is_some_and(|&(top, bottom)| top <= at && at <= bottom)
     }
 
+    /// Where `column` draws no vertical run and lands only on one row of
+    /// cells, that row of cells: two such columns on one row may stand on
+    /// two pins of the cell one above the other at one x, between which the
+    /// expansion emits no `LEFT_TO_RIGHT` order (`orders.rs`, `columns_order`).
+    fn single_cells_pin(&self, column: Id) -> Option<Id> {
+        let (t, b) = self.span.get(&column).copied()?;
+        if t != b || !self.variant.column(column).to.is_empty() {
+            return None;
+        }
+        let landings = self.landings.get(&column)?;
+        let (first, ..) = landings.first()?;
+        if !matches!(self.variant.thing(*first).def, Def::Cells(_)) {
+            return None;
+        }
+        landings
+            .iter()
+            .all(|(line, ..)| line == first)
+            .then_some(*first)
+    }
+
+    /// Whether the written bound order or a `left_of` statement forces two
+    /// columns `a` and `b` of one frame strictly apart across x: returns
+    /// `(left, right, why)` when they cannot stand at one x, excluding two
+    /// single-station columns standing only on pins of one row of cells.
+    pub(crate) fn columns_forced_apart(&self, a: Id, b: Id) -> Option<(Id, Id, ForcedApart)> {
+        if a == b {
+            return None;
+        }
+        let (pa, pb) = (self.column_place(a)?, self.column_place(b)?);
+        if pa.at.0 != pb.at.0 {
+            return None;
+        }
+        let same_cells_row = |l: Id, r: Id| {
+            self.single_cells_pin(l).is_some()
+                && self.single_cells_pin(l) == self.single_cells_pin(r)
+        };
+        for (left, right, layers) in &self.column_pairs {
+            if ((*left == a && *right == b) || (*left == b && *right == a))
+                && !same_cells_row(*left, *right)
+            {
+                return Some((*left, *right, ForcedApart::Overlap(layers.clone())));
+            }
+        }
+        let col_of = |id: Id| match &self.variant.thing(id).def {
+            Def::Column(_) => Some(id),
+            Def::Via(via) => Some(via.column),
+            _ => None,
+        };
+        let mut left_of_edges: Vec<(Id, Id)> = Vec::new();
+        for s in &self.variant.statements {
+            if let StatementKind::LeftOf { a: x, b: y, .. } = &s.kind
+                && let (Some(cx), Some(cy)) = (col_of(*x), col_of(*y))
+                && cx != cy
+                && self.column.get(&cx).map(|p| p.0) == self.column.get(&cy).map(|p| p.0)
+            {
+                if (cx == a && cy == b) || (cx == b && cy == a) {
+                    return Some((cx, cy, ForcedApart::LeftOf));
+                }
+                left_of_edges.push((cx, cy));
+            }
+        }
+        let mut edges: Vec<(Id, Id)> = self
+            .column_pairs
+            .iter()
+            .filter(|(l, r, _)| !same_cells_row(*l, *r))
+            .map(|(l, r, _)| (*l, *r))
+            .collect();
+        edges.extend(left_of_edges);
+        let order = Order::new(&self.ends, &edges, &self.end_pairs, BTreeSet::new());
+        if order.forced(pa, pb) {
+            return Some((a, b, ForcedApart::BoundChain));
+        }
+        if order.forced(pb, pa) {
+            return Some((b, a, ForcedApart::BoundChain));
+        }
+        None
+    }
+
     /// The layers on which metal `a` and metal `b`, each by layer and
     /// height in one frame's lines ([`Index::metal_of`]), overlap in
     /// height, of `layers` where it names them, in the order in which `a`
@@ -802,6 +894,57 @@ impl<'a> Checker<'a> {
                             self.name(line)
                         ),
                     );
+                }
+            }
+            let mut other_frame_cols: BTreeSet<Id> = BTreeSet::new();
+            for &(a, b) in &symmetry.columns {
+                for col in [a, b] {
+                    if self.ix.column.get(&col).is_some_and(|&(cf, _)| cf != f)
+                        && other_frame_cols.insert(col)
+                    {
+                        self.fail(
+                            symmetry.range,
+                            format!(
+                                "{} is a column of another frame than this statement's, which \
+                                 speaks of its own",
+                                self.name(col)
+                            ),
+                        );
+                    }
+                }
+            }
+            if symmetry.kind == SymmetryKind::MirrorY {
+                for &(a, b) in &symmetry.columns {
+                    if let Some((left, right, why)) = self.ix.columns_forced_apart(a, b) {
+                        let reason = match why {
+                            ForcedApart::Overlap(layers) => format!(
+                                "their metal on {} overlaps in height, so `columns` orders {} \
+                                 left of {}",
+                                layers.join(", "),
+                                self.name(left),
+                                self.name(right)
+                            ),
+                            ForcedApart::LeftOf => format!(
+                                "a `left_of` statement orders {} left of {}",
+                                self.name(left),
+                                self.name(right)
+                            ),
+                            ForcedApart::BoundChain => format!(
+                                "the bound order forces {} left of {}",
+                                self.name(left),
+                                self.name(right)
+                            ),
+                        };
+                        self.fail(
+                            symmetry.range,
+                            format!(
+                                "{} and {} are paired by this `mirror_y`, which holds them at \
+                                 one x, but {reason}",
+                                self.name(a),
+                                self.name(b)
+                            ),
+                        );
+                    }
                 }
             }
         }
@@ -1809,7 +1952,7 @@ impl<'a> Checker<'a> {
     /// part. Under a `half_turn` about two sets, whose centre may stand off
     /// the axis, the expansion checks them on the placed rows.
     fn over_parts(&mut self, symmetry: &Symmetry) {
-        if !symmetry.kind.swaps_x() || symmetry.about.is_some() {
+        if symmetry.about.is_some() {
             return;
         }
         let parts = |column: &Column| -> Vec<(PartEnd, i64)> {
@@ -1818,6 +1961,11 @@ impl<'a> Checker<'a> {
                 .iter()
                 .flat_map(|over| over.parts.iter().map(|p| (p.end, p.n)))
                 .collect()
+        };
+        let how = if symmetry.kind.swaps_x() {
+            "which turns about the frame's axis"
+        } else {
+            "which keeps each part on its own side of the frame's axis"
         };
         for &(a, b) in &symmetry.columns {
             let (x, y) = (self.v.column(a), self.v.column(b));
@@ -1832,7 +1980,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 range,
                 format!(
-                    "{} and {} are images under this {}, which turns about the frame's axis, \
+                    "{} and {} are images under this {}, {how}, \
                      but stand over different parts: a part's image is the image set's part \
                      of the same word and count",
                     self.name(a),

@@ -514,7 +514,11 @@ impl Expander<'_> {
                     continue;
                 }
                 let before = self.diagnostics.len();
-                let found = self.about(s);
+                let found = self.about(s).or_else(|| {
+                    (s.kind == SymmetryKind::MirrorY && s.judged.free)
+                        .then(|| self.free_mirror_y_about(frame))
+                        .flatten()
+                });
                 // A written `about` that can't give it is refused at its
                 // place, which says why.
                 if found.is_none() && self.diagnostics.len() > before {
@@ -928,6 +932,33 @@ impl Expander<'_> {
             });
             if found.is_some() {
                 return found;
+            }
+        }
+        None
+    }
+
+    /// For a `mirror_y` whose axis height is free (`s.judged.free`) in a
+    /// frame whose rows have no `|` to give a mirrored contact pair, any
+    /// taken native pin of `frame` paired with itself: `graph_rows.rs` checks
+    /// that `Correspondence.about` names two native pins even though
+    /// `Transform::MIRROR_Y` with `free = [Y]` reads `about` for neither axis.
+    fn free_mirror_y_about(&self, frame: Id) -> Option<(String, String)> {
+        let variant = self.variant;
+        for &line in &variant.frame(frame).rows {
+            if matches!(variant.thing(line).def, Def::Track(_)) {
+                continue;
+            }
+            let band = self.lines.band(line);
+            let Some(name) = variant.thing(band).label.as_deref() else {
+                continue;
+            };
+            let Some(row) = self.placed.row(name) else {
+                continue;
+            };
+            for contact in &row.contacts {
+                if let Some(node) = self.pin_nodes.get(&contact.name) {
+                    return Some((node.clone(), node.clone()));
+                }
             }
         }
         None

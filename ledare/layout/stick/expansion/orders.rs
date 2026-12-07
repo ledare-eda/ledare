@@ -119,7 +119,7 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind,
+    Against, Bound, ContactSet, Def, Edge, Id, Statement, StatementKind, SymmetryKind,
 };
 
 use super::stations::line_of_via;
@@ -1709,7 +1709,9 @@ impl<'a> Expander<'a> {
     }
 
     /// Refuses each column written between two bands' ends that the rows
-    /// place the other way, at the column's place.
+    /// place the other way, at the column's place, and each distinct pair of
+    /// columns paired by a `mirror_y` whose bound band ends leave no x
+    /// between them as placed.
     fn ends_as_placed(&mut self) {
         let variant = self.variant;
         // Of each column, the ends that `columns` writes before it and
@@ -1744,7 +1746,15 @@ impl<'a> Expander<'a> {
                 Against::Right => entry.0.extend([left, right]),
             }
         }
-        for (column, (before, after)) in ends {
+        let end = |(band, left, _): &End| {
+            format!(
+                "{}'s {} end",
+                variant.name(*band),
+                if *left { "left" } else { "right" }
+            )
+        };
+        let mut failed: BTreeSet<Id> = BTreeSet::new();
+        for (&column, (before, after)) in &ends {
             let (Some(first), Some(second)) = (
                 before.iter().max_by_key(|e| e.2),
                 after.iter().min_by_key(|e| e.2),
@@ -1754,13 +1764,7 @@ impl<'a> Expander<'a> {
             if first.2 < second.2 {
                 continue;
             }
-            let end = |(band, left, _): &End| {
-                format!(
-                    "{}'s {} end",
-                    variant.name(*band),
-                    if *left { "left" } else { "right" }
-                )
-            };
+            failed.insert(column);
             let message = format!(
                 "{} is written after {} and before {}, but the rows place {} at or right of {}, \
                  as their widths order them, so that no place lies between them",
@@ -1771,6 +1775,51 @@ impl<'a> Expander<'a> {
                 end(second)
             );
             self.fail(variant.thing(column).range, message);
+        }
+        let mut checked_pairs: BTreeSet<(Id, Id)> = BTreeSet::new();
+        for &frame in &variant.frames {
+            for s in &variant.frame(frame).symmetry {
+                if s.kind != SymmetryKind::MirrorY {
+                    continue;
+                }
+                for &(a, b) in &s.columns {
+                    if a == b
+                        || failed.contains(&a)
+                        || failed.contains(&b)
+                        || !checked_pairs.insert((a.min(b), a.max(b)))
+                    {
+                        continue;
+                    }
+                    let (Some((before_a, after_a)), Some((before_b, after_b))) =
+                        (ends.get(&a), ends.get(&b))
+                    else {
+                        continue;
+                    };
+                    let conflict = [(a, before_a, b, after_b), (b, before_b, a, after_a)]
+                        .into_iter()
+                        .find_map(|(after_col, before, before_col, after)| {
+                            let first = before.iter().max_by_key(|e| e.2)?;
+                            let second = after.iter().min_by_key(|e| e.2)?;
+                            (first.2 >= second.2).then_some((after_col, first, before_col, second))
+                        });
+                    if let Some((after_col, first, before_col, second)) = conflict {
+                        let message = format!(
+                            "{} and {} are paired by this `mirror_y`, which holds them at one x, \
+                             but {} is written after {} and {} before {}, and the rows place {} \
+                             at or right of {}, so that no place lies between them",
+                            variant.name(a),
+                            variant.name(b),
+                            variant.name(after_col),
+                            end(first),
+                            variant.name(before_col),
+                            end(second),
+                            end(first),
+                            end(second)
+                        );
+                        self.fail(s.range, message);
+                    }
+                }
+            }
         }
     }
 }

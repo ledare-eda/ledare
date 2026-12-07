@@ -1579,35 +1579,42 @@ fn widths_alike(v: &Variant, facts: &Facts, s: &Symmetry, a: Id, b: Id) -> Optio
     })
 }
 
-/// Of two columns that `s`, a `mirror_x` or a `half_turn`, makes each
-/// other's images, or a column that is its own, whose lines' images are
-/// `lines`, a diagnostic where one is
-/// unordered against a band of the statement's lines whose image the other
-/// isn't unordered against (stick_format.md, "Symmetry"): the
-/// correspondence carries the bound one's order against the band's image
-/// to its image, so the text would say less than the lowering holds. Under
-/// a statement that turns about the frame's axis alone, `mirror_x`, each
-/// band is its own image, a row of cells that spans the axis too; under a
-/// `half_turn` the bands pair off in reverse order, a row of cells with its
-/// image row of cells, or with itself where it is the middle one. A band
-/// outside the statement's lines has no image, and isn't compared. A
-/// `mirror_y` isn't asked: its correspondence holds a column's points and
-/// its image's at one x, and leaves the bands' widths apart, so a column may
-/// stand within a wide band and beside its narrow image, ordered against
-/// one and unordered against the other.
+/// Of two columns that `s` makes each other's images (`mirror_x`, `half_turn`,
+/// or two distinct columns paired by `mirror_y`'s `columns`), or a column that
+/// is its own image under `mirror_x` or `half_turn`, whose lines' images are
+/// `lines`, a diagnostic where one is unordered against a band of the
+/// statement's lines whose image the other isn't unordered against
+/// (stick_format.md, "Symmetry"): the correspondence carries the bound one's
+/// order against the band's image to its image, so the text would say less
+/// than the lowering holds. Under `mirror_x`, each band is its own image, a
+/// row of cells that spans the axis too; under `half_turn` and `mirror_y` the
+/// bands pair off in reverse order, a row of cells with its image row of
+/// cells, or with itself where it is the middle one. A band outside the
+/// statement's lines has no image, and isn't compared. Under `mirror_y`,
+/// single self-image columns stay exempt (the caller skips `a == b`), and a
+/// band's image is compared only where the partner column reaches it, as it
+/// has no bound order against a band it doesn't reach.
 fn unordered_alike(
-    v: &Variant,
+    ix: &Index,
     s: &Symmetry,
     lines: &BTreeMap<Line, Option<Line>>,
     a: Id,
     b: Id,
 ) -> Option<Diagnostic> {
+    let v = ix.variant;
     for (x, y) in [(a, b), (b, a)] {
         let theirs = &v.column(y).unordered;
         for &band in &v.column(x).unordered {
             let Some(Some(Line::Line(image))) = lines.get(&Line::Line(band)) else {
                 continue;
             };
+            if s.kind == SymmetryKind::MirrorY
+                && !ix
+                    .height(*image)
+                    .is_some_and(|(_, at)| ix.reaches(y, at as isize))
+            {
+                continue;
+            }
             if theirs.contains(image) {
                 continue;
             }
@@ -1640,7 +1647,7 @@ fn unordered_alike(
 
 /// Why a statement of kind `kind` that compares `compares` points and
 /// pairs none is refused: none has an image, so it would hold nothing.
-fn pairs_none(kind: SymmetryKind, compares: usize) -> String {
+fn pairs_none(kind: SymmetryKind, compares: usize, hint: Option<&str>) -> String {
     let word = kind.word();
     let turn = if kind == SymmetryKind::MirrorX {
         String::new()
@@ -1650,13 +1657,91 @@ fn pairs_none(kind: SymmetryKind, compares: usize) -> String {
              upward)"
         )
     };
-    format!(
+    let mut message = format!(
         "this {word} pairs none of the {compares} point{} that it compares, so it would hold \
          nothing: none has an image, a point of the partner net at its mirror place, on the same \
          layers, with metal leaving it in the mirrored directions{turn}; state it over points \
          that are each other's images, or drop it",
         if compares == 1 { "" } else { "s" },
-    )
+    );
+    if let Some(hint) = hint {
+        message.push_str("; ");
+        message.push_str(hint);
+    }
+    message
+}
+
+fn col_label(v: &Variant, id: Id) -> &str {
+    v.thing(id).label.as_deref().unwrap_or("")
+}
+
+/// Formats the suggestion for an unpaired column point under `mirror_y`,
+/// ordering candidates by their places in `columns`.
+fn column_hint(ix: &Index, key: &Key, hints: &BTreeMap<Key, BTreeSet<Id>>) -> Option<String> {
+    let Place::Column(c) = &key.1 else {
+        return None;
+    };
+    let c = *c;
+    let ds = hints.get(key)?;
+    if ds.is_empty() {
+        return None;
+    }
+    let v = ix.variant;
+    let mut ordered: Vec<Id> = ds.iter().copied().collect();
+    ordered.sort_by_key(|d| (ix.column.get(d).copied(), *d));
+    if ordered.len() == 1 {
+        let d = ordered[0];
+        let (cn, dn) = (col_label(v, c), col_label(v, d));
+        Some(format!(
+            "pair {} and {} in `mirror_y`'s `columns = {{{cn}: {dn}}}`",
+            v.name(c),
+            v.name(d)
+        ))
+    } else {
+        let names: Vec<String> = ordered.iter().map(|&d| v.name(d)).collect();
+        Some(format!(
+            "pair {} with its image column ({}) in `mirror_y`'s `columns`",
+            v.name(c),
+            names.join(" or ")
+        ))
+    }
+}
+
+/// Formats the suggestion appended to `pairs_none` when a `mirror_y` leaves
+/// column points unpaired despite matching partner-net columns at the image
+/// lines.
+fn pairs_none_hint(ix: &Index, candidates: &BTreeSet<(Id, Id)>) -> Option<String> {
+    if candidates.is_empty() {
+        return None;
+    }
+    let v = ix.variant;
+    let mut ordered: Vec<(Id, Id)> = candidates.iter().copied().collect();
+    ordered.sort_by_key(|&(a, b)| (ix.column.get(&a).copied(), ix.column.get(&b).copied(), a, b));
+    let mut seen: BTreeSet<Id> = BTreeSet::new();
+    let disjoint = ordered
+        .iter()
+        .all(|&(a, b)| seen.insert(a) && seen.insert(b));
+    if !disjoint {
+        return Some("pair its mirror columns in `columns`".to_string());
+    }
+    if ordered.len() == 1 {
+        let (a, b) = ordered[0];
+        let (an, bn) = (col_label(v, a), col_label(v, b));
+        Some(format!(
+            "pair {} and {} in `columns = {{{an}: {bn}}}`",
+            v.name(a),
+            v.name(b)
+        ))
+    } else {
+        let dict: Vec<String> = ordered
+            .iter()
+            .map(|&(a, b)| format!("{}: {}", col_label(v, a), col_label(v, b)))
+            .collect();
+        Some(format!(
+            "pair its mirror columns in `columns = {{{}}}`",
+            dict.join(", ")
+        ))
+    }
 }
 
 fn check_points(ix: &Index, facts: &Facts) -> Checked {
@@ -1678,6 +1763,9 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
     // The pairs of straps, by their places in `all_straps`, whose widths
     // have been compared, the lesser first.
     let mut straps_compared: BTreeSet<(usize, usize)> = BTreeSet::new();
+    // For unpaired column points under `mirror_y`, candidate partner columns
+    // on the image line that could be listed in `columns`.
+    let mut column_hints: BTreeMap<Key, BTreeSet<Id>> = BTreeMap::new();
     for (f, &frame) in v.frames.iter().enumerate() {
         let mut frame_judged = Vec::new();
         for s in &v.frame(frame).symmetry {
@@ -1727,10 +1815,10 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                         diagnostics.extend(widths_alike(v, facts, s, *a, *b));
                     }
                     if let (Place::Column(a), Place::Column(b)) = (&key.1, &image_key.1)
-                        && s.kind.swaps_x()
+                        && (s.kind.swaps_x() || a != b)
                         && unordered_compared.insert((*a.min(b), *a.max(b)))
                     {
-                        diagnostics.extend(unordered_alike(v, s, &images, *a, *b));
+                        diagnostics.extend(unordered_alike(ix, s, &images, *a, *b));
                     }
                     if let (Some(mine), Some(theirs)) = (point.cuts, other.cuts)
                         && mine.is_some()
@@ -1750,19 +1838,80 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     }
                 }
             }
-            // A statement that compares points but pairs none would hold
-            // nothing: refused, as no block relies on one; one that
-            // compares none, as a variant's `when` may leave it, is not.
-            if compares > 0 && pairs.is_empty() {
-                diagnostics.push(Diagnostic::new(s.range, pairs_none(s.kind, compares)));
-            }
-            // Each strap whose every point has an image, and the strap
-            // whose points those images are, its image: as wide as it.
+            // Each point's image under this statement.
             let mut image_of: BTreeMap<&Key, &Key> = BTreeMap::new();
             for (a, b) in &pairs {
                 image_of.insert(a, b);
                 image_of.insert(b, a);
             }
+            // Under `mirror_y`, record candidate partner-net columns at the
+            // image line for unpaired column points whose columns aren't in
+            // `columns`, so `stick_check` and `pairs_none` can suggest pairing
+            // them.
+            let mut stmt_hint_pairs: BTreeSet<(Id, Id)> = BTreeSet::new();
+            if s.kind == SymmetryKind::MirrorY {
+                for (key, point) in &p.points {
+                    if point.frame != f
+                        || !images.contains_key(&key.0)
+                        || image_of.contains_key(key)
+                    {
+                        continue;
+                    }
+                    let Place::Column(c) = &key.1 else {
+                        continue;
+                    };
+                    let c = *c;
+                    if s.column(c).is_some() {
+                        continue;
+                    }
+                    let Some(Some(image_line)) = images.get(&key.0) else {
+                        continue;
+                    };
+                    let partner = s.partner(&point.net);
+                    let dirs: BTreeSet<Dir> = point.dirs.iter().map(|d| d.image(s)).collect();
+                    for (other_key, other) in &p.points {
+                        if other.frame != f
+                            || other_key.0 != *image_line
+                            || image_of.contains_key(other_key)
+                        {
+                            continue;
+                        }
+                        let Place::Column(d) = &other_key.1 else {
+                            continue;
+                        };
+                        let d = *d;
+                        if d == c
+                            || s.column(d).is_some()
+                            || other.net != partner
+                            || other.layers != point.layers
+                            || other.dirs != dirs
+                            || (point.pin_end && !other.pin_end)
+                            || ix.columns_forced_apart(c, d).is_some()
+                        {
+                            continue;
+                        }
+                        column_hints.entry(key.clone()).or_default().insert(d);
+                        let pair = if ix.column.get(&c) <= ix.column.get(&d) {
+                            (c, d)
+                        } else {
+                            (d, c)
+                        };
+                        stmt_hint_pairs.insert(pair);
+                    }
+                }
+            }
+            // A statement that compares points but pairs none would hold
+            // nothing: refused, as no block relies on one; one that
+            // compares none, as a variant's `when` may leave it, is not.
+            if compares > 0 && pairs.is_empty() {
+                let hint = pairs_none_hint(ix, &stmt_hint_pairs);
+                diagnostics.push(Diagnostic::new(
+                    s.range,
+                    pairs_none(s.kind, compares, hint.as_deref()),
+                ));
+            }
+            // Each strap whose every point has an image, and the strap
+            // whose points those images are, its image: as wide as it.
             let straps: Vec<&Strap> = all_straps(v).collect();
             for (i, keys) in p.straps.iter().enumerate() {
                 if keys.is_empty() {
@@ -1808,6 +1957,7 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                     point: point.what.clone(),
                     statements: imaged_by.get(key).cloned().unwrap_or_default(),
                     kind: Listed::Unplaced,
+                    hint: None,
                 });
             }
             continue;
@@ -1818,6 +1968,7 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                 point: point.what.clone(),
                 statements,
                 kind: Listed::NoImage,
+                hint: column_hint(ix, key, &column_hints),
             });
         }
     }
@@ -1985,7 +2136,7 @@ fn image(
     };
     let place = match &key.1 {
         Place::Column(c) => match s.kind {
-            SymmetryKind::MirrorY => Place::Column(*c),
+            SymmetryKind::MirrorY => Place::Column(s.column(*c).unwrap_or(*c)),
             _ => match s.column(*c) {
                 Some(image) => Place::Column(image),
                 // A column join at a wire's end may have a free end as its
@@ -2039,10 +2190,12 @@ fn image(
     if found {
         return Some(image_key);
     }
-    // Under `mirror_y`, which pairs no columns, a join with a column at a
-    // wire's end may have a free end as its image, as under the others one
-    // with a column that they don't pair.
-    if s.kind == SymmetryKind::MirrorY && matches!(key.1, Place::Column(_)) {
+    // Under `mirror_y`, a join with a column that the statement doesn't pair
+    // at a wire's end may have a free end as its image, as under the others
+    // one with a column that they don't pair.
+    if s.kind == SymmetryKind::MirrorY
+        && matches!(&key.1, Place::Column(c) if s.column(*c).is_none())
+    {
         return end_image(ix, p, s, lines, key);
     }
     None
@@ -2103,7 +2256,7 @@ fn end_image(
             Join::Via(via) => {
                 let c = v.via(*via).column;
                 match s.kind {
-                    SymmetryKind::MirrorY => Some(Place::Column(c)),
+                    SymmetryKind::MirrorY => Some(Place::Column(s.column(c).unwrap_or(c))),
                     _ => s.column(c).map(Place::Column),
                 }
             }
@@ -2155,7 +2308,7 @@ fn end_image(
         // only: two of them are no images of each other.
         Join::Via(via) if matches!(key.1, Place::End(..)) => {
             let c = v.via(*via).column;
-            if s.kind.swaps_x() && s.column(c).is_some() {
+            if s.column(c).is_some() {
                 return None;
             }
             (Line::Line(*image_track), Place::Column(c))
