@@ -718,7 +718,10 @@ class UncontactedScriptTest(unittest.TestCase):
         )
         for name in ("gf180mcuD", "sky130A"):
             pdk = pdk_testing.load(name)
-            for edit, key, by in ((terminal, "source", "terminal"), (support, "pin", "support")):
+            for edit, key, by in (
+                (terminal, "source", "terminal"),
+                (support, "pin", "support"),
+            ):
                 with self.subTest(pdk=name, by=by):
                     with self.assertRaises(script_layout.ScriptError) as raised:
                         _edited_script("uncontacted", scripts.untaken, edit).drawn(

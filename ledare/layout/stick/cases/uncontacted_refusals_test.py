@@ -407,7 +407,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 named = dataclasses.replace(cut, schematic=_series_on(net))
                 with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
                     named.with_diagram(written).drawn(PDK)
-                self.assertIn(f"{net} is in 2 unconnected pieces", str(refused.exception))
+                self.assertIn(
+                    f"{net} is in 2 unconnected pieces", str(refused.exception)
+                )
                 self.assertIn(words.format(x=net), str(refused.exception))
         # Marked, x is contacted, and its open, as nothing joins the pin to
         # the contact, keeps the generic words.

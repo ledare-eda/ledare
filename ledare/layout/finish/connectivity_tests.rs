@@ -1468,9 +1468,15 @@ fn an_open() {
     );
     // A net whose name holds the words' own " is in " is the open's net
     // whole, which a drawing's `finish` reads, not the words.
-    let problems = checked(&[m1("d is in other", 0, 0, 100, 100), m1("d is in other", 200, 0, 300, 100)]);
+    let problems = checked(&[
+        m1("d is in other", 0, 0, 100, 100),
+        m1("d is in other", 200, 0, 300, 100),
+    ]);
     assert_eq!(
-        problems.iter().map(|p| (p.kind, p.net.as_str())).collect::<Vec<_>>(),
+        problems
+            .iter()
+            .map(|p| (p.kind, p.net.as_str()))
+            .collect::<Vec<_>>(),
         [("open", "d is in other")]
     );
 }

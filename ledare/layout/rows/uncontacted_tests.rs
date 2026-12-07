@@ -756,7 +756,13 @@ fn a_missed_pin_of_a_region_without_a_contact_is_refused_in_its_words() {
     );
     // Another net's, a gate strap's, another row's or no pin's name keeps
     // the lookup's own words.
-    for name in ["nmos.y.sd.1", "nmos.a.gate.0", "pmos.x.b.sd.2", "nmos.x.b", "nmos.x.b.sd.k"] {
+    for name in [
+        "nmos.y.sd.1",
+        "nmos.a.gate.0",
+        "pmos.x.b.sd.2",
+        "nmos.x.b",
+        "nmos.x.b.sd.k",
+    ] {
         assert_eq!(missed_pin(&rows, name, "this terminal"), None, "{name}");
     }
 }
