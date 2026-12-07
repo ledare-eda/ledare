@@ -775,7 +775,9 @@ spec(
   statistic, `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `layout().width`, `process().threshold_gradient` and
-  `process().current_factor_gradient`.
+  `process().current_factor_gradient`. A limit's bound reads what an
+  expectation's value reads, a measure's figure by its fields, keys and
+  positions among them, but no statistic of Monte Carlo samples.
 - `layout().area` and `layout().width` are the size of the cell that the block's
   layout draws, which only the check after layout reads: the check before layout
   leaves a test that reads either out whole, Unchecked, as it does a test that

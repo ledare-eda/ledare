@@ -5989,35 +5989,44 @@ a population from its samples' or cases' figures in their order: `sigma` and
 `mean` as the crate's estimates, with the estimate's arithmetic ("An expression
 of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
 sensitivity to a gradient as the worst over the direction, a quantity; then
-stated, made and recorded by the crate `expectations`. A call of a test at a
-condition that has no extraction fails the condition before any expectation, as
-the Python catalog's read failed a case; an expectation that can't be evaluated
-or recorded records the test's error at its place in the spec after the
-measurements before it, as a test method's exception did; and a condition that
-records nothing and fails nothing records "made no expectations". A figure that
-a type left unset is so an expectation's error, after the measurements before
-it, where a Python reader that raised failed its case before its method ran,
-recording none (proposals/done/measurements.md, step 5, MR (c)'s "What the plan
-didn't say"). An error's words are the runner's, not Python's: a refused call
-records its id and its extraction's error, the type's own or the runner's
-refusal of its results, where Python recorded the traceback of the reader that
-raised; an expectation's error, its place in the spec and why, where Python
-recorded the traceback of the method; and a block without a layout said
-"<module> has no layout cells, ..." of a test that reads the layout, where
-Python's traceback ended in a RuntimeError, where every check before layout,
-also of a target without a layout, now leaves that test out ("A spec check
-before layout reads none of the block's layout, ..."). So a report that recorded
-an error wasn't the Python's to the byte; one that recorded none was, as the
-OTA's twelve reports were at the switch (proposals/done/measurements.md, step
-5), and `//ledare/spec/runner:runner_test` holds the chosen mismatches of the
-same plan to the records that the Python check's `record_chosen` made, written
-down when it went (`//ledare/spec/dut:chosen_records` writes the plans).
-*Rejected:* the report written in Python from the runner's figures (the
-expectation core's crates are the runner's, so that both runners share one
-implementation); the report written by the pool's last action, `collect` (the
-pool would read the spec, so that an edit of a limit reruns its actions); each
-expectation reading its calls as it needs them, a refused one failing it alone
-(a Python case failed before its method ran).
+stated, made and recorded by the crate `expectations`. Every expression of an
+expectation — its value and every bound of its limit, `within_relative`'s
+fraction among them — converts in the test's scope
+(`spec_format::tree(..., true)`), as the checker converts every expression in
+`Scope::Test`, so a limit reads a measure's figure by its fields, keys and
+positions and `layout().coupling` alike, while refusing a statistic of Monte
+Carlo samples by its type (`Checker::limit` before simulation, and
+`Figure::quantity` or the relative tolerance's number check at evaluation)
+rather than by turning off the converter's expectation paths, which also refused
+subscripted figures in limits. A call of a test at a condition that has no
+extraction fails the condition before any expectation, as the Python catalog's
+read failed a case; an expectation that can't be evaluated or recorded records
+the test's error at its place in the spec after the measurements before it, as a
+test method's exception did; and a condition that records nothing and fails
+nothing records "made no expectations". A figure that a type left unset is so an
+expectation's error, after the measurements before it, where a Python reader
+that raised failed its case before its method ran, recording none
+(proposals/done/measurements.md, step 5, MR (c)'s "What the plan didn't say").
+An error's words are the runner's, not Python's: a refused call records its id
+and its extraction's error, the type's own or the runner's refusal of its
+results, where Python recorded the traceback of the reader that raised; an
+expectation's error, its place in the spec and why, where Python recorded the
+traceback of the method; and a block without a layout said "<module> has no
+layout cells, ..." of a test that reads the layout, where Python's traceback
+ended in a RuntimeError, where every check before layout, also of a target
+without a layout, now leaves that test out ("A spec check before layout reads
+none of the block's layout, ..."). So a report that recorded an error wasn't the
+Python's to the byte; one that recorded none was, as the OTA's twelve reports
+were at the switch (proposals/done/measurements.md, step 5), and
+`//ledare/spec/runner:runner_test` holds the chosen mismatches of the same plan
+to the records that the Python check's `record_chosen` made, written down when
+it went (`//ledare/spec/dut:chosen_records` writes the plans). *Rejected:* the
+report written in Python from the runner's figures (the expectation core's
+crates are the runner's, so that both runners share one implementation); the
+report written by the pool's last action, `collect` (the pool would read the
+spec, so that an edit of a limit reruns its actions); each expectation reading
+its calls as it needs them, a refused one failing it alone (a Python case failed
+before its method ran).
 
 **The checks read a spec of data's DC states and activities through the runner's
 crate `spec_fixtures`, which builds each hook's testbench from the bench's

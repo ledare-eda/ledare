@@ -242,7 +242,7 @@ impl Reading<'_> {
             let figure = if stated.sum {
                 self.sum(stated)?
             } else {
-                self.figure(&stated.value, true)?
+                self.figure(&stated.value)?
             };
             let given = given(figure);
             let holds = self.holds(stated)?;
@@ -266,7 +266,7 @@ impl Reading<'_> {
             ),
             Some(expectation::Limit::WithinRelative(tolerance)) => {
                 let target = self.limit(&tolerance.target)?;
-                let fraction = match self.figure(&tolerance.tolerance, false)? {
+                let fraction = match self.figure(&tolerance.tolerance)? {
                     Figure::Number(fraction) => fraction,
                     Figure::Quantity(fraction) => {
                         value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
@@ -293,7 +293,7 @@ impl Reading<'_> {
     /// naming the first that is false.
     fn condition(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         let at = |why: String| self.at(stated, &why);
-        let converted = self.converted(&stated.value, true)?;
+        let converted = self.converted(&stated.value)?;
         let Node::Name(path) = &converted.tree.node else {
             return Err(
                 at("is_true reads a path of a measure's result to a bool".to_string()).into(),
@@ -370,7 +370,7 @@ impl Reading<'_> {
             let mut keys = Vec::new();
             let mut values = Vec::new();
             for entry in &stated.entries {
-                let given = given(self.figure(&entry.value, true)?);
+                let given = given(self.figure(&entry.value)?);
                 keys.push(entry.name.clone());
                 values.push(Several::One(Offered::Given(given)));
             }
@@ -437,7 +437,7 @@ impl Reading<'_> {
                         .collect::<Result<Vec<_>, String>>()?;
                     PerKey::Own(own)
                 } else {
-                    PerKey::Same(fraction_of(self.figure(&tolerance.tolerance, false)?)?)
+                    PerKey::Same(fraction_of(self.figure(&tolerance.tolerance)?)?)
                 };
                 expectations.within_relative(&target, &fraction, |found| Ok(*found))
             }
@@ -492,7 +492,7 @@ impl Reading<'_> {
         expression: &Expression,
     ) -> Result<(Vec<String>, Vec<Figure>), String> {
         let at = |why: String| self.at(stated, &why);
-        let mut converted = self.converted(expression, true)?;
+        let mut converted = self.converted(expression)?;
         self.scope.formulas.in_place(&mut converted.tree);
         for read in &mut converted.statistics {
             self.scope.formulas.in_place(&mut read.argument);
@@ -701,7 +701,7 @@ impl Reading<'_> {
 
     /// A limit's bound, `expression`, a quantity.
     fn limit(&self, expression: &Expression) -> Result<Quantity, String> {
-        self.figure(expression, false)?.quantity().ok_or_else(|| {
+        self.figure(expression)?.quantity().ok_or_else(|| {
             format!(
                 "{}: a limit is a quantity, not a statistic of samples",
                 self.file()
@@ -709,13 +709,12 @@ impl Reading<'_> {
         })
     }
 
-    /// The value of `expression`, which may read a population's statistics
-    /// where `statistics` says, as an expectation's value may: each name's
+    /// The value of `expression`, an expression of a spec's test: each name's
     /// value read, each statistic computed, and the expression evaluated by
     /// the quantity crate, but where it holds a statistic of Monte Carlo
     /// samples, whose arithmetic is the estimate's (`Arithmetic`).
-    fn figure(&self, expression: &Expression, statistics: bool) -> Result<Figure, String> {
-        let mut converted = self.converted(expression, statistics)?;
+    fn figure(&self, expression: &Expression) -> Result<Figure, String> {
+        let mut converted = self.converted(expression)?;
         // A literal formula reads as its literal, as the checker typed it,
         // in the statistics' arguments too, which are evaluated apart.
         self.scope.formulas.in_place(&mut converted.tree);
@@ -725,11 +724,12 @@ impl Reading<'_> {
         self.figure_of(converted)
     }
 
-    /// `expression` converted, its statistics' calls read where
-    /// `statistics` says; or why not, each error at its place in the file.
-    fn converted(&self, expression: &Expression, statistics: bool) -> Result<Converted, String> {
+    /// `expression` converted as an expression of a spec's test, matching
+    /// `Checker::checked` in `Scope::Test` (statistics and paths with keys,
+    /// positions or slices); or why not, each error at its place in the file.
+    fn converted(&self, expression: &Expression) -> Result<Converted, String> {
         let file = self.file();
-        spec_format::tree(expression, statistics).map_err(|errors| {
+        spec_format::tree(expression, true).map_err(|errors| {
             errors
                 .into_iter()
                 .map(|(at, message)| match at {
