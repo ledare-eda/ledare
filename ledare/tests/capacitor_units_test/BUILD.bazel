@@ -17,14 +17,9 @@ package(
 )
 
 # The scripts and the diagrams that Stick's procedural_comparisons_test
-# holds to each other (diagram_*.stk; proposals/frame_fill.md, step 3), and
-# the diagrams of facing feet and a bracketed column that Stick's
-# units_feet_cases_test expands (diagram_bracket_*.stk).
+# holds to each other (diagram_*.stk; proposals/frame_fill.md, step 3).
 exports_files(
     [
-        "diagram_bracket_both.stk",
-        "diagram_bracket_column.stk",
-        "diagram_bracket_staggered.stk",
         "diagram_pair_single.stk",
         "diagram_two_bit.stk",
         "pair_units.stk.star",
@@ -33,18 +28,19 @@ exports_files(
     visibility = ["//ledare/layout/stick:__pkg__"],
 )
 
-# What those tests read of the scripts' fixtures, `pair_single` and
-# `two_bit`, and of `diagram_facing_feet`, whose circuit and pinned channel
-# the bracket diagrams share, on each PDK, as a block's own targets of them
-# are private to this package: each one's circuit, its nets' images and its
-# parameters, and its parameters' descriptors.
+# What Stick's tests read of fixtures here, as a block's own targets of them
+# are private to this package: of the scripts' fixtures, `pair_single` and
+# `two_bit`, which procedural_comparisons_test reads, and of
+# `diagram_facing_feet` and `pair_centroid`, on whose circuits
+# units_feet_cases_test writes its diagrams, each one's circuit, its nets'
+# images and its parameters on each PDK, and its parameters' descriptors.
 [
     filegroup(
         name = "%s_%s_%s_for_comparisons" % (fixture, pdk, output),
         srcs = [":%s_%s_%s.binpb" % (fixture, pdk, output)],
         visibility = ["//ledare/layout/stick:__pkg__"],
     )
-    for fixture in ("pair_single", "two_bit", "diagram_facing_feet")
+    for fixture in ("pair_single", "two_bit", "diagram_facing_feet", "pair_centroid")
     for pdk in ("gf180mcuD", "sky130A")
     for output in ("schematic_circuit", "net_images", "parameters")
 ]
@@ -55,7 +51,7 @@ exports_files(
         srcs = [":%s_parameters_descriptors" % fixture],
         visibility = ["//ledare/layout/stick:__pkg__"],
     )
-    for fixture in ("pair_single", "two_bit", "diagram_facing_feet")
+    for fixture in ("pair_single", "two_bit", "diagram_facing_feet", "pair_centroid")
 ]
 
 # Ledare's fixtures of rows of capacitor units drawn by a script
@@ -842,9 +838,8 @@ fixture_block(
 # takes a via of its own, the upper's left of the lower's
 # (diagram_bracket_staggered.stk); and both rows' feet of b1 in brackets
 # with the column, facing each other, which share one via
-# (diagram_bracket_both.stk). With the lower row's C1 at its left end, the
-# column in brackets with one foot alone is refused at the lower foot's join
-# (diagram_bracket_column.stk), which units_feet_cases_test holds.
+# (diagram_bracket_both.stk). Stick's units_feet_cases_test holds a table of
+# such diagrams, the refused among them, to what the expansion makes of them.
 [
     fixture_block(
         name = "diagram_bracket_%s" % case,

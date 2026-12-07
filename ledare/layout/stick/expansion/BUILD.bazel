@@ -112,6 +112,8 @@ buffa_rust_library(
 rust_library(
     name = "stick_expansion",
     srcs = [
+        "brackets.rs",
+        "brackets_tests.rs",
         "contacts.rs",
         "contacts_tests.rs",
         "declarations.rs",

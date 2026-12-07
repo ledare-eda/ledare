@@ -10236,6 +10236,49 @@ landing in the gap where a first solve placed it (a disjunction that the
 lowering chooses, which no process needs: one that doesn't stack vias would fail
 every m1-to-m3 via anyway).
 
+**A column in brackets is held against the joins written before and after its
+brackets, on the stops as the rows place them, in a run that takes feet of a row
+of capacitor units: it lands among the stops in its brackets that stand right of
+every stop written before them and left of every one written after, and where
+none does, the later of two joins that the rows place against the text is
+refused, naming the column.** stick_format.md's rule ("Where the joins stand")
+holds a column in brackets against what is written before and after them, as a
+column outside brackets is held. The run holds the latter by its groups: each
+group of stops between two columns written outside brackets stands right of the
+one before, or the later group's first join is refused, naming the columns
+between them. A column in brackets starts no group, so the stops written before
+and after its brackets, up to the next column outside brackets, stand in one
+group with those in them, as placed, and its landing (`Via.on`) spanned the
+first and the last stop in its brackets, which the rows may place on either side
+of a stop written outside them. Each such column is now judged on its group's
+stops, each by the middle of its contact's window across, as the groups are
+(expansion/brackets.rs, `stand`): it may land on the stops in its brackets that
+stand strictly right of every stop written before the brackets and strictly left
+of every one written after, its landing narrowed to the leftmost and the
+rightmost of them; a column over a set (`over`) stands on its middle contact or
+between its middle two, each of which must stand there. Where no stop in its
+brackets does, the later join is refused at its place, naming the column: one
+written after the brackets that the rows place at or left of one written before
+them, or of every stop in them; the brackets' join, where every stop in them
+stands at or left of one written before; or the join after them, where the stops
+in them stand on both sides of the place left and none in it. A stop whose join
+is already refused, as two facing feet are of which the column stands in
+brackets with one alone (expansion/feet.rs), counts on neither side. Only a run
+that takes feet is judged for now: Stick's other runs have the same gap, as
+`placed_order`'s rows with
+`wire("tail", [contacts(tail, "tail"), a], contacts(pair, "tail"))` land `a` on
+the via of `pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and are
+unrefused; judging every run changed no expansion in the repository's blocks,
+fixtures and framework tests when measured (step 3's review, round 4).
+*Rejected:* refusing a column in brackets wherever a stop written outside them
+stands between the first and the last stop in them (refuses texts that the rows
+can hold, the column landing on a stop clear of it); orders in the graph between
+the landing and the stops outside (the lowering would refuse what the rows can't
+hold in a proof's words, at no join, and `Via.on` can't hold a landing strictly
+between two stops); a landing narrowed to the place between two stops written
+outside the brackets where no stop in them stands (the landing's two nodes would
+be those stops, which it may stand on, against the text).
+
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,
 and keeps each name's provenance beside the graph, in a message of its own; the
@@ -12310,8 +12353,9 @@ of every layer on an `m5` column's via of two cuts one over the other, on
 SKY130, left no room for it at `two_bit`'s pinned channel, 195 nm short. Two
 rows' feet that one wire takes across their channel, facing each other, their
 windows overlapping across, share one via where nothing written stands between
-them, both in the same brackets or neither in brackets and no column written
-between them, each with its stub, its order and its point, as two vias there
+them, both in the same brackets that hold a column or neither in such brackets
+and no column written between them (brackets of feet alone read as the feet
+without them), each with its stub, its order and its point, as two vias there
 would stand too near across for a via each and too far off for the piece between
 them that a run asks. Two that a column parts take a via each: a column written
 between them, or one in brackets with one and not the other, as a bracketed
@@ -12319,55 +12363,57 @@ column lands among its brackets' sets (`Via.on`) and so stands between that foot
 and one outside the brackets; the run refuses the later one's join where the
 rows place it at or left of the earlier, as facing feet stand, naming the column
 where its brackets part them (expansion/feet.rs, `bracket_with_column`), never
-merging them onto one side of the column. Each variant refuses, at its place, a
-wire that takes feet from a track elsewhere, on the row's other side, beyond
-another band or in another frame, a strap, a rail or a column's `over` that
-takes them, and a row of units in a diagram with subcells, whose cuts count each
-passive device whole and read no row of units' axis (parts.rs). A `mirror_y`, or
-a `half_turn` without `about`, pairs two rows of units whose legs leave opposite
-ways as row images (`DeclaredFrame.images`, expansion/declarations.rs), refusing
-one that it makes its own image, two whose legs leave one way and a row of units
-paired with a row of another kind (frontend/symmetry.rs, `unit_images`); a
-`half_turn` with `about` pairs points alone; the row keeps its axis
-(`CapacitorUnits.right`), which the rows' pairs' check credits; and Stick's
-centroid guard counts each occupied place of a row of units, as the host's guard
-does, not a capacitor's whole multiplier. procedural_comparisons_test holds
-diagrams of `pair_single` and `two_bit` to their scripts, their rows, what their
-graphs' metal joins, the pairs that their correspondences make of the units'
-terminals and the clearance that each foot's order holds, the generated names
-normalized, and the derived gap that each refuses. `exclude_fill` names rows of
-cells and passive rows, each declared before it and named at most once across
-the script's calls; the messages carry passive row names beside placed-block
-members (`FillGroup.rows` and `FillExclusion.rows`), so a capacitor's rows of
-units may stand in several statements (keeping DE.4's 20 µm between groups, e.g.
-to stay under DE.3's area limit) or some in none (each unit keeping its own
-exclusion). Where a statement's named passive rows span another statement's
-passive row in one frame's stack, the host refuses it early at the statement
-before drawing (leaving mixed block+passive spans to `finish`). The rows'
-placement finds each passive row's group by row name (`Declarations.fill_groups`
-→ `FillGroup.rows`, falling back to legacy passive device names in
-`FillGroup.instances` for consistency with drawing replay), keeps no fill
-exclusion's space between two passive rows of one `exclude_fill`, neighbours or
-not where no row of cells stands between them (stacking.rs's `passive_gap`), as
-it keeps none between two cells of one, and extends a stated passive row's fill
-exclusion to its full drawn bounding box (including a `legs = "down"` stub) in
-both `passive_gap` and `cells_gap` (`extend_stated_passive_fill`) when spacing
-it from another statement or an unstated capacitor row so that DE.4's full space
-holds between the drawn boxes even across a row of cells (frames side by side
-remain spaced by their rows' drawn shapes in `facing::clearance`, not by
-statement boxes, so `finish` refuses side-by-side statement boxes nearer than
-DE.4 until the frame gap is widened). Without `exclude_fill` merging them,
-gf180mcuD's NDMY holds two rows of units 20 µm apart. The centroid guard counts
-a unit row's places of each capacitor, whatever their turn
-(procedural/centroids.rs), so an array whose members stand in two rows in
-unequal shares pins the channel between them, as the two-bit fixture does. A
-stub from a foot (`<row>.<capacitor>.b.<k>`) ends at a via, or at a point where
-a via stands whose stack takes the bottom plates' metal, at an end or within it,
-that one order holds beyond the row's bound on the legs' side
-(routing/unit_feet.rs, the crate `unit_feet`, on the graph's messages, which the
-host reads of the graph that a script's things write, each foot by its
-terminal's source and metal, its refusals in their words and their things'
-order, and the expansion of its own graph, where a refusal is a fault of
+merging them onto one side of the column. A column in brackets with feet is held
+against the feet written outside its brackets ("A column in brackets is held
+against the joins written before and after its brackets, ..."). Each variant
+refuses, at its place, a wire that takes feet from a track elsewhere, on the
+row's other side, beyond another band or in another frame, a strap, a rail or a
+column's `over` that takes them, and a row of units in a diagram with subcells,
+whose cuts count each passive device whole and read no row of units' axis
+(parts.rs). A `mirror_y`, or a `half_turn` without `about`, pairs two rows of
+units whose legs leave opposite ways as row images (`DeclaredFrame.images`,
+expansion/declarations.rs), refusing one that it makes its own image, two whose
+legs leave one way and a row of units paired with a row of another kind
+(frontend/symmetry.rs, `unit_images`); a `half_turn` with `about` pairs points
+alone; the row keeps its axis (`CapacitorUnits.right`), which the rows' pairs'
+check credits; and Stick's centroid guard counts each occupied place of a row of
+units, as the host's guard does, not a capacitor's whole multiplier.
+procedural_comparisons_test holds diagrams of `pair_single` and `two_bit` to
+their scripts, their rows, what their graphs' metal joins, the pairs that their
+correspondences make of the units' terminals and the clearance that each foot's
+order holds, the generated names normalized, and the derived gap that each
+refuses. `exclude_fill` names rows of cells and passive rows, each declared
+before it and named at most once across the script's calls; the messages carry
+passive row names beside placed-block members (`FillGroup.rows` and
+`FillExclusion.rows`), so a capacitor's rows of units may stand in several
+statements (keeping DE.4's 20 µm between groups, e.g. to stay under DE.3's area
+limit) or some in none (each unit keeping its own exclusion). Where a
+statement's named passive rows span another statement's passive row in one
+frame's stack, the host refuses it early at the statement before drawing
+(leaving mixed block+passive spans to `finish`). The rows' placement finds each
+passive row's group by row name (`Declarations.fill_groups` → `FillGroup.rows`,
+falling back to legacy passive device names in `FillGroup.instances` for
+consistency with drawing replay), keeps no fill exclusion's space between two
+passive rows of one `exclude_fill`, neighbours or not where no row of cells
+stands between them (stacking.rs's `passive_gap`), as it keeps none between two
+cells of one, and extends a stated passive row's fill exclusion to its full
+drawn bounding box (including a `legs = "down"` stub) in both `passive_gap` and
+`cells_gap` (`extend_stated_passive_fill`) when spacing it from another
+statement or an unstated capacitor row so that DE.4's full space holds between
+the drawn boxes even across a row of cells (frames side by side remain spaced by
+their rows' drawn shapes in `facing::clearance`, not by statement boxes, so
+`finish` refuses side-by-side statement boxes nearer than DE.4 until the frame
+gap is widened). Without `exclude_fill` merging them, gf180mcuD's NDMY holds two
+rows of units 20 µm apart. The centroid guard counts a unit row's places of each
+capacitor, whatever their turn (procedural/centroids.rs), so an array whose
+members stand in two rows in unequal shares pins the channel between them, as
+the two-bit fixture does. A stub from a foot (`<row>.<capacitor>.b.<k>`) ends at
+a via, or at a point where a via stands whose stack takes the bottom plates'
+metal, at an end or within it, that one order holds beyond the row's bound on
+the legs' side (routing/unit_feet.rs, the crate `unit_feet`, on the graph's
+messages, which the host reads of the graph that a script's things write, each
+foot by its terminal's source and metal, its refusals in their words and their
+things' order, and the expansion of its own graph, where a refusal is a fault of
 Ledare's; procedural/feet.rs): an order that names the row's bound and, next to
 it, the via or a segment that ends at the via or at the point that it stands at,
 that orders their shapes with their pads (no `own`), from the top down, the via
@@ -12407,28 +12453,30 @@ through DRC, LVS, matching and symmetry on both PDKs, `diagram_tall_join`, an
 `m5` column's via of two cuts at the pinned channel, and `diagram_bracket_both`
 and `diagram_bracket_staggered`, an `m5` column in brackets with both facing
 feet, which share a via, and with one of two staggered feet, which take a via
-each, on sky130A; units_feet_cases_test (//ledare/layout/stick) expands those
-two and `diagram_bracket_column`, the column in brackets with one of two facing
-feet, which is refused. *Rejected:* sharing a via whenever no column stands
-between the feet's groups (a column in brackets with one foot lands among its
-sets, so a shared via would put it on one side of the other foot, against the
-text); a diagram's word before a block needed a fixed array of units drawn from
-a diagram (the words are Stick's front end's and expansion's); the feet joined
-by straps, as other passive rows' terminals are (a strap stands at its
-terminals' height, within the row's bound, where the plates' space keeps metal
-off, and a foot needs its via beyond the bound, which a track in the channel
-gives); the host's check reading a script's `Recorder` alone (the expansion
-writes what a script writes by hand, so the rule holds both, on what both
-write); a selector of a unit's terminal, for a row where one net is the pads'
-and the feet's (no block needs one, and a later step can add it); rows of units
-in a diagram with subcells now (the cuts' builder first counts a subcell's share
-of a capacitor's units and reads a row of units' axis); the stub's check in the
-lowering, its proof holding a pad off its own plate (the lowering takes the two
-as one conductor, and a request names no foot); an access or a collector from a
-foot (its via is the lowering's to place, at no thing that an order names before
-the run); an order that reaches the via through other things (above), and the
-chain of its neighbours checked pair by pair and metal by metal to hold the
-plate's space (the neighbours are simpler, and no fixture needs a chain).
+each, on sky130A; units_feet_cases_test (//ledare/layout/stick) holds a table of
+diagrams that it writes to their outcomes: two feet written in either order,
+placed aligned or staggered either way, with the column between them, in
+brackets with either or both, or absent, and four feet of a pair's net, taken
+whole or by halves. *Rejected:* sharing a via whenever no column stands between
+the feet's groups (a column in brackets with one foot lands among its sets, so a
+shared via would put it on one side of the other foot, against the text); a
+diagram's word before a block needed a fixed array of units drawn from a diagram
+(the words are Stick's front end's and expansion's); the feet joined by straps,
+as other passive rows' terminals are (a strap stands at its terminals' height,
+within the row's bound, where the plates' space keeps metal off, and a foot
+needs its via beyond the bound, which a track in the channel gives); the host's
+check reading a script's `Recorder` alone (the expansion writes what a script
+writes by hand, so the rule holds both, on what both write); a selector of a
+unit's terminal, for a row where one net is the pads' and the feet's (no block
+needs one, and a later step can add it); rows of units in a diagram with
+subcells now (the cuts' builder first counts a subcell's share of a capacitor's
+units and reads a row of units' axis); the stub's check in the lowering, its
+proof holding a pad off its own plate (the lowering takes the two as one
+conductor, and a request names no foot); an access or a collector from a foot
+(its via is the lowering's to place, at no thing that an order names before the
+run); an order that reaches the via through other things (above), and the chain
+of its neighbours checked pair by pair and metal by metal to hold the plate's
+space (the neighbours are simpler, and no fixture needs a chain).
 
 **A procedural layout states that two capacitor rows are each other's images
 with `images` on `frame` or single-frame `place_rows`, writing

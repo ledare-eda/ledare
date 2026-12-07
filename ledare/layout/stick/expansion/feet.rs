@@ -97,17 +97,21 @@ impl Expander<'_> {
     /// overlapping this one's on the same metal, that foot's via, shared, as
     /// two feet facing each other across the channel stand too near across
     /// for a via each and too far off for no piece between two, and where
-    /// nothing written stands between them: both in the same brackets, or
-    /// neither in brackets and no column written between them. Two feet that
-    /// a column written between them parts take a via each, each a stop of
-    /// the run on its side of the column, as a shared via would stand on one
-    /// side of the column alone, against the order written; and so do two of
-    /// which a column stands in brackets with one and not the other, where
-    /// the rows place the later right of the earlier, and else the later
-    /// one's join is refused, naming the column, as the run refuses a set
-    /// that the rows place at or left of one written before it with a column
-    /// between. `None` where it is refused, as where the wire isn't above
-    /// the plates' metal.
+    /// nothing written stands between them: both in the same brackets that
+    /// hold a column, or neither in such brackets and no column written
+    /// between them, as brackets of feet alone read as the feet without
+    /// them. Two feet that a column written between them parts take a via
+    /// each, each a stop of the run on its side of the column, as a shared
+    /// via would stand on one side of the column alone, against the order
+    /// written; and so do two of which a column stands in brackets with one
+    /// and not the other, where the rows place the later right of the
+    /// earlier, and else the later one's join is refused, naming the column,
+    /// as the run refuses a set that the rows place at or left of one
+    /// written before it with a column between: two vias at one x leave no
+    /// piece between them, wherever the column lands among its brackets'
+    /// other feet (brackets.rs holds it against the feet outside them).
+    /// `None` where it is refused, as where the wire isn't above the plates'
+    /// metal.
     pub(super) fn foot(
         &mut self,
         run: &Run,

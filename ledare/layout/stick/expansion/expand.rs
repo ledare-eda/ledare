@@ -133,6 +133,8 @@ use stick_frontend::{Diagnostic, Facts, Span};
 use crate::contacts::{self, Placed};
 use crate::lines::Lines;
 
+#[path = "brackets.rs"]
+mod brackets;
 #[path = "facing.rs"]
 mod facing;
 #[path = "feet.rs"]
@@ -1283,3 +1285,7 @@ mod tests;
 #[cfg(test)]
 #[path = "reach_tests.rs"]
 mod reach_tests;
+
+#[cfg(test)]
+#[path = "brackets_tests.rs"]
+mod brackets_tests;

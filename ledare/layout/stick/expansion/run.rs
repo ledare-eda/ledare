@@ -71,6 +71,7 @@ use stick_frontend::variant::{
 
 use expansion_rust_proto::ledare::stick::ApartJoins;
 
+use super::brackets::{self, Stand, Written};
 use super::facing::{self, Facing};
 use super::reach;
 use super::stations::node_junction;
@@ -989,13 +990,43 @@ impl<'a> Expander<'a> {
                 self.made_point(point, landed, t.key);
             }
         }
+        // A column in brackets against the stops of its group written before
+        // and after its brackets, each with a node (brackets.rs), judged of a
+        // run that takes feet (`in_order`).
+        let in_order = taken.iter().any(|t| t.foot.is_some());
+        let written = |k: usize| Written {
+            index: k,
+            x: middle(taken[k].contact),
+        };
+        let outside = |i: usize| -> (Vec<Written>, Vec<Written>) {
+            let group = (taken.iter()).find(|t| t.item == i).and_then(group_of);
+            let side = |before: bool| -> Vec<Written> {
+                (0..taken.len())
+                    .filter(|&k| {
+                        let t = &taken[k];
+                        t.item != i
+                            && (t.item < i) == before
+                            && group_of(t) == group
+                            && node_of(k).is_some()
+                    })
+                    .map(written)
+                    .collect()
+            };
+            if in_order {
+                (side(true), side(false))
+            } else {
+                (Vec::new(), Vec::new())
+            }
+        };
         // The stops in the order written: the contacts between two columns
-        // as placed, the rest where the text puts them.
+        // as placed, the rest where the text puts them; and the columns'
+        // stops' nodes, each with its column in the diagram's words.
         enum Slot {
             Group(Vec<Stop>),
             Fixed(Stop),
         }
         let mut slots: Vec<Slot> = Vec::new();
+        let mut named: BTreeMap<String, String> = BTreeMap::new();
         let count = run.items.len();
         let mut landings: Vec<(Id, usize, usize)> = Vec::new();
         for (i, (bracket, parts)) in run.items.iter().enumerate() {
@@ -1017,21 +1048,48 @@ impl<'a> Expander<'a> {
                             Spine::Gap(v, l, r) if v == via => Some((*l, *r)),
                             _ => None,
                         });
+                        // Of a judged run, those that a join refused, which
+                        // have no node, are left out, as they are outside.
+                        let members: Vec<usize> = (0..taken.len())
+                            .filter(|&k| taken[k].item == i && (!in_order || node_of(k).is_some()))
+                            .collect();
+                        let (before, after) = outside(i);
+                        // A column over a set stands on what its `over` names,
+                        // or between its middle two, each of which stands
+                        // where the text puts the column.
+                        let over: Vec<usize> = spines
+                            .iter()
+                            .filter_map(|s| match s {
+                                Spine::Contact(v, k) if v == via => Some(vec![*k]),
+                                Spine::Gap(v, l, r) if v == via => Some(vec![*l, *r]),
+                                _ => None,
+                            })
+                            .flatten()
+                            .collect();
+                        let misplaced = over.iter().find_map(|&k| {
+                            brackets::stand(&[written(k)], &before, &after)
+                                .filter(|s| !matches!(s, Stand::Among(..)))
+                        });
+                        if let Some(stand) = misplaced {
+                            self.refuse_bracket(run, &taken, *via, &members, &stand);
+                            continue;
+                        }
                         if spined.contains(via) && gap.is_none() {
                             continue;
                         }
-                        let members: Vec<usize> =
-                            (0..taken.len()).filter(|&k| taken[k].item == i).collect();
                         let (first, last) = match gap {
                             Some(pair) => pair,
                             None => {
-                                let (Some(&first), Some(&last)) = (
-                                    members.iter().min_by_key(|&&k| middle(taken[k].contact)),
-                                    members.iter().max_by_key(|&&k| middle(taken[k].contact)),
-                                ) else {
-                                    continue;
-                                };
-                                (first, last)
+                                let own: Vec<Written> =
+                                    members.iter().map(|&k| written(k)).collect();
+                                match brackets::stand(&own, &before, &after) {
+                                    Some(Stand::Among(first, last)) => (first, last),
+                                    Some(stand) => {
+                                        self.refuse_bracket(run, &taken, *via, &members, &stand);
+                                        continue;
+                                    }
+                                    None => continue,
+                                }
                             }
                         };
                         let on_pins = [first, last]
@@ -1074,6 +1132,7 @@ impl<'a> Expander<'a> {
                     Part::Column(via) => {
                         let (column, column_label, _) = self.column_of(*via);
                         let node = self.station_node(column, run.line)?;
+                        named.insert(node.clone(), self.variant.name(column));
                         slots.push(Slot::Fixed(Stop {
                             node,
                             key: column_label,
@@ -1153,17 +1212,26 @@ impl<'a> Expander<'a> {
         // of them right of the one before.
         let mut stops: Vec<Stop> = Vec::new();
         let mut before: Option<(i64, String)> = None;
+        // The columns written since the last group, in the diagram's words.
+        let mut between: Vec<String> = Vec::new();
         for slot in slots {
             match slot {
-                Slot::Fixed(stop) => stops.push(stop),
+                Slot::Fixed(stop) => {
+                    between.extend(named.get(&stop.node).cloned());
+                    stops.push(stop);
+                }
                 Slot::Group(mut group) => {
                     group.sort_by_key(|s| s.x);
                     if let (Some((x, set)), Some(first)) = (&before, group.first())
                         && first.x.is_some_and(|f| f <= *x)
                     {
+                        let parting = match between.as_slice() {
+                            [] => "a column".to_string(),
+                            names => names.join(" and "),
+                        };
                         let message = format!(
                             "the rows place {} at or left of {set}, which {words} writes \
-                             before it with a column between",
+                             before it with {parting} between",
                             taken
                                 .iter()
                                 .find(|t| t.range == first.range)
@@ -1172,6 +1240,7 @@ impl<'a> Expander<'a> {
                         self.fail(first.range, message);
                         return None;
                     }
+                    between.clear();
                     if let Some(last) = group.last() {
                         let set = taken
                             .iter()

@@ -428,15 +428,18 @@ rust_test(
     ],
 )
 
-# Two rows of capacitor units whose feet of C1 one wire takes across their
-# channel, with b1's column in brackets with one foot or both, expanded on
-# `diagram_facing_feet`'s circuit, nets' images and parameters on sky130A:
-# the feet share one via, take a via each, or the later join is refused,
-# naming the column (units_feet_cases_test.rs).
-_UNITS_FEET_CASES = {
-    "diagram_bracket_both": "shared",
-    "diagram_bracket_column": "refused:b1_col",
-    "diagram_bracket_staggered": "apart",
+# A table of two rows of capacitor units whose feet of C1 one wire takes
+# across their channel, the feet written in either order and placed aligned
+# or staggered either way, the column between them, in brackets with either
+# or both, or absent, and four feet of a pair's net in halves, each diagram
+# written by the test and expanded on sky130A on the circuit, nets' images
+# and parameters of `diagram_facing_feet` (`two_bit`) and of `pair_centroid`
+# (`pair`): each is unwritten, shares a via, takes a via each with the
+# column where the text puts it, or is refused at the later join, naming
+# the column (units_feet_cases_test.rs).
+_UNITS_FEET_BLOCKS = {
+    "pair": "pair_centroid",
+    "two_bit": "diagram_facing_feet",
 }
 
 rust_test(
@@ -444,25 +447,21 @@ rust_test(
     size = "small",
     srcs = ["units_feet_cases_test.rs"],
     args = [
-        "--case=$(rlocationpath %s:%s.stk):" % (_UNITS, diagram) +
-        "ledare.tests.capacitor_units_test.UnitsParameters:" +
-        "$(rlocationpath %s:diagram_facing_feet_parameters_descriptors_for_comparisons):" % _UNITS +
+        "--block=%s:ledare.tests.capacitor_units_test.UnitsParameters:" % template +
+        "$(rlocationpath %s:%s_parameters_descriptors_for_comparisons):" % (_UNITS, fixture) +
         "sky130A:$(rlocationpath %s):" % PDK_TARGETS["sky130A"].descriptor_binpb +
-        "$(rlocationpath %s:diagram_facing_feet_sky130A_schematic_circuit_for_comparisons):" % _UNITS +
-        "$(rlocationpath %s:diagram_facing_feet_sky130A_net_images_for_comparisons):" % _UNITS +
-        "$(rlocationpath %s:diagram_facing_feet_sky130A_parameters_for_comparisons):" % _UNITS +
-        expect
-        for diagram, expect in _UNITS_FEET_CASES.items()
+        "$(rlocationpath %s:%s_sky130A_schematic_circuit_for_comparisons):" % (_UNITS, fixture) +
+        "$(rlocationpath %s:%s_sky130A_net_images_for_comparisons):" % (_UNITS, fixture) +
+        "$(rlocationpath %s:%s_sky130A_parameters_for_comparisons)" % (_UNITS, fixture)
+        for template, fixture in _UNITS_FEET_BLOCKS.items()
     ],
-    data = [
-        PDK_TARGETS["sky130A"].descriptor_binpb,
-        "%s:diagram_facing_feet_parameters_descriptors_for_comparisons" % _UNITS,
+    data = [PDK_TARGETS["sky130A"].descriptor_binpb] + [
+        "%s:%s_parameters_descriptors_for_comparisons" % (_UNITS, fixture)
+        for fixture in _UNITS_FEET_BLOCKS.values()
     ] + [
-        "%s:diagram_facing_feet_sky130A_%s_for_comparisons" % (_UNITS, output)
+        "%s:%s_sky130A_%s_for_comparisons" % (_UNITS, fixture, output)
+        for fixture in _UNITS_FEET_BLOCKS.values()
         for output in ("schematic_circuit", "net_images", "parameters")
-    ] + [
-        "%s:%s.stk" % (_UNITS, diagram)
-        for diagram in _UNITS_FEET_CASES
     ],
     edition = RUST_EDITION,
     use_libtest_harness = False,
@@ -470,6 +469,7 @@ rust_test(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",
         "//ledare/layout/rows:rows_rust",

@@ -1124,21 +1124,27 @@ the wire's layer beyond the row's bound, which an order of its own holds there
 (see [What the order binds](#what-the-order-binds)). One wire may take one net's
 feet of the rows on both sides of a channel, each row's legs leaving into it.
 Two feet that face each other across it, their windows overlapping across, share
-one via where nothing written stands between them: both in the same brackets, or
-neither in brackets and no column written between them. Each keeps its stub and
-its order, as they stand too near across for a via each and too far off for a
-piece between two. A column parts them where it is written between them, or in
-brackets with one foot and not the other, as it lands among its brackets' sets:
-the two take a via each, on either side of the column's join, and the expansion
+one via where nothing written stands between them: both in the same brackets
+that hold a column, or neither in such brackets and no column written between
+them. Brackets of feet alone, with no column, read as the feet written without
+them. Each keeps its stub and its order, as they stand too near across for a via
+each and too far off for a piece between two. A column parts them where it is
+written between them, or in brackets with one foot and not the other, as it
+lands among its brackets' feet: the two take a via each, and the expansion
 refuses the later one's join, naming the column, where the rows place it at or
 left of the earlier, as facing feet stand. Write the column in brackets with
-both feet to land it on their shared via. Each variant refuses, at its place, a
-wire that takes feet from a track elsewhere, on the row's other side, beyond
-another band or in another frame, and a strap, a rail or a column's `over` that
-takes feet: a strap stands at its terminals' height, within the row's bound,
-where the plates' space keeps metal off, and a via on a foot stands within its
-own plate's space. This is a compensation pair's frame, its columns beyond the
-row's ends, so that their lower metal crosses no plate:
+both feet to land it on their shared via. A column in brackets with feet stands
+where [Where the joins stand](#where-the-joins-stand) puts it: it lands among
+the feet in its brackets that the rows place right of every foot written before
+the brackets and left of every one written after them. Where the rows place none
+there, the expansion refuses, naming the column, the later of two joins that
+they place against the text. Each variant refuses, at its place, a wire that
+takes feet from a track elsewhere, on the row's other side, beyond another band
+or in another frame, and a strap, a rail or a column's `over` that takes feet: a
+strap stands at its terminals' height, within the row's bound, where the plates'
+space keeps metal off, and a via on a foot stands within its own plate's space.
+This is a compensation pair's frame, its columns beyond the row's ends, so that
+their lower metal crosses no plate:
 
 ```python
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
