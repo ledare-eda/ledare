@@ -1167,7 +1167,7 @@ fn a_narrowing_counts_a_candidate_of_no_rows_among_its_trials() {
     };
     let conflict = narrow_by(&apart().rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Infeasible);
-    assert_eq!(conflict.kept, [all.clone()]);
+    assert_eq!(conflict.kept, std::slice::from_ref(&all));
     assert_eq!(conflict.needed, [false]);
     assert_eq!(conflict.rows, [0, 1]);
     // Of 3 parts, its six candidates within the bound: the filter ends,
