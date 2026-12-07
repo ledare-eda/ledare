@@ -375,10 +375,15 @@ program, where the spec's are a closed list. What neither states is a query's.
 
 ### What this design takes from it
 
-1. **A row has one identity at every level:** its test and measure, the value of
-   each axis of its condition, the nominal ones written, its sample, and whether
-   its call returned. The three levels' tables join by it. A report's condition
-   and a pool's request each hold it today in a form of their own.
+1. **A row has one identity at every level:** what was simulated, its block, its
+   PDK, its netlist, the schematic's or the extracted one, its module with its
+   content's hash, and of a sweep's variant its parameters; then its test and
+   measure, the value of each axis of its condition, the nominal ones written,
+   its sample, and whether its call returned. The three levels' tables join by
+   it, and a sweep's variants are axes of a query as a condition's are: the
+   widths that meet a phase margin, ordered by their current, is a question of a
+   sweep's results. A report's head and condition and a pool's request each hold
+   parts of it today, in forms of their own.
 2. **Every planned call is a row with its status, at every level**, as a
    reduction's group is held to its plan above. A table of the calls that
    returned alone gives the 1.334 µA.
@@ -393,17 +398,46 @@ program, where the spec's are a closed list. What neither states is a query's.
    long. A spec could read one with the reductions across a collection,
    `range(wave.voltages["out"])`, and ordinarily doesn't: what a spec holds is a
    type's named figure. Whether a spec may is open.
+5. **A call's sweep is its own.** A solver steps a transient as it must, so two
+   calls' waveforms needn't share a point, and they meet only through an
+   interpolation that is stated. Nothing in a spec pairs two calls' waveforms
+   point by point: the rules above refuse it of any two collections, and a
+   figure is one value a condition before a reduction over conditions reads it.
+   What compares waveforms across calls is a calculator's
+   ([Exploring](#exploring)).
+6. **A figure is measured of the solver's own points.** A curve that is reduced
+   to be drawn, a window at a resolution, is drawn and never measured.
 
 ### Exploring
 
 A file in the bench's and the spec's language that states what a test states
 without its expectations, conditions and measures of a bench, and a tool that
 makes tables of it: the calls with their identity and status, each measure's
-results, and the waveforms of the measures that return them. They are Arrow, and
-are queried in SQL by an engine that reads it, which is where SQL belongs
-([Not proposed](#not-proposed)). A question that a spec's words can't ask is
-asked there, and a figure that is worth holding is then written in a spec, or as
-a type.
+results, and the waveforms of the measures that return them. They are Arrow. A
+question that a spec's words can't ask is asked of them, and a figure that is
+worth holding is then written in a spec, or as a type.
+
+Two things ask, each of its own level:
+
+- **SQL, of the results and the measurements**, by an engine that reads Arrow,
+  which is where SQL belongs ([Not proposed](#not-proposed)): choosing, grouping
+  and comparing calls, conditions and a sweep's variants.
+- **A calculator, of the waveforms.** A crossing, a settling or a phase margin
+  is no query. A calculator's function of a family of waveforms, one figure a
+  call, is what a measurement type is; what exploring adds is a reduction that
+  no type declares, of waveforms that exist, without simulating again. Its
+  functions can be the closed list that a solver's reductions are of
+  ([Reduced solver outputs](#reduced-solver-outputs)): one list, which a type's
+  request names, the kernel runs and an exploration applies.
+
+Ledare gives the files and builds no viewer of them beyond its views' curves. A
+plot is an Arrow IPC file already, a float64 column a vector, a complex vector's
+two parts, each vector's name and kind and the plot's name in its metadata
+([simulations.md](../simulations.md#what-every-simulation-keeps-of-its-operating-point)),
+which is Feather's format, so that a viewer of waveforms that reads it opens a
+plot. What an exploration adds is the table that says which call each plot is
+of. Whether an existing viewer opens Ledare's plots as they are wasn't tried
+([Elsewhere](#elsewhere)).
 
 Where it runs decides what is cached:
 
@@ -438,12 +472,15 @@ inside it has two forms:
   type's code.
 
 The first is this proposal's choice a level down: a closed list for what is
-cached and judged, a program or a query for the rest. Either way a change of
-what a type reads of a waveform simulates again, where today it extracts again
-alone. So a type is developed by exploring, on raw waveforms, and its reductions
-are then fixed. A search's advance reads its stage's results, so a reduced
-output holds what the advance reads; and a view's curves, which are trimmed to 2
-MB a check today, are a reduction too.
+cached and judged, a program or a query for the rest. The same list serves an
+exploration's calculator, so that a reduction tried on a raw waveform is the one
+that a type then asks of the solver. Either way a change of what a type reads of
+a waveform simulates again, where today it extracts again alone. So a type is
+developed by exploring, on raw waveforms, and its reductions are then fixed. A
+search's advance reads its stage's results, so a reduced output holds what the
+advance reads; and a view's curves, which are trimmed to 2 MB a check today, are
+a reduction too, of what is drawn alone: every figure is of the solver's points,
+in the action that has them.
 
 ## Open questions
 
@@ -480,9 +517,10 @@ MB a check today, are a reduction too.
    `spread` what `sigma` measures.
 7. **A type that sees across a condition's axis**, and a stimulus that depends
    on another condition's result: the survey's gaps, for when a block needs one.
-8. **Whether a spec may read a waveform's collection**, or only an exploration
-   may ([Down to the waveform](#down-to-the-waveform)). A spec that reduces a
-   waveform in place is a measurement written in the spec, which a type is for.
+8. **Whether a spec may reduce one call's waveform in place**, or only an
+   exploration may ([Down to the waveform](#down-to-the-waveform)). A spec that
+   does is a measurement written in the spec, which a type is for. Across calls
+   it is refused either way, as two calls' sweeps needn't share their points.
 9. **Where an exploration runs and what of it is cached**, and whether a
    solver's reductions are data or a type's program: the two designs that this
    proposal leaves room for.
@@ -506,6 +544,13 @@ MB a check today, are a reduction too.
   ([Down to the waveform](#down-to-the-waveform)), which the spec's fixed
   vocabulary doesn't serve, and it needs each planned call's row with its status
   and units, not the calls that returned alone.
+- **A database of runs**, with their times and their history, as an environment
+  that keeps every simulation has. A result here is a function of what was
+  simulated and is named by its content, a module's hash and a request's digest;
+  an exploration's tables are a view of what a build made, and history is git's
+  and a sweep's record's. A store that keeps every run is also the cache's size
+  again. Nor is a viewer, a notebook or a numerical library Ledare's own: a
+  reader points one at the files.
 - **The reduction in the type**, a result's own `kickback_range`: reductions are
   the spec's ([decisions/specs.md](../internal/decisions/specs.md#expectations),
   "A test holds several values to one limit by stating it of every one of them
@@ -524,6 +569,10 @@ MB a check today, are a reduction too.
   datasheet format's description: `over` of every axis.
 - PromQL has both conventions, `without (labels)` for what is reduced and
   `by (labels)` for what is kept. `over` is `without`.
+- cicwave, an open-source viewer of analog simulations' waveforms, reads Arrow
+  IPC as Feather files and ngspice's raw files, pivots a long table's dimensions
+  into families of waveforms, and serves an agent its plots and analyses over
+  MCP (from its repository and documentation; not run).
 - A reference's temperature coefficient by the box method is its greatest output
   less its least anywhere in the range, over the nominal and the span: the range
   is the conventional figure, its normalization the limit's.
