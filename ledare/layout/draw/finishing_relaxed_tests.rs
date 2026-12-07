@@ -910,4 +910,34 @@ fn foreign_cut_index_includes_poly_contacts_and_is_linear_on_shared_net() {
         bridge_steps < 200_000,
         "expected O(N log N) bridge steps for 2,000 disconnected strips, got {bridge_steps}"
     );
+
+    //    (c) Chain of N - 1 separate parent bridges joining N = 2,000 disjoint
+    //        foreign strips one at a time must emit each cut once in O(N) total
+    //        cut-list work rather than Θ(N^2) repeated sort/clone.
+    let chain_bridges: Vec<Flat> = (0..(n_strips - 1))
+        .map(|i| {
+            let x0 = i * 2_000 + 140;
+            let x1 = (i + 1) * 2_000 - 140;
+            flat("m1", r(x0, 0, x1, 280), "vss")
+        })
+        .collect();
+    let mut chain_idx = ForeignCutIndex::build(
+        &tech,
+        relaxed_fill::Reading::EndPads,
+        &dense_strips,
+        &Recorded::default(),
+    )
+    .expect("build bridge-chain index");
+    let (chain_cuts, chain_steps) = counted(&BRIDGE_STEPS, || {
+        chain_idx.discover_all(&tech, &chain_bridges)
+    });
+    assert_eq!(
+        chain_cuts.len(),
+        n_strips as usize,
+        "bridge chain joining 2,000 strips one by one must enroll all 2,000 cuts"
+    );
+    assert!(
+        chain_steps < 200_000,
+        "expected O(N log N) bridge + cut-list steps for 1,999-bridge chain, got {chain_steps}"
+    );
 }

@@ -514,9 +514,11 @@ impl BridgeTracker {
             self.parent[rr] = rk;
             self.has_foreign[rk] |= self.has_foreign[rr];
             if let Some(moved) = self.cuts.remove(&rr) {
+                note_bridge_steps(moved.len());
                 let target = self.cuts.entry(rk).or_default();
                 if moved.len() > target.len() {
                     let mut larger = moved;
+                    note_bridge_steps(target.len());
                     larger.extend(target.iter().copied());
                     *target = larger;
                 } else {
@@ -527,10 +529,11 @@ impl BridgeTracker {
         }
         if foreign_roots >= 2 {
             let rk = self.root(keep);
-            if let Some(list) = self.cuts.get_mut(&rk) {
+            if let Some(mut list) = self.cuts.remove(&rk) {
+                note_bridge_steps(list.len());
                 list.sort_unstable();
                 list.dedup();
-                return list.clone();
+                return list;
             }
         }
         Vec::new()
@@ -691,6 +694,7 @@ impl ForeignCutIndex {
     /// in their original order across all shapes.
     pub(crate) fn discover_all(&mut self, tech: &tech::Tech, own_shapes: &[Flat]) -> Vec<Flat> {
         let mut found: Vec<usize> = Vec::new();
+        let mut added: HashSet<usize> = HashSet::new();
         for m in own_shapes {
             if !m.scope.is_empty() || tech.is_cut(&m.layer) {
                 continue;
@@ -702,7 +706,7 @@ impl ForeignCutIndex {
                 FOREIGN_CUTS_READ.with(|c| c.set(c.get() + _inspected));
                 for hit in hits {
                     let cut_idx = entries[hit];
-                    if self.seen.contains(&cut_idx) {
+                    if self.seen.contains(&cut_idx) || added.contains(&cut_idx) {
                         continue;
                     }
                     let cut = &self.cuts[cut_idx];
@@ -712,15 +716,18 @@ impl ForeignCutIndex {
                             within_reach(&m.rect, &cut.rect, relaxed_fill::end_pad_reach(&cut.rect))
                         }
                     };
-                    if reached {
+                    if reached && added.insert(cut_idx) {
                         found.push(cut_idx);
                     }
                 }
             }
-            found.extend(self.bridged_cuts(&m.net, &m.layer, &m.rect));
+            for cut_idx in self.bridged_cuts(&m.net, &m.layer, &m.rect) {
+                if !self.seen.contains(&cut_idx) && added.insert(cut_idx) {
+                    found.push(cut_idx);
+                }
+            }
         }
         found.sort_unstable();
-        found.dedup();
         found
             .into_iter()
             .filter(|&idx| self.seen.insert(idx))
