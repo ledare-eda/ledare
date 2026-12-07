@@ -15347,6 +15347,278 @@ refused: unfaced.stk:17:31: pair.tail.sd.6 of `pair`'s contacts of "tail" faces 
                 strap("tail", contacts(pair, "tail"), contacts(tail, "tail")),
                               ^^^^^^^^^^^^^^^^^^^^^^
 
+== units_feet.stk
+nodes:
+  boundary p_col.top on m3 side TOP
+  boundary n_col.top on m3 side TOP
+  pin units.C1.b.0 source units.C1.b.0 native_area off
+  via feet.vss/units.C1.b.0.via m4 to m5
+  pin units.C2.b.0 source units.C2.b.0 native_area off
+  via feet.vss/units.C2.b.0.via m4 to m5
+  via vss_col@feet m3 to m5
+  via vss_col@tie m1 to m3
+  pin tie.right_end source tie.rail native_area off
+  pin units.C1.a.0 source units.C1.a.0 native_area off
+  via p_col@strap.outp.p_col-units m3 to m5
+  pin units.C2.a.0 source units.C2.a.0 native_area off
+  via n_col@strap.outn.units-n_col m3 to m5
+segments:
+  p_col/units-top on m3: p_col@strap.outp.p_col-units up to p_col.top
+  n_col/units-top on m3: n_col@strap.outn.units-n_col up to n_col.top
+  vss_col/tie-feet on m3: vss_col@tie up to vss_col@feet
+  feet.vss/units.C1.b.0.stub on m4: units.C1.b.0 down to feet.vss/units.C1.b.0.via
+  feet.vss/units.C2.b.0.stub on m4: units.C2.b.0 down to feet.vss/units.C2.b.0.via
+  feet.vss/units.C1.b.0-units.C2.b.0 on m5: feet.vss/units.C1.b.0.via right to feet.vss/units.C2.b.0.via
+  feet.vss/units.C2.b.0-vss_col on m5: feet.vss/units.C2.b.0.via right to vss_col@feet
+  tie/right_end-vss_col on m1: tie.right_end right to vss_col@tie, continues
+  strap.outp.p_col-units/p_col-units.C1.a.0 on m5: p_col@strap.outp.p_col-units right to units.C1.a.0
+  strap.outn.units-n_col/units.C2.a.0-n_col on m5: units.C2.a.0 right to n_col@strap.outn.units-n_col
+accesses:
+exports:
+  outp at p_col/units-top
+  outn at n_col/units-top
+orders:
+  left_of(p_col, n_col)/p_col/units-top/n_col/units-top: p_col/units-top left of n_col/units-top on m3, own, labelled left_of(p_col, n_col)
+  left_of(p_col, n_col)/p_col@strap.outp.p_col-units/n_col@strap.outn.units-n_col: p_col@strap.outp.p_col-units left of n_col@strap.outn.units-n_col on m4, m5, own, labelled left_of(p_col, n_col)
+  left_of(p_col, units)/p_col/units-top/row.units: p_col/units-top left of row.units, own, labelled left_of(p_col, units)
+  left_of(units, n_col)/row.units/n_col/units-top: row.units left of n_col/units-top, own, labelled left_of(units, n_col)
+  above(units, feet)/strap.outp.p_col-units/p_col-units.C1.a.0/feet.vss/units.C1.b.0-units.C2.b.0: strap.outp.p_col-units/p_col-units.C1.a.0 above feet.vss/units.C1.b.0-units.C2.b.0, own, labelled above(units, feet)
+  above(units, feet)/strap.outn.units-n_col/units.C2.a.0-n_col/feet.vss/units.C1.b.0-units.C2.b.0: strap.outn.units-n_col/units.C2.a.0-n_col above feet.vss/units.C1.b.0-units.C2.b.0, own, labelled above(units, feet)
+  above(units, feet)/row.units/feet.vss/units.C1.b.0-units.C2.b.0: row.units above feet.vss/units.C1.b.0-units.C2.b.0, own, labelled above(units, feet)
+  above(feet, tie)/feet.vss/units.C1.b.0-units.C2.b.0/row.tie: feet.vss/units.C1.b.0-units.C2.b.0 above row.tie, own, labelled above(feet, tie)
+  above(units, feet)/row.units/feet.vss/units.C1.b.0.via: row.units above feet.vss/units.C1.b.0.via, labelled above(units, feet)
+  above(units, feet)/row.units/feet.vss/units.C2.b.0.via: row.units above feet.vss/units.C2.b.0.via, labelled above(units, feet)
+provenance:
+  p_col.top: units_feet.stk:16:17: the end of `p_col` at the cell's top edge
+  n_col.top: units_feet.stk:19:17: the end of `n_col` at the cell's top edge
+  units.C1.b.0: units_feet.stk:24:43: one of `units`'s feet of "vss"
+  feet.vss/units.C1.b.0.via: units_feet.stk:24:43: the via of the wire of "vss" on `feet` beyond `units`'s bound, at the end of the stub from one of `units`'s feet of "vss"
+  units.C2.b.0: units_feet.stk:24:43: one of `units`'s feet of "vss"
+  feet.vss/units.C2.b.0.via: units_feet.stk:24:43: the via of the wire of "vss" on `feet` beyond `units`'s bound, at the end of the stub from one of `units`'s feet of "vss"
+  vss_col@feet: units_feet.stk:24:67: the via where `vss_col` joins the wire of "vss" on `feet`
+  vss_col@tie: units_feet.stk:25:36: the via where `vss_col` lands on `tie`
+  tie.right_end: units_feet.stk:25:17: the pin at `tie`'s right end
+  units.C1.a.0: units_feet.stk:28:38: one of `units`'s pads of "outp"
+  p_col@strap.outp.p_col-units: units_feet.stk:28:31: the via where `p_col` joins the strap strap.outp.p_col-units
+  units.C2.a.0: units_feet.stk:29:31: one of `units`'s pads of "outn"
+  n_col@strap.outn.units-n_col: units_feet.stk:29:56: the via where `n_col` joins the strap strap.outn.units-n_col
+  p_col/units-top: units_feet.stk:16:17: a piece of `p_col`
+  n_col/units-top: units_feet.stk:19:17: a piece of `n_col`
+  vss_col/tie-feet: units_feet.stk:20:17: a piece of `vss_col`
+  feet.vss/units.C1.b.0.stub: units_feet.stk:24:43: the stub on m4 from one of `units`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/units.C2.b.0.stub: units_feet.stk:24:43: the stub on m4 from one of `units`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/units.C1.b.0-units.C2.b.0: units_feet.stk:24:31: a piece of the wire of "vss" on `feet`
+  feet.vss/units.C2.b.0-vss_col: units_feet.stk:24:31: a piece of the wire of "vss" on `feet`
+  tie/right_end-vss_col: units_feet.stk:25:17: `tie`'s metal taken on beyond its right end
+  strap.outp.p_col-units/p_col-units.C1.a.0: units_feet.stk:28:17: a piece of the strap strap.outp.p_col-units
+  strap.outn.units-n_col/units.C2.a.0-n_col: units_feet.stk:29:17: a piece of the strap strap.outn.units-n_col
+  left_of(p_col, n_col)/p_col/units-top/n_col/units-top: units_feet.stk:19:17: the order of `p_col` left of `n_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(p_col, n_col)/p_col@strap.outp.p_col-units/n_col@strap.outn.units-n_col: units_feet.stk:19:17: the order of `p_col` left of `n_col`, as `columns` writes them and their metal on m4, m5 overlaps in height
+  left_of(p_col, units)/p_col/units-top/row.units: units_feet.stk:16:17: the order of `p_col` left of the left end of `units`, as `columns` writes them
+  left_of(units, n_col)/row.units/n_col/units-top: units_feet.stk:19:17: the order of `n_col` right of the right end of `units`, as `columns` writes them
+  above(units, feet)/strap.outp.p_col-units/p_col-units.C1.a.0/feet.vss/units.C1.b.0-units.C2.b.0: units_feet.stk:24:17: the order of `feet` below the strap strap.outp.p_col-units, which stands at the height of `units`, the nearest band above it in `rows`
+  above(units, feet)/strap.outn.units-n_col/units.C2.a.0-n_col/feet.vss/units.C1.b.0-units.C2.b.0: units_feet.stk:24:17: the order of `feet` below the strap strap.outn.units-n_col, which stands at the height of `units`, the nearest band above it in `rows`
+  above(units, feet)/row.units/feet.vss/units.C1.b.0-units.C2.b.0: units_feet.stk:24:17: the order of `feet` below `units`, the nearest band above it in `rows`
+  above(feet, tie)/feet.vss/units.C1.b.0-units.C2.b.0/row.tie: units_feet.stk:24:17: the order of `feet` above `tie`, the nearest band below it in `rows`
+  above(units, feet)/row.units/feet.vss/units.C1.b.0.via: units_feet.stk:24:43: the order of the via of one of `units`'s feet of "vss" below `units`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(units, feet)/row.units/feet.vss/units.C2.b.0.via: units_feet.stk:24:43: the order of the via of one of `units`'s feet of "vss" below `units`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  native.units.C1.a.0: units_feet.stk:23:17: the support of one of `units`'s pads of "outp", as the rows place it
+  native.units.C1.b.0: units_feet.stk:23:17: the support of one of `units`'s feet of "vss", as the rows place it
+  native.units.C2.a.0: units_feet.stk:23:17: the support of one of `units`'s pads of "outn", as the rows place it
+  native.units.C2.b.0: units_feet.stk:23:17: the support of one of `units`'s feet of "vss", as the rows place it
+  row.units: units_feet.stk:23:17: the bound of `units`, as the rows place it
+  native.tie.rail: units_feet.stk:25:17: the rail of `tie`, as the rows place it
+  row.tie: units_feet.stk:25:17: the bound of `tie`, as the rows place it
+  metal.tie.vss: units_feet.stk:25:17: the metal on "vss" of `tie`, as the rows place it
+
+== units_legs_up.stk
+nodes:
+  boundary p_col.bottom on m3 side BOTTOM
+  boundary n_col.bottom on m3 side BOTTOM
+  via vss_col@tie m1 to m3
+  pin tie.right_end source tie.rail native_area off
+  pin units.C1.b.0 source units.C1.b.0 native_area off
+  via feet.vss/units.C1.b.0.via m4 to m5
+  pin units.C2.b.0 source units.C2.b.0 native_area off
+  via feet.vss/units.C2.b.0.via m4 to m5
+  via vss_col@feet m3 to m5
+  pin units.C1.a.0 source units.C1.a.0 native_area off
+  via p_col@strap.outp.p_col-units m3 to m5
+  pin units.C2.a.0 source units.C2.a.0 native_area off
+  via n_col@strap.outn.units-n_col m3 to m5
+segments:
+  p_col/bottom-units on m3: p_col.bottom up to p_col@strap.outp.p_col-units
+  n_col/bottom-units on m3: n_col.bottom up to n_col@strap.outn.units-n_col
+  vss_col/feet-tie on m3: vss_col@feet up to vss_col@tie
+  tie/right_end-vss_col on m1: tie.right_end right to vss_col@tie, continues
+  feet.vss/units.C1.b.0.stub on m4: units.C1.b.0 up to feet.vss/units.C1.b.0.via
+  feet.vss/units.C2.b.0.stub on m4: units.C2.b.0 up to feet.vss/units.C2.b.0.via
+  feet.vss/units.C1.b.0-units.C2.b.0 on m5: feet.vss/units.C1.b.0.via right to feet.vss/units.C2.b.0.via
+  feet.vss/units.C2.b.0-vss_col on m5: feet.vss/units.C2.b.0.via right to vss_col@feet
+  strap.outp.p_col-units/p_col-units.C1.a.0 on m5: p_col@strap.outp.p_col-units right to units.C1.a.0
+  strap.outn.units-n_col/units.C2.a.0-n_col on m5: units.C2.a.0 right to n_col@strap.outn.units-n_col
+accesses:
+exports:
+  outp at p_col/bottom-units
+  outn at n_col/bottom-units
+orders:
+  left_of(p_col, n_col)/p_col/bottom-units/n_col/bottom-units: p_col/bottom-units left of n_col/bottom-units on m3, own, labelled left_of(p_col, n_col)
+  left_of(p_col, n_col)/p_col@strap.outp.p_col-units/n_col@strap.outn.units-n_col: p_col@strap.outp.p_col-units left of n_col@strap.outn.units-n_col on m4, m5, own, labelled left_of(p_col, n_col)
+  left_of(p_col, units)/p_col/bottom-units/row.units: p_col/bottom-units left of row.units, own, labelled left_of(p_col, units)
+  left_of(units, n_col)/row.units/n_col/bottom-units: row.units left of n_col/bottom-units, own, labelled left_of(units, n_col)
+  above(tie, feet)/row.tie/feet.vss/units.C1.b.0-units.C2.b.0: row.tie above feet.vss/units.C1.b.0-units.C2.b.0, own, labelled above(tie, feet)
+  above(feet, units)/feet.vss/units.C1.b.0-units.C2.b.0/strap.outp.p_col-units/p_col-units.C1.a.0: feet.vss/units.C1.b.0-units.C2.b.0 above strap.outp.p_col-units/p_col-units.C1.a.0, own, labelled above(feet, units)
+  above(feet, units)/feet.vss/units.C1.b.0-units.C2.b.0/strap.outn.units-n_col/units.C2.a.0-n_col: feet.vss/units.C1.b.0-units.C2.b.0 above strap.outn.units-n_col/units.C2.a.0-n_col, own, labelled above(feet, units)
+  above(feet, units)/feet.vss/units.C1.b.0-units.C2.b.0/row.units: feet.vss/units.C1.b.0-units.C2.b.0 above row.units, own, labelled above(feet, units)
+  above(feet, units)/feet.vss/units.C1.b.0.via/row.units: feet.vss/units.C1.b.0.via above row.units, labelled above(feet, units)
+  above(feet, units)/feet.vss/units.C2.b.0.via/row.units: feet.vss/units.C2.b.0.via above row.units, labelled above(feet, units)
+provenance:
+  p_col.bottom: units_legs_up.stk:13:17: the end of `p_col` at the cell's bottom edge
+  n_col.bottom: units_legs_up.stk:16:17: the end of `n_col` at the cell's bottom edge
+  vss_col@tie: units_legs_up.stk:20:36: the via where `vss_col` lands on `tie`
+  tie.right_end: units_legs_up.stk:20:17: the pin at `tie`'s right end
+  units.C1.b.0: units_legs_up.stk:21:43: one of `units`'s feet of "vss"
+  feet.vss/units.C1.b.0.via: units_legs_up.stk:21:43: the via of the wire of "vss" on `feet` beyond `units`'s bound, at the end of the stub from one of `units`'s feet of "vss"
+  units.C2.b.0: units_legs_up.stk:21:43: one of `units`'s feet of "vss"
+  feet.vss/units.C2.b.0.via: units_legs_up.stk:21:43: the via of the wire of "vss" on `feet` beyond `units`'s bound, at the end of the stub from one of `units`'s feet of "vss"
+  vss_col@feet: units_legs_up.stk:21:67: the via where `vss_col` joins the wire of "vss" on `feet`
+  units.C1.a.0: units_legs_up.stk:25:38: one of `units`'s pads of "outp"
+  p_col@strap.outp.p_col-units: units_legs_up.stk:25:31: the via where `p_col` joins the strap strap.outp.p_col-units
+  units.C2.a.0: units_legs_up.stk:26:31: one of `units`'s pads of "outn"
+  n_col@strap.outn.units-n_col: units_legs_up.stk:26:56: the via where `n_col` joins the strap strap.outn.units-n_col
+  p_col/bottom-units: units_legs_up.stk:13:17: a piece of `p_col`
+  n_col/bottom-units: units_legs_up.stk:16:17: a piece of `n_col`
+  vss_col/feet-tie: units_legs_up.stk:17:17: a piece of `vss_col`
+  tie/right_end-vss_col: units_legs_up.stk:20:17: `tie`'s metal taken on beyond its right end
+  feet.vss/units.C1.b.0.stub: units_legs_up.stk:21:43: the stub on m4 from one of `units`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/units.C2.b.0.stub: units_legs_up.stk:21:43: the stub on m4 from one of `units`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/units.C1.b.0-units.C2.b.0: units_legs_up.stk:21:31: a piece of the wire of "vss" on `feet`
+  feet.vss/units.C2.b.0-vss_col: units_legs_up.stk:21:31: a piece of the wire of "vss" on `feet`
+  strap.outp.p_col-units/p_col-units.C1.a.0: units_legs_up.stk:25:17: a piece of the strap strap.outp.p_col-units
+  strap.outn.units-n_col/units.C2.a.0-n_col: units_legs_up.stk:26:17: a piece of the strap strap.outn.units-n_col
+  left_of(p_col, n_col)/p_col/bottom-units/n_col/bottom-units: units_legs_up.stk:16:17: the order of `p_col` left of `n_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(p_col, n_col)/p_col@strap.outp.p_col-units/n_col@strap.outn.units-n_col: units_legs_up.stk:16:17: the order of `p_col` left of `n_col`, as `columns` writes them and their metal on m4, m5 overlaps in height
+  left_of(p_col, units)/p_col/bottom-units/row.units: units_legs_up.stk:13:17: the order of `p_col` left of the left end of `units`, as `columns` writes them
+  left_of(units, n_col)/row.units/n_col/bottom-units: units_legs_up.stk:16:17: the order of `n_col` right of the right end of `units`, as `columns` writes them
+  above(tie, feet)/row.tie/feet.vss/units.C1.b.0-units.C2.b.0: units_legs_up.stk:21:17: the order of `feet` below `tie`, the nearest band above it in `rows`
+  above(feet, units)/feet.vss/units.C1.b.0-units.C2.b.0/strap.outp.p_col-units/p_col-units.C1.a.0: units_legs_up.stk:21:17: the order of `feet` above the strap strap.outp.p_col-units, which stands at the height of `units`, the nearest band below it in `rows`
+  above(feet, units)/feet.vss/units.C1.b.0-units.C2.b.0/strap.outn.units-n_col/units.C2.a.0-n_col: units_legs_up.stk:21:17: the order of `feet` above the strap strap.outn.units-n_col, which stands at the height of `units`, the nearest band below it in `rows`
+  above(feet, units)/feet.vss/units.C1.b.0-units.C2.b.0/row.units: units_legs_up.stk:21:17: the order of `feet` above `units`, the nearest band below it in `rows`
+  above(feet, units)/feet.vss/units.C1.b.0.via/row.units: units_legs_up.stk:21:43: the order of the via of one of `units`'s feet of "vss" above `units`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(feet, units)/feet.vss/units.C2.b.0.via/row.units: units_legs_up.stk:21:43: the order of the via of one of `units`'s feet of "vss" above `units`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  native.tie.rail: units_legs_up.stk:20:17: the rail of `tie`, as the rows place it
+  row.tie: units_legs_up.stk:20:17: the bound of `tie`, as the rows place it
+  metal.tie.vss: units_legs_up.stk:20:17: the metal on "vss" of `tie`, as the rows place it
+  native.units.C1.a.0: units_legs_up.stk:22:17: the support of one of `units`'s pads of "outp", as the rows place it
+  native.units.C1.b.0: units_legs_up.stk:22:17: the support of one of `units`'s feet of "vss", as the rows place it
+  native.units.C2.a.0: units_legs_up.stk:22:17: the support of one of `units`'s pads of "outn", as the rows place it
+  native.units.C2.b.0: units_legs_up.stk:22:17: the support of one of `units`'s feet of "vss", as the rows place it
+  row.units: units_legs_up.stk:22:17: the bound of `units`, as the rows place it
+
+== units_mirror_y.stk
+nodes:
+  boundary p_col.top on m3 side TOP
+  boundary n_col.bottom on m3 side BOTTOM
+  pin c1.C1.b.0 source c1.C1.b.0 native_area off
+  via t_up.vss/c1.C1.b.0.via m4 to m5
+  via vss_col@t_up m3 to m5
+  via vss_col@tie m1 to m3
+  pin tie.right_end source tie.rail native_area off
+  pin c2.C2.b.0 source c2.C2.b.0 native_area off
+  via t_down.vss/c2.C2.b.0.via m4 to m5
+  via vss_col@t_down m3 to m5
+  pin c1.C1.a.0 source c1.C1.a.0 native_area off
+  via p_col@strap.outp.p_col-c1 m3 to m5
+  pin c2.C2.a.0 source c2.C2.a.0 native_area off
+  via n_col@strap.outn.n_col-c2 m3 to m5
+segments:
+  p_col/c1-top on m3: p_col@strap.outp.p_col-c1 up to p_col.top
+  n_col/bottom-c2 on m3: n_col.bottom up to n_col@strap.outn.n_col-c2
+  vss_col/tie-t_up on m3: vss_col@tie up to vss_col@t_up
+  vss_col/t_down-tie on m3: vss_col@t_down up to vss_col@tie
+  t_up.vss/c1.C1.b.0.stub on m4: c1.C1.b.0 up to t_up.vss/c1.C1.b.0.via
+  t_up.vss/c1.C1.b.0-vss_col on m5: t_up.vss/c1.C1.b.0.via right to vss_col@t_up
+  tie/right_end-vss_col on m1: tie.right_end right to vss_col@tie, continues
+  t_down.vss/c2.C2.b.0.stub on m4: c2.C2.b.0 down to t_down.vss/c2.C2.b.0.via
+  t_down.vss/c2.C2.b.0-vss_col on m5: t_down.vss/c2.C2.b.0.via right to vss_col@t_down
+  strap.outp.p_col-c1/p_col-c1.C1.a.0 on m5: p_col@strap.outp.p_col-c1 right to c1.C1.a.0
+  strap.outn.n_col-c2/n_col-c2.C2.a.0 on m5: n_col@strap.outn.n_col-c2 right to c2.C2.a.0
+accesses:
+exports:
+  outp at p_col/c1-top
+  outn at n_col/bottom-c2
+orders:
+  left_of(p_col, vss_col)/p_col/c1-top/vss_col/tie-t_up: p_col/c1-top left of vss_col/tie-t_up on m3, own, labelled left_of(p_col, vss_col)
+  left_of(n_col, vss_col)/n_col/bottom-c2/vss_col/tie-t_up: n_col/bottom-c2 left of vss_col/tie-t_up on m3, own, labelled left_of(n_col, vss_col)
+  above(t_up, t_down)/t_up.vss/c1.C1.b.0-vss_col/t_down.vss/c2.C2.b.0-vss_col: t_up.vss/c1.C1.b.0-vss_col above t_down.vss/c2.C2.b.0-vss_col on m5, own, labelled above(t_up, t_down)
+  left_of(p_col, c1)/p_col/c1-top/row.c1: p_col/c1-top left of row.c1, own, labelled left_of(p_col, c1)
+  left_of(n_col, c2)/n_col/bottom-c2/row.c2: n_col/bottom-c2 left of row.c2, own, labelled left_of(n_col, c2)
+  left_of(c1, vss_col)/row.c1/vss_col/tie-t_up: row.c1 left of vss_col/tie-t_up, own, labelled left_of(c1, vss_col)
+  left_of(c2, vss_col)/row.c2/vss_col/tie-t_up: row.c2 left of vss_col/tie-t_up, own, labelled left_of(c2, vss_col)
+  above(t_up, c1)/t_up.vss/c1.C1.b.0-vss_col/strap.outp.p_col-c1/p_col-c1.C1.a.0: t_up.vss/c1.C1.b.0-vss_col above strap.outp.p_col-c1/p_col-c1.C1.a.0, own, labelled above(t_up, c1)
+  above(t_up, c1)/t_up.vss/c1.C1.b.0-vss_col/row.c1: t_up.vss/c1.C1.b.0-vss_col above row.c1, own, labelled above(t_up, c1)
+  above(c2, t_down)/strap.outn.n_col-c2/n_col-c2.C2.a.0/t_down.vss/c2.C2.b.0-vss_col: strap.outn.n_col-c2/n_col-c2.C2.a.0 above t_down.vss/c2.C2.b.0-vss_col, own, labelled above(c2, t_down)
+  above(c2, t_down)/row.c2/t_down.vss/c2.C2.b.0-vss_col: row.c2 above t_down.vss/c2.C2.b.0-vss_col, own, labelled above(c2, t_down)
+  above(t_up, c1)/t_up.vss/c1.C1.b.0.via/row.c1: t_up.vss/c1.C1.b.0.via above row.c1, labelled above(t_up, c1)
+  above(c2, t_down)/row.c2/t_down.vss/c2.C2.b.0.via: row.c2 above t_down.vss/c2.C2.b.0.via, labelled above(c2, t_down)
+correspondences:
+  mirror_y(nets = schematic()): mirror_y about c1.C1.b.0, c2.C2.b.0
+    vss_col@t_up ~ vss_col@t_down
+    t_up.vss/c1.C1.b.0.via ~ t_down.vss/c2.C2.b.0.via
+    vss_col@tie ~ vss_col@tie
+statements:
+  alike c1-tie, tie-c2: the diagram's symmetry statements keep the gaps each other's images
+top to bottom: asks for fill mirrored across the middle row
+provenance:
+  p_col.top: units_mirror_y.stk:15:17: the end of `p_col` at the cell's top edge
+  n_col.bottom: units_mirror_y.stk:16:17: the end of `n_col` at the cell's bottom edge
+  c1.C1.b.0: units_mirror_y.stk:22:43: one of `c1`'s feet of "vss"
+  t_up.vss/c1.C1.b.0.via: units_mirror_y.stk:22:43: the via of the wire of "vss" on `t_up` beyond `c1`'s bound, at the end of the stub from one of `c1`'s feet of "vss"
+  vss_col@t_up: units_mirror_y.stk:22:64: the via where `vss_col` joins the wire of "vss" on `t_up`
+  vss_col@tie: units_mirror_y.stk:24:36: the via where `vss_col` lands on `tie`
+  tie.right_end: units_mirror_y.stk:24:17: the pin at `tie`'s right end
+  c2.C2.b.0: units_mirror_y.stk:26:45: one of `c2`'s feet of "vss"
+  t_down.vss/c2.C2.b.0.via: units_mirror_y.stk:26:45: the via of the wire of "vss" on `t_down` beyond `c2`'s bound, at the end of the stub from one of `c2`'s feet of "vss"
+  vss_col@t_down: units_mirror_y.stk:26:66: the via where `vss_col` joins the wire of "vss" on `t_down`
+  c1.C1.a.0: units_mirror_y.stk:29:38: one of `c1`'s pads of "outp"
+  p_col@strap.outp.p_col-c1: units_mirror_y.stk:29:31: the via where `p_col` joins the strap strap.outp.p_col-c1
+  c2.C2.a.0: units_mirror_y.stk:30:38: one of `c2`'s pads of "outn"
+  n_col@strap.outn.n_col-c2: units_mirror_y.stk:30:31: the via where `n_col` joins the strap strap.outn.n_col-c2
+  p_col/c1-top: units_mirror_y.stk:15:17: a piece of `p_col`
+  n_col/bottom-c2: units_mirror_y.stk:16:17: a piece of `n_col`
+  vss_col/tie-t_up: units_mirror_y.stk:19:17: a piece of `vss_col`
+  vss_col/t_down-tie: units_mirror_y.stk:19:17: a piece of `vss_col`
+  t_up.vss/c1.C1.b.0.stub: units_mirror_y.stk:22:43: the stub on m4 from one of `c1`'s feet of "vss" to the via of the wire of "vss" on `t_up` beyond the row's bound
+  t_up.vss/c1.C1.b.0-vss_col: units_mirror_y.stk:22:31: a piece of the wire of "vss" on `t_up`
+  tie/right_end-vss_col: units_mirror_y.stk:24:17: `tie`'s metal taken on beyond its right end
+  t_down.vss/c2.C2.b.0.stub: units_mirror_y.stk:26:45: the stub on m4 from one of `c2`'s feet of "vss" to the via of the wire of "vss" on `t_down` beyond the row's bound
+  t_down.vss/c2.C2.b.0-vss_col: units_mirror_y.stk:26:33: a piece of the wire of "vss" on `t_down`
+  strap.outp.p_col-c1/p_col-c1.C1.a.0: units_mirror_y.stk:29:17: a piece of the strap strap.outp.p_col-c1
+  strap.outn.n_col-c2/n_col-c2.C2.a.0: units_mirror_y.stk:30:17: a piece of the strap strap.outn.n_col-c2
+  left_of(p_col, vss_col)/p_col/c1-top/vss_col/tie-t_up: units_mirror_y.stk:19:17: the order of `p_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(n_col, vss_col)/n_col/bottom-c2/vss_col/tie-t_up: units_mirror_y.stk:19:17: the order of `n_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  above(t_up, t_down)/t_up.vss/c1.C1.b.0-vss_col/t_down.vss/c2.C2.b.0-vss_col: units_mirror_y.stk:26:17: the order of `t_up` above `t_down`, as the frame's lines write them and both have wires on m5
+  left_of(p_col, c1)/p_col/c1-top/row.c1: units_mirror_y.stk:15:17: the order of `p_col` left of the left end of `c1`, as `columns` writes them
+  left_of(n_col, c2)/n_col/bottom-c2/row.c2: units_mirror_y.stk:16:17: the order of `n_col` left of the left end of `c2`, as `columns` writes them
+  left_of(c1, vss_col)/row.c1/vss_col/tie-t_up: units_mirror_y.stk:19:17: the order of `vss_col` right of the right end of `c1`, as `columns` writes them
+  left_of(c2, vss_col)/row.c2/vss_col/tie-t_up: units_mirror_y.stk:19:17: the order of `vss_col` right of the right end of `c2`, as `columns` writes them
+  above(t_up, c1)/t_up.vss/c1.C1.b.0-vss_col/strap.outp.p_col-c1/p_col-c1.C1.a.0: units_mirror_y.stk:22:17: the order of `t_up` above the strap strap.outp.p_col-c1, which stands at the height of `c1`, the nearest band below it in `rows`
+  above(t_up, c1)/t_up.vss/c1.C1.b.0-vss_col/row.c1: units_mirror_y.stk:22:17: the order of `t_up` above `c1`, the nearest band below it in `rows`
+  above(c2, t_down)/strap.outn.n_col-c2/n_col-c2.C2.a.0/t_down.vss/c2.C2.b.0-vss_col: units_mirror_y.stk:26:17: the order of `t_down` below the strap strap.outn.n_col-c2, which stands at the height of `c2`, the nearest band above it in `rows`
+  above(c2, t_down)/row.c2/t_down.vss/c2.C2.b.0-vss_col: units_mirror_y.stk:26:17: the order of `t_down` below `c2`, the nearest band above it in `rows`
+  above(t_up, c1)/t_up.vss/c1.C1.b.0.via/row.c1: units_mirror_y.stk:22:43: the order of the via of one of `c1`'s feet of "vss" above `c1`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(c2, t_down)/row.c2/t_down.vss/c2.C2.b.0.via: units_mirror_y.stk:26:45: the order of the via of one of `c2`'s feet of "vss" below `c2`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  mirror_y(nets = schematic()): units_mirror_y.stk:33:17: the correspondence of a mirror_y
+  native.c1.C1.a.0: units_mirror_y.stk:23:17: the support of one of `c1`'s pads of "outp", as the rows place it
+  native.c1.C1.b.0: units_mirror_y.stk:23:17: the support of one of `c1`'s feet of "vss", as the rows place it
+  row.c1: units_mirror_y.stk:23:17: the bound of `c1`, as the rows place it
+  native.tie.rail: units_mirror_y.stk:24:17: the rail of `tie`, as the rows place it
+  row.tie: units_mirror_y.stk:24:17: the bound of `tie`, as the rows place it
+  metal.tie.vss: units_mirror_y.stk:24:17: the metal on "vss" of `tie`, as the rows place it
+  native.c2.C2.a.0: units_mirror_y.stk:25:17: the support of one of `c2`'s pads of "outn", as the rows place it
+  native.c2.C2.b.0: units_mirror_y.stk:25:17: the support of one of `c2`'s feet of "vss", as the rows place it
+  row.c2: units_mirror_y.stk:25:17: the bound of `c2`, as the rows place it
+
 == unordered.stk
 nodes:
   boundary inp_col.bottom on m3 side BOTTOM

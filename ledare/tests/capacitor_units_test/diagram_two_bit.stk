@@ -14,6 +14,7 @@
 """
 
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+pinned = p().channel != None
 
 layout(
     frames = [
@@ -43,7 +44,7 @@ layout(
         ),
     ],
     statements = [
-        exact_gap(upper, lower, p().channel, when = p().channel != None),
+        exact_gap(upper, lower, p().channel, when = pinned),
         exclude_fill(
             upper,
             lower,

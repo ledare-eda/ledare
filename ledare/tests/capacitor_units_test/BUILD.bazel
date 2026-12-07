@@ -14,9 +14,6 @@ load("//LICENSES:lint.bzl", "license_check")
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_testonly = True,
-    # Stick's procedural_comparisons_test holds diagrams of these rows to
-    # their scripts, on the fixtures' circuits and parameters.
-    default_visibility = ["//ledare/layout/stick:__pkg__"],
 )
 
 # The scripts and the diagrams that Stick's procedural_comparisons_test
@@ -30,6 +27,30 @@ exports_files(
     ],
     visibility = ["//ledare/layout/stick:__pkg__"],
 )
+
+# What the comparisons read of the scripts' fixtures, `pair_single` and
+# `two_bit`, on each PDK, as a block's own targets of them are private to
+# this package: each one's circuit, its nets' images and its parameters,
+# and its parameters' descriptors.
+[
+    filegroup(
+        name = "%s_%s_%s_for_comparisons" % (fixture, pdk, output),
+        srcs = [":%s_%s_%s.binpb" % (fixture, pdk, output)],
+        visibility = ["//ledare/layout/stick:__pkg__"],
+    )
+    for fixture in ("pair_single", "two_bit")
+    for pdk in ("gf180mcuD", "sky130A")
+    for output in ("schematic_circuit", "net_images", "parameters")
+]
+
+[
+    filegroup(
+        name = "%s_parameters_descriptors_for_comparisons" % fixture,
+        srcs = [":%s_parameters_descriptors" % fixture],
+        visibility = ["//ledare/layout/stick:__pkg__"],
+    )
+    for fixture in ("pair_single", "two_bit")
+]
 
 # Ledare's fixtures of rows of capacitor units drawn by a script
 # (docs/proposals/done/expressivity_gaps.md, step 3): units.stk.star draws two

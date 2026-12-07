@@ -409,3 +409,17 @@ edits:
 + 16                     wire("vss", a, b, layer = "m2"),
 + 17                     wire("vss", a, b, layer = "m3", to = "left"),
 + 18                 ),
+
+== units_channel.stk: move t_outb --above=t_outa
+edits:
+- 19                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
++ 20                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
+
+== units_channel.stk: merge t_outa t_outb --order=upper,lower
+edits:
+- 19                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
+- 20                 t_outb := track(wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate)),
++ 19                 t_outa := track(
++ 20                     wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
++ 21                     wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
++ 22                 ),

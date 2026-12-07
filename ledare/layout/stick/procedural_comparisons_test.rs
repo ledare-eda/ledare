@@ -186,6 +186,16 @@ fn without_field(bytes: &[u8], number: u64) -> Vec<u8> {
     kept
 }
 
+/// The PDKs that `process`'s diagram's schema types its formulas by
+/// (`Process::pdks`).
+fn schema_pdks(process: &Process) -> Vec<stick_frontend::Pdk> {
+    process
+        .pdks
+        .iter()
+        .map(|name| stick_frontend::Pdk::new(name))
+        .collect()
+}
+
 /// The rows of capacitor units of `declarations`, each by its name with
 /// whether its legs leave down.
 fn unit_rows(declarations: &Declarations) -> BTreeMap<String, bool> {
@@ -740,6 +750,11 @@ struct Process {
     /// Of a case of rows of capacitor units whose parameters pin the gap
     /// between its rows (`channel`), the parameters with it unset.
     unpinned: Option<DynamicMessage>,
+    /// The PDKs that the diagram's schema types its formulas by, as its
+    /// block's parameters files are keyed by them: this process's alone
+    /// but of a case of rows of capacitor units, which takes each PDK that
+    /// a `--units` flag names for its diagram, as its tables name them.
+    pdks: Vec<String>,
 }
 
 /// What a case is of, which says what of the `Expanded`s is compared
@@ -1019,6 +1034,7 @@ fn main() {
             pool: pool.clone(),
             message: PARAMETERS.to_string(),
             unpinned: None,
+            pdks: vec![name.to_string()],
         };
     let processes: Vec<Process> = pdks
         .iter()
@@ -1084,7 +1100,7 @@ fn main() {
     });
     // The processes of the cases of rows of capacitor units, each with the
     // name of its diagram's file.
-    let units_processes: Vec<(String, Process)> = args
+    let mut units_processes: Vec<(String, Process)> = args
         .iter()
         .filter_map(|arg| arg.strip_prefix("--units="))
         .map(|given| {
@@ -1122,10 +1138,22 @@ fn main() {
                 pool,
                 message: message.to_string(),
                 unpinned,
+                pdks: Vec::new(),
             };
             (diagram.to_string(), found)
         })
         .collect();
+    // Each diagram's PDKs, every one that a flag names for it.
+    let units_pdks: Vec<(String, String)> = units_processes
+        .iter()
+        .map(|(diagram, process)| (diagram.clone(), process.name.clone()))
+        .collect();
+    for (diagram, process) in &mut units_processes {
+        process.pdks = (units_pdks.iter())
+            .filter(|(d, _)| d == diagram)
+            .map(|(_, pdk)| pdk.clone())
+            .collect();
+    }
     for case in &cases {
         let (script_path, diagram_path) = case.split_once(':').expect("a script and a diagram");
         let script_name = Path::new(script_path)
@@ -1231,7 +1259,7 @@ fn compare_subcells(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8
     let facts = facts_of(package, images, pdk);
     let stick_pdk = stick_frontend::Pdk::new(name);
     let schema =
-        Schema::new(pool, message, std::slice::from_ref(&stick_pdk)).expect("the schema");
+        Schema::new(pool, message, &schema_pdks(process)).expect("the schema");
     let (script_path, diagram_path) = case.split_once(':').expect("a script and a diagram");
     let file = |path: &str| {
         Path::new(path)
@@ -1357,7 +1385,7 @@ fn compare(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8>, of: Of
     let facts = facts_of(package, images, pdk);
     let stick_pdk = stick_frontend::Pdk::new(name);
     let schema =
-        Schema::new(pool, message, std::slice::from_ref(&stick_pdk)).expect("the schema");
+        Schema::new(pool, message, &schema_pdks(process)).expect("the schema");
     let (script_path, diagram_path) = case.split_once(':').expect("a script and a diagram");
     let file = |path: &str| {
         Path::new(path)

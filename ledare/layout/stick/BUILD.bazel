@@ -350,15 +350,15 @@ rust_test(
         for case in _FIXTURE_COMPARISONS
     ] + [
         "--units=%s.stk:ledare.tests.capacitor_units_test.UnitsParameters:" % diagram +
-        "$(rlocationpath %s:%s_parameters_descriptors):%s:$(rlocationpath %s):" % (
+        "$(rlocationpath %s:%s_parameters_descriptors_for_comparisons):%s:$(rlocationpath %s):" % (
             _UNITS,
             fixture,
             pdk,
             PDK_TARGETS[pdk].descriptor_binpb,
         ) +
-        "$(rlocationpath %s:%s_%s_schematic_circuit.binpb):" % (_UNITS, fixture, pdk) +
-        "$(rlocationpath %s:%s_%s_net_images.binpb):" % (_UNITS, fixture, pdk) +
-        "$(rlocationpath %s:%s_%s_parameters.binpb)" % (_UNITS, fixture, pdk)
+        "$(rlocationpath %s:%s_%s_schematic_circuit_for_comparisons):" % (_UNITS, fixture, pdk) +
+        "$(rlocationpath %s:%s_%s_net_images_for_comparisons):" % (_UNITS, fixture, pdk) +
+        "$(rlocationpath %s:%s_%s_parameters_for_comparisons)" % (_UNITS, fixture, pdk)
         for diagram, (_, fixture) in _UNITS_COMPARISONS.items()
         for pdk in PDKS
     ] + [
@@ -392,17 +392,13 @@ rust_test(
         for diagram, (script, _) in _UNITS_COMPARISONS.items()
         for file in (diagram + ".stk", script + ".stk.star")
     ] + [
-        "%s:%s_parameters_descriptors" % (_UNITS, fixture)
+        "%s:%s_parameters_descriptors_for_comparisons" % (_UNITS, fixture)
         for _, fixture in _UNITS_COMPARISONS.values()
     ] + [
-        "%s:%s_%s_%s" % (_UNITS, fixture, pdk, output)
+        "%s:%s_%s_%s_for_comparisons" % (_UNITS, fixture, pdk, output)
         for _, fixture in _UNITS_COMPARISONS.values()
         for pdk in PDKS
-        for output in (
-            "schematic_circuit.binpb",
-            "net_images.binpb",
-            "parameters.binpb",
-        )
+        for output in ("schematic_circuit", "net_images", "parameters")
     ],
     edition = RUST_EDITION,
     use_libtest_harness = False,
