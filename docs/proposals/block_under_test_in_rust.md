@@ -1,0 +1,343 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Proposal: the block under test built in Rust
+
+Status: proposed on 2026-12-07, at the user's request, together with
+[child_forms.md](child_forms.md). Nothing is built, and whether to build it is
+open ([Open](#open), 1): it takes the spec's part of the cell model's port,
+which [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 put off
+on 2026-12-01. child_forms.md does not wait on it ([Why](#why)). The figures are
+of main `8d3e1dd98`.
+
+Before a spec check plans anything, a Python program writes what the runner,
+which is Rust, reads of the check's block: the block under test, from its
+schematic or extracted from its layout, with its fingers' places, its units and
+its scale of the stress; its parameters and requirements; the PDK's descriptor;
+the estimates that it takes; and what the report records of it (`BlockUnderTest`
+of ledare/spec/dut/dut.proto, written by ledare/spec/dut/dut.py). This proposal
+replaces that program with one Rust program that every check shares, which
+writes the same message byte for byte, and then deletes the Python that only it
+used.
+
+## Why
+
+- **Every spec check starts a Python program of its own.** `_spec_check_report`
+  declares a `py_binary` for each check, `<check>_block_under_test`: 593 of them
+  in this repository (`bazel query 'kind(py_binary, //...)'`). Each depends on
+  the block's own Python and on `//ledare/spec/dut`, whose Python is 52 files
+  and 14,896 lines (`bazel query 'kind("source file", deps(...))'`), and loads
+  five of Ledare's Rust extensions (`_core`, `_estimates`, `_parameters`,
+  `_quantity`, `_literals`).
+- **It builds a circuit that the build has already built.** The block's circuit
+  on each process is an output of the build,
+  `<name>_<pdk>_schematic_circuit.binpb`, which Ledare's two schematic programs
+  write. The Python builds it again by running those two programs from its
+  runfiles (ledare/schematic/procedural/script.py), and twice more for the
+  determinism case. A test of each block holds the two alike
+  (`<name>_generated_module_test`).
+- **Its logic exists twice.** Seven pieces that this program runs in Python have
+  a Rust implementation that other programs run: an extraction's cards, the net
+  names of a flat netlist, the wiring's capacitance by pair of nets, symmetry,
+  validation, the canonical hash, and the count of stressed fingers. The Python
+  side is the one that decides what a spec check simulates.
+- **It is one of the four groups that the cell model's port waits on.**
+  cpython_shaped_helpers.md lists what still reads cells as Python's: sign-off's
+  31 files, "the blocks' under-test descriptions (ledare/spec/dut)", the sweep,
+  and the cell model itself. The retirement of `_core`'s registry waits on them.
+- **The reason that kept it Python has mostly gone.** decisions/specs.md, "What
+  only Python builds of a spec check's block, ...", rejected porting "the
+  extraction's reader and the places" as "much of the layout's Python". Since
+  then the extraction's result is a typed message whose cards Rust reads
+  (ledare/circuit/cards.rs), and the fingers are a Rust crate that sign-off
+  reads from the cells' message without Python (ledare/signoff/cells/cells.rs).
+  What is left to port is listed under
+  [What it writes anew](#what-it-writes-anew).
+
+**It is not needed for child_forms.md.** That proposal's first sketch put a
+per-child swap in this program, which would have meant writing new Python here
+or porting first. Its design now splices the children's built messages in a
+program of its own, in Rust, after this one, whichever language this one is in.
+So this proposal stands on the reasons above alone.
+
+The action's time is not measured ([Not measured](#not-measured)).
+
+## What
+
+**One program of Ledare's, `block_under_test`, in Rust, which every spec check's
+pool runs in place of its own Python program, and which writes the
+`BlockUnderTest` that the Python wrote, byte for byte.** A check's inputs,
+outputs and reports stay as they are; the runner reads the same message.
+
+For a block's writer one thing may change: how a verification names the
+gradients that its spec assumes (`process`, [Open](#open), 3). Nothing else of a
+BUILD file, a bench or a spec changes.
+
+It ends:
+
+- the `py_binary` of each check, and with it the block's Python in the check's
+  first action;
+- the three builds of the schematic in that action;
+- ledare/spec/dut/dut.py, ledare/layout/places.py and most of
+  ledare/spec/dut/block.py, about 1,500 lines, with their tests.
+
+It does not end the Python that other programs still import
+([The other callers](#the-other-callers)), and no extension loses its last
+caller.
+
+## Where the code stands
+
+- **The program and its action.** ledare/spec/dut/dut.py (497 lines) is each
+  check's program's main module; the pool's rule runs it
+  (ledare/spec/simulation.bzl, mnemonic `LedareBlockUnderTest`) and gives its
+  file to the runner's planning (`spec_runner plan --block=...`). A test may
+  give a check a program of its own, `dut_module`, which takes dut.py's
+  arguments; two do ([The other callers](#the-other-callers)).
+- **Its inputs are files already.** The generator file, the parameters and the
+  requirements as deterministic binary (`LedareBlockInfo.parameters_files`,
+  `requirements_files`), the verification's descriptors, the PDK's manifest and
+  its estimates, what the block takes of them (`TakenEstimates`), and after
+  layout, or where a test gives a layout, the cells (`cell.proto`'s `Library`),
+  the extraction's typed result and the LVS report.
+- **Two inputs are Python.** The requirements' class is found by importing the
+  block's `_pb2` module, only to parse a binary file and write it again. The
+  gradients are constants of a Python module that the verification names
+  (`process = "//blocks:process"`, docs/bench_format.md), imported by name
+  (`--process`).
+- **What it computes.** The extracted block, checked against its LVS report and
+  its GDS's hash (ledare/layout/extracted.py, `of_extraction`); the places of
+  its fingers and its units (ledare/layout/places.py, `drawn`, `extracted`,
+  `units`); the scale of the stress, what the netlist rests on and the records
+  of the estimates (ledare/spec/dut/block.py); the wiring's coupling into each
+  sensitive net, the layout's size, and the message (dut.py).
+- **It finds everything when it writes.** `places.attach` defers the places
+  until a simulation asks, but the program asks when it writes the fixture
+  (`fixture_proto` calls `block.places()`), so nothing is deferred in the
+  action. As read, not run: places that can't be found fail the action there,
+  after the places case recorded its error in a report that is then not written.
+- **Two cases of the block's code.** The determinism case builds the schematic
+  twice more and compares the hashes; the places case asks for an extracted
+  block's places. A case that raises anything else is recorded with Python's
+  traceback (`run_cases`).
+- **Its tests.** About 3,300 lines of Python pin its behaviour:
+  ledare/layout/places_test.py (1,473), ledare/spec/dut's four tests (939),
+  ledare/layout/extracted_test.py (278), and tests of blocks and of the
+  framework that read places and units (about 660).
+  `//ledare/spec/dut:chosen_records`, test only, writes the files that the
+  runner's tests hold their records to.
+- **A sweep's parts name the programs.** ledare/sweep/sweep_parts.bzl lists
+  `{pdk}_block_under_test` and `{pdk}_postlayout_block_under_test` among the
+  targets that a sweep's variant has.
+
+## The design
+
+### The program and its arguments
+
+A `rust_binary` in ledare/spec/dut, one target, which the pool's rule names as
+it names the runner. It takes dut.py's arguments, with these differences:
+
+- `--circuit=<path>`, the block's `<name>_<pdk>_schematic_circuit.binpb`, in
+  place of `--generator`. It runs no generator.
+- The parameters and the requirements are checked as `parameters.read_binary`
+  checks them, by `//ledare/params:params_rust` and the descriptors, and their
+  bytes are written as read. `--requirements-type` names the message in the
+  descriptors; nothing is imported.
+- The gradients come as data ([Open](#open), 3).
+
+It stays an action of its own, before the planning, so that an edit of the
+runner reruns no block under test and an edit of this program reruns no planning
+whose block came out the same.
+
+### What it reuses
+
+| What | In Rust today |
+| -- | -- |
+| The cards of an extraction | ledare/circuit/cards.rs, `of_extraction` |
+| The fingers of a cell, from the cells' message | the crate `fingers` (ledare/layout/devices), as sign-off's `Cells` reads them |
+| Net names, flat devices, extracted devices matched to the schematic's | ledare/circuit/net_names.rs |
+| Symmetry, the canonical hash, validation | ledare/circuit/symmetry.rs, canonical.rs, validate.rs |
+| What a block takes of the estimates, the stress's cells and coefficients | ledare/pdk/estimates.rs |
+| The PDK's manifest and descriptor | ledare/pdk/manifest.rs |
+| The wiring's capacitance by pair of nets | ledare/signoff/symmetry/parasitics.rs, to be moved where both can read it |
+| The fingers that a netlist's stress counts | ledare/toolbox/ngspice/compile/writer/stress.rs, likewise |
+| Parameters and requirements held to their descriptors | `//ledare/params:params_rust` |
+
+These were read from their modules' documentation, not from their functions'
+signatures ([Not measured](#not-measured)).
+
+### What it writes anew
+
+About 1,500 lines of Python have no Rust counterpart:
+
+- **Places and units** (places.py, 535 lines): the drawn fingers' places; each
+  extracted device given the finger whose channel holds its point, with the
+  refusals of a device in no channel, two in one, other nets than its channel's,
+  no point, and a channel without a device; and the units, a MOSFET's fingers
+  ranked by place and the passives dealt from their pools.
+- **The extraction held to its layout** (extracted.py, about 130 lines): LVS
+  passing, the report's cell, the GDS's hash, the names' problem, the
+  subcircuit's name and ports; the module of cards named
+  `<schematic module>_extracted`.
+- **The records** (block.py, about 350 lines): the scale of the stress, the
+  words of what the netlist rests on (the diffusion's squares, the block's own
+  fill, the stress taken, declined or scaled), each estimate's record, and the
+  layout's size.
+- **The message** (dut.py, about 500 lines): the coupling by aggressor, the
+  record of each estimate of a mismatch, what the block takes of them, the
+  stress's coefficients by cell, the fixture, and the arguments.
+
+### Held byte for byte
+
+The message is deterministic protobuf. The floats that the program computes are
+few: a place, half of a sum of whole nanometres; a size, whole nanometres made
+metres; a coefficient converted to `%*um`; an estimate's ohms rounded to six
+figures; and the coupling, femtofarads summed in the cards' order, scaled and
+differenced, which the symmetry check's Rust already sums as the Python does.
+The rest are read from a message and written back. The words that hold numbers
+are written by Python's `.2g` and `g`, which the crate `python_format` writes
+for other programs. Step 1 holds every check's two files to each other, so a
+difference shows where it is, before anything reads the Rust program's.
+
+### What it doesn't carry over
+
+- **The determinism case** ([Open](#open), 2). A program that reads the built
+  circuit has no generator to run again.
+- **A traceback as an error's words.** A case that raises something that it
+  doesn't expect is recorded with Python's traceback, its paths made portable.
+  In Rust the two cases report what they are written to find, and any other
+  failure fails the action with its message.
+- **Finding the places later.** Nothing was deferred in the action
+  ([above](#where-the-code-stands)), so nothing changes.
+
+### The other callers
+
+Python that calls this code in process, outside the checks' actions:
+
+- **Three benches' scripts** (blocks/double_tail/bench_calls.py,
+  blocks/strongarm/bench_calls.py, blocks/current_dac/bench_calls.py) call
+  `block_under_test(...)` for calls that they make and answer in process
+  (ledare/spec/data_run.py).
+- **Two checks' own programs** (`dut_module`): blocks/ota/plain_pair_dut.py runs
+  dut.py's `main` and then deals the fingers' places anew in the message that it
+  wrote; blocks/miller_ota/sky130_overlap_sensitivity.py builds the block under
+  test of cards that it changed.
+- **Two characterization scripts** (blocks/strongarm/characterize.py,
+  blocks/current_dac/characterize.py) and ledare/layout/verified.py read an
+  extraction through extracted.py, and the scripts take a checked netlist's
+  stress from its report (`with_recorded_stress`).
+
+[Open](#open), 4, is what becomes of the first two groups. The third keeps
+extracted.py and that helper until those scripts move.
+
+## Steps
+
+1. **The program, beside the Python's, held to it.** The crate and its binary;
+   the pool's rule runs both and keeps the Python's file as the runner's; a test
+   of each check holds the two files byte for byte, made by the macro for the
+   length of this step. The Python tests' cases that pin words and refusals are
+   written as Rust tests, the places' cases over cells that a test-only Python
+   program writes as libraries, as sign-off's fixtures are written. No check's
+   output changes.
+2. **The switch.** The pool's rule runs the Rust program alone; the per-check
+   `py_binary`, the parity tests and the sweep's two parts go; the gradients are
+   named as data; decisions/specs.md's entry is rewritten, and
+   docs/bench_format.md where it describes `process`. Whatever [Open](#open), 2,
+   decides of the determinism case changes every check's message once, and so
+   reruns every check's planning, so this step goes to the merge train when no
+   other rerun of the pools is queued.
+3. **The callers, the tests and the deletion.** The five scripts move as
+   [Open](#open), 4, decides; dut.py, places.py and block.py's builders go, with
+   their tests; cpython_shaped_helpers.md's list of what waits on the cell
+   model's port loses this group.
+
+## Acceptance
+
+- After step 1, the two files are equal for every spec check of this repository,
+  before and after layout, on both PDKs.
+- After step 2, `bazel query 'kind(py_binary, //...)'` names no
+  `_block_under_test`, the `LedareBlockUnderTest` action starts no Python, and
+  every check's report is the report that it was, but for what [Open](#open), 2,
+  changes.
+- After step 3, nothing outside tests imports `ledare.layout.places` or
+  `ledare.spec.dut.dut`.
+
+## The user's decisions
+
+On 2026-12-07:
+
+1. **A proposal of its own.** The user asked for this proposal and
+   child_forms.md as two documents, after being told that this one takes the
+   spec's part of what cpython_shaped_helpers.md's Decided 3 put off. Asking for
+   the proposal is not a decision to build it.
+
+## Open
+
+1. **Whether Decided 3 is reopened for this part.** It says "No proposal takes
+   sign-off's, the spec's and the sweep's Python reading of cells yet." This
+   proposal takes the spec's and leaves sign-off's, the sweep's and the cell
+   model's own where they are. Since child_forms.md no longer needs it, nothing
+   forces the timing.
+2. **The determinism case.** It holds a generator to building one circuit each
+   time. Every block's generator is now Ledare's two programs on a schematic
+   file; a generator that Python makes is named only by Ledare's tests. Either
+   the case goes, and `BlockUnderTest.cases`, the shards' dealing and the
+   report's "determinism" with it, or it becomes a test of its own that runs the
+   circuit's action's programs twice. The first is less to keep; the second
+   keeps a check that nothing else makes.
+3. **The gradients as data.** `process` names a Python library today, in every
+   verification that reads `process()`, downstream too. The program needs two
+   figures per PDK. A small message in a `.txtpb` that `process` names would
+   keep the attribute and change what it points at; whichever form, it is a
+   change that downstream blocks must follow once.
+4. **The five scripts.** A binding of the Rust program, bytes in and bytes out,
+   is one new function between Python and Rust and leaves the scripts as they
+   are. Making them actions over the program's output adds none:
+   plain_pair_dut.py already only edits the message. The miller OTA's needs the
+   program to take changed cards, or a binding.
+
+## Rejected
+
+- **Extending the Python for a new feature first.** child_forms.md's first
+  sketch would have added a per-child swap, places and stress to dut.py and
+  places.py, in every check's path, to be ported later.
+- **The Python kept as a wrapper of a Rust library.** It would keep a
+  `py_binary` and Python's start in every check, for a program that then has no
+  Python of its own.
+- **Folding it into the runner's planning.** An edit of the runner would then
+  rebuild every block under test, the kind of cost that the same entry of
+  decisions/specs.md records of these helpers when they lived in the Python
+  check's module.
+- **The whole cell model's port at once.** Sign-off's 31 files, the sweep and
+  the cell model are each larger than this, and Decided 3 stands for them.
+
+## Left for later
+
+- **The Python that tests and scripts still import.** names.py, parasitics.py,
+  symmetry.py, validate.py, canonical.py, stress.py and extracted.py keep their
+  other importers. After this proposal no spec check runs them; they remain for
+  the tests and scripts that import them.
+- **`<name>_generated_module_test`.** It holds the generator that Python runs to
+  the build's circuit. It stays while any Python runs a generator.
+
+## Not measured
+
+- **The action's time**, today and in Rust. The case above doesn't rest on it.
+- **The Rust crates' interfaces.** Each counterpart was found by its module's
+  documentation and its callers, not by writing against it; step 1 finds what
+  must be moved or made public.
+- **What a failing places does today.** Read from dut.py and
+  ledare/sim/gradient.py's `Places`, which keeps no failure; not run.
+- **Byte equality.** Argued above from the kinds of floats that the message
+  holds; step 1's test is the measurement.
+
+## Sources
+
+- ledare/spec/dut/dut.py, block.py, dut.proto, BUILD.bazel;
+  ledare/layout/places.py, extracted.py; ledare/spec/simulation.bzl (the
+  `LedareBlockUnderTest` action); ledare/ledare.bzl (`_spec_check_report`).
+- docs/internal/decisions/specs.md, "What only Python builds of a spec check's
+  block, ...".
+- [cpython_shaped_helpers.md](cpython_shaped_helpers.md), "Decided", 3, and
+  "What waits on the cell model's port".
