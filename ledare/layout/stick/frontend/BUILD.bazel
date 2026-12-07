@@ -633,6 +633,12 @@ _EDIT_CASES = {
     "conditional_scope": [
         "move moving --above=target",
     ],
+    # The channel with `head_cuts` on its gate joins, which a move and a
+    # merge keep where they write the joins again.
+    "head_cuts": [
+        "move t_gate --below=t_drains",
+        "merge t_inp t_inn --order=upper,lower",
+    ],
     "entries": [
         "merge t_inp t_inn --order=upper,lower",
         "split t_drains t_drains_outp --below --wires=2",

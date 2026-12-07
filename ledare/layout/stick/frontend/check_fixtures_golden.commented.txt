@@ -1062,6 +1062,12 @@ head_cuts_images.stk:24:42: this join states head_cuts = "one" of the whole set,
                     wire("inp", inp_col, gate(left(pair), "inp", head_cuts = "one")),
                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== head_cuts_parts.stk
+passes on: 
+head_cuts_parts.stk:19:25: this join states head_cuts = "one" of the part `inner(S, 1)`, where its image under mirror_x, "outn" at `load`'s gate straps of "outn" in its right half on `t_g`, whose join of the part `inner(S, 1)` states no `head_cuts`: a head and its image say the same, and a part's image is the image set's part of the same words and counts (in gf180mcuD, sky130A)
+                        inner(gate(left(load), "outn", head_cuts = "one")),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == head_cuts_single.stk
 passes on: 
 head_cuts_single.stk:24:42: "inp" keeps single cuts by `single_cuts`, its heads among them, so its gate joins state no `head_cuts` (in gf180mcuD, sky130A)

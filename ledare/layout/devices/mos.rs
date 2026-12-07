@@ -803,7 +803,8 @@ pub struct RowOptions {
     /// The heads that keep one cut besides those on the nets of `single`,
     /// each by its gate net and its place among the heads of that net with
     /// a terminal, left to right from 0, as the row draws them: a head that
-    /// a statement of single cuts names by its pin (`heads`).
+    /// a statement of single cuts names by its pin (rows/native.rs's
+    /// `named_heads`).
     pub heads: Vec<(String, usize)>,
     /// The marks between the groups, one fewer than the groups, or none.
     pub marks: Vec<String>,
