@@ -98,6 +98,7 @@ ledare_verification(
 
 verification_failure_test(
     name = "process_data_without_process_test",
+    size = "small",
     message = "`process_data` requires `process` during step 1",
     target_under_test = ":process_data_without_process",
 )

@@ -74,8 +74,11 @@ So this proposal stands on the reasons above alone.
 
 **One program of Ledare's, `block_under_test`, in Rust, which a spec check's
 pool runs in place of its own Python program, and which writes the
-`BlockUnderTest` that the Python wrote, byte for byte.** A check's inputs,
-outputs and reports stay as they are; the runner reads the same message.
+`BlockUnderTest` that the Python wrote, byte for byte, while step 1 holds the
+two alike; from step 2, without the determinism case, which the owner dropped
+([The user's decisions](#the-users-decisions), 4).** A check's inputs, outputs
+and reports stay as they are, but for that case's entry in `cases` and the
+report's "determinism" test; the runner reads the same message otherwise.
 
 For a block's writer one thing changes, at step 2: `ledare_verification`'s
 `process` names a `.txtpb` data file holding the two gradient figures per PDK
@@ -332,14 +335,18 @@ extracted.py and that helper until those scripts move.
    describes `process`. The three checks that name a `dut_module` keep their
    Python programs, and dut.py with them, until step 3; those of them that read
    gradients, the OTA's plain pair's, and the benches' scripts go on naming the
-   gradients' module, which step 1's test still holds to the data. Dropping the
-   determinism case ([The user's decisions](#the-users-decisions), 4) removes
-   its entry in `cases` and the report's "determinism" test, which changes the
-   message of each check that switches here and so reruns its planning, so this
-   step goes to the merge train when no other rerun of the pools is queued. The
-   plain pair's two checks keep the case as long as they keep their Python
-   program, which runs dut.py's `main`; the miller OTA's program writes no
-   cases.
+   gradients' module, which step 1's test still holds to the data. A
+   verification no longer names it, so the test macro that declares those checks
+   (`rules_for_tests.spec_check_report`) names the module and its library
+   itself, its library in `process_libraries` as today and its name for
+   `--process`; only Ledare's own test macro still names a Python module, and a
+   downstream BUILD changes once, its `process`. Dropping the determinism case
+   ([The user's decisions](#the-users-decisions), 4) removes its entry in
+   `cases` and the report's "determinism" test, which changes the message of
+   each check that switches here and so reruns its planning, so this step goes
+   to the merge train when no other rerun of the pools is queued. The plain
+   pair's two checks keep the case as long as they keep their Python program,
+   which runs dut.py's `main`; the miller OTA's program writes no cases.
 3. **The callers, the tests and the deletion.** The three checks' programs, the
    benches' scripts and the tests that call this code move as [Open](#open), 1,
    decides; `chosen_records` is written anew or its files kept; dut.py,

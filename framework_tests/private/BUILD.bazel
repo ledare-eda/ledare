@@ -4527,6 +4527,7 @@ py_test(
 # runfiles, and that a block without `process` carries None.
 block_process_data_test(
     name = "ota_low_offset_process_data_test",
+    size = "small",
     process_data = "blocks/ota/ota_low_offset_verification_process_data.binpb",
     process_module = "blocks.process",
     target_under_test = "//blocks/ota:ota_low_offset",
@@ -4534,6 +4535,7 @@ block_process_data_test(
 
 block_process_data_test(
     name = "strongarm_variant_process_data_test",
+    size = "small",
     process_data = "blocks/strongarm/strongarm_verification_process_data.binpb",
     process_module = "blocks.process",
     target_under_test = "//blocks/strongarm:strongarm_four_tracks_library",
@@ -4541,6 +4543,7 @@ block_process_data_test(
 
 block_process_data_test(
     name = "ota_no_process_data_test",
+    size = "small",
     target_under_test = "//blocks/ota",
 )
 
