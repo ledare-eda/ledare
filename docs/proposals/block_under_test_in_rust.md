@@ -327,6 +327,7 @@ extracted.py and that helper until those scripts move.
    fixtures are written. No check's output changes. A variant whose two circuits
    differ is found here and settled
    ([The circuit that it reads](#the-circuit-that-it-reads)).
+
 2. **The switch, for the checks without a program of their own.** The pool's
    rule runs the Rust program alone for them; their `py_binary`, the parity
    tests and the sweep's two parts go; `ledare_verification`'s `process` names
@@ -347,6 +348,7 @@ extracted.py and that helper until those scripts move.
    to the merge train when no other rerun of the pools is queued. The plain
    pair's two checks keep the case as long as they keep their Python program,
    which runs dut.py's `main`; the miller OTA's program writes no cases.
+
 3. **The callers, the tests and the deletion.** The three checks' programs, the
    benches' scripts and the tests that call this code move as [Open](#open), 1,
    decides; `chosen_records` is written anew or its files kept; dut.py,
@@ -354,6 +356,37 @@ extracted.py and that helper until those scripts move.
    goes with its last reader, and the test that held it to the data;
    cpython_shaped_helpers.md's list of what waits on the cell model's port loses
    this group.
+
+4. **The copies folded.** So that step 1 reran no existing action, its crates
+   copy code that the crates of other programs keep private, or compute again
+   what such a crate computes, each copy listed in its crate's doc. Each goes
+   into one place that every reader depends on, before this proposal closes, and
+   the merge request that folds it says what it reruns:
+
+   - **upb's map order and wire helpers**, `ledare/spec/dut/upb_maps.rs`, a copy
+     of `ledare/signoff/measure/upb_maps.rs`, whose crate (`prepared_rust`) the
+     block under test can't see: into a crate of their own that sign-off's
+     planners and the block under test both depend on, which rebuilds those
+     planners.
+   - **The net names of a flat netlist**, `ledare/spec/dut/net_names.rs`, a copy
+     of `flat_nets`, `net` and `capacitors` of `ledare/circuit/net_names.rs` and
+     of the pair capacitances of `ledare/signoff/symmetry/parasitics.rs`: the
+     records crate depends on `net_names_rust` as the places crate does, through
+     a visibility entry, which reruns nothing; and the pair capacitances, the
+     places crate's adapter of a typed card to `net_names::Card`
+     (`TypedDeviceCard`) and the records crate's `capacitors` of typed cards go
+     into `net_names`, which rebuilds the extraction tool and sign-off's
+     programs.
+   - **The cell's bounding box**, computed three times:
+     `ledare/spec/dut/cell_box.rs` of a cells `Library`,
+     `ledare/spec/dut/places/bbox.rs` of a `cell_tree::Tree`, and the cell
+     model's own (`ledare/layout/draw/finishing_cells.rs`'s `bounds`, which
+     skips an empty child, and the cell model's Python binding's): the program
+     that step 1 assembles reads one of the first two and deletes the other, and
+     that one then goes into the cell model's crate.
+
+   What the step 1 PR that assembles the program can fold without a rerun, it
+   folds there; this step folds the rest.
 
 ## Acceptance
 
@@ -367,6 +400,10 @@ extracted.py and that helper until those scripts move.
   ([The user's decisions](#the-users-decisions), 4).
 - After step 3, no `py_binary` is a block under test's, and nothing outside
   tests imports `ledare.layout.places` or `ledare.spec.dut.dut`.
+- After step 4, the crates of `ledare/spec/dut` list no copies in their docs,
+  `ledare/spec/dut/upb_maps.rs`, `ledare/spec/dut/net_names.rs` and one of
+  `cell_box.rs` and `places/bbox.rs` are gone, and the block under test, the
+  extraction tool and sign-off's programs each read the one place of each.
 
 ## The user's decisions
 
