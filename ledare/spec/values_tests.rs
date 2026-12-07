@@ -67,6 +67,7 @@ fn a_quantity_is_converted_into_its_limits_unit() {
     let gain = Value::Quantity {
         value: -1.0,
         unit: "V/V".to_string(),
+        difference: false,
     };
     assert_eq!(
         gain.converted("dB", None).unwrap_err().to_string(),
@@ -144,8 +145,13 @@ fn a_spread_in_db_is_a_difference_of_levels() {
     let gain = Value::Quantity {
         value: 40.0,
         unit: "dB".to_string(),
+        difference: false,
     };
     assert_eq!(gain.is_difference_of_levels(), Ok(false));
+    let diff = Value::of(Given::Difference(quantity(Some(2.0), Some("dB")))).unwrap();
+    assert_eq!(diff.is_difference_of_levels(), Ok(true));
+    let linear_diff = Value::of(Given::Difference(quantity(Some(2.0), Some("V")))).unwrap();
+    assert_eq!(linear_diff.is_difference_of_levels(), Ok(false));
 }
 
 #[test]

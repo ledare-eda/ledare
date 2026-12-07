@@ -558,6 +558,11 @@ pub struct Values<'f> {
     file: &'f str,
     /// Each formula's, by its index, once evaluated.
     found: RefCell<Vec<Option<Found>>>,
+    /// Whether each formula's evaluated value is a difference of levels in `dB`.
+    differences: RefCell<Vec<bool>>,
+    /// Whether each evaluated `(name, key)` entry of a dict by key is a
+    /// difference of levels in `dB`.
+    keyed_differences: RefCell<BTreeMap<(String, String), bool>>,
 }
 
 /// A formula's value and whether it is a number, or why it has none.
@@ -566,10 +571,33 @@ type Found = Result<(Value, bool), String>;
 impl<'f> Values<'f> {
     /// The values of `formulas`, of the file `file`, none evaluated yet.
     pub fn new(formulas: &'f Formulas, file: &'f str) -> Values<'f> {
+        let len = formulas.entries.len();
         Values {
             formulas,
             file,
-            found: RefCell::new(vec![None; formulas.entries.len()]),
+            found: RefCell::new(vec![None; len]),
+            differences: RefCell::new(vec![false; len]),
+            keyed_differences: RefCell::new(BTreeMap::new()),
+        }
+    }
+
+    /// Whether the already-evaluated formula or keyed-dict entry named by
+    /// `path` (`[name]` or `[name, "[key]"]`) is a difference of levels in `dB`.
+    pub fn is_difference(&self, path: &[String]) -> bool {
+        match path {
+            [name] => self
+                .formulas
+                .index(name)
+                .is_some_and(|at| self.differences.borrow()[at]),
+            [name, key] => crate::expression::key_of(key)
+                .and_then(|k| {
+                    self.keyed_differences
+                        .borrow()
+                        .get(&(name.clone(), k.to_string()))
+                        .copied()
+                })
+                .unwrap_or(false),
+            _ => false,
         }
     }
 
@@ -609,15 +637,24 @@ impl<'f> Values<'f> {
         // Each reads only those above it, so in their order each finds
         // what it reads evaluated.
         for next in needed {
-            let value = self.evaluated(next, named);
+            let (value, difference) = match self.evaluated(next, named) {
+                Ok((val, number, difference)) => (Ok((val, number)), difference),
+                Err(why) => (Err(why), false),
+            };
             self.found.borrow_mut()[next] = Some(value);
+            self.differences.borrow_mut()[next] = difference;
         }
         self.found.borrow()[at].clone()
     }
 
-    /// The value of the formula of index `at`, each formula that it reads
-    /// already evaluated.
-    fn evaluated(&self, at: usize, named: &dyn Fn(&[String]) -> Found) -> Found {
+    /// The value of the formula of index `at`, whether it is a number, and
+    /// whether it is a difference of levels in `dB`, each formula that it
+    /// reads already evaluated.
+    fn evaluated(
+        &self,
+        at: usize,
+        named: &dyn Fn(&[String]) -> Found,
+    ) -> Result<(Value, bool, bool), String> {
         let file = self.file;
         let entry = &self.formulas.entries[at];
         let place = Location {
@@ -636,7 +673,7 @@ impl<'f> Values<'f> {
                 cases,
                 ..
             } => {
-                let (value, _) = self.value_of(at, key, named)?;
+                let (value, _, _) = self.value_of(at, key, named)?;
                 let Ok(chosen) = quantity::convert(value.value, &value.unit, "1") else {
                     return Err(placed(
                         file,
@@ -742,26 +779,41 @@ impl<'f> Values<'f> {
                 return Some(Err(why));
             }
         }
-        Some(self.value_of(at, tree, named))
+        Some(match self.value_of(at, tree, named) {
+            Ok((value, number, difference)) => {
+                self.keyed_differences
+                    .borrow_mut()
+                    .insert((name.to_string(), key.to_string()), difference);
+                Ok((value, number))
+            }
+            Err(why) => Err(why),
+        })
     }
 
     /// The value of `tree`, an expression of the formula of index `at`,
+    /// whether it is a number, and whether it is a difference of levels in `dB`,
     /// each formula that it reads already evaluated.
     fn value_of(
         &self,
         at: usize,
         tree: &Expr<Location>,
         named: &dyn Fn(&[String]) -> Found,
-    ) -> Found {
+    ) -> Result<(Value, bool, bool), String> {
         let file = self.file;
         let entry = &self.formulas.entries[at];
         let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
         let mut numbers = BTreeSet::new();
+        let mut diffs = BTreeSet::new();
         for (path, location) in names(tree) {
             let read = match self.formulas.index(&path[0]) {
-                Some(read) if read < at && path.len() == 1 => self.found.borrow()[read]
-                    .clone()
-                    .expect("a formula read is evaluated before what reads it"),
+                Some(read) if read < at && path.len() == 1 => {
+                    if self.differences.borrow()[read] {
+                        diffs.insert(path.to_vec());
+                    }
+                    self.found.borrow()[read]
+                        .clone()
+                        .expect("a formula read is evaluated before what reads it")
+                }
                 Some(read) if read < at => Err(placed(
                     file,
                     location,
@@ -787,13 +839,15 @@ impl<'f> Values<'f> {
                 .collect::<Vec<_>>()
                 .join("\n")
         })?;
+        let difference =
+            crate::check::is_difference_of_levels(tree, &checked, &|path| diffs.contains(path));
         let value =
             evaluate(&checked, &values).map_err(|error| placed(file, &error.at, &error.message))?;
         let number = analysis(tree, &BTreeSet::new(), &numbers)
             .map_err(|(location, why)| placed(file, &location, &why))?
             .operand
             == Operand::Number;
-        Ok((value, number))
+        Ok((value, number, difference))
     }
 }
 

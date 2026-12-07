@@ -842,6 +842,12 @@ impl Scope<'_> {
         self.framework(path)
     }
 
+    /// Whether the already-evaluated formula or keyed-dict entry named by
+    /// `path` is a computed difference of levels in `dB`.
+    pub fn is_difference(&self, path: &[String]) -> bool {
+        self.formulas.is_difference(path)
+    }
+
     /// The value of the name `path` of the framework's, a word's field, and
     /// whether it is a number: the block's messages, the condition, and of a
     /// spec's expectations the figures that its Python wrote of the block

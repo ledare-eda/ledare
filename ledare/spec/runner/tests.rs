@@ -3690,4 +3690,22 @@ spec(
         ]
     );
     assert!(plan_with(&stat_file_db, &msgs_vv, &blk, false).is_ok());
+
+    // 12. Difference of levels held to a file-backed requirement: refused at
+    //     plan time when the file states the requirement in V/V, accepted in dB.
+    let diff_r = spec_text(
+        r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_most(to(m.gain, "dB") - to(m.gain, "dB"), r().min_dc_gain, label = "diff")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&diff_r, &msgs_vv, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:68: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level (r().min_dc_gain is in V/V)"
+        ]
+    );
+    assert!(plan_with(&diff_r, &msgs_db, &blk, false).is_ok());
 }

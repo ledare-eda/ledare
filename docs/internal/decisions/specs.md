@@ -613,9 +613,13 @@ quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
   decibels times `1 dB` is a gain in dB, `20 * log10(x) * 1 dB`. An `Estimate`
   takes a quantity in `dB` so too; a statistic that it knows to be a mean of
   levels stays a level, as the mean of levels isn't the level of a mean. A
-  computed difference in dB that an expectation reads as a measured value will
-  need `Estimate.difference`'s guard, which keeps it from converting as a gain;
-  that is for the format's integration.
+  computed difference of levels in `dB` (`dB - dB`, `dBm - dBm`, `dBV - dBV`,
+  `dB/K * K`, and operations preserving it via
+  `spec_format::is_difference_of_levels`) carries `Estimate.difference`'s guard
+  (`Given::Difference` in `ledare/spec/values.rs`), so both the checker (and
+  planner) and the expectation core (`recording.rs`) refuse holding it to a
+  limit in another unit than `dB`, which would convert 0 dB to 1 V/V as if it
+  were a gain.
 - **Slopes**, as `dB/K`, add among themselves, scale, and times their
   denominator's dimension are a difference, `0.02 dB/K * 100 K` being 2 dB.
 - **`**`** takes a number of unit `1` (or `%`, converted) as its exponent. A
@@ -3435,10 +3439,14 @@ that its expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
 `between(each(m.levels), each(m.levels), q("5000 mV"))`,
 `between(p().unit_length, p().unit_length, q("1 um"))`,
 `between(layout().area, layout().area, q("100 um^2"))`,
-`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))`, and a statistic of samples in a
-unit with no normative unit such as `sigma(to(ms.gain, "dB"))` (matching
-`ledare/spec/statistics.rs`) are all refused at check time in the run's words.
-Where a limit reads a file's quantity field (`r()`, `p()`, `pdk()`), a
+`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))`, a statistic of samples in a unit
+with no normative unit such as `sigma(to(ms.gain, "dB"))` (matching
+`ledare/spec/statistics.rs`), and a computed difference of levels (such as
+`to(a, "dB") - to(b, "dB")`, `dBm - dBm`, `dBV - dBV`, `dB/K * K`, or a `sigma`
+spread stated in `dB`) held to a limit not in `dB` (matching
+`ledare/spec/recording.rs`, where the runner now also passes computed
+differences as `Given::Difference`) are all refused at check time in the run's
+words. Where a limit reads a file's quantity field (`r()`, `p()`, `pdk()`), a
 `process()` gradient (read from `BlockUnderTest`'s `ProcessGradients` data), a
 swept axis (`condition()["..."]`), a mixed-unit table, a keyed dict reading an
 unfixed name, or a gradient sensitivity, static check holds its dimension (and

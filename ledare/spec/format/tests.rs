@@ -2151,6 +2151,170 @@ fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
 }
 
 #[test]
+fn difference_of_levels_held_to_non_db_limit_is_refused() {
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    // Refused: the prompt's `within` example, `at_most`, `at_least`, `between`,
+    // `within_relative`, `abs`, unary `-`, `* 2`, `/ 2`, `+ q("1 dB")`,
+    // `dB/K * K`, `dBV - dBV`, `dBm - dBm`, through a formula, through `each`,
+    // `every`, `sum`, and a `sigma` spread stated in `dB`.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\"), response.dc_gain, q(\"100 V/V\"), label = \"diff\")"
+        ),
+        [
+            "spec:23:81: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "at_most(abs(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\")), q(\"10 V/V\"), label = \"diff\")"
+        ),
+        [
+            "spec:23:87: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "at_least(-(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\")) / 2, q(\"1 V/V\"), label = \"diff\")"
+        ),
+        [
+            "spec:23:90: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "between(2 * (to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\")) + q(\"1 dB\"), q(\"0 V/V\"), q(\"10 V/V\"), label = \"diff\")"
+        ),
+        [
+            "spec:23:100: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within_relative(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\"), q(\"10 V/V\"), 0.1, label = \"diff\")"
+        ),
+        [
+            "spec:23:90: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "at_most(to(levels.voltages[\"out\"], \"dBV\") - to(levels.voltages[\"out\"], \"dBV\"), q(\"10 V/V\"), label = \"diff\")"
+        ),
+        [
+            "spec:23:96: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "at_most(q(\"10 dBm\") - q(\"5 dBm\"), q(\"10 W/W\"), label = \"diff\")"
+        ),
+        [
+            "spec:23:51: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in W/W, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "at_most(q(\"0.02 dB/K\") * q(\"100 K\"), q(\"10 V/V\"), label = \"drift\")"
+        ),
+        [
+            "spec:23:54: drift: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    // Through a formula.
+    let via_formula = format!(
+        "drift = q(\"0.02 dB/K\") * (condition().temperature - q(\"27 degC\"))\n{}",
+        SPEC.replace(
+            level,
+            "at_most(abs(drift), q(\"10 V/V\"), label = \"drift\")"
+        )
+    );
+    assert_eq!(
+        diagnostics(BENCH, &via_formula),
+        [
+            "spec:24:37: drift: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    // Through `each`, `every`, and `sum`.
+    assert_eq!(
+        spec_with(
+            kick,
+            "at_most(each(to(step.levels, \"dBV\") - q(\"0 dBV\")), q(\"10 V/V\"), label = \"v_{}\")"
+        ),
+        [
+            "spec:48:74: v_{}: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            kick,
+            "at_most(every(to(step.levels, \"dBV\") - q(\"0 dBV\")), q(\"10 V/V\"), label = \"v\")"
+        ),
+        [
+            "spec:48:75: v: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            kick,
+            "at_most(sum(to(step.levels, \"dBV\") - q(\"0 dBV\")), q(\"10 V/V\"), label = \"v\")"
+        ),
+        [
+            "spec:48:73: v: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    // A `sigma` spread stated in `dB` via `to(...)` is also a difference of levels,
+    // whereas a shifted `sigma` is no longer a spread when stated in `dB`.
+    let offset_3sigma =
+        "at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\"),";
+    assert_eq!(
+        spec_with(
+            offset_3sigma,
+            "at_most(to(3 * sigma(offsets.offset) / q(\"1 V\"), \"dB\"), q(\"10 V/V\"), label = \"s\"),"
+        ),
+        [
+            "spec:32:73: s: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            offset_3sigma,
+            "at_most(to((sigma(offsets.offset) + q(\"1 V\")) / q(\"1 V\"), \"dB\"), q(\"10 V/V\"), label = \"s\"),"
+        ),
+        Vec::<String>::new()
+    );
+    // Accepted: difference of levels held in `dB`; a plain gain in `dB` (not a
+    // difference) held in `V/V`; a gain in `dB` shifted by `3 dB`; or an
+    // explicit `to(..., "V/V")` conversion.
+    for accepted in [
+        "within(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\"), q(\"0 dB\"), q(\"1 dB\"), label = \"diff\")",
+        "at_most(abs(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\")), q(\"1 dB\"), label = \"diff\")",
+        "at_most(q(\"0.02 dB/K\") * q(\"100 K\"), q(\"3 dB\"), label = \"drift\")",
+        "at_least(to(response.dc_gain, \"dB\"), q(\"100 V/V\"), label = \"gain\")",
+        "at_least(to(response.dc_gain, \"dB\") + q(\"3 dB\"), q(\"100 V/V\"), label = \"gain\")",
+        "at_least(to(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\"), \"V/V\"), q(\"1 V/V\"), label = \"ratio\")",
+        // Unfixed file field (`r().min_gain`) stays accepted statically and checks at plan time.
+        "at_most(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\"), r().min_gain, label = \"diff\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+}
+
+#[test]
 fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(
         spec_with("    no_activity = \"biased at DC\",\n", ""),

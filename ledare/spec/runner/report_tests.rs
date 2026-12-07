@@ -3278,3 +3278,144 @@ fn extractions_are_held_to_their_declared_result_type_and_fields_stated_units() 
          return it in \"V/V\", or state [(ledare.dimension) = \"mV/V\"] on the field"
     );
 }
+
+#[test]
+fn a_difference_of_levels_held_to_a_non_db_limit_is_refused_at_run() {
+    let pool = pool();
+    let responses = protocol::Responses {
+        responses: vec![protocol::Response {
+            id: "diff/0/gain/0".to_string(),
+            outcome: Some(protocol::response::Outcome::Result(Box::new(
+                protocol::Packed {
+                    type_name: RESULT.to_string(),
+                    payload: message(
+                        &pool,
+                        RESULT,
+                        vec![
+                            ("gain", quantity(&pool, 100.0, "V/V")),
+                            (
+                                "levels",
+                                Field::Map(MapValue::from_entries(vec![
+                                    (MapKey::String("a".to_string()), quantity(&pool, 1.0, "V")),
+                                    (MapKey::String("b".to_string()), quantity(&pool, 2.0, "V")),
+                                ])),
+                            ),
+                        ],
+                    )
+                    .encode_to_vec(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let run_spec = |spec_src: &str| {
+        let parsed = spec_format::read_spec(spec_src).expect("spec");
+        report_of(
+            &parsed,
+            &responses,
+            &reported(),
+            &Preparation::default(),
+            no_stages(),
+            Shard::WHOLE,
+        )
+        .expect("a report")
+    };
+    let refused_tests = |tests: &str, expected: &str| {
+        let found = simple_report(tests, &responses);
+        assert!(found.measurements.is_empty(), "{found:?}");
+        assert_eq!(found.errors.len(), 1, "{found:?}");
+        assert!(
+            found.errors[0].message.ends_with(expected),
+            "got {:?}, want suffix {:?}",
+            found.errors[0].message,
+            expected
+        );
+    };
+    // Direct `within(to(a, "dB") - to(b, "dB"), gain.gain, q("100 V/V"), ...)`:
+    // refused by the expectation core rather than silently converting 0 dB to 1 V/V.
+    refused_tests(
+        r#"
+            "diff": test(
+                measures = [gain := bench().gain],
+                expect = [within(to(gain.gain, "dB") - to(gain.gain, "dB"), gain.gain, q("100 V/V"), label = "diff")],
+            ),
+            "#,
+        "diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level",
+    );
+    // Through a formula, `each`, and `sum`.
+    let via_formula = run_spec(
+        r#"
+drift = q("0.02 dB/K") * (condition().temperature - q("27 degC"))
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "diff": test(
+            measures = [gain := bench().gain],
+            expect = [at_most(abs(drift), q("10 V/V"), label = "drift")],
+        ),
+    },
+)
+"#,
+    );
+    assert!(via_formula.measurements.is_empty(), "{via_formula:?}");
+    assert_eq!(via_formula.errors.len(), 1, "{via_formula:?}");
+    assert!(
+        via_formula.errors[0].message.ends_with(
+            "drift: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ),
+        "{:?}",
+        via_formula.errors
+    );
+    refused_tests(
+        r#"
+            "diff": test(
+                measures = [gain := bench().gain],
+                expect = [at_most(each(to(gain.levels, "dBV") - q("0 dBV")), q("10 V/V"), label = "v_{}")],
+            ),
+            "#,
+        "v_a: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level",
+    );
+    refused_tests(
+        r#"
+            "diff": test(
+                measures = [gain := bench().gain],
+                expect = [at_most(sum(to(gain.levels, "dBV") - q("0 dBV")), q("10 V/V"), label = "v")],
+            ),
+            "#,
+        "v: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level",
+    );
+    // Accepted when held to a limit in `dB`, and a plain gain in `dB` still
+    // converts to `V/V`.
+    let ok_db = simple_report(
+        r#"
+            "diff": test(
+                measures = [gain := bench().gain],
+                expect = [
+                    within(to(gain.gain, "dB") - to(gain.gain, "dB"), q("0 dB"), q("1 dB"), label = "diff"),
+                    at_least(to(gain.gain, "dB"), q("50 V/V"), label = "gain"),
+                ],
+            ),
+            "#,
+        &responses,
+    );
+    assert!(ok_db.errors.is_empty(), "{:?}", ok_db.errors);
+    assert_eq!(ok_db.measurements.len(), 2);
+    assert_eq!(
+        (
+            ok_db.measurements[0].value,
+            ok_db.measurements[0].unit.as_str()
+        ),
+        (0.0, "dB")
+    );
+    assert_eq!(
+        (
+            ok_db.measurements[1].value,
+            ok_db.measurements[1].unit.as_str()
+        ),
+        (100.0, "V/V")
+    );
+}

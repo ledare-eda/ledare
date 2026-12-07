@@ -21,6 +21,10 @@ use crate::limits::Figure;
 #[derive(Clone, PartialEq, Debug)]
 pub enum Given {
     Quantity(Quantity),
+    /// A computed difference of levels (such as `dB - dB`, `dBm - dBm`, or
+    /// `dB/K * K`), which is held to a limit in its own unit (`dB`), never
+    /// converted as a gain or level (`recording.rs`).
+    Difference(Quantity),
     Statistic(Statistic),
 }
 
@@ -28,7 +32,11 @@ pub enum Given {
 /// checked whole (`whole`), or a statistic, in its own unit.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Value {
-    Quantity { value: f64, unit: String },
+    Quantity {
+        value: f64,
+        unit: String,
+        difference: bool,
+    },
     Statistic(Statistic),
 }
 
@@ -57,7 +65,19 @@ impl Value {
         Ok(match given {
             Given::Quantity(quantity) => {
                 let (value, unit) = whole(&quantity)?;
-                Value::Quantity { value, unit }
+                Value::Quantity {
+                    value,
+                    unit,
+                    difference: false,
+                }
+            }
+            Given::Difference(quantity) => {
+                let (value, unit) = whole(&quantity)?;
+                Value::Quantity {
+                    value,
+                    unit,
+                    difference: true,
+                }
             }
             Given::Statistic(statistic) => Value::Statistic(statistic),
         })
@@ -79,13 +99,18 @@ impl Value {
         }
     }
 
-    /// Whether it is a difference of levels, a statistic that is a
-    /// difference in a level's unit, as a spread in dB is, which a limit
-    /// holds in its own unit alone, never converted as a level (spec.py's
-    /// `Estimate.difference`). An error of a unit that the
+    /// Whether it is a difference of levels, a computed difference or a
+    /// statistic that is a difference in a level's unit, as a spread in dB is,
+    /// which a limit holds in its own unit alone, never converted as a level
+    /// (spec.py's `Estimate.difference`). An error of a unit that the
     /// registry doesn't read.
     pub fn is_difference_of_levels(&self) -> Result<bool, quantity::Error> {
         match self {
+            Value::Quantity {
+                unit,
+                difference: true,
+                ..
+            } if !unit.is_empty() => Ok(quantity::kind(unit)? == "level"),
             Value::Statistic(statistic) if !statistic.unit.is_empty() => {
                 let kind = quantity::kind(&statistic.unit)?;
                 Ok(statistic.difference && kind == "level")
@@ -107,7 +132,9 @@ impl Value {
     /// and the upper, and the first that can't be gives its error.
     pub fn converted(&self, unit: &str, limit: Option<&Limit>) -> Result<Held, quantity::Error> {
         let statistic = match self {
-            Value::Quantity { value, unit: from } => {
+            Value::Quantity {
+                value, unit: from, ..
+            } => {
                 return quantity::convert(*value, from, unit).map(Held::Number);
             }
             Value::Statistic(statistic) => statistic,

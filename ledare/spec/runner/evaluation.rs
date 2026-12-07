@@ -56,6 +56,8 @@ use crate::scope::{Crossing, Messages, Scope, placed, value_in};
 pub enum Figure {
     Number(f64),
     Quantity(Value),
+    /// A computed difference of levels in `dB` (`spec_format::is_difference_of_levels`).
+    Difference(Value),
     Estimate(Estimate),
 }
 
@@ -64,7 +66,7 @@ impl Figure {
     fn quantity(&self) -> Option<Quantity> {
         match self {
             Figure::Number(number) => Some(quantity(&Value::new(*number, "1"))),
-            Figure::Quantity(value) => Some(quantity(value)),
+            Figure::Quantity(value) | Figure::Difference(value) => Some(quantity(value)),
             Figure::Estimate(_) => None,
         }
     }
@@ -268,7 +270,7 @@ impl Reading<'_> {
                 let target = self.limit(&tolerance.target)?;
                 let fraction = match self.figure(&tolerance.tolerance)? {
                     Figure::Number(fraction) => fraction,
-                    Figure::Quantity(fraction) => {
+                    Figure::Quantity(fraction) | Figure::Difference(fraction) => {
                         value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
                     }
                     Figure::Estimate(_) => {
@@ -405,7 +407,7 @@ impl Reading<'_> {
         let fraction_of = |figure: Figure| -> Result<f64, String> {
             match figure {
                 Figure::Number(fraction) => Ok(fraction),
-                Figure::Quantity(fraction) => {
+                Figure::Quantity(fraction) | Figure::Difference(fraction) => {
                     value_in(&fraction, "1", "a relative tolerance").map_err(&at)
                 }
                 Figure::Estimate(_) => Err(at("a relative tolerance is a number".to_string())),
@@ -671,18 +673,23 @@ impl Reading<'_> {
         };
         let unit = match first {
             Figure::Number(_) => None,
-            Figure::Quantity(value) => Some(value.unit.clone()),
+            Figure::Quantity(value) | Figure::Difference(value) => Some(value.unit.clone()),
             Figure::Estimate(_) => {
                 return Err(at(
                     "sum(...) adds quantities, not statistics of Monte Carlo samples".to_string(),
                 ));
             }
         };
+        let mut difference = false;
         let mut values = Vec::with_capacity(figures.len());
         for (key, figure) in keys.iter().zip(&figures) {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
                 (Figure::Quantity(value), Some(unit)) => {
+                    value_in(value, unit, &format!("sum(...)'s figure of {key}")).map_err(&at)?
+                }
+                (Figure::Difference(value), Some(unit)) => {
+                    difference = true;
                     value_in(value, unit, &format!("sum(...)'s figure of {key}")).map_err(&at)?
                 }
                 _ => {
@@ -695,6 +702,7 @@ impl Reading<'_> {
         let total = builtin_sum(&values);
         Ok(match unit {
             None => Figure::Number(total),
+            Some(unit) if difference => Figure::Difference(Value::new(total, &unit)),
             Some(unit) => Figure::Quantity(Value::new(total, &unit)),
         })
     }
@@ -749,6 +757,7 @@ impl Reading<'_> {
             file,
             values: BTreeMap::new(),
             numbers: BTreeSet::new(),
+            differences: BTreeSet::new(),
             estimates: BTreeMap::new(),
         };
         for read in &converted.statistics {
@@ -758,7 +767,7 @@ impl Reading<'_> {
                         .estimates
                         .insert(vec![read.marker.clone()], estimate);
                 }
-                Figure::Quantity(value) => {
+                Figure::Quantity(value) | Figure::Difference(value) => {
                     arithmetic.values.insert(vec![read.marker.clone()], value);
                 }
                 Figure::Number(_) => unreachable!("a statistic is no number"),
@@ -770,6 +779,9 @@ impl Reading<'_> {
                 .map_err(|why| placed(file, location, &why))?;
             if number {
                 arithmetic.numbers.insert(path.to_vec());
+            }
+            if self.scope.is_difference(path) {
+                arithmetic.differences.insert(path.to_vec());
             }
             arithmetic.values.insert(path.to_vec(), value);
         }
@@ -927,6 +939,7 @@ struct Arithmetic<'a> {
     file: &'a str,
     values: BTreeMap<Vec<String>, Value>,
     numbers: BTreeSet<Vec<String>>,
+    differences: BTreeSet<Vec<String>>,
     estimates: BTreeMap<Vec<String>, Estimate>,
 }
 
@@ -935,7 +948,7 @@ struct Arithmetic<'a> {
 fn operand(figure: &Figure) -> Operand {
     match figure {
         Figure::Number(_) => Operand::Number,
-        Figure::Quantity(_) => Operand::Quantity,
+        Figure::Quantity(_) | Figure::Difference(_) => Operand::Quantity,
         Figure::Estimate(estimate) if estimate.0.unit.is_empty() => Operand::OfNumber,
         Figure::Estimate(_) => Operand::Estimate,
     }
@@ -979,10 +992,15 @@ impl Arithmetic<'_> {
             })?;
             let value = evaluate(&checked, &self.values)
                 .map_err(|error| placed(file, &error.at, &error.message))?;
+            let difference = spec_format::is_difference_of_levels(expr, &checked, &|path| {
+                self.differences.contains(path)
+            });
             let found = analysis(expr, &BTreeSet::new(), &self.numbers)
                 .map_err(|(location, why)| placed(file, &location, &why))?;
             return Ok(if found.operand == Operand::Number {
                 Figure::Number(value.value)
+            } else if difference {
+                Figure::Difference(value)
             } else {
                 Figure::Quantity(value)
             });
@@ -1027,7 +1045,7 @@ impl Arithmetic<'_> {
             _ => unreachable!("the step takes a number"),
         };
         let held = || match &other {
-            Some(Figure::Quantity(value)) => quantity(value),
+            Some(Figure::Quantity(value) | Figure::Difference(value)) => quantity(value),
             _ => unreachable!("the step takes a quantity"),
         };
         match step {
@@ -1054,6 +1072,7 @@ impl Arithmetic<'_> {
 fn given(figure: Figure) -> Given {
     match figure {
         Figure::Estimate(estimate) => Given::Statistic(estimate.0),
+        Figure::Difference(value) => Given::Difference(quantity(&value)),
         other => Given::Quantity(other.quantity().expect("a number or a quantity")),
     }
 }

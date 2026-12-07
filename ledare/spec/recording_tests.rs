@@ -677,3 +677,21 @@ fn a_functional_check_records_one_or_zero_against_at_least_one() {
         "no figures to measure"
     );
 }
+
+#[test]
+fn a_computed_difference_of_levels_is_held_to_a_limit_in_db_alone() {
+    let diff = stated("diff", Given::Difference(q(0.0, "dB")), none()).unwrap();
+    let expected = "diff: a difference of levels, in dB, as a spread of them is, is held to a \
+                    limit in dB, not in V/V, which would read it as a level";
+    assert_eq!(of_quantity(diff.at_most(&q(100.0, "V/V"))), expected);
+    assert_eq!(
+        of_quantity(diff.within(&q(10.0, "V/V"), &q(1.0, "V/V"))),
+        expected
+    );
+    assert_eq!(
+        of_quantity(diff.between(&q(0.0, "V/V"), &q(10.0, "V/V"))),
+        expected
+    );
+    let ok = recorded(diff.within(&q(0.0, "dB"), &q(1.0, "dB")));
+    assert_eq!((ok.value, ok.unit.as_str(), ok.passed), (0.0, "dB", true));
+}
