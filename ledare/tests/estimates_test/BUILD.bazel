@@ -575,10 +575,11 @@ block_info_test(
 # core devices' transients, by `target:`, and a variant that inherits one's
 # (`inherit_estimates`): its LedareBlockInfo names its block's extraction's
 # file of them, which holds its block's figure, not the other reader's
-# (inherited_figures_test). A transient's figure is of a target with a
-# layout, whose voltage check alone holds one: the readers are made by the
-# rules that the macros use, their facts stating a layout, the block of the
-# variant over the resistor's files, as `resistor_declined` is.
+# (inherited_figures_test). A transient's figure is of a target whose
+# voltage check holds one, of a layout, or of a circuit alone where the
+# PDK's runs so: the readers are made by the rules that the macros use, their
+# facts stating a layout, the block of the variant over the resistor's
+# files, as `resistor_declined` is.
 ledare_exceptions(
     name = "figured_shared_exceptions",
     src = "figured_exceptions.txtpb",

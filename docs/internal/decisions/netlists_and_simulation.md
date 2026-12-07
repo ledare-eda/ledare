@@ -1000,28 +1000,27 @@ layout it reads none of the layout, and the runner leaves the tests that need it
 to the check after layout (`--defer-layout`, which the rule gives where the
 check reads no cells, and which of a target without a layout leaves them
 Unchecked; specs.md, "A spec check before layout reads none of the block's
-layout, ..."). `<check>_report`
-(`spec_report` in ledare/spec/report.bzl) checks the spec from the same provider
-and the pool, which says how many stages it has, whether it left those tests
-out, and gives its block under test and extractions, in its shards' actions. The
-test, a py_test of ledare/spec/reading.py, gets the reports' paths in the
-runfiles, `$(rlocationpaths)` of `<check>_report`, as their number, the shards',
-is chosen when BUILD files load. The runner, Rust, plans and reports (specs.md,
-"The runner"), each type's program answers its calls with its plans
-(`LedareMeasurementCalls`), which the runner writes into each stage's file of
-simulations, of round 0's `CompileInputs` (the fixtures, each call's condition
-and the block's choices of the simulator's estimates), and the PDK's compile
-program compiles each stage (`LedareCompile`) of the PDK's descriptor and its
-own files (`PdkInfo.simulator.compile_files`: the ngspice simulator's
-configuration, its cells' devices, the facts and its estimates); what only
-Python builds of the block, `<check>_block_under_test` (ledare/spec/dut), is a
-binary that depends on the block's code without its layout's (`name_schematic`;
-blocks.md, "A block's layout code is apart from its other code, ..."), its PDK's
-descriptor and Ledare's estimates on it, which the macro makes beside the check
-and the pool takes as its `dut`. It carries no scipy: the expectation core holds
-the quantiles that bound a Monte Carlo statistic, scipy's, compiled in
-(specs.md, "The quantiles that bound a statistic are scipy's, ..."), so that no
-action of a spec check loads scipy or holds it
+layout, ..."). `<check>_report` (`spec_report` in ledare/spec/report.bzl) checks
+the spec from the same provider and the pool, which says how many stages it has,
+whether it left those tests out, and gives its block under test and extractions,
+in its shards' actions. The test, a py_test of ledare/spec/reading.py, gets the
+reports' paths in the runfiles, `$(rlocationpaths)` of `<check>_report`, as
+their number, the shards', is chosen when BUILD files load. The runner, Rust,
+plans and reports (specs.md, "The runner"), each type's program answers its
+calls with its plans (`LedareMeasurementCalls`), which the runner writes into
+each stage's file of simulations, of round 0's `CompileInputs` (the fixtures,
+each call's condition and the block's choices of the simulator's estimates), and
+the PDK's compile program compiles each stage (`LedareCompile`) of the PDK's
+descriptor and its own files (`PdkInfo.simulator.compile_files`: the ngspice
+simulator's configuration, its cells' devices, the facts and its estimates);
+what only Python builds of the block, `<check>_block_under_test`
+(ledare/spec/dut), is a binary that depends on the block's code without its
+layout's (`name_schematic`; blocks.md, "A block's layout code is apart from its
+other code, ..."), its PDK's descriptor and Ledare's estimates on it, which the
+macro makes beside the check and the pool takes as its `dut`. It carries no
+scipy: the expectation core holds the quantiles that bound a Monte Carlo
+statistic, scipy's, compiled in (specs.md, "The quantiles that bound a statistic
+are scipy's, ..."), so that no action of a spec check loads scipy or holds it
 (`//ledare/spec:spec_scipy_imports_test` holds that the spec library and that
 program carry none, and each block's `name_planner_imports_test` that its spec
 checks' do). It carries neither the PDK's files nor Ledare's copies of its

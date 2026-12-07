@@ -1216,7 +1216,7 @@ one of:
         ),
         "reads_layout": attr.bool(
             default = True,
-            doc = "Whether this check reads a layout (so a block without a layout lists none of it).",
+            doc = "Whether this check reads a layout (so a target without a layout lists none of it, unless it runs on a circuit alone, `circuit_mode`, in that target's circuit-only sign-off).",
         ),
         "reads_spec": attr.bool(
             default = False,
