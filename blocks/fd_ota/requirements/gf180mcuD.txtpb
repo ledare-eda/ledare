@@ -24,14 +24,15 @@ input_level_per_supply { value: 0.3 unit: "1" }
 # (README.md, "Spec").
 common_mode_per_supply { value: 0.5 unit: "1" }
 
-# The spread of the outputs' common mode from mismatch that the DAC's range
-# leaves room for: the DAC that samples the outputs takes each within the
-# stage's range, and the spec holds each output, without mismatch, this far
-# inside it at the full scale's ends. What the block took when the limit
-# was set, with a quarter more: 37.0 mV, the 95 % bound of 50 samples' spread
-# with the outputs' difference at the full scale's low end, at sf (slow NMOS),
-# 125 C and 0.9 of the supply (README.md, "Spec").
-max_common_mode_3sigma { value: 46.2e-3 unit: "V" }
+# Each output's spread from mismatch, at 3 sigma, that the DAC's range leaves
+# room for: the common mode's, and the output's half of the outputs'
+# difference's. The DAC that samples the outputs takes each within the
+# stage's range, and the spec holds each output's mean this far inside it at
+# the full scale's ends. What the block took when the limit was set, with a
+# quarter more: 38.6 mV, the 95 % bound of 50 samples' spread of outn with the
+# outputs' difference at the full scale's low end, at sf (slow NMOS), 125 C
+# and 0.9 of the supply (README.md, "Spec").
+max_output_3sigma { value: 48.3e-3 unit: "V" }
 
 # What the amplifier may draw from the supply: the current that its design
 # is for, 720 uA at 20 uA of bias (README.md, "Sizing"), with 10 % more, as

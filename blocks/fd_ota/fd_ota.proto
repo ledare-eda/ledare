@@ -173,13 +173,14 @@ message FdOtaRequirements {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "1"
   ];
-  // The most spread of the outputs' common mode from mismatch, at 3 sigma
-  // over Monte Carlo samples at each end of the full scale. The DAC that
-  // samples the outputs takes each within the stage's range, `lowest_` and
-  // `highest_output_per_supply`; the spec holds each output, without
-  // mismatch, this far inside it at the full scale's ends, so that with the
-  // spread the outputs stay within it.
-  ledare.Quantity max_common_mode_3sigma = 15 [
+  // The most spread of each output from mismatch, at 3 sigma over Monte
+  // Carlo samples at each end of the full scale, through the stage's
+  // feedback factor: the common mode's spread, and the output's half of the
+  // outputs' difference's. The DAC that samples the outputs takes each
+  // within the stage's range, `lowest_` and `highest_output_per_supply`; the
+  // spec holds each output's mean this far inside it, so that with the
+  // spread each output stays within it.
+  ledare.Quantity max_output_3sigma = 15 [
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "V"
   ];

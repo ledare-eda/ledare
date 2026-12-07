@@ -71,39 +71,60 @@ phase margin; and the lifetime. The stage's full scale is the converter's, so
 the outputs' difference spans it, from minus half of it to plus half, and each
 output swings a quarter of it either side of `vcm`.
 
-**The reset.** The spec takes it that the stage resets in its sampling phase: it
-holds its outputs where they idle while the sampling capacitors take the next
-input, as a stage that resets its feedback capacitors does, so that each
-amplifying phase starts from idle and takes the outputs' difference at most half
-the full scale, to either end. Nothing calibrates the offset, which is the
-converter's, and its own test's. The bench's stage models the reset by the DC
-level from which it steps.
+**The reset, which the stage's integration must make.** The spec takes it that
+each amplifying phase starts from idle. While the DAC converts, the stage
+isolates the DAC from its outputs and precharges its feedback capacitors for the
+two distinct common modes, the inputs' level, `input_level_per_supply`, on one
+plate and `vcm` on the other, as its sampling capacitors take the next input.
+Each amplifying phase then takes the outputs' difference at most half the full
+scale, to either end. A stage that kept its prior output instead would start
+each phase from the last one's end and could see a full-scale reversal, twice
+the step that the spec judges, which its slew-rate and settling limits don't
+cover. Nothing calibrates the offset, which is the converter's, and its own
+test's: the stage's noise gain multiplies it at the outputs. The bench's stage
+models the reset by the DC level from which it steps.
 
 The spec derives its limits from those figures:
 
-- **The sampling instant.** At the settling time after the step, the outputs'
-  difference is within half an LSB of the full scale's end, which the spec
-  splits in two halves: its settling, within a quarter of an LSB of where it
-  ends, from the settling time on, and where it ends, at the end of the phase,
-  within a quarter of an LSB of the full scale's end. The second is the gain's
-  static error, half the full scale over A beta, which the spec measures, the
-  input pair's capacitance in beta, and which bounds the least DC gain, 1 /
+- **The sampling instant.** At the settling time after the step, 50 ns, the
+  outputs' difference is within half an LSB of the full scale's end, which the
+  spec splits in two halves: its settling, within a quarter of an LSB of where
+  it ends, from the settling time on, and where it ends, within a quarter of an
+  LSB of the full scale's end. Where it ends is the bench's reference time, two
+  settling times after the step, 100 ns, where `SwitchedCapacitorStep` reads its
+  `high`: the settling's band is about that value from 50 ns on, so the two
+  limits together bound the error at the sampling instant. The second is the
+  gain's static error, half the full scale over A beta, which the spec measures,
+  the input pair's capacitance in beta, and which bounds the least DC gain, 1 /
   (accuracy beta), 60.2 dB.
 - **The unity-gain frequency.** 66.2 MHz, from settling linearly to half an LSB
   in the 60 % of the settling time that slewing leaves.
 - **The slew rate.** Of the outputs' difference, half the full scale in the 40 %
   of the settling time that slewing takes.
-- **The common mode's window.** The DAC that samples the outputs takes each
-  within the stage's range, from `lowest_` to `highest_output_per_supply` of the
-  supply, which `SAR_ADC` states: so at the full scale's ends, where each output
-  stands a quarter of the full scale from the common mode, the common mode may
-  stand from `vcm` by what the range leaves. The spec holds each output there,
-  without mismatch, within the range less `max_common_mode_3sigma`, and the
-  common mode's spread from mismatch, at 3 sigma, to `max_common_mode_3sigma`:
-  together, with the spread, the outputs stay within the range. Ledare holds a
-  mean and a spread to two limits, never their sum (a tolerance interval would
+- **Each output's window.** The DAC that samples the outputs takes each within
+  the stage's range, from `lowest_` to `highest_output_per_supply` of the
+  supply, which `SAR_ADC` states. At the full scale's ends each output stands a
+  quarter of the full scale from `vcm`, and moves from there by the common
+  mode's error, by its half of the outputs' difference's error, and by
+  mismatch's spread of both, of which the offset that the stage's noise gain
+  multiplies is a part. The spec holds each output's Monte Carlo mean within the
+  range less `max_output_3sigma`, and each output's spread, at 3 sigma, to
+  `max_output_3sigma`: two allocations that together fit the range. Ledare holds
+  a mean and a spread to two limits, never their sum (a tolerance interval would
   mix the two limits that requirements state apart), so the window is split in
-  the two.
+  the two. The mean's allocation takes the common mode's error, the gain's and
+  mismatch's shift of the mean; the spread's takes the common mode's spread,
+  from the CMFB pair's offset and the sense's, and each output's half of the
+  outputs' difference's.
+- **The stage's feedback in the window.** The outputs stand through the stage's
+  feedback factor, Cf / (Cs + Cf), a half, in the follower's DC feedback, so
+  that each output moves by half of the offset that the stage's noise gain, 2,
+  multiplies, as at the end of its amplifying phase: a follower of unit feedback
+  would show half of that. The input pair's capacitance, which a DC operating
+  point has none of, raises the stage's noise gain by a further Cin / (Cs + Cf):
+  4 % on gf180mcuD and 12 % on sky130A, from M1's gate capacitance where the
+  outputs idle at tt, 42 and 118 fF, against 1 pF. It enlarges only the offset's
+  share of each output's spread, which the allocation's quarter more covers.
 
 Its tests:
 
@@ -116,19 +137,22 @@ Its tests:
   the full scale's ends.
 - `operating_point`: the supply current against the bias that the parameters
   give, and against the budget, and the offset without mismatch.
-- `common_mode`: each output at each end of the full scale, without mismatch,
-  within the stage's range less the spread's allowance, at every condition.
-- `common_mode_spread`: the common mode's spread from mismatch at each end of
-  the full scale, over 50 Monte Carlo samples at every condition.
+- `output_range`: each output at each end of the full scale, through the stage's
+  feedback factor, over 50 Monte Carlo samples at every condition: its mean
+  within the range less the spread's allocation, and its spread at 3 sigma
+  within the allocation.
 - `slewing`: the amplifying phase from the reset to each end of the full scale:
   its slew rate, its settling, and where it ends, which `SwitchedCapacitorStep`
-  reads at the end of the phase (its `high`), held to the full scale's end.
+  reads at the bench's reference time (its `high`), held to the full scale's
+  end.
 - `common_mode_loop`: the CMFB loop's stability against a disturbance of the
   common mode alone. A quarter of each output's load goes to a kick, which steps
   by a plate's step, both outputs the same way, as the DAC's switching kicks its
-  arrays, each way; the common mode settles within half an LSB of the full scale
-  in the phase, back where it stood before the kick (`SwitchedCapacitorStep`'s
-  `low`), the operating point that the loop holds without one. A loop that rang,
+  arrays, each way. From the settling time on, the common mode stays within half
+  an LSB of the full scale of where it stood before the kick
+  (`SwitchedCapacitorStep`'s `low`), the operating point that the loop holds
+  without one: it settles within a quarter of an LSB of where it ends at the
+  reference time, which is within a quarter of where it stood. A loop that rang,
   or was slow, would not.
 - `offset`: over 50 Monte Carlo samples at the nominal condition, the offset at
   3 sigma and its mean.
@@ -140,28 +164,37 @@ both stages back to the sense: no fixture reaches `cm`. Driving `vcm` and
 reading the outputs' mean, the nearest that a fixture gets, also moves the CMFB
 pair's inputs together, whose response to that comes out as loop gain, and it
 leaves out the sense's own pole, its resistors with the CMFB pair's gate. Hand
-simulations of the schematic outside Ledare's runs show how far that is from the
-loop, at the parameter files' sizes, tt, 27 °C and the nominal supply:
+simulations outside Ledare's runs estimate how far that is from the loop, by
+voltage injection, at the parameter files' sizes, tt, 27 °C and the nominal
+supply:
 
 |  | gf180mcuD | sky130A |
 | -- | -- | -- |
-| Through `vcm`, read at the outputs' mean: crossover, phase margin | 46.1 MHz, 63.6 deg | 42.7 MHz, 50.5 deg |
+| Through `vcm`, read at the outputs' mean: crossover, phase margin | 46.7 MHz, 65.6 deg | 43.0 MHz, 51.7 deg |
 | Through `vcm`, read at `cm` itself: DC | 43.6 dB | 34.4 dB |
-| Broken at M11's gate: DC, crossover, phase margin | 78.6 dB, 40.2 MHz, 68.7 deg | 76.1 dB, 31.7 MHz, 68.4 deg |
+| Broken at M11's gate: DC, crossover, phase margin | 78.5 dB, 40.4 MHz, 70.6 deg | 76.1 dB, 31.7 MHz, 69.6 deg |
 
-The deck: ngspice 47 in batch mode, with the PDKs' models as Ledare's PDK
-packages take them (gf180mcuD's `sm141064.ngspice`, `typical` with
-`res_typical`, `mimcap_typical` and `cap_mim`; sky130A's `sky130.lib.spice`,
-`tt`), each MOSFET a subcircuit instance at the parameter files' sizes, its
-fingers' sources and drains 0.5 um long on gf180mcuD and 0.29 um on sky130A, the
-resistors and the capacitors the PDKs' cells at the parameter files' sizes, in
-the follower of the bench, its outputs' difference held at idle, the bias's sink
-and the loads as the bench's. Through `vcm`, `vcm`'s source carried 1 V of AC,
-and the gain is T / (1 - T) of the response T, as LoopGain makes it; broken, a 0
-V source with 1 V of AC stood between `cm` and M11's gate, whose infinite
-impedance makes the loop gain exactly -v(cm) / v(M11's gate). The spec judges
-the loop by the common mode's settling after a kick instead, which reads the
-loop as it is.
+They are estimates, not the return ratio: broken, a 0 V source with 1 V of AC
+stands between `cm` and M11's gate, and the loop gain read is -v(cm) / v(M11's
+gate), which would be exact only if the gate drew no current, but at the
+crossover its capacitance draws AC current from the source, so a voltage
+injection alone doesn't give the return ratio. Through `vcm`, the gain is T / (1
+\- T) of the response T, as LoopGain makes it. The spec judges the loop by the
+common mode's settling after a kick instead, which reads the loop as it is.
+
+To regenerate them, take the deck that Ledare compiles for the `open_loop`
+measurement, the follower with the outputs where they idle, at tt (gf180mcuD's
+`typical`, with `res_typical` and `mimcap_typical`), 27 °C and the nominal
+supply, and keep its circuit and that point's `alter` lines, then:
+
+- set `VVAC`'s AC to 0, so that no differential drive mixes in;
+- broken: in the block's subcircuit, move M11's gate from `cm` to a net of its
+  own, `cmg`, add `VINJ cmg cm DC 0 AC 1`, run `op` and `ac dec 40 1 10e9`, and
+  read `-v(xdut.cm)/v(xdut.cmg)`: its dB at 1 Hz, where it crosses 0 dB, and 180
+  degrees plus its phase there;
+- through `vcm`: give `VVCM` 1 V of AC instead, run the same analyses, and read
+  T / (1 - T) of the outputs' mean, `(v(outp)+v(outn))/2`, at its 0 dB crossing,
+  and of `v(xdut.cm)` at 1 Hz.
 
 Its own requirements (`requirements/<pdk>.txtpb`):
 
@@ -171,11 +204,9 @@ Its own requirements (`requirements/<pdk>.txtpb`):
 - `common_mode_per_supply`: where the outputs idle, `vcm`, the middle of the
   stage's range on gf180mcuD and 0.6 of the supply on sky130A (see
   [Design](#design)).
-- `max_common_mode_3sigma`: the common mode's spread from mismatch that the
-  window leaves for it, which no use states: what the block took when the limit
-  was set, with a quarter more. On sky130A it is provisional, 40 mV, not
-  measured, until the spread's Monte Carlo sessions there run (see
-  [Sizing](#sizing)).
+- `max_output_3sigma`: each output's spread from mismatch that the window leaves
+  for it, which no use states: what the block took when the limit was set, with
+  a quarter more.
 - `max_supply_current`: the current that the design is for, with 10 % more, as
   the converter has no power budget that gives a fully differential stage its
   share. It is more than the single-ended stage's budget in `SAR_ADC`: two
@@ -277,30 +308,30 @@ of them.
 (`source_ratio`, 20 uA a unit) trades the unity-gain frequency against the phase
 margin:
 
-| CC width | `source_ratio` | Phase margin | Unity-gain frequency | Settling | Common mode's settling | Supply current |
-| -- | -- | -- | -- | -- | -- | -- |
-| 6.4 um | 10 | 63.3 deg | 73.8 MHz | 24.1 ns | 18.6 ns | 677 uA |
-| 6.4 um | 12 | 66.2 deg | 75.9 MHz | 22.5 ns | 13.8 ns | 761 uA |
-| 6.4 um | 14 | 68.5 deg | 77.6 MHz | 23.8 ns | 13.3 ns | 845 uA!45 |
-| 7.2 um | 10 | 66.9 deg | 68.0 MHz | 24.8 ns | 15.2 ns | 677 uA |
-| 7.2 um | 12 | 69.9 deg | 69.9 MHz | 26.8 ns | 14.5 ns | 761 uA |
-| 7.2 um | 14 | 72.2 deg | 71.3 MHz | 27.8 ns | 13.9 ns | 845 uA!45 |
-| 8.0 um | 10 | 70.1 deg | 63.0 MHz!4 | 29.3 ns | 15.9 ns | 677 uA |
-| 8.0 um | 12 | 73.1 deg | 64.6 MHz!3 | 30.9 ns | 15.1 ns | 761 uA |
-| 8.0 um | 14 | 75.4 deg | 65.9 MHz!1 | 31.8 ns | 14.4 ns | 845 uA!45 |
+| CC width | `source_ratio` | Phase margin | Unity-gain frequency | Settling | Common mode's settling | Each output, 3 sigma | Supply current |
+| -- | -- | -- | -- | -- | -- | -- | -- |
+| 6.4 um | 10 | 63.3 deg | 73.8 MHz | 24.1 ns | 22.2 ns | 38.6 mV | 677 uA |
+| 6.4 um | 12 | 66.2 deg | 75.9 MHz | 22.5 ns | 20.4 ns | 38.6 mV | 761 uA |
+| 6.4 um | 14 | 68.5 deg | 77.6 MHz | 23.8 ns | 18.4 ns | 38.7 mV | 845 uA!45 |
+| 7.2 um | 10 | 66.9 deg | 68.0 MHz | 24.8 ns | 21.3 ns | 38.6 mV | 677 uA |
+| 7.2 um | 12 | 69.9 deg | 69.9 MHz | 26.8 ns | 16.3 ns | 38.6 mV | 761 uA |
+| 7.2 um | 14 | 72.2 deg | 71.3 MHz | 27.8 ns | 15.9 ns | 38.7 mV | 845 uA!45 |
+| 8.0 um | 10 | 70.1 deg | 63.0 MHz!4 | 29.3 ns | 17.9 ns | 38.6 mV | 677 uA |
+| 8.0 um | 12 | 73.1 deg | 64.6 MHz!3 | 30.9 ns | 17.4 ns | 38.6 mV | 761 uA |
+| 8.0 um | 14 | 75.4 deg | 65.9 MHz!1 | 31.8 ns | 17.1 ns | 38.7 mV | 845 uA!45 |
 
 The parameter file takes 6.4 um and 12, which leave each of the two a tenth or
 more above its least; 14 costs a current beyond the budget that 12 sets. Every
-variant passes the rest: the gain, where each step ends, each output's room
-within the stage's range, the common mode's spread and the offset.
+variant passes the rest: the gain, where each step ends, the common mode's
+return after a kick, each output's mean within the stage's range and the offset.
 
 **sky130A.** The starting sizes, the Miller OTA's PMOS unit of 8 um and half of
 the tail set by M16, latched at fs (slow PMOS), -40 C and 0.9 of the supply,
 with the outputs at the supply and 194 uA from it: the tail had 0.13 to 0.2 V,
 and M5 and M16 together couldn't give the loads' current. The first sweep, of
 what gives the tail room, ran under the spec's first form, before its tests of
-where a step ends, of each output's room within the stage's range and of a kick
-of the common mode, so its figures hold for that form alone:
+where a step ends, of each output's range and of a kick of the common mode, so
+its figures hold for that form alone, its common mode's spread among them:
 
 | Variant | DC gain | Unity-gain frequency | Phase margin | Gain at the ends | Settling | Common mode, 3 sigma |
 | -- | -- | -- | -- | -- | -- | -- |
@@ -326,10 +357,11 @@ at 16 um at 0.5 um, a sense of 45 um and a CMFB pair 16 um wide gave the loop 64
 to 79 degrees of phase margin in hand simulations at the corners, and the
 figures below.
 
-**What ngspice's error line stopped.** Some sky130A variants gave no result, and
-at the parameter file's sizes two of `common_mode_spread`'s Monte Carlo sessions
-stop, so sky130A's spec report doesn't build yet. Each stopped on a line of the
-same form, `Error: 1.07508e+104, 3 out of range for pow` or
+**What ngspice's error line stopped.** Some sky130A variants gave no result,
+and, at the parameter file's sizes, two Monte Carlo sessions of the spec's
+earlier test of the common mode's spread stopped, which held sky130A's spec
+report back. Each stopped on a line of the same form,
+`Error: 1.07508e+104, 3 out of range for pow` or
 `Error: 6.81802e+167, 2 out of range for ^`, which the ngspice kernel takes for
 an error, as it takes any line that begins as ngspice's errors do, though
 ngspice went on and exited 0. The variants: in the first sweep, a PMOS unit of
@@ -360,16 +392,15 @@ Newton iterate whose voltages have run away:
   alone.
 
 So the line points to the solver's numerics and the model's unclamped
-polynomial, not to the sizes. The earlier variants' figures are unknown rather
-than infeasible, as no sweep reran them. sky130A's `common_mode_spread`, and
-with it its spec report, waits for a change to Ledare that takes such a line
-from a discarded iterate for what it is, or that clamps the polynomial. Until
-then the spread's allowance on sky130A, `max_common_mode_3sigma`, is a
-provisional 40 mV, not measured.
+polynomial, not to the sizes, and the earlier variants' figures are unknown
+rather than infeasible, as no sweep reran them. The present spec's sessions of
+the outputs, through the stage's feedback factor, are other decks, and none of
+them prints the line, so sky130A's report builds and its spread's allocation is
+measured. Another deck may meet the line again until Ledare takes such a line
+from a discarded iterate for what it is, or clamps the polynomial.
 
-At the parameter files' sizes, the spec before layout passes on gf180mcuD, and
-on sky130A every test but `common_mode_spread`, which doesn't run. The worst
-over its conditions, against each limit:
+At the parameter files' sizes, the spec before layout passes on both PDKs. The
+worst over its conditions, against each limit:
 
 | Test, figure | gf180mcuD | sky130A | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
@@ -381,10 +412,10 @@ over its conditions, against each limit:
 | Slew rate | 159 V/us | 88.9 V/us | at least 45.4 / 29.3 V/us |
 | Settling | 22.5 ns | 29.6 ns | at most 50 ns |
 | Where a step ends, from the full scale's end | 0.79 mV | 0.81 mV | at most 1.45 / 0.95 mV |
-| Common mode's settling after a kick | 13.8 ns | 20.5 ns | at most 50 ns |
-| Where it ends, from where it stood | under 1 uV | under 1 uV | at most 3.54 / 2.29 mV |
-| Each output's room within the range, less the allowance | 299 mV | 13.7 mV | at least 0 |
-| Common mode, 3 sigma | 37.0 mV | not run | at most 46.2 / 40 mV |
+| Common mode's settling after a kick | 20.4 ns | 28.1 ns | at most 50 ns |
+| Where it ends, from where it stood | under 1 uV | under 1 uV | at most 1.77 / 1.14 mV |
+| Each output's mean, room within the range less the allocation | 293 mV | 19.8 mV | at least 0 |
+| Each output, 3 sigma | 38.6 mV | 26.9 mV | at most 48.3 / 33.6 mV |
 | Offset, 3 sigma | 10.9 mV | 8.62 mV | at most 16.5 / 10.8 mV |
 | Offset, mean | 1.11 mV | 0.65 mV | at most 1.65 / 1.08 mV |
 | Supply current | 761 uA | 559 uA | at most 792 / 616 uA |
@@ -392,14 +423,15 @@ over its conditions, against each limit:
 Monte Carlo figures are the 95 % bounds of 50 samples' statistics. Each output's
 room is the nearer limit's, at the condition nearest it: on sky130A the top, at
 ss (slow NMOS and PMOS), -40 C and 0.9 of the supply, with the outputs'
-difference at a full scale's end. The common mode's limit is what the block
-took, with a quarter more on gf180mcuD, and provisional on sky130A (see
-[Spec](#spec)). The supply current's limits are the currents that the designs
-are for, 720 and 560 uA, with 10 % more: the bias current times two, M8's and
-M9's, and the units of the loads, the second stages' sources and the CMFB tail.
+difference at a full scale's end. Each output's allocation is what the block
+took, with a quarter more (see [Spec](#spec)). The supply current's limits are
+the currents that the designs are for, 720 and 560 uA, with 10 % more: the bias
+current times two, M8's and M9's, and the units of the loads, the second stages'
+sources and the CMFB tail. sky130A's figures are its spec report's, as no sweep
+about its last sizes was needed.
 
 The sweeps were BUILD files in a package of the checkout's own, git-ignored
-`scratch/sweeps/fd_ota`; the last of each:
+`scratch/sweeps/fd_ota`; gf180mcuD's last:
 
 ```python
 load("//ledare/sweep:sweep.bzl", "grid", "ledare_sweep")
@@ -414,29 +446,11 @@ ledare_sweep(
         cc_width = [{"um": 6.4}, {"um": 7.2}, {"um": 8.0}],
     ),
 )
-
-# Every test but the spread's, whose sessions stop on ngspice's line.
-ledare_sweep(
-    name = "sky130A_final",
-    block = "//blocks/fd_ota",
-    has_layout = False,
-    pdk = "sky130A",
-    tests = [
-        "test_frequency_response",
-        "test_operating_point",
-        "test_output_swing",
-        "test_common_mode",
-        "test_slewing",
-        "test_common_mode_loop",
-        "test_offset",
-    ],
-    variants = {"base": json.encode({})},
-)
 ```
 
 ```sh
 bazel build --keep_going --build_event_json_file=/tmp/fd_ota.json \
-  //scratch/sweeps/fd_ota:gf180mcuD //scratch/sweeps/fd_ota:sky130A_final
+  //scratch/sweeps/fd_ota:gf180mcuD
 bazel run //scratch/sweeps/fd_ota:gf180mcuD_table -- --events=/tmp/fd_ota.json \
   --table=/tmp/fd_ota_gf180mcuD.txt
 ```

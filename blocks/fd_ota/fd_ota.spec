@@ -14,14 +14,14 @@ min_unity_gain_frequency = to(
     "Hz",
 )
 min_slew_rate = to(full_scale / 2 / (slewing_fraction * r().max_settling_time), "V/s")
-lowest_pin = r().lowest_output_per_supply * condition().vdd + r().max_common_mode_3sigma
-highest_pin = r().highest_output_per_supply * condition().vdd - r().max_common_mode_3sigma
+lowest_pin = r().lowest_output_per_supply * condition().vdd + r().max_output_3sigma
+highest_pin = r().highest_output_per_supply * condition().vdd - r().max_output_3sigma
 phase = r().max_settling_time
 
 spec(
     dc_states = {
         "idle": dc_state(
-            testbench(bench().follower, output_level = q("0 V")),
+            testbench(bench().follower, output_level = q("0 V"), feedback = q("1 V/V")),
             typical = True,
             doc = """
                 The outputs where they idle, as the operating point's and the offset's tests
@@ -137,58 +137,59 @@ spec(
                 quarter of it from vcm: each end's its own measurement, low then high.
             """,
         ),
-        "common_mode": test(
-            conditions = pvt,
-            measures = [low := bench().operating_point_low, high := bench().operating_point_high],
-            expect = [
-                between(
-                    each(
-                        {
-                            "outp_at_output_low": low.voltages["outp"],
-                            "outn_at_output_low": low.voltages["outn"],
-                            "outp_at_output_high": high.voltages["outp"],
-                            "outn_at_output_high": high.voltages["outn"],
-                        },
-                    ),
-                    lowest_pin,
-                    highest_pin,
-                    label = "{}",
-                    doc = """
-                        Each output at each end of the full scale, without mismatch, within the
-                        stage's range, which the DAC that samples it takes, less the spread that
-                        mismatch may add, which the spread's test bounds: so that with it, the
-                        outputs stay within the range.
-                    """,
-                ),
-            ],
-            doc = """
-                The outputs at the full scale's ends, where the common mode's error and the outputs'
-                swing together reach furthest towards the stage's range's ends.
-            """,
-        ),
-        "common_mode_spread": test(
+        "output_range": test(
             conditions = pvt,
             measures = [
                 lows := monte_carlo(bench().operating_point_low, samples = 50),
                 highs := monte_carlo(bench().operating_point_high, samples = 50),
             ],
             expect = [
-                at_most(
-                    3 * sigma((lows.voltages["outp"] + lows.voltages["outn"]) / 2),
-                    r().max_common_mode_3sigma,
-                    label = "common_mode_3sigma_at_output_low",
+                between(
+                    each(
+                        {
+                            "outp_at_output_low": mean(lows.voltages["outp"]),
+                            "outn_at_output_low": mean(lows.voltages["outn"]),
+                            "outp_at_output_high": mean(highs.voltages["outp"]),
+                            "outn_at_output_high": mean(highs.voltages["outn"]),
+                        },
+                    ),
+                    lowest_pin,
+                    highest_pin,
+                    label = "{}_mean",
+                    doc = """
+                        Each output's mean over the samples within the stage's range, which the DAC
+                        that samples it takes, less the spread's allocation: the mean's allocation,
+                        which the common mode's error, the gain's error and mismatch's shift of the
+                        mean take.
+                    """,
                 ),
                 at_most(
-                    3 * sigma((highs.voltages["outp"] + highs.voltages["outn"]) / 2),
-                    r().max_common_mode_3sigma,
-                    label = "common_mode_3sigma_at_output_high",
+                    each(
+                        {
+                            "outp_at_output_low": 3 * sigma(lows.voltages["outp"]),
+                            "outn_at_output_low": 3 * sigma(lows.voltages["outn"]),
+                            "outp_at_output_high": 3 * sigma(highs.voltages["outp"]),
+                            "outn_at_output_high": 3 * sigma(highs.voltages["outn"]),
+                        },
+                    ),
+                    r().max_output_3sigma,
+                    label = "{}_3sigma",
+                    doc = """
+                        Each output's spread from mismatch, at 3 sigma, within the spread's
+                        allocation: the common mode's, from the CMFB pair's offset and the sense's,
+                        with the output's half of the outputs' difference's, the offset that the
+                        stage's noise gain multiplies.
+                    """,
                 ),
             ],
             doc = """
-                The outputs' common mode from mismatch at each end of the full scale, over 50 Monte
-                Carlo samples at each condition: the CMFB pair's offset, and the sense's, which the
-                loop refers to its outputs. With the common mode's test, which holds the outputs
-                without mismatch this far inside the stage's range, it holds them within it.
+                Each output at each end of the full scale, where the common mode's error and the
+                outputs' swing together reach furthest towards the stage's range's ends, over 50
+                Monte Carlo samples at every condition, through the stage's feedback factor, as at
+                the end of its amplifying phase. The range less the spread's allocation is the
+                mean's, and the allocation is the spread's, each held to its own limit (a mean and a
+                spread are never held to their sum in one): together they keep each output within
+                the range at 3 sigma.
             """,
         ),
         "slewing": test(
@@ -219,12 +220,13 @@ spec(
                     accuracy * full_scale / 2,
                     label = "end_up",
                     doc = """
-                        Where the outputs' difference ends, at the end of the phase, within the
-                        other half of half an LSB of the full scale's end: the static error of the
-                        gain, with the input pair's capacitance in the feedback factor. With the
-                        settling within the first half from the settling time on, the outputs'
-                        difference at the sampling instant is within half an LSB of the full scale's
-                        end.
+                        Where the outputs' difference ends, at the bench's reference time, two
+                        settling times after the step, where the type reads it, within the other
+                        half of half an LSB of the full scale's end: the static error of the gain,
+                        with the input pair's capacitance in the feedback factor. With the settling
+                        within the first half of where it ends from the settling time on, the
+                        outputs' difference at the sampling instant is within half an LSB of the
+                        full scale's end.
                     """,
                 ),
                 within(down.high, output_low, accuracy * full_scale / 2, label = "end_down"),
@@ -249,27 +251,33 @@ spec(
                 within(
                     down.high,
                     down.low,
-                    accuracy * full_scale,
+                    accuracy * full_scale / 2,
                     label = "common_mode_recovery_down",
                     doc = """
-                        Where the common mode ends, at the end of the phase, within half an LSB of
-                        the full scale of where it stood before the kick, the operating point that
-                        the loop holds without one, which the kick doesn't move.
+                        Where the common mode ends, at the bench's reference time, within the other
+                        half of half an LSB of the full scale of where it stood before the kick, the
+                        operating point that the loop holds without one, which the kick doesn't
+                        move. With the settling within the first half of where it ends from the
+                        settling time on, the common mode stays within half an LSB of where it stood
+                        from then.
                     """,
                 ),
-                within(up.high, up.low, accuracy * full_scale, label = "common_mode_recovery_up"),
+                within(
+                    up.high,
+                    up.low,
+                    accuracy * full_scale / 2,
+                    label = "common_mode_recovery_up",
+                ),
             ],
             doc = """
                 The CMFB loop's stability, against a disturbance of the common mode alone: a kick of
                 both outputs the same way, a plate's step through a quarter of each one's load, each
-                way, as the DAC's switching kicks its arrays. The common mode settles within half an
-                LSB of the full scale in the phase, back where it stood. A loop that rang, or was
-                slow, would not. The spec doesn't measure the loop's phase margin, because LoopGain
-                reads a net of its fixture and this loop is closed inside the block, through `cm`,
-                which no fixture reaches: through `vcm`, the nearest net, hand simulations at tt and
-                27 C gave 63.6 degrees on gf180mcuD and 50.5 on sky130A, and 43.6 and 34.4 dB at DC,
-                where the loop broken at M11's gate has 68.7 and 68.4 degrees, and 78.6 and 76.1 dB
-                (README.md, "Spec").
+                way, as the DAC's switching kicks its arrays. From the settling time on, the common
+                mode stays within half an LSB of the full scale of where it stood. A loop that rang,
+                or was slow, would not. The spec doesn't measure the loop's phase margin, because
+                LoopGain reads a net of its fixture and this loop is closed inside the block,
+                through `cm`, which no fixture reaches (README.md, "Spec", gives voltage-injection
+                estimates of it from hand simulations).
             """,
         ),
         "offset": test(

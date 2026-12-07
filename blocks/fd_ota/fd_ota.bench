@@ -11,9 +11,16 @@ swing = full_scale / 2 * r().feedback_capacitance / r().sampling_capacitance
 reset_swing = full_scale / 4 * r().feedback_capacitance / r().sampling_capacitance
 kick_share = r().load / 4
 edge = r().max_settling_time * 0.01
+feedback_factor = (
+    q("1 V/V")
+    * (
+        r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance)
+        / q("1 F/F")
+    )
+)
 
 follower = fixture(
-    parameters = [output_level := parameter("V")],
+    parameters = [output_level := parameter("V"), feedback := parameter("V/V")],
     ground = "vss",
     elements = {
         "DUT": dut(at = (30, 14)),
@@ -64,12 +71,15 @@ follower = fixture(
         ),
         "CLN": capacitor(r().load, at = (54, 20)),
         "EDIFF": vcvs(
-            q("1 V/V"),
+            feedback,
             at = (64, 20),
-            doc = "The outputs' difference, outp less outn, against vss.",
+            doc = """
+                feedback of the outputs' difference, outp less outn, against vss: the difference
+                itself where feedback is 1, as the AC measurements read it.
+            """,
         ),
         "VSHIFT": vsource(
-            output_level - input_level,
+            feedback / q("1 V/V") * output_level - input_level,
             at = (52, 31),
             turn = 270,
             doc = """
@@ -142,7 +152,13 @@ follower = fixture(
         operating point whatever the offset, and open at every frequency that the AC analysis looks
         at, where VAC drives the inputs' difference, half on each input and opposite, about their
         common mode, so that the stages' operating points away from idle mix no common mode into the
-        response. vcm holds the outputs' common mode.
+        response. vcm holds the outputs' common mode. The DC feedback is feedback of the outputs'
+        difference, so that the offset reaches it multiplied by 1 / feedback: 1 for the AC
+        measurements and the offset's, and the stage's feedback factor, Cf / (Cs + Cf), where the
+        outputs stand as in the stage, whose noise gain multiplies the offset so at the end of its
+        amplifying phase, as nothing calibrates it. The input pair's capacitance, which a DC
+        operating point has none of, raises the stage's noise gain by a further fraction, Cin / (Cs
+        + Cf).
     """,
 )
 
@@ -438,7 +454,7 @@ stepping = fixture(
 bench(
     measurements = {
         "operating_point": operating_point(
-            testbench(follower, output_level = q("0 V")),
+            testbench(follower, output_level = q("0 V"), feedback = q("1 V/V")),
             voltages = ["outp", "outn"],
             currents = ["VDD"],
             doc = """
@@ -446,20 +462,25 @@ bench(
             """,
         ),
         "operating_point_low": operating_point(
-            testbench(follower, output_level = output_low),
+            testbench(follower, output_level = output_low, feedback = feedback_factor),
             voltages = ["outp", "outn"],
             doc = """
                 The outputs with their difference at the full scale's low end, outp a quarter of it
-                below vcm and outn as far above.
+                below vcm and outn as far above, through the stage's feedback factor, so that each
+                output moves by half of the offset that the stage's noise gain multiplies, as it
+                does at the end of the stage's amplifying phase.
             """,
         ),
         "operating_point_high": operating_point(
-            testbench(follower, output_level = output_high),
+            testbench(follower, output_level = output_high, feedback = feedback_factor),
             voltages = ["outp", "outn"],
-            doc = "The outputs with their difference at the full scale's high end.",
+            doc = """
+                The outputs with their difference at the full scale's high end, through the stage's
+                feedback factor.
+            """,
         ),
         "offset": amplifier_offset(
-            testbench(follower, output_level = q("0 V")),
+            testbench(follower, output_level = q("0 V"), feedback = q("1 V/V")),
             inp = "inp",
             held = "inn",
             doc = """
@@ -469,7 +490,7 @@ bench(
             """,
         ),
         "open_loop": open_loop_response(
-            testbench(follower, output_level = q("0 V")),
+            testbench(follower, output_level = q("0 V"), feedback = q("1 V/V")),
             output = "diff",
             source = "VAC",
             start = q("1 Hz"),
@@ -482,7 +503,7 @@ bench(
             """,
         ),
         "open_loop_low": open_loop_response(
-            testbench(follower, output_level = output_low),
+            testbench(follower, output_level = output_low, feedback = q("1 V/V")),
             output = "diff",
             source = "VAC",
             start = q("1 Hz"),
@@ -493,7 +514,7 @@ bench(
             """,
         ),
         "open_loop_high": open_loop_response(
-            testbench(follower, output_level = output_high),
+            testbench(follower, output_level = output_high, feedback = q("1 V/V")),
             output = "diff",
             source = "VAC",
             start = q("1 Hz"),
@@ -514,8 +535,9 @@ bench(
                 The amplifying phase from the reset to the full scale's high end: the plates step so
                 that the outputs' difference goes from idle to half the full scale. Its first step's
                 slew rate, its settling within half of half an LSB of where it ends, and where it
-                ends, at the end of the phase, which the spec holds to the full scale's end; the
-                step back is the reset's, which switches make, and the spec reads none of it.
+                ends, at the bench's reference time, two settling times after the step, where the
+                type reads it (`high`), which the spec holds to the full scale's end; the step back
+                is the reset's, which switches make, and the spec reads none of it.
             """,
         ),
         "step_down": switched_capacitor_step(
@@ -533,14 +555,17 @@ bench(
             output = "cm",
             swing = reset_swing,
             settling_time = r().max_settling_time,
-            tolerance = accuracy * full_scale,
+            tolerance = accuracy * full_scale / 2,
             doc = """
                 A kick of the outputs' common mode alone, the outputs where they idle: the kick
                 steps down by a plate's step through a quarter of each output's load, both the same
-                way, and up again a phase later. The common mode's settling within half an LSB of
-                where it ends, and where it ends, which the spec holds to where it stood before the
-                kick, the operating point that the CMFB loop holds without one; the type's slew
-                rates are of a step that the common mode doesn't take, which the spec doesn't read.
+                way, and up again two settling times later. The common mode's settling within half
+                of half an LSB of where it ends, at the bench's reference time (`high`), and where
+                it ends, which the spec holds within the other half to where it stood before the
+                kick (`low`), the operating point that the CMFB loop holds without one: so that from
+                the settling time on, the common mode stays within half an LSB of where it stood.
+                The type's slew rates are of a step that the common mode doesn't take, which the
+                spec doesn't read.
             """,
         ),
         "kick_up": switched_capacitor_step(
@@ -549,8 +574,8 @@ bench(
             output = "cm",
             swing = reset_swing,
             settling_time = r().max_settling_time,
-            tolerance = accuracy * full_scale,
-            doc = "The kick the other way: up first, and down a phase later.",
+            tolerance = accuracy * full_scale / 2,
+            doc = "The kick the other way: up first, and down two settling times later.",
         ),
     },
 )
