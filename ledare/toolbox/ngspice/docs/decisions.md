@@ -177,9 +177,10 @@ and a module whose subcircuit is named as a class's cell
 module's text by refuses an M device of a class's models, which would bypass the
 subcircuit, a scale on a card, which only the netlister writes, and any
 parameter that would override what the subcircuit computes of the estimate
-(`ledare_stress_on`), as it refuses every parameter but a cell's own (the entry
-"Ledare writes the external SPICE that ngspice reads, ..."). Where it writes
-each session's netlist, it records the scale on each of the modules' MOSFETs'
+(`ledare_stress_on`), as it refuses every parameter but a cell's own
+(netlists_and_simulation.md, "Ledare writes the SPICE that ngspice reads of an
+extracted block from the block's typed cards, ..."). Where it writes each
+session's netlist, it records the scale on each of the modules' MOSFETs'
 instances, which the plan carries for every stage of an invocation, which an
 adaptive measurement's later stages don't replace
 (`PreparedInvocation.stressed`), and the report keeps (`ChosenStress.scales`,
