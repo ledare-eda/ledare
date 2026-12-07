@@ -4298,6 +4298,7 @@ fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
         matched: &empty_set,
         current: &[],
         single: &[],
+        single_at: &[],
         untaken: &empty_untaken,
         uncontacted: &empty_uncontacted,
         rows: (0, 0),
@@ -4572,6 +4573,7 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
         matched: &empty_set,
         current: &[],
         single: &[],
+        single_at: &[],
         untaken: &empty_untaken,
         uncontacted: &empty_uncontacted,
         rows: (0, 0),
@@ -4771,6 +4773,128 @@ fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
     assert!(
         words.contains("a butted row's outer ends are")
             && words.contains("a butted tap butts a source on its body's net, vss"),
+        "unexpected error: {words}"
+    );
+}
+
+/// On sky130A (whose deck forbids an n-well with a hole, `nwell.6`), a frame
+/// with both a forbidden nested guard ring and a narrow transistor refuses
+/// the forbidden ring rather than hiding it behind finger-width advice.
+#[test]
+fn forbidden_nested_guard_ring_precedes_narrow_finger_advice() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let sky = tech("sky130A");
+    let make = |polarity: Polarity, bulk: &str, width_nm: i64| Mosfet {
+        d: "out".into(),
+        g: "in".into(),
+        s: bulk.into(),
+        b: bulk.into(),
+        cell: if polarity == Polarity::NMOS {
+            "sky130_fd_pr__nfet_01v8".into()
+        } else {
+            "sky130_fd_pr__pfet_01v8".into()
+        },
+        device_class: "core".into(),
+        polarity: polarity.into(),
+        finger_width_nm: width_nm,
+        length_nm: 150,
+        fingers: 1,
+        multiplier: 1,
+        ..Default::default()
+    };
+    let devices: Devices = [
+        ("MN1".into(), make(Polarity::NMOS, "vss", 200)),
+        ("MP1".into(), make(Polarity::PMOS, "vdd", 420)),
+    ]
+    .into_iter()
+    .collect();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_units = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let given = Given {
+        tech: &sky,
+        least: LeastRows::default(),
+        devices: &devices,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        grounds: &grounds,
+        matched: &empty_set,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        rows: (0, 0),
+        children: Children {
+            instances: &empty_inst,
+            cells: &empty_cells,
+            differing: &empty_set,
+            modules: &empty_mods,
+            subcells: &empty_sub,
+        },
+        fill_groups: &[],
+        units: &empty_units,
+        script: false,
+    };
+    let ring_tap = |name: &str, net: &str, ring: &str, around: &str| {
+        Native::Cell(CellRow::Taps(Taps {
+            name: name.into(),
+            ring: ring.into(),
+            around: around.into(),
+            source: Some("ring.stk:5".into()),
+            ..Taps::on(net)
+        }))
+    };
+    let rows = vec![
+        Native::Cell(CellRow::Taps(Taps {
+            name: "ptap".into(),
+            ..Taps::on("vdd")
+        })),
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "pmos".into(),
+            left: vec!["MP1".into()],
+            right: None,
+            marks: Vec::new(),
+            sd: Value::from("up"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some("ring.stk:3".into()),
+        })),
+        ring_tap("outer_top", "vdd", "outer", "inner"),
+        ring_tap("inner_top", "vss", "inner", ""),
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "nmos".into(),
+            left: vec!["MN1".into()],
+            right: None,
+            marks: Vec::new(),
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some("ring.stk:8".into()),
+        })),
+        ring_tap("inner_bot", "vss", "inner", ""),
+        ring_tap("outer_bot", "vdd", "outer", "inner"),
+    ];
+    let err = place(&given, &rows, &[], None, &[], &[], &[]).unwrap_err();
+    let Failure::Error(Error::Rows(words)) = err else {
+        panic!("expected nwell.6 nested guard-ring refusal, got {err:?}");
+    };
+    assert!(
+        words.contains("n-well with a hole in it") && words.contains("nwell.6"),
         "unexpected error: {words}"
     );
 }

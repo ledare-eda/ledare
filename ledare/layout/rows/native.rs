@@ -3547,10 +3547,10 @@ fn prepare_frame<'r>(
             grounds: given.grounds,
         };
         let planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
-        // Verify that every butted row has PDK butted-tap rules and an outer
-        // end on its body net before aggregating width problems, so an
-        // ineligible butted row is refused as such rather than given a
-        // widening hint that would still fail.
+        // Reject forbidden nested n-well guard rings and ineligible butted
+        // rows before aggregating finger-width problems, so neither is hidden
+        // behind a widening hint that leaves the frame unplaceable.
+        holes(tech, &planned)?;
         for row in planned.iter().rev() {
             if let planning::Row::Mos(plan) = row
                 && plan.butted
@@ -3626,7 +3626,6 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
             }
         }
         uncontacted::alike(&mut judged, &given.uncontacted.matched)?;
-        holes(tech, &planned)?;
         let widths: Vec<building::Widths> = planned
             .iter()
             .filter_map(|r| match r {
