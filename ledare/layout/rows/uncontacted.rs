@@ -364,16 +364,15 @@ pub fn regions(plan: &MosRow) -> Vec<Region> {
     found
 }
 
-/// What a layout's ask for a contact of `net` says where the rows draw
-/// `net`'s shared region without a contact, so that it finds none, as
-/// `rows`, the placed rows, carry it (placed.proto's `Row.uncontacted`):
-/// `join` names what asks, in its layout's words, a diagram's `the wire`,
-/// `the strap` or `the statement ...`, a script's `this join`. The region
-/// in the row named `row` that it names, or else in any row, its two
-/// transistors, and the two ways out, `join` dropped or a `.` between the
-/// two, which keeps the region's contact, and its image's at the mirrored
-/// place. None where no row draws `net` so.
-pub fn refusal(rows: &[view::Row], row: &str, net: &str, join: &str) -> Option<String> {
+/// The region of `net` that `rows`, the placed rows, draw without a contact
+/// (placed.proto's `Row.uncontacted`), in the row named `row` or else in
+/// any row, with that row, and its image's words at the mirrored place,
+/// "" of a row that isn't mirrored. None where no row draws `net` so.
+fn drawn<'r>(
+    rows: &'r [view::Row],
+    row: &str,
+    net: &str,
+) -> Option<(&'r view::Row, &'r view::Uncontacted, String)> {
     let drawn = |r: &&view::Row| r.uncontacted.iter().any(|u| u.net == net);
     let found = rows
         .iter()
@@ -392,11 +391,47 @@ pub fn refusal(rows: &[view::Row], row: &str, net: &str, join: &str) -> Option<S
             )
         })
         .unwrap_or_default();
+    Some((found, region, image))
+}
+
+/// What a layout's ask for a contact of `net` says where the rows draw
+/// `net`'s shared region without a contact, so that it finds none, as
+/// `rows`, the placed rows, carry it (placed.proto's `Row.uncontacted`):
+/// `join` names what asks, in its layout's words, a diagram's `the wire`,
+/// `the strap` or `the statement ...`, a script's `this join`. The region
+/// in the row named `row` that it names, or else in any row, its two
+/// transistors, and the two ways out, `join` dropped or a `.` between the
+/// two, which keeps the region's contact, and its image's at the mirrored
+/// place. None where no row draws `net` so.
+pub fn refusal(rows: &[view::Row], row: &str, net: &str, join: &str) -> Option<String> {
+    let (found, region, image) = drawn(rows, row, net)?;
     Some(format!(
         "{net} is drawn without a contact, between {left} and {right} in the row `{row}`, as \
          nothing but those two transistors joins it, so {join} finds no contact of it: drop \
          {join}, or write \".\" between {left} and {right} in the row's string to keep its \
          contact{image}",
+        left = region.left,
+        right = region.right,
+        row = found.name,
+    ))
+}
+
+/// What `finish` adds to an open of `net`, a net in unconnected pieces,
+/// where `rows`, the placed rows, draw `net`'s shared region without a
+/// contact: the region, its two transistors and its row, that no metal of
+/// `net` can reach it, as it has no contact, and the two ways out, a `.`
+/// between the two, which keeps its contact, and its image's, or the metal
+/// removed. The layout's joins that ask for its contact are refused before
+/// (`refusal`); this names what no such ask reaches, metal of the net that
+/// joins nothing, as a pin of it standing alone. None where no row draws
+/// `net` so, whose open keeps its own words.
+pub fn open(rows: &[view::Row], net: &str) -> Option<String> {
+    let (found, region, image) = drawn(rows, "", net)?;
+    Some(format!(
+        "{net} is drawn without a contact, between {left} and {right} in the row `{row}`, as \
+         nothing but those two transistors joins it, so no metal of {net} can reach it: write \
+         \".\" between {left} and {right} in the row's string to keep its contact{image}, or \
+         remove the metal of {net}",
         left = region.left,
         right = region.right,
         row = found.name,

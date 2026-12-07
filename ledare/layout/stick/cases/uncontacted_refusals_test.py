@@ -29,7 +29,12 @@ another row shares"; fixture_goldens.py's `UNCONTACTED`, uncontacted.py):
   among it, as nothing of the subcell's inputs names the parent's things; the
   subcell's row draws the node without a contact as the block's module
   counts its terminals, the part's port, which the cut derives, counting for
-  nothing, and draws it with its contact where a `.` keeps it.
+  nothing, and draws it with its contact where a `.` keeps it;
+- metal of such a node that no join asks for a contact of, a subcell's pin
+  standing alone, the review's: an open at `finish`, which names the region,
+  its two transistors and its row, and the two ways out, where the generic
+  open says only where the pieces are; marked, it is the generic open of a
+  contacted node, and the series pair's node, with no metal, passes.
 
 Usage: uncontacted_refusals_test.py <pdk>
     --diagram=<rlocation> ... --descriptors=<rlocation>
@@ -45,6 +50,7 @@ import unittest
 from pathlib import Path
 
 from ledare.layout.cell import Cell
+from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens, uncontacted
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
@@ -319,6 +325,73 @@ class UncontactedRefusalsTest(unittest.TestCase):
                     cut, "marked_" + name, *edits, ('"MNA MNB"', '"MNA . MNB"')
                 )
                 self.assertTrue(_contacted(marked.drawn(PDK).cell, "x"))
+
+
+    def test_metal_on_a_bare_node_that_no_join_asks_for_is_an_open_that_says_why(
+        self,
+    ) -> None:
+        # The subcell exports x by a pin of its own that stands alone, edge
+        # to edge, and joins it to nothing, which the block joins across
+        # the cut (the review's): no contact lookup asks for x's contact,
+        # so nothing refuses before `finish`, whose open of x says why.
+        cut = fixture_goldens.Fixture(
+            "cut",
+            "uncontacted_cut.stk",
+            uncontacted.series,
+            CaseParameters(),
+            tuned=fixture_goldens.untaken.tuned,
+        )
+        orphan = (
+            (
+                "                left_end(pair),\n",
+                '                parent_x := column("x", to = "top", layer = "m3"),\n'
+                "                left_end(pair),\n",
+            ),
+            (
+                "                pair := cells(stack()),\n",
+                "                pair := cells(\n"
+                "                    stack(),\n"
+                "                    above = [\n"
+                '                        t_parent := track(wire("x", parent_x, contacts(pair, "x"), layer = "m4")),\n'
+                "                    ],\n"
+                "                ),\n",
+            ),
+            (
+                '                    y_col := column("y", width = pin_width, to = "top", pin = "top"),\n',
+                '                    y_col := column("y", width = pin_width, to = "top", pin = "top"),\n'
+                '                    x_col := column("x", width = pin_width, to = ["bottom", "top"], pin = "top"),\n',
+            ),
+        )
+        mark = ('"MNA MNB"', '"MNA . MNB"')
+        words = (
+            "x is drawn without a contact, between MNA and MNB in the row `nmos`, as "
+            "nothing but those two transistors joins it, so no metal of x can reach it: "
+            'write "." between MNA and MNB in the row\'s string to keep its contact, or '
+            "remove the metal of x"
+        )
+        with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
+            _edited(cut, "cut_orphan.stk", *orphan).drawn(PDK)
+        self.assertIn("x is in 2 unconnected pieces", str(refused.exception))
+        self.assertIn(words, str(refused.exception))
+        # Marked, x is contacted, and its open, as nothing joins the pin to
+        # the contact, keeps the generic words.
+        with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
+            _edited(cut, "cut_orphan_marked.stk", *orphan, mark).drawn(PDK)
+        self.assertIn("x is in 2 unconnected pieces", str(refused.exception))
+        self.assertNotIn("drawn without a contact", str(refused.exception))
+        # The contacted control, the subcell's own wire joining its pin to
+        # x's contact, which `.` keeps, draws.
+        joined = (
+            '                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),\n',
+            '                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),\n'
+            '                    t_x := track(wire("x", contacts(nmos, "x"), x_col)),\n',
+        )
+        controlled = _edited(cut, "cut_orphan_joined.stk", *orphan, joined, mark)
+        self.assertTrue(_contacted(controlled.drawn(PDK).cell, "x"))
+        # A node drawn without a contact and with no metal passes `finish`.
+        drawn = _case("series").drawn(PDK)
+        self.assertEqual([tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [(0,)])
+        self.assertFalse(_contacted(drawn.cell, "x"))
 
 
 if __name__ == "__main__":
