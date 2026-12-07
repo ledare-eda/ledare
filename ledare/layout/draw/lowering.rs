@@ -45,6 +45,9 @@ pub mod request;
 #[path = "applied.rs"]
 pub mod applied;
 
+#[path = "strips.rs"]
+pub mod strips;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
