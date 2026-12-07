@@ -22,7 +22,9 @@ around the drawing program, its steps' refusals at their places and what it
 reads back of the program's drawing among it, draw/'s drawers_test's, which
 may take the program (7c-2b of proposals/done/layout_in_rust.md);
 - the parameters decode by the descriptor set of their protos, as the
-  actions decode them, and a parameters file's header names its message.
+  actions decode them, and a parameters file's header names its message;
+- a program whose deadline passes as it exits is stopped, though its
+  group, of exited processes alone, refuses the signal.
 
     diagram_test --stick-declarations=<rlocation> --stick-expand=<rlocation>
         --pdk-descriptors=<rlocation> --parameters-descriptors=<rlocation>
@@ -33,10 +35,13 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import errno
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -357,6 +362,38 @@ class LocatedTest(unittest.TestCase):
         error = Unanchored(["nowhere.x"])
         self.assertIs(diagram.located(error, self.fixture, self.expanded), error)
         self.assertEqual(diagram.placed(error, self.fixture, self.expanded), ())
+
+
+class BoundedTest(unittest.TestCase):
+    def test_a_deadline_met_as_the_program_exits_stops_it(self) -> None:
+        # Its deadline passes as it exits: Darwin refuses to signal a group
+        # of exited processes alone, unwaited for (EPERM), which has
+        # nothing left to kill. The program is waited for and is stopped.
+        stopped: list[subprocess.Popen[str]] = []
+        communicate = subprocess.Popen.communicate
+
+        def late(
+            process: subprocess.Popen[str],
+            input: str | None = None,
+            timeout: float | None = None,
+        ) -> tuple[str, str]:
+            if timeout is not None:
+                stopped.append(process)
+                raise subprocess.TimeoutExpired(process.args, timeout)
+            return communicate(process, input, timeout)
+
+        def refused(group: int, signal: int) -> None:
+            raise PermissionError(errno.EPERM, "Operation not permitted")
+
+        with (
+            mock.patch.object(subprocess.Popen, "communicate", late),
+            mock.patch.object(diagram.os, "killpg", refused),
+            self.assertRaises(diagram.Stopped) as caught,
+        ):
+            diagram.bounded([sys.executable, "-c", ""], 5.0, "the program")
+        self.assertEqual(caught.exception.deadline, 5.0)
+        self.assertEqual(len(stopped), 1)
+        self.assertEqual(stopped[0].returncode, 0)
 
 
 class SubcellsTest(unittest.TestCase):

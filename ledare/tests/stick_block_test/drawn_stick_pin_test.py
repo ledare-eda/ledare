@@ -128,6 +128,12 @@ def _step(argv: list[str]) -> str | None:
     return None
 
 
+def _front_end(argv: list[str]) -> bool:
+    """Whether a process's `argv` runs Stick's front end, a drawing's
+    first process."""
+    return Path(argv[0]).name == "stick_declarations"
+
+
 def _names(directory: Path) -> list[str]:
     """The names in `directory`, sorted."""
     return sorted(p.name for p in directory.iterdir())
@@ -182,10 +188,10 @@ class PinTest(unittest.TestCase):
         self.assertIn("changed or moved since the run read it", said)
 
     def test_a_drawing_past_its_deadline_is_stopped(self) -> None:
-        # The free drawing's first process, the run's first that isn't a
-        # step on the text, times out at the run's deadline.
+        # The free drawing's first process, Stick's front end, times out at
+        # the run's deadline.
         text = _diagram()
-        with timing_out(lambda argv: _step(argv) is None) as given:
+        with timing_out(_front_end) as given:
             code, said, after = _pinned(text, "--pdk=gf180mcuD", "--deadline=900")
         self.assertEqual(given, [900.0])
         self.assertEqual(code, 1, said)

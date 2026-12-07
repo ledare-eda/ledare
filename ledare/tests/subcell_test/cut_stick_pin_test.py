@@ -61,9 +61,11 @@ class PinTest(unittest.TestCase):
     def test_a_childs_drawing_past_the_deadline_is_stopped(self) -> None:
         # The block's child, drawn first at the build's limits, holds to the
         # run's deadline as the block's own drawings do: its first process,
-        # the run's first, times out at it.
+        # Stick's front end, times out at it.
         text = _diagram()
-        with timing_out(lambda _: True) as given:
+        with timing_out(
+            lambda argv: Path(argv[0]).name == "stick_declarations"
+        ) as given:
             code, said, after = _pinned(text, "--deadline=900")
         self.assertEqual(given, [900.0])
         self.assertEqual(code, 1, said)

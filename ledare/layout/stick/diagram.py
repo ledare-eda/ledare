@@ -294,10 +294,13 @@ def bounded(
 
 def _stop(process: subprocess.Popen[str]) -> None:
     """`process`, which leads a session of its own, killed with every
-    process of its group, and waited for."""
+    process of its group, and waited for. A group that is gone has nothing
+    left to kill, and so has one whose processes have all exited, unwaited
+    for, which Darwin refuses to signal (EPERM), as where the deadline
+    passes as the program exits."""
     try:
         os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
     process.communicate()
 
