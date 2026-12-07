@@ -1215,7 +1215,7 @@ impl<'a> Builder<'a> {
         let parsed = match kind {
             DeviceKind::Mosfet => declarations::parse_row(&text).map(|p| (p.left, p.right)),
             DeviceKind::Resistor => {
-                declarations::resistors(&text, None).and_then(|(left, right)| {
+                declarations::resistors(&text, None, &Value::from("down")).and_then(|(left, right)| {
                     declarations::resistor_sides(&left, right.as_deref())?;
                     Ok((left, right))
                 })
@@ -1299,6 +1299,7 @@ impl<'a> Builder<'a> {
             left: pattern.left.clone(),
             right: pattern.right.clone(),
             name: Value::None,
+            tap: Value::from("down"),
             flipped: Value::None,
             flipped_names: turns.flipped,
             turned: turns.turned,

@@ -51,6 +51,7 @@ fn declarations() -> message::Declarations {
             left: vec!["R1".into()],
             right: None,
             name: Value::Str("loads".into()),
+            tap: Value::Str("down".into()),
             flipped: Value::Tuple(vec![Value::Str("R1".into())]),
             flipped_names: vec!["R1".into()],
             turned: Vec::new(),
@@ -326,6 +327,7 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
         left: vec!["R1".into()],
         right: None,
         name: Value::Str("loads".into()),
+        tap: Value::Str("down".into()),
         flipped: Value::Str("R1".into()),
         flipped_names: Vec::new(),
         turned: Vec::new(),
@@ -335,7 +337,7 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
     assert_eq!(kind, Kind::ROWS);
     // After the row's source, as a row of transistors' refusal.
     assert!(
-        words.starts_with("layout.py:7: resistors('R1', name='loads', flipped='R1'): "),
+        words.starts_with("layout.py:7: resistors('R1', name='loads', tap='down', flipped='R1'): "),
         "{words}"
     );
     let mut rows = inverter_rows();
@@ -614,6 +616,7 @@ fn the_rows_problems_name_their_rows() {
         left: vec!["R1".into(), "R2".into()],
         right: None,
         name: Value::Str("loads".into()),
+        tap: Value::Str("down".into()),
         flipped: Value::Tuple(Vec::new()),
         flipped_names: Vec::new(),
         turned: Vec::new(),
@@ -649,7 +652,7 @@ fn the_rows_problems_name_their_rows() {
             "Rows:",
             "    tap(\"vdd\", name=\"top\"),  # rows[0]",
             "    row(\"M1 | M2\", sd=\"up\", name=\"pair\"),  # rows[1]",
-            "    resistors('R1 R2', name='loads'),  # rows[2]",
+            "    resistors('R1 R2', name='loads', tap='down'),  # rows[2]",
             "    tap(\"vss\", name=\"ground\"),  # rows[3]",
         ]
         .join("\n")

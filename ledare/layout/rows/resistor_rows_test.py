@@ -94,17 +94,24 @@ def _mirrored(rect: Rect) -> Rect:
 
 class RowStringTest(unittest.TestCase):
     def test_a_row_names_resistors_left_to_right(self) -> None:
-        loads = native.resistors("R1 | R2", name="loads")
+        loads = native.resistors("R1 | R2", name="loads", tap="down")
         self.assertEqual((loads.left, loads.right), (("R1",), ("R2",)))
+        self.assertEqual(loads.tap, "down")
         self.assertEqual(loads.images(), {"R1": "R2", "R2": "R1"})
-        chain = native.resistors("R0 R1 R2", name="chain", flipped=("R1",))
-        self.assertEqual(
-            (chain.left, chain.right, chain.flipped),
-            (("R0", "R1", "R2"), None, ("R1",)),
+        chain = native.resistors(
+            "R0 R1 R2", name="chain", tap="down", flipped=("R1",)
         )
         self.assertEqual(
-            repr(chain), "resistors('R0 R1 R2', name='chain', flipped=('R1',))"
+            (chain.left, chain.right, chain.tap, chain.flipped),
+            (("R0", "R1", "R2"), None, "down", ("R1",)),
         )
+        self.assertEqual(
+            repr(chain),
+            "resistors('R0 R1 R2', name='chain', tap='down', flipped=('R1',))",
+        )
+        up = native.resistors("R1 R2", name="up", tap="up")
+        self.assertEqual(up.tap, "up")
+        self.assertEqual(repr(up), "resistors('R1 R2', name='up', tap='up')")
 
     def test_a_row_that_isnt_one_is_refused(self) -> None:
         for names, flipped, message in (
@@ -118,14 +125,18 @@ class RowStringTest(unittest.TestCase):
         ):
             with self.subTest(names=names, flipped=flipped):
                 with self.assertRaisesRegex(RowsError, message):
-                    native.resistors(names, name="r", flipped=flipped)
+                    native.resistors(names, name="r", tap="down", flipped=flipped)
+        with self.assertRaisesRegex(RowsError, "tap is 'left'"):
+            native.resistors("R1", name="r", tap="left")  # type: ignore[arg-type]
 
     def test_a_row_turns_resistors_a_quarter(self) -> None:
-        across = native.resistors("R1 R2", name="across", turned={"R1": 90, "R2": 270})
+        across = native.resistors(
+            "R1 R2", name="across", tap="down", turned={"R1": 90, "R2": 270}
+        )
         self.assertEqual(across.turned, (("R1", 90), ("R2", 270)))
         self.assertEqual(
             repr(across),
-            "resistors('R1 R2', name='across', turned={'R1': 90, 'R2': 270})",
+            "resistors('R1 R2', name='across', tap='down', turned={'R1': 90, 'R2': 270})",
         )
 
     def test_a_turn_that_isnt_one_is_refused(self) -> None:
@@ -148,7 +159,9 @@ class RowStringTest(unittest.TestCase):
         ):
             with self.subTest(message=message):
                 with self.assertRaisesRegex(RowsError, message):
-                    native.resistors(names, name="r", flipped=flipped, turned=turned)
+                    native.resistors(
+                        names, name="r", tap="down", flipped=flipped, turned=turned
+                    )
 
 
 class PlacementTest(unittest.TestCase):
@@ -156,7 +169,7 @@ class PlacementTest(unittest.TestCase):
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
-                loads = native.resistors("R1 | R2", name="loads")
+                loads = native.resistors("R1 | R2", name="loads", tap="down")
                 result = _place(
                     tech,
                     (
@@ -233,7 +246,7 @@ class PlacementTest(unittest.TestCase):
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
-                middle = native.resistors("R1 R2", name="middle")
+                middle = native.resistors("R1 R2", name="middle", tap="down")
                 result = _place(
                     tech,
                     (
@@ -281,7 +294,7 @@ class PlacementTest(unittest.TestCase):
                         tech,
                         (
                             tap("vdd", name="power"),
-                            native.resistors("R1 R2", name="middle"),
+                            native.resistors("R1 R2", name="middle", tap="down"),
                             row("MP", name="pmos", sd="down"),
                             row("MN", name="nmos", sd="up"),
                             tap("vss", name="ground"),
@@ -291,7 +304,7 @@ class PlacementTest(unittest.TestCase):
                 rows: tuple[native.Native, ...] = (
                     tap("vdd", name="power"),
                     row("MP", name="pmos", sd="down"),
-                    native.resistors("R1 R2", name="middle"),
+                    native.resistors("R1 R2", name="middle", tap="down"),
                     row("MP2", name="pmos2", sd="down"),
                     tap("vdd", name="power2"),
                     row("MN", name="nmos", sd="up"),
@@ -324,7 +337,7 @@ class PlacementTest(unittest.TestCase):
             row("MN", name="nmos", sd="up"),
             tap("vss", name="ground"),
             row("MP", name="pmos", sd="down"),
-            native.resistors("R1 R2", name="middle"),
+            native.resistors("R1 R2", name="middle", tap="down"),
             tap("vdd", name="power"),
         )
         with self.assertRaises(DeclarationError) as raised:
@@ -338,7 +351,7 @@ class PlacementTest(unittest.TestCase):
             '    row("MN", sd="up", name="nmos"),  # rows[0]\n'
             '    tap("vss", name="ground"),  # rows[1]\n'
             '    row("MP", sd="down", name="pmos"),  # rows[2]\n'
-            "    resistors('R1 R2', name='middle'),  # rows[3]\n"
+            "    resistors('R1 R2', name='middle', tap='down'),  # rows[3]\n"
             '    tap("vdd", name="power"),  # rows[4]',
         )
 
@@ -349,7 +362,7 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 chain = native.resistors(
-                    "R1 R2 R3 R4", name="chain", flipped=("R2", "R4")
+                    "R1 R2 R3 R4", name="chain", tap="down", flipped=("R2", "R4")
                 )
                 result = _place(tech, (chain,))
                 self.assertEqual(result.reaches, ())
@@ -364,6 +377,22 @@ class PlacementTest(unittest.TestCase):
                 self.assertLess(r2a.shape.rect.cy, r2b.shape.rect.cy)
                 self.assertEqual(r1b.shape.rect.cy, r2a.shape.rect.cy)
 
+    def test_tap_up_places_tap_above_and_keeps_terminals(self) -> None:
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                up = native.resistors(
+                    "R1 | R2", name="loads", tap="up", flipped=("R1", "R2")
+                )
+                result = _place(tech, (up,))
+                placed = result.row(up)
+                assert placed.rail is not None
+                r1a, r1b = placed.terminal("R1", "a"), placed.terminal("R1", "b")
+                assert r1a and r1b
+                # Flipped puts b above a, and tap='up' puts the tap rail above both.
+                self.assertLess(r1a.shape.rect.cy, r1b.shape.rect.cy)
+                self.assertGreater(placed.rail.shape.rect.y0, r1b.shape.rect.y1)
+
     def test_resistors_turned_a_quarter_lie_across(self) -> None:
         """A resistor turned a quarter lies across, its strips along x and
         its ends at its left and its right: turned 90, terminal a at its
@@ -373,9 +402,11 @@ class PlacementTest(unittest.TestCase):
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
-                upright = _place(tech, (native.resistors("R1 R2", name="up"),))
+                upright = _place(
+                    tech, (native.resistors("R1 R2", name="up", tap="down"),)
+                )
                 across = native.resistors(
-                    "R1 R2", name="across", turned={"R1": 90, "R2": 270}
+                    "R1 R2", name="across", tap="down", turned={"R1": 90, "R2": 270}
                 )
                 result = _place(tech, (across,))
                 placed = result.row(across)
@@ -411,7 +442,7 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 loads = native.resistors(
-                    "R1 | R2", name="loads", turned={"R1": 90, "R2": 270}
+                    "R1 | R2", name="loads", tap="down", turned={"R1": 90, "R2": 270}
                 )
                 result = _place(tech, (loads,))
                 placed = result.row(loads)
@@ -429,7 +460,7 @@ class PlacementTest(unittest.TestCase):
 
     def test_strips_are_drawn_per_multiplier(self) -> None:
         tech = testing.tech("gf180mcuD")
-        loads = native.resistors("R1 | R2", name="loads")
+        loads = native.resistors("R1 | R2", name="loads", tap="down")
         result = _place(tech, (loads,), multipliers=(2, 2, 1, 1))
         self.assertEqual(result.strips, {"R1": 2, "R2": 2})
         body = tech.rules.resistors[0].body
@@ -437,10 +468,10 @@ class PlacementTest(unittest.TestCase):
 
     def test_rows_that_cant_be_placed(self) -> None:
         tech = testing.tech("gf180mcuD")
-        loads = native.resistors("R1 | R2", name="loads")
+        loads = native.resistors("R1 | R2", name="loads", tap="down")
         cases: tuple[tuple[tuple[native.Native, ...], tuple[int, ...], str], ...] = (
             (
-                (native.resistors("R1 R9", name="x"),),
+                (native.resistors("R1 R9", name="x", tap="down"),),
                 (1, 1, 1, 1),
                 "R9 is no resistor of the schematic",
             ),
@@ -450,7 +481,7 @@ class PlacementTest(unittest.TestCase):
                 "R1 and R2 are mirror images, but R1 has 2 strips and R2 1",
             ),
             (
-                (loads, native.resistors("R2 R3", name="more")),
+                (loads, native.resistors("R2 R3", name="more", tap="down")),
                 (1, 1, 1, 1),
                 "draws R2 in two passive rows",
             ),
@@ -475,7 +506,7 @@ class PlacementTest(unittest.TestCase):
         declaration's, at its call, and the placement's, a row of resistors
         of two sizes."""
         tech = testing.tech("gf180mcuD")
-        chain, line = native.resistors("R1 R2", name="chain"), _line()
+        chain, line = native.resistors("R1 R2", name="chain", tap="down"), _line()
         self.assertEqual(chain.source, f"resistor_rows_test.py:{line}")
         mosfets, resistors = _block(tech.pdk)
         longer = circuit_pb2.PdkResistor()
@@ -487,25 +518,25 @@ class PlacementTest(unittest.TestCase):
             )
         self.assertEqual(
             str(raised.exception),
-            f"resistor_rows_test.py:{line}: resistors('R1 R2', name='chain'): R2 "
+            f"resistor_rows_test.py:{line}: resistors('R1 R2', name='chain', tap='down'): R2 "
             "and R1 differ in size; resistors in a row must be of one size",
         )
         with self.assertRaises(RowsError) as raised:
             line = _line() + 1
-            native.resistors("R1 | R2 R3", name="x")
+            native.resistors("R1 | R2 R3", name="x", tap="down")
         self.assertTrue(
             str(raised.exception).startswith(
-                f"resistor_rows_test.py:{line}: resistors('R1 | R2 R3', name='x'): "
+                f"resistor_rows_test.py:{line}: resistors('R1 | R2 R3', name='x', tap='down'): "
                 "it names 1 left of the axis and 2 right of it"
             ),
             str(raised.exception),
         )
         with self.assertRaises(RowsError) as raised:
             line = _line() + 1
-            native.resistors("R1 R2", name="x", flipped="R1")
+            native.resistors("R1 R2", name="x", tap="down", flipped="R1")
         self.assertEqual(
             str(raised.exception),
-            f"resistor_rows_test.py:{line}: resistors('R1 R2', name='x'): flipped "
+            f"resistor_rows_test.py:{line}: resistors('R1 R2', name='x', tap='down'): flipped "
             "is 'R1'; it names resistors, as flipped=('R1',)",
         )
 

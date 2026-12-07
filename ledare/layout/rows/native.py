@@ -125,6 +125,7 @@ class Resistors(_Statement):
     left: tuple[str, ...]
     right: tuple[str, ...] | None
     name: str
+    tap: Literal["down", "up"]
     flipped: tuple[str, ...] = ()
     turned: tuple[tuple[str, int], ...] = ()
 
@@ -144,6 +145,7 @@ def resistors(
     names: str,
     *,
     name: str,
+    tap: Literal["down", "up"],
     flipped: Collection[str] = (),
     turned: Mapping[str, int] | None = None,
 ) -> Resistors:
@@ -151,20 +153,23 @@ def resistors(
     item among its rows: ``names``, left to right, separated by spaces,
     with ``|``, the axis, between the halves of a mirrored row, which name
     as many each, the resistors at mirrored places mirror images; each
-    resistor named once. ``flipped`` names those drawn with terminal b at
-    the top, and ``turned`` those turned a quarter, by name, 90 or 270,
-    lying across: resistors("R1 | R2", name="loads"), resistors("R0 R1 R2",
-    name="chain", flipped=("R1",)), resistors("R1 R2", name="across",
+    resistor named once. ``tap`` is "down" (substrate tap below the
+    resistors) or "up" (above them). ``flipped`` names those drawn with
+    terminal b at the top, and ``turned`` those turned a quarter, by name,
+    90 or 270, lying across: resistors("R1 | R2", name="loads",
+    tap="down"), resistors("R0 R1 R2", name="chain", tap="down",
+    flipped=("R1",)), resistors("R1 R2", name="across", tap="up",
     turned={"R1": 90, "R2": 270}). A row string that isn't one, a name
-    twice, a flipped or turned name that isn't the row's, a turn other than
-    a quarter, and a mirrored pair turned unalike, are a RowsError, after
-    this call's line."""
+    twice, an invalid tap side, a flipped or turned name that isn't the
+    row's, a turn other than a quarter, and a mirrored pair turned
+    unalike, are a RowsError, after this call's line."""
     source = _caller()
-    left, right = crate.resistors(names, name, flipped, source)
+    left, right = crate.resistors(names, name, flipped, tap, source)
     return Resistors(
         tuple(left),
         None if right is None else tuple(right),
         name,
+        tap,
         tuple(flipped),
         tuple((turned or {}).items()),
         source=source,

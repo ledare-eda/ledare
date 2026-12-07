@@ -3478,6 +3478,7 @@ mod mirrored_cases {
                         left: left.clone(),
                         right: right.clone(),
                         name: Value::from("r"),
+                        tap: Value::from("down"),
                         flipped: Value::Tuple(
                             flipped.iter().map(|n| Value::from(n.as_str())).collect(),
                         ),
@@ -3670,4 +3671,335 @@ fn an_untaken_nets_metal_is_held_to_the_whole_rows_space_and_area() {
     )
     .expect("refused");
     assert!(small.contains("has m1 of 0.0884 um^2 over it"), "{small}");
+}
+
+mod resistor_row_images {
+    //! Placement of `tap = "up"` resistor rows, `check_mirrored` with `tap = "up"`,
+    //! and `check_images` on pairs of resistor rows (`DeclaredFrame.images`).
+
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::*;
+    use crate::declarations::{Capacitors, Resistors, RowImage};
+    use crate::fixtures::{descriptor, inverter};
+
+    static PLACED: AtomicU64 = AtomicU64::new(0);
+
+    fn resistor(tech: &Tech, a: &str, b: &str, length: i64, multiplier: i64) -> Resistor {
+        let rules = &tech.pdk().layout.resistors[0];
+        let class = tech
+            .pdk()
+            .resistor_classes
+            .iter()
+            .find(|c| c.cell == rules.cell)
+            .expect("resistor class");
+        let width = if class.fixed_width_nm != 0 {
+            class.fixed_width_nm
+        } else {
+            class.min_width_nm
+        };
+        Resistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            body: "vss".to_string(),
+            cell: rules.cell.clone(),
+            width,
+            length: length.max(class.min_length_nm),
+            multiplier,
+        }
+    }
+
+    fn row(
+        name: &str,
+        left: &[&str],
+        right: Option<&[&str]>,
+        tap: &str,
+        flipped: &[&str],
+        turned: &[(&str, i64)],
+        source: &str,
+    ) -> Native {
+        Native::Resistors(Resistors {
+            left: left.iter().map(|s| s.to_string()).collect(),
+            right: right.map(|r| r.iter().map(|s| s.to_string()).collect()),
+            name: Value::from(name),
+            tap: Value::from(tap),
+            flipped: Value::Tuple(flipped.iter().map(|s| Value::from(*s)).collect()),
+            flipped_names: flipped.iter().map(|s| s.to_string()).collect(),
+            turned: turned.iter().map(|(n, a)| (n.to_string(), *a)).collect(),
+            source: Some(source.to_string()),
+        })
+    }
+
+    fn place_with(
+        pdk: &str,
+        resistors: &BTreeMap<String, Resistor>,
+        capacitors: &BTreeMap<String, Capacitor>,
+        rows: &[Native],
+        images: &[RowImage],
+    ) -> Placing<Placement> {
+        let tech = tech(pdk);
+        let devices = inverter(&descriptor(pdk), 1);
+        let given = Given {
+            tech: &tech,
+            least: LeastRows::default(),
+            devices: &devices,
+            grounds: &["vss".to_string()].into(),
+            resistors,
+            capacitors,
+            diodes: &BTreeMap::new(),
+            children: Children {
+                instances: &BTreeMap::new(),
+                cells: &BTreeMap::new(),
+                differing: &BTreeSet::new(),
+                modules: &BTreeMap::new(),
+                subcells: &BTreeMap::new(),
+            },
+            matched: &BTreeSet::new(),
+            current: &[],
+            single: &[],
+            untaken: &BTreeMap::new(),
+            uncontacted: &crate::uncontacted::Circuit::default(),
+            script: false,
+            rows: (0x5e57, PLACED.fetch_add(1, Ordering::Relaxed)),
+            fill_groups: &[],
+            units: &BTreeMap::new(),
+        };
+        super::place(&given, rows, &[], None, &[], &[], images)
+    }
+
+    #[test]
+    fn tap_up_places_tap_above_and_mirrors_halves_on_both_pdks() {
+        for pdk in ["sky130A", "gf180mcuD"] {
+            let t = tech(pdk);
+            let resistors = BTreeMap::from([
+                ("R1".to_string(), resistor(&t, "vdd", "outp", 4000, 1)),
+                ("R2".to_string(), resistor(&t, "vdd", "outn", 4000, 1)),
+            ]);
+            let rows = [row(
+                "loads",
+                &["R1"],
+                Some(&["R2"]),
+                "up",
+                &[],
+                &[],
+                "r.stk:1",
+            )];
+            let placed = place_with(pdk, &resistors, &BTreeMap::new(), &rows, &[])
+                .expect("tap='up' mirrored resistor row places");
+            let rail = placed.rows[0].rail.as_ref().expect("tap rail").rect;
+            let body = &t.pdk().layout.resistors[0].body;
+            let bodies: Vec<Rect> = placed
+                .shapes
+                .iter()
+                .filter(|s| s.layer == *body)
+                .map(|s| s.rect)
+                .collect();
+            assert_eq!(bodies.len(), 2, "{pdk}");
+            for rect in &bodies {
+                assert!(rect.y1 < rail.y0, "{pdk}: body {rect:?} below rail {rail:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn check_images_accepts_opposite_taps_and_refuses_mismatches() {
+        for pdk in ["sky130A", "gf180mcuD"] {
+            let t = tech(pdk);
+            let resistors = BTreeMap::from([
+                ("R1".to_string(), resistor(&t, "vdd", "outp", 4000, 1)),
+                ("R2".to_string(), resistor(&t, "vdd", "outn", 4000, 1)),
+                ("R3".to_string(), resistor(&t, "vdd", "outp", 4000, 1)),
+                ("R4".to_string(), resistor(&t, "vdd", "outn", 4000, 1)),
+                ("Rlong".to_string(), resistor(&t, "vdd", "outn", 8000, 1)),
+                ("Rtwo".to_string(), resistor(&t, "vdd", "outn", 4000, 2)),
+            ]);
+            let cap_rules = &t.pdk().layout.capacitors[0];
+            let capacitors = BTreeMap::from([(
+                "C1".to_string(),
+                Capacitor {
+                    a: "outp".to_string(),
+                    b: "vss".to_string(),
+                    cell: cap_rules.cell.clone(),
+                    width: 5000,
+                    length: 5000,
+                    multiplier: 1,
+                },
+            )]);
+
+            // Upright mirror_y with opposite taps passes.
+            let upright = [
+                row("top", &["R1", "R3"], None, "down", &[], &[], "r.stk:1"),
+                row(
+                    "bot",
+                    &["R2", "R4"],
+                    None,
+                    "up",
+                    &["R2", "R4"],
+                    &[],
+                    "r.stk:2",
+                ),
+            ];
+            place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &upright,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .expect("upright mirror_y passes");
+
+            // Quarter-turned 90/90 under mirror_y passes.
+            let q_my = [
+                row("top", &["R1"], None, "down", &[], &[("R1", 90)], "r.stk:1"),
+                row("bot", &["R2"], None, "up", &[], &[("R2", 90)], "r.stk:2"),
+            ];
+            place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &q_my,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .expect("quarter-turned mirror_y passes");
+
+            // Quarter-turned 90/270 under half_turn passes (even width).
+            let q_ht = [
+                row("top", &["R1"], None, "down", &[], &[("R1", 90)], "r.stk:1"),
+                row("bot", &["R2"], None, "up", &[], &[("R2", 270)], "r.stk:2"),
+            ];
+            place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &q_ht,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: true,
+                }],
+            )
+            .expect("quarter-turned half_turn passes");
+
+            // Refusal: self-image.
+            let self_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &[row("top", &["R1"], None, "down", &[], &[], "r.stk:1")],
+                &[RowImage {
+                    a: 0,
+                    b: 0,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{self_err:?}").contains("can't be its own top-to-bottom image"),
+                "{pdk}: {self_err:?}"
+            );
+
+            // Refusal: same tap side.
+            let same_tap = [
+                row("top", &["R1"], None, "down", &[], &[], "r.stk:1"),
+                row("bot", &["R2"], None, "down", &["R2"], &[], "r.stk:2"),
+            ];
+            let tap_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &same_tap,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{tap_err:?}").contains("their taps both stand down"),
+                "{pdk}: {tap_err:?}"
+            );
+
+            // Refusal: mismatched length.
+            let diff_len = [
+                row("top", &["R1"], None, "down", &[], &[], "r.stk:1"),
+                row("bot", &["Rlong"], None, "up", &["Rlong"], &[], "r.stk:2"),
+            ];
+            let len_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &diff_len,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{len_err:?}").contains("differ, so their rows can't be images"),
+                "{pdk}: {len_err:?}"
+            );
+
+            // Refusal: mismatched strip count (multiplier).
+            let diff_m = [
+                row("top", &["R1"], None, "down", &[], &[], "r.stk:1"),
+                row("bot", &["Rtwo"], None, "up", &["Rtwo"], &[], "r.stk:2"),
+            ];
+            let m_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &diff_m,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{m_err:?}").contains("differ, so their rows can't be images"),
+                "{pdk}: {m_err:?}"
+            );
+
+            // Refusal: resistor row paired with capacitor row.
+            let mixed = [
+                row("top", &["R1"], None, "down", &[], &[], "r.stk:1"),
+                Native::Capacitors(Capacitors {
+                    names: vec!["C1".to_string()],
+                    name: Value::from("cap"),
+                    contacts: Value::from("left"),
+                    turned: Vec::new(),
+                    source: Some("r.stk:2".to_string()),
+                }),
+            ];
+            let mix_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &mixed,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{mix_err:?}")
+                    .contains("both are rows of a capacitor or of capacitor units, or both are rows of resistors"),
+                "{pdk}: {mix_err:?}"
+            );
+        }
+    }
 }

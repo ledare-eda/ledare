@@ -173,9 +173,8 @@ pub fn height(frame: &str, heights: &[(&AxisHeight, Vec<Source>)]) -> Result<i12
                 words: format!(
                     "{} asks for the frame `{frame}`'s fill mirrored top to bottom, but nothing \
                      establishes the height about which: it pairs no node, makes no rail its own \
-                     image, and makes no two rows of a capacitor each other's images; pair \
-                     something under it, or draw a rail or a pair of rows of a capacitor on its \
-                     axis",
+                     image, and makes no two passive rows each other's images; pair something \
+                     under it, or draw a rail or a pair of capacitor or resistor rows on its axis",
                     axis.statement
                 ),
             });

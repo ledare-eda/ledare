@@ -359,8 +359,9 @@ impl Expansion<'_> {
         self.own_tap(row.body, "a row of resistors'");
         let name = Value::Str(self.label(id));
         let text = &row.pattern.text;
-        let (left, right) = rows_declarations::resistors(text, None).unwrap_or_else(|wrong| {
-            self.refused(id, &rows_declarations::resistors_call(text, &name), wrong);
+        let tap = Value::from("down");
+        let (left, right) = rows_declarations::resistors(text, None, &tap).unwrap_or_else(|wrong| {
+            self.refused(id, &rows_declarations::resistors_call(text, &name, &tap), wrong);
             (row.pattern.left.clone(), row.pattern.right.clone())
         });
         // Its units' half turns are its `flipped`, and its quarter turns
@@ -376,6 +377,7 @@ impl Expansion<'_> {
             left,
             right,
             name,
+            tap,
             flipped: Value::Tuple(
                 turns
                     .flipped

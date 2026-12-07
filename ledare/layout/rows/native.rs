@@ -1332,6 +1332,7 @@ fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> 
         .map(|n| (n.clone(), given.resistors[n].clone()))
         .collect();
     let matched: Vec<String> = given.matched.iter().cloned().collect();
+    let tap = declaration.tap.str().unwrap_or("down");
     let drawing = passives::resistors(
         tech,
         given.least,
@@ -1339,7 +1340,7 @@ fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> 
         &declaration.flipped_names,
         &declaration.turned,
         &matched,
-        "down",
+        tap,
     )
     .map_err(|e| match e {
         devices::Error::Passives(words) => Error::Rows(format!("{code}: {words}")),
@@ -1417,9 +1418,17 @@ fn check_mirrored(
             [r.a.clone(), r.b.clone()]
         })
         .collect();
+    let tap_up = declaration.tap.str() == Some("up");
     let resistor: Vec<&Shape> = shapes
         .iter()
-        .filter(|s| (s.layer == body || nets.contains(&s.net)) && s.rect.y0 > rail.y1)
+        .filter(|s| {
+            (s.layer == body || nets.contains(&s.net))
+                && if tap_up {
+                    s.rect.y1 < rail.y0
+                } else {
+                    s.rect.y0 > rail.y1
+                }
+        })
         .collect();
     let drawn: BTreeSet<(String, Rect)> =
         resistor.iter().map(|s| (s.layer.clone(), s.rect)).collect();
@@ -1444,22 +1453,23 @@ fn check_mirrored(
 
 /// That each two of the frame's `rows` that a symmetry statement of it
 /// makes each other's images, `images` (declarations.proto's
-/// `DeclaredFrame.images`), are rows of a capacitor or of capacitor units
-/// and mirror images as drawn, of `drawings`, each passive row's drawing by
-/// its name in its own coordinates: the one's shapes that have a net, its
-/// conductors and cuts, turned top to bottom about the middle of their box,
-/// and across x about the axis, x = 0, where the pair is `across`, are the
-/// other's, by layer and box, each row's box taken where it stands top to
-/// bottom. The markers, which have no net, aren't compared, as gf180mcuD's
-/// `mim_l_mk` stands at y = 0 of every row of a capacitor's drawing, so
-/// that two rows of one `contacts` side are images under `mirror_y`
-/// (decisions/routing.md, "A row of a capacitor is drawn as
-/// `passives.capacitor` draws one, ..."); and the nets are the rows' pairs'
-/// check's (`rows_inputs::check_pairs_among`), as a mirrored row of
+/// `DeclaredFrame.images`), are rows of a capacitor, of capacitor units or
+/// of resistors, and mirror images as drawn, of `drawings`, each passive
+/// row's drawing by its name in its own coordinates: the one's shapes that
+/// have a net, its conductors and cuts, turned top to bottom about the
+/// middle of their box, and across x about the axis, x = 0, where the pair
+/// is `across`, are the other's, by layer and box, each row's box taken
+/// where it stands top to bottom. The markers, which have no net, aren't
+/// compared, as gf180mcuD's `mim_l_mk` stands at y = 0 of every row of a
+/// capacitor's drawing, so that two rows of one `contacts` side are images
+/// under `mirror_y` (decisions/routing.md, "A row of a capacitor is drawn
+/// as `passives.capacitor` draws one, ..."); and the nets are the rows'
+/// pairs' check's (`rows_inputs::check_pairs_among`), as a mirrored row of
 /// resistors' are ([`check_mirrored`]). Refused after the upper row's
 /// source and its code, saying on which layers the two differ; a pair of
-/// rows that are no capacitor's, or that the frame hasn't, after `what`,
-/// the frame's call, as only a message written by hand holds one.
+/// rows that aren't alike among capacitors/units or resistors, a row of
+/// resistors paired with itself, or an index that the frame hasn't, after
+/// `what`, the frame's call, as only a message written by hand holds one.
 fn check_images(
     given: &Given<'_>,
     rows: &[Native],
@@ -1467,7 +1477,6 @@ fn check_images(
     drawings: &[(String, Drawing)],
     what: &str,
 ) -> Placing<()> {
-    let capacitor = |row: &Native| matches!(row, Native::Capacitors(_) | Native::CapacitorUnits(_));
     for image in images {
         let (Some(a), Some(b)) = (rows.get(image.a), rows.get(image.b)) else {
             return refused(format!(
@@ -1479,19 +1488,80 @@ fn check_images(
             ));
         };
         let source = |row: &Native| row.source().map(str::to_string);
-        if !capacitor(a) || !capacitor(b) {
+        let alike = matches!(
+            (a, b),
+            (
+                Native::Capacitors(_) | Native::CapacitorUnits(_),
+                Native::Capacitors(_) | Native::CapacitorUnits(_),
+            ) | (Native::Resistors(_), Native::Resistors(_))
+        );
+        if !alike {
             return refused(located(
                 &source(a),
                 &format!(
                     "{} and {}: {what}'s rows are made each other's images by a symmetry \
-                     statement only where both are rows of a capacitor or of capacitor units",
+                     statement only where both are rows of a capacitor or of capacitor units, or \
+                     both are rows of resistors",
                     a.code(),
                     b.code()
                 ),
             ));
         }
-        // A row's shapes that have a net, by layer and box, with the box
-        // of them all.
+        if image.a == image.b
+            && let Native::Resistors(r) = a
+        {
+            return refused(located(
+                &source(a),
+                &format!(
+                    "{} is its own image under a symmetry statement of its frame, but a row of \
+                     resistors' tap stands on one side ({}), so it can't be its own \
+                     top-to-bottom image",
+                    a.code(),
+                    r.tap.str().unwrap_or("down")
+                ),
+            ));
+        }
+        // Two rows of resistors of different cells can share netted shapes
+        // (heads and tap) while differing in marker or body layer; refuse
+        // mismatched cells before comparing shapes.
+        if let (Native::Resistors(ra), Native::Resistors(rb)) = (a, b)
+            && let (Some(fa), Some(fb)) = (
+                ra.left.first().and_then(|n| given.resistors.get(n)),
+                rb.left.first().and_then(|n| given.resistors.get(n)),
+            )
+            && fa.cell != fb.cell
+        {
+            return refused(located(
+                &source(a),
+                &format!(
+                    "{} and {}: a symmetry statement of {} makes them each other's images, \
+                     but {} draws {} and {} draws {}, so their rows can't be images",
+                    a.code(),
+                    b.code(),
+                    what,
+                    a.name(),
+                    fa.cell,
+                    b.name(),
+                    fb.cell
+                ),
+            ));
+        }
+        let body_layer = |row: &Native| -> Option<&str> {
+            let Native::Resistors(r) = row else {
+                return None;
+            };
+            let first = given.resistors.get(r.left.first()?)?;
+            given
+                .tech
+                .pdk()
+                .layout
+                .resistors
+                .iter()
+                .find(|rule| rule.cell == first.cell)
+                .map(|rule| rule.body.as_str())
+        };
+        // A row's shapes that have a net (plus the resistor body layer for a
+        // row of resistors), by layer and box, with the box of them all.
         let netted = |row: &Native| -> Placing<(Vec<(String, Rect)>, Rect)> {
             let name = row.name();
             let drawing = drawings
@@ -1499,10 +1569,11 @@ fn check_images(
                 .find(|(n, _)| *n == name)
                 .map(|(_, d)| d)
                 .expect("a passive row's drawing");
+            let body = body_layer(row);
             let shapes: Vec<(String, Rect)> = drawing
                 .shapes
                 .iter()
-                .filter(|s| !s.net.is_empty())
+                .filter(|s| !s.net.is_empty() || body == Some(s.layer.as_str()))
                 .map(|s| (s.layer.clone(), s.rect))
                 .collect();
             let bound = devices::bounding(shapes.iter().map(|(_, r)| *r))?;
@@ -1607,6 +1678,64 @@ fn check_images(
                 w1, l1, w2, l2
             )
         });
+        let resistor_words = match (a, b) {
+            (Native::Resistors(ra), Native::Resistors(rb)) => {
+                let (na, nb) = (ra.names(), rb.names());
+                if ra.tap == rb.tap {
+                    Some(format!(
+                        "; their taps both stand {}: write one's `tap` the other way",
+                        ra.tap.str().unwrap_or("down")
+                    ))
+                } else if na.len() != nb.len() {
+                    Some(format!(
+                        "; {} draws {} {} and {} draws {}, so their rows can't be images",
+                        a.name(),
+                        na.len(),
+                        if na.len() == 1 {
+                            "resistor"
+                        } else {
+                            "resistors"
+                        },
+                        b.name(),
+                        nb.len()
+                    ))
+                } else {
+                    na.iter().enumerate().find_map(|(i, x)| {
+                        let j = if image.across { nb.len() - 1 - i } else { i };
+                        let y = &nb[j];
+                        let (rx, ry) = (given.resistors.get(x)?, given.resistors.get(y)?);
+                        let s1 = (&rx.cell, rx.width, rx.length, rx.multiplier);
+                        let s2 = (&ry.cell, ry.width, ry.length, ry.multiplier);
+                        (s1 != s2).then(|| {
+                            format!(
+                                "; {x} ({}, {} by {} nm, {} {}) and {y} ({}, {} by {} nm, {} {}) \
+                                 differ, so their rows can't be images",
+                                rx.cell,
+                                rx.width,
+                                rx.length,
+                                rx.multiplier,
+                                if rx.multiplier == 1 {
+                                    "strip"
+                                } else {
+                                    "strips"
+                                },
+                                ry.cell,
+                                ry.width,
+                                ry.length,
+                                ry.multiplier,
+                                if ry.multiplier == 1 {
+                                    "strip"
+                                } else {
+                                    "strips"
+                                }
+                            )
+                        })
+                    })
+                }
+            }
+            _ => None,
+        };
+        let size_words = size_words.or(resistor_words);
         let hint = match (a, b, oriented) {
             _ if size_words.is_some() => "",
             (_, _, Some(true)) => {
@@ -1627,6 +1756,11 @@ fn check_images(
                  sides and their units stand at mirrored places, alike in size, each turned as \
                  its image's turn mirrored, and their plates' middles and arrays of cuts \
                  reflect onto the grid"
+            }
+            (Native::Resistors(_), Native::Resistors(_), _) => {
+                "; two rows of resistors are images where their taps stand on opposite sides and \
+                 their resistors stand at mirrored places, alike in size and strip count, with \
+                 matching quarter turns (and opposite horizontal turns 90/270 under a half_turn)"
             }
             _ => "",
         };

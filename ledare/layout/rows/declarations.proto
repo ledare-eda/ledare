@@ -93,13 +93,13 @@ message DeclaredFrame {
   repeated StatedGap gaps = 3;
   // An item given among the frames that is no frame.
   bool other = 4;
-  // The pairs of its rows of a capacitor that a symmetry statement of the
-  // frame turns top to bottom onto each other (Stick's `mirror_y`, and its
-  // `half_turn` about the frame's axis), each two once, by their places in
-  // `rows`; a row that a statement turns onto itself, the middle band of an
-  // odd number, is its own image. The rows' placement holds each two to be
-  // mirror images as drawn, and the rows' pairs' check takes their
-  // capacitors as pictured, the one the other's image
+  // The pairs of its rows of a capacitor, of capacitor units or of resistors
+  // that a symmetry statement of the frame turns top to bottom onto each other
+  // (Stick's `mirror_y`, and its `half_turn` about the frame's axis), each two
+  // once, by their places in `rows`; a row of a capacitor that a statement
+  // turns onto itself, the middle band of an odd number, is its own image. The
+  // rows' placement holds each two to be mirror images as drawn, and the rows'
+  // pairs' check takes their devices as pictured, the one the other's image
   // (decisions/rows.md, "A row's axis mirrors the schematic's pairs.").
   repeated RowImage images = 5;
 }
@@ -171,6 +171,9 @@ message Resistors {
   // The resistors turned a quarter, 90 or 270, each once, in the order
   // given: each lies across, its ends at its left and its right.
   repeated Turn turned = 7;
+  // The side of the resistors that their own substrate tap stands on:
+  // "down" (below the resistors) or "up" (above them).
+  Value tap = 8;
 }
 
 // A row of one capacitor (`capacitors`).

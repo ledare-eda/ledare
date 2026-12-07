@@ -101,7 +101,7 @@ def _compensation() -> native.Frame:
     return native.frame(
         "compensation",
         native.Capacitors(("CC",), "cc", "left"),
-        native.resistors("RZ", name="rz", flipped=("RZ",)),
+        native.resistors("RZ", name="rz", tap="down", flipped=("RZ",)),
     )
 
 
@@ -1057,7 +1057,7 @@ class MisuseTest(unittest.TestCase):
         mosfets, resistors, capacitors = _devices(tech)
         second = native.frame(
             "second",
-            native.resistors("RZ", name="rz"),
+            native.resistors("RZ", name="rz", tap="down"),
             tap("vdd", name="power2"),
             row("MP2 MX", name="source", sd="up"),
             row("MN2", name="driver", sd="down"),
@@ -1085,7 +1085,7 @@ class MisuseTest(unittest.TestCase):
         self.assertEqual(
             listing,
             "Rows of frame('second', ...):\n"
-            "    resistors('RZ', name='rz'),  # frames[1].rows[0]\n"
+            "    resistors('RZ', name='rz', tap='down'),  # frames[1].rows[0]\n"
             '    tap("vdd", name="power2"),  # frames[1].rows[1]\n'
             '    row("MP2 MX", sd="up", name="source"),  # frames[1].rows[2]\n'
             '    row("MN2", sd="down", name="driver"),  # frames[1].rows[3]\n'

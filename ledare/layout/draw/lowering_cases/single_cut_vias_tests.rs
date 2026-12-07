@@ -31,9 +31,9 @@ fn block(pdk: &str) -> (&'static str, &'static str) {
             "segment_bend_fc79c266e919",
             "Rows:\nNative frames, left to right, aligned at the middles of rows r0, r1_lift's \
             rails; gaps between them (nm): (2360,), stated as (2360,):\nframe 'r0', its axis at \
-            x = 0 um:\n  resistors('R0', name='r0'): active x = -0.9 to 0.9 um, y = -1.68 to 6.62 \
+            x = 0 um:\n  resistors('R0', name='r0', tap='down'): active x = -0.9 to 0.9 um, y = -1.68 to 6.62 \
             um\n  minimum gaps (nm): ()\nframe 'r1', its axis at x = 4.48 um:\n  \
-            resistors('R1', name='r1'): active x = 3.58 to 5.38 um, y = 9.52 to 17.82 um\n  \
+            resistors('R1', name='r1', tap='down'): active x = 3.58 to 5.38 um, y = 9.52 to 17.82 um\n  \
             tap(\"vss\", name=\"r1_lift\"): active x = 3.42 to 5.54 um, y = -1.67 to -1.31 \
             um\n  minimum gaps (nm): (10670,)",
         ),
@@ -41,9 +41,9 @@ fn block(pdk: &str) -> (&'static str, &'static str) {
             "segment_bend_954b147d49ce",
             "Rows:\nNative frames, left to right, aligned at the middles of rows r0, r1_lift's \
             rails; gaps between them (nm): (2520,), stated as (2520,):\nframe 'r0', its axis at \
-            x = 0 um:\n  resistors('R0', name='r0'): active x = -0.635 to 0.635 um, y = -2.805 \
+            x = 0 um:\n  resistors('R0', name='r0', tap='down'): active x = -0.635 to 0.635 um, y = -2.805 \
             to 8.08 um\n  minimum gaps (nm): ()\nframe 'r1', its axis at x = 4.04 um:\n  \
-            resistors('R1', name='r1'): active x = 3.405 to 4.675 um, y = 10.85 to 21.735 \
+            resistors('R1', name='r1', tap='down'): active x = 3.405 to 4.675 um, y = 10.85 to 21.735 \
             um\n  tap(\"vss\", name=\"r1_lift\"): active x = 3.28 to 4.8 um, y = -2.73 to \
             -2.56 um\n  minimum gaps (nm): (13285,)",
         ),

@@ -489,6 +489,7 @@ fn resistor_row(name: &str, dev: &str) -> DeclaredRow {
         row: Some(declared_row::Row::Resistors(Box::new(Resistors {
             left: vec![dev.into()],
             name: str_value(name),
+            tap: str_value("down"),
             ..Default::default()
         }))),
         ..Default::default()

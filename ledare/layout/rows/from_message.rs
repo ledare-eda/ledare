@@ -139,6 +139,7 @@ fn row_of(row: &message::DeclaredRow, at: &str) -> Read<Native> {
         }
         Native::Resistors(r) => {
             r.name = text(&r.name, &what("name"))?;
+            r.tap = one_of(&r.tap, &["down", "up"], || what("tap"))?;
             let flipped = names(&r.flipped, &what("flipped"))?;
             r.flipped_names = flipped.clone();
             r.flipped = Value::Tuple(flipped.into_iter().map(Value::Str).collect());
