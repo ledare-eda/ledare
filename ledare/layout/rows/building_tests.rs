@@ -1230,8 +1230,11 @@ fn widths_of_orders_unique_widths_ascending() {
             images: vec![500, 2000],
         }
     );
-    // Two widths both too narrow for contacts: regardless of group order,
-    // building checks sorted unique widths and refuses the narrowest first.
+    // Low-level guard: when `build_mos` is called directly with two widths
+    // both too narrow for contacts, regardless of group order, building
+    // checks sorted unique widths and refuses the narrowest first.
+    // (Placement checks every row's finger widths up front and lists all
+    // offending devices; see `native_tests`.)
     let ab = mos_row(vec![sized("A", 200), sized("B", 100)], None, &[]);
     let ba = mos_row(vec![sized("B", 100), sized("A", 200)], None, &[]);
     let err_ab = build(&tech, &ab).unwrap_err();

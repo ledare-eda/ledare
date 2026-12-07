@@ -1791,12 +1791,18 @@ over every character), while reading a frame's name after its leading ASCII
 letter or `_` by Rust's `char::is_alphanumeric() || '_'` rather than CPython
 3.12's frozen Unicode 15.0.0 `\w` table (so no frame name accepted before is
 refused apart from Unicode-version deltas, without carrying a CPython character
-table); and a row's widths are checked as sorted unique widths
-(`building::Widths::of`), so that the narrowest too-narrow width is reported
-first deterministically. *Rejected:* `math.hypot` and `np.hypot` (libm's and
-Python's own algorithms, which round otherwise); `** 0.5` (libm's pow, which
-needn't round correctly); `Fraction` (no such type in Rust's standard library);
-`np.argpartition` (its ties fall as its algorithm leaves them).
+table); and a row's widths are passed sorted and unique (`building::Widths::of`)
+for gate-head clearance and as the low-level contact guard, while placement
+(`native::place` and `native::place_frames`) checks every transistor row's
+finger widths up front against `mos::least_contact_width` and refuses once with
+every offending device across all rows and frames, each at its row's source and
+declaration in deterministic order (frame order, row order, first-appearance
+order within each row), rather than stopping at the narrowest width inside
+`mos::contact_column` without naming the row or device. *Rejected:* `math.hypot`
+and `np.hypot` (libm's and Python's own algorithms, which round otherwise);
+`** 0.5` (libm's pow, which needn't round correctly); `Fraction` (no such type
+in Rust's standard library); `np.argpartition` (its ties fall as its algorithm
+leaves them).
 
 **The placement moves no row or frame further than 2^53 nm from its origin, and
 refuses a gap or a rail that would, so that its sums of a declaration's lengths

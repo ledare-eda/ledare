@@ -4210,3 +4210,197 @@ mod resistor_row_images {
         );
     }
 }
+
+/// Narrow finger widths are checked up front across all rows of a single
+/// frame and across all frames of a multi-frame layout, reporting every
+/// offending device once per row in deterministic order (frame order, row
+/// order, first-appearance order within each row), with the row's source
+/// and declaration, the finger width, the PDK's least contact width, and a
+/// hint to widen the fingers.
+#[test]
+fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let gf = tech("gf180mcuD");
+    let make = |polarity: Polarity, bulk: &str, width_nm: i64, fingers: i32| Mosfet {
+        d: "out".into(),
+        g: "in".into(),
+        s: bulk.into(),
+        b: bulk.into(),
+        cell: if polarity == Polarity::NMOS {
+            "nfet_03v3".into()
+        } else {
+            "pfet_03v3".into()
+        },
+        device_class: "core".into(),
+        polarity: polarity.into(),
+        finger_width_nm: width_nm,
+        length_nm: 280,
+        fingers,
+        multiplier: 1,
+        ..Default::default()
+    };
+    let devices: Devices = [
+        ("MP1".into(), make(Polarity::PMOS, "vdd", 300, 2)),
+        ("MP2".into(), make(Polarity::PMOS, "vdd", 360, 2)),
+        ("MN1".into(), make(Polarity::NMOS, "vss", 250, 2)),
+        ("MN2".into(), make(Polarity::NMOS, "vss", 220, 2)),
+        ("MN3".into(), make(Polarity::NMOS, "vss", 280, 1)),
+    ]
+    .into_iter()
+    .collect();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_units = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let given = Given {
+        tech: &gf,
+        least: LeastRows::default(),
+        devices: &devices,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        grounds: &grounds,
+        matched: &empty_set,
+        current: &[],
+        single: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        rows: (0, 0),
+        children: Children {
+            instances: &empty_inst,
+            cells: &empty_cells,
+            differing: &empty_set,
+            modules: &empty_mods,
+            subcells: &empty_sub,
+        },
+        fill_groups: &[],
+        units: &empty_units,
+        script: false,
+    };
+
+    let tap = |name: &str, net: &str| {
+        Native::Cell(CellRow::Taps(Taps {
+            name: name.into(),
+            ..Taps::on(net)
+        }))
+    };
+    let mos =
+        |name: &str, left: &[&str], right: Option<&[&str]>, sd: &str, source: Option<&str>| {
+            Native::Cell(CellRow::Transistors(Transistors {
+                name: name.into(),
+                left: left.iter().map(|s| (*s).to_string()).collect(),
+                right: right.map(|r| r.iter().map(|s| (*s).to_string()).collect()),
+                marks: Vec::new(),
+                sd: Value::from(sd),
+                dummies: Value::Int(0),
+                butted: Value::Bool(false),
+                source: source.map(str::to_string),
+            }))
+        };
+
+    // Single frame: two transistor rows, multiple widths (300, 250, 220 nm),
+    // one passing width (360 nm), and MN1 repeated across the mirror axis
+    // (listed once for that row). One row has a source, one has none.
+    let single_rows = vec![
+        tap("vdd", "vdd"),
+        mos("pmos", &["MP1", "MP2"], None, "up", Some("sampler.stk:10")),
+        mos(
+            "nmos",
+            &["MN1", "MN2"],
+            Some(&["MN2", "MN1"]),
+            "down",
+            Some("sampler.stk:18"),
+        ),
+        mos("tail", &["MN3"], None, "down", None),
+        tap("vss", "vss"),
+    ];
+    let err = place(&given, &single_rows, &[], None, &[], &[], &[]).unwrap_err();
+    assert_eq!(
+        err,
+        Failure::Error(Error::Rows(
+            [
+                "sampler.stk:10: row(\"MP1 MP2\", sd=\"up\", name=\"pmos\"): MP1 has fingers 300 nm \
+                 wide, too narrow for contacts on gf180mcuD (at least 360 nm); widen its fingers to \
+                 at least 360 nm",
+                "sampler.stk:18: row(\"MN1 MN2 | MN2 MN1\", sd=\"down\", name=\"nmos\"): MN1 has \
+                 fingers 250 nm wide, too narrow for contacts on gf180mcuD (at least 360 nm); widen \
+                 its fingers to at least 360 nm",
+                "sampler.stk:18: row(\"MN1 MN2 | MN2 MN1\", sd=\"down\", name=\"nmos\"): MN2 has \
+                 fingers 220 nm wide, too narrow for contacts on gf180mcuD (at least 360 nm); widen \
+                 its fingers to at least 360 nm",
+                "row(\"MN3\", sd=\"down\", name=\"tail\"): MN3 has fingers 280 nm wide, too narrow \
+                 for contacts on gf180mcuD (at least 360 nm); widen its fingers to at least 360 nm",
+            ]
+            .join("\n")
+        ))
+    );
+
+    // Multi-frame: offending devices in both frames are reported together in
+    // one refusal, in frame order left to right.
+    let left_frame = Frame {
+        name: "left".into(),
+        rows: vec![
+            tap("vdd_l", "vdd"),
+            mos("pmos_l", &["MP1"], None, "up", Some("amp.stk:12")),
+        ],
+        gaps: Vec::new(),
+        images: Vec::new(),
+    };
+    let right_frame = Frame {
+        name: "right".into(),
+        rows: vec![
+            mos("nmos_r", &["MN2", "MN3"], None, "down", Some("amp.stk:24")),
+            tap("vss_r", "vss"),
+        ],
+        gaps: Vec::new(),
+        images: Vec::new(),
+    };
+    let err = place_frames(
+        &given,
+        &[Some(left_frame), Some(right_frame)],
+        &[],
+        &Value::from("top"),
+        &[],
+        None,
+        None,
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        Failure::Error(Error::Rows(
+            [
+                "amp.stk:12: row(\"MP1\", sd=\"up\", name=\"pmos_l\"): MP1 has fingers 300 nm \
+                 wide, too narrow for contacts on gf180mcuD (at least 360 nm); widen its fingers to \
+                 at least 360 nm",
+                "amp.stk:24: row(\"MN2 MN3\", sd=\"down\", name=\"nmos_r\"): MN2 has fingers 220 nm \
+                 wide, too narrow for contacts on gf180mcuD (at least 360 nm); widen its fingers to \
+                 at least 360 nm",
+                "amp.stk:24: row(\"MN2 MN3\", sd=\"down\", name=\"nmos_r\"): MN3 has fingers 280 nm \
+                 wide, too narrow for contacts on gf180mcuD (at least 360 nm); widen its fingers to \
+                 at least 360 nm",
+            ]
+            .join("\n")
+        ))
+    );
+
+    // Boundary: a device at exactly the PDK's least contact width (360 nm on
+    // gf180mcuD) passes the finger-width check and places cleanly.
+    let ok_rows = vec![
+        tap("vdd", "vdd"),
+        mos("pmos_ok", &["MP2"], None, "up", Some("ok.stk:5")),
+    ];
+    place(&given, &ok_rows, &[], None, &[], &[], &[]).expect("360 nm fits contacts on gf180mcuD");
+}

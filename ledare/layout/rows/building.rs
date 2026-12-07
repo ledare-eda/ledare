@@ -84,9 +84,10 @@ fn unique(shapes: Vec<Shape>) -> Vec<Shape> {
 }
 
 /// What a row asks of its widths besides its groups: the groups' sorted
-/// unique widths, which says the narrowest first when checking whether a
-/// finger width fits its contacts (`RowOptions::widths`), of a row's
-/// groups and of its images.
+/// unique widths (`RowOptions::widths`), of a row's groups and of its
+/// images, used to size gate-head clearance and as the low-level contact
+/// guard (placement checks all rows' finger widths up front and lists
+/// every offending device).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Widths {
     pub groups: Vec<i64>,

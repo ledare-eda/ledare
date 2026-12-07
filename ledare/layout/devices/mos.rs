@@ -403,6 +403,14 @@ fn apart(
     Ok(ceil(gap, even)? * even)
 }
 
+/// The narrowest finger width that holds a contact column on `tech`:
+/// a contact's size and diffusion's end enclosure on both sides.
+pub fn least_contact_width(tech: &Tech) -> Result<i64> {
+    let contact = cut(tech, "contact")?.size_nm;
+    let ends = tech.enclosure("diff", "contact")?.ends;
+    plus(contact, times(2, ends)?)
+}
+
 /// The pitches of rows of gates `length` long.
 pub fn dimensions(tech: &Tech, least: LeastRows, length: i64) -> Result<Dimensions> {
     let contact = cut(tech, "contact")?.size_nm;

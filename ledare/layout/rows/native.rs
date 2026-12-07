@@ -3106,6 +3106,59 @@ fn tap_nets<'r>(rows: impl IntoIterator<Item = &'r Native>) -> impl Iterator<Ite
     })
 }
 
+/// Refuse any transistor row whose devices have fingers too narrow for a
+/// contact column on `tech`, listing every offending device across all
+/// `rows` in one refusal: each device once per row, in row order and
+/// first-appearance order within each row, at its row's source and
+/// declaration.
+fn check_finger_widths<'r>(
+    tech: &Tech,
+    devices: &Devices,
+    rows: impl IntoIterator<Item = &'r Native>,
+) -> Placing<()> {
+    let mut narrow: Vec<String> = Vec::new();
+    let mut least: Option<i64> = None;
+    for row in rows {
+        let Native::Cell(CellRow::Transistors(row)) = row else {
+            continue;
+        };
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for name in row.names() {
+            if !seen.insert(name.as_str()) {
+                continue;
+            }
+            let Some(mosfet) = devices.get(name) else {
+                continue;
+            };
+            if mosfet.device_class != "core" {
+                continue;
+            }
+            let min_width = match least {
+                Some(w) => w,
+                None => {
+                    let w = mos::least_contact_width(tech).map_err(Error::from)?;
+                    least = Some(w);
+                    w
+                }
+            };
+            if mosfet.finger_width_nm < min_width {
+                let row_code = CellRow::Transistors(row.clone()).code();
+                let words = format!(
+                    "{row_code}: {name} has fingers {} nm wide, too narrow for contacts on {} \
+                     (at least {min_width} nm); widen its fingers to at least {min_width} nm",
+                    mosfet.finger_width_nm,
+                    tech.name(),
+                );
+                narrow.push(located(&row.source, &words));
+            }
+        }
+    }
+    if !narrow.is_empty() {
+        return refused(narrow.join("\n"));
+    }
+    Ok(())
+}
+
 /// Validate and place one frame's rows (native.py's `_place`), with the
 /// meets between its rows of cells, and its rows that its symmetry
 /// statements make each other's images held to be mirror images as drawn
@@ -3240,6 +3293,7 @@ fn place_frame(
             });
         }
     }
+    check_finger_widths(tech, given.devices, rows)?;
     let rising: BTreeSet<usize> = breaks.iter().map(|k| cells.len() - k).collect();
     if !gaps.is_empty() && gaps.len() + 1 != rows.len() {
         return refused(format!(
@@ -4728,6 +4782,7 @@ fn frames_placed(
     // The units that no frame's rows draw, of the whole layout's count.
     let every: Vec<&Native> = frames.iter().flat_map(|f| &f.rows).collect();
     units_missing(given, &every, "place_frames")?;
+    check_finger_widths(tech, given.devices, every.iter().copied())?;
     // The series nodes that no frame's tap row takes, which every frame's
     // rows judge, as a tap row in one frame is a third thing on its net in
     // all of them (rows/uncontacted.rs's `untapped`, rule 2).
