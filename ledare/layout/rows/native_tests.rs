@@ -792,14 +792,14 @@ mod rows_of_cells {
             // its shapes and the cells' allow, on the grid: there, they ask
             // nothing more, and a grid step nearer, they ask for a move.
             let here = frame_alone(&found, 0);
-            let views = [facing_frame(&here)];
+            let views = [facing_frame(&here, &[])];
             let there = frame_alone(&found, 1);
             let asked = |dx: i64| {
                 placed::facing::clearance(
                     &tech,
                     LeastRows::default(),
                     &views,
-                    &facing_frame(&shifted(&there, dx, 0)),
+                    &facing_frame(&shifted(&there, dx, 0), &[]),
                 )
                 .expect("the rules")
             };
@@ -836,6 +836,141 @@ mod rows_of_cells {
                     .to_string()
             )))
         );
+    }
+
+    /// A frame of one row of cells, `row`, as `base`'s, its cells' shapes
+    /// `shapes`, each its layer, its rectangle and its `exclude_fill`
+    /// group, where they stand, and no shape of its own.
+    fn marked(base: &Placement, row: &str, shapes: &[(&str, Rect, Option<usize>)]) -> Placement {
+        let envelope = devices::bounding(shapes.iter().map(|(_, r, _)| *r)).expect("a box");
+        Placement {
+            rows: vec![Row {
+                name: row.to_string(),
+                offset: 0,
+                envelope,
+                ..base.rows[0].clone()
+            }],
+            shapes: Vec::new(),
+            cell_shapes: (shapes.iter())
+                .map(|&(layer, rect, group)| CellShape {
+                    shape: Shape::new(layer, rect, ""),
+                    row: row.to_string(),
+                    group,
+                    waived: true,
+                })
+                .collect(),
+            ..base.clone()
+        }
+    }
+
+    #[test]
+    fn a_frame_keeps_the_whole_space_where_its_groups_fill_exclusion_would_crowd_another() {
+        // On gf180mcuD, whose NDMY shapes keep 20 um apart or merge (DE.4):
+        // frame `one`'s marker of no group high up, frame `two`'s marker
+        // and stated area of an `exclude_fill` group low down, and frame
+        // `three`'s tall ones of the group. With the space between the
+        // group's markers waived, `three` would stand 14 um right of
+        // `two`, where the box that the group's statement draws over the
+        // two areas comes 1 um from `one`'s marker, which `finish` refuses:
+        // so `three`'s cells of the group keep the whole space instead,
+        // 20 um, at which no box joins them.
+        let tech = tech("gf180mcuD");
+        let base = placed("gf180mcuD", &[cells_row(&["X1"])]).expect("placed");
+        let r = Rect::new;
+        let (a, b, c) = (
+            r(0, 50_000, 5_000, 55_000),
+            r(6_000, 0, 11_000, 5_000),
+            r(0, 0, 5_000, 55_000),
+        );
+        let moved = [
+            marked(&base, "one", &[("ndmy", a, None)]),
+            marked(
+                &base,
+                "two",
+                &[("ndmy", b, Some(0)), ("pmndmy", b, Some(0))],
+            ),
+        ];
+        let three = marked(
+            &base,
+            "three",
+            &[("ndmy", c, Some(0)), ("pmndmy", c, Some(0))],
+        );
+        let waived = given("gf180mcuD", |given| clearance(given, &moved, &three)).expect("rules");
+        assert_eq!(waived, 25_000, "as far as `one`'s marker asks");
+        assert_eq!(
+            crowded(&tech, &moved, &shifted(&three, waived, 0)),
+            BTreeSet::from([0])
+        );
+        let (dx, at) = given("gf180mcuD", |given| {
+            placed_beside(given, &moved, &three, 0, 0, "frames")
+        })
+        .expect("placed");
+        assert_eq!(dx, b.x1 + 20_000);
+        assert!(at.cell_shapes.iter().all(|c| !c.waived));
+        assert!(crowded(&tech, &moved, &at).is_empty());
+        assert_eq!(
+            held_bridges(&tech, &[moved[1].clone(), at]),
+            vec![vec![], vec![]]
+        );
+    }
+
+    #[test]
+    fn a_frame_keeps_the_fill_exclusion_that_the_frames_before_it_draw_across_their_gap() {
+        // On gf180mcuD: frames `two` and `three` each with a cell of one
+        // `exclude_fill` group, their stated areas 14 um apart, `two`'s
+        // tall and `three`'s short, over which the group's statement draws
+        // one box, which `three` holds as it holds the area furthest
+        // right; and frame `four`'s marker of no group high up, which
+        // faces the box beyond `three`'s marker but not the marker: it
+        // keeps the box's space, where its facing of the markers alone
+        // would stand it nearer.
+        let tech = tech("gf180mcuD");
+        let base = placed("gf180mcuD", &[cells_row(&["X1"])]).expect("placed");
+        let r = Rect::new;
+        let (b, c, d) = (
+            r(0, 0, 5_000, 55_000),
+            r(19_000, 0, 24_000, 5_000),
+            r(0, 50_000, 5_000, 55_000),
+        );
+        let moved = [
+            marked(
+                &base,
+                "two",
+                &[("ndmy", b, Some(0)), ("pmndmy", b, Some(0))],
+            ),
+            marked(
+                &base,
+                "three",
+                &[("ndmy", c, Some(0)), ("pmndmy", c, Some(0))],
+            ),
+        ];
+        let four = marked(&base, "four", &[("ndmy", d, None)]);
+        assert_eq!(
+            held_bridges(&tech, &moved),
+            vec![
+                vec![],
+                vec![Bridge {
+                    layer: "ndmy".to_string(),
+                    rect: r(0, 0, 24_000, 55_000),
+                    group: 0,
+                    row: "three".to_string(),
+                }]
+            ]
+        );
+        let (dx, _) = given("gf180mcuD", |given| {
+            placed_beside(given, &moved, &four, 0, 0, "frames")
+        })
+        .expect("placed");
+        assert_eq!(dx, c.x1 + 20_000);
+        let views: Vec<_> = moved.iter().map(|p| facing_frame(p, &[])).collect();
+        let alone = placed::facing::clearance(
+            &tech,
+            LeastRows::default(),
+            &views,
+            &facing_frame(&four, &[]),
+        )
+        .expect("rules");
+        assert_eq!(alone, b.x1 + 20_000);
     }
 
     #[test]

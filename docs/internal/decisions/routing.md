@@ -3352,30 +3352,44 @@ decision 13: "so we don't have duplicate implementation"): where a frame's cells
 face another frame's, what cells side by side keep (`beside_cells`), and where
 they face another frame's rows, what a row of cells stacked with other rows
 keeps (`stacking::cells_gap`), beside `spacing.clearance`'s rules between any
-two shapes: the seam's table between their layers, a MIM capacitor's bottom
-plate's space by its piece, two cuts of a layer whose PDK holds its arrays
-further apart past the arrays' reach, two fill markers of cells of one
-`exclude_fill` group no space, and a row of transistors' or taps' implant and
-well out of the row of cells' box. Both the placement and the lowering read
-them, so they are pairs of shapes, each with its space, as the facing's are
-(`placed::cell_rules`, which rows/seams.rs and rows/stacking.rs call too): the
-arrays' reach ungated, as across rows, whose gaps a lowering widens, as it
-widens a gap between frames, which widens a cluster that the gate passed into an
-array; and the waiver of two markers of one group without its check that the box
-that their group draws keeps its space from other markers
-(`instances::waiver_holds`), which the frames' heights would decide, and which
-`finish` measures on the merged layer. The placement keeps the cells' shapes
-beside the rows' own (`Placement.cell_shapes`, each with its marker's group),
-none of which the drawing step draws, as it places the cells, and writes each
-frame's rows of cells and its markers' groups (placed.proto's `Frame.cells`,
-`fill_markers`); the lowering's request adds the cells' shapes to their frame's
-shapes (draw/lowering_request.rs). A frame of rows of cells aligns at a tap row
-that it holds, a substrate tie spanning its cells, or at its top or bottom, a
-row of cells having no rail of its own. A meet joins two rows of one frame,
-placed with that frame's rows; one whose rows stand in two frames is refused, as
-are cells abutting across frames, which nothing states: each frame stands as far
-from the ones before it as the rules between their shapes ask, and an instance
-is placed once across the frames. *Rejected:* another name than
+two shapes: the seam's table between their layers, the layers present those that
+the two shapes' rows draw, a row of cells' its cells' (as the stacking reads a
+row of cells and a row, and `beside_cells` the cells before a cell and the
+cell), a MIM capacitor's bottom plate's space by its piece, two cuts of a layer
+whose PDK holds its arrays further apart past the arrays' reach, two fill
+markers of cells of one `exclude_fill` group no space, and a row of transistors'
+or taps' implant and well out of the row of cells' box. Both the placement and
+the lowering read them, so they are pairs of shapes, each with its space, as the
+facing's are (`placed::cell_rules`, which rows/seams.rs, rows/stacking.rs and
+rows/instances.rs call too): the arrays' reach ungated, as across rows, whose
+gaps a lowering widens, as it widens a gap between frames, which widens a
+cluster that the gate passed into an array. The waiver of two markers of one
+group keeps the check that cells side by side make (`cell_rules::crowded`, which
+`instances::waiver_holds` calls too): where the box that a group's statement
+draws over its cells' stated areas, which a frame's cells form or grow with the
+frames before it where the frame stands, would stand nearer than the fill
+exclusion's space to another fill exclusion, the frame's cells of that group
+keep the whole space instead (rows/native.rs, `placed_beside`), and the
+placement refuses the frames where they keep it already and their areas still
+join; the check runs again where a lowering's solve placed the frames
+(`checked_apart`). The boxes that the frames' groups draw are among their
+shapes, each held by the frame of its area furthest right, which it grows with,
+and owned by that area's row (`held_bridges`), so that a later frame keeps its
+fill exclusions their space from a box as a cell keeps its from the box of the
+cells before it (`beside_cells`). The placement keeps the cells' shapes beside
+the rows' own (`Placement.cell_shapes`, each with its marker's group and whether
+its frame takes the waiver), none of which the drawing step draws, as it places
+the cells, and writes each frame's rows of cells, its markers' groups where it
+takes the waiver and the boxes that it holds (placed.proto's `Frame.cells`,
+`fill_markers`, `bridges`), so that the lowering keeps what the placement kept;
+the lowering's request adds the cells' shapes to their frame's shapes
+(draw/lowering_request.rs). A frame of rows of cells aligns at a tap row that it
+holds, a substrate tie spanning its cells, or at its top or bottom, a row of
+cells having no rail of its own. A meet joins two rows of one frame, placed with
+that frame's rows; one whose rows stand in two frames is refused, as are cells
+abutting across frames, which nothing states: each frame stands as far from the
+ones before it as the rules between their shapes ask, and an instance is placed
+once across the frames. *Rejected:* another name than
 proposals/done/composition.md's `frame` for the declaration, which its section 1
 left open: `stack`, `column` and `group` were the rows engine's or are a
 picture's already, and `frame` clashed with no name that `layout.py` exported,
@@ -3403,7 +3417,13 @@ seam's table holds); `beside_cells` and the stacking called as they stand, for a
 frame's clearance (they give how far, not which pairs, and the lowering, which
 holds each pair apart at the heights that it solves, depends on the facing's
 crate alone); a row of cells' shapes merged per layer before they are measured
-to cost (the user's decision 13).
+to cost (the user's decision 13); the waiver of two markers of one group without
+the check, the box left to `finish` (the review of step 7 placed a frame's
+grouped markers 14 um from another's on gf180mcuD, where their box came 1 um
+from a third frame's marker, which `finish` refuses); every layer of the two
+frames present in the seam's table (on gf180mcuD a resistor's marker in another
+row 100 um away held a pair of poly shapes 600 nm apart rather than 300 nm,
+which a pinned gap would inherit).
 
 **A gap between native rows is pinned, or at least a value, which the lowering
 widens to the room that the routing needs, holding it equal to its images under

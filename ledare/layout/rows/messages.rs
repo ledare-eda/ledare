@@ -1139,6 +1139,15 @@ fn placed_message(p: &Placement) -> message::Placed {
                         ..Default::default()
                     })
                     .collect(),
+                bridges: (f.bridges.iter())
+                    .map(|b| view::FillBridge {
+                        layer: b.layer.clone(),
+                        rect: rect_message(&b.rect),
+                        group: u32::try_from(b.group).unwrap_or(u32::MAX),
+                        row: b.row.clone(),
+                        ..Default::default()
+                    })
+                    .collect(),
                 ..Default::default()
             })
             .collect(),

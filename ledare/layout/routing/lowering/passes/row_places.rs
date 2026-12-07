@@ -858,7 +858,11 @@ fn between_frames<S: Solver + Clone>(
 /// which its rows of cells, its shapes, their cells' among them, and of each
 /// shape the row that owns it and its edges, as `placed`'s mappings give
 /// them, and of each fill marker of a cell of an `exclude_fill` group, its
-/// group, as the placement gives them (`Frame.fill_markers`).
+/// group, as the placement gives them (`Frame.fill_markers`); then the fill
+/// exclusions that it holds over its groups' stated areas
+/// (`Frame.bridges`), each owned by its row of cells, of its group where the
+/// frame's markers of the group keep no space (rows/native.rs,
+/// `facing_frame`).
 fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
     let rows = placed
         .rows
@@ -872,37 +876,39 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
             cells: frame.cells.contains(&r.name),
         })
         .collect();
-    let groups = if frame.fill_markers.is_empty() {
-        Vec::new()
-    } else {
-        (frame.shapes.iter())
-            .map(|s| {
-                (frame.fill_markers.iter())
-                    .find(|(layer, rect, _)| *layer == s.layer && *rect == s.rect)
-                    .map(|&(_, _, group)| group as usize)
-            })
-            .collect()
-    };
+    let mut groups: Vec<Option<usize>> = (frame.shapes.iter())
+        .map(|s| {
+            (frame.fill_markers.iter())
+                .find(|(layer, rect, _)| *layer == s.layer && *rect == s.rect)
+                .map(|&(_, _, group)| group as usize)
+        })
+        .collect();
+    let waived: BTreeSet<u32> = frame.fill_markers.iter().map(|&(_, _, g)| g).collect();
+    groups.extend(
+        (frame.bridges.iter()).map(|b| waived.contains(&b.group).then_some(b.group as usize)),
+    );
+    let bridges = frame.bridges.iter();
     rows_facing::Frame {
         rows,
-        shapes: frame
-            .shapes
-            .iter()
+        shapes: (frame.shapes.iter())
             .map(|s| spacing::Shape {
                 layer: &s.layer,
                 rect: s.rect,
                 net: &s.net,
             })
+            .chain(bridges.clone().map(|b| spacing::Shape {
+                layer: &b.layer,
+                rect: b.rect,
+                net: "",
+            }))
             .collect(),
-        owners: frame
-            .shapes
-            .iter()
+        owners: (frame.shapes.iter())
             .map(|s| placed.owners.get(s).map(String::as_str))
+            .chain(bridges.clone().map(|b| Some(b.row.as_str())))
             .collect(),
-        edges: frame
-            .shapes
-            .iter()
+        edges: (frame.shapes.iter())
             .map(|s| placed.edges.get(s).cloned())
+            .chain(bridges.map(|_| None))
             .collect(),
         groups,
     }
@@ -1114,6 +1120,27 @@ fn readable(placed: &Rows, frame: &lowered_rows::Frame, why: &str) -> Result<(),
             )));
         }
     }
+    // A fill exclusion that the frame holds, which moves with its row.
+    for (j, b) in frame.bridges.iter().enumerate() {
+        let what = format!(
+            "{why}: frame {}'s fill exclusion {j}, on {},",
+            frame.name, b.layer
+        );
+        let Some(own) = rows.iter().find(|r| r.name == b.row) else {
+            return Err(refused(format!(
+                "{what} is of row {}, which isn't the frame's",
+                b.row
+            )));
+        };
+        for y in [b.rect.y0, b.rect.y1] {
+            let edge = i128::from(y) - i128::from(own.offset);
+            if !in_64_bits(edge) {
+                return Err(refused(format!(
+                    "{what} has an edge {edge} nm above its row, {beyond}"
+                )));
+            }
+        }
+    }
     for r in &rows {
         if r.clearance == 0 {
             continue;
@@ -1159,7 +1186,15 @@ fn within_reach(
             .collect()
     };
     let (left_rows, right_rows) = (rows_of(left), rows_of(right));
-    let mut lefts: Vec<i64> = left.shapes.iter().map(|s| s.rect.x1).collect();
+    // The frames' shapes, and the fill exclusions that they hold, which
+    // `facing` reads as their shapes (`facing_frame`).
+    let held = |frame: &lowered_rows::Frame| -> Vec<Shape> {
+        (frame.shapes.iter().cloned())
+            .chain((frame.bridges.iter()).map(|b| Shape::new(&b.layer, b.rect, "")))
+            .collect()
+    };
+    let (left_shapes, right_shapes) = (held(left), held(right));
+    let mut lefts: Vec<i64> = left_shapes.iter().map(|s| s.rect.x1).collect();
     // A row that keeps a clearance from its envelope, and a row of cells,
     // whose box a row's implants and wells keep out of.
     lefts.extend(
@@ -1168,7 +1203,7 @@ fn within_reach(
             .filter(|r| r.clearance != 0 || left.cells.contains(&r.name))
             .map(|r| r.envelope.x1),
     );
-    let mut rights: Vec<i64> = right.shapes.iter().map(|s| s.rect.x0).collect();
+    let mut rights: Vec<i64> = right_shapes.iter().map(|s| s.rect.x0).collect();
     rights.extend(
         right_rows
             .iter()
@@ -1184,9 +1219,8 @@ fn within_reach(
         return Ok(());
     };
     let mut spaces: Vec<i64> = Vec::new();
-    for frame in [left, right] {
+    for frame in [&left_shapes, &right_shapes] {
         let shapes: Vec<spacing::Shape<'_>> = frame
-            .shapes
             .iter()
             .map(|s| spacing::Shape {
                 layer: &s.layer,
@@ -1198,19 +1232,20 @@ fn within_reach(
             spaces.push(o.space);
         }
     }
-    let layers = |frame: &lowered_rows::Frame| -> BTreeSet<String> {
-        frame.shapes.iter().map(|s| s.layer.clone()).collect()
-    };
-    let right_layers = layers(right);
+    let layers =
+        |frame: &[Shape]| -> BTreeSet<String> { frame.iter().map(|s| s.layer.clone()).collect() };
+    let right_layers = layers(&right_shapes);
     // Where a frame holds rows of cells, their shapes keep the seam's table
     // between layers and a bottom plate's piece's space too
-    // (`placed::cell_rules`), which reach no further than these.
+    // (`placed::cell_rules`), which reach no further than these: the table
+    // with every layer that either frame draws present, as a `when` of it
+    // only adds.
     let cells = !left.cells.is_empty() || !right.cells.is_empty();
-    let present: BTreeSet<&str> = (left.shapes.iter())
-        .chain(&right.shapes)
+    let present: BTreeSet<&str> = (left_shapes.iter())
+        .chain(&right_shapes)
         .map(|s| s.layer.as_str())
         .collect();
-    for a in &layers(left) {
+    for a in &layers(&left_shapes) {
         for b in &right_layers {
             spaces.push(spacing::layer_space(tech, a, b)?);
             if cells {
@@ -1228,9 +1263,9 @@ fn within_reach(
         }
     }
     if cells {
-        for frame in [left, right] {
-            let layers: Vec<&str> = frame.shapes.iter().map(|s| s.layer.as_str()).collect();
-            let rects: Vec<Rect> = frame.shapes.iter().map(|s| s.rect).collect();
+        for frame in [&left_shapes, &right_shapes] {
+            let layers: Vec<&str> = frame.iter().map(|s| s.layer.as_str()).collect();
+            let rects: Vec<Rect> = frame.iter().map(|s| s.rect).collect();
             spaces.extend(placed::cell_rules::bottom_plates(tech, &layers, &rects));
         }
     }

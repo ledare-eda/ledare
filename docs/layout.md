@@ -1499,7 +1499,15 @@ placed = place_rows([first, second, compensation], align = "top")
   the row's own stacking reads them, keep the frames apart by the rules above,
   each moving with its row, and the lowering keeps them so where it moves the
   frames, its frame-clearance pairs those of the cells' shapes that face a
-  neighbouring frame. So a large layout of frames side by side can be cut into
+  neighbouring frame. The seam's table between two facing shapes reads the
+  layers that their two rows draw, a row of cells' its cells'. Two fill markers
+  of cells that one `exclude_fill` groups, in two frames, keep no space where
+  the box that the statement then draws over their stated areas stands the fill
+  exclusion's space from every other marker and box, as cells side by side keep
+  theirs; else the frame's cells of that group keep the whole space, and the
+  frames are refused where their stated areas join even so. Such a box keeps
+  every later frame's markers its space, as it grows with the frame of its area
+  furthest right. So a large layout of frames side by side can be cut into
   subcells, each frame holding one, each lowered apart (see
   [Subcells](#subcells)). A frame of rows of cells aligns at a tap row that it
   holds, a substrate tie spanning its cells, or at its top or bottom: a row of

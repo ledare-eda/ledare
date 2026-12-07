@@ -1169,6 +1169,7 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
             shapes: vec![well.clone()],
             cells: Vec::new(),
             fill_markers: Vec::new(),
+            bridges: Vec::new(),
         })
         .into_iter()
         .collect();

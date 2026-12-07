@@ -21,10 +21,16 @@
 //! - the reach past which two cuts of a layer whose PDK holds an array's cuts
 //!   further apart stand, where they face across a seam that a lowering may
 //!   widen, which widens a cluster that it doesn't part into an array
-//!   ([`array_keep`]).
+//!   ([`array_keep`]);
+//! - the fill exclusion that an `exclude_fill` group's statement draws over
+//!   the box of its cells' stated areas that stand near each other
+//!   ([`bridges`]), and whether a box that cells form or grow stands its
+//!   space from every other fill exclusion ([`crowded`]), where the placement
+//!   waives the space between two markers of one group, which the layout
+//!   merges.
 
 use geometry::Rect;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use tech::{LeastRows, Tech};
 
 /// Of `rects`, each one's piece, by the index of one rectangle of it: the
@@ -253,4 +259,98 @@ pub fn array_keep_of(tech: &Tech, layer: &str) -> Option<i64> {
         .iter()
         .find(|c| c.name == layer && c.array_space_nm > 0)
         .map(|c| array_keep(tech, c.array_reach_nm, c.array_space_nm))
+}
+
+/// The PDK's fill exclusion (`LayoutRules.fill_exclusion`), the first layer
+/// of those that keep its fill out of an area that a block states
+/// fill-sensitive (`stated_fill_exclusions`), and the fill exclusion's space,
+/// where it has all three: GF180MCU's NDMY, PMNDMY and 20 um (DE.4). None on
+/// a PDK without them, as SKY130, which has no fill exclusion.
+pub fn fill_exclusion(tech: &Tech) -> Option<(&str, &str, i64)> {
+    let layout = &tech.pdk().layout;
+    let stated = layout.stated_fill_exclusions.first()?;
+    let space = tech.layer(&layout.fill_exclusion).ok()?.min_space_nm;
+    Some((layout.fill_exclusion.as_str(), stated.as_str(), space))
+}
+
+/// Of `areas`, each the group of an `exclude_fill` statement and a stated
+/// area of one of its cells, the box of each cluster of one group's areas, a
+/// cluster or a lone area joining another where its box stands nearer the
+/// other's than the fill exclusion's space, transitively, with its group:
+/// the fill exclusion that the group's statement draws over them
+/// (`fill_exclusion::bridges`), by group, then cluster. None on a PDK
+/// without a fill exclusion ([`fill_exclusion`]).
+pub fn bridges(tech: &Tech, areas: &[(usize, Rect)]) -> Vec<(usize, Rect)> {
+    let Some((_, _, space)) = fill_exclusion(tech) else {
+        return Vec::new();
+    };
+    let mut by_group: BTreeMap<usize, Vec<Rect>> = BTreeMap::new();
+    for &(group, area) in areas {
+        by_group.entry(group).or_default().push(area);
+    }
+    let square = u128::from(space.unsigned_abs()).pow(2);
+    let near = |a: &[Rect], b: &[Rect]| {
+        let (x, y) = (
+            Rect::bounding(a.iter().copied()).expect("a box"),
+            Rect::bounding(b.iter().copied()).expect("a box"),
+        );
+        x.squared_distance(&y).is_some_and(|d| d < square)
+    };
+    let mut found = Vec::new();
+    for (group, areas) in by_group {
+        let mut clusters: Vec<Vec<Rect>> = areas.into_iter().map(|a| vec![a]).collect();
+        'merge: loop {
+            for i in 0..clusters.len() {
+                for j in i + 1..clusters.len() {
+                    if near(&clusters[i], &clusters[j]) {
+                        let joined = clusters.remove(j);
+                        clusters[i].extend(joined);
+                        continue 'merge;
+                    }
+                }
+            }
+            break;
+        }
+        for cluster in clusters.into_iter().filter(|c| c.len() > 1) {
+            found.push((group, Rect::bounding(cluster).expect("a box")));
+        }
+    }
+    found
+}
+
+/// Of the boxes that [`bridges`] gives of `areas`, the groups of those that
+/// `theirs`, areas among `areas`, form or grow, a box holding one of `theirs`
+/// of its group, and that stand nearer than the fill exclusion's space
+/// (GF180MCU's DE.4, 20 um) to a shape of the fill exclusion among `markers`
+/// not of the box's group, or to another box. Each of `markers` is a shape
+/// on the fill exclusion with its group where its group's stated areas cover
+/// it (`fill_tags`), which the box merges, None of every other. One that
+/// touches or overlaps a box counts as nearer: the two would merge, and a
+/// merge alone doesn't show the merged outline free of notches, which this
+/// doesn't measure. `Layout.finish` measures what this doesn't see, on the
+/// fill exclusion of the cell and its blocks, merged.
+pub fn crowded(
+    tech: &Tech,
+    areas: &[(usize, Rect)],
+    theirs: &[(usize, Rect)],
+    markers: &[(Rect, Option<usize>)],
+) -> BTreeSet<usize> {
+    let Some((_, _, space)) = fill_exclusion(tech) else {
+        return BTreeSet::new();
+    };
+    let square = u128::from(space.unsigned_abs()).pow(2);
+    let near = |a: &Rect, b: &Rect| a.squared_distance(b).is_some_and(|d| d < square);
+    let boxes = bridges(tech, areas);
+    let mut found = BTreeSet::new();
+    for (k, (group, bridge)) in boxes.iter().enumerate() {
+        if !theirs.iter().any(|(g, a)| g == group && bridge.contains(a)) {
+            continue;
+        }
+        let crowds = (markers.iter()).any(|(r, tag)| *tag != Some(*group) && near(bridge, r))
+            || (boxes.iter().enumerate()).any(|(m, (_, other))| m != k && near(bridge, other));
+        if crowds {
+            found.insert(*group);
+        }
+    }
+    found
 }
