@@ -77,16 +77,8 @@ const FIXTURES: &[(&str, &[Frame])] = &[
         &[("first", true, false), ("second", true, false)],
     ),
     (
-        "cells_beside",
-        &[("first", true, false), ("second", true, false)],
-    ),
-    (
         "cells_axis",
-        &[
-            ("left", false, true),
-            ("bias", false, false),
-            ("right", false, true),
-        ],
+        &[("left", true, true), ("bias", false, false)],
     ),
 ];
 

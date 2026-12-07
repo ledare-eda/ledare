@@ -2,45 +2,77 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    `axes_level` with its left frame cut into a subcell, M1 over a substrate tie over M2, its own
-    image top to bottom under its own `mirror_y`, which records the height about which in its cell:
-    its placer's frame, the subcell alone between two ties of its own, relies on that height for its
-    strip's fill (`mirror_y(..., axis = stage)`), beside the bias frame and the right frame of M3
-    and M4 drawn in rows (proposals/frame_fill.md, step 7). The frame's correspondence, which pairs
-    the subcell's pins, gives the same height, as it must. The frames stand level at their bottom
-    ties, which the layout's straps join.
+    A frame that relies on its subcell's own axis height for its strip's fill
+    (proposals/frame_fill.md, step 7). The subcell, `quad`, draws M1 | M2 over a substrate tie over
+    M3 | M4, each pair about its own axis, the whole its own image top to bottom under its own
+    `mirror_y`, which records the height about which in its cell: its correspondence's centre and
+    its tie's, which agree. Its placer's frame holds it alone, its own image, and its `mirror_y`,
+    which pairs no node of its own, says that it relies on that height (`axis = stage`), the frame's
+    one source. Beside it, `axes_level`'s bias frame, which holds no pair and states nothing; the
+    two stand at their bottoms, the subcell's vss joined to the bias frame's rail by a strap across
+    the gap.
 """
 
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
-def stacked():
-    """M1 over the tie over M2, which pin every net that crosses the cut, vss by a column."""
+
+def quad():
+    """The two pairs, which pin every net that crosses the cut, vss by a column at each side."""
     return layout(
         frames = [
             frame(
                 columns = [
-                    vss_a := column("vss", to = ["top", "bottom"], pin = True),
-                    left_end(rail_au, upper_a, ground_a, lower_a, rail_al),
-                    right_end(rail_au, upper_a, ground_a, lower_a, rail_al),
+                    vl := column(
+                        "vss",
+                        width = pin_width,
+                        to = ["top", "bottom"],
+                        pin = True,
+                        why = """
+                            the placer's m4 lands on the pin by via3, whose m3 pad on sky130A is 320
+                            nm across, wider than m3's least; on gf180mcuD m3's least holds it
+                        """,
+                    ),
+                    left_end(top, upper, tie, lower, bottom),
+                    right_end(top, upper, tie, lower, bottom),
+                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
                 ],
                 rows = [
-                    rail_au := rail("vss", contacts(upper_a, "vss"), vss_a),
-                    t_aon := track(
-                        wire("outn1", contacts(upper_a, "outn1"), to = "left", pin = True),
+                    top := rail("vss", contacts(upper, "vss"), vl, vr),
+                    t_drains1 := track(
+                        wire("outn1", contacts(upper, "outn1"), to = "left", pin = True),
+                        wire("outp1", contacts(upper, "outp1"), to = "right", pin = True),
                     ),
-                    upper_a := row("M1", sd = "up"),
-                    t_agp := track(wire("inp1", gate(upper_a, "inp1"), to = "left", pin = True)),
-                    ground_a := rail("vss", vss_a),
-                    t_agn := track(wire("inn1", gate(lower_a, "inn1"), to = "left", pin = True)),
-                    lower_a := row("M2", sd = "down"),
-                    t_aop := track(
-                        wire("outp1", contacts(lower_a, "outp1"), to = "left", pin = True),
+                    upper := row("M1 | M2", sd = "up"),
+                    t_gates1 := track(
+                        wire("inp1", gate(upper, "inp1"), to = "left", pin = True),
+                        wire("inn1", gate(upper, "inn1"), to = "right", pin = True),
                     ),
-                    rail_al := rail("vss", contacts(lower_a, "vss"), vss_a),
+                    tie := rail("vss", vl, vr),
+                    t_gates2 := track(
+                        wire("inp2", gate(lower, "inp2"), to = "left", pin = True),
+                        wire("inn2", gate(lower, "inn2"), to = "right", pin = True),
+                    ),
+                    lower := row("M3 | M4", sd = "down"),
+                    t_drains2 := track(
+                        wire("outn2", contacts(lower, "outn2"), to = "left", pin = True),
+                        wire("outp2", contacts(lower, "outp2"), to = "right", pin = True),
+                    ),
+                    bottom := rail("vss", contacts(lower, "vss"), vl, vr),
                 ],
                 symmetry = [
-                    mirror_y(nets = schematic()),
+                    mirror_x(
+                        nets = {"inp1": "inn1", "outn1": "outp1", "inp2": "inn2", "outn2": "outp2"},
+                        columns = {vl: vr},
+                    ),
+                    mirror_y(
+                        nets = {"inp1": "inp2", "inn1": "inn2", "outn1": "outn2", "outp1": "outp2"},
+                    ),
                 ],
             ),
+        ],
+        statements = [
+            exact_gap(upper, tie, 10000),
+            exact_gap(tie, lower, 10000),
         ],
     )
 
@@ -49,22 +81,27 @@ layout(
     frames = [
         left := frame(
             columns = [
+                left_end(stage),
+                right_end(stage),
                 vss_l := column("vss"),
-                left_end(top_l, stage, bottom_l),
-                right_end(top_l, stage, bottom_l),
             ],
             rows = [
-                top_l := rail("vss", vss_l),
                 stage := cells(
-                    stacked(),
+                    quad(),
                     above = [
-                        t_v := track(wire("vss", vss_l, contacts(stage, "vss"), layer = "m4")),
+                        t_v := track(
+                            wire(
+                                "vss",
+                                contacts(stage, "vss"),
+                                vss_top := via(vss_l),
+                                layer = "m4",
+                            ),
+                        ),
                     ],
                 ),
-                bottom_l := rail("vss", vss_l),
             ],
             symmetry = [
-                mirror_y(nets = schematic(), axis = stage),
+                mirror_y(axis = stage),
             ],
         ),
         bias := frame(
@@ -82,35 +119,14 @@ layout(
                 strap("bias", contacts(bias_row, "bias"), gate(bias_row, "bias")),
             ],
         ),
-        right := frame(
-            columns = [
-                left_end(rail_bu, upper_b, ground_b, lower_b, rail_bl),
-                right_end(rail_bu, upper_b, ground_b, lower_b, rail_bl),
-                vss_b := column("vss"),
-            ],
-            rows = [
-                rail_bu := rail("vss", contacts(upper_b, "vss"), vss_b),
-                t_bon := track(wire("outn2", contacts(upper_b, "outn2"), to = "right", pin = True)),
-                upper_b := row("M3", sd = "up"),
-                t_bgp := track(wire("inp2", gate(upper_b, "inp2"), to = "right", pin = True)),
-                ground_b := rail("vss", vss_b),
-                t_bgn := track(wire("inn2", gate(lower_b, "inn2"), to = "right", pin = True)),
-                lower_b := row("M4", sd = "down"),
-                t_bop := track(wire("outp2", contacts(lower_b, "outp2"), to = "right", pin = True)),
-                rail_bl := rail("vss", contacts(lower_b, "vss"), vss_b),
-            ],
-            symmetry = [
-                mirror_y(nets = schematic()),
-            ],
-        ),
     ],
+    align = "bottom",
     straps = [
-        strap("vss", bottom_l, ground_c, layer = "m2"),
-        strap("vss", ground_c, rail_bl, layer = "m2"),
+        strap("vss", vss_ground := via(vss_l), ground_c, layer = "m2"),
     ],
     statements = [
+        above(vss_top, vss_ground),
         least_gap(left, bias, 6000),
-        least_gap(bias, right, 6000),
         pass_through(stage),
     ],
 )

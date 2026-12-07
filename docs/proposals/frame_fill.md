@@ -640,14 +640,14 @@ it, but the diagram's rows and tracks are fixed in its text.
    It needs nothing of steps 1 and 2 and can land beside them.
 4. **The block.** `fd_ota` with both layouts, passing with no known violation
    that the fill causes. Each layout met a gap of Ledare's:
-   - **4a, top to bottom, is held.** Rows of resistors can't be top-to-bottom
+   - **4a, top to bottom, was held.** Rows of resistors can't be top-to-bottom
      images, as each draws its tap on one side. A paired resistor must then
      stand in a row with an axis, and a row with an axis anywhere turns on the
      pairs check for every transistor row, which counts a `mirror_y`'s
      transistor rows as no pair (layout/rows/inputs.rs, `check_pairs_for`).
      Probes of both resistor arrangements were refused on both PDKs. Resistor
-     rows as top-to-bottom images would unblock it, but it is held until 4b
-     shows whether frames side by side of this size fit the lowering.
+     rows as top-to-bottom images would unblock it, and they are released: 4a is
+     drawn with a subcell per frame too, as its frames also stand side by side.
    - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
      its five frames lowers alone, but two together exhaust the decide pass's
      budget, and the full diagram left thousands of choices open, mostly tracks
@@ -656,9 +656,12 @@ it, but the diagram's rows and tracks are fixed in its text.
      frames side by side place no row of cells (layout/rows/native.rs,
      `place_frames`), which step 7 addresses. A simpler diagram, joining the
      frames only in the gaps rather than by a bus under every frame, is tried
-     first. If it doesn't fit, the user chooses between the lowering proving
-     neighbouring frames' tracks apart and frames side by side placing subcells
-     that hold capacitor units.
+     first. It didn't fit either: each frame lowers alone, and so do three of
+     the four pairs of neighbouring frames, but the input and output frames
+     together leave about 990 open orders, against about 600 for the pairs that
+     lower, and every three frames together fail on both PDKs
+     (notes/fd_ota_lowering/README.md on branch `t3/fd-ota-left-to-right-wip`).
+     So both layouts are drawn with a subcell per frame once step 7 lands.
 5. **Diagnosability of frames side by side.** Two problems that step 4b met,
    reproduced on branch `t3/fd-ota-left-to-right-wip` (its
    notes/fd_ota_lowering/README.md and the two diagrams beside it):
@@ -1545,6 +1548,10 @@ Of 2026-12-07:
     strip unmirrored were the others), and a parent states that it relies on it.
 16. **The lowering's scale for frames side by side is complementary**, not an
     alternative: worth doing if possible, after step 4b's measurements.
+17. **Both layouts of `fd_ota` are drawn with a subcell per frame**, as step
+    4b's simpler flat diagram exceeded the lowering's limits too. Resistor rows
+    as top-to-bottom images are released to unblock step 4a, and the lowering's
+    scale stays left for later.
 
 ## Open, to discuss
 
@@ -1682,8 +1689,8 @@ Of 2026-12-07:
   frames mirrored about a third's axis would mirror their strips about it.
 - The lowering proving neighbouring frames' tracks and columns apart cheaply, so
   that a flat layout of frames side by side scales: complementary to step 7's
-  subcells (the user's decision 16), to weigh once step 4b's measurements show
-  how far a flat diagram falls short.
+  subcells (the user's decision 16): step 4b's measurements showed two of
+  `fd_ota`'s frames already exceed the decide pass's budget.
 - A layout of one frame mirrored about its frame's axis height rather than the
   box's middle row, if the two ever differ.
 - A selector of a unit's terminal, for a row where one net is both pads' and

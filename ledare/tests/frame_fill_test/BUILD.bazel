@@ -55,12 +55,11 @@ _FIXTURES = {
     # beside transistors, each frame mirrored about its own axis.
     "capacitors_beside": "capacitors.schi.star",
     # Step 7's frames side by side that place rows of cells, and so subcells:
-    # `axes_level`'s left frame a subcell that is its own image top to
-    # bottom, whose own axis height its placer's frame relies on (`axis`).
-    "cells_axis": "stacked_pairs.schi.star",
-    # A frame of a subcell that draws a pair about its own axis beside
-    # `pairs_beside`'s frame of plain rows.
-    "cells_beside": "two_pairs.schi.star",
+    # a frame of a subcell beside a frame of plain rows, `axes_level`'s bias
+    # frame; the subcell of two pairs, each about its own axis, one over the
+    # other, its own image top to bottom, whose own axis height its placer's
+    # frame relies on (`axis`).
+    "cells_axis": "quad_pairs.schi.star",
     # Two frames side by side, each holding a subcell that draws its pair
     # about its own axis (R1 cut into subcells).
     "cells_pairs": "two_pairs.schi.star",
