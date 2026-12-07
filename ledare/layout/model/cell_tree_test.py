@@ -404,10 +404,15 @@ def _library(rng: random.Random, bad: float) -> cell_pb2.Library:
                     else rng.choice([45, -90, 360]),
                     mirror=rng.random() < 0.5,
                 )
-            for field in rng.sample(_RECORDS, rng.randrange(0, 6)):
-                for _ in range(rng.randrange(1, 3) if field.is_repeated else 1):
-                    _set(geometry, field, rng, 3, bad / 4)
-            if geometry.dummies and rng.random() >= bad:
+            # The records drawn from a stream of their own, seeded by one
+            # draw of `rng`, so that a field added to cell.proto changes
+            # the records alone, not the shapes, names and placements of
+            # every library after it, which each kind of outcome needs.
+            records = random.Random(rng.getrandbits(64))
+            for field in records.sample(_RECORDS, records.randrange(0, 6)):
+                for _ in range(records.randrange(1, 3) if field.is_repeated else 1):
+                    _set(geometry, field, records, 3, bad / 4)
+            if geometry.dummies and records.random() >= bad:
                 for dummy in geometry.dummies:
                     dummy.mosfet.SetInParent()
         cells.append(cell)
@@ -421,9 +426,13 @@ class MadeLibrariesTest(unittest.TestCase):
     """Seeded libraries of every turn, mirror, name and record."""
 
     def test_random_libraries_are_the_same_trees(self) -> None:
-        rng = random.Random(1234)
         outcomes: dict[str, int] = {}
-        for _ in range(3000):
+        # Some 6,000 libraries, as one in about 170 ends its walk past 64
+        # bits (18 of 3,000 when measured), so that more than 10 do.
+        for k in range(6000):
+            # A stream of each library's own, so that a change to what one
+            # library draws leaves every other library as it was.
+            rng = random.Random(f"1234/{k}")
             data = _library(rng, rng.choice([0.0, 0.05, 0.3])).SerializeToString()
             path = rng.choice(["", "T"])
             expected = python(data, path)
@@ -825,9 +834,14 @@ class NetsTest(unittest.TestCase):
         self.assertGreater(children, 15)
 
     def test_random_libraries_name_their_nets_as_cell_py_names_them(self) -> None:
-        rng = random.Random(4323)
         met: dict[str, int] = {}
-        for _ in range(2000):
+        # Some 40,000 libraries, as a composition past 64 bits that ends
+        # the walk comes about once in 4,000 (5 of 20,000 when measured).
+        for k in range(40_000):
+            # A stream of each library's own, so that a change to what one
+            # library draws, as a field added to cell.proto's records makes,
+            # leaves every other library as it was.
+            rng = random.Random(f"4323/{k}")
             bad = rng.choice([0.0, 0.05, 0.3])
             library = _library(rng, bad / 10)
             data = library.SerializeToString()
@@ -843,6 +857,8 @@ class NetsTest(unittest.TestCase):
             path = rng.choice(["", "T"])
             placed = python_placed(data, path, at)
             self.assertEqual(tree_placed(data, path, at), placed, data.hex())
+            if placed and placed[-1][0] == "overflow":
+                met["overflow"] = met.get("overflow", 0) + 1
             if made[0] == "made":
                 self.assertEqual(tree(data, path, at), python(data, path, at))
                 met["rooted"] = met.get("rooted", 0) + (at > 0)
@@ -853,8 +869,6 @@ class NetsTest(unittest.TestCase):
                 )
                 met["made"] = met.get("made", 0) + 1
                 met["ported"] = met.get("ported", 0) + bool(ported)
-                if placed and placed[-1][0] == "overflow":
-                    met["overflow"] = met.get("overflow", 0) + 1
         # Each kind is met, so that each is compared; a composition past 64
         # bits too, which `test_a_composition_past_64_bits_ends_the_walk`
         # makes.
