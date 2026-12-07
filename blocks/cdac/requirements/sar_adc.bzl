@@ -193,7 +193,11 @@ visibility(USERS)
 #
 # The switched-capacitor stage in front of the converter, whose amplifier
 # is the folded-cascode OTA or the Miller OTA (blocks/folded_cascode,
-# "Spec"):
+# "Spec"). The fully differential Miller OTA (blocks/fd_ota) takes the
+# stage's figures for the stage's fully differential form, each of its
+# outputs driving one of a fully differential DAC's two arrays and its
+# outputs' difference spanning the stage's full scale, but its supply
+# current, which is its own:
 #
 # converter_bits: the converter's resolution. The stage settles to half
 # its LSB, 2^-9 of the full scale, from which its amplifiers' specs
