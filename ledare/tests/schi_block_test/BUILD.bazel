@@ -105,7 +105,7 @@ no_judging_test(
 fixture_variant(
     name = "stage_long",
     block = ":stage",
-    has_layout = False,
+    layout = False,
     parameters = {pdk: {"load_length": {"um": 20}} for pdk in _PDKS},
 )
 

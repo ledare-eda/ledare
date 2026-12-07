@@ -79,7 +79,7 @@ fixture_block(
 fixture_variant(
     name = "scripted_long",
     block = ":scripted",
-    has_layout = False,
+    layout = False,
     parameters = {pdk: {"units": 5} for pdk in _PDKS},
 )
 
@@ -111,7 +111,7 @@ fixture_block(
 fixture_variant(
     name = "placing_three",
     block = ":placing",
-    has_layout = False,
+    layout = False,
     parameters = {pdk: {"copies": 3} for pdk in _PDKS},
 )
 
@@ -181,8 +181,7 @@ ledare_sweep(
     block = ":staged_placing",
     child_simulation_stages = {"scripted": "3"},
     children = {"scripted": ":staged_scripted"},
-    children_without_layout = ["scripted"],
-    has_layout = False,
+    layout = False,
     pdk = "gf180mcuD",
     simulation_stages = 5,
     variants = {

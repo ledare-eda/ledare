@@ -3330,8 +3330,26 @@ rules_for_tests.block_parameters(
 
 fails_to_build_test(
     name = "unlaid_child_test",
-    message = "a test of a child without a layout: the parent has a layout, but its child in `mismatched`, //ledare/tests/variant_test:unlaid, has none, so the parent's layout would place a cell that no test of the child's draws: give //ledare/tests/variant_test:unlaid a layout, or leave out the parent's",
+    message = "a test of a child without a layout: the parent has a layout, but its child in `mismatched`, //ledare/tests/variant_test:unlaid, has none, so the parent's layout would place a cell that no test of the child's draws: give //ledare/tests/variant_test:unlaid a layout (a variant has none with `layout = False`), or leave out the parent's",
     target_under_test = ":unlaid_child_parameters",
+)
+
+# A variant without a layout of a block with one (`layout = False`) is such a
+# child too: its LedareBlockInfo has no layout.
+rules_for_tests.block_parameters(
+    name = "undrawn_child_parameters",
+    children = {"mismatched": "//ledare/tests/variant_test:sized_undrawn"},
+    descriptors = ":mismatched_parent_parameters_descriptors",
+    message = "ledare.tests.known_failure_test.MismatchedParentParameters",
+    pdk = "gf180mcuD",
+    source = "a test of a child without a layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "undrawn_child_test",
+    message = "a test of a child without a layout: the parent has a layout, but its child in `mismatched`, //ledare/tests/variant_test:sized_undrawn, has none, so the parent's layout would place a cell that no test of the child's draws: give //ledare/tests/variant_test:sized_undrawn a layout (a variant has none with `layout = False`), or leave out the parent's",
+    target_under_test = ":undrawn_child_parameters",
 )
 
 # A parent without a layout may name one.

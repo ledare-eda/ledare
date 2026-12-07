@@ -528,9 +528,9 @@ CHECKS = {
     # by the PDK's rules, which state no figure (ledare/signoff/
     # well_bias/well_bias.rs): an item is a device whose body, an n-well or the
     # substrate, isn't on a net of a port of the role that they ask for,
-    # SUPPLY or GROUND. It reads the circuit alone, but in a layout's
-    # sign-off action, so a block without a layout has no test that would
-    # read its entries. A circuit without a transistor or a resistor has no
+    # SUPPLY or GROUND. It reads the circuit alone, in a layout's sign-off
+    # action or, of a target without a layout, in its circuit-only
+    # sign-off's. A circuit without a transistor or a resistor has no
     # body, which no opt-out needs to say.
     "well_bias": struct(
         figure = False,

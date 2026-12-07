@@ -804,25 +804,25 @@ correct).
 
 **A pool's stages are declared by the number that its block or its variant
 states: a block's `simulation_stages`, and a variant's, which states its block's
-where it isn't Ledare's default, 1, as it states `has_layout`, and whose `name`
-fails to analyse where the number differs from its block's provider.** As each
-stage's sessions are solved by the solver target in the configuration of the
-stage's round ("A solver session is keyed by its request, ..."), each round and
-each stage's results is a target, which the macro declares when BUILD files
-load, where a variant's BUILD file can't read its block's schedule; so the
-variant states the count, `simulation_stages = 4` of a variant of the
-StrongARM's, and its `_block` checks it against its base's LedareBlockInfo,
-failing with the block's count and what to state (`_stated_stages`): "... states
-no schedule, so its pools have Ledare's default, 1 stage, but its block, ...,
-has 5 stages: state `simulation_stages = 5`, as a variant states `has_layout`".
-Every round of a variant's pools reads the variant's `name`, so none is built
-past the check, and each holds the count that it was declared by to the schedule
-that it plans in (`_round_of`). A variant of a variant states its block's, its
-block's block's; a sweep states the swept block's for each variant that it
-makes, and its children's, and the error names the sweep and its argument. So a
-variant can no longer schedule its pools otherwise than its block, which none of
-this repository's did, and adding a stage to a block breaks each variant of it
-in every package until it says so, as adding a layout does. The sign-off pools'
+where it isn't Ledare's default, 1, and whose `name` fails to analyse where the
+number differs from its block's provider.** As each stage's sessions are solved
+by the solver target in the configuration of the stage's round ("A solver
+session is keyed by its request, ..."), each round and each stage's results is a
+target, which the macro declares when BUILD files load, where a variant's BUILD
+file can't read its block's schedule; so the variant states the count,
+`simulation_stages = 4` of a variant of the StrongARM's, and its `_block` checks
+it against its base's LedareBlockInfo, failing with the block's count and what
+to state (`_stated_stages`): "... states no schedule, so its pools have Ledare's
+default, 1 stage, but its block, ..., has 5 stages: state
+`simulation_stages = 5`, as no variant's BUILD file can read its block's". Every
+round of a variant's pools reads the variant's `name`, so none is built past the
+check, and each holds the count that it was declared by to the schedule that it
+plans in (`_round_of`). A variant of a variant states its block's, its block's
+block's; a sweep states the swept block's for each variant that it makes, and
+its children's, and the error names the sweep and its argument. So a variant can
+no longer schedule its pools otherwise than its block, which none of this
+repository's did, and adding a stage to a block breaks each variant of it in
+every package until it says so, as removing a layout does. The sign-off pools'
 counts are their checks' own, constants (`SYMMETRY_STAGES`, the electromigration
 check's two, the hot carrier check's one). Because a block's BUILD file cannot
 read `PdkInfo.pools` at loading time (and what a PDK lists decides no target,
@@ -998,29 +998,29 @@ a layout, from the cells that its layout action drew, `name_<pdk>_layout`'s
 LedareLayoutInfo (`spec_cells`; specs.md, "Area, power and delay"). Before
 layout it reads none of the layout, and the runner leaves the tests that need it
 to the check after layout (`--defer-layout`, which the rule gives where the
-block's LedareBlockInfo has a layout and the check no cells; specs.md, "A spec
-check before layout reads none of the block's layout, ..."). `<check>_report`
-(`spec_report` in ledare/spec/report.bzl) checks the spec from the same provider
-and the pool, which says how many stages it has, whether it left those tests
-out, and gives its block under test and extractions, in its shards' actions. The
-test, a py_test of ledare/spec/reading.py, gets the reports' paths in the
-runfiles, `$(rlocationpaths)` of `<check>_report`, as their number, the shards',
-is chosen when BUILD files load. The runner, Rust, plans and reports (specs.md,
-"The runner"), each type's program answers its calls with its plans
-(`LedareMeasurementCalls`), which the runner writes into each stage's file of
-simulations, of round 0's `CompileInputs` (the fixtures, each call's condition
-and the block's choices of the simulator's estimates), and the PDK's compile
-program compiles each stage (`LedareCompile`) of the PDK's descriptor and its
-own files (`PdkInfo.simulator.compile_files`: the ngspice simulator's
-configuration, its cells' devices, the facts and its estimates); what only
-Python builds of the block, `<check>_block_under_test` (ledare/spec/dut), is a
-binary that depends on the block's code without its layout's (`name_schematic`;
-blocks.md, "A block's layout code is apart from its other code, ..."), its PDK's
-descriptor and Ledare's estimates on it, which the macro makes beside the check
-and the pool takes as its `dut`. It carries no scipy: the expectation core holds
-the quantiles that bound a Monte Carlo statistic, scipy's, compiled in
-(specs.md, "The quantiles that bound a statistic are scipy's, ..."), so that no
-action of a spec check loads scipy or holds it
+check reads no cells, and which of a target without a layout leaves them
+Unchecked; specs.md, "A spec check before layout reads none of the block's
+layout, ..."). `<check>_report` (`spec_report` in ledare/spec/report.bzl) checks
+the spec from the same provider and the pool, which says how many stages it has,
+whether it left those tests out, and gives its block under test and extractions,
+in its shards' actions. The test, a py_test of ledare/spec/reading.py, gets the
+reports' paths in the runfiles, `$(rlocationpaths)` of `<check>_report`, as
+their number, the shards', is chosen when BUILD files load. The runner, Rust,
+plans and reports (specs.md, "The runner"), each type's program answers its
+calls with its plans (`LedareMeasurementCalls`), which the runner writes into
+each stage's file of simulations, of round 0's `CompileInputs` (the fixtures,
+each call's condition and the block's choices of the simulator's estimates), and
+the PDK's compile program compiles each stage (`LedareCompile`) of the PDK's
+descriptor and its own files (`PdkInfo.simulator.compile_files`: the ngspice
+simulator's configuration, its cells' devices, the facts and its estimates);
+what only Python builds of the block, `<check>_block_under_test`
+(ledare/spec/dut), is a binary that depends on the block's code without its
+layout's (`name_schematic`; blocks.md, "A block's layout code is apart from its
+other code, ..."), its PDK's descriptor and Ledare's estimates on it, which the
+macro makes beside the check and the pool takes as its `dut`. It carries no
+scipy: the expectation core holds the quantiles that bound a Monte Carlo
+statistic, scipy's, compiled in (specs.md, "The quantiles that bound a statistic
+are scipy's, ..."), so that no action of a spec check loads scipy or holds it
 (`//ledare/spec:spec_scipy_imports_test` holds that the spec library and that
 program carry none, and each block's `name_planner_imports_test` that its spec
 checks' do). It carries neither the PDK's files nor Ledare's copies of its

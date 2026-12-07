@@ -2120,3 +2120,99 @@ fn a_hot_carriers_report_s_fields_of_another_wire_type_are_unknown() {
         &["--block=//t:block".to_string()],
     );
 }
+
+/// A request of `key` of the judge, of a target without a layout where
+/// `circuit_only`, as `signoff_judge --circuit-only` gives it.
+fn circuit_request(circuit_only: bool) -> PoolRequest<'static> {
+    PoolRequest {
+        key: "voltages",
+        kind: "voltages",
+        report: "",
+        block: "//t:block",
+        listed: &[],
+        listed_child: &[],
+        transient_figures: &[],
+        output_filename: "voltages_report.txtpb",
+        fail_unanswered: true,
+        expected_pdk: None,
+        circuit_only,
+    }
+}
+
+#[test]
+fn a_target_without_a_layout_needs_no_opt_out_where_nothing_is_declared() {
+    let circuit = circuit_request(true);
+
+    // Of a spec that declares nothing, its own reasons; of none, its want of one.
+    assert_eq!(
+        circuit_opt_out(
+            &circuit,
+            String::new(),
+            &[],
+            "a resistor",
+            "no clock",
+            false
+        ),
+        "it has no layout, whose conductors the electromigration check holds, and a spec \
+         that declares no DC state (a resistor) and no activity (no clock)"
+    );
+    assert_eq!(
+        circuit_opt_out(&circuit, String::new(), &[], "", "", false),
+        "it has no layout, whose conductors the electromigration check holds, and no spec, \
+         which would declare its DC states and activities"
+    );
+
+    // The target's own opt-out, where it lists one.
+    assert_eq!(
+        circuit_opt_out(&circuit, "its own".into(), &[], "a", "b", false),
+        "its own"
+    );
+
+    // None where the spec declares a DC state or an activity, which the
+    // check reads, ...
+    assert_eq!(
+        circuit_opt_out(
+            &circuit,
+            String::new(),
+            &["the activity cycling".into()],
+            "",
+            "",
+            false
+        ),
+        ""
+    );
+
+    // ... where the PDK answers the hazard unchecked, whose failure without
+    // an opt-out is the judge's ...
+    assert_eq!(
+        circuit_opt_out(&circuit, String::new(), &[], "a", "b", true),
+        ""
+    );
+
+    // ... and of a target with a layout, whose electromigration check holds
+    // its conductors.
+    assert_eq!(
+        circuit_opt_out(&circuit_request(false), String::new(), &[], "a", "b", false),
+        ""
+    );
+}
+
+#[test]
+fn an_unanswered_report_of_a_target_without_a_layout_fails_without_an_opt_out() {
+    let circuit = circuit_request(true);
+    let no_check = circuit_opt_out(&circuit, String::new(), &[], "", "", true);
+    let mut out = Vec::new();
+    let verdict = finish_pool(
+        &circuit,
+        Vec::new(),
+        &no_check,
+        true,
+        true,
+        "toy answers it unchecked".into(),
+        "The voltage check fails:",
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(verdict.problems.len(), 1, "{:?}", verdict.problems);
+    assert_eq!(verdict.opted_out, None);
+}

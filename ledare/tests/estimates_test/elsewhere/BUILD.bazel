@@ -18,7 +18,7 @@ package(
 rules_for_tests.sweep(
     name = "parent_swept",
     block = "//ledare/tests/estimates_test:parent_elsewhere",
-    has_layout = False,
+    layout = False,
     pdk = "gf180mcuD",
     placements = {"foreign|resistor": "//ledare/tests/estimates_test:parent_swept_own_child_resistor-"},
     variants = {"base": json.encode({})},

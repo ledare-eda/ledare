@@ -51,7 +51,7 @@ pub struct GlobalArgs {
     pub block: String,
     /// Optional rlocation of the PDK's runfiles `ledare.PdkManifest`.
     pub pdk_manifest: Option<String>,
-    /// True for circuit-only sign-off (no-layout sweeps).
+    /// True for circuit-only sign-off, of a target without a layout.
     pub circuit_only: bool,
     /// Optional explicit `--filter=<expr>` overriding `TESTBRIDGE_TEST_ONLY`.
     pub filter: Option<String>,

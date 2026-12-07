@@ -240,7 +240,7 @@ def _layout_golden_impl(ctx):
     )
     asserts.equals(
         env,
-        "layout_golden: x states has_layout = False, so it has no layout, whose layout_golden this would be",
+        "layout_golden: x states layout = False, so it has no layout, whose layout_golden this would be",
         layout_golden_problem("x", False, golden, None, _HERE, variant = True),
     )
     return unittest.end(env)

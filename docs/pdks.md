@@ -16,7 +16,7 @@ PDK's compiled files through its `PdkInfo` provider.
 > and estimate metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and
 > the `list` output group). Exceptions extraction, validation, `unfinished`
 > checking, the sign-off tables, and `<block>_<pdk>_signoff` (and
-> `<variant>_<pdk>_circuit_signoff` for no-layout sweep variants) read
+> `<target>_<pdk>_circuit_signoff` of a target without a layout) read
 > `PdkInfo.list`. A block's sign-off report actions run through each listed
 > tool's executable and action traits, one run of each tool in
 > `<block>_<pdk>_signoff_reports`, with an output group per check key
@@ -269,8 +269,9 @@ Each `ledare_check` target states one metadata entry in the PDK's list:
   - `opt_out` and `opt_out_follows`: whether a block may opt out of the check in
     `unchecked`, and the check or pool opt-out key it follows.
   - `unfinished`: whether a listed shortfall marks the block unfinished.
-  - `circuit_mode`: whether the check supports circuit-only mode (for no-layout
-    sweeps); requires its `tool` to set `circuit_mode = True`.
+  - `circuit_mode`: whether the check supports circuit-only mode, which the
+    circuit-only sign-off of a target without a layout runs; requires its `tool`
+    to set `circuit_mode = True`.
 - **Omissions.** `left_out` and `left_out_guidelines` map a subject (`what`) to
   the rest of its sentence (`reason`) for omissions recorded on the check's
   entry, ordered naturally by subject (so `MP.6` precedes `MP.12`).

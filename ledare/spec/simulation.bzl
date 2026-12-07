@@ -167,10 +167,11 @@ def signoff_fixture_files(fixture):
     ]
 
 def drawn_or_circuit(label, info, layout, circuit):
-    """A block's layout, or of a sweep that draws none its circuit, and its process.
+    """A block's layout, or of a target without one its circuit, and its process.
 
     A rule that reads the circuit that a block's layout drew reads, of a
-    sweep's variant that draws no layout (`ledare_sweep`'s `layout = False`),
+    target without a layout (a block without one, or a variant or a sweep's
+    variant with `layout = False`),
     the circuit from its schematic alone in its place
     (`LedareCircuitInfo`), whose `block`, `pdk` and `circuit` are the
     layout's fields of the same names. It fails, naming the rule's target
@@ -190,7 +191,7 @@ def drawn_or_circuit(label, info, layout, circuit):
       `pdk`, its process.
     """
     if bool(layout) == bool(circuit):
-        fail("%s: give the block's `layout`, or of a sweep that draws none its `circuit`, one of them" % label)
+        fail("%s: give the block's `layout`, or of a target without one its `circuit`, one of them" % label)
     drawn = layout[LedareLayoutInfo] if layout else circuit[LedareCircuitInfo]
     return struct(
         drawn = drawn,
@@ -202,8 +203,8 @@ def _planned_of(ctx):
     """What a sign-off pool's rule plans, its block's or its fixture's.
 
     Exactly one of `block` with `layout`, a block's, `block` with
-    `circuit`, where the rule has one, a block's circuit of a sweep that
-    draws no layout, and `fixture`, a test's fixture's
+    `circuit`, where the rule has one, the circuit of a target without a
+    layout, and `fixture`, a test's fixture's
     (`SignoffFixtureInfo`), is given; `max_conditions`, a fixture's alone.
 
     Args:
@@ -329,23 +330,24 @@ def spec_cells(label, info, pdk, layout, extraction = None):
         fail("%s: the layout is %s's on %s, not on %s" % (label, info.block, process, pdk))
     return drawn.cells
 
-def defers_layout(info, cells):
-    """Whether a spec check leaves the tests that need the drawn layout to the check after layout.
+def defers_layout(cells):
+    """Whether a spec check leaves out the tests that need the drawn layout.
 
-    It does where the block has a layout generator and the check reads none
-    of its cells (`spec_cells`): a check before layout, whose planning and
-    reports the runner gives `--defer-layout`. A block without a layout has
-    no check after layout, so its check judges every test, and a test that
-    needs the layout is an error in its report.
+    It does where the check reads no layout's cells (`spec_cells`): a check
+    before layout, whose planning and reports the runner gives
+    `--defer-layout`, which leaves those tests Unchecked, for the check
+    after layout to judge where the target has a layout, and of a target
+    without one, a block without a layout or a variant with
+    `layout = False`, unchecked, as no check of it draws a layout; the
+    readers that know the target's checks say which.
 
     Args:
-      info: The block's LedareBlockInfo.
       cells: What `spec_cells` gave.
 
     Returns:
       Whether it does.
     """
-    return bool(info.layout) and not cells
+    return not cells
 
 def file_arguments(pairs, path = None):
     """The arguments of `pairs`, and their Files.
@@ -377,7 +379,7 @@ def signoff_block_files(info, layout, pdk, spec_file = None):
 
     Args:
       info: The block's LedareBlockInfo.
-      layout: The layout's LedareLayoutInfo, or of a sweep that draws no
+      layout: The layout's LedareLayoutInfo, or of a target without a
         layout the LedareCircuitInfo of its circuit (`drawn_or_circuit`).
       pdk: The process.
       spec_file: The File of the spec that the programs take, the block's
@@ -1508,7 +1510,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             "--block=" + block.path,
             "--stages=%d" % info.simulations.stages,
         ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + (
-            ["--defer-layout"] if defers_layout(info, cells) else []
+            ["--defer-layout"] if defers_layout(cells) else []
         ) + [
             "--type=%s=%s" % (found.name, found.description.path)
             for found in types
@@ -1761,7 +1763,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             first_inputs = compile_inputs,
             plans = stage_plans,
             tests = ctx.attr.tests,
-            defers_layout = defers_layout(info, cells),
+            defers_layout = defers_layout(cells),
         ),
     ]
 
@@ -2176,9 +2178,9 @@ _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(_PLANNED_ATTRS, **{
     # cleanly; the listed path enforces exactly one `.binpb` file.
     "answers": attr.label(allow_files = True),
     # The block's `name_<pdk>_schematic_circuit`, in the place of `layout`,
-    # of a sweep's variant that draws no layout (`ledare_sweep`'s
-    # `layout = False`): the pool is planned from the circuit, which is
-    # the schematic's either way (`drawn_or_circuit`).
+    # of a target without a layout (a block without one, or a variant with
+    # `layout = False`): the pool is planned from the circuit, which is the
+    # schematic's either way (`drawn_or_circuit`).
     "circuit": attr.label(providers = [LedareCircuitInfo]),
 }))
 

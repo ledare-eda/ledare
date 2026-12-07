@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# What its circuit-only sign-off finds of the fixture's inverter, which a
+# bench's ideal edge drives: no use of it is a chip's.
+
+target: "inv_geom"
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "a fixture of bench geometry, whose bench drives its input with an ideal edge that its gate's coupling carries past the supply"
+  item { name: "a: overshoot" at_most: 1.09 }
+  item { name: "y: overshoot" at_most: 1.06 }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "sky130A"
+  why: "a fixture of bench geometry, whose transistors switch from rail to rail at the bench's ideal edges, a fixture's and no chip's"
+  item { name: "MN: V_DS" at_most: 2.1 }
+  item { name: "MP: V_DS" at_most: 2.07 }
+}

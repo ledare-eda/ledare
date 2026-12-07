@@ -888,10 +888,11 @@ fingers it shifts by their places, each with a source at its gate for the
 threshold, or its instance multiplier scaled for the current factor. The check
 before layout reads none of the block's layout, so it leaves the test to the
 check after layout, prints it as Unchecked and passes; the gradients' figures
-are the extracted netlist's alone. A block without a layout fails the test,
-saying so. A Monte Carlo sample under a gradient is the same sample as without
-one to first order: a device of several fingers written a finger at a time takes
-its fingers' random values, whose sum is the whole device's.
+are the extracted netlist's alone. A target without a layout leaves the test
+Unchecked, as nothing of it is drawn. A Monte Carlo sample under a gradient is
+the same sample as without one to first order: a device of several fingers
+written a finger at a time takes its fingers' random values, whose sum is the
+whole device's.
 
 ### What the block costs
 
@@ -946,9 +947,10 @@ block's limits and where they come from.
   (`blocks/cdac/requirements/sar_adc.bzl`) is the comparators' `max_width` and
   the capacitor array's `min_width`, so that a narrower array can't leave the
   comparator a column that it no longer has. Datasheets and sweeps' tables give
-  the limits in µm and µm². A block without a layout has none to measure, and no
-  area limit until it has one: reading its size fails, and an area test that it
-  passed would claim nothing.
+  the limits in µm and µm². A target without a layout has none to measure, and
+  no area limit until it has one: its check leaves a test that reads its size
+  Unchecked, as nothing of it is drawn, and an area test that it passed would
+  claim nothing.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
   supply current where the block idles (the folded cascode's bench measures it
@@ -1459,6 +1461,26 @@ The programs of the block's checks that draw nothing, as the spec checks'
 planners, depend on `:<block>_schematic`, which carries none of what draws, so
 that an edit of the drawing reruns none of them.
 
+A block without `layout` has only a schematic, a bench and a spec, which is
+useful work, though not silicon-ready. It has the checks before layout, its spec
+check leaving each test that needs the drawn layout Unchecked, as nothing of it
+is drawn, and a circuit-only sign-off, `<block>_<pdk>_circuit_signoff`, of the
+runs of `<block>_<pdk>_circuit_signoff_reports`: the checks of the PDK's list
+that run on a circuit alone (`circuit_mode`,
+[pdks.md](pdks.md#check-entries-ledare_check)), of its circuit from its
+schematic. They are the circuit's sign-off (the well bias, the device sizes, the
+MOS capacitors' gate area and the speed-critical fanout) and the checks that
+read the electromigration check's pool and no drawn cells (the voltages, the hot
+carriers, the diode bias and the resistor currents), the pool simulated from
+that circuit at the DC states and activities that its spec declares. A spec that
+declares none simulates nothing for them and needs no opt-out, as a block
+without a layout has no conductors for the electromigration check to hold, whose
+opt-out a block with a layout states there; one that declares one needs a use
+that states a lifetime, as a block with a layout does. Its exceptions file lists
+their shortfalls, as a block with a layout lists them, and none of a check that
+reads a layout's cells, such as DRC. A variant without a layout
+(`layout = False`) has the same checks ([Variants](#variants)).
+
 One of Ledare's own fixtures, under @ledare//ledare/tests, whose layout is its
 stick diagram, may also name `layout_edit`, a `ledare_layout_edit` of its own, a
 `testonly` program that adds the shapes that break a rule on purpose and that no
@@ -1511,8 +1533,8 @@ hand, may need these changes beside the types:
     field: an empty requirements textproto, its header alone, states the same,
     where the message has none. A block whose every entry was `None` drops
     `requirements_files`.
-- `has_layout` is a bool, to which Bazel converts `0` and `1`, which the legacy
-  macro refused.
+- A variant's `layout`, its `has_layout` then, is a bool, to which Bazel
+  converts `0` and `1`, which the legacy macro refused.
 - An optional attribute given `None` is as if it weren't given: its default.
 - `size` is one of Bazel's test sizes, which Bazel checks also of a target
   without a layout golden, whose test it sizes.
@@ -1900,17 +1922,17 @@ that read the electromigration test's simulations follow its entry
 validates the file — failing with the file's line on an unknown check, target or
 PDK, an item out of its form, an entry without `why`, `at_most` where the check
 takes none or its absence where it does, a rule in `guideline_decline` or a
-guideline in `known_violation`, a check of a layout in a block without one,
-`postlayout` in a block without a spec, an `unchecked` entry of a check that
-follows another's, a check both listed and unchecked, or a mismatch with
-`unfinished` — and extracts a binary file per process and check, so editing one
-reason reruns only that check's tests, the tables and any sign-off view data
-(`<name>_<pdk>_signoff_data`) that someone builds, and the electromigration
-opt-out's reason those of the checks that follow it too. Each check's test is
-strict both ways: it fails on a shortfall that isn't listed, and on an entry
-that no longer falls short, exceeds its `at_most` or names nothing that it
-measures, and keeps checking the rest; the DRC test also on a rule listed under
-another key than its own, which it names.
+guideline in `known_violation`, a check that reads a layout's cells in a target
+without a layout, `postlayout` in a block without a spec, an `unchecked` entry
+of a check that follows another's, a check both listed and unchecked, or a
+mismatch with `unfinished` — and extracts a binary file per process and check,
+so editing one reason reruns only that check's tests, the tables and any
+sign-off view data (`<name>_<pdk>_signoff_data`) that someone builds, and the
+electromigration opt-out's reason those of the checks that follow it too. Each
+check's test is strict both ways: it fails on a shortfall that isn't listed, and
+on an entry that no longer falls short, exceeds its `at_most` or names nothing
+that it measures, and keeps checking the rest; the DRC test also on a rule
+listed under another key than its own, which it names.
 
 A listing either accepts a trade-off or marks the block unfinished. A shortfall
 of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which GF180MCU's
@@ -1984,8 +2006,9 @@ An estimate of a rule, as the well bias's, takes no figure: decline it, or list
 what falls short of it. The file's extraction (`<name>_exceptions_extract`)
 fails on an estimate that a process lacks, or on a figure that it doesn't have,
 on either without why, on an estimate both declined and overridden on a process,
-on a figure that isn't above 0, and on one of a check's figures in a block
-without a layout; and a test fails on a decline or an override of an estimate
+on a figure that isn't above 0, and on one of a check's figures in a target
+without a layout, but of a check that runs on its circuit alone (see
+[BUILD](#build)); and a test fails on a decline or an override of an estimate
 that nothing in the block rests on, and on an override that gives the estimate's
 own figure. What the simulations read of them is a file of the extraction's that
 holds the names and the figures alone, so an edit of a reason reruns no
@@ -2376,14 +2399,23 @@ test, as it has no sources.
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.
 
-- **Its block's layout.** A block may have only a schematic, a bench and a spec,
-  which is useful work, though not silicon-ready. A variant of one states
-  `has_layout = False`, as its BUILD file can't read the block's, and has only
-  the checks before layout, as the block has, and no `layout_golden` (and its
-  exceptions file may name no layout-only checks). If that disagrees with the
-  block, either way, the variant fails to build, naming the block and the fix: a
-  layout added to a block, or removed, breaks each variant of it, in every
-  package, until it says so.
+- **Its layout.** A variant states whether it has a layout, as its BUILD file
+  can't read its block's: `layout = False` of one without, which a variant of a
+  block without a layout states, and which a variant of a block with one may
+  state too, as a model of the block at other sizes that nothing draws, such as
+  the sizes at which the block's extraction gives its currents, for a parent
+  that is still a schematic. A variant without a layout has the checks of a
+  block without one (see [BUILD](#build)): those before layout, its spec check
+  leaving each test that needs the drawn layout Unchecked, and the circuit-only
+  sign-off of its circuit from its schematic; no `layout_golden`; and its
+  exceptions file lists none of the checks that read a layout's cells. Its
+  LedareBlockInfo has no layout, so a parent with a layout refuses it as a
+  child, as it refuses a block without one, naming both fixes, and a parent
+  without one places it. A variant with a layout, the default, of a block
+  without one fails to build, naming the block and the fix: a layout removed
+  from a block breaks each variant of it that doesn't state `layout = False`, in
+  every package, until it does. A layout added to a block breaks none: its
+  variants without a layout stay so until each drops `layout = False`.
 
 Each variant runs the whole suite: a size declared twice is simulated twice, so
 declare a size when a parent needs it or its block's owner wants it checked, and
@@ -2574,10 +2606,11 @@ states a junction temperature at least the parent's, and where its supply port
 joins one of the parent's supply ports' nets, supplies that cover the parent's,
 from the lowest to the highest. A child, or a parent, without an
 electromigration check, whose exceptions file's `unchecked` names
-`electromigration` or that has no layout, states none and is exempt. Each use
-still states its own, which a family of blocks shares in its BUILD file, as the
-buffer and its second stage share `_SHARED`; a child stated cooler needs a
-variant for the parent's use.
+`electromigration` or that has no layout, is exempt, and states none but where
+its circuit-only sign-off reads it, of a spec that declares a DC state or an
+activity ([BUILD](#build)). Each use still states its own, which a family of
+blocks shares in its BUILD file, as the buffer and its second stage share
+`_SHARED`; a child stated cooler needs a variant for the parent's use.
 
 The parent's electromigration test measures its cell flat: every shape of its
 children's cells, on its nets as the parent names them, a child's other nets by

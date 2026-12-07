@@ -334,13 +334,13 @@ Stage boundaries are barriers.
 A pool's stages are targets, which the macro declares by the count when BUILD
 files load: a planning round of each stage, `<pool>_plan_<stage>`, the last the
 pool's own target, and each stage's results, `<pool>_results_<stage>`. So a
-variant states its block's schedule where it isn't Ledare's default, as it
-states `has_layout`: a variant of the StrongARM states `simulation_stages = 4`.
-A variant that states another count, or none of a block of more than one, fails
-to build, naming its block's count and what to state; a variant can't schedule
-its pools otherwise than its block, as its schedule is its block's. A sweep
-states the swept block's count for each variant that it makes
-([sweeps.md](sweeps.md)).
+variant states its block's schedule where it isn't Ledare's default, as its
+BUILD file can't read its block's: a variant of the StrongARM states
+`simulation_stages = 4`. A variant that states another count, or none of a block
+of more than one, fails to build, naming its block's count and what to state; a
+variant can't schedule its pools otherwise than its block, as its schedule is
+its block's. A sweep states the swept block's count for each variant that it
+makes ([sweeps.md](sweeps.md)).
 
 Planning emits binary protobuf requests. Each distinct complete session gets one
 canonical request file and one Bazel action. Identical requests in later stages

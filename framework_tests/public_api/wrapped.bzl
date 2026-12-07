@@ -27,7 +27,7 @@ def _wrapped_block_impl(name, visibility, schematic, parameters_message, pdks, p
     ledare_variant(
         name = name + "_kept",
         block = ":" + name,
-        has_layout = False,
+        layout = False,
         processes = list(parameters_files),
         visibility = visibility,
     )

@@ -150,7 +150,7 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
             return "layout_golden: %s's layout_golden is %r, whose name has %s, which a glob reads as a pattern: name its golden file plainly (e.g. \"%s_layout_golden.txtpb\")" % (name, written(layout_golden, here), " and ".join(["`%s`" % character for character in wild]), name)
         if not has_layout:
             if variant:
-                return "layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name
+                return "layout_golden: %s states layout = False, so it has no layout, whose layout_golden this would be" % name
             return "layout_golden: %s has no layout, whose golden this would be" % name
     if golden_spdx != None:
         if not has_layout:

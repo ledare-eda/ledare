@@ -6001,16 +6001,16 @@ didn't say"). An error's words are the runner's, not Python's: a refused call
 records its id and its extraction's error, the type's own or the runner's
 refusal of its results, where Python recorded the traceback of the reader that
 raised; an expectation's error, its place in the spec and why, where Python
-recorded the traceback of the method; and a block without a layout says
+recorded the traceback of the method; and a block without a layout said
 "<module> has no layout cells, ..." of a test that reads the layout, where
-Python's traceback ended in a RuntimeError, while a check before layout of a
-block with one, a `layout = False` sweep's too, leaves that test out ("A spec
-check before layout reads none of the block's layout, ..."). So a report that
-recorded an error wasn't the Python's to the byte; one that recorded none was,
-as the OTA's twelve reports were at the switch (proposals/done/measurements.md,
-step 5), and `//ledare/spec/runner:runner_test` holds the chosen mismatches of
-the same plan to the records that the Python check's `record_chosen` made,
-written down when it went (`//ledare/spec/dut:chosen_records` writes the plans).
+Python's traceback ended in a RuntimeError, where every check before layout,
+also of a target without a layout, now leaves that test out ("A spec check
+before layout reads none of the block's layout, ..."). So a report that recorded
+an error wasn't the Python's to the byte; one that recorded none was, as the
+OTA's twelve reports were at the switch (proposals/done/measurements.md, step
+5), and `//ledare/spec/runner:runner_test` holds the chosen mismatches of the
+same plan to the records that the Python check's `record_chosen` made, written
+down when it went (`//ledare/spec/dut:chosen_records` writes the plans).
 *Rejected:* the report written in Python from the runner's figures (the
 expectation core's crates are the runner's, so that both runners share one
 implementation); the report written by the pool's last action, `collect` (the
@@ -6415,9 +6415,11 @@ still states its own. A use that has no electromigration check states no
 lifetime and is exempt, and so is every child of a parent that has none: one
 whose exceptions file's `unchecked` names `electromigration`, as decided, and,
 decided on step 6 of proposals/done/electromigration.md (commit 81ad717a1), one
-without a layout, whose wires nothing holds to the limits and which can't list
-the opt-out. The children test reads each child's use from BUILD
-(`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
+without a layout, whose wires nothing holds to the limits: its circuit-only
+sign-off reads its use's lifetime where its spec declares a DC state or an
+activity, but holds no wire at it (signoff.md, "A target without a layout has a
+circuit-only sign-off, ..."). The children test reads each child's use from
+BUILD (`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
 requirements empty when the parent has no layout or no spec, or for a child
 without a layout), its spec and its requirements on the process, which the
 children's structs of the parent's LedareBlockInfo carry; the parent's and
@@ -6441,8 +6443,9 @@ longer say what its own suite checks); the check in the parent's
 electromigration test (the children test already reads every child target, and
 which targets a parent may use is its question); supplies checked between every
 child and parent (a child on another domain needn't share its parent's range); a
-use without a layout required to state a lifetime that nothing reads, or allowed
-the opt-out (it opts out of no check).
+use without a layout required to state a lifetime wherever it is a child (only
+its circuit-only sign-off reads one, of a spec that declares a DC state or an
+activity, which then requires it).
 
 ## Qualification tables
 
@@ -6522,49 +6525,49 @@ the reason for a choice, it stays, as above).
 the block's own targets (proposals/done/bazel_sweeps.md, the lead's decision 1
 and its steps 0 to 3).** A sweep ([sweeps.md](../../sweeps.md)) checks variants
 of a block's parameters with the spec's tests at all their conditions, before
-and after layout, with DRC, LVS and the sign-off checks (next entry); a sweep of
-a block without a layout stops before layout, as the block's checks do. Each
-report is its variant's check's, named, its block, PDK, module and netlist,
-before its records. Exploring the StrongARM by hand showed why each part
-matters: five hand-picked conditions missed the real worst one, so a change
-predicted to reach 1.28 ns reached 1.34 ns (with the extraction of the time);
-and without LVS, an extraction can look right and be wrong (signoff.md,
-"Post-layout results need a layout that passes LVS"). Its variants' Monte Carlo
-samples deal Ledare's estimates, as the block's checks' do, with the block's
-declines and overrides, which they inherit (`inherit_estimates`), and the
-sweep's own over them, which an exceptions file of its own states, each with a
-reason, to measure what an estimate costs the block or how it fares at another
-figure, and its legend and record say whose each is (decided by the user:
-proposals/done/estimates.md, decision 2, and the proposal's step 1): nothing
-that it finds reaches the block without the block's exceptions file's decline or
-override and its reason, which review reads, and a variant copied from it meets
-the block's own in its tests. A sweep's entries of the sign-off project each
-key's run's report from the variant's sign-off reports target
-(`<variant>_<pdk>_signoff_reports`), with a status entry (which is no report)
-for a key the PDK doesn't list or lists as unimplemented, and a reader that
-depends on no `PdkInfo` ("A sweep's entries of the sign-off are one for each key
-...", below). Under `--keep_going`, each failure's scope follows what failed: a
-failing run action, or a fault that the sign-off rule finds in one check
-(`LedareSignoffFault`, in place of `fail()`), fails that run's keys' entries
-alone (both keys of a run that answers two, such as `drc` and `antenna`),
-leaving the variant's other reports intact; a failure of a prerequisite, such as
-a simulation pool's planning or solving or an input of a pool, fails every check
-that reads it; a failure in the variant's exceptions extraction fails its
-sign-off whole (and where no report of the variant built, its status and
-parameters entries being no reports, the reader records one failure of the whole
-variant); and an analysis failure of `ledare_pdk` or one of a PDK's tool targets
-fails every report on the PDK, while the reader still builds and renders the
-table with each failed sign-off key named by itself (`entry of <key>`).
-`framework_tests/private/sweeps/attribution/check.sh` holds all five cases on a
-real `--keep_going` build. A variant's values merge over the block's parameters,
-after the fields that it clears, so a sweep states only what changes; every
-variant keeps the block's requirements (see "What a use requires of a block is
-data"). A variant that changes a child's fields places a variant of the child
-that the sweep makes (`children`), so that no cell is undeclared (blocks.md, "A
-variant may put its own children and verification in place of its block's,
-..."). Bazel caches and schedules the variants' checks, as many at once as
-`--jobs` allows, one CPU each, and a solver session is keyed by its request, so
-that a variant simulates only the sessions that no variant, block or build
+and after layout, with DRC, LVS and the sign-off checks (next entry); a sweep
+without layout, of a block with one or without, draws none ("A sweep of Bazel
+targets without layout, ...", below). Each report is its variant's check's,
+named, its block, PDK, module and netlist, before its records. Exploring the
+StrongARM by hand showed why each part matters: five hand-picked conditions
+missed the real worst one, so a change predicted to reach 1.28 ns reached 1.34
+ns (with the extraction of the time); and without LVS, an extraction can look
+right and be wrong (signoff.md, "Post-layout results need a layout that passes
+LVS"). Its variants' Monte Carlo samples deal Ledare's estimates, as the block's
+checks' do, with the block's declines and overrides, which they inherit
+(`inherit_estimates`), and the sweep's own over them, which an exceptions file
+of its own states, each with a reason, to measure what an estimate costs the
+block or how it fares at another figure, and its legend and record say whose
+each is (decided by the user: proposals/done/estimates.md, decision 2, and the
+proposal's step 1): nothing that it finds reaches the block without the block's
+exceptions file's decline or override and its reason, which review reads, and a
+variant copied from it meets the block's own in its tests. A sweep's entries of
+the sign-off project each key's run's report from the variant's sign-off reports
+target (`<variant>_<pdk>_signoff_reports`), with a status entry (which is no
+report) for a key the PDK doesn't list or lists as unimplemented, and a reader
+that depends on no `PdkInfo` ("A sweep's entries of the sign-off are one for
+each key ...", below). Under `--keep_going`, each failure's scope follows what
+failed: a failing run action, or a fault that the sign-off rule finds in one
+check (`LedareSignoffFault`, in place of `fail()`), fails that run's keys'
+entries alone (both keys of a run that answers two, such as `drc` and
+`antenna`), leaving the variant's other reports intact; a failure of a
+prerequisite, such as a simulation pool's planning or solving or an input of a
+pool, fails every check that reads it; a failure in the variant's exceptions
+extraction fails its sign-off whole (and where no report of the variant built,
+its status and parameters entries being no reports, the reader records one
+failure of the whole variant); and an analysis failure of `ledare_pdk` or one of
+a PDK's tool targets fails every report on the PDK, while the reader still
+builds and renders the table with each failed sign-off key named by itself
+(`entry of <key>`). `framework_tests/private/sweeps/attribution/check.sh` holds
+all five cases on a real `--keep_going` build. A variant's values merge over the
+block's parameters, after the fields that it clears, so a sweep states only what
+changes; every variant keeps the block's requirements (see "What a use requires
+of a block is data"). A variant that changes a child's fields places a variant
+of the child that the sweep makes (`children`), so that no cell is undeclared
+(blocks.md, "A variant may put its own children and verification in place of its
+block's, ..."). Bazel caches and schedules the variants' checks, as many at once
+as `--jobs` allows, one CPU each, and a solver session is keyed by its request,
+so that a variant simulates only the sessions that no variant, block or build
 simulated before (netlists_and_simulation.md, "A solver session is keyed by its
 request, ..."). A variant's layout is held to the electromigration limits as the
 block's test holds it, and its `em` column counts the nets' layers over their
@@ -6673,59 +6676,64 @@ simulating the pool again where it failed (each of them would wait out a hung
 session's timeout, an hour); a list of the checks in the sweep (a check that
 joins `_POOL_CHECKS` would have to join it too).
 
-**A sweep of Bazel targets without layout, `ledare_sweep`'s `layout = False`,
-draws none of its variants' layouts: their spec checks before layout, as every
-block's, read none of the layout, and each has a circuit-only sign-off of the
-circuit from its schematic (the lead's decision 11 on
-proposals/done/bazel_sweeps.md; its step 1).** It took the place of the
-in-process sweep file's `schematic_only`, which went at the proposal's step 3
-(sweeps.md, "Without layout"). `_sweep_variant`'s `layout` reaches
-`_block_checks` as `drawn`, which only a sweep's variant may set False: its
-variant of a block with a layout has none of the layout's targets nor those
-after it, so that no build of it draws, a wildcard's included, which builds a
-sweep's targets that aren't manual. Its spec check before layout is every
-block's, which reads none of the layout and leaves a test that needs the drawn
-layout, as one that reads `layout().area` or `.width`, to a check after layout
-("A spec check before layout reads none of the block's layout, ..."), which such
-a variant doesn't have: the table names those tests below it, where
-`schematic_only` drew the layout for them, and, until the owner's decision of
-2026-12-05, a check `without_cells`, of these variants alone, made them the
-runner's errors, which the table listed under "Spec errors". The circuit-only
-sign-off reads the circuit from the schematic, `name_<pdk>_schematic_circuit`,
-which returns `LedareCircuitInfo` (ledare/layout/layout.bzl), whose block,
-process and circuit are LedareLayoutInfo's fields of the same names: the runs of
-the variant's circuit-only sign-off reports,
-`name_<pdk>_circuit_signoff_reports` (`signoff_reports` of a circuit,
-ledare/signoff_reports.bzl), the circuit's sign-off (the sign-off program's
-`circuit`, as `schematic_only`'s `circuit_signoff` ran it), and each tool of a
-circuit's mode that reads the electromigration check's pool, the checks of
-`_POOL_CHECKS` whose traits state `cells = False` (`_circuit_checks`), with the
-electromigration check's pool and the hot carrier check's pool of channels
-planned from that circuit and their readings, as `_layout_checks` makes them of
-the circuit that a layout drew, which is the schematic's too. Those rules and a
-pool check's test's arguments take the circuit in the place of `layout`
-(`circuit`, `drawn_or_circuit` in ledare/spec/simulation.bzl), and a tool that
-reads cells has no run of a circuit alone. Each such attribute is set only where
-it applies, so that every other target's attributes and actions are as they
-were, which the pool gate and `aquery` of the inverter's and the buffer's
-targets showed. The sweep's entries are the spec check before layout and one of
-each key that a circuit alone may answer, whose runs' reports are the circuit's
-sign-off, as its `signoff`, and each of those checks ("A sweep's entries of the
-sign-off are one for each key ..."); its table, given `--no-layout`, has no
-column of a layout's checks, and those checks alone count in `volts`. A
-variant's own sign-off table and views read no circuit-only report, as they are
-a layout's; their arguments take `drawn` too (`_signoff_table_arguments`), so
-that a variant that draws none states no `--layout` and its table is a block's
-without a layout, rather than asking for the DRC report that it has none of,
-which failed each such variant's manual `signoff_table_consistency_test` until
-step 3; every other block's and variant's arguments, of `drawn` True, are as
-they were. *Rejected:* the layout's sign-off report alone (decision 6's other
-option), which draws the layout; the variant's `has_layout = False`, which its
-parameters refuse of a block with a layout, and which would run no sign-off; a
-LedareLayoutInfo without cells in the place of the circuit, on which a rule that
-reads cells would fail on a None, where `circuit` names what it is; a table's
-column dropped where no variant has its report, which a drawn sweep whose every
-DRC report failed to build would lose with its `error`.
+**A sweep of Bazel targets without layout, `ledare_sweep`'s `layout = False`, of
+a block with a layout or without, draws none of its variants' layouts: their
+spec checks before layout, as every block's, read none of the layout, and each
+has a circuit-only sign-off of the circuit from its schematic (the lead's
+decision 11 on proposals/done/bazel_sweeps.md; its step 1; the user's decision
+of 2026-12-06).** It took the place of the in-process sweep file's
+`schematic_only`, which went at the proposal's step 3 (sweeps.md, "Without
+layout"). Its variants, and their child variants, are variants without a layout
+(`ledare_variant`'s `layout = False`; blocks.md, "A variant is made from its
+block's target, ..."), whose LedareBlockInfo has none and whose targets are a
+target's without a layout (signoff.md, "A target without a layout has a
+circuit-only sign-off, ..."): none of the layout's targets nor those after it,
+so that no build of it draws, a wildcard's included, which builds a sweep's
+targets that aren't manual. Its spec check before layout is every block's, which
+reads none of the layout and leaves a test that needs the drawn layout, as one
+that reads `layout().area` or `.width`, to a check after layout ("A spec check
+before layout reads none of the block's layout, ..."), which such a variant
+doesn't have: the table names those tests below it, where `schematic_only` drew
+the layout for them, and, until the owner's decision of 2026-12-05, a check
+`without_cells`, of these variants alone, made them the runner's errors, which
+the table listed under "Spec errors". The circuit-only sign-off reads the
+circuit from the schematic, `name_<pdk>_schematic_circuit`, which returns
+`LedareCircuitInfo` (ledare/layout/layout.bzl), whose block, process and circuit
+are LedareLayoutInfo's fields of the same names: the runs of the variant's
+circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`
+(`signoff_reports` of a circuit, ledare/signoff_reports.bzl), the circuit's
+sign-off (the sign-off program's `circuit`, as `schematic_only`'s
+`circuit_signoff` ran it), and each tool of a circuit's mode that reads the
+electromigration check's pool, the checks of `_POOL_CHECKS` whose traits state
+`cells = False` (`_circuit_checks`), with the electromigration check's pool and
+the hot carrier check's pool of channels planned from that circuit and their
+readings, as `_layout_checks` makes them of the circuit that a layout drew,
+which is the schematic's too. Those rules and a pool check's test's arguments
+take the circuit in the place of `layout` (`circuit`, `drawn_or_circuit` in
+ledare/spec/simulation.bzl), and a tool that reads cells has no run of a circuit
+alone. Each such attribute is set only where it applies, so that every other
+target's attributes and actions are as they were, which the pool gate and
+`aquery` of the inverter's and the buffer's targets showed. The sweep's entries
+are the spec check before layout and one of each key that a circuit alone may
+answer, whose runs' reports are the circuit's sign-off, as its `signoff`, and
+each of those checks ("A sweep's entries of the sign-off are one for each key
+..."); its table, given `--no-layout`, has no column of a layout's checks, and
+those checks alone count in `volts`. A variant's own sign-off table and views
+read no circuit-only report, as they are a layout's: its LedareBlockInfo has no
+layout, so that its table's arguments state no `--layout`
+(`_signoff_table_arguments`) and its table is a block's without a layout, rather
+than asking for the DRC report that it has none of, which failed each such
+variant's manual `signoff_table_consistency_test` until step 3. *Rejected:* the
+layout's sign-off report alone (decision 6's other option), which draws the
+layout; a sweep's variant of a block with a layout that keeps the block's layout
+in its LedareBlockInfo and draws none (`drawn`), and the sweep's `has_layout`,
+whether its block has a layout, beside `layout`, as they were until the user's
+decision of 2026-12-06 (two attributes of one choice of targets, and a parent's
+rules took such a variant for one with a layout); a LedareLayoutInfo without
+cells in the place of the circuit, on which a rule that reads cells would fail
+on a None, where `circuit` names what it is; a table's column dropped where no
+variant has its report, which a drawn sweep whose every DRC report failed to
+build would lose with its `error`.
 
 **A sweep of Bazel targets checks the spec's tests that its `tests` names alone,
 `test_<name>`, by the runner's `--test`, which its variants' spec checks' pools
@@ -6844,84 +6852,84 @@ PDK may answer the sign-off family under `custom_geometry` alone, or the
 voltages' family, or a second voltage tool, under `supply_voltage` alone: so
 that the sweep builds every run, whatever the PDK's keys, and no run's failure
 goes unseen. A key that no run answers (`unlisted`, unimplemented, held by the
-block's spec, or `not_run` of a tool without a circuit's mode in a sweep that
-draws no layout) is a status entry, its file alone: the reader takes an entry
-that builds no run as no report, as it takes the parameters' entry
-(`NOT_REPORTS` in events.rs), so that a variant of which only such entries built
-and whose own target failed fails whole, its error once; and, where the PDK's
-entry built, which names every run, and no run fills the field that the key
-names, of those whose report holds why a check had nothing to measure (the pool
-checks' and the electromigration check's, `CARRIED` in record.rs), carries an
-unimplemented, spec-held or unlisted status there, as its process and "gf180mcuD
-lists it as unimplemented: <reason>" in its `unchecked`, which the table reads
-as no result, `-`; a `not_run` status, and a key of no such field, carry
-nothing. The reader and `<name>_all`'s action place each report by its run's
-family, by those files alone (`record::by_field`), never by the key's name, so
-that no report is read as another's message and the record and the table keep
-their formats: each field holds its run's report once, though two keys' entries
-built it, found among an entry's files by its path; where an entry's own file
-didn't build or can't be read, by the one run that the PDK's entry, or another
-variant's, names of it, and where none does, the report is left out, never
-placed by a guess, and named by its path with why, on one line under
-`reports of <key>` in `check_errors`, which the table's list of check errors
-shows, and the reader goes on; a report that an entry of the sign-off that
-failed built, which Bazel names in the entry's incomplete output group, as a
-run's beside one that faulted, goes as any other, whether or not the events name
-the entry's own file, where an entry of another kind, as a spec check's of
-shards, shows its failure alone, as before. Which entries are the sign-off's, a
-key's or the other runs', the manifest says, by their checks
-(`record::is_signoff`), never what the events name of them. Each file that the
-events name of an entry, its reports and its own file alike, whatever else they
-name of it, is held to the length and the digest that they record of it, as a
-variant's parameters' file is, by the build's digest function, SHA-256, SHA-384
-or SHA-512; a file whose event records no digest, or of another function, as
-BLAKE3, which no crate of the reader's computes, can't be verified, and is
-refused with why, never taken by its length alone. So a report that a later
-build put at its path is its entry's failure, with why, not the build's report.
-The reader parses only bytes that it holds to the digest, and holds one file's
-bytes at a time (`record::Loaded`): an entry's own file it reads once, holds to
-the digest and parses of those bytes when it reads the events; a report it reads
-in pieces and hashes then, keeping none of its bytes, and reads again when the
-record parses it, the report, the parameters' digest, the estimates or the
-figures, holding those bytes to the same digest before it parses them and
-keeping only what the record needs of them, so that a report that a later build
-replaced in between is its check's failure, never its report. `<name>_all`'s
-action reads each file that its arguments name when the record parses it, so
-that a report that two keys' entries name is read once. An entry's own file, its
-file of its runs, that can't be read, isn't the build's or that the events don't
-name is a diagnostic of the entry's, `entry of <key>` in `check_errors`, never a
-run's failure: the PDK's entry names each run's report's path after a variant's
-prefix (`SweepRun.stem`, of `signoff_runs`, as the sign-off reports name it), so
-its reports are placed by their paths and its runs' status decided as ever, and
-a report that no file names is a diagnostic too. A run of an entry failed if and
-only if its report isn't among the files that the entry built, by their paths in
-its own file or the PDK's entry's: that is its status, decided from what built
-alone, so that a failure that two runs share, as their pool's planned answers',
-fails both, and no run that built fails, whatever failed action the build names.
-Each failed run's failure is in the field that it fills, never in another run's,
-its words the failed actions of the entry's sign-off reports target (`reports`
-in its file) whose outputs begin with its report's stem (`<prefix>_voltages_`,
-`<target>/<key>/`), where any do, else the entry's whole failure: an action
-refines a failure's words and never decides which runs failed. A failure that no
-field holds goes in `check_errors` under a name of words with a space, which no
-field and no key holds, so that the table never reads it as a field's column's:
-a run's that fills no field, `run of <keys>`; several runs' that nothing tells
-apart, `runs of <keys>` (`custom_geometry and supply_voltage`); a status
-entry's, which builds no run, `entries of <keys>`, where no other entry of the
-variant says it; an entry's whose runs no file names, `entry of <key>`; and its
-reports that no file places, `reports of <key>`. The sweep's `<sweep>_pdk_entry`
-(`_sweep_pdk_entry_test`) writes a `SweepPdk` from the block's provider: the
-block's own label, each key's status, words and run as its variants' sign-off
-reports answer it (`signoff_runs` in ledare/signoff_reports.bzl, which the
-reports' rule runs too), the runs that the entries of the other runs build, and
-the keys that the PDK lists and the sweep doesn't tabulate; and its default
-outputs hold the block's figures for its transients. The reader's arguments name
-the block by the label that the sweep gives, as a string, and no file of the
-block's (`_sweep_reader_arguments`), and the reader reads the PDK's entry by the
-build's events, where it built, for the block's own label, as of a block named
-by an alias, the figures that `volts` counts by, and the fields of failed keys;
-where it didn't, the record's `pdk_error` and a line under the table say so,
-each failed key's entry is named by itself and `volts` counts by no figure.
+block's spec, or `not_run` of a tool without a circuit's mode in a sweep without
+layout) is a status entry, its file alone: the reader takes an entry that builds
+no run as no report, as it takes the parameters' entry (`NOT_REPORTS` in
+events.rs), so that a variant of which only such entries built and whose own
+target failed fails whole, its error once; and, where the PDK's entry built,
+which names every run, and no run fills the field that the key names, of those
+whose report holds why a check had nothing to measure (the pool checks' and the
+electromigration check's, `CARRIED` in record.rs), carries an unimplemented,
+spec-held or unlisted status there, as its process and "gf180mcuD lists it as
+unimplemented: <reason>" in its `unchecked`, which the table reads as no result,
+`-`; a `not_run` status, and a key of no such field, carry nothing. The reader
+and `<name>_all`'s action place each report by its run's family, by those files
+alone (`record::by_field`), never by the key's name, so that no report is read
+as another's message and the record and the table keep their formats: each field
+holds its run's report once, though two keys' entries built it, found among an
+entry's files by its path; where an entry's own file didn't build or can't be
+read, by the one run that the PDK's entry, or another variant's, names of it,
+and where none does, the report is left out, never placed by a guess, and named
+by its path with why, on one line under `reports of <key>` in `check_errors`,
+which the table's list of check errors shows, and the reader goes on; a report
+that an entry of the sign-off that failed built, which Bazel names in the
+entry's incomplete output group, as a run's beside one that faulted, goes as any
+other, whether or not the events name the entry's own file, where an entry of
+another kind, as a spec check's of shards, shows its failure alone, as before.
+Which entries are the sign-off's, a key's or the other runs', the manifest says,
+by their checks (`record::is_signoff`), never what the events name of them. Each
+file that the events name of an entry, its reports and its own file alike,
+whatever else they name of it, is held to the length and the digest that they
+record of it, as a variant's parameters' file is, by the build's digest
+function, SHA-256, SHA-384 or SHA-512; a file whose event records no digest, or
+of another function, as BLAKE3, which no crate of the reader's computes, can't
+be verified, and is refused with why, never taken by its length alone. So a
+report that a later build put at its path is its entry's failure, with why, not
+the build's report. The reader parses only bytes that it holds to the digest,
+and holds one file's bytes at a time (`record::Loaded`): an entry's own file it
+reads once, holds to the digest and parses of those bytes when it reads the
+events; a report it reads in pieces and hashes then, keeping none of its bytes,
+and reads again when the record parses it, the report, the parameters' digest,
+the estimates or the figures, holding those bytes to the same digest before it
+parses them and keeping only what the record needs of them, so that a report
+that a later build replaced in between is its check's failure, never its report.
+`<name>_all`'s action reads each file that its arguments name when the record
+parses it, so that a report that two keys' entries name is read once. An entry's
+own file, its file of its runs, that can't be read, isn't the build's or that
+the events don't name is a diagnostic of the entry's, `entry of <key>` in
+`check_errors`, never a run's failure: the PDK's entry names each run's report's
+path after a variant's prefix (`SweepRun.stem`, of `signoff_runs`, as the
+sign-off reports name it), so its reports are placed by their paths and its
+runs' status decided as ever, and a report that no file names is a diagnostic
+too. A run of an entry failed if and only if its report isn't among the files
+that the entry built, by their paths in its own file or the PDK's entry's: that
+is its status, decided from what built alone, so that a failure that two runs
+share, as their pool's planned answers', fails both, and no run that built
+fails, whatever failed action the build names. Each failed run's failure is in
+the field that it fills, never in another run's, its words the failed actions of
+the entry's sign-off reports target (`reports` in its file) whose outputs begin
+with its report's stem (`<prefix>_voltages_`, `<target>/<key>/`), where any do,
+else the entry's whole failure: an action refines a failure's words and never
+decides which runs failed. A failure that no field holds goes in `check_errors`
+under a name of words with a space, which no field and no key holds, so that the
+table never reads it as a field's column's: a run's that fills no field,
+`run of <keys>`; several runs' that nothing tells apart, `runs of <keys>`
+(`custom_geometry and supply_voltage`); a status entry's, which builds no run,
+`entries of <keys>`, where no other entry of the variant says it; an entry's
+whose runs no file names, `entry of <key>`; and its reports that no file places,
+`reports of <key>`. The sweep's `<sweep>_pdk_entry` (`_sweep_pdk_entry_test`)
+writes a `SweepPdk` from the block's provider: the block's own label, each key's
+status, words and run as its variants' sign-off reports answer it
+(`signoff_runs` in ledare/signoff_reports.bzl, which the reports' rule runs
+too), the runs that the entries of the other runs build, and the keys that the
+PDK lists and the sweep doesn't tabulate; and its default outputs hold the
+block's figures for its transients. The reader's arguments name the block by the
+label that the sweep gives, as a string, and no file of the block's
+(`_sweep_reader_arguments`), and the reader reads the PDK's entry by the build's
+events, where it built, for the block's own label, as of a block named by an
+alias, the figures that `volts` counts by, and the fields of failed keys; where
+it didn't, the record's `pdk_error` and a line under the table say so, each
+failed key's entry is named by itself and `volts` counts by no figure.
 `rules_for_tests.sweep`'s stand-ins of a variant's sign-off reports are by the
 record's field, which a key's entry whose run fills it projects. With the
 per-report entries went the sign-off reports' transitional runs of a report
@@ -7066,48 +7074,50 @@ by its place in the drawn cell, or where an expectation reads the cell's size,
 `layout().coupling`, needs none, as it is 0 of every aggressor before layout.
 `_block_checks` gives the check before layout no `layout`, and its block under
 test no `--cells`, so that it has no area and no fingers' places; the pool's
-rule gives the runner's planning and reports `--defer-layout` where the block's
-LedareBlockInfo has a layout generator and the check reads no cells
-(`defers_layout` in ledare/spec/simulation.bzl), and the runner leaves those
-tests out whole (`plan::needs_layout`, `checked`), after `unsimulated`'s kinds,
-with which it composes: a test that `unsimulated` leaves out waits for no check.
-Each shard's report names every test that it leaves, with its expectations'
-labels, as the spec writes them, and why (`SpecReport.left_to_layout`), so that
-a table can give their rows without the other check's report, and a merge of the
-shards holds them alike. The spec test prints a line of each, Unchecked, and
-passes, a check that leaves every test so too, as of the many fixtures whose one
-test is their area's; `unsimulated` that leaves no test is still the error that
-it was; `--test` prints only the selected tests that it leaves. No reader
-promises a check after layout that it can't know of, as a sweep's variant
-without layout (`layout = False`) has none, though its block has a layout and
-its check before layout leaves its area's test out like any other: the words
-that every reader shares (words.rs, `describe_left_to_layout`) say that the test
-"needs the drawn layout, which a check before layout doesn't read", as the spec
-test prints them, which reads one check's reports and knows of no other. A
-reader that knows the target's checks says which judges the test: the sign-off
-table by its `--layout`, which a target without a check after layout lacks, its
-Spec line saying that the tests "wait for the check after layout", lowering no
-rating, or, without a layout, that they are unchecked "as they need the drawn
-layout, which this target doesn't draw", which rates it Unchecked, and in either
-case what each check judged, never "All 0 expectations met" nor "before and
-after layout" of expectations that the check before layout didn't judge; the
-qualification table and the datasheet by whether their reports hold one after
-layout of the PDK, the row's cell before layout "Unchecked: left to the check
-after layout" beside the figure after layout or "Unchecked: no layout is drawn",
-and why below the table; a sweep's table by whether the sweep draws its layout,
-below it, where a sweep without layout listed its area's test among its spec
-errors; and the verification view by whether its page holds the check after
-layout, the line's Worst before layout "after layout", or on the page before
-layout alone, which can't tell, "needs layout", with a note. The cap on a PDK's
-supplies is one note of the tests that either check caps, as a test left out
-before layout is capped only after it (words.rs, `merged_supply_cap`). The
-spec's checker refuses a test that reads the cell's size and measures anything,
-so that leaving a test out loses no measure with it: the size is a test of its
-own, as every block's area is. A block without a layout keeps its one check: a
-test that reads the layout or measures under the gradients is the runner's error
-in its report, as nothing would ever judge it. No action of a layout is
-reachable from the check before layout, its test, its reports, their
-simulations, its arguments or its reports' text test, which
+rule gives the runner's planning and reports `--defer-layout` where the check
+reads no cells (`defers_layout` in ledare/spec/simulation.bzl), and the runner
+leaves those tests out whole (`plan::needs_layout`, `checked`), after
+`unsimulated`'s kinds, with which it composes: a test that `unsimulated` leaves
+out waits for no check. Each shard's report names every test that it leaves,
+with its expectations' labels, as the spec writes them, and why
+(`SpecReport.left_to_layout`), so that a table can give their rows without the
+other check's report, and a merge of the shards holds them alike. The spec test
+prints a line of each, Unchecked, and passes, a check that leaves every test so
+too, as of the many fixtures whose one test is their area's; `unsimulated` that
+leaves no test is still the error that it was; `--test` prints only the selected
+tests that it leaves. No reader promises a check after layout that it can't know
+of, as a sweep's variant without layout (`layout = False`) has none, though its
+block has a layout and its check before layout leaves its area's test out like
+any other: the words that every reader shares (words.rs,
+`describe_left_to_layout`) say that the test "needs the drawn layout, which a
+check before layout doesn't read", as the spec test prints them, which reads one
+check's reports and knows of no other. A reader that knows the target's checks
+says which judges the test: the sign-off table by its `--layout`, which a target
+without a check after layout lacks, its Spec line saying that the tests "wait
+for the check after layout", lowering no rating, or, without a layout, that they
+are unchecked "as they need the drawn layout, which this target doesn't draw",
+which rates it Unchecked, and in either case what each check judged, never "All
+0 expectations met" nor "before and after layout" of expectations that the check
+before layout didn't judge; the qualification table and the datasheet by whether
+their reports hold one after layout of the PDK, the row's cell before layout
+"Unchecked: left to the check after layout" beside the figure after layout or
+"Unchecked: no layout is drawn", and why below the table; a sweep's table by
+whether the sweep draws its layout, below it, where a sweep without layout
+listed its area's test among its spec errors; and the verification view by
+whether its page holds the check after layout, the line's Worst before layout
+"after layout", or on the page before layout alone, which can't tell, "needs
+layout", with a note. The cap on a PDK's supplies is one note of the tests that
+either check caps, as a test left out before layout is capped only after it
+(words.rs, `merged_supply_cap`). The spec's checker refuses a test that reads
+the cell's size and measures anything, so that leaving a test out loses no
+measure with it: the size is a test of its own, as every block's area is. A
+target without a layout, a block's or a variant's with `layout = False`, leaves
+such a test out of its one check too, Unchecked, which the readers that know its
+checks say it doesn't draw, as a sweep's variant without layout did first: a
+variant without a layout of a block with one shares the block's spec, whose
+area's test is no mistake of its (the user's decision of 2026-12-06). No action
+of a layout is reachable from the check before layout, its test, its reports,
+their simulations, its arguments or its reports' text test, which
 `ledare/tests/layout_size_test`'s `measured_prelayout_actions_test` holds by an
 aspect over their actions' mnemonics (//ledare:layout_actions_test.bzl), and its
 `gapped_pinned_zero_gap`, a sweep's variant whose layout can't be drawn, which
@@ -7139,7 +7149,11 @@ which the runner reads, and a flag could go stale); a report without them, the
 tables reading the spec (every table would read the spec again, where the
 runner, which leaves them out, says which); leaving out only the expectations
 that read the size, rather than their test (a test that measures is the unit
-that a check plans, and a test of its own costs the spec nothing).
+that a check plans, and a test of its own costs the spec nothing); a test that
+needs the drawn layout the runner's error in the report of a target without a
+layout, as it was of a block without one until 2026-12-06 (a variant without a
+layout of a laid-out block, whose spec is its block's, would fail on its area's
+test, and a block without one isn't told apart from it at the runner).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A block's
 power is its supply current where it idles, or for a block that switches the
@@ -7831,25 +7845,26 @@ with its share of the junctions and shifted (above), and the blocks that a
 placed block places in a subcircuit per instance (`<module>__X1`), as their
 fingers are at different places; in an extracted netlist, which has a device per
 finger, it shifts each finger on its line. A block without places can't be
-simulated under a gradient, which says so: of a block without a layout, an error
-of its gradient test. Without a gradient, netlists are as they were. Written a
-finger at a time, a device carries its current written whole within 1e-6 on both
-PDKs (the conformance test), and costs no time that shows: the low-offset OTA's
-operating point on sky130A took 11 to 13 s split into its 70 fingers or whole,
-mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At the low-offset
-OTA's sizes, the plain pair's figures before layout are within 0.1 % of those
-after; the quads', a thousand times smaller, are 2 to 10 % below them, as the
-extraction adds the wiring's mismatch. *Rejected:* places as part of the circuit
-(every layout change would rename the modules, and the schematic would depend on
-its layout); places before layout in the block's own check, from its drawn cell,
-as it had them until the owner's decision of 2026-12-05 (the check before layout
-then depended on the layout's action: "A spec check before layout reads none of
-the block's layout, ..."); drawing the layout whenever a block under test is
-made (a spec without a gradient test would draw it for nothing); the places of
-matched groups only (see above); devices written whole, each with one shift at
-its centroid (a device's fingers are at different places, and a quad's members'
-fingers on both sides would get its centroid's shift, which a gradient across it
-doesn't give them).
+simulated under a gradient: a target without a layout leaves its gradient test
+Unchecked, as nothing of it is drawn ("A spec check before layout reads none of
+the block's layout, ..."). Without a gradient, netlists are as they were.
+Written a finger at a time, a device carries its current written whole within
+1e-6 on both PDKs (the conformance test), and costs no time that shows: the
+low-offset OTA's operating point on sky130A took 11 to 13 s split into its 70
+fingers or whole, mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At
+the low-offset OTA's sizes, the plain pair's figures before layout are within
+0.1 % of those after; the quads', a thousand times smaller, are 2 to 10 % below
+them, as the extraction adds the wiring's mismatch. *Rejected:* places as part
+of the circuit (every layout change would rename the modules, and the schematic
+would depend on its layout); places before layout in the block's own check, from
+its drawn cell, as it had them until the owner's decision of 2026-12-05 (the
+check before layout then depended on the layout's action: "A spec check before
+layout reads none of the block's layout, ..."); drawing the layout whenever a
+block under test is made (a spec without a gradient test would draw it for
+nothing); the places of matched groups only (see above); devices written whole,
+each with one shift at its centroid (a device's fingers are at different places,
+and a quad's members' fingers on both sides would get its centroid's shift,
+which a gradient across it doesn't give them).
 
 **The matching presets keep their geometric checks; a spec bounds the block's
 offset per unit of gradient.** For unit fingers, the worst difference of

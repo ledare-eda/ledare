@@ -61,7 +61,6 @@ _CHECKS = [
 rules_for_tests.sweep(
     name = "attr",
     block = "//blocks/inverter",
-    has_layout = True,
     own_stand_ins = {
         "partial": ":partial_own",
         "whole": ":whole_own",
@@ -197,7 +196,6 @@ rules_for_tests.sweep(
     name = "single",
     block = "//blocks/inverter",
     checks = ["schematic"],
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     stand_ins = {"bad|schematic": ":stand_in_single"},
@@ -211,7 +209,6 @@ rules_for_tests.sweep(
     name = "single_other",
     block = "//blocks/inverter",
     checks = ["schematic"],
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     stand_ins = {"bad|schematic": ":stand_in_single_other"},
@@ -525,7 +522,6 @@ _COMMON_HEALTHY_CHECKS = [
 rules_for_tests.sweep(
     name = "run_fails",
     block = ":failing_drc_cell",
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     variants = {"v": json.encode({})},
@@ -534,7 +530,6 @@ rules_for_tests.sweep(
 rules_for_tests.sweep(
     name = "misconfigured",
     block = ":misconfigured_cell",
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     variants = {"v": json.encode({})},
@@ -543,7 +538,6 @@ rules_for_tests.sweep(
 rules_for_tests.sweep(
     name = "pdk_fails",
     block = ":broken_pdk_cell",
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     variants = {"v": json.encode({})},
@@ -552,7 +546,6 @@ rules_for_tests.sweep(
 rules_for_tests.sweep(
     name = "status_sweep",
     block = ":partial_list_cell",
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     variants = {

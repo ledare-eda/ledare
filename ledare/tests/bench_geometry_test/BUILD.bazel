@@ -32,6 +32,25 @@ _PARAMS = {
     for pdk in _PDKS
 }
 
+# The inverters' use: SkyWater's highest supply that its voltage figures allow,
+# 1.083 of the nominal (decisions/signoff.md, "A block's devices are held to
+# the PDK's voltage figures at its use's supplies"), at a junction temperature
+# of 90 C, as the transient figures' fixture states.
+_USE = {
+    pdk: {"lifetime": {
+        "supply_scales": [
+            0.9,
+            1.0,
+            1.083,
+        ],
+        "temperature": {
+            "unit": "degC",
+            "value": 90,
+        },
+    }}
+    for pdk in _PDKS
+}
+
 proto_library(
     name = "inv_proto",
     srcs = ["inv.proto"],
@@ -57,7 +76,7 @@ ledare_verification(
     bench = "inv_geom.bench",
     measurements = ["//ledare/spec/measurements/library:operating_point"],
     parameters_message = "ledare.tests.bench_geometry_test.InvParameters",
-    requirements_message = "ledare.NoRequirements",
+    requirements_message = "ledare.tests.bench_geometry_test.InvRequirements",
     spec = "inv.spec",
     deps = [
         ":inv_proto",
@@ -67,8 +86,11 @@ ledare_verification(
 
 fixture_block(
     name = "inv_geom",
+    exceptions = "inv_geom_exceptions.txtpb",
     parameters = _PARAMS,
     parameters_message = "ledare.tests.bench_geometry_test.InvParameters",
+    requirements = _USE,
+    requirements_message = "ledare.tests.bench_geometry_test.InvRequirements",
     schematic = "inv.schi",
     verification = ":inv_geom_verification",
     deps = [":inv_py_pb2"],
@@ -79,7 +101,7 @@ ledare_verification(
     bench = "plain_geom.bench",
     measurements = ["//ledare/spec/measurements/library:operating_point"],
     parameters_message = "ledare.tests.bench_geometry_test.InvParameters",
-    requirements_message = "ledare.NoRequirements",
+    requirements_message = "ledare.tests.bench_geometry_test.InvRequirements",
     spec = "plain.spec",
     deps = [
         ":inv_proto",
@@ -89,8 +111,11 @@ ledare_verification(
 
 fixture_block(
     name = "plain_geom",
+    exceptions = "plain_geom_exceptions.txtpb",
     parameters = _PARAMS,
     parameters_message = "ledare.tests.bench_geometry_test.InvParameters",
+    requirements = _USE,
+    requirements_message = "ledare.tests.bench_geometry_test.InvRequirements",
     schematic = "plain_inv.schi",
     verification = ":plain_geom_verification",
     deps = [":inv_py_pb2"],

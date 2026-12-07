@@ -208,7 +208,7 @@ ledare_block(
 ledare_variant(
     name = "five_variant",
     block = ":five",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
     simulation_stages = 5,
 )
@@ -216,7 +216,7 @@ ledare_variant(
 ledare_variant(
     name = "five_variant_variant",
     block = ":five_variant",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
     simulation_stages = 5,
 )
@@ -262,7 +262,7 @@ rules_for_tests.block(
 
 fails_to_build_test(
     name = "five_four_test",
-    message = "//ledare/tests/scheduling_test:five_four states `simulation_stages = 4` but its block, //ledare/tests/scheduling_test:five, has 5 stages: state `simulation_stages = 5`, as a variant states `has_layout`",
+    message = "//ledare/tests/scheduling_test:five_four states `simulation_stages = 4` but its block, //ledare/tests/scheduling_test:five, has 5 stages: state `simulation_stages = 5`, as no variant's BUILD file can read its block's",
     target_under_test = ":five_four",
 )
 
@@ -279,7 +279,7 @@ rules_for_tests.block(
 
 fails_to_build_test(
     name = "five_none_test",
-    message = "//ledare/tests/scheduling_test:five_none states no schedule, so its pools have Ledare's default, 1 stage, but its block, //ledare/tests/scheduling_test:five, has 5 stages: state `simulation_stages = 5`, as a variant states `has_layout`",
+    message = "//ledare/tests/scheduling_test:five_none states no schedule, so its pools have Ledare's default, 1 stage, but its block, //ledare/tests/scheduling_test:five, has 5 stages: state `simulation_stages = 5`, as no variant's BUILD file can read its block's",
     target_under_test = ":five_none",
 )
 
@@ -316,7 +316,7 @@ _LEFT_OUT = "a fixture of the opt-out, whose nominal test is all that it checks"
 ledare_variant(
     name = "nominal",
     block = ":scheduled",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
     unsimulated = {"monte_carlo": _LEFT_OUT},
 )

@@ -95,14 +95,14 @@ ledare_values(
 # No layout yet: its two stick diagrams, one drawn top to bottom and one
 # left to right, are to come once the fill is mirrored about each frame's
 # own axes and Stick draws a row of capacitor units (README.md, "Layout").
-# Without a layout the block has its checks before layout alone: its
-# schematic, its spec before layout, its purity and its parameters' and
-# requirements' targets, and none of a layout's (DRC, LVS, extraction,
-# the spec after layout, symmetry, matching and sign-off), which its
-# exceptions file could name none of, so it has none.
+# Without a layout the block has its checks before layout and the
+# circuit-only sign-off of its circuit from its schematic, and none of a
+# layout's (DRC, LVS, extraction, the spec after layout, symmetry and
+# matching). Its exceptions file lists what that sign-off finds.
 ledare_block(
     name = "fd_ota",
     srcs = [],
+    exceptions = "fd_ota_exceptions.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.fd_ota.FdOtaParameters",
     pdks = PDKS,

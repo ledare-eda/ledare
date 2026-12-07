@@ -181,57 +181,59 @@ tail's, names its layout for the schematic: `double_tail.stk.star`, beside
 decision of 2026-11-20; rejected: the file named for its block,
 `double_tail_procedural.stk.star`, whose suffix says again what `.star` says).
 Ledare accepts a block with only a schematic, a bench and a spec (`ledare_block`
-without `layout`, and its variants with `has_layout = False`), which is useful
-work, though not silicon-ready: it has the checks before layout, its sweep stops
-before layout, and its spec bounds its power, and its area once it has a layout
-(specs.md); the blocks in blocks have layouts, as examples. A block with a
-layout places its children's cells, as their own tests check them, so each of
-its children has a layout too: its parameters, which every target of it reads,
-fail to build, naming the child and both fixes (a layout for the child, or none
-for the parent), for one without. A block that keeps another layout, its circuit
-drawn another way, keeps it as a technique that its layout's parameters choose,
-an enum (the StrongARM's `output_crossing`), which a sweep can vary, and checks
-it as a `ledare_variant` that chooses it, whose whole suite runs, as "A block at
-other sizes, or for another use, is a variant of it; ..." (schematics.md) takes
-a layout that the block's layout draws. A layout of another kind than the
-block's, a procedural layout beside its stick diagram, is a block of its own
-over the same schematic, spec and parameters' message, as a block's layout is
-one kind (the double tail's and the voltage divider's, "The double tail's
-procedural layout is a block of its own, ..."). Its layout is one file, its
-diagram or its script, which holds each technique that its parameters choose. A
-variant may leave its spec's Monte Carlo and gradients unsimulated, which marks
-it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
-samples ..."), and states its block's schedule where it isn't Ledare's default
-(`simulation_stages`; "A variant is made from its block's target, ..."). The
-tests are a file per layout file, the alternative's beside the default's where
-they are written against them, as the StrongARM's are. A variant of its
-parameters that the block qualifies is a `ledare_variant` with parameters of its
-own that runs the whole spec, as the current mirror's are, and a sweep explores
-the rest. Another module needs a reason that these files can't meet. A layout
-that a better one replaces goes, with its comparisons: git keeps them. The
-blocks are examples of the API as well as its tests, and a new block copies
-their shape. *Rejected:* a picture module beside the layout, which splits one
-layout over two files and belongs to no layout; layout cases and check tests of
-a block's own, which a variant with the spec replaces; another layout that a
-block keeps checked by tests of its own, `layout_golden_test` given its
-generator, `layout_matching_test`, DRC and LVS tests in the block's package and
-in the original `layout_signoff_test`, as it was (each check was added one at a
-time, so the sign-off checks' was missing until the original sign-off test, each
-drew the layout again, four times, and the checks that a variant gets, the
-electromigration test and the spec after layout among them, found what those
-didn't: the divider's construction over GF180MCU's limits, the four tracks over
-the block's ceiling on the clock's coupling; the user, 2026-10-31: "I see those
-alternative layouts as legit blocks still, it's strange to introduce alternative
-APIs for them"); a `ledare_block` of its own for each (a layout generator of its
-own, the use's requirements written again, and a technique that no sweep of the
-block can choose), of a layout that the block's layout draws; a layout generator
-per alternative, named by a variant (a variant draws its block's layout, which
-is what keeps it the block's); keeping a replaced layout to compare against;
-requiring a layout, as commit 93dec1937 did of a variant's block (work before
-layout is useful); a parent with a layout that draws a child without one itself,
-or leaves the error to its matching test (the cell would be one that no test of
-the child's draws, and the matching test's "place it as a child's target draws
-it" points at another fix).
+without `layout`, and its variants with `layout = False`), which is useful work,
+though not silicon-ready: it has the checks before layout and the circuit-only
+sign-off of its circuit from its schematic (signoff.md, "A target without a
+layout has a circuit-only sign-off, ..."), its sweep draws no layout, and its
+spec bounds its power, and its area once it has a layout (specs.md); the blocks
+in blocks have layouts, as examples. A block with a layout places its children's
+cells, as their own tests check them, so each of its children has a layout too:
+its parameters, which every target of it reads, fail to build, naming the child
+and both fixes (a layout for the child, or none for the parent), for one
+without. A block that keeps another layout, its circuit drawn another way, keeps
+it as a technique that its layout's parameters choose, an enum (the StrongARM's
+`output_crossing`), which a sweep can vary, and checks it as a `ledare_variant`
+that chooses it, whose whole suite runs, as "A block at other sizes, or for
+another use, is a variant of it; ..." (schematics.md) takes a layout that the
+block's layout draws. A layout of another kind than the block's, a procedural
+layout beside its stick diagram, is a block of its own over the same schematic,
+spec and parameters' message, as a block's layout is one kind (the double tail's
+and the voltage divider's, "The double tail's procedural layout is a block of
+its own, ..."). Its layout is one file, its diagram or its script, which holds
+each technique that its parameters choose. A variant may leave its spec's Monte
+Carlo and gradients unsimulated, which marks it unfinished (specs.md, "A target
+may leave its spec's tests of Monte Carlo samples ..."), and states its block's
+schedule where it isn't Ledare's default (`simulation_stages`; "A variant is
+made from its block's target, ..."). The tests are a file per layout file, the
+alternative's beside the default's where they are written against them, as the
+StrongARM's are. A variant of its parameters that the block qualifies is a
+`ledare_variant` with parameters of its own that runs the whole spec, as the
+current mirror's are, and a sweep explores the rest. Another module needs a
+reason that these files can't meet. A layout that a better one replaces goes,
+with its comparisons: git keeps them. The blocks are examples of the API as well
+as its tests, and a new block copies their shape. *Rejected:* a picture module
+beside the layout, which splits one layout over two files and belongs to no
+layout; layout cases and check tests of a block's own, which a variant with the
+spec replaces; another layout that a block keeps checked by tests of its own,
+`layout_golden_test` given its generator, `layout_matching_test`, DRC and LVS
+tests in the block's package and in the original `layout_signoff_test`, as it
+was (each check was added one at a time, so the sign-off checks' was missing
+until the original sign-off test, each drew the layout again, four times, and
+the checks that a variant gets, the electromigration test and the spec after
+layout among them, found what those didn't: the divider's construction over
+GF180MCU's limits, the four tracks over the block's ceiling on the clock's
+coupling; the user, 2026-10-31: "I see those alternative layouts as legit blocks
+still, it's strange to introduce alternative APIs for them"); a `ledare_block`
+of its own for each (a layout generator of its own, the use's requirements
+written again, and a technique that no sweep of the block can choose), of a
+layout that the block's layout draws; a layout generator per alternative, named
+by a variant (a variant draws its block's layout, which is what keeps it the
+block's); keeping a replaced layout to compare against; requiring a layout, as
+commit 93dec1937 did of a variant's block (work before layout is useful); a
+parent with a layout that draws a child without one itself, or leaves the error
+to its matching test (the cell would be one that no test of the child's draws,
+and the matching test's "place it as a child's target draws it" points at
+another fix).
 
 **A block's default layout is a stick diagram wherever a diagram can state it,
 and a procedural layout the complement where a diagram can't state a
@@ -784,33 +786,33 @@ carries its own fill, and a parent routes over a block on `m1` to `m5`, ..."),
 so neither its diagram nor its script says which layers a parent may cross.
 LedareBlockInfo says the layout is a diagram or a script: its `layout` is the
 file's short path, so every rule that asks whether a block has a layout (its
-tables, a variant's `has_layout`, `name_cells`, the checks) treats it as one
-that has, and its `diagram`, or its `layout_script`, holds the file, the
-descriptor set of the protos of the block's code, which type the diagram's
-formulas and read the script's parameters, the block's PDKs, its label and
-Stick's programs, or the host's, from which `block_layout` makes its actions and
-a tool's reference to it is written (routing.md, "A block's stick diagram is
-drawn by a chain of build actions, ...", "A block's procedural layout is drawn
-by two build actions, ..." and "A tool that draws a diagram block at parameters
-that no target declares runs the same steps in its process, ..."). A
-`ledare_variant` of it draws with its block's diagram or script at its own
-parameters, in its own actions. The descriptor set is
-`name_parameters_descriptors`, every proto that the block's code depends on,
-which an aspect gathers through its `py_proto_library`s, as the build compiled
-them (gathered from its `deps` and children: "A block's schematic is a file:
-...", below); the parameters message's full name is `parameters_message` in the
-block's `LedareBlockInfo`, which the layout actions write as a
-`# proto-message:` header file (`parameters_message.txtpb`) for the steps that
-expect `--parameters-text` and pass directly as `--message` to
-`name_stick_edit`, so the BUILD names the diagram alone. Other packages use a
-block's layout through its target, `name_<pdk>_gds` and `name_cells`, and the
-layout's other targets are its package's alone but for the grants that
-framework_tests' specimens need (`name_<pdk>_gds_files` and the like); the file
-itself takes its package's default visibility, as the block's other files do
-(`//blocks:users` under `blocks/`), where `ledare_block` exported it private
-until proposals/done/symbolic_block_macros.md's step 8. A symbolic macro can't
-export a file that the block's name doesn't prefix, and the user decided, after
-that step's review on 2026-12-02, that the file is visible so rather than each
+tables, a variant's `layout`, `name_cells`, the checks) treats it as one that
+has, and its `diagram`, or its `layout_script`, holds the file, the descriptor
+set of the protos of the block's code, which type the diagram's formulas and
+read the script's parameters, the block's PDKs, its label and Stick's programs,
+or the host's, from which `block_layout` makes its actions and a tool's
+reference to it is written (routing.md, "A block's stick diagram is drawn by a
+chain of build actions, ...", "A block's procedural layout is drawn by two build
+actions, ..." and "A tool that draws a diagram block at parameters that no
+target declares runs the same steps in its process, ..."). A `ledare_variant` of
+it draws with its block's diagram or script at its own parameters, in its own
+actions. The descriptor set is `name_parameters_descriptors`, every proto that
+the block's code depends on, which an aspect gathers through its
+`py_proto_library`s, as the build compiled them (gathered from its `deps` and
+children: "A block's schematic is a file: ...", below); the parameters message's
+full name is `parameters_message` in the block's `LedareBlockInfo`, which the
+layout actions write as a `# proto-message:` header file
+(`parameters_message.txtpb`) for the steps that expect `--parameters-text` and
+pass directly as `--message` to `name_stick_edit`, so the BUILD names the
+diagram alone. Other packages use a block's layout through its target,
+`name_<pdk>_gds` and `name_cells`, and the layout's other targets are its
+package's alone but for the grants that framework_tests' specimens need
+(`name_<pdk>_gds_files` and the like); the file itself takes its package's
+default visibility, as the block's other files do (`//blocks:users` under
+`blocks/`), where `ledare_block` exported it private until
+proposals/done/symbolic_block_macros.md's step 8. A symbolic macro can't export
+a file that the block's name doesn't prefix, and the user decided, after that
+step's review on 2026-12-02, that the file is visible so rather than each
 block's BUILD file stating a line to keep it private (the proposal's user's
 decision 16). So a target of a package that the default admits could name
 another block's layout file, as data of a tool or a test, which none does. A
@@ -1038,18 +1040,18 @@ and with which `name` and `name_<pdk>_gds` fail, naming the file); no listing
 tags a test manual. A parent's children are in its LedareBlockInfo, which its
 children test reads, and from which a variant's parameters are built
 (schematics.md, "A parent names its children's targets, ..."). A variant's
-checks are made in any package from its target and whether its block has a
-layout, which no other package can read of the block, so the variant states it
-(`has_layout`), and its parameters and requirements check it against the block's
-provider ("A variant is made from its block's target, ...", below). Both are
-symbolic macros, whose attributes Bazel types before they run, none
-configurable, as each chooses targets ("Internal framework targets default to
-`//ledare:internal`, ...", above), so what they check is what a type can't say:
-a key of a PDK of Ledare's, a layout's or a schematic's extension, a file of the
-package. A variant's `simulation_stages` is 0 where it states none, Ledare's
-default, as an int attribute has no None. Beside checking its attributes,
-`ledare_block` itself makes only what a variant makes another way, or not at
-all: the block's code (`name_code`); the built binary parameters and
+checks are made in any package from its target and whether it has a layout,
+which no other package can read of its block, so the variant states it
+(`layout`), and its parameters and requirements check it against the block's
+provider where it has one ("A variant is made from its block's target, ...",
+below). Both are symbolic macros, whose attributes Bazel types before they run,
+none configurable, as each chooses targets ("Internal framework targets default
+to `//ledare:internal`, ...", above), so what they check is what a type can't
+say: a key of a PDK of Ledare's, a layout's or a schematic's extension, a file
+of the package. A variant's `simulation_stages` is 0 where it states none,
+Ledare's default, as an int attribute has no None. Beside checking its
+attributes, `ledare_block` itself makes only what a variant makes another way,
+or not at all: the block's code (`name_code`); the built binary parameters and
 requirements on each process (`_block_proto_binary` for Stage 1 raw `.txtpb`
 inputs, and `_block_parameters` / `_block_requirements` running
 `//ledare/params:merge_parameters` for Stage 2), whose `.binpb` files `name`
@@ -1065,8 +1067,8 @@ purity test of the block's own sources, which a variant, without sources, has
 none of. Since step 2's 2.7 and 2.8, PDK-listed checks are no longer enumerated
 at loading time (`_DRC_CHECKS`, `_SIGNOFF_CHECKS`, `_TABLE_CHECKS`, and
 `_READING_PROGRAM_CHECKS` are deleted): `_block_checks` declares only the stage
-targets (`name_<pdk>_signoff_reports`, `name_<pdk>_signoff`, and for no-layout
-sweep variants `name_<pdk>_circuit_signoff_reports` and
+targets (`name_<pdk>_signoff_reports`, `name_<pdk>_signoff`, and of a target
+without a layout `name_<pdk>_circuit_signoff_reports` and
 `name_<pdk>_circuit_signoff`) plus Ledare's own invariants, and rules read
 `PdkInfo.checks` and `PdkInfo.list` at analysis. *Rejected:* the built files as
 rules that read the block's own provider (a cycle, as `name` returns them); the
@@ -1096,53 +1098,75 @@ its `name`, as a block's, and its `name_schematic`, which forwards the block's.
 So a variant has no code, binaries or purity test of its own, and in another
 package it depends on the block's targets, never on its sources. What BUILD
 files choose when they load is the variant's own, as they can't read another
-package's: its processes, the keys of its files and its `processes`; whether its
-block has a layout (`has_layout`, below); its spec checks' shards and its
-layout's tests' size; and its `exceptions` and `unfinished`, with Ledare's
-defaults (a variant may share its block's file through a `ledare_exceptions`
-target that names both, whose file names both targets; signoff.md, "A check's
-accepted shortfalls and opt-outs live in the target's exceptions file; ..."). No
-entry is inherited from the block, as each is a claim about sizes and the use
-(the current mirror's "the cell 31 % larger, past its area limit" isn't true of
-its `ratio1`), and `unfinished` makes its `name` fail to build, as a block's.
-Its simulations' schedule is the block's, as it follows the spec, which it
-shares; its number of stages, which its pools' rounds are declared by when BUILD
-files load, it states where it isn't Ledare's default, as it states
-`has_layout`, and its `name` fails to analyse where it differs from the block's
-provider (netlists_and_simulation.md, "A pool's stages are declared by the
-number that its block or its variant states, ..."). Its targets are a block's
-fixed set, known before its block is analysed: those of a layout, unless it
-states `has_layout = False` of a block without one, and the children test, which
-reads the children from the provider; with `has_layout = False` it takes no
-`layout_golden` and `name_exceptions_extract` refuses layout-only checks in its
-`exceptions`. Its parameters and its requirements, which every target of it
-needs, fail to build, naming the block and the fix, where `has_layout` disagrees
-with the block's provider, either way, so that the fact is written twice but
-never wrong without an error. That is what it costs: adding a layout to a block
-breaks every variant of it, in every package, until each drops
-`has_layout = False`, and removing one breaks the others until each states it.
-They fail so too on a process that the block lacks, and for a block without a
-spec, which nothing can judge and which can't be used, also as `name_library`,
-as a parent's parameters do for such a child; both rules check the block alike
-(`_variant_block`). Whether it is in the package of the block whose parameters
-message it is, which decides what it may set (schematics.md, "A variant states
-its parameters as what differs from its block's, ..."), the rule that builds its
-parameters reads from its own label and LedareBlockInfo's `owner`, that block's
-Label, which a block makes of its `block` in its own target's repository and a
-variant copies from its block, compared by repository and package
-(block_info.bzl, `exposed_by`); the children test takes no target of the same
-owner's code for another block's. *Rejected:* a rule of its own for a variant's
-`name` (two rules that forward a target and fill in one provider alike); a
-variant's parameters merged over the block's without its children's filled in
-again (the block's unfilled parameters are no target; and the merger would take
-the children's fields that the base has for the variant's own); its own merger
-and checker, as a block per size had (a binary of the block's code per variant,
-which only the block's package can make); a variant's own schedule, otherwise
-than its block's (no variant of this repository's had one, and the count that it
-states can only be checked against the block's); refusing a variant of a block
-without a layout, as commit 93dec1937 did (such a block is accepted, and its
-variants are as useful); the layout's targets for it, passing trivially (a DRC
-of nothing that passes misleads); the block's known failures for the variant
+package's: its processes, the keys of its files and its `processes`; whether it
+has a layout (`layout`, below); its spec checks' shards and its layout's tests'
+size; and its `exceptions` and `unfinished`, with Ledare's defaults (a variant
+may share its block's file through a `ledare_exceptions` target that names both,
+whose file names both targets; signoff.md, "A check's accepted shortfalls and
+opt-outs live in the target's exceptions file; ..."). No entry is inherited from
+the block, as each is a claim about sizes and the use (the current mirror's "the
+cell 31 % larger, past its area limit" isn't true of its `ratio1`), and
+`unfinished` makes its `name` fail to build, as a block's. Its simulations'
+schedule is the block's, as it follows the spec, which it shares; its number of
+stages, which its pools' rounds are declared by when BUILD files load, it states
+where it isn't Ledare's default, and its `name` fails to analyse where it
+differs from the block's provider (netlists_and_simulation.md, "A pool's stages
+are declared by the number that its block or its variant states, ..."). Its
+targets are a block's fixed set, known before its block is analysed: those of a
+layout, unless it states `layout = False`, and the children test, which reads
+the children from the provider. A variant without a layout, `layout = False`, is
+of a block with one or without: of one with, a model of the block at other sizes
+that nothing draws, such as the sizes at which the block's extraction gives its
+currents, for a parent that is still a schematic. Its targets are a block's
+without a layout, the checks before layout and the circuit-only sign-off
+(signoff.md, "A target without a layout has a circuit-only sign-off, ..."); it
+takes no `layout_golden`, and `name_exceptions_extract` refuses in its
+`exceptions` the checks that read a layout's cells. Its `name`, `_block` with
+`layoutless`, gives none of its block's layout in its LedareBlockInfo (`layout`,
+`diagram`, `layout_script` and `layout_edit` are None), so that every rule that
+asks whether a target has a layout takes it for one without: a parent with a
+layout refuses it as a child, as it refuses a block without one, and a parent
+without one places it; its sign-off table is a block's without a layout; and its
+spec check leaves the tests that need the drawn layout Unchecked (specs.md, "A
+spec check before layout reads none of the block's layout, ..."). Its parameters
+and its requirements, which every target of it needs, fail to build, naming the
+block and the fix, where it has a layout, as `layout` defaults, and its block's
+provider has none. That is what it costs: removing a layout from a block breaks
+every variant of it, in every package, until each states `layout = False`; and
+adding one breaks none, its variants without a layout staying so, unchecked
+after layout, until each drops `layout = False`, which a parent with a layout
+that places one asks for. They fail so too on a process that the block lacks,
+and for a block without a spec, which nothing can judge and which can't be used,
+also as `name_library`, as a parent's parameters do for such a child; both rules
+check the block alike (`_variant_block`). Whether it is in the package of the
+block whose parameters message it is, which decides what it may set
+(schematics.md, "A variant states its parameters as what differs from its
+block's, ..."), the rule that builds its parameters reads from its own label and
+LedareBlockInfo's `owner`, that block's Label, which a block makes of its
+`block` in its own target's repository and a variant copies from its block,
+compared by repository and package (block_info.bzl, `exposed_by`); the children
+test takes no target of the same owner's code for another block's. *Rejected:* a
+rule of its own for a variant's `name` (two rules that forward a target and fill
+in one provider alike); a variant's parameters merged over the block's without
+its children's filled in again (the block's unfilled parameters are no target;
+and the merger would take the children's fields that the base has for the
+variant's own); its own merger and checker, as a block per size had (a binary of
+the block's code per variant, which only the block's package can make); a
+variant's own schedule, otherwise than its block's (no variant of this
+repository's had one, and the count that it states can only be checked against
+the block's); refusing a variant of a block without a layout, as commit
+93dec1937 did (such a block is accepted, and its variants are as useful); the
+layout's targets for it, passing trivially (a DRC of nothing that passes
+misleads); `has_layout`, a fact of its block's that a variant stated, held to
+the block's provider both ways, beside a sweep's own `layout`, whether a variant
+of a block with a layout drew it, as both were until the user's decision of
+2026-12-06 (two attributes of one choice of targets, and a variant of a laid-out
+block could be no schematic's model: a downstream converter's model of a
+laid-out child at the sizes that its extraction gives took a copied block, and
+one of each parent above it, 2026-12); a variant without a layout of a laid-out
+block that keeps the block's layout in its LedareBlockInfo, as a sweep's did (a
+parent with a layout would take it for a child with one, and fail where its
+layout action found no cell); the block's known failures for the variant
 (reasons about other sizes); the package compared in the macro (a flag that the
 action would trust, where the rule's labels say it); the package of the target
 that the variant names (a variant of a variant or of an alias in its own
@@ -1346,25 +1370,28 @@ extraction's own program is unchanged, as the build's programs move from Python.
 The sweep's reader takes the sweep's files of them by the build's events, as an
 entry of its suite of no variant's, not by its runfiles, so that it runs where
 their extraction failed, and names the failure, every check that reads no
-estimate standing. A sweep's child variant states its own block's layout, not
-its parent's (`children_without_layout` lists the fields whose child has none),
-as a block without a layout may place a child with one. *Rejected:* a child's
-fields set in its parent's values, which the build fills in from the child's
-target and refuses, and which would place a cell that no target declares, as a
-sweep file's variant does; a child of another code, whose cell the block's
-generator wouldn't make; a verification of another requirements message (the
-variant's requirements merge over its block's); clearing in `write_values`,
-whose overlay can't unset a field, or in the params crate (every planning action
-would rerun); clearing a required field (the merge checks its base whole); a
-sweep's estimates as dicts of its macro (the last JSON of a BUILD file's for
-what an exceptions file states for every other target,
+estimate standing. A sweep's child variant has a layout where its sweep has one
+(`ledare_sweep`'s `layout`), as a parent with a layout places its children's
+cells, and none in a sweep without layout, whatever its block has. *Rejected:* a
+child's fields set in its parent's values, which the build fills in from the
+child's target and refuses, and which would place a cell that no target
+declares, as a sweep file's variant does; a child of another code, whose cell
+the block's generator wouldn't make; a verification of another requirements
+message (the variant's requirements merge over its block's); clearing in
+`write_values`, whose overlay can't unset a field, or in the params crate (every
+planning action would rerun); clearing a required field (the merge checks its
+base whole); a sweep's estimates as dicts of its macro (the last JSON of a BUILD
+file's for what an exceptions file states for every other target,
 symbolic_block_macros.md's decision 7) or without reasons (the extraction
 refuses a blank one, and a variant's tests read them); inheriting beside a
 variant's own exceptions file (two files of one target's estimates, which no
 extraction merges); the merge in Python, a new program of a block's build path;
 the sweep's estimates in its reader's runfiles (a failed extraction kept
-`bazel run` of it from starting); a child variant of its parent's `has_layout`
-(it refused a layoutless parent's child with a layout).
+`bazel run` of it from starting); a child variant of its own block's layout,
+which a sweep stated of each child without one (`children_without_layout`), as
+it was until the user's decision of 2026-12-06 (it drew the child variants of a
+parent that draws none, which a sweep of the child draws as well, at the cost of
+an attribute that only restated each child's layout).
 
 **A block declines one of Ledare's estimates in its exceptions file
 (`estimate_decline`), with why, or gives its own figure in its place
@@ -1407,26 +1434,28 @@ takes none, and a block declines it or lists what falls short. The target's
 extraction (`name_exceptions_extract`) refuses what loading a BUILD file refused
 of the attributes before them (`check_estimates`, which went with them): an
 estimate that the process lacks, a mismatch in a target without a spec, a
-finger's stress without a spec and a layout, a check's figure without a layout,
-whose checks of a layout hold none, one estimate both declined and overridden on
-a process, an override of a rule or of a figure that isn't above 0, a figure of
-one that the estimate doesn't have, and a blank or line-breaking reason. Of a
-column of the electromigration limits above the PDK's hottest, which the pool's
-planning reads, an override gives the block's own derating of the hottest, at
-most 1, and a decline can't pass (the coordinator's calls on commit 9e5cdc518):
-at a use's temperature that the PDK covers, as sky130A's uses' 90 °C, nothing
-rests on the column, and the test refuses the decline; at one above the hottest,
-as the inverter's 125 °C there, the use is then uncovered, and its checks fail
-(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
-Ledare's estimate ..."). A variant's are its own, as its listings are; a shared
-file's entry scoped to the block (`target:`) doesn't reach its variant, unless
-it inherits its block's whole (`inherit_estimates`), as a sweep's variants do,
-with the sweep's own over them ("A variant may put its own children and
-verification in place of its block's, ...", above). A parent's planning reads
-the parent's own alone, though its spec simulates its children's devices flat,
-so a child's decline or override, given for its own use, reaches its own tests
-and no parent's: a parent that takes none rests on Ledare's estimate for its
-children's devices too, the safe direction.
+finger's stress without a spec and a layout, a check's figure without a layout
+but where a check that runs on a circuit alone reads it, on each process of the
+entry, which its circuit-only sign-off runs (signoff.md, "A target without a
+layout has a circuit-only sign-off, ..."), one estimate both declined and
+overridden on a process, an override of a rule or of a figure that isn't above
+0, a figure of one that the estimate doesn't have, and a blank or line-breaking
+reason. Of a column of the electromigration limits above the PDK's hottest,
+which the pool's planning reads, an override gives the block's own derating of
+the hottest, at most 1, and a decline can't pass (the coordinator's calls on
+commit 9e5cdc518): at a use's temperature that the PDK covers, as sky130A's
+uses' 90 °C, nothing rests on the column, and the test refuses the decline; at
+one above the hottest, as the inverter's 125 °C there, the use is then
+uncovered, and its checks fail (pdks_and_tools.md, "A check's figure that the
+PDK leaves out is filled from Ledare's estimate ..."). A variant's are its own,
+as its listings are; a shared file's entry scoped to the block (`target:`)
+doesn't reach its variant, unless it inherits its block's whole
+(`inherit_estimates`), as a sweep's variants do, with the sweep's own over them
+("A variant may put its own children and verification in place of its block's,
+...", above). A parent's planning reads the parent's own alone, though its spec
+simulates its children's devices flat, so a child's decline or override, given
+for its own use, reaches its own tests and no parent's: a parent that takes none
+rests on Ledare's estimate for its children's devices too, the safe direction.
 
 What a simulation reads of them is a file of the extraction's, per process and
 kind (`ESTIMATE_KINDS`: a mismatch, a finger's stress, and what the pool's

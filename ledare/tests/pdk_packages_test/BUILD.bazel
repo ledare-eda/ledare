@@ -611,7 +611,7 @@ alias(
 ledare_variant(
     name = "variant_of_alias",
     block = ":child_alias",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
 )
 
