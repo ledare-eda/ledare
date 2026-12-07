@@ -2462,7 +2462,7 @@ that drew it as the block's choices name it
 ([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)):
 
 ```text
-  redundant_cuts: g: via3: breaks the rule, at (-0.39, 3.62) um; a connection by one via3, between m3 and m4, which guideline_declines lists on gf180mcuD, but no statement covers it, and a listing accepts no single cut: the routing's via `t_g.g/x1.X1.g.via` of the top cell's layout drew it: state it with `cuts = "one"` on the join that makes it in that layout's stick diagram (`.stk`), whose block's `:<block>_gf180mcuD_choices` gives the join by the via's name, with its place and written so, then pin its stated count
+  redundant_cuts: g: via3: breaks the rule, at (-0.39, 3.62) um; a connection by one via3, between m3 and m4, which guideline_declines lists on gf180mcuD, but no statement covers it, and a listing accepts no single cut: the routing's via `t_g.g/x1.X1.g.via` of the top cell's layout drew it: state it with `cuts = "one"` on the join that makes it in that layout's stick diagram (`.stk`), whose block's `:<block>_gf180mcuD_choices` gives the join by the via's name, with its place and written so, and the same on the join of each via's mirror image under the diagram's symmetry statements, as Stick requires a via and its image to say the same, then pin the item to the count of its single cuts that remain, or remove the item where none remains
 ```
 
 The block's choices give that via at its join, with the join written to state

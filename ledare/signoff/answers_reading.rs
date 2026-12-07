@@ -1421,7 +1421,8 @@ pub fn typed_signoff_problems(
                 ProblemKind::UnstatedCuts,
                 format!(
                     "{hazard}: {}, which {} lists on {}, but no statement covers it, and a \
-                     listing accepts no single cut: {}, then pin its stated count",
+                     listing accepts no single cut: {}, then pin the item to the count of its \
+                     single cuts that remain, or remove the item where none remains",
                     describe_finding(f),
                     listing.name(),
                     report.pdk,

@@ -663,7 +663,8 @@ fn an_unstated_single_cut_fails_listed_or_not() {
             "redundant_cuts: vdd: via1: breaks the rule; a connection by one via1, between met1 \
              and met2, which guideline_declines lists on gf180mcuD, but no statement covers it, \
              and a listing accepts no single cut: state that its net keeps single cuts \
-             (`single_cuts`), or make room for a second cut, then pin its stated count"
+             (`single_cuts`), or make room for a second cut, then pin the item to the count of \
+             its single cuts that remain, or remove the item where none remains"
                 .to_string()
         )]
     );
