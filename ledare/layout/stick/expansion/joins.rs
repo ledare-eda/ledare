@@ -609,10 +609,13 @@ impl<'a> Expander<'a> {
     /// may, which says what to write where it can't. The rail's side, its
     /// metal taken on beyond that end (`<rail>/<end>_end-`) and the
     /// columns' landings on it, by their stations; the strap's, its own
-    /// names (`<strap>/`) and each other rail's that it lands on, its
-    /// pieces and pins (`<rail>/`, `<rail>.`) and its placed objects
+    /// pieces and landings (`<strap>/`), the stations of the columns that it
+    /// joins on its line, `line`, as `u@<strap>` or a via's label (Sol's
+    /// re-review of #301, where a column's via on the strap met the rail's
+    /// column and the prefix missed it), and each other rail's that it lands
+    /// on, its pieces and pins (`<rail>/`, `<rail>.`) and its placed objects
     /// (`native.<rail>.`).
-    fn run_on_under(&mut self, strap: &Strap, name: &str) {
+    fn run_on_under(&mut self, strap: &Strap, name: &str, line: Id) {
         let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
         let listed: Vec<Id> = joins
             .iter()
@@ -656,17 +659,25 @@ impl<'a> Expander<'a> {
             }
             beyond.sort();
             let label = self.label(*rail);
-            let mut rail_side = vec![format!("{label}/{edge}_end-")];
-            rail_side.extend(beyond.iter().map(|(_, _, station)| station.clone()));
-            let mut strap_side = vec![format!("{name}/")];
+            let rail_prefixes = vec![format!("{label}/{edge}_end-")];
+            let rail_names: Vec<String> = beyond
+                .iter()
+                .map(|(_, _, station)| station.clone())
+                .collect();
+            let mut strap_prefixes = vec![format!("{name}/")];
             for &other in rails.iter().filter(|&&other| other != *rail) {
                 let other = self.label(other);
-                strap_side.extend([
+                strap_prefixes.extend([
                     format!("{other}/"),
                     format!("{other}."),
                     format!("native.{other}."),
                 ]);
             }
+            let strap_names: Vec<String> = listed
+                .iter()
+                .filter_map(|&column| self.stations.get(&(column, line)))
+                .map(|station| station.name.clone())
+                .collect();
             let columns: Vec<String> = beyond
                 .iter()
                 .map(|(_, column, _)| self.variant.name(*column))
@@ -691,15 +702,18 @@ impl<'a> Expander<'a> {
                  runs on beyond that end to {columns}, which the strap doesn't join: of one net \
                  with it but joined only at the landing, so that the lowering holds them apart \
                  as two nets, {rail_name}'s metal 1 from the strap's other landings and the \
-                 landings of {columns} from its metal. Where it can't, list {columns} among the \
+                 landings of {columns} from its metal and the columns that it joins. Where it \
+                 can't, list {columns} among the \
                  strap's joins rather than {rail_name}'s, `strap({net:?}, {written})`, or don't \
                  take {rail_name} on to {them}.",
                 net = strap.net,
             );
             self.run_on
                 .push(expansion_rust_proto::ledare::stick::RunOnUnder {
-                    rail: rail_side,
-                    strap: strap_side,
+                    rail_prefixes,
+                    rail_names,
+                    strap_prefixes,
+                    strap_names,
                     words,
                     ..Default::default()
                 });
@@ -791,7 +805,7 @@ impl<'a> Expander<'a> {
                     }
                 }
                 if let Some(made) = self.run(&run) {
-                    self.run_on_under(strap, &name);
+                    self.run_on_under(strap, &name, line);
                     if let Some(pin) = &strap.pin {
                         self.run_pin(strap.range, who, &strap.net, pin, &run, &made);
                     }

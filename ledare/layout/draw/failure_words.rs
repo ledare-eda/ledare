@@ -25,7 +25,7 @@
 //! work limit, the limit's words in place of all.
 
 use conflicts::{Conflict, Held, Row, option_number, point_of};
-use expansion_rust_proto::ledare::stick::{Expanded, Origin};
+use expansion_rust_proto::ledare::stick::{Expanded, Origin, RunOnUnder};
 use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, ItemKind, Lacking, Lead, OpenChoices,
     OpenPair, OrderKinds, Unfilled, Unproven,
@@ -2021,39 +2021,54 @@ fn apart_notes(error: &Unproven, expanded: &Expanded) -> Vec<String> {
 /// What the expansion says of each strap that lands on a rail's end beyond
 /// which the rail is taken on to columns that the strap doesn't list
 /// (`Expanded.run_on`), where the failure names a shape of each side, the
-/// rail's metal taken on or a column's landing on it and the strap's or
-/// another rail's that it lands on: an unproven separation by its pairs, a
-/// conflict by the routing objects and the points that its rows name. Each
-/// once, in the expansion's order (decisions/routing.md, "A strap that lands
-/// on a rail's end, where the rail's metal 1 is taken on beyond that end to
-/// a column that the strap doesn't list, ...").
+/// rail's metal taken on or a column's landing on it and the strap's own, a
+/// column's station on it or another rail's that it lands on: an unproven
+/// separation where one of its pairs, the one that it lacks or another that
+/// it lists, is of the two sides, one each; a conflict where its rows name
+/// the routing objects or points of both. A name is a side's where it is one
+/// of its names or begins with one of its prefixes. Each once, in the
+/// expansion's order (decisions/routing.md, "A strap that lands on a rail's
+/// end, where the rail's metal 1 is taken on beyond that end to a column
+/// that the strap doesn't list, ...").
 fn run_on_notes(failure: &Failure, expanded: &Expanded) -> Vec<String> {
-    let mut named: Vec<&str> = Vec::new();
-    match failure {
+    let of = |names: &[String], prefixes: &[String], name: &str| {
+        names.iter().any(|n| n == name) || prefixes.iter().any(|p| name.starts_with(p.as_str()))
+    };
+    let rail =
+        |record: &RunOnUnder, name: &str| of(&record.rail_names, &record.rail_prefixes, name);
+    let strap =
+        |record: &RunOnUnder, name: &str| of(&record.strap_names, &record.strap_prefixes, name);
+    let meets: Box<dyn Fn(&RunOnUnder) -> bool + '_> = match failure {
         Failure::Unproven(error) => {
-            let (first, second) = owners(&error.lacking);
-            named.extend([first, second]);
-            for lack in &error.lacks {
-                named.extend([lack.first.as_str(), lack.second.as_str()]);
-            }
+            let mut pairs: Vec<(&str, &str)> = vec![owners(&error.lacking)];
+            pairs.extend(
+                error
+                    .lacks
+                    .iter()
+                    .map(|lack| (lack.first.as_str(), lack.second.as_str())),
+            );
+            Box::new(move |record: &RunOnUnder| {
+                pairs.iter().any(|&(a, b)| {
+                    (rail(record, a) && strap(record, b)) || (rail(record, b) && strap(record, a))
+                })
+            })
         }
         Failure::Constraint(error) => {
+            let mut named: Vec<&str> = Vec::new();
             for row in error.conflict.iter().flat_map(|c| &c.rows) {
                 named.extend(row.names.iter().map(String::as_str));
                 named.extend(row.terms.iter().map(|(n, _)| point_of(n).0));
             }
+            Box::new(move |record: &RunOnUnder| {
+                named.iter().any(|n| rail(record, n)) && named.iter().any(|n| strap(record, n))
+            })
         }
         _ => return Vec::new(),
-    }
-    let names = |prefixes: &[String]| {
-        named
-            .iter()
-            .any(|n| prefixes.iter().any(|p| n.starts_with(p.as_str())))
     };
     expanded
         .run_on
         .iter()
-        .filter(|record| names(&record.rail) && names(&record.strap))
+        .filter(|record| meets(record))
         .map(|record| record.words.clone())
         .collect()
 }

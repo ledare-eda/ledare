@@ -135,12 +135,17 @@ message Expanded {
 // A strap's landing on a rail's end beyond which the rail is taken on to
 // columns that the strap doesn't list (`Expanded.run_on`).
 message RunOnUnder {
-  // The rail's metal taken on beyond that end and the columns' landings on
-  // it, by the prefixes of their names in the graph.
-  repeated string rail = 1;
-  // The strap's own, and each other rail's that it lands on, by the
-  // prefixes of their names in the graph and the placed rows.
-  repeated string strap = 2;
+  // The rail's side: its metal taken on beyond that end, by the prefix of
+  // its pieces' names in the graph, and the columns' landings on it, by
+  // their stations' names.
+  repeated string rail_prefixes = 1;
+  repeated string rail_names = 4;
+  // The strap's side: its own pieces and landings and each other rail's
+  // that it lands on, by the prefixes of their names in the graph and the
+  // placed rows, and the columns that it joins, by their stations' names
+  // on its line.
+  repeated string strap_prefixes = 2;
+  repeated string strap_names = 5;
   // What a failure that names one of each says of them, in the diagram's
   // words: what the strap leaves unjoined, and what to write instead.
   string words = 3;

@@ -4754,52 +4754,55 @@ solve runs CP-SAT, ...") runs a deletion filter over each level's parts in turn,
 as over rows, dropping a part's rows where the rest still can't hold; a solve
 that its limits stop counts as holding, the part kept, and the filter goes on,
 as a trial of a part's rows whole is a solve of much of the model whose next may
-end; within 32 trials a level, as each builds a model of the parts' rows and
-scans every row kept, work that CP-SAT's deterministic time doesn't count, and
-within half of the budget that it starts with, for every level together, past
-either of which a level keeps the parts not yet dropped, and past the half every
-level after it too, so that the other half is left for the rows' narrowing,
-however many trials stop (Sol's review of #301: a filter that went on past every
-stopped trial could reach the budget with every frame kept and nothing left for
-the rows). Its trials solve the rows plainly, as they ask for no core: each row
-enforced by a literal that the solve assumes, as the rows' trials are, keeps
-presolve from reducing the model, and on `fd_ota`'s three frames every such
-trial stopped at its 10 units, until the budget ran out after 9 minutes with the
-three frames kept, where plain trials narrowed it to 8 rows, `vss_ir`'s landing
-on `ground_i` and `ground_o` taken on to `vss_or`, in 7 minutes 53 seconds, and,
-with the trials bounded as above, to 8 rows between the same two frames' rails
-in 5 minutes 31 seconds at a load near 12, against 2 minutes 34 at a load near 1
-for the narrowing that stopped at its first solve. Then the rows' narrowing runs
-as before on the rows that the parts kept. It records whether each level's
-solves all ended, and so whether each kept part is needed with the others, and
-the conflict names the kept parts (`Conflict.parts`). With no parts the
-narrowing is as it was, which metric_corpus.binpb's conflicts hold; the parts
-are the request's, which no result holds, and no lowering that draws narrows a
-conflict, so only a conflict's words and records change. A stopped conflict with
-more rows than its words show (30) says, after its head, the frames that its
-rows are of, with how many each holds, each needed with the others where the
-frames' level ended; the items that the narrowing found, each needed with the
-others, where the items' level ended, else the 12 that most of its rows are of
-and how many more; the rows of no item; and the places of the items that it
-names alone, or, where none has a place, as the rows of frames' offsets and pads
-alone, the same without them. Where no trial ran, as where the metric's budget
-ran out before the narrowing began, which then keeps no level, or a request gave
-no parts, it says them by the drawing's parts all the same, claiming none needed
-(Sol's review of #301, where both fell back to the first 30 rows). *Rejected:*
-the first rows in their order, as before (their order is the solve's, and says
-nothing of the contradiction); the lowering's own names as the parts, as the
-graph's objects (a frame and a diagram's track or column are the drawing's,
-which the lowering's request doesn't hold, and thousands of objects narrow
-little better than rows); a narrowing by parts in Rust over calls of their own
-(a narrowing is one call of the native solver, whose work and trace are one); a
-stopped trial of parts ending the narrowing, as a stopped trial of rows does (it
-would end at the first hard trial, which a filter over a few frames meets at
-once); pairs of frames as the parts (the deletion filter over the frames keeps
-the pair that can't hold, in a few solves); frames for a script (above); the
-parts' trials guarded as the rows' are (above); a filter of parts with no bounds
-of its own but the budget (above); a failing build as quick to fail as before,
-the narrowing stopped at its first solve that stops (it said nothing that bore
-on the contradiction, and the budget bounds the time either way).
+end; within 32 trials a level, each a candidate set of parts counted before its
+rows are found, one of no rows too, as each scans every row kept and builds a
+model of the rows where they are any, work that CP-SAT's deterministic time
+doesn't count (Sol's re-review of #301: counted only where they held rows,
+candidates of no rows went unbounded), and within half of the budget that it
+starts with, for every level together, past either of which a level keeps the
+parts not yet dropped, and past the half every level after it too, so that the
+other half is left for the rows' narrowing, however many trials stop (Sol's
+review of #301: a filter that went on past every stopped trial could reach the
+budget with every frame kept and nothing left for the rows). Its trials solve
+the rows plainly, as they ask for no core: each row enforced by a literal that
+the solve assumes, as the rows' trials are, keeps presolve from reducing the
+model, and on `fd_ota`'s three frames every such trial stopped at its 10 units,
+until the budget ran out after 9 minutes with the three frames kept, where plain
+trials narrowed it to 8 rows, `vss_ir`'s landing on `ground_i` and `ground_o`
+taken on to `vss_or`, in 7 minutes 53 seconds, and, with the trials bounded as
+above, to 8 rows between the same two frames' rails in 5 minutes 31 seconds at a
+load near 12, against 2 minutes 34 at a load near 1 for the narrowing that
+stopped at its first solve. Then the rows' narrowing runs as before on the rows
+that the parts kept. It records whether each level's solves all ended, and so
+whether each kept part is needed with the others, and the conflict names the
+kept parts (`Conflict.parts`). With no parts the narrowing is as it was, which
+metric_corpus.binpb's conflicts hold; the parts are the request's, which no
+result holds, and no lowering that draws narrows a conflict, so only a
+conflict's words and records change. A stopped conflict with more rows than its
+words show (30) says, after its head, the frames that its rows are of, with how
+many each holds, each needed with the others where the frames' level ended; the
+items that the narrowing found, each needed with the others, where the items'
+level ended, else the 12 that most of its rows are of and how many more; the
+rows of no item; and the places of the items that it names alone, or, where none
+has a place, as the rows of frames' offsets and pads alone, the same without
+them. Where no trial ran, as where the metric's budget ran out before the
+narrowing began, which then keeps no level, or a request gave no parts, it says
+them by the drawing's parts all the same, claiming none needed (Sol's review of
+#301, where both fell back to the first 30 rows). *Rejected:* the first rows in
+their order, as before (their order is the solve's, and says nothing of the
+contradiction); the lowering's own names as the parts, as the graph's objects (a
+frame and a diagram's track or column are the drawing's, which the lowering's
+request doesn't hold, and thousands of objects narrow little better than rows);
+a narrowing by parts in Rust over calls of their own (a narrowing is one call of
+the native solver, whose work and trace are one); a stopped trial of parts
+ending the narrowing, as a stopped trial of rows does (it would end at the first
+hard trial, which a filter over a few frames meets at once); pairs of frames as
+the parts (the deletion filter over the frames keeps the pair that can't hold,
+in a few solves); frames for a script (above); the parts' trials guarded as the
+rows' are (above); a filter of parts with no bounds of its own but the budget
+(above); a failing build as quick to fail as before, the narrowing stopped at
+its first solve that stops (it said nothing that bore on the contradiction, and
+the budget bounds the time either way).
 
 **A lowering that can't hold on native rows says what room between them it
 needs.** Where its conflict relates coordinates across the rows, the error ends
@@ -10338,32 +10341,39 @@ on m3 joins, the right one taken on to a column on m2, below the strap, which
 main lowered and the first form of this refusal refused; it is the stick case
 `landings_strap_over`, through DRC and LVS on both PDKs. So there the expansion
 records the strap's landing over the rail taken on (`Expanded.run_on`): the
-rail's side, its metal taken on beyond that end and the columns' landings, and
-the strap's, its own and each other rail's that it lands on, by their names'
-prefixes, and what to write; and the drawing says it after a failure that names
-a shape of each side, an unproven separation by its pairs or a conflict by the
-names and points of its rows, as it says the expansion's words of two rows'
-joins kept apart ("Two rows' contacts, or two rows' gate straps, that face each
-other on one wire share one via, ..."). The words, of the refusal and the
-failure alike, move the join rather than add it: a column that both the rail and
-the strap list joins two lines of two frames, whose heights the text doesn't
-relate, which the expansion refuses until an `above` orders the two joins; with
-the column listed by the strap alone, the minimal form lowered on sky130A, where
-it failed as `fd_ota`'s draft did. No block's diagram has such a strap, and the
-blocks' layouts are unchanged. *Rejected:* the routing joining them, the strap
-landing on each column that it passes over or the rail's metal joined on m1 to
-the strap's other landing (a join that the text doesn't write, against
-"Everything in a stick diagram is written out, ...", and a diagram that draws
-today would draw another cell); the refusal wherever the rail is taken on under
-the strap, as this decision first had it (it refused the reviewer's diagram,
-which draws); the refusal by the layers alone, without the other rail and the
-rail's own height (a strap on one rail, or a rail tall enough to stand a landing
-beside the strap's metal, may be parted); the refusal in the expansion
-(`stick_check` would pass it); words from the proof's lack alone, as the drawing
-gave them (the proof sees two shapes, not a strap's landing and a rail taken on
-past it, which only the text holds); the decide pass keeping the two apart (it
-does, as the orders' completion relates them as two nets: where it fails, the
-contradiction is the geometry's, not a missing order).
+rail's side, its metal taken on beyond that end, by its pieces' prefix, and the
+columns' landings, by their stations' names, and the strap's, its own pieces and
+landings and each other rail's that it lands on, by prefixes, and the stations
+of the columns that it joins on its line, by name, and what to write; and the
+drawing says it after a failure that names a shape of each side, an unproven
+separation where one of its pairs is of the two sides, one each, or a conflict
+whose rows name both, as it says the expansion's words of two rows' joins kept
+apart ("Two rows' contacts, or two rows' gate straps, that face each other on
+one wire share one via, ..."). Sol's re-review of #301 lowered one rail `g`
+taken on to `v` on m2, a strap on m3 from `g` to another column `u` on m2, and
+`most_gap(u, v, 400)`: the proof lacked `v@g` apart from `u`'s station on the
+strap, `u@strap.vss.u-g`, which the strap's prefix doesn't begin, so the words
+were missing, where the stations by name now find it (at 500 nm it lowers). The
+words, of the refusal and the failure alike, move the join rather than add it: a
+column that both the rail and the strap list joins two lines of two frames,
+whose heights the text doesn't relate, which the expansion refuses until an
+`above` orders the two joins; with the column listed by the strap alone, the
+minimal form lowered on sky130A, where it failed as `fd_ota`'s draft did. No
+block's diagram has such a strap, and the blocks' layouts are unchanged.
+*Rejected:* the routing joining them, the strap landing on each column that it
+passes over or the rail's metal joined on m1 to the strap's other landing (a
+join that the text doesn't write, against "Everything in a stick diagram is
+written out, ...", and a diagram that draws today would draw another cell); the
+refusal wherever the rail is taken on under the strap, as this decision first
+had it (it refused the reviewer's diagram, which draws); the refusal by the
+layers alone, without the other rail and the rail's own height (a strap on one
+rail, or a rail tall enough to stand a landing beside the strap's metal, may be
+parted); the refusal in the expansion (`stick_check` would pass it); words from
+the proof's lack alone, as the drawing gave them (the proof sees two shapes, not
+a strap's landing and a rail taken on past it, which only the text holds); the
+decide pass keeping the two apart (it does, as the orders' completion relates
+them as two nets: where it fails, the contradiction is the geometry's, not a
+missing order).
 
 **A landing's pad on a rail is the rail's metal, so a column lands anywhere
 along a rail, and on the metal that takes the rail on beyond its row, ordered

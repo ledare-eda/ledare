@@ -1116,10 +1116,11 @@ fn a_narrowing_whose_part_trials_all_stop_ends_their_level_and_narrows_rows() {
     // Forty parts of a row each, x_i >= 0, and `apart`'s two rows, which
     // can't hold, as part 40, at a work limit of 1e-9 units, at which every
     // solve stops (`each_call_stops_at_its_own_work_limit`; Sol's review of
-    // #301): the level's trials stop at 32, its parts kept, none shown
-    // needed, and the rows' narrowing still makes its solve, which stops
-    // too, with every row; so 33 solves, not a trial for each chunk of the
-    // filter and the budget spent.
+    // #301): the level's trials stop at 32, the first, of every part
+    // dropped, a candidate of no rows that needs no solve, its parts kept,
+    // none shown needed, and the rows' narrowing still makes its solve,
+    // which stops too, with every row; so 32 solves, not a trial for each
+    // chunk of the filter and the budget spent.
     let mut written: Vec<OwnedRow> = (0..40).map(|c| (vec![(c, 1)], Some(0), None)).collect();
     written.push((vec![(40, 1), (41, -1)], Some(1), None));
     written.push((vec![(40, -1), (41, 1)], Some(1), None));
@@ -1145,8 +1146,42 @@ fn a_narrowing_whose_part_trials_all_stop_ends_their_level_and_narrows_rows() {
     assert_eq!(conflict.outcome, Outcome::WorkLimit);
     assert_eq!(conflict.kept, [(0..41).collect::<Vec<i32>>()]);
     assert_eq!(conflict.needed, [false]);
-    assert_eq!(conflict.solves, 33);
+    assert_eq!(conflict.solves, 32);
     assert_eq!(conflict.rows, (0..42).collect::<Vec<i32>>());
+}
+
+#[test]
+fn a_narrowing_counts_a_candidate_of_no_rows_among_its_trials() {
+    // `apart`'s two rows, each of all 33 parts (Sol's re-review of #301):
+    // dropping any part leaves no row, so no candidate needs a solve, but
+    // each is a scan of the rows, and the filter stops at 32 of them, its
+    // parts kept, none shown needed, where it would otherwise scan the rows
+    // for each of its many candidates and call every part needed. The
+    // rows' narrowing then narrows the two rows.
+    let all: Vec<i32> = (0..33).collect();
+    let (starts, parts, counts) = parts_arrays(&[(&[all.as_slice(), all.as_slice()], 33)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let conflict = narrow_by(&apart().rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.kept, [all.clone()]);
+    assert_eq!(conflict.needed, [false]);
+    assert_eq!(conflict.rows, [0, 1]);
+    // Of 3 parts, its six candidates within the bound: the filter ends,
+    // and calls every part needed, as none of them can go.
+    let fewer: Vec<i32> = (0..3).collect();
+    let (starts, parts, counts) = parts_arrays(&[(&[fewer.as_slice(), fewer.as_slice()], 3)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let conflict = narrow_by(&apart().rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.kept, [fewer]);
+    assert_eq!(conflict.needed, [true]);
 }
 
 #[test]

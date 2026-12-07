@@ -730,19 +730,19 @@ fn a_failure_that_names_a_rails_run_on_and_its_straps_landing_says_what_to_write
             ..Default::default()
         });
     }
-    expanded
-        .run_on
-        .push(expansion_rust_proto::ledare::stick::RunOnUnder {
-            rail: vec!["g2/left_end-".into(), "v@g2".into()],
-            strap: vec![
-                "strap.vss.g1-g2/".into(),
-                "g1/".into(),
-                "g1.".into(),
-                "native.g1.".into(),
-            ],
-            words: "The strap strap.vss.g1-g2 lands on `g2`'s left end: write it so.".into(),
-            ..Default::default()
-        });
+    expanded.run_on.push(RunOnUnder {
+        rail_prefixes: vec!["g2/left_end-".into()],
+        rail_names: vec!["v@g2".into()],
+        strap_prefixes: vec![
+            "strap.vss.g1-g2/".into(),
+            "g1/".into(),
+            "g1.".into(),
+            "native.g1.".into(),
+        ],
+        strap_names: Vec::new(),
+        words: "The strap strap.vss.g1-g2 lands on `g2`'s left end: write it so.".into(),
+        ..Default::default()
+    });
     let conflict = |rows: Vec<Row>| {
         Failure::Constraint(ConstraintFailure {
             held: None,
@@ -779,4 +779,60 @@ fn a_failure_that_names_a_rails_run_on_and_its_straps_landing_says_what_to_write
     let one = conflict(vec![named("g2/left_end-v", "g2.left_end.x", 1)]);
     let said = located(&one, &expanded, text.as_bytes(), "b.stk", "diagram").expect("located");
     assert!(!said.contains("write it so"), "{said}");
+}
+
+#[test]
+fn a_separation_that_a_column_on_the_strap_lacks_from_the_rails_column_says_what_to_write() {
+    // Sol's re-review of #301 (sky130A): one rail `g` taken on to `v` on m2,
+    // a strap on m3 from `g` to another column `u` on m2, held 400 nm from
+    // `v` by `most_gap`: the proof lacks `v`'s landing on `g` apart from
+    // `u`'s station on the strap, the columns' own stations, which the
+    // record holds by name (`RunOnUnder.rail_names`, `strap_names`): the
+    // words follow, either way round, and in a listed pair too; but not
+    // after a pair of one side, nor after a pair of names that merely
+    // begin with a station's.
+    let expanded = Expanded {
+        run_on: vec![RunOnUnder {
+            rail_prefixes: vec!["g/left_end-".into()],
+            rail_names: vec!["v@g".into()],
+            strap_prefixes: vec!["strap.vss.u-g/".into()],
+            strap_names: vec!["u@strap.vss.u-g".into()],
+            words: "Move the join to the strap.".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let unproven = |lacking: Lacking, lacks: Vec<failures::Lack>| {
+        Failure::Unproven(Unproven {
+            lacking,
+            lacks,
+            others: 0,
+            ruled_out: None,
+        })
+    };
+    let said = |failure: &Failure| run_on_notes(failure, &expanded);
+    for (first, second) in [("v@g", "u@strap.vss.u-g"), ("u@strap.vss.u-g", "v@g")] {
+        assert_eq!(
+            said(&unproven(unseparated(first, second), vec![])),
+            ["Move the join to the strap."],
+            "{first} and {second}"
+        );
+    }
+    assert_eq!(
+        said(&unproven(
+            unseparated("x", "y"),
+            vec![lack("g/left_end-v", "strap.vss.u-g/g", true)]
+        )),
+        ["Move the join to the strap."]
+    );
+    assert!(said(&unproven(unseparated("v@g", "g/left_end-v"), vec![])).is_empty());
+    assert!(said(&unproven(unseparated("v@g2", "u@strap.vss.u-g"), vec![])).is_empty());
+    // A pair is of the two sides or not: one of each across two pairs isn't.
+    assert!(
+        said(&unproven(
+            unseparated("v@g", "x"),
+            vec![lack("y", "u@strap.vss.u-g", true)]
+        ))
+        .is_empty()
+    );
 }

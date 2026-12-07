@@ -40,11 +40,12 @@ constexpr absl::int128 kMostActivity = absl::int128{1} << 62;
 // relaxation take without loss.
 constexpr size_t kTieRun = 24;
 
-// The most trials that a narrowing makes of one level of its parts (Narrow):
-// each builds a model of the parts' rows and scans every row kept, work that
-// CP-SAT's deterministic time doesn't count, so their number is bounded too.
-// A deletion filter over a few frames ends well within it; one over many
-// items stops at it, its level's parts kept.
+// The most trials that a narrowing makes of one level of its parts (Narrow),
+// each a candidate set of parts, whose rows it finds by scanning every row
+// kept and, where they are any, solves by building their model: work that
+// CP-SAT's deterministic time doesn't count, so their number is bounded too,
+// a candidate of no rows among them. A deletion filter over a few frames ends
+// well within it; one over many items stops at it, its level's parts kept.
 constexpr int kPartTrials = 32;
 
 // A row of a model: the original rows' and the levels' held optima alike.
@@ -1096,10 +1097,13 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
       std::vector<int32_t> trial(current.begin(), current.begin() + needed);
       trial.insert(trial.end(), current.begin() + needed + chunk,
                    current.end());
+      // Every candidate counts, before its rows are scanned, as the scan is
+      // the work that the bound is for: one of no rows, which needs no
+      // solve, too (Sol's re-review of #301).
+      ++trials;
       const std::vector<int32_t> trial_rows = rows_of(trial);
       Holds verdict = Holds::kYes;
       if (!trial_rows.empty()) {
-        ++trials;
         absl::StatusOr<Holds> found =
             holds(trial_rows, nullptr, /*guarded=*/false, allowance);
         if (!found.ok()) return found.status();
