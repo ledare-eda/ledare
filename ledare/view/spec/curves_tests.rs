@@ -1526,3 +1526,299 @@ fn curves_budget_charges_embedded_json_and_base64_size() {
     assert_eq!(trimmed.calls.len(), 1);
     assert_eq!(trimmed.dropped.len(), 7);
 }
+
+/// Step 6 gate case 11: a real mismatch condition (`condition.mismatch == true`)
+/// is skipped at the view's selection step (`Reader::shown`), before opening
+/// its session, for curves, omitted/dropped budget accounting, and operating
+/// points, while ordinary simulations in the same pool (or even the same
+/// invocation's last stage) keep their curves and operating points.
+#[test]
+fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points() {
+    use buffa::MessageField;
+
+    let root = directory("curves_mismatch_selection");
+    let tran_only = vec![stages_testing::tran()];
+    let planned_inputs = vec![
+        (
+            "t/0/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/1/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/2/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/3/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/3/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/4/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+    ];
+    let mut stage_sims = simulations(&planned_inputs);
+    // Simulations 1, 2, and 4 carry real mismatch conditions (`mismatch: true`
+    // with Monte Carlo seeds); simulation 5 is a process-only Monte Carlo
+    // control (`sample: 4, process: true, mismatch: false`), which must stay
+    // visible so selection is pinned to `condition.mismatch` rather than
+    // `sample > 0`; simulations 0 and 3 are ordinary.
+    for (idx, seed) in [(1usize, 1u32), (2, 2), (4, 3)] {
+        stage_sims.simulations[idx].condition = MessageField::some(compile::Condition {
+            corner: "tt".to_string(),
+            sample: seed,
+            mismatch: true,
+            ..Default::default()
+        });
+    }
+    stage_sims.simulations[5].condition = MessageField::some(compile::Condition {
+        corner: "tt".to_string(),
+        sample: 4,
+        process: true,
+        mismatch: false,
+        ..Default::default()
+    });
+    let with_capture = |name: &str, set: Option<&str>, seed: u32, plot: Plot, vout: f64| Session {
+        set: set.map(str::to_string),
+        seed,
+        capture: Some(point(&[("v(out)", vout)])),
+        devices: vec![Devices {
+            name: format!("{name}_devices"),
+            solved: true,
+            ..Default::default()
+        }],
+        ..named(name, vec![plot])
+    };
+    let mut stages = stages_testing::Pool::new(&root);
+    stages.stage(
+        stage_sims,
+        vec![
+            with_capture("ord0", None, 0, transient(10, 1.0), 0.5),
+            with_capture("mm1", Some("mismatch"), 1, transient(10, 2.0), 0.2),
+            with_capture("mm2_missing", Some("mismatch"), 2, transient(10, 3.0), 0.3),
+            with_capture("ord3", None, 0, transient(10, 4.0), 0.8),
+            with_capture("mm4", Some("mismatch"), 3, transient(10, 9.0), 0.1),
+            with_capture("proc5", None, 4, transient(10, 5.0), 0.6),
+        ],
+    );
+    // Remove `mm2_missing`'s directory on disk: because selection skips mismatch
+    // conditions before touching the session, neither curves nor op may report
+    // a missing-session error for it.
+    std::fs::remove_dir_all(stages.directory("mismatch", 0).join("mm2_missing"))
+        .expect("remove missing mismatch session");
+    for idx in 0..6 {
+        stages.compiled_mut()[0].bindings[idx] = index_rust_proto::ledare::sim::Bindings {
+            nets: vec![stages_testing::bound(&["out"], &["out"])],
+            ..Default::default()
+        };
+    }
+
+    let plan = Preparation {
+        invocations: vec![
+            PreparedInvocation {
+                id: "t/0/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![0],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "t/1/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![1],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "t/2/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![2],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "t/3/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![3, 4],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "t/4/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![5],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let (compiled, simulations_files, results) = stages.files();
+    let pool = Pool {
+        plan: plan.encode_to_vec(),
+        compiled,
+        simulations: simulations_files,
+        results,
+        compile_inputs: Vec::new(),
+    };
+
+    // 1. Direct check of the selection step (`Reader::shown`).
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let reader = unsafe { crate::curves::Reader::new(&pool) }.expect("reader");
+    let shown_positions = |inv: usize| -> Vec<u32> {
+        reader
+            .shown(&plan.invocations[inv])
+            .expect("shown")
+            .iter()
+            .map(|s| s.position)
+            .collect()
+    };
+    assert_eq!(shown_positions(0), [0]);
+    assert!(shown_positions(1).is_empty());
+    assert!(shown_positions(2).is_empty());
+    assert_eq!(shown_positions(3), [3]);
+    assert_eq!(shown_positions(4), [5]);
+    drop(reader);
+
+    let calls = vec![
+        call("t", 0, "m"),
+        call("t", 1, "m"),
+        call("t", 2, "m"),
+        call("t", 3, "m"),
+        call("t", 4, "m"),
+    ];
+
+    // 2. Curves: ordinary calls and the process-only MC control keep their
+    //    curves; mismatch calls are skipped with no analyses and no error
+    //    (even when their session is absent); the mixed call keeps only its
+    //    ordinary simulation's curve.
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
+    assert_eq!(found.note, "");
+    assert_eq!(found.calls.len(), 5);
+    assert_eq!(found.calls[0].analyses.len(), 1);
+    assert_eq!(found.calls[0].error, "");
+    assert!(found.calls[1].analyses.is_empty());
+    assert_eq!(found.calls[1].error, "");
+    assert!(found.calls[2].analyses.is_empty());
+    assert_eq!(found.calls[2].error, "");
+    assert_eq!(found.calls[3].analyses.len(), 1);
+    assert_eq!(found.calls[3].error, "");
+    assert_eq!(found.calls[4].analyses.len(), 1);
+    assert_eq!(found.calls[4].error, "");
+    let last_point = |c: usize| match &found.calls[c].analyses[0].series[0].values {
+        Some(Values::Q16(q)) => {
+            let bytes = &q.values;
+            let raw = u16::from_le_bytes([bytes[bytes.len() - 2], bytes[bytes.len() - 1]]);
+            q.low + (q.high - q.low) * f64::from(raw) / 65535.0
+        }
+        other => panic!("{other:?}"),
+    };
+    assert!((last_point(0) - 0.9).abs() < 1e-3, "{}", last_point(0));
+    assert!((last_point(3) - 3.6).abs() < 1e-3, "{}", last_point(3));
+    assert!((last_point(4) - 4.5).abs() < 1e-3, "{}", last_point(4));
+
+    // 3. Budget and omitted accounting: mismatch calls are never marked
+    //    `omitted_analyses` or recorded in `dropped`, because `call_has_curves`
+    //    skips them at selection; the process-only MC control is marked/dropped
+    //    like an ordinary swept call.
+    let omitted = BTreeSet::from([
+        ("t".to_string(), 1, "m".to_string()),
+        ("t".to_string(), 2, "m".to_string()),
+        ("t".to_string(), 4, "m".to_string()),
+    ]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let within_omitted = unsafe {
+        crate::curves::read_with_omitted(
+            &pool,
+            &calls,
+            &BTreeSet::from([call("t", 0, "m")]),
+            &omitted,
+            0,
+            usize::MAX,
+        )
+    };
+    let omitted_flags: Vec<(u32, bool)> = within_omitted
+        .calls
+        .iter()
+        .map(|c| (c.condition, c.omitted_analyses))
+        .collect();
+    assert_eq!(
+        omitted_flags,
+        vec![(0, false), (1, false), (2, false), (3, false), (4, true)]
+    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let budgeted = unsafe {
+        crate::curves::read_with_omitted(
+            &pool,
+            &calls,
+            &BTreeSet::from([call("t", 0, "m")]),
+            &BTreeSet::new(),
+            0,
+            0,
+        )
+    };
+    let dropped_conds: Vec<u32> = budgeted.dropped.iter().map(|d| d.condition).collect();
+    assert_eq!(dropped_conds, [3, 4]);
+
+    // 4. Operating points: mismatch calls skip their sessions (no missing-session
+    //    error on call 2), the mixed call reads only its ordinary capture, and
+    //    the process-only MC control keeps its operating point.
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let ops = unsafe { crate::op::read(&pool, &calls, &BTreeSet::new(), usize::MAX, &|_| None) };
+    assert_eq!(ops.note, "");
+    assert_eq!(ops.calls.len(), 5);
+    assert_eq!(ops.calls[0].error, "");
+    assert_eq!(
+        ops.snapshots[ops.calls[0].snapshot as usize].volts,
+        vec![0.5]
+    );
+    assert_eq!(ops.calls[1].snapshot, -1);
+    assert_eq!(
+        ops.calls[1].error,
+        "its simulations kept no operating point"
+    );
+    assert_eq!(ops.calls[2].snapshot, -1);
+    assert_eq!(
+        ops.calls[2].error,
+        "its simulations kept no operating point"
+    );
+    assert_eq!(ops.calls[3].error, "");
+    assert_eq!(
+        ops.snapshots[ops.calls[3].snapshot as usize].volts,
+        vec![0.8]
+    );
+    assert_eq!(ops.calls[4].error, "");
+    assert_eq!(
+        ops.snapshots[ops.calls[4].snapshot as usize].volts,
+        vec![0.6]
+    );
+}
