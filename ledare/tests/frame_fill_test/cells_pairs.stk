@@ -1,0 +1,144 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    `pairs_beside` cut into subcells: two frames side by side, each holding a subcell that draws its
+    differential pair about its own axis (`|`), alone in its row of cells, its axis on its frame's,
+    so that each frame's strip of the fill is mirrored left to right about its own axis, the pairs
+    check crediting each subcell's pair to it (proposals/frame_fill.md, step 7). Each frame joins
+    its subcell's vss pins to a tie of its own on m4, the two ties strapped on m2; the subcells'
+    other pins are the block's.
+"""
+
+
+def pair1():
+    """MN1 and MN2 about their own axis, which pin every net that crosses the cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vl := column("vss", to = ["top", "bottom"], pin = True),
+                    inp_pin := column("inp1", to = "top", pin = "top"),
+                    outn_pin := column("outn1", to = "bottom", pin = "bottom"),
+                    left_end(pair, ground),
+                    right_end(pair, ground),
+                    outp_pin := column("outp1", to = "bottom", pin = "bottom"),
+                    inn_pin := column("inn1", to = "top", pin = "top"),
+                    vr := column("vss", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    t_gates := track(
+                        wire("inp1", [gate(pair, "inp1"), inp_pin]),
+                        wire("inn1", [gate(pair, "inn1"), inn_pin]),
+                    ),
+                    pair := row("MN1 | MN2", sd = "down"),
+                    t_drains := track(
+                        wire("outn1", [contacts(pair, "outn1"), outn_pin]),
+                        wire("outp1", [contacts(pair, "outp1"), outp_pin]),
+                    ),
+                    ground := rail("vss", contacts(pair, "vss"), vl, vr),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = {"inp1": "inn1", "outn1": "outp1"},
+                        columns = {inp_pin: inn_pin, outn_pin: outp_pin, vl: vr},
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+def pair2():
+    """MN3 and MN4 about their own axis, which pin every net that crosses the cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vl := column("vss", to = ["top", "bottom"], pin = True),
+                    inp_pin := column("inp2", to = "top", pin = "top"),
+                    outn_pin := column("outn2", to = "bottom", pin = "bottom"),
+                    left_end(pair, ground),
+                    right_end(pair, ground),
+                    outp_pin := column("outp2", to = "bottom", pin = "bottom"),
+                    inn_pin := column("inn2", to = "top", pin = "top"),
+                    vr := column("vss", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    t_gates := track(
+                        wire("inp2", [gate(pair, "inp2"), inp_pin]),
+                        wire("inn2", [gate(pair, "inn2"), inn_pin]),
+                    ),
+                    pair := row("MN3 | MN4", sd = "down"),
+                    t_drains := track(
+                        wire("outn2", [contacts(pair, "outn2"), outn_pin]),
+                        wire("outp2", [contacts(pair, "outp2"), outp_pin]),
+                    ),
+                    ground := rail("vss", contacts(pair, "vss"), vl, vr),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = {"inp2": "inn2", "outn2": "outp2"},
+                        columns = {inp_pin: inn_pin, outn_pin: outp_pin, vl: vr},
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        first := frame(
+            columns = [
+                vss1_l := column("vss"),
+                left_end(halves1, tie1),
+                right_end(halves1, tie1),
+                vss1_r := column("vss"),
+            ],
+            rows = [
+                halves1 := cells(
+                    pair1(),
+                    above = [
+                        t_v1 := track(
+                            wire("vss", vss1_l, contacts(halves1, "vss"), vss1_r, layer = "m4"),
+                        ),
+                    ],
+                ),
+                tie1 := rail("vss", vss1_l, vss1_r),
+            ],
+            symmetry = [
+                mirror_x(columns = {vss1_l: vss1_r}),
+            ],
+        ),
+        second := frame(
+            columns = [
+                vss2_l := column("vss"),
+                left_end(halves2, tie2),
+                right_end(halves2, tie2),
+                vss2_r := column("vss"),
+            ],
+            rows = [
+                halves2 := cells(
+                    pair2(),
+                    above = [
+                        t_v2 := track(
+                            wire("vss", vss2_l, contacts(halves2, "vss"), vss2_r, layer = "m4"),
+                        ),
+                    ],
+                ),
+                tie2 := rail("vss", vss2_l, vss2_r, pin = True),
+            ],
+            symmetry = [
+                mirror_x(columns = {vss2_l: vss2_r}),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", tie1, tie2, layer = "m2"),
+    ],
+    statements = [
+        least_gap(first, second, 6000),
+        pass_through(halves1, halves2),
+    ],
+)

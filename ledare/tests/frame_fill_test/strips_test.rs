@@ -69,6 +69,25 @@ const FIXTURES: &[(&str, &[Frame])] = &[
         "edge_script",
         &[("caps_a", false, true), ("caps_b", false, true)],
     ),
+    // Step 7's: frames side by side holding subcells, each subcell's pair
+    // credited to its frame's axis, and a frame that relies on its
+    // subcell's own axis height top to bottom.
+    (
+        "cells_pairs",
+        &[("first", true, false), ("second", true, false)],
+    ),
+    (
+        "cells_beside",
+        &[("first", true, false), ("second", true, false)],
+    ),
+    (
+        "cells_axis",
+        &[
+            ("left", false, true),
+            ("bias", false, false),
+            ("right", false, true),
+        ],
+    ),
 ];
 
 /// The fixtures whose frames' ties stand level, so that each frame mirrored
