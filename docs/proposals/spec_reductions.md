@@ -464,6 +464,17 @@ written, the nominal one too.
 - **Two collections.** Arithmetic between two paths across collections stays
   refused, as `each(curve.outp - curve.outn)` is today.
 
+- **A limit.** A limit's bound reads what a value reads but a statistic: a
+  measure's figure by its fields, its keys and its positions, and a derived
+  value. The checker types it so today. The runner refuses a figure that a limit
+  reads through a key or a position, after its simulations: a bug, fixed apart
+  from these steps and before step 3.
+
+- **Where a rule refuses.** What a rule here refuses, the checker refuses, or
+  the runner where it plans, before any solve. Nothing is first refused where a
+  report is written, and a test of each rule holds the checker and the runner to
+  agree.
+
 ## Survey
 
 ### The blocks' specs
