@@ -155,10 +155,43 @@ pub struct Solved {
 pub struct Conflict {
     pub outcome: Outcome,
     pub rows: Vec<i32>,
+    /// Of each level of the [`Parts`] that it narrowed by first, as many as
+    /// it reached, the parts that it kept, ascending, and whether every solve
+    /// of that level ended, so that each is needed with the others; none of
+    /// a narrowing by rows alone.
+    pub kept: Vec<Vec<i32>>,
+    pub needed: Vec<bool>,
     /// The deterministic time, the most conflicts of a solve, and the solves.
     pub work: f64,
     pub conflicts: i64,
     pub solves: i32,
+}
+
+/// What the rows are parts of, which [`narrow_by`] drops whole before it
+/// drops rows (cpsat.h's `Parts`): levels, coarsest first, `counts[l]` the
+/// parts of level l, and of each level each row's parts in compressed sparse
+/// rows, row r of level l of the parts
+/// `parts[starts[l * (rows + 1) + r]..starts[l * (rows + 1) + r + 1]]`, each
+/// level's offsets running on from the last's.
+#[derive(Clone, Copy, Debug)]
+pub struct Parts<'a> {
+    pub starts: &'a [i64],
+    pub parts: &'a [i32],
+    pub counts: &'a [i32],
+}
+
+impl Parts<'_> {
+    /// No levels: a narrowing by rows alone.
+    pub const NONE: Parts<'static> = Parts {
+        starts: &[],
+        parts: &[],
+        counts: &[],
+    };
+
+    /// Whether it has no levels.
+    pub fn is_empty(&self) -> bool {
+        self.counts.is_empty()
+    }
 }
 
 /// Why a call gave no result.
@@ -245,16 +278,47 @@ pub fn solve(
 
 /// Narrows infeasible `rows` to rows that can't all hold, each of them
 /// needed, within `budget` of deterministic time, each solve within
-/// `limits` (cpsat.h's `Narrow`).
+/// `limits` (cpsat.h's `Narrow`), by rows alone.
 pub fn narrow(rows: &Rows<'_>, budget: f64, limits: SolveLimits) -> Result<Conflict, Fault> {
+    narrow_by(rows, &Parts::NONE, budget, limits)
+}
+
+/// [`narrow`], by each level of `parts` first, whole parts at a time
+/// (cpsat.h's `Narrow`).
+pub fn narrow_by(
+    rows: &Rows<'_>,
+    parts: &Parts<'_>,
+    budget: f64,
+    limits: SolveLimits,
+) -> Result<Conflict, Fault> {
     let given = ffi::Rows::of(rows);
+    let parts = ffi::Parts::of(parts);
     // SAFETY: as in `minimize`.
-    let result =
-        Owned(unsafe { ffi::LedareCpsatNarrow(&given, budget, ffi::SolveLimits::of(limits)) });
+    let result = Owned(unsafe {
+        ffi::LedareCpsatNarrow(&given, &parts, budget, ffi::SolveLimits::of(limits))
+    });
     result.fault()?;
+    let starts = result.int64s(&result.0.kept_starts);
+    let kept_parts = result.int32s(&result.0.kept);
+    let kept = starts
+        .windows(2)
+        .map(|w| {
+            let (from, to) = (
+                usize::try_from(w[0]).expect("an offset from 0"),
+                usize::try_from(w[1]).expect("an offset from 0"),
+            );
+            kept_parts[from..to].to_vec()
+        })
+        .collect();
     Ok(Conflict {
         outcome: result.outcome(),
         rows: result.int32s(&result.0.rows),
+        kept,
+        needed: result
+            .int32s(&result.0.needed)
+            .into_iter()
+            .map(|n| n != 0)
+            .collect(),
         work: result.0.work,
         conflicts: result.0.conflicts,
         solves: result.0.solves,
@@ -452,6 +516,23 @@ mod ffi {
     }
 
     #[repr(C)]
+    pub struct Parts {
+        starts: Int64s,
+        parts: Int32s,
+        counts: Int32s,
+    }
+
+    impl Parts {
+        pub fn of(parts: &super::Parts<'_>) -> Parts {
+            Parts {
+                starts: Int64s::of(parts.starts),
+                parts: Int32s::of(parts.parts),
+                counts: Int32s::of(parts.counts),
+            }
+        }
+    }
+
+    #[repr(C)]
     pub struct SolveLimits {
         pub work: f64,
         pub conflicts: i64,
@@ -489,6 +570,9 @@ mod ffi {
         pub point: Int64s,
         pub optima: Int64s,
         pub rows: Int32s,
+        pub kept_starts: Int64s,
+        pub kept: Int32s,
+        pub needed: Int32s,
         pub work: f64,
         pub conflicts: i64,
         pub solves: i32,
@@ -511,7 +595,12 @@ mod ffi {
             budget: f64,
             limits: SolveLimits,
         ) -> Result;
-        pub fn LedareCpsatNarrow(rows: *const Rows, budget: f64, limits: SolveLimits) -> Result;
+        pub fn LedareCpsatNarrow(
+            rows: *const Rows,
+            parts: *const Parts,
+            budget: f64,
+            limits: SolveLimits,
+        ) -> Result;
         pub fn LedareCpsatSolveParametersOf(
             budget: f64,
             spent: f64,

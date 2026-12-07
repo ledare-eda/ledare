@@ -121,6 +121,34 @@ message Expanded {
   // share one via, ..."). In the order of the runs, then of the row
   // below's joins.
   repeated ApartJoins apart = 14;
+  // Of each strap that lands on a rail's end beyond which the rail's metal 1
+  // is taken on to columns that the strap doesn't list, which the front end
+  // lets through where the lowering may part what the strap leaves unjoined
+  // there, the names on each side and what to write: the caller says it
+  // after a failure that names one of each (decisions/routing.md, "A strap
+  // that lands on a rail's end, where the rail's metal 1 is taken on beyond
+  // that end to a column that the strap doesn't list, ..."). In the order of
+  // the straps, then of their landings.
+  repeated RunOnUnder run_on = 16;
+}
+
+// A strap's landing on a rail's end beyond which the rail is taken on to
+// columns that the strap doesn't list (`Expanded.run_on`).
+message RunOnUnder {
+  // The rail's side: its metal taken on beyond that end, by the prefix of
+  // its pieces' names in the graph, and the columns' landings on it, by
+  // their stations' names.
+  repeated string rail_prefixes = 1;
+  repeated string rail_names = 4;
+  // The strap's side: its own pieces and landings and each other rail's
+  // that it lands on, by the prefixes of their names in the graph and the
+  // placed rows, and the columns that it joins, by their stations' names
+  // on its line.
+  repeated string strap_prefixes = 2;
+  repeated string strap_names = 5;
+  // What a failure that names one of each says of them, in the diagram's
+  // words: what the strap leaves unjoined, and what to write instead.
+  string words = 3;
 }
 
 // What a frame among several asks of its fill (`Expanded.frame_fills`).

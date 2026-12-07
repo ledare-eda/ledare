@@ -649,6 +649,7 @@ fn native_request(
         objects: None,
         widen: false,
         completion: request::Rule::Rule,
+        parts: Default::default(),
     }
 }
 

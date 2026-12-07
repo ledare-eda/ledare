@@ -238,6 +238,20 @@ message Model {
   repeated Determined determined = 5;
   fixed64 work = 6;
   Limits limits = 7;
+  // The parts that it narrows a conflict by first (lowering.proto's
+  // `Parts`), each level's in its order; none where the request gives none,
+  // or in a trace written before parts were given.
+  repeated PartLevel parts = 8;
+}
+
+// A level of a metric's parts: each part's name and its members.
+message PartLevel {
+  repeated Part parts = 1;
+}
+
+message Part {
+  string name = 1;
+  repeated string members = 2;
 }
 
 // A metric's limits (the crate `metric`'s `Limits`): the bits of the
@@ -355,8 +369,9 @@ message Failure {
 
 // A conflict (the crate `metric`'s `Conflict`): its rows, grid, factors
 // (decimal, as a certificate's can pass 64 bits; absent where it has none),
-// the count of the solve's rows, why the narrowing stopped, and whether the
-// rows contradict only on the grid or choose.
+// the count of the solve's rows, why the narrowing stopped, whether the
+// rows contradict only on the grid or choose, and what its narrowing kept of
+// each level of its metric's parts.
 message Conflict {
   repeated Row rows = 1;
   int64 grid = 2;
@@ -365,6 +380,14 @@ message Conflict {
   string stopped = 5;
   bool off_grid = 6;
   bool chooses = 7;
+  repeated KeptParts parts = 8;
+}
+
+// What a narrowing kept of a level of parts: their names, and whether each
+// is needed with the others.
+message KeptParts {
+  repeated string kept = 1;
+  bool needed = 2;
 }
 
 message Factors {
@@ -380,7 +403,9 @@ message Factors {
 // message, empty unless it failed, and the result's outcome (by name),
 // level, objective, optima, a SHA-256 of its point, its rows, the bits of
 // its work, its conflicts and its solves, each where the entry's result has
-// it.
+// it. A narrowing by parts gives the parts' arrays after the rows', and
+// what it kept of each level's parts (`kept_starts`, `kept`, `needed`), as
+// cpsat_c.h's result holds them.
 message Native {
   optional uint32 metric = 1;
   string entry = 2;
@@ -396,6 +421,9 @@ message Native {
   fixed64 work = 12;
   int64 conflicts = 13;
   int64 solves = 14;
+  repeated int64 kept_starts = 15;
+  repeated int32 kept = 16;
+  repeated bool needed = 17;
 }
 
 // ---------------------------------------------------------------------------

@@ -2318,6 +2318,24 @@ none, has no such end, and a strap is written for each side. One end of a rail
 takes one strap: a second would put its via where the first's stands, so the
 joins of both are listed in one strap.
 
+A rail whose metal 1 runs on beyond the end where a strap lands runs under the
+strap, toward its other joins, and the two join only at the landing: the
+lowering holds that metal apart from the strap's other landings, and the landing
+of a column that the rail is taken on to apart from the strap's metal, as shapes
+of two nets. Where nothing can part them, the front end refuses the strap,
+naming the rail and the columns: where the column's metal is the strap's layer
+or above it, the strap lands on another rail too, and the rail is of its PDK's
+height, one row of contacts and no `width` of its own. Elsewhere the diagram is
+drawn, and where the lowering can't part them, its failure says the same. Either
+way, move the join from the rail to the strap, as
+`strap("vss", ground_b, vss_ol, ground_o, layer = "m2")` with
+`ground_o := rail("vss", ...)` listing no `vss_ol`: a column that both list
+joins two lines of two frames, whose heights the text doesn't relate, so its two
+joins need an `above` (see [Columns](#columns)). Or take the rail on to no
+column beyond that end. A column below the strap's layer may stand clear of the
+strap's other landing, as `vss` on m2 does under a strap on m3 between two
+frames 10 µm apart.
+
 A strap's `width` sizes its pieces in nm, as a column's `width` sizes its
 segments, apart from its net's other wires on the layer: a supply strap wider
 than the net's tracks, which a `width` statement would widen too. Without it,
@@ -3562,17 +3580,21 @@ schematic; a row of cells that calls a subcell places no instance, and its
   rail; a strap that lists a rail between other joins, or alone, so that no end
   of the rail stands on the one side where its other joins do; a second strap
   that lands on one end of one rail, whose via would stand where the first's
-  does; a pin between a thing and itself; and a rail's pin between two columns
-  that it doesn't list itself, or that don't both stand beyond one of its ends,
-  as only there is a piece of its metal between them. What needs the placed rows
-  is the expansion's to refuse: a column written between two bands' ends that
-  the rows place the other way, of the bands that it isn't unordered against,
-  contacts between two columns that the rows place against the written order, a
-  contact of a strap between rows that faces none or two, a landing among
-  terminals on a run's own metal, a wire's pin that is no piece of its run, a
-  row of cells' pins of a join's net that the rows place none of, a pin above
-  its route's layer, which a via up from it can't reach, a wire that takes a
-  cell's rail pin alone on its own layer, which continues it nowhere, a column
+  does; a strap that lands on a rail's end beyond which the rail lists a column
+  that the strap doesn't, on the strap's layer or above it, where the strap
+  lands on another rail too and the rail is of its PDK's height, whose metal 1
+  would run under the strap joined to it only at the landing, where nothing
+  parts them; a pin between a thing and itself; and a rail's pin between two
+  columns that it doesn't list itself, or that don't both stand beyond one of
+  its ends, as only there is a piece of its metal between them. What needs the
+  placed rows is the expansion's to refuse: a column written between two bands'
+  ends that the rows place the other way, of the bands that it isn't unordered
+  against, contacts between two columns that the rows place against the written
+  order, a contact of a strap between rows that faces none or two, a landing
+  among terminals on a run's own metal, a wire's pin that is no piece of its
+  run, a row of cells' pins of a join's net that the rows place none of, a pin
+  above its route's layer, which a via up from it can't reach, a wire that takes
+  a cell's rail pin alone on its own layer, which continues it nowhere, a column
   in brackets with sets whose first and last contacts a continued rail pin
   stands between, and a column on its run's own layer with two pins or more in
   its brackets and no part of its `over` to choose one, a second column over a

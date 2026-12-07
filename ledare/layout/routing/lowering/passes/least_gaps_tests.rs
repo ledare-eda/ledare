@@ -330,6 +330,7 @@ fn the_rooms_solve_answers_its_conflicts_and_ends_at_any_other_failure() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     let none = |framed: bool, conflict: Option<Conflict>, undetermined: Option<Undetermined>| {
         Ok(Some(Room {
@@ -613,6 +614,7 @@ mod rooms {
             stopped: String::new(),
             off_grid: false,
             chooses: false,
+            parts: Vec::new(),
         }
     }
 

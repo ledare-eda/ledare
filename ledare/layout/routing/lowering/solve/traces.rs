@@ -22,10 +22,11 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use constraints::Constraints;
 use graph_rust_proto::ledare::routing::SpatialOrder;
-use metric::{Call, Called, Conflict, Error, Limits, Model, Native, Row, Solver, Traced};
+use metric::{Call, Called, Conflict, Error, Limits, Model, Native, Parts, Row, Solver, Traced};
 use placing::{Expr, Footprint};
 use results::{Clusters, Crossing, CutChoice, Found, PassWork, Work};
 use shapes::Shape;
@@ -197,8 +198,9 @@ pub fn value(variable: &str, value: i128) -> trace::Term {
 }
 
 /// A conflict as the trace holds it: its rows, grid, factors in decimal,
-/// the count of the solve's rows, why the narrowing stopped, and whether it
-/// contradicts only on the grid or chooses.
+/// the count of the solve's rows, why the narrowing stopped, whether it
+/// contradicts only on the grid or chooses, and what its narrowing kept of
+/// each level of parts.
 pub fn conflict(conflict: &Conflict) -> trace::Conflict {
     let mut message = trace::Conflict {
         rows: conflict.rows.iter().map(row).collect(),
@@ -207,6 +209,15 @@ pub fn conflict(conflict: &Conflict) -> trace::Conflict {
         stopped: conflict.stopped.clone(),
         off_grid: conflict.off_grid,
         chooses: conflict.chooses,
+        parts: conflict
+            .parts
+            .iter()
+            .map(|kept| trace::KeptParts {
+                kept: kept.kept.clone(),
+                needed: kept.needed,
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     };
     if let Some(factors) = &conflict.factors {
@@ -288,11 +299,29 @@ pub fn native(place: Option<u32>, call: &Call) -> trace::Native {
         optima: call.optima.clone(),
         point: call.point.map(|p| p.to_vec()).unwrap_or_default(),
         rows: call.rows.clone(),
+        kept_starts: kept_starts(&call.kept),
+        kept: call.kept.iter().flatten().copied().collect(),
+        needed: call.needed.clone(),
         work: call.work.to_bits(),
         conflicts: call.conflicts,
         solves: call.solves,
         ..Default::default()
     }
+}
+
+/// Where each level of `kept` starts among them all, and where the last
+/// ends, as cpsat_c.h's result holds them; none of no levels.
+pub fn kept_starts(kept: &[Vec<i32>]) -> Vec<i64> {
+    if kept.is_empty() {
+        return Vec::new();
+    }
+    let mut starts = vec![0];
+    let mut at = 0i64;
+    for level in kept {
+        at += i64::try_from(level.len()).expect("a count of 64 bits");
+        starts.push(at);
+    }
+    starts
 }
 
 /// A metric's `model` event: its variables, its rows, its grid, its
@@ -315,6 +344,26 @@ pub fn model(model: &Model<'_>) -> trace::Event {
             .collect(),
         work: model.work.to_bits(),
         limits: buffa::MessageField::some(limits(&model.limits)),
+        parts: model
+            .parts
+            .map(|parts| {
+                parts
+                    .levels
+                    .iter()
+                    .map(|level| trace::PartLevel {
+                        parts: level
+                            .iter()
+                            .map(|part| trace::Part {
+                                name: part.name.clone(),
+                                members: part.members.clone(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
         ..Default::default()
     };
     trace::Event {
@@ -594,6 +643,9 @@ pub struct Recorder<'e, S = Native> {
     shared: Rc<RefCell<Shared<'e>>>,
     place: Option<u32>,
     limits: Limits,
+    /// The request's parts, which each metric that it serves narrows a
+    /// conflict by first ([`Solver::parts`]); none where it gives none.
+    parts: Option<Arc<Parts>>,
 }
 
 impl<'e, S> Recorder<'e, S> {
@@ -617,7 +669,15 @@ impl<'e, S> Recorder<'e, S> {
             })),
             place: None,
             limits,
+            parts: None,
         }
+    }
+
+    /// `self`, whose metrics narrow a conflict by `parts` first, where the
+    /// request gives any (lowering.proto's `Parts`).
+    pub fn parted(mut self, parts: &Parts) -> Self {
+        self.parts = (!parts.is_empty()).then(|| Arc::new(parts.clone()));
+        self
     }
 
     /// A recorder of `self`'s solver and limits whose events go to `events`
@@ -628,7 +688,10 @@ impl<'e, S> Recorder<'e, S> {
     where
         S: Clone,
     {
-        Recorder::limited(self.inner.inner.clone(), self.limits, events)
+        Recorder {
+            parts: self.parts.clone(),
+            ..Recorder::limited(self.inner.inner.clone(), self.limits, events)
+        }
     }
 
     /// `event` written where the request's events go, after those so far.
@@ -690,6 +753,7 @@ impl<S: Clone> Clone for Recorder<'_, S> {
             shared: Rc::clone(&self.shared),
             place: self.place,
             limits: self.limits,
+            parts: self.parts.clone(),
         }
     }
 }
@@ -747,8 +811,24 @@ impl<S: Solver> Solver for Recorder<'_, S> {
         found
     }
 
+    fn narrow_by(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        parts: &cpsat::Parts<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        let found = self.inner.narrow_by(rows, parts, budget, limits);
+        self.native_called(NativeCall::Narrow);
+        found
+    }
+
     fn limits(&self) -> Limits {
         self.limits
+    }
+
+    fn parts(&self) -> Option<Arc<Parts>> {
+        self.parts.clone()
     }
 
     fn built(&mut self, built: &Model<'_>) {

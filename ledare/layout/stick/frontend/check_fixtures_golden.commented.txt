@@ -1691,6 +1691,24 @@ spacings.stk:28:9: "vss" shields "outn", within room for another wire of it, whi
         spacing(["outn"], ["vss"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== strap_end_run_on.stk
+passes on: 
+strap_end_run_on.stk:41:9: this strap lands on `g2`'s left end, where `g2`'s metal 1 runs on beyond that end to `u` and `v`, which the strap doesn't join: the landings of `u` and `v` would have metal on the strap's layer, m2, on its line, which its metal would meet, so that they would stand past the strap's other rail's end, and `g2`'s metal 1 would run through it, of one net but joined only through the strap, which no order parts: list `u` and `v` among the strap's joins rather than `g2`'s, `strap("vss", ..., u, v, g2)`, or don't take `g2` on to them (in gf180mcuD, sky130A)
+        strap("vss", g1, g2, layer = "m2"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_end_run_on.stk:42:9: this strap lands on `g2`'s right end, where `g2`'s metal 1 runs on beyond that end to `w`, which the strap doesn't join: the landing of `w` would have metal on the strap's layer, m2, on its line, which its metal would meet, so that it would stand past the strap's other rail's end, and `g2`'s metal 1 would run through it, of one net but joined only through the strap, which no order parts: list `w` among the strap's joins rather than `g2`'s, `strap("vss", g2, w, ...)`, or don't take `g2` on to it (in gf180mcuD, sky130A)
+        strap("vss", g2, g3, layer = "m2"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_end_run_on_listed.stk
+passes on: gf180mcuD, sky130A
+
+== strap_end_run_on_partable.stk
+passes on: gf180mcuD, sky130A
+
+== strap_end_run_on_wide.stk
+passes on: gf180mcuD, sky130A
+
 == strap_ends.stk
 passes on: 
 strap_ends.stk:24:17: this strap lands on `ground`'s right end, where another strap lands already, and their vias would stand in one place: list this strap's other joins in that strap (in gf180mcuD, sky130A)

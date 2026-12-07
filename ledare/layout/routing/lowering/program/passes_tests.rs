@@ -1946,6 +1946,80 @@ mod rooms {
     }
 
     #[test]
+    fn a_metrics_conflict_keeps_the_parts_that_its_rows_need_and_names_them() {
+        // The track held at its mirrored height at the placed 1800 nm gap,
+        // where the metric's solve fails (`track_height`), its request
+        // giving a part of its own to each routing object and point that
+        // the conflict of the request without parts names, and one to a
+        // name of nothing (lowering.proto's `Parts`): its narrowing ends,
+        // and keeps the parts of the rows that it narrows to, each needed
+        // with the others, as a part that the rows' narrowing kept no row
+        // of would leave rows that can't hold without it; and none of
+        // nothing. The request without parts names none
+        // (decisions/routing.md, "A conflict's narrowing drops a drawing's
+        // frames, then its items, ...").
+        let conflict = |m: &lowering::Request| -> metric::Conflict {
+            let found = first(&request(m), Limits::DEFAULT, &mut Vec::new());
+            let Err(Stopped::Failed(f)) = found else {
+                panic!("a conflict: {found:?}")
+            };
+            let Failure::Constraint(c) = *f else {
+                panic!("a conflict: {f:?}")
+            };
+            c.conflict.expect("its rows")
+        };
+        let mut plain = held_request();
+        move_upper(&mut plain, 1800 - 400);
+        track_height(&mut plain);
+        let without = conflict(&plain);
+        assert!(without.parts.is_empty(), "{without:?}");
+        assert!(without.stopped.is_empty(), "{without:?}");
+        let mut named: BTreeSet<String> = BTreeSet::new();
+        for row in &without.rows {
+            named.extend(row.names.iter().cloned());
+            named.extend(
+                row.terms
+                    .iter()
+                    .map(|(n, _)| metric::point_of(n).0.to_string()),
+            );
+        }
+        let mut m = plain.clone();
+        let mut parts: Vec<lowering::Part> = named
+            .iter()
+            .map(|name| lowering::Part {
+                name: format!("the part of {name}"),
+                members: vec![name.clone()],
+                ..Default::default()
+            })
+            .collect();
+        parts.push(lowering::Part {
+            name: "the part of nothing".into(),
+            members: vec!["no name of the graph's".into()],
+            ..Default::default()
+        });
+        m.parts.get_or_insert_default().levels = vec![lowering::PartLevel {
+            parts,
+            ..Default::default()
+        }];
+        let found = conflict(&m);
+        assert!(found.stopped.is_empty(), "{found:?}");
+        let given = request(&m).parts;
+        let members = given.members();
+        let touched: BTreeSet<String> = found
+            .rows
+            .iter()
+            .flat_map(|row| members[0].of_row(row))
+            .map(|p| given.levels[0][p].name.clone())
+            .collect();
+        assert!(!touched.is_empty(), "{found:?}");
+        assert_eq!(found.parts.len(), 1, "{found:?}");
+        assert!(found.parts[0].needed, "{found:?}");
+        let kept: BTreeSet<String> = found.parts[0].kept.iter().cloned().collect();
+        assert_eq!(kept, touched);
+        assert!(!kept.contains("the part of nothing"));
+    }
+
+    #[test]
     fn each_entry_holds_every_metric_to_its_limits() {
         // The track held at its mirrored height, which the metric solves
         // (`track_height`), at the placed 1800 nm gap, where it fails: a
@@ -2866,6 +2940,7 @@ fn the_first_unrepresentable_choice_bound_is_a_request_refusal() {
             stopped: String::new(),
             off_grid: false,
             chooses: true,
+            parts: Vec::new(),
         };
         let words = format!(
             "b well below a: a bound of {exact} grid steps, past the 64 bits in which a conflict's message holds it"
@@ -4151,6 +4226,7 @@ mod program_wiring {
                         stopped: String::new(),
                         off_grid: false,
                         chooses: false,
+                        parts: Vec::new(),
                     },
                     orders: Vec::new(),
                     crossings: BTreeSet::new(),
@@ -5538,6 +5614,7 @@ mod program_boundaries {
                 stopped: String::new(),
                 off_grid: false,
                 chooses: false,
+                parts: Vec::new(),
             },
             orders,
             crossings: BTreeSet::new(),

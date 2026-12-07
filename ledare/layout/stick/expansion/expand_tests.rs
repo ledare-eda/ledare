@@ -2987,3 +2987,65 @@ fn matched_pads_too_wide_to_add_in_i64_are_still_too_near() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_straps_landing_over_a_rail_taken_on_records_each_sides_names() {
+    // Sol's re-review of #301: a rail `g` taken on beyond its left end to
+    // `v`, on m2, and a strap on m3 from another column `u` to `g`, landing
+    // on its left end, which the front end lets through as the column is
+    // below the strap's layer. The record names the rail's side, its metal
+    // taken on and `v`'s landing on it, and the strap's, its own and `u`'s
+    // station on it, by which the drawing finds a pair of the two that the
+    // lowering couldn't part, `v@g` and `u@strap.vss.u-g` as the reviewer's
+    // probe lacked them on sky130A at `most_gap(u, v, 400)`.
+    let expanded = expanded(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                u := column(\"vss\", layer = \"m2\", to = \"top\"),
+                v := column(\"vss\", layer = \"m2\", to = \"top\"),
+                left_end(n, g),
+                right_end(n, g),
+            ],
+            rows = [
+                n := row(\"M0\", sd = \"down\"),
+                g := rail(\"vss\", contacts(n, \"vss\"), v),
+            ],
+        ),
+    ],
+    straps = [strap(\"vss\", u, g, layer = \"m3\")],
+)
+",
+    )
+    .expect("expanded");
+    let [record] = &expanded.run_on[..] else {
+        panic!("one record: {:?}", expanded.run_on)
+    };
+    assert_eq!(record.rail_prefixes, ["g/left_end-"]);
+    assert_eq!(record.rail_names, ["v@g"]);
+    assert_eq!(record.strap_prefixes, ["strap.vss.u-g/"]);
+    assert_eq!(record.strap_names, ["u@strap.vss.u-g"]);
+    assert!(
+        record.words.contains(
+            "list `v` among the strap's joins rather than `g`'s, `strap(\"vss\", ..., v, g)`"
+        ),
+        "{}",
+        record.words
+    );
+    // Every name of each side is the graph's.
+    let graph = expanded.graph.as_option().expect("a graph");
+    let names: Vec<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            Some(node::Kind::Via(via)) => Some(via.name.as_str()),
+            Some(node::Kind::Junction(junction)) => Some(junction.name.as_str()),
+            Some(node::Kind::Pin(pin)) => Some(pin.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    for name in record.rail_names.iter().chain(&record.strap_names) {
+        assert!(names.contains(&name.as_str()), "{name} in {names:?}");
+    }
+}

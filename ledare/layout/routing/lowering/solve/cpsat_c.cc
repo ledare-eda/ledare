@@ -38,6 +38,9 @@ struct Owner {
   std::vector<int64_t> point;
   std::vector<int64_t> optima;
   std::vector<int32_t> rows;
+  std::vector<int64_t> kept_starts;
+  std::vector<int32_t> kept;
+  std::vector<int32_t> needed;
 };
 
 absl::Span<const int64_t> SpanOf(LedareCpsatInt64s values) {
@@ -74,27 +77,48 @@ Rows RowsOf(const LedareCpsatRows& rows) {
   };
 }
 
-// The result of `status` that holds `error`, `point`, `optima` and `rows`,
-// the rest empty, with an owner of them only where one isn't empty: a result
-// with nothing to release allocates nothing.
+// cpsat.h's Parts of `parts`, none where null.
+Parts PartsOf(const LedareCpsatParts* parts) {
+  if (parts == nullptr) return Parts{};
+  return Parts{
+      .starts = SpanOf(parts->starts),
+      .parts = SpanOf(parts->parts),
+      .counts = SpanOf(parts->counts),
+  };
+}
+
+// The result of `status` that holds `error`, `point`, `optima`, `rows` and
+// the kept parts, `kept_starts`, `kept` and `needed`, the rest empty, with an
+// owner of them only where one isn't empty: a result with nothing to release
+// allocates nothing.
 LedareCpsatResult ResultOf(int32_t status, std::string error,
                            std::vector<int64_t> point,
                            std::vector<int64_t> optima,
-                           std::vector<int32_t> rows) {
+                           std::vector<int32_t> rows,
+                           std::vector<int64_t> kept_starts = {},
+                           std::vector<int32_t> kept = {},
+                           std::vector<int32_t> needed = {}) {
   LedareCpsatResult result{};
   result.status = status;
-  if (error.empty() && point.empty() && optima.empty() && rows.empty()) {
+  if (error.empty() && point.empty() && optima.empty() && rows.empty() &&
+      kept_starts.empty() && kept.empty() && needed.empty()) {
     return result;
   }
   auto* owner = new Owner{.error = std::move(error),
                           .point = std::move(point),
                           .optima = std::move(optima),
-                          .rows = std::move(rows)};
+                          .rows = std::move(rows),
+                          .kept_starts = std::move(kept_starts),
+                          .kept = std::move(kept),
+                          .needed = std::move(needed)};
   result.error = owner->error.data();
   result.error_size = owner->error.size();
   result.point = ViewOf(owner->point);
   result.optima = ViewOf(owner->optima);
   result.rows = ViewOf(owner->rows);
+  result.kept_starts = ViewOf(owner->kept_starts);
+  result.kept = ViewOf(owner->kept);
+  result.needed = ViewOf(owner->needed);
   result.owner = owner;
   return result;
 }
@@ -202,17 +226,34 @@ LedareCpsatResult LedareCpsatSolve(const LedareCpsatRows* rows,
   });
 }
 
-LedareCpsatResult LedareCpsatNarrow(const LedareCpsatRows* rows, double budget,
+LedareCpsatResult LedareCpsatNarrow(const LedareCpsatRows* rows,
+                                    const LedareCpsatParts* parts,
+                                    double budget,
                                     LedareCpsatSolveLimits limits) {
   namespace routing = ::ledare::routing;
   return routing::Guarded([&] {
-    absl::StatusOr<routing::Conflict> found = routing::Narrow(
-        routing::RowsOf(*rows), budget, routing::LimitsOf(limits));
+    absl::StatusOr<routing::Conflict> found =
+        routing::Narrow(routing::RowsOf(*rows), routing::PartsOf(parts), budget,
+                        routing::LimitsOf(limits));
     if (!found.ok()) {
       return routing::Failed(found.status());
     }
-    LedareCpsatResult result = routing::ResultOf(kLedareCpsatAnswered, "", {},
-                                                 {}, std::move(found->rows));
+    // The kept parts flattened, none where it narrowed by no level.
+    std::vector<int64_t> kept_starts;
+    std::vector<int32_t> kept;
+    std::vector<int32_t> needed;
+    if (!found->kept.empty()) {
+      kept_starts.push_back(0);
+      for (size_t level = 0; level < found->kept.size(); ++level) {
+        kept.insert(kept.end(), found->kept[level].begin(),
+                    found->kept[level].end());
+        kept_starts.push_back(static_cast<int64_t>(kept.size()));
+        needed.push_back(found->needed[level] ? 1 : 0);
+      }
+    }
+    LedareCpsatResult result = routing::ResultOf(
+        kLedareCpsatAnswered, "", {}, {}, std::move(found->rows),
+        std::move(kept_starts), std::move(kept), std::move(needed));
     result.outcome = static_cast<int32_t>(found->outcome);
     result.work = found->work;
     result.conflicts = found->conflicts;

@@ -22,6 +22,9 @@ use super::*;
 /// A row: its terms, (column, coefficient), and its bounds, None for none.
 type Row<'a> = (&'a [(i32, i64)], Option<i64>, Option<i64>);
 
+/// A [`Row`] that owns its terms.
+type OwnedRow = (Vec<(i32, i64)>, Option<i64>, Option<i64>);
+
 /// The arrays of [`Rows`], owned.
 struct Arrays {
     starts: Vec<i64>,
@@ -1008,6 +1011,221 @@ fn a_budget_that_is_gone_keeps_every_row() {
     let conflict = narrow(&apart().rows(), 0.0, SolveLimits::DEFAULT).unwrap();
     assert_eq!(conflict.outcome, Outcome::Budget);
     assert_eq!(conflict.rows, [0, 1]);
+}
+
+/// The parts' arrays (cpsat.h's `Parts`) of `levels`, each a level's
+/// rows' parts, row by row, and its count of parts.
+fn parts_arrays(levels: &[(&[&[i32]], i32)]) -> (Vec<i64>, Vec<i32>, Vec<i32>) {
+    let (mut starts, mut parts, mut counts) = (Vec::new(), Vec::new(), Vec::new());
+    for (rows, count) in levels {
+        counts.push(*count);
+        starts.push(parts.len() as i64);
+        for row in *rows {
+            parts.extend_from_slice(row);
+            starts.push(parts.len() as i64);
+        }
+    }
+    (starts, parts, counts)
+}
+
+/// Rows of three frames, 0, 1 and 2, and a row of none, whose two rows of
+/// frame 2 can't hold with frame 0's: x >= 0 (0); y >= 0 and y <= 10 (1);
+/// x - z >= 5 (0 and 2, as it reads both); z - x >= -2 (2); w >= 1 (none).
+fn three_frames() -> Arrays {
+    rows(
+        &[
+            (&[(0, 1)], Some(0), None),
+            (&[(1, 1)], Some(0), None),
+            (&[(1, 1)], None, Some(10)),
+            (&[(0, 1), (2, -1)], Some(5), None),
+            (&[(2, 1), (0, -1)], Some(-2), None),
+            (&[(3, 1)], Some(1), None),
+        ],
+        4,
+        0,
+    )
+}
+
+const THREE_FRAMES: &[&[i32]] = &[&[0], &[1], &[1], &[0, 2], &[2], &[]];
+
+#[test]
+fn a_narrowing_by_parts_drops_the_frames_that_it_doesnt_need_first() {
+    // The deletion filter over the frames drops frame 1, whose rows the
+    // contradiction needs none of, and keeps 0 and 2, each needed: without
+    // either, the rest hold. The rows' narrowing then runs on theirs, and
+    // the row of no frame, and keeps the two rows that can't hold.
+    let arrays = three_frames();
+    let (starts, parts, counts) = parts_arrays(&[(THREE_FRAMES, 3)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let conflict = narrow_by(&arrays.rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.kept, [vec![0, 2]]);
+    assert_eq!(conflict.needed, [true]);
+    assert_eq!(conflict.rows, [3, 4]);
+    // The same call gives the same conflict, to the bits of its work.
+    let again = narrow_by(&arrays.rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(again, conflict);
+    assert_eq!(again.work.to_bits(), conflict.work.to_bits());
+}
+
+#[test]
+fn a_narrowing_by_frames_and_items_narrows_each_level_in_turn() {
+    // Items within the frames: the two rows of the contradiction are items
+    // 0 and 1, frame 0's own row item 2, frame 1's two rows item 3. The
+    // items' level reads the rows that the frames kept, so item 3 is of
+    // none of them, and keeps 0 and 1, each needed; item 2 goes.
+    let arrays = three_frames();
+    let items: &[&[i32]] = &[&[2], &[3], &[3], &[0], &[1], &[]];
+    let (starts, parts, counts) = parts_arrays(&[(THREE_FRAMES, 3), (items, 4)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let conflict = narrow_by(&arrays.rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.kept, [vec![0, 2], vec![0, 1]]);
+    assert_eq!(conflict.needed, [true, true]);
+    assert_eq!(conflict.rows, [3, 4]);
+}
+
+#[test]
+fn a_narrowing_by_parts_whose_budget_runs_out_keeps_the_parts_so_far() {
+    // The budget gone before the first trial: every part kept, none shown
+    // needed, and every row of them, the row of no part among them.
+    let arrays = three_frames();
+    let (starts, parts, counts) = parts_arrays(&[(THREE_FRAMES, 3)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let conflict = narrow_by(&arrays.rows(), &given, 0.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Budget);
+    assert_eq!(conflict.kept, [vec![0, 1, 2]]);
+    assert_eq!(conflict.needed, [false]);
+    assert_eq!(conflict.rows, [0, 1, 2, 3, 4, 5]);
+}
+
+#[test]
+fn a_narrowing_whose_part_trials_all_stop_ends_their_level_and_narrows_rows() {
+    // Forty parts of a row each, x_i >= 0, and `apart`'s two rows, which
+    // can't hold, as part 40, at a work limit of 1e-9 units, at which every
+    // solve stops (`each_call_stops_at_its_own_work_limit`; Sol's review of
+    // #301): the level's trials stop at 32, the first, of every part
+    // dropped, a candidate of no rows that needs no solve, its parts kept,
+    // none shown needed, and the rows' narrowing still makes its solve,
+    // which stops too, with every row; so 32 solves, not a trial for each
+    // chunk of the filter and the budget spent.
+    let mut written: Vec<OwnedRow> = (0..40).map(|c| (vec![(c, 1)], Some(0), None)).collect();
+    written.push((vec![(40, 1), (41, -1)], Some(1), None));
+    written.push((vec![(40, -1), (41, 1)], Some(1), None));
+    let borrowed: Vec<Row<'_>> = written
+        .iter()
+        .map(|(terms, lo, hi)| (terms.as_slice(), *lo, *hi))
+        .collect();
+    let arrays = rows(&borrowed, 42, 0);
+    let mut each: Vec<Vec<i32>> = (0..40).map(|p| vec![p]).collect();
+    each.extend([vec![40], vec![40]]);
+    let of: Vec<&[i32]> = each.iter().map(Vec::as_slice).collect();
+    let (starts, parts, counts) = parts_arrays(&[(&of, 41)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let tiny = SolveLimits {
+        work: 1e-9,
+        ..SolveLimits::DEFAULT
+    };
+    let conflict = narrow_by(&arrays.rows(), &given, 20.0, tiny).unwrap();
+    assert_eq!(conflict.outcome, Outcome::WorkLimit);
+    assert_eq!(conflict.kept, [(0..41).collect::<Vec<i32>>()]);
+    assert_eq!(conflict.needed, [false]);
+    assert_eq!(conflict.solves, 32);
+    assert_eq!(conflict.rows, (0..42).collect::<Vec<i32>>());
+}
+
+#[test]
+fn a_narrowing_counts_a_candidate_of_no_rows_among_its_trials() {
+    // `apart`'s two rows, each of all 33 parts (Sol's re-review of #301):
+    // dropping any part leaves no row, so no candidate needs a solve, but
+    // each is a scan of the rows, and the filter stops at 32 of them, its
+    // parts kept, none shown needed, where it would otherwise scan the rows
+    // for each of its many candidates and call every part needed. The
+    // rows' narrowing then narrows the two rows.
+    let all: Vec<i32> = (0..33).collect();
+    let (starts, parts, counts) = parts_arrays(&[(&[all.as_slice(), all.as_slice()], 33)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let conflict = narrow_by(&apart().rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.kept, std::slice::from_ref(&all));
+    assert_eq!(conflict.needed, [false]);
+    assert_eq!(conflict.rows, [0, 1]);
+    // Of 3 parts, its six candidates within the bound: the filter ends,
+    // and calls every part needed, as none of them can go.
+    let fewer: Vec<i32> = (0..3).collect();
+    let (starts, parts, counts) = parts_arrays(&[(&[fewer.as_slice(), fewer.as_slice()], 3)]);
+    let given = Parts {
+        starts: &starts,
+        parts: &parts,
+        counts: &counts,
+    };
+    let conflict = narrow_by(&apart().rows(), &given, 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(conflict.kept, [fewer]);
+    assert_eq!(conflict.needed, [true]);
+}
+
+#[test]
+fn a_narrowing_without_parts_keeps_none() {
+    // No levels: the rows' narrowing alone, as `narrow` gives it.
+    let arrays = three_frames();
+    let by = narrow_by(&arrays.rows(), &Parts::NONE, 20.0, SolveLimits::DEFAULT).unwrap();
+    let alone = narrow(&arrays.rows(), 20.0, SolveLimits::DEFAULT).unwrap();
+    assert_eq!(by, alone);
+    assert!(by.kept.is_empty() && by.needed.is_empty());
+    assert_eq!(by.rows, [3, 4]);
+}
+
+#[test]
+fn parts_that_disagree_with_the_rows_are_refused() {
+    let arrays = three_frames();
+    let refused = |starts: &[i64], parts: &[i32], counts: &[i32]| {
+        let given = Parts {
+            starts,
+            parts,
+            counts,
+        };
+        failed(narrow_by(
+            &arrays.rows(),
+            &given,
+            20.0,
+            SolveLimits::DEFAULT,
+        ))
+    };
+    let (starts, parts, counts) = parts_arrays(&[(THREE_FRAMES, 3)]);
+    assert_eq!(
+        refused(&starts[1..], &parts, &counts),
+        "the parts' starts aren't a run of the rows' for each level"
+    );
+    assert_eq!(refused(&starts, &parts, &[2]), "level 0 has no part 2");
+    assert_eq!(
+        refused(&starts, &parts[1..], &counts),
+        "level 0's starts don't cover its parts"
+    );
+    let shifted: Vec<i64> = starts.iter().map(|s| s + 1).collect();
+    assert_eq!(
+        refused(&shifted, &parts, &counts),
+        "level 0's parts don't start where the last level's end"
+    );
 }
 
 #[test]

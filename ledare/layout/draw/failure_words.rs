@@ -25,7 +25,7 @@
 //! work limit, the limit's words in place of all.
 
 use conflicts::{Conflict, Held, Row, option_number, point_of};
-use expansion_rust_proto::ledare::stick::{Expanded, Origin};
+use expansion_rust_proto::ledare::stick::{Expanded, Origin, RunOnUnder};
 use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, ItemKind, Lacking, Lead, OpenChoices,
     OpenPair, OrderKinds, Unfilled, Unproven,
@@ -43,6 +43,11 @@ use work::{Call, Limit, Limited, Pass, Spent};
 #[cfg(test)]
 #[path = "failure_words_tests.rs"]
 mod tests;
+
+#[path = "drawing_parts.rs"]
+pub mod drawing_parts;
+
+use drawing_parts::{DrawingParts, Frame, Item, Kind as PartKind};
 
 /// What names one of a failure's names, where a client names it: the name
 /// itself where none does.
@@ -502,6 +507,19 @@ fn located_reason(reason: &str, names: &[String], locate: Locate<'_>) -> String 
 /// The conflict as an error says it, after `lead` (metric.py's
 /// `Conflict.describe`).
 pub fn describe(conflict: &Conflict, locate: Locate<'_>, lead: &str) -> String {
+    describe_kept(conflict, locate, lead, None)
+}
+
+/// `describe`, of a conflict whose narrowing stopped, with `kept`, the
+/// lines that say its rows by the drawing's parts (`kept_lines`), where
+/// given: after its head, in place of its first rows, where it has more
+/// than it shows; after every row, where it has no more.
+fn describe_kept(
+    conflict: &Conflict,
+    locate: Locate<'_>,
+    lead: &str,
+    kept: Option<&[String]>,
+) -> String {
     let n = conflict.rows.len();
     let one = n == 1;
     let these = if one {
@@ -545,12 +563,20 @@ pub fn describe(conflict: &Conflict, locate: Locate<'_>, lead: &str) -> String {
     } else {
         format!("{these} {hold}")
     };
+    let kept = kept.filter(|_| !conflict.stopped.is_empty());
+    let shown = conflict.shown();
+    if let Some(kept) = kept
+        && n > shown
+    {
+        let mut lines = vec![format!("{lead}: {head}.")];
+        lines.extend(kept.iter().cloned());
+        return lines.join("\n");
+    }
     let mut lines = vec![format!("{lead}: {head}:")];
     let zeros = vec![BigInt::from(0); n];
     let factors = conflict.factors.as_ref().unwrap_or(&zeros);
     let unit = BigInt::from(1);
     let scaled = factors.iter().any(|f| f.magnitude() > unit.magnitude());
-    let shown = conflict.shown();
     for (row, factor) in conflict.rows.iter().zip(factors).take(shown) {
         let times = if scaled {
             format!("{} x ", factor.magnitude())
@@ -566,7 +592,179 @@ pub fn describe(conflict: &Conflict, locate: Locate<'_>, lead: &str) -> String {
     if n > shown {
         lines.push(format!("  and {} more", n - shown));
     }
+    lines.extend(kept.into_iter().flatten().cloned());
     lines.join("\n")
+}
+
+/// The most items that a stopped conflict's words list by the rows that
+/// they hold, where its narrowing didn't find each needed.
+pub const MOST_ITEMS: usize = 12;
+
+/// A stopped conflict's rows by the drawing's parts (drawing_parts.rs),
+/// where its narrowing narrowed by them (`Conflict.parts`), which its words
+/// say in place of its first rows (`kept_words`), so that a narrowing that
+/// its limits stopped still says what the contradiction is between: the
+/// frames that the narrowing kept, by their places in `parts.frames`, with
+/// how many of its rows each holds, and whether each is needed with the
+/// others, where the drawing has frames and the narrowing reached them;
+/// where the narrowing's items' level ended, the items that it kept, each
+/// needed with the others, else the items that most of its rows are of, as
+/// many as `MOST_ITEMS`, each by its place in `parts.items` and how many
+/// rows it holds, the most first, those of as many in the drawing's order;
+/// how many items in all its rows are of; and how many rows are of no item.
+/// A row is counted in each part that it is of, as the narrowing drops it
+/// with each (`Members::of_row`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Tally {
+    frames: Vec<(usize, usize)>,
+    frames_needed: bool,
+    items: Vec<(usize, usize)>,
+    items_needed: bool,
+    total: usize,
+    unparted: usize,
+}
+
+impl Tally {
+    /// Of `conflict`, by `parts`; none where the narrowing narrowed by no
+    /// part, or the drawing has no item.
+    fn of(conflict: &Conflict, parts: &DrawingParts) -> Option<Tally> {
+        if parts.items.is_empty() {
+            return None;
+        }
+        let given = parts.parts();
+        let members = given.members();
+        let items_level = given.levels.len() - 1;
+        let count = |level: usize, of: usize| -> Vec<usize> {
+            let mut counts = vec![0; of];
+            for row in &conflict.rows {
+                for p in members[level].of_row(row) {
+                    counts[p] += 1;
+                }
+            }
+            counts
+        };
+        let mut tally = Tally::default();
+        if parts.framed() {
+            // The frames that the narrowing kept, where it reached their
+            // level; else, as where the budget ran out before it began, every
+            // frame that a row is of, none shown needed.
+            let found = conflict.parts.first();
+            let counts = count(0, parts.frames.len());
+            tally.frames = (0..parts.frames.len())
+                .filter(|&f| {
+                    counts[f] > 0 && found.is_none_or(|k| k.kept.contains(&parts.frames[f].key()))
+                })
+                .map(|f| (f, counts[f]))
+                .collect();
+            tally.frames_needed = found.is_some_and(|k| k.needed);
+        }
+        let counts = count(items_level, parts.items.len());
+        let mut order: Vec<usize> = (0..parts.items.len()).filter(|&i| counts[i] > 0).collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(counts[i]));
+        tally.total = order.len();
+        // The items' level ended where the narrowing reached as many levels
+        // as the drawing has and the last's solves all ended.
+        let found = conflict
+            .parts
+            .get(items_level)
+            .filter(|found| conflict.parts.len() == given.levels.len() && found.needed);
+        tally.items_needed = found.is_some();
+        tally.items = match found {
+            Some(found) => order
+                .into_iter()
+                .filter(|&i| found.kept.contains(&parts.items[i].key()))
+                .map(|i| (i, counts[i]))
+                .collect(),
+            None => order
+                .into_iter()
+                .take(MOST_ITEMS)
+                .map(|i| (i, counts[i]))
+                .collect(),
+        };
+        tally.unparted = conflict
+            .rows
+            .iter()
+            .filter(|row| members[items_level].of_row(row).is_empty())
+            .count();
+        Some(tally)
+    }
+}
+
+/// `tally` in words, of the `writer`'s frames and items, which `frame` and
+/// `item` name: the lines that a stopped conflict's words say after its
+/// head (`describe_kept`).
+fn kept_words(
+    tally: &Tally,
+    parts: &DrawingParts,
+    writer: &str,
+    frame: &dyn Fn(&Frame) -> String,
+    item: &dyn Fn(&Item) -> String,
+) -> Vec<String> {
+    let rows = |n: usize| counted(n as i64, "row", "rows");
+    // Each needed with the others of `n`, as a narrowing's level found it.
+    let each = |n: usize| match n {
+        1 => "which is needed: without it, the rest of the rows hold",
+        2 => "each needed with the other: without either, the rest of the rows hold",
+        _ => "each needed with the others: without any one of them, the rest of the rows hold",
+    };
+    let mut lines = Vec::new();
+    if !tally.frames.is_empty() {
+        let said: Vec<String> = tally
+            .frames
+            .iter()
+            .map(|&(f, n)| format!("{} ({})", frame(&parts.frames[f]), rows(n)))
+            .collect();
+        let needed = if tally.frames_needed {
+            format!(", {}", each(said.len()))
+        } else {
+            String::new()
+        };
+        lines.push(format!(
+            "They are of the {writer}'s {} {}{needed}.",
+            if said.len() == 1 { "frame" } else { "frames" },
+            listed(&said, "and")
+        ));
+    }
+    if !tally.items.is_empty() {
+        let n = tally.items.len();
+        lines.push(if tally.items_needed {
+            format!(
+                "Its narrowing found the {} that they are of, {}. By their rows, the most first:",
+                if n == 1 {
+                    format!("{writer}'s item")
+                } else {
+                    format!("{n} items of the {writer}")
+                },
+                each(n)
+            )
+        } else {
+            format!(
+                "By the {} of the {writer} that they are of, the most rows first{}:",
+                counted(tally.total as i64, "item", "items"),
+                if tally.total > n {
+                    format!(", {n} of them")
+                } else {
+                    String::new()
+                }
+            )
+        });
+        for &(i, count) in &tally.items {
+            lines.push(format!("  {}: {}", item(&parts.items[i]), rows(count)));
+        }
+        if !tally.items_needed && tally.total > n {
+            lines.push(format!(
+                "  and {}",
+                counted((tally.total - n) as i64, "more item", "more items")
+            ));
+        }
+    }
+    if tally.unparted > 0 {
+        lines.push(format!(
+            "And {} of no item of the {writer}'s, as the rows' and the frames' offsets.",
+            rows(tally.unparted)
+        ));
+    }
+    lines
 }
 
 // ---------------------------------------------------------------------
@@ -1035,11 +1233,18 @@ pub fn work_limit(pass: Pass, limited: &Limited, open: Option<&OpenChoices>) -> 
 // The failures' texts.
 
 /// What a ConstraintError says but its room: its conflict after its lead,
-/// or its kind's text, then `notes` (metric.py's `_message`).
-fn constraint(error: &ConstraintFailure, locate: Locate<'_>, notes: &[String]) -> String {
+/// or its kind's text, then `notes` (metric.py's `_message`); of a stopped
+/// conflict, with `kept`, its rows by the drawing's parts, where given
+/// (`describe_kept`).
+fn constraint(
+    error: &ConstraintFailure,
+    locate: Locate<'_>,
+    notes: &[String],
+    kept: Option<&[String]>,
+) -> String {
     let said = match (&error.held, &error.conflict) {
         (Some(held), _) => held_text(*held, &error.reason),
-        (None, Some(conflict)) => describe(conflict, locate, lead_words(error.lead)),
+        (None, Some(conflict)) => describe_kept(conflict, locate, lead_words(error.lead), kept),
         (None, None) => String::new(),
     };
     std::iter::once(said)
@@ -1095,7 +1300,7 @@ fn box_dependent(listed: &[String], locate: Locate<'_>) -> String {
 /// plain failure's text, its ConstraintError with no room.
 pub fn text(failure: &Failure) -> String {
     match failure {
-        Failure::Constraint(error) => constraint(error, None, &error.notes),
+        Failure::Constraint(error) => constraint(error, None, &error.notes, None),
         Failure::Unanchored(listed) => unanchored(listed, None),
         Failure::BoxDependent(listed) => box_dependent(listed, None),
         Failure::Unproven(error) => unproven(error, None),
@@ -1813,6 +2018,61 @@ fn apart_notes(error: &Unproven, expanded: &Expanded) -> Vec<String> {
         .collect()
 }
 
+/// What the expansion says of each strap that lands on a rail's end beyond
+/// which the rail is taken on to columns that the strap doesn't list
+/// (`Expanded.run_on`), where the failure names a shape of each side, the
+/// rail's metal taken on or a column's landing on it and the strap's own, a
+/// column's station on it or another rail's that it lands on: an unproven
+/// separation where one of its pairs, the one that it lacks or another that
+/// it lists, is of the two sides, one each; a conflict where its rows name
+/// the routing objects or points of both. A name is a side's where it is one
+/// of its names or begins with one of its prefixes. Each once, in the
+/// expansion's order (decisions/routing.md, "A strap that lands on a rail's
+/// end, where the rail's metal 1 is taken on beyond that end to a column
+/// that the strap doesn't list, ...").
+fn run_on_notes(failure: &Failure, expanded: &Expanded) -> Vec<String> {
+    let of = |names: &[String], prefixes: &[String], name: &str| {
+        names.iter().any(|n| n == name) || prefixes.iter().any(|p| name.starts_with(p.as_str()))
+    };
+    let rail =
+        |record: &RunOnUnder, name: &str| of(&record.rail_names, &record.rail_prefixes, name);
+    let strap =
+        |record: &RunOnUnder, name: &str| of(&record.strap_names, &record.strap_prefixes, name);
+    let meets: Box<dyn Fn(&RunOnUnder) -> bool + '_> = match failure {
+        Failure::Unproven(error) => {
+            let mut pairs: Vec<(&str, &str)> = vec![owners(&error.lacking)];
+            pairs.extend(
+                error
+                    .lacks
+                    .iter()
+                    .map(|lack| (lack.first.as_str(), lack.second.as_str())),
+            );
+            Box::new(move |record: &RunOnUnder| {
+                pairs.iter().any(|&(a, b)| {
+                    (rail(record, a) && strap(record, b)) || (rail(record, b) && strap(record, a))
+                })
+            })
+        }
+        Failure::Constraint(error) => {
+            let mut named: Vec<&str> = Vec::new();
+            for row in error.conflict.iter().flat_map(|c| &c.rows) {
+                named.extend(row.names.iter().map(String::as_str));
+                named.extend(row.terms.iter().map(|(n, _)| point_of(n).0));
+            }
+            Box::new(move |record: &RunOnUnder| {
+                named.iter().any(|n| rail(record, n)) && named.iter().any(|n| strap(record, n))
+            })
+        }
+        _ => return Vec::new(),
+    };
+    expanded
+        .run_on
+        .iter()
+        .filter(|record| meets(record))
+        .map(|record| record.words.clone())
+        .collect()
+}
+
 /// The names of the failure's records that `found` places, each once, in
 /// the order first named (`_named`).
 fn named(
@@ -2311,8 +2571,65 @@ pub fn located_with(
     let limit = |met: &Failure| located(met, expanded, text, name, writer);
     let mut found = variables(expanded);
     found.extend(places(expanded));
-    let names = named(failure, expanded, &found)?;
+    // A conflict whose narrowing stopped with more rows than its words show,
+    // of the drawing's parts: its rows by them (`Tally`), and of the places,
+    // those of the items that its words name, each by the first of its
+    // names that the expansion places, in place of every row's.
+    let drawing = DrawingParts::of(expanded, writer == "script");
+    let tally = match failure {
+        Failure::Constraint(error) if error.held.is_none() => error
+            .conflict
+            .as_ref()
+            .filter(|c| !c.stopped.is_empty() && c.rows.len() > c.shown())
+            .and_then(|c| Tally::of(c, &drawing)),
+        _ => None,
+    };
+    let names = match &tally {
+        Some(tally) => {
+            let mut names: Vec<String> = Vec::new();
+            for &(i, _) in &tally.items {
+                if let Some(first) = drawing.items[i]
+                    .members
+                    .iter()
+                    .find(|m| found.contains_key(m.as_str()))
+                    && !names.contains(first)
+                {
+                    names.push(first.clone());
+                }
+            }
+            names
+        }
+        None => named(failure, expanded, &found)?,
+    };
+    // An item in words, at its place where `at` gives one, and of which
+    // frame; and a frame by its name.
+    let item_words = |item: &Item, at: &dyn Fn(usize, usize) -> Option<String>| -> String {
+        let own = match &item.kind {
+            PartKind::Entry { start, end, .. } => {
+                at(*start, *end).map_or_else(|| item.key(), |at| format!("the entry at {at}"))
+            }
+            _ => item.key(),
+        };
+        match item.frame {
+            Some(f) => format!("{own} of the frame `{}`", drawing.frames[f].name),
+            None if drawing.framed() => format!("{own}, of no frame"),
+            None => own,
+        }
+    };
+    let frame_words = |frame: &Frame| format!("`{}`", frame.name);
     if names.is_empty() {
+        // A stopped conflict of the drawing's parts says its rows by them
+        // though none of its items has a place, each entry as its parts
+        // name it.
+        if let (Failure::Constraint(error), Some(tally)) = (failure, &tally) {
+            let unplaced = |item: &Item| item_words(item, &|_, _| None);
+            let kept = kept_words(tally, &drawing, writer, &frame_words, &unplaced);
+            let said = constraint(error, None, &error.notes, Some(&kept));
+            return match asked {
+                None => Ok(said),
+                Some(asked) => with_room(said, (asked.find)(), None, &|_| Ok(None), &limit),
+            };
+        }
         let mut said = self::text(failure);
         // A work limit that names nothing placed still says where what a
         // drawing chose is: the note needs no name.
@@ -2364,9 +2681,31 @@ pub fn located_with(
     let joined = |parts: Vec<String>| parts.join("\n");
     let said = match failure {
         Failure::Constraint(error) => {
+            // Of a stopped conflict of the drawing's parts, its rows by them,
+            // each item where it stands, and of which frame.
+            let entry_at = |start: usize, end: usize| -> Option<String> {
+                let place = Place {
+                    start,
+                    end,
+                    what: String::new(),
+                    callers: Vec::new(),
+                };
+                match at(name, &source, &place) {
+                    Ok(at) => Some(at),
+                    Err(words) => {
+                        refused.borrow_mut().get_or_insert(words);
+                        None
+                    }
+                }
+            };
+            let item = |item: &Item| item_words(item, &entry_at);
+            let kept = tally
+                .as_ref()
+                .map(|tally| kept_words(tally, &drawing, writer, &frame_words, &item));
             // Located, its notes kept before the places.
-            let mut parts = vec![constraint(error, Some(&locate), &[])];
+            let mut parts = vec![constraint(error, Some(&locate), &[], kept.as_deref())];
             parts.extend(error.notes.iter().cloned());
+            parts.extend(run_on_notes(failure, expanded));
             parts.push(where_);
             joined(parts)
         }
@@ -2378,6 +2717,7 @@ pub fn located_with(
             let mut parts = vec![unproven(error, Some(&locate))];
             parts.extend(lacks);
             parts.extend(apart_notes(error, expanded));
+            parts.extend(run_on_notes(failure, expanded));
             parts.push(where_);
             joined(parts)
         }

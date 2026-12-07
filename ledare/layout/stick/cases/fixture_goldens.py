@@ -850,6 +850,7 @@ def fixtures(family: str) -> Iterator[Fixture]:
             ("near", landings.landing_near),
             ("beyond", landings.landing_tail),
             ("track", landings.landing_track),
+            ("strap_over", landings.landing_over),
         ):
             yield Fixture(name, f"landings_{name}.stk", schematic, CaseParameters())
     elif family == "resistors":

@@ -1612,6 +1612,8 @@ rust_binary(
 rust_library(
     name = "failure_words_rust",
     srcs = [
+        "drawing_parts.rs",
+        "drawing_parts_tests.rs",
         "failure_words.rs",
         "failure_words_tests.rs",
     ],

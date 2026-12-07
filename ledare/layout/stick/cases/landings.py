@@ -12,7 +12,12 @@ the same names, so that the cells are named alike:
   straps, or beyond the row's ends on the rail taken on to them;
 - `landing_over` (`over`): a landing on a strap's foot, the lower row's
   source rising to a landing on the rail at its x, where the upper row's
-  source is strapped down to it;
+  source is strapped down to it; and (`strap_over`) its two diodes in two
+  frames side by side, their rails joined end to end by a strap on m3, the
+  right one taken on beyond its left end to a column on m2, below the
+  strap, which it doesn't list (Sol's review of #301: a diagram that the
+  front end mustn't refuse, as the column's landing stands clear of the
+  strap's layer);
 - `landing_near` (`near`): as `over`, the upper row's contacts on vss
   either side, so that each strap's foot stands within m1's spacing of
   the landing's pad without touching it;

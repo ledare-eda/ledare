@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(upper, ground),
+                right_end(upper, ground),
+            ],
+            rows = [
+                upper := row(
+                    "M0 | M0",
+                    below = [t_x := track(wire("x", contacts(upper, "x")))],
+                    sd = "down",
+                ),
+                ground := rail("vss", contacts(upper, "vss"), pin = True),
+            ],
+            straps = [
+                strap("x", contacts(upper, "x"), gate(upper, "x"), pin = True),
+            ],
+        ),
+        right := frame(
+            columns = [
+                v := column("vss", layer = "m2", to = "top"),
+                left_end(lower, ground2),
+                right_end(lower, ground2),
+            ],
+            rows = [
+                lower := row(
+                    "M1 | M1",
+                    below = [t_y := track(wire("y", contacts(lower, "y")))],
+                    sd = "down",
+                ),
+                ground2 := rail("vss", contacts(lower, "vss"), v),
+            ],
+            straps = [
+                strap("y", contacts(lower, "y"), gate(lower, "y"), pin = True),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", ground, ground2, layer = "m3"),
+    ],
+    statements = [
+        least_gap(left, right, 10000),
+    ],
+)

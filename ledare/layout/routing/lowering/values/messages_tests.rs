@@ -3835,6 +3835,7 @@ fn each_other_failure_gives_its_every_value() {
                         stopped: String::new(),
                         off_grid: false,
                         chooses: false,
+                        parts: Vec::new(),
                     },
                 }],
             }),

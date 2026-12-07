@@ -40,6 +40,14 @@ constexpr absl::int128 kMostActivity = absl::int128{1} << 62;
 // relaxation take without loss.
 constexpr size_t kTieRun = 24;
 
+// The most trials that a narrowing makes of one level of its parts (Narrow),
+// each a candidate set of parts, whose rows it finds by scanning every row
+// kept and, where they are any, solves by building their model: work that
+// CP-SAT's deterministic time doesn't count, so their number is bounded too,
+// a candidate of no rows among them. A deletion filter over a few frames ends
+// well within it; one over many items stops at it, its level's parts kept.
+constexpr int kPartTrials = 32;
+
 // A row of a model: the original rows' and the levels' held optima alike.
 struct Row {
   absl::Span<const int32_t> columns;
@@ -115,6 +123,50 @@ absl::Status CheckStarts(absl::Span<const int64_t> starts, size_t terms) {
     if (starts[i] < starts[i - 1]) {
       return absl::InvalidArgumentError("the starts decrease");
     }
+  }
+  return absl::OkStatus();
+}
+
+// Refuses parts whose arrays disagree with `num_rows` rows or each other: each
+// level's starts a run of `num_rows + 1` offsets that don't decrease, the
+// first level's from 0, each next level's from where the last one's ended, and
+// the last one's to the end of the parts; each part of a level one of its
+// `counts`.
+absl::Status CheckParts(const Parts& parts, int num_rows) {
+  const size_t block = static_cast<size_t>(num_rows) + 1;
+  if (parts.starts.size() != block * parts.counts.size()) {
+    return absl::InvalidArgumentError(
+        "the parts' starts aren't a run of the rows' for each level");
+  }
+  int64_t at = 0;
+  for (int level = 0; level < parts.num_levels(); ++level) {
+    if (parts.counts[level] < 0) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("level ", level, " has fewer than no parts"));
+    }
+    const absl::Span<const int64_t> starts =
+        parts.starts.subspan(level * block, block);
+    if (starts.front() != at) {
+      return absl::InvalidArgumentError(absl::StrCat(
+          "level ", level, "'s parts don't start where the last level's end"));
+    }
+    for (size_t i = 1; i < starts.size(); ++i) {
+      if (starts[i] < starts[i - 1] ||
+          starts[i] > static_cast<int64_t>(parts.parts.size())) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("level ", level, "'s starts don't cover its parts"));
+      }
+    }
+    for (int64_t i = starts.front(); i < starts.back(); ++i) {
+      if (parts.parts[i] < 0 || parts.parts[i] >= parts.counts[level]) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("level ", level, " has no part ", parts.parts[i]));
+      }
+    }
+    at = starts.back();
+  }
+  if (at != static_cast<int64_t>(parts.parts.size())) {
+    return absl::InvalidArgumentError("the starts don't cover the parts");
   }
   return absl::OkStatus();
 }
@@ -916,19 +968,30 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
 
 absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
                                 const SolveLimits& limits) {
+  return Narrow(rows, Parts{}, budget, limits);
+}
+
+absl::StatusOr<Conflict> Narrow(const Rows& rows, const Parts& parts,
+                                double budget, const SolveLimits& limits) {
   if (absl::Status status = CheckLimits(limits); !status.ok()) return status;
   absl::StatusOr<std::vector<Row>> all = RowsOf(rows);
   if (!all.ok()) return all.status();
+  if (absl::Status status = CheckParts(parts, rows.num_rows()); !status.ok()) {
+    return status;
+  }
   Conflict conflict;
   enum class Holds { kYes, kNo, kStopped };
   // Whether `chosen` rows can hold, by a solve that assumes a literal that
   // enforces each, the narrowing's own form, in which its first solve finds a
-  // core, so that each of its solves takes the same path. Where given, `core`
-  // gets those of them that CP-SAT's assumptions single out.
-  auto holds = [&](absl::Span<const int32_t> chosen,
-                   std::vector<int32_t>* core) -> absl::StatusOr<Holds> {
+  // core, so that each of its solves takes the same path; or, not `guarded`,
+  // a plain solve of the rows, which presolve may reduce whole, as a trial of
+  // parts asks no core. Where given, `core` gets those of them that CP-SAT's
+  // assumptions single out.
+  auto holds = [&](absl::Span<const int32_t> chosen, std::vector<int32_t>* core,
+                   bool guarded = true,
+                   double within = -1.0) -> absl::StatusOr<Holds> {
     const std::optional<SolveLimits> limit =
-        Limit(budget, conflict.work, limits);
+        Limit(within < 0 ? budget : within, conflict.work, limits);
     if (!limit.has_value()) {
       conflict.outcome = Outcome::kBudget;
       return Holds::kStopped;
@@ -937,7 +1000,7 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
     subset.reserve(chosen.size());
     for (const int32_t r : chosen) subset.push_back((*all)[r]);
     const Built built = Build(subset, rows, /*fixed=*/nullptr, /*point=*/{},
-                              /*only_used=*/true, /*guarded=*/true);
+                              /*only_used=*/true, guarded);
     absl::StatusOr<Result> result =
         Run(built, {}, rows.num_columns(), *limit, /*parallel=*/false);
     if (!result.ok()) return result.status();
@@ -968,8 +1031,107 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
         return Holds::kStopped;
     }
   };
-  // The groups of rows that share columns, each in the rows' order, the
-  // smallest first, and of those as large, the first to begin.
+  for (int r = 0; r < rows.num_rows(); ++r) {
+    if ((*all)[r].columns.empty()) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("row ", r, " has no terms"));
+    }
+  }
+  // The rows that the parts keep, all of them before any level drops some,
+  // which can't all hold: the solver called them so, and each level drops a
+  // part's rows only where what is left still can't hold.
+  std::vector<int32_t> base(rows.num_rows());
+  for (int r = 0; r < rows.num_rows(); ++r) base[r] = r;
+  const size_t block = static_cast<size_t>(rows.num_rows()) + 1;
+  // What the parts' trials may spend in all, half of the budget, so that the
+  // other half is left for the rows' narrowing, however many of them stop.
+  const double allowance = budget / 2;
+  bool spent = false;
+  for (int level = 0; level < parts.num_levels() && !spent; ++level) {
+    const absl::Span<const int64_t> starts =
+        parts.starts.subspan(level * block, block);
+    const auto of = [&](int32_t r) {
+      return parts.parts.subspan(starts[r], starts[r + 1] - starts[r]);
+    };
+    // The rows of `base` whose parts of this level are all among `kept`, a
+    // row of none of them among them.
+    std::vector<char> in(parts.counts[level], 0);
+    const auto rows_of = [&](absl::Span<const int32_t> kept) {
+      std::fill(in.begin(), in.end(), 0);
+      for (const int32_t p : kept) in[p] = 1;
+      std::vector<int32_t> found;
+      for (const int32_t r : base) {
+        const absl::Span<const int32_t> its = of(r);
+        if (std::all_of(its.begin(), its.end(),
+                        [&](int32_t p) { return in[p] != 0; })) {
+          found.push_back(r);
+        }
+      }
+      return found;
+    };
+    // The parts that the rows kept so far are of, ascending.
+    std::vector<int32_t> current;
+    for (const int32_t r : base) {
+      for (const int32_t p : of(r)) current.push_back(p);
+    }
+    std::sort(current.begin(), current.end());
+    current.erase(std::unique(current.begin(), current.end()), current.end());
+    // A deletion filter over the parts, as over the rows below, but that a
+    // solve stopped by its limits counts as holding, the part kept, and goes
+    // on, as each trial is a part's rows whole and the next may end; within
+    // kPartTrials trials and what is left of the allowance, past either of
+    // which the level ends with the parts not yet dropped, and past the
+    // allowance every level after it too.
+    bool clean = true;
+    int needed = 0;
+    int trials = 0;
+    int chunk = static_cast<int>(current.size());
+    while (needed < static_cast<int>(current.size())) {
+      if (trials == kPartTrials ||
+          !Limit(allowance, conflict.work, limits).has_value()) {
+        spent = trials < kPartTrials;
+        clean = false;
+        break;
+      }
+      chunk = std::min(chunk, static_cast<int>(current.size()) - needed);
+      std::vector<int32_t> trial(current.begin(), current.begin() + needed);
+      trial.insert(trial.end(), current.begin() + needed + chunk,
+                   current.end());
+      // Every candidate counts, before its rows are scanned, as the scan is
+      // the work that the bound is for: one of no rows, which needs no
+      // solve, too (Sol's re-review of #301).
+      ++trials;
+      const std::vector<int32_t> trial_rows = rows_of(trial);
+      Holds verdict = Holds::kYes;
+      if (!trial_rows.empty()) {
+        absl::StatusOr<Holds> found =
+            holds(trial_rows, nullptr, /*guarded=*/false, allowance);
+        if (!found.ok()) return found.status();
+        verdict = *found;
+      }
+      if (verdict == Holds::kStopped) {
+        // Stopped by its own limits, or by the allowance's end, which the
+        // next turn of the loop meets: the narrowing goes on either way, as
+        // the budget's other half is left.
+        conflict.outcome = Outcome::kInfeasible;
+        clean = false;
+      }
+      if (verdict == Holds::kNo) {
+        current = std::move(trial);
+      } else if (chunk > 1) {
+        chunk = (chunk + 1) / 2;
+      } else {
+        ++needed;
+        chunk = static_cast<int>(current.size()) - needed;
+      }
+    }
+    base = rows_of(current);
+    conflict.kept.push_back(std::move(current));
+    conflict.needed.push_back(clean);
+  }
+  // The groups of the rows that the parts keep that share columns, each in
+  // the rows' order, the smallest first, and of those as large, the first to
+  // begin.
   std::vector<int32_t> parent(rows.num_columns());
   for (int column = 0; column < rows.num_columns(); ++column) {
     parent[column] = column;
@@ -981,18 +1143,15 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
     }
     return column;
   };
-  for (const Row& row : *all) {
+  for (const int32_t r : base) {
+    const Row& row = (*all)[r];
     for (size_t i = 1; i < row.columns.size(); ++i) {
       parent[find(row.columns[i])] = find(row.columns[0]);
     }
   }
   std::vector<std::vector<int32_t>> groups;
   absl::flat_hash_map<int32_t, int> group_of;
-  for (int r = 0; r < rows.num_rows(); ++r) {
-    if ((*all)[r].columns.empty()) {
-      return absl::InvalidArgumentError(
-          absl::StrCat("row ", r, " has no terms"));
-    }
+  for (const int32_t r : base) {
     const int32_t root = find((*all)[r].columns[0]);
     const auto [it, added] =
         group_of.emplace(root, static_cast<int>(groups.size()));
@@ -1009,7 +1168,7 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
     absl::StatusOr<Holds> verdict = holds(group, &core);
     if (!verdict.ok()) return verdict.status();
     if (*verdict == Holds::kStopped) {
-      for (int r = 0; r < rows.num_rows(); ++r) conflict.rows.push_back(r);
+      conflict.rows = std::move(base);
       return conflict;
     }
     if (*verdict == Holds::kNo) {

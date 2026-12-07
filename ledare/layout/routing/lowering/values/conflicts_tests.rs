@@ -128,6 +128,7 @@ fn a_conflicts_excess_and_the_rows_that_its_text_shows() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     // Each lower bound where its factor is positive, and each upper, or 0
     // for none, where it isn't.
@@ -159,6 +160,7 @@ fn a_conflict_whose_text_cant_be_written_says_why() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     let excess = "a conflict's factors add up to an excess past a float's range in um, in \
                   which its text says it";
@@ -224,6 +226,7 @@ fn a_choices_binary_that_the_text_reads_without_its_number_is_found() {
         stopped: stopped.into(),
         off_grid: false,
         chooses: true,
+        parts: Vec::new(),
     };
     let unread = Row::new(
         &[("p.x", 1), ("$choice.v.x", 1), ("$choice.v.y", 1)],

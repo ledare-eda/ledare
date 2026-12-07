@@ -63,13 +63,15 @@ use draw_inputs::{Failure, Inputs, Raised, os_unread, raised};
 use draw_rows::{Drawing, Object};
 use draw_state::{Edge, Named, Record};
 use expansion_rust_proto::ledare::stick::Expanded;
+use failure_words::drawing_parts::DrawingParts;
 use failure_words::{Asked, RoomFound};
 use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing::SpatialOrder;
 use lowering_rust_proto::ledare::lowering::{
     Drawing as DrawingRequest, Failure as FailureMessage, Limits as LimitsMessage, LoweringRequest,
-    Request as RequestMessage, Result as Outcome, Room as RoomMessage,
-    RoomRequest as RoomRequestMessage, lowering_request, result,
+    Part as PartMessage, PartLevel, Parts as PartsMessage, Request as RequestMessage,
+    Result as Outcome, Room as RoomMessage, RoomRequest as RoomRequestMessage, lowering_request,
+    result,
 };
 use placed_rust_proto::ledare::rows::{Gap, gap};
 use placement_rust_proto::ledare::rows::{
@@ -221,10 +223,44 @@ pub fn lowered(
     } = prepare(drawing, inputs, module, expanded, said)?;
     let snapshot = snapshot(drawing, inputs, module, &placed, &given)?;
     withins(&graph)?;
-    let first = request::first(&snapshot, &graph);
+    let mut first = request::first(&snapshot, &graph);
+    if let Some(parts) = parts_message(expanded, said) {
+        *first.parts.get_or_insert_default() = parts;
+    }
     lower_first(
         drawing, inputs, module, &placed, &first, expanded, said, flags,
     )
+}
+
+/// The parts of the drawing of `expanded` that a conflict's narrowing drops
+/// whole before it drops rows, as the request gives them (lowering.proto's
+/// `Parts`; failure_words' `drawing_parts`): a diagram's frames, where it
+/// has several, and its items, or a script's items; none where it has no
+/// item. They change no result but a conflict's, which names those that its
+/// narrowing kept, and which the words count its rows by.
+fn parts_message(expanded: &Expanded, said: &Said<'_>) -> Option<PartsMessage> {
+    let parts = DrawingParts::of(expanded, said.script).parts();
+    if parts.is_empty() {
+        return None;
+    }
+    Some(PartsMessage {
+        levels: parts
+            .levels
+            .into_iter()
+            .map(|level| PartLevel {
+                parts: level
+                    .into_iter()
+                    .map(|part| PartMessage {
+                        name: part.name,
+                        members: part.members,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    })
 }
 
 /// The first request `first` lowered on `drawing` as `lowered` lowers the
