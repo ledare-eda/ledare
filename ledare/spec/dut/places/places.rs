@@ -14,9 +14,11 @@
 //!
 //! It refuses a circuit nested deeper than `net_names::LEVELS`, 300 levels,
 //! with Python's RecursionError, where places.py walked a few hundred levels
-//! further, to Python's recursion limit: deliberately, as the net-name walk
-//! that it reuses (`net_names::schematic_devices_with_paths`), which the
-//! extraction tool and sign-off's symmetry check read, and the drawing program
+//! further, to Python's recursion limit: deliberately, as the shared net-name
+//! walk in `ledare/circuit/net_names.rs` (which DUT units call through
+//! `net_names::schematic_devices_with_paths`, and the extraction tool and
+//! sign-off's symmetry check call through `net_names::schematic_devices` and
+//! `net_names::dummy_devices`) and the drawing program
 //! (ledare/layout/draw/row_cells.rs's `LEVELS`) refuse one
 //! (docs/proposals/done/block_under_test_in_rust.md, "What it doesn't carry
 //! over"). Circuit validation itself takes deeper hierarchies. No block or

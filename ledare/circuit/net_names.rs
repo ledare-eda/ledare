@@ -296,7 +296,7 @@ struct Frame<'a> {
 /// as it gives none again where it has room for its levels below.
 pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
     let mut found = Vec::new();
-    walk::<false>(package, None, |_, _, device| found.push(device))?;
+    walk::<false, false>(package, None, |_, _, device| found.push(device))?;
     Ok(found)
 }
 
@@ -304,10 +304,12 @@ pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
 /// instantiates, each with its slash-separated instance path (`"M1"`,
 /// `"X1/R1"`), its protobuf message, and its flat netlist [`Device`]: the same
 /// depth-first walk, `LEVELS` depth limit, cycle guard, and refusals as
-/// [`schematic_devices`].
+/// [`schematic_devices`], completing the hierarchy walk before reporting
+/// device-level cell/kind refusals so hierarchy errors (`KeyError`,
+/// `NamesError`, `RecursionError`) retain precedence for `dut_places::units`.
 pub fn schematic_devices_with_paths(package: &Package) -> Result<Vec<SchematicDevice<'_>>, Raised> {
     let mut found = Vec::new();
-    walk::<true>(package, None, |path_prefix, message, device| {
+    walk::<true, true>(package, None, |path_prefix, message, device| {
         found.push(SchematicDevice {
             path: format!("{path_prefix}{}", message.name),
             message,
@@ -327,13 +329,13 @@ pub fn dummy_devices(
     dummies: &HashMap<String, Vec<Message>>,
 ) -> Result<Vec<Device>, Raised> {
     let mut found = Vec::new();
-    walk::<false>(package, Some(dummies), |_, _, device| found.push(device))?;
+    walk::<false, false>(package, Some(dummies), |_, _, device| found.push(device))?;
     Ok(found)
 }
 
 /// The devices of each module of the walk (names.py's `_flat`): its
 /// netlist's, or of `dummies`, those that its cell reports.
-fn walk<'a, const TRACK_PATH: bool>(
+fn walk<'a, const TRACK_PATH: bool, const DEFER_DEVICE_ERRORS: bool>(
     package: &'a Package,
     dummies: Option<&'a HashMap<String, Vec<Message>>>,
     mut emit: impl FnMut(&str, &'a Message, Device),
@@ -364,6 +366,7 @@ fn walk<'a, const TRACK_PATH: bool>(
         })
         .collect();
     let mut count = 0usize;
+    let mut first_device_error: Option<Raised> = None;
     // The path's flat prefix, its optional slash-separated instance prefix,
     // its active modules, and of each module whose walk gave no devices, how
     // many levels it went below it.
@@ -397,9 +400,28 @@ fn walk<'a, const TRACK_PATH: bool>(
                 Some(dummies) => dummies.get(&frame.module.name).map_or(&[], Vec::as_slice),
             };
             for device in own {
-                let cell = device_cell(device)?.to_owned();
-                let terminals = devices::terminals(device)
-                    .map_err(|unsupported| Raised::new("ValueError", unsupported.0))?;
+                count += 1;
+                if DEFER_DEVICE_ERRORS && first_device_error.is_some() {
+                    continue;
+                }
+                let cell = match device_cell(device) {
+                    Ok(cell) => cell.to_owned(),
+                    Err(err) if DEFER_DEVICE_ERRORS => {
+                        first_device_error = Some(err);
+                        continue;
+                    }
+                    Err(err) => return Err(err),
+                };
+                let terminals = match devices::terminals(device)
+                    .map_err(|unsupported| Raised::new("ValueError", unsupported.0))
+                {
+                    Ok(terminals) => terminals,
+                    Err(err) if DEFER_DEVICE_ERRORS => {
+                        first_device_error = Some(err);
+                        continue;
+                    }
+                    Err(err) => return Err(err),
+                };
                 let flat = Device {
                     name: format!("{}{}", &prefix[..frame.prefix], device.name),
                     cell,
@@ -410,14 +432,16 @@ fn walk<'a, const TRACK_PATH: bool>(
                     nodes: Vec::new(),
                 };
                 emit(&slash[..frame.slash], device, flat);
-                count += 1;
             }
             stack.push(frame);
         }
         // The level of an instance of the module on top.
         let level = stack.len();
         let Some(frame) = stack.last_mut() else {
-            return Ok(());
+            return match first_device_error {
+                Some(err) => Err(err),
+                None => Ok(()),
+            };
         };
         let Some(Body::Netlist(netlist)) = &frame.module.body else {
             unreachable!("a frame on the stack has a netlist");

@@ -1235,3 +1235,53 @@ fn schematic_devices_with_paths_enforces_levels_limit_and_empty_memoization() {
     assert_eq!(walked[0].path, "U1/R1");
     assert_eq!(walked[0].device.name, "XU1.R1");
 }
+
+#[test]
+fn schematic_devices_with_paths_preserves_hierarchy_error_precedence() {
+    // Top-level ideal device followed by a 301-level acyclic hierarchy:
+    // `schematic_devices_with_paths` completes the hierarchy walk first and
+    // returns `RecursionError` (matching `dut_places::units` before step 4b),
+    // while `schematic_devices` still fails immediately on `AttributeError`.
+    let mut deep_with_ideal = chain(LEVELS + 1, 1, false, Vec::new());
+    if let Some(Body::Netlist(netlist)) = &mut deep_with_ideal.modules[0].body {
+        netlist.devices.push(Device {
+            name: "Rideal".into(),
+            kind: Some(Kind::IdealResistor(Box::default())),
+            ..Default::default()
+        });
+    }
+    assert_eq!(
+        schematic_devices_with_paths(&deep_with_ideal).unwrap_err(),
+        Raised::new("RecursionError", "maximum recursion depth exceeded")
+    );
+    assert_eq!(
+        schematic_devices(&deep_with_ideal).unwrap_err(),
+        Raised::new("AttributeError", "cell")
+    );
+
+    // Top-level kindless device followed by an unresolved child module:
+    // `schematic_devices_with_paths` returns `KeyError` (hierarchy error first),
+    // while `schematic_devices` still returns `ValueError` immediately.
+    let kindless_before_missing = Package {
+        top: "top".into(),
+        modules: vec![module(
+            "top",
+            &[],
+            vec![Device {
+                name: "D0".into(),
+                kind: None,
+                ..Default::default()
+            }],
+            vec![instance("U1", "missing", &[])],
+        )],
+        ..Default::default()
+    };
+    assert_eq!(
+        schematic_devices_with_paths(&kindless_before_missing).unwrap_err(),
+        Raised::new("KeyError", "'missing'")
+    );
+    assert_eq!(
+        schematic_devices(&kindless_before_missing).unwrap_err(),
+        Raised::new("ValueError", "device 'D0' has no kind")
+    );
+}

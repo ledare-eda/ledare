@@ -631,19 +631,16 @@ None (Open 1 was settled by decision 5 above).
 
 ## Not measured
 
-- **The action's time**, today and in Rust. The case above doesn't rest on it,
-  and no benefit of time is claimed.
-- **A variant's two circuits.** Whether the circuit that the Python builds of a
-  variant is the build's for every variant here; step 1's comparison is the
-  measurement.
-- **The Rust crates' interfaces.** Found by their modules' documentation and
-  callers, and confirmed by the review of #288. Step 1's crates have since been
-  written against those that they read ([What it reuses](#what-it-reuses)); the
-  canonical hash, the manifest, and the parameters' and requirements' reading
-  wait for step 1's program.
-- **Byte equality.** Argued above from the kinds of floats that the message
-  holds, and for the parameters' bytes not argued at all; step 1's test is the
-  measurement.
+- **The action's time**, in Python and in Rust. The case above doesn't rest on
+  it, and no benefit of time is claimed.
+- **Historical (resolved in step 1)**:
+  - **A variant's two circuits.** Step 1's parity comparison verified that every
+    runnable check's built circuit matched Python's (588 of 588 runnable checks,
+    with no variant whose two circuits differed).
+  - **The Rust crates' interfaces.** Verified against the canonical hash,
+    manifest, parameters, and requirements readers in step 1's program (#308).
+  - **Byte equality.** Confirmed byte for byte across all 588 runnable checks in
+    step 1 before step 2 switched ordinary checks onto Rust (#313).
 
 ## Sources
 
