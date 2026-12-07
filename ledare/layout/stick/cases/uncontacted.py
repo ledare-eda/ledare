@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The schematics of the regions drawn without a contact (steps 2 and 4 of
-proposals/uncontacted_stacks.md; fixture_goldens.py's `UNCONTACTED`): NMOS
+proposals/done/uncontacted_stacks.md; fixture_goldens.py's `UNCONTACTED`): NMOS
 in series whose shared regions the rows' rule draws without a contact, as
 nothing but their two transistors joins each node, each of the narrowest
 fingers that hold a contact on its PDK (untaken.py's `tuned`) and of its
@@ -110,8 +110,8 @@ def chain(p: CaseParameters, pdk: Pdk) -> str:
 def stacks(p: CaseParameters, pdk: Pdk) -> str:
     """Two of `series` side by side, of the same outer nets and gates: MNA0
     and MNB0 through xa, MNA1 and MNB1 through xb, so that only where each
-    inner node is tells them apart (step 3 of proposals/uncontacted_stacks.md,
-    uncontacted_stacks.stk)."""
+    inner node is tells them apart (step 3 of
+    proposals/done/uncontacted_stacks.md, uncontacted_stacks.stk)."""
     w, l = p.width, length(p, pdk)
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])

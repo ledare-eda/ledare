@@ -17,7 +17,7 @@
 //! each plot's marker. A compile action writes each directory whole, so no
 //! stale file of an earlier build is among them. The pairing mode of the
 //! merged plans' Monte Carlo members (`list --pairing`) went with them at
-//! step 6 of `docs/proposals/pdk_packages.md`.
+//! step 6 of `docs/proposals/done/pdk_packages.md`.
 //!
 //! `held` lists what step 6 holds equal of the pools across the change of
 //! their results' format, every session's every file among it (held.rs);

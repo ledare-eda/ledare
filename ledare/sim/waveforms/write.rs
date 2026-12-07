@@ -25,8 +25,8 @@ use arrow_schema::{DataType, Field, Metadata, Schema, SchemaRef};
 /// The format's version, which a file's schema states under
 /// [`VERSION_KEY`] and which the reader requires: 2, whose plots and vectors
 /// are named in Ledare's words, a plot by its role and a vector by its
-/// label, kind and unit, where 1's were ngspice's (proposals/pdk_packages.md,
-/// "Version 2, a cutover").
+/// label, kind and unit, where 1's were ngspice's
+/// (proposals/done/pdk_packages.md, "Version 2, a cutover").
 pub const VERSION: &str = "2";
 
 /// The schema's metadata key of the format's version.

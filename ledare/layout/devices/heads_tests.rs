@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The heads' problem case by case, as `mos_row` draws its rows on each
-//! PDK's descriptor (proposals/uncontacted_stacks.md, "Gate heads"): an
+//! PDK's descriptor (proposals/done/uncontacted_stacks.md, "Gate heads"): an
 //! isolated pair, the middle of a chain of three, the review's four gates
 //! of sky130A with a contacted region between two without, a gf180mcuD
 //! pair's tie-break, matched heads, which don't move, and a descriptor

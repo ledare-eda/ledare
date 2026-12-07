@@ -6,7 +6,7 @@
 //! (ledare/signoff_reports.bzl), which main.py was
 //! (proposals/done/layout_in_rust.md, step 16g), reading the tool's
 //! configuration of the block in place of the answers since 2.16
-//! (proposals/pdk_packages.md, "Step 2's toolbox split"):
+//! (proposals/done/pdk_packages.md, "Step 2's toolbox split"):
 //!
 //!     electromigration_report report --cells=<path> --circuit=<path>
 //!         --pdk=gf180mcuD --descriptor=<path> --block=<label>

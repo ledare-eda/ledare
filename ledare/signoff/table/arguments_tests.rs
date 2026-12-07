@@ -299,7 +299,8 @@ fn a_processs_descriptor_and_configurations() {
 /// What Ledare's planning reads of the PDK's simulator, its
 /// `SimulatorFacts`, once, after its --process; the simulator's
 /// configuration, which the table read until step 6.2 of
-/// proposals/pdk_packages.md, refused as any argument that it doesn't take.
+/// proposals/done/pdk_packages.md, refused as any argument that it doesn't
+/// take.
 #[test]
 fn a_processs_simulator_facts() {
     let (_, block) = parsed(&[

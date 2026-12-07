@@ -5,8 +5,8 @@
 //! compiled from `<pdk>_voltages.txtpb` and filled in Rust by `fill_voltages`)
 //! to the descriptor: its own is the descriptor's `signoff.voltages`, which
 //! every program that resolves a condition reads, so that the descriptor
-//! keeps it (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14; "What
-//! stays in the descriptor").
+//! keeps it (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.14;
+//! "What stays in the descriptor").
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;

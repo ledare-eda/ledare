@@ -10,8 +10,8 @@
 //!
 //! A key that the PDK does not list judges nothing on that PDK, reports so on
 //! the last log line and in `test.xml`, and passes (decision 22 of
-//! `docs/proposals/pdk_packages.md`). An implemented, non-opted-out entry whose
-//! run did not report fails.
+//! `docs/proposals/done/pdk_packages.md`). An implemented, non-opted-out entry
+//! whose run did not report fails.
 
 use std::ffi::OsString;
 use std::io::Write;

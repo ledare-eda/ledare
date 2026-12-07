@@ -5,7 +5,7 @@
 //! missing or another check's (readings.proto's `PoolReadings.kind`, the
 //! hot carrier check's `HotCarriersReadings.kind`), as its tool's
 //! `readings` can't stop a wrapper of the program that hides it
-//! (proposals/pdk_packages.md, "Step 2's toolbox split", What is left to
+//! (proposals/done/pdk_packages.md, "Step 2's toolbox split", What is left to
 //! decide, 2): each program, run as its action runs it on a fixture of its
 //! check, of the fixture's readings with no kind, then with another
 //! check's, fails with the words of `held_kind`, writing no report.

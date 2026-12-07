@@ -404,7 +404,7 @@ pub fn place_no_pdk_passive(simulations: &[Simulation]) -> bool {
 /// simulates: its MOSFET corner and its passive corner among its corners
 /// (`SimulatorFacts.corners`), which the compile program looks up before it
 /// takes the typical passive corner's sections for a package without a PDK
-/// passive (proposals/pdk_packages.md, "What planning reads of the
+/// passive (proposals/done/pdk_packages.md, "What planning reads of the
 /// simulator").
 pub fn held_to_pdk(condition: &Condition, facts: &SimulatorFacts) -> bool {
     facts.corners.iter().any(|corner| {

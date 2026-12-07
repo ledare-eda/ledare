@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The pool gate's resolver: its own second implementation of Ledare's names
-//! (proposals/pdk_packages.md, "Ledare's names"), which gives each name that
-//! ngspice writes of a session's vectors and devices its identity, from the
-//! session's deck, the plot's role and the PDK's cells alone. It shares no
+//! (proposals/done/pdk_packages.md, "Ledare's names"), which gives each name
+//! that ngspice writes of a session's vectors and devices its identity, from
+//! the session's deck, the plot's role and the PDK's cells alone. It shares no
 //! code with the compile program's tables, nor with the deck compiler, the
 //! probe walk or Ledare's names crate (`//ledare/sim/names`), so that a rule
 //! that a table gets wrong shows as a label that differs from this one's (Step

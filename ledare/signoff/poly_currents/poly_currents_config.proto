@@ -6,7 +6,7 @@
 // resistance per square (`LayerResistance`), and each fill's record in the
 // order of the fill. Read by `poly_currents_report` and `narrow_poly_report` in
 // place of `SignoffAnswers`, and by the sign-off table from 2.18
-// (proposals/pdk_packages.md, "Step 2's toolbox split", 2.15).
+// (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.15).
 
 syntax = "proto3";
 

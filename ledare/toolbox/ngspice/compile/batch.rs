@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Batch compile library for the ngspice simulator (`proposals/pdk_packages.md`,
+//! Batch compile library for the ngspice simulator (`proposals/done/pdk_packages.md`,
 //! "The compile program's batch interface", "The index", and "The request's
 //! table, and the renaming").
 //!
@@ -71,7 +71,7 @@ pub const SETS: [&str; 2] = [SET_ORDINARY, SET_MISMATCH];
 pub const WHOLE_RECORD_NAME: &str = "read_back";
 
 /// Why batch compilation failed, classified by exit code
-/// (`proposals/pdk_packages.md`, "What fails it, and how it exits"):
+/// (`proposals/done/pdk_packages.md`, "What fails it, and how it exits"):
 /// - [`BatchError::Compile`] -> exit 1 (simulation compilation / data error)
 /// - [`BatchError::Usage`] -> exit 2 (CLI / interface / bad file / unknown set)
 /// - [`BatchError::Io`] -> exit 4 (I/O error reading or writing files)

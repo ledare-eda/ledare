@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The names of the regions drawn without a contact after extraction, on a
-PDK (step 3 of proposals/uncontacted_stacks.md). Such a region's net has no
+PDK (step 3 of proposals/done/uncontacted_stacks.md). Such a region's net has no
 metal, so the GDS writer labels it on its diffusion, on the diffusion's
 drawing layer, at a grid point strictly inside a grid-shrunk rectangle of
 it and off the cell's poly (cell_gds.rs's `on_diffusion`); the extraction names it as it names every net, by where Magic

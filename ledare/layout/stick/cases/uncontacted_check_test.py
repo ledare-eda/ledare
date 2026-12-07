@@ -3,7 +3,7 @@
 
 """The regions drawn without a contact on a PDK (fixture_goldens.py's
 `UNCONTACTED`, uncontacted.py; steps 2 and 4 of
-proposals/uncontacted_stacks.md): a series pair, a chain of three on three
+proposals/done/uncontacted_stacks.md): a series pair, a chain of three on three
 gate nets and a mirrored pair of stacks, at the least length and at twice
 it, of the narrowest fingers that hold a contact, each region
 drawn without a contact by the rows' rule, as nothing but its two

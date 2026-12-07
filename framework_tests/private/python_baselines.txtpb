@@ -13,8 +13,8 @@
 # "Historical simulation byte hashes ..."). A file that the programs write no
 # more is dropped: of the checks that gf180mcuD lists unimplemented, the
 # high-voltage wells and the preferred resistor currents, whose readings no
-# tool of its list reads (proposals/pdk_packages.md, "Step 2's toolbox split",
-# 2.13).
+# tool of its list reads (proposals/done/pdk_packages.md, "Step 2's toolbox
+# split", 2.13).
 
 source: "Recorded at commit e13e4b00c78fae664681b5d4ac0fb21b3a8e7399 (main 6f21b9c50 with commit c0cde38f6 and commit 2aa61c907), whose pools and readings actions ran the Python planners and readings programs, by `bazel build` of each pool's readings targets, `//blocks/<block>:<block>_<pdk>_electromigration_readings` (nine files, `<block>_<pdk>_<check>_readings.binpb`) and `//blocks/<block>:<block>_<pdk>_symmetry_readings`, then `sha256sum` and `stat -c %s` of each file in bazel-bin."
 pools {

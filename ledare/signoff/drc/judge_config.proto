@@ -4,9 +4,9 @@
 // What a PDK's DRC decks mean to Ledare's judging, which the DRC run never
 // reads: the DRC tool's judge-only configuration (`drc_tool`'s `judge`, in
 // ledare/toolbox/drc/defs.bzl), so that an edit of it reruns no DRC
-// (proposals/pdk_packages.md, "Step 2's toolbox split", 2.18). The sign-off
-// test's judge and the sign-off table read it, of each block's DRC run, as
-// they read the DRC report: a format of the framework's.
+// (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.18). The
+// sign-off test's judge and the sign-off table read it, of each block's DRC
+// run, as they read the DRC report: a format of the framework's.
 
 syntax = "proto3";
 

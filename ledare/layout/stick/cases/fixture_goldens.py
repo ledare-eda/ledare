@@ -598,7 +598,7 @@ UNTAKEN_KINDS = (
 class WithoutContacts:
     """A case whose row the rows' rule draws with shared regions without a
     contact, as nothing but its two transistors joins their nets (step 4 of
-    proposals/uncontacted_stacks.md): the case, the joins between the row's
+    proposals/done/uncontacted_stacks.md): the case, the joins between the row's
     groups that its cell records (`TransistorRow.uncontacted`), each by the
     left one's index, and the row's string, `pattern`, which `marked` writes
     with a `.` on each of those regions, the same case drawn with every
@@ -698,8 +698,8 @@ UNCONTACTED = (
 # Two identical series stacks side by side, `MNA0 MNB0 MNB1 MNA1`, their
 # inner nodes xa and xb drawn without a contact, at the least length:
 # connectivity alone can't tell the two nodes apart, which the names after
-# extraction do (step 3 of proposals/uncontacted_stacks.md); two stacks side
-# by side written per finger, as the proposal's "Folded devices" writes
+# extraction do (step 3 of proposals/done/uncontacted_stacks.md); two stacks
+# side by side written per finger, as the proposal's "Folded devices" writes
 # them; drawn by its names' test and the rule's.
 UNCONTACTED_STACKS = WithoutContacts(
     Fixture(

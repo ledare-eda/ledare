@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// What step 6 of proposals/pdk_packages.md holds equal of the simulation
+// What step 6 of proposals/done/pdk_packages.md holds equal of the simulation
 // pools across a change of their results' format ("Step 6's gate"), which
 // `pool_gate held` lists and `pool_gate compare-held` compares
 // (docs/internal/simulations.md, "The held-equal listing"). A listing is

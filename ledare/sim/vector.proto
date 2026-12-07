@@ -3,7 +3,7 @@
 
 // Ledare's vector identity, kind and unit, carried by a simulator's request
 // table and a stage index's kept-vector bindings
-// (proposals/pdk_packages.md, "The solve program's names, and the results'
+// (proposals/done/pdk_packages.md, "The solve program's names, and the results'
 // format").
 
 syntax = "proto3";

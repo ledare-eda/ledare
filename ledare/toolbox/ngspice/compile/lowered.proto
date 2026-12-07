@@ -6,8 +6,8 @@ syntax = "proto3";
 package ledare.toolbox.ngspice;
 
 // A member's request as the ngspice simulator's deck compiler lowers a
-// simulation to it (proposals/pdk_packages.md, "The compile program's batch
-// interface"): its deck, its `.spiceinit` and the files that its deck
+// simulation to it (proposals/done/pdk_packages.md, "The compile program's
+// batch interface"): its deck, its `.spiceinit` and the files that its deck
 // writes. The compile program keys a member by the SHA-256 of this message's
 // encoding and its set, groups members into sessions by it, and writes it
 // nowhere: a session's request is `SessionRequest` (request.proto), which

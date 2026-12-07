@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Solver sessions of several members, as the PDK's compile program groups a
-stage's simulations into them (proposals/pdk_packages.md, "The compile
+stage's simulations into them (proposals/done/pdk_packages.md, "The compile
 program's batch interface"): which simulations share one, and that each
 simulation's member key and decoded results are the same, to the bit, in
 it as alone, Monte Carlo samples' and their read-backs' too. Each

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The ngspice simulator's request format, written by its compile program
-// and read by its solve program (proposals/pdk_packages.md, "The request's
+// and read by its solve program (proposals/done/pdk_packages.md, "The request's
 // table, and the renaming"). Replaces `ledare.sim.SessionRequest` and
 // `ledare.sim.Output` at step 6's switch.
 

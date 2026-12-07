@@ -36,7 +36,7 @@ message Requests {
 message CompileInputs {
   // Was the PDK's descriptor, which the deck compiler compiled plans by,
   // before the PDK's compile program took it of its own (step 6 of
-  // proposals/pdk_packages.md).
+  // proposals/done/pdk_packages.md).
   reserved 1;
   reserved "pdk";
   // The fixtures on which the calls' instances measure, by the names that
@@ -152,13 +152,13 @@ message Planned {
 }
 
 // A simulation as a call's plan holds it once it is compiled in process (the
-// testing facade, data_run.py and measured.py; proposals/pdk_packages.md,
+// testing facade, data_run.py and measured.py; proposals/done/pdk_packages.md,
 // "In-process callers"): a stage's file of simulations of it alone, which
 // `simulate` writes into one file with others and compiles and solves.
 message PlannedSimulation {
   // Were ngspice's request, the plan's record of its session and of its
   // stress, which the deck compiler wrote before the PDK's compile program
-  // took the simulations themselves (step 6 of proposals/pdk_packages.md).
+  // took the simulations themselves (step 6 of proposals/done/pdk_packages.md).
   reserved 1, 2, 3;
   reserved "request", "session", "stressed";
   // The probes that the simulation saves, as the type planned them
@@ -167,7 +167,7 @@ message PlannedSimulation {
   repeated string probes = 4;
   // The simulation in Ledare's format, a stage's file of simulations of it
   // alone, with its fixture and its choices of estimates, which the testing
-  // facade compiles and solves (proposals/pdk_packages.md, "In-process
+  // facade compiles and solves (proposals/done/pdk_packages.md, "In-process
   // callers").
   ledare.sim.StageSimulations simulation = 5;
 }

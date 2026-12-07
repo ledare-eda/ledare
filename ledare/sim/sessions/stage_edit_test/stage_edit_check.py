@@ -3,7 +3,7 @@
 
 """That an edit of a pool's early stage reruns its later stage's compile
 action and keeps its later stage's solves, whose requests keep their bytes
-(acceptance case 8 of proposals/pdk_packages.md, "Step 6's gate"), as a
+(acceptance case 8 of proposals/done/pdk_packages.md, "Step 6's gate"), as a
 build's execution log after the edit shows it (check.sh): of the pool's
 spawns, the later stage's `LedareCompile` ran, not taken from the cache, as
 the earlier stage's state that it reads changed; each of its `LedareSimulate`

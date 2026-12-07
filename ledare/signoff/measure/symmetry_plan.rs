@@ -414,7 +414,7 @@ impl Calibration {
     /// the block declines it, with its own figure where it gives one
     /// (`estimate_override`, in % µm), which the PDK's compile program
     /// converts to its netlists' units; none where no group of resistors or
-    /// capacitors may need its units (proposals/pdk_packages.md, "The
+    /// capacitors may need its units (proposals/done/pdk_packages.md, "The
     /// simulations' format").
     pub fn taken(&self) -> Result<Vec<TakenEstimate>, Fault> {
         let mut found: Vec<TakenEstimate> = self

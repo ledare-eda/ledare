@@ -45,8 +45,8 @@ message BlockUnderTest {
   bytes requirements = 4;
   // Was Ledare's estimates of a mismatch as a Monte Carlo sample's netlist
   // dealt them, in the netlists' unit of length, which step 6 of
-  // proposals/pdk_packages.md gives as the block's choices (`taken`), which
-  // the simulator's compile program converts.
+  // proposals/done/pdk_packages.md gives as the block's choices (`taken`),
+  // which the simulator's compile program converts.
   reserved 5;
   reserved "estimated";
   // The coefficients of each MOSFET cell that Ledare's estimates of a
@@ -103,7 +103,7 @@ message BlockUnderTest {
   // into a sensitive net, ...").
   map<string, Coupling> coupling = 15;
   // Was the PDK's simulator's configuration, which no reader of the block
-  // under test reads since step 6 of proposals/pdk_packages.md: the
+  // under test reads since step 6 of proposals/done/pdk_packages.md: the
   // simulator's compile program reads it among its own files.
   reserved 16;
   reserved "simulation";

@@ -38,7 +38,7 @@ def required(pdk: str) -> list[str]:
     PDK's list reads, the electromigration check's among them, as the
     build's listing of them gives them (ledare.bzl's `_listed_readings`),
     and the symmetry check's. A check that the PDK lists unimplemented has
-    none (proposals/pdk_packages.md, "Step 2's toolbox split", 2.13)."""
+    none (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.13)."""
     return sorted([*POOL_READINGS[pdk], SYMMETRY])
 
 

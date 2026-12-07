@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Zero-dependency core of Ledare's vector identities and escaped labels
-//! (proposals/pdk_packages.md, "Ledare's names", user's decision 24).
+//! (proposals/done/pdk_packages.md, "Ledare's names", user's decision 24).
 //!
 //! Kept in its own crate (`sim_label`, no `circuit.proto` dependency) so
 //! simulator solve programs can link Ledare's canonical label function without

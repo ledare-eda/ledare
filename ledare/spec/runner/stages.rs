@@ -1,18 +1,18 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A pool's stages, as its readers are given them (proposals/pdk_packages.md,
-//! "The index"): each stage's simulations (`StageSimulations`), the index
-//! that the PDK's compile program wrote of it (`Compiled`), and each model
-//! set's directories of results, one a stage, each holding a session's
-//! directory named by its session ([`Stages`]). A simulation is found by its
-//! stage and its position in that stage's file of simulations, as a plan's
-//! history names it ([`Simulated`]); its member's session's directory and
-//! result are read once ([`Session`]); its analyses' plots are named, and
-//! each series its vector's position there, by the labels of its bindings,
-//! Ledare's names of its vectors, holding no value ([`decoded`]);
-//! and its read-backs' records give what they found of what its netlist
-//! states ([`read_back`]).
+//! A pool's stages, as its readers are given them
+//! (proposals/done/pdk_packages.md, "The index"): each stage's simulations
+//! (`StageSimulations`), the index that the PDK's compile program wrote of it
+//! (`Compiled`), and each model set's directories of results, one a stage, each
+//! holding a session's directory named by its session ([`Stages`]). A
+//! simulation is found by its stage and its position in that stage's file of
+//! simulations, as a plan's history names it ([`Simulated`]); its member's
+//! session's directory and result are read once ([`Session`]); its analyses'
+//! plots are named, and each series its vector's position there, by the labels
+//! of its bindings, Ledare's names of its vectors, holding no value
+//! ([`decoded`]); and its read-backs' records give what they found of what its
+//! netlist states ([`read_back`]).
 //!
 //! A plot is read through a map of its file (`waveforms_read`), which is
 //! sound only where nothing modifies or truncates the file while anything
@@ -442,7 +442,7 @@ impl Session {
 }
 
 /// The role of `analysis`, the plot's name that its file holds
-/// (proposals/pdk_packages.md, "Ledare's names").
+/// (proposals/done/pdk_packages.md, "Ledare's names").
 pub fn role(analysis: &compile::Analysis) -> Result<&'static str, String> {
     use compile::analysis::Kind;
     Ok(match &analysis.kind {
@@ -547,8 +547,8 @@ impl Labels {
     }
 }
 
-/// The quantities of a noise analysis's spectra (proposals/pdk_packages.md,
-/// "Ledare's names").
+/// The quantities of a noise analysis's spectra
+/// (proposals/done/pdk_packages.md, "Ledare's names").
 const OUTPUT_NOISE: &str = "output_noise_spectrum";
 const INPUT_NOISE: &str = "input_noise_spectrum";
 

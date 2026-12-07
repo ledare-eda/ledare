@@ -3,7 +3,7 @@
 
 """The mark `.` and the refusals of a join on a region drawn without a
 contact, in a stick diagram, on a PDK (step 4 of
-proposals/uncontacted_stacks.md, "A wire that names the node", "Gates that
+proposals/done/uncontacted_stacks.md, "A wire that names the node", "Gates that
 another row shares"; fixture_goldens.py's `UNCONTACTED`, uncontacted.py):
 
 - a wire on the series pair's node, refused at its join with the region,

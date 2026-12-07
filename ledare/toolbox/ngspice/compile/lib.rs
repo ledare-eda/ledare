@@ -3,7 +3,7 @@
 
 //! The deck compiler in Rust (`ledare/toolbox/ngspice/compile`, the ngspice
 //! simulator's, proposals/done/measurement_api.md, Step 4, and
-//! proposals/pdk_packages.md, step 4): pure helpers for process gradients, BSIM4 diffusion stress,
+//! proposals/done/pdk_packages.md, step 4): pure helpers for process gradients, BSIM4 diffusion stress,
 //! read-back deck commands, mismatch dealing, SPICE module writing, netlisting,
 //! input adaptation, tolerances, full deck compilation, and the shared probe
 //! walk, carrying no dependency on `//ledare/spec`.

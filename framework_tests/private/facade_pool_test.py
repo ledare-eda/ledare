@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The testing facade against pools (proposals/pdk_packages.md, "Step 6's
+"""The testing facade against pools (proposals/done/pdk_packages.md, "Step 6's
 gate", the testing facade's case): each simulation of a pool that the test
 holds, simulated in this process through the facade by the PDK's two
 programs, which the Rust driver runs (ledare/sim/driver.rs), gives the

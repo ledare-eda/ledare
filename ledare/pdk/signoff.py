@@ -7,7 +7,7 @@ own (`tool_config`), the PDK's file before the build fills it from the PDK
 package's estimates; the DRC tool's judge configuration (`judge`); and the
 matching configuration, filled (`matching`). Each is the file that the
 PDK's package compiles for the tool that reads it, in place of the catalogue
-that step 2's 2.18 removed (proposals/pdk_packages.md, "Step 2's toolbox
+that step 2's 2.18 removed (proposals/done/pdk_packages.md, "Step 2's toolbox
 split", "What 2.18 gives a home first").
 
 `answers` gathers each hazard's answer of those files and of the PDK's list,
@@ -16,7 +16,7 @@ hazard's key, so that a test fills them from an estimate as the tools'
 fillers do, or breaks one in a fixture; `left_out` and `poly_resistance`
 read what the checks leave out and poly's resistance of their homes, which
 that message held as the catalogue's until step 6 of
-proposals/pdk_packages.md. Test-only: no program that draws, simulates or
+proposals/done/pdk_packages.md. Test-only: no program that draws, simulates or
 checks imports it.
 """
 

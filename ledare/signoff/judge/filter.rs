@@ -12,7 +12,7 @@
 //! - a filter of `-key` exclusions alone judges every listed entry except the
 //!   excluded ones;
 //! - a key that the PDK does not list matches nothing on that PDK (decision 22
-//!   of `docs/proposals/pdk_packages.md`).
+//!   of `docs/proposals/done/pdk_packages.md`).
 
 use std::collections::BTreeSet;
 

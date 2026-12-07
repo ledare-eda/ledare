@@ -5,7 +5,7 @@
 // to the hazard (`HotCarriers`), that answer filled from the PDK package's
 // estimates, and each fill's record in the order of the fill. Read by the
 // hot carrier check in place of the `hot_carriers` answers set, and by the
-// sign-off table from 2.18 (proposals/pdk_packages.md, "Step 2's toolbox
+// sign-off table from 2.18 (proposals/done/pdk_packages.md, "Step 2's toolbox
 // split", 2.16). The PDK's sign-off catalogue keeps its copy of the answer
 // until 2.18, which the toolbox's agreement test holds this one to.
 

@@ -130,7 +130,7 @@ message SourceDrain {
   // The widest source or drain without a contact, along its gate, that the
   // PDK publishes, by which the rows' rule of which regions they draw
   // without a contact keeps a wider region's (step 4 of
-  // proposals/uncontacted_stacks.md); 0 where the PDK publishes none. The
+  // proposals/done/uncontacted_stacks.md); 0 where the PDK publishes none. The
   // sign-off tool's configuration keeps its own copy for the contact
   // coverage (`ContactCoverageRules.diffusion_without_contact_nm`), which
   // its agreement test holds equal.

@@ -15,7 +15,7 @@
 //
 // They were fields of the ngspice simulator's configuration
 // (ledare/pdk/simulation.proto, `Simulation`, of the same names), which the
-// layout tools took until step 6 of proposals/pdk_packages.md.
+// layout tools took until step 6 of proposals/done/pdk_packages.md.
 
 syntax = "proto3";
 

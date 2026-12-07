@@ -263,7 +263,7 @@ def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, tuple[Shape, int, int]]
     point strictly inside it shrunk to the grid, at that rectangle's centre
     snapped down, and neither inside nor on the cell's poly, a ValueError
     where none has; as the crate labels them since step 3 of
-    proposals/uncontacted_stacks.md. Nets with pins have none: their pins'
+    proposals/done/uncontacted_stacks.md. Nets with pins have none: their pins'
     labels name them, and Magic joins pieces with the same label, so a
     second label would hide a break between them from LVS."""
     pins = {pin.net for pin in cell.pins}

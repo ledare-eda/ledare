@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests for `sim_names` (every row of the card-rule and label tables in
-//! `docs/proposals/pdk_packages.md`, plus the vocabulary-free probe walk and
-//! buffa round-trips of the new step-6 protos).
+//! `docs/proposals/done/pdk_packages.md`, plus the vocabulary-free probe walk
+//! and buffa round-trips of the new step-6 protos).
 
 use std::collections::HashSet;
 

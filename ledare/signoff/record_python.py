@@ -31,7 +31,7 @@ It writes, in this checkout:
   .readings.txtpb, the symmetry readings of the mirror under each spec as
   the Python's calibration and readings' program wrote them, but for their
   netlist's head and its cards' lines, which step 6.3 of
-  proposals/pdk_packages.md edited for the mirror's typed extraction (their
+  proposals/done/pdk_packages.md edited for the mirror's typed extraction (their
   header says how), and which a new recording would undo;
 - ledare/signoff/testdata/local_pool_diode_both_<check>_gf180mcuD
   .readings.binpb.gz, each check's readings of the inverter under the spec
@@ -44,7 +44,7 @@ It writes, in this checkout:
   simulated_test.py holds the pool's to.
 
 It recorded the stages that the Python catalog planned of the planning
-tool's test too, until step 6 of proposals/pdk_packages.md, whose plans
+tool's test too, until step 6 of proposals/done/pdk_packages.md, whose plans
 hold no request, deleted the test and the recording."""
 
 from __future__ import annotations

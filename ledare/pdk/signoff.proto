@@ -59,8 +59,8 @@ import "third_party/drc/rules.proto";
 // PDK, as shorts and opens are, which need no figure.
 //
 // It was `Signoff`, the catalogue of a PDK's sign-off file, until step 2's
-// 2.18 of proposals/pdk_packages.md gave each answer its home, and kept the
-// catalogue's fields that no estimate fills until step 6 renamed it: what
+// 2.18 of proposals/done/pdk_packages.md gave each answer its home, and kept
+// the catalogue's fields that no estimate fills until step 6 renamed it: what
 // the checks leave out of the PDK's sources (the PDK's list's `left_out`),
 // the DRC package's guidelines that Ledare's checks judge (the DRC tool's
 // judge configuration's `package_guidelines`), poly's resistance (the poly

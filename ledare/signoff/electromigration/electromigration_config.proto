@@ -9,7 +9,7 @@
 // record in the order of the fill, and of each planned estimate what the
 // block takes of it. The tool's filler writes it for each block, as the
 // `electromigration` answers set's file was, and the check reads it in
-// place of that file (proposals/pdk_packages.md, "Step 2's toolbox split",
+// place of that file (proposals/done/pdk_packages.md, "Step 2's toolbox split",
 // 2.16). It imports nothing of signoff.proto, as the check loads no
 // sign-off file. The descriptor keeps its copy of the limits until 2.18, as
 // a pool's identity hashes the descriptor, which the toolbox's agreement

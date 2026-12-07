@@ -10,7 +10,7 @@ configuration of the block that it is given (`config`), the PDK's limits
 filled from its estimates as the block takes them, which the check's
 fixtures are measured by too (electromigration_fixtures.py, step 16j), and
 which the tool's filler writes for a block's action
-(fill_electromigration.rs; proposals/pdk_packages.md, "Step 2's toolbox
+(fill_electromigration.rs; proposals/done/pdk_packages.md, "Step 2's toolbox
 split", 2.16). Its test's verdict is electromigration_reading.rs's, which no
 action's program contains."""
 

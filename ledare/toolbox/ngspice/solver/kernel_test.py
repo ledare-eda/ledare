@@ -605,8 +605,8 @@ class KernelTest(unittest.TestCase):
         reading `stress_1n.show`, of which ngspice wrote one not at all, or
         one that isn't UTF-8: the session fails, in the kernel's words, with
         the end of what ngspice printed, and publishes nothing, no session's
-        protobuf and no plot (acceptance case 4 of proposals/pdk_packages.md,
-        "Step 6's gate")."""
+        protobuf and no plot (acceptance case 4 of
+        proposals/done/pdk_packages.md, "Step 6's gate")."""
         ngspice = self.stand_in(_NGSPICE)
         plot = _CASES["operating point"].plots["0_0.raw"]
         read_back = (

@@ -3426,10 +3426,10 @@ The shrinking and the poly guard what the writer is given otherwise: Magic
 rounds an edge off the grid to it, and diffusion under a gate is a channel,
 which Magic doesn't read as the node. The metal's labels keep their rule, a
 lowest-left shape's centre snapped down. Step 1 of
-proposals/uncontacted_stacks.md found that Magic names the node by such a label
-under both of each PDK's setups, LVS's and the extraction's, with DRC and LVS
-unchanged; Magic reads a PMOS's diffusion, in an n-well, by rules of its own,
-and step 3's test holds a PMOS pair's node named on both PDKs, at the least
+proposals/done/uncontacted_stacks.md found that Magic names the node by such a
+label under both of each PDK's setups, LVS's and the extraction's, with DRC and
+LVS unchanged; Magic reads a PMOS's diffusion, in an n-well, by rules of its
+own, and step 3's test holds a PMOS pair's node named on both PDKs, at the least
 contactable width and 2 µm. A net with metal is labelled on its metal as before,
 a net's diffusion read only where it has none, and no other layer is read, so a
 well's net, on no diffusion, has no label as before. So the rule changes no net
@@ -9416,9 +9416,9 @@ which reads no contact, and isn't the deck that Ledare runs).
 **Where the sources' and drains' figure is Ledare's estimate, the contact
 coverage leaves out the regions that the cell's rows record as drawn without a
 contact; a PDK's published figure reads them as any other (step 2 of
-proposals/uncontacted_stacks.md).** gf180mcuD publishes no figure, and Ledare's
-estimate, 0.305 µm in DMF.4's form (pdks_and_tools.md, "gf180mcuD's contact
-coverage is Ledare's rough estimate in DMF.4's form, ..."), is of how a
+proposals/done/uncontacted_stacks.md).** gf180mcuD publishes no figure, and
+Ledare's estimate, 0.305 µm in DMF.4's form (pdks_and_tools.md, "gf180mcuD's
+contact coverage is Ledare's rough estimate in DMF.4's form, ..."), is of how a
 contacted region is fed along its width from its column of contacts, as DMF.4
 ranks a column across a region best and a corner contact worst, and DFM.10 is a
 corner contact's drain resistance. A region that no contact feeds has no such

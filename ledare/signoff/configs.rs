@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What Ledare's judging reads of a PDK's check runs' configurations, in
-//! place of the catalogue that step 2's 2.18 removed (proposals/
+//! place of the catalogue that step 2's 2.18 removed (proposals/done/
 //! pdk_packages.md, "Step 2's toolbox split", "What 2.18 gives a home
 //! first"): the decks that the DRC package runs, by their kinds, and which of
 //! a deck's rules report a hazard under its own key, of the DRC tool's judge

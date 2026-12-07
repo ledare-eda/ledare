@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A pool's stage's simulations, which its round's planning writes and the
-// PDK's compile program reads (`--simulations`; proposals/pdk_packages.md,
+// PDK's compile program reads (`--simulations`; proposals/done/pdk_packages.md,
 // "The simulations' format").
 
 syntax = "proto3";

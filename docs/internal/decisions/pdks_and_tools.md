@@ -121,19 +121,19 @@ rows draw without a contact, `source_drain.uncontacted_nm`, and, where the PDK
 publishes one, the widest source or drain without a contact,
 `source_drain.widest_uncontacted_nm`: gf180mcuD's PL.3b, 260 nm, and no width;
 sky130A's poly.2, 210 nm, and licon.12's 5.7 µm (step 2 of
-proposals/uncontacted_stacks.md).** The rows draw such a region at the length or
-as their heads need more (rows.md, "A row draws the shared regions that its plan
-names without a contact, ..."), and the rule of which regions they draw so keeps
-a region wider than the published width contacted (the proposal's rule 7, its
-step 4's), so both are figures that a program which draws reads, which the
-descriptor holds ("A sign-off answer is in a file that only its readers load,
-..." below); the placement's request carries the descriptor and never the
-sign-off tool's configuration. gf180mcuD's length is PL.3b's "Poly2 Space on
-COMP for low active sheet resistivity", 0.26 µm for the 3.3 V devices that the
-rows draw, a guideline that the package's deck checks (step 1 drew 0.24 µm and
-its DRC test failed on `PL.3b_LV`), rather than PL.2's 0.24 µm; sky130A's is
-poly's space. sky130A's width is licon.12's "Max SD width without licon", which
-its sign-off tool's configuration answers the contact coverage with too
+proposals/done/uncontacted_stacks.md).** The rows draw such a region at the
+length or as their heads need more (rows.md, "A row draws the shared regions
+that its plan names without a contact, ..."), and the rule of which regions they
+draw so keeps a region wider than the published width contacted (the proposal's
+rule 7, its step 4's), so both are figures that a program which draws reads,
+which the descriptor holds ("A sign-off answer is in a file that only its
+readers load, ..." below); the placement's request carries the descriptor and
+never the sign-off tool's configuration. gf180mcuD's length is PL.3b's "Poly2
+Space on COMP for low active sheet resistivity", 0.26 µm for the 3.3 V devices
+that the rows draw, a guideline that the package's deck checks (step 1 drew 0.24
+µm and its DRC test failed on `PL.3b_LV`), rather than PL.2's 0.24 µm; sky130A's
+is poly's space. sky130A's width is licon.12's "Max SD width without licon",
+which its sign-off tool's configuration answers the contact coverage with too
 (`diffusion_without_contact_nm`), the descriptor's copy and the configuration's
 held equal by `signoff_tool_agreement_test`, which holds the PDK's own file's
 figure, 0 where it answers unchecked, to the descriptor's, 0 where it gives

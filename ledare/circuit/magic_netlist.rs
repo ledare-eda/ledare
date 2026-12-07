@@ -11,9 +11,9 @@
 //! netlist is a body of typed cards (circuit.proto's `Cards`,
 //! ledare/circuit/cards.rs), whose values this grammar's numbers are
 //! (`cards::number`). It was the grammar of a module of external SPICE until
-//! step 6 of proposals/pdk_packages.md (decisions/netlists_and_simulation.md,
-//! "Ledare writes the SPICE that ngspice reads of an extracted block from the
-//! block's typed cards, ...").
+//! step 6 of proposals/done/pdk_packages.md
+//! (decisions/netlists_and_simulation.md, "Ledare writes the SPICE that ngspice
+//! reads of an extracted block from the block's typed cards, ...").
 //!
 //! What it refuses, it refuses in the words that external_spice.py did: the
 //! SpiceError of a text outside the grammar, naming the module and the line,

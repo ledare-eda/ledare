@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A device quantity that a simulation keeps at each point of its analyses
-// (proposals/pdk_packages.md, "The simulations' format"). Kept in its own
+// (proposals/done/pdk_packages.md, "The simulations' format"). Kept in its own
 // file so `ledare/sim/compile/compile.proto` can import it without cycling
 // through `ledare/sim/simulations.proto`.
 

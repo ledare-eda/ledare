@@ -13,7 +13,7 @@
 //
 // `KlayoutFill`, `MagicFill` and `MagicKeepOut` were pdk.proto's, the
 // descriptor's `Verification.fill.generator`, until step 4 of
-// proposals/pdk_packages.md moved them here, keeping their field numbers,
+// proposals/done/pdk_packages.md moved them here, keeping their field numbers,
 // so that a compiled configuration keeps its bytes. The fill's policy
 // (`layers`, `marks`, `mirrored`, `reading`) stays in the descriptor
 // (`Verification.fill`), which the drawing and the extraction read.

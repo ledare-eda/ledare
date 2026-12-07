@@ -8,7 +8,7 @@
 //! `parse`), is the message's netlist (`spice`), each card's words, line and
 //! end comment and the text's head, pins, lines and tail, so that the cards
 //! that the deck compiler and the symmetry check read of the message are
-//! what the extraction read of Magic's netlist (proposals/pdk_packages.md,
+//! what the extraction read of Magic's netlist (proposals/done/pdk_packages.md,
 //! steps 3 and 6). Its arguments are `--layouts=` the rlocation path of a
 //! file that lists every block's layout target, one label a line, as the
 //! build's query finds them, `--descriptor=` each PDK's descriptor's,

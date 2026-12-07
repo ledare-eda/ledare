@@ -5,7 +5,7 @@
 //! rows' rule, which they apply when they place a row, after its groups are
 //! planned (decisions/rows.md, "A row draws a shared region without a
 //! contact where its net is a series node that nothing else joins, ...";
-//! proposals/uncontacted_stacks.md, "Which regions"); and those regions as
+//! proposals/done/uncontacted_stacks.md, "Which regions"); and those regions as
 //! the placed rows carry them to the routing's joins, which refuse a join on
 //! one's net ([`regions`]).
 //!
@@ -189,7 +189,7 @@ fn half(
 
 /// The joins between `plan`'s groups, each by the left one's index, whose
 /// shared regions the rows draw without a contact by the rule
-/// (proposals/uncontacted_stacks.md, "Which regions"), of `nodes`, the
+/// (proposals/done/uncontacted_stacks.md, "Which regions"), of `nodes`, the
 /// block's module's series nodes ([`series_nodes`]), on the PDK of `tech`,
 /// sorted: of a mirrored row, those whose region and its image both qualify
 /// (rule 6), so that the halves stay alike; none where the descriptor gives
@@ -247,7 +247,7 @@ fn halves(plan: &MosRow) -> impl Iterator<Item = &[Group]> {
 /// group unalike, as it touches members of two, so the rule repeats until
 /// nothing changes; it only keeps contacts, so it ends. Nothing is refused.
 /// A `.` on one member's region keeps its partners' so too
-/// (proposals/uncontacted_stacks.md, "Which regions").
+/// (proposals/done/uncontacted_stacks.md, "Which regions").
 pub fn alike(rows: &mut [&mut MosRow], matched: &[BTreeSet<String>]) -> Result<()> {
     if matched.is_empty() {
         return Ok(());

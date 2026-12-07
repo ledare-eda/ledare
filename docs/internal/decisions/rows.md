@@ -1881,9 +1881,9 @@ needs no routing).
 as the descriptor's figure or as the heads beside them need, its heads placed as
 one problem over the row, a mirrored row's over both halves, and the cell
 records them with its plan, which the rows' rule fills (step 2 of
-proposals/uncontacted_stacks.md, and its step 4).** A row's plan holds the joins
-between its groups, each by the left one's index, a mirrored row's with their
-images, whose regions it draws without a contact (`MosRow.uncontacted`,
+proposals/done/uncontacted_stacks.md, and its step 4).** A row's plan holds the
+joins between its groups, each by the left one's index, a mirrored row's with
+their images, whose regions it draws without a contact (`MosRow.uncontacted`,
 placement.proto's `Plan.uncontacted`). The placement sets them by the rows' rule
 ("A row draws a shared region without a contact where its net is a series node
 ...", below), of which `mos::uncontacted_joins` keeps those whose groups share
@@ -2017,17 +2017,18 @@ that nothing else joins, as the rows decide when they place a row, after its
 groups are planned, of the block's module, the request's tap rows and the
 descriptor's figures and never of the routing, and keeps a matched group's
 members contacted alike; `.` between the two keeps its contact (step 4 of
-proposals/uncontacted_stacks.md).** A downstream ADC met the contact's pad on a
-NAND's inner node, a comparator's tail banks and a split PMOS, and a framework
-that draws a contact and a pad where a layout needs none draws what an analog
-designer reviewing its GDS would not; the user decided on 2026-12-06 to draw
-such a node without one by default, with a mark that keeps it
-(proposals/uncontacted_stacks.md, "Why", "The user's decisions", 1 and 2). The
-placement applies rules 1 to 7 to each planned row of transistors (native.rs's
-`place_frame`, rows/uncontacted.rs's `joins`), then rule 8 to the rows placed
-together (`alike`), and keeps their joins in the plan (`MosRow.uncontacted`),
-which the rows draw by and the cell records (the entry above). A region between
-two groups is drawn without a contact where all of these hold:
+proposals/done/uncontacted_stacks.md).** A downstream ADC met the contact's pad
+on a NAND's inner node, a comparator's tail banks and a split PMOS, and a
+framework that draws a contact and a pad where a layout needs none draws what an
+analog designer reviewing its GDS would not; the user decided on 2026-12-06 to
+draw such a node without one by default, with a mark that keeps it
+(proposals/done/uncontacted_stacks.md, "Why", "The user's decisions", 1 and 2).
+The placement applies rules 1 to 7 to each planned row of transistors
+(native.rs's `place_frame`, rows/uncontacted.rs's `joins`), then rule 8 to the
+rows placed together (`alike`), and keeps their joins in the plan
+(`MosRow.uncontacted`), which the rows draw by and the cell records (the entry
+above). A region between two groups is drawn without a contact where all of
+these hold:
 
 1. its net is no port of the block's module;
 2. the module has exactly two terminals on it, each the source or the drain of a
@@ -2150,7 +2151,7 @@ resolved, naming the region, its two transistors and the two ways out, the join
 dropped or a `.` between the two; and a refusal of two rows' gate straps names
 the regions without a contact in their rows, with the `.` that keeps each.**
 Such a region has no contact, so a join on its net has none to take; the rows
-know which, and say so once, for a diagram and a script alike (proposals/
+know which, and say so once, for a diagram and a script alike (proposals/done/
 uncontacted_stacks.md, "A wire that names the node"). The placed rows carry each
 row's regions without a contact, its net, its two transistors as its string
 names them and a mirrored row's image (placed.proto's `Row.uncontacted`,

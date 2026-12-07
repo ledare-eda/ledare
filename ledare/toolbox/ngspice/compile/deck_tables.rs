@@ -3,7 +3,7 @@
 
 //! Deriving per-role vector [`Table`]s and capture [`ListedDevice`] tables
 //! strictly from a lowered ngspice deck, the PDK descriptor, and
-//! `CellDevices` (`proposals/pdk_packages.md`, "Ledare's names" and "The
+//! `CellDevices` (`proposals/done/pdk_packages.md`, "Ledare's names" and "The
 //! request's table, and the renaming").
 //!
 //! Every vector identity and listed device entry is a pure function of the

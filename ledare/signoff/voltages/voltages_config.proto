@@ -6,7 +6,7 @@
 // estimates, and each fill's record in the order of the fill. Read by the
 // voltage check and the diode bias check in place of the PDK descriptor's
 // `signoff.voltages` and the `voltages` answers set, and by the sign-off
-// table from 2.18 (proposals/pdk_packages.md, "Step 2's toolbox split",
+// table from 2.18 (proposals/done/pdk_packages.md, "Step 2's toolbox split",
 // 2.14).
 
 syntax = "proto3";

@@ -26,12 +26,12 @@
 //! results in its session's.
 //!
 //! What this writes is in the key of every solver action, so it writes the
-//! bytes that the merge tool wrote before step 6 of proposals/pdk_packages.md,
-//! and the Python merging before it, to the bit: protobuf's deterministic
-//! encoding, which prost's is for these messages (no maps; prost writes a
-//! message's fields in the order of their numbers, and packs repeated
-//! numbers, as proto3 does), and a deck's shared length counted in
-//! characters (code points), as Python counted it, not in bytes.
+//! bytes that the merge tool wrote before step 6 of
+//! proposals/done/pdk_packages.md, and the Python merging before it, to the
+//! bit: protobuf's deterministic encoding, which prost's is for these messages
+//! (no maps; prost writes a message's fields in the order of their numbers, and
+//! packs repeated numbers, as proto3 does), and a deck's shared length counted
+//! in characters (code points), as Python counted it, not in bytes.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;

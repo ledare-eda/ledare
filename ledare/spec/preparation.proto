@@ -15,7 +15,7 @@ message WorkflowState {
 // that it simulated, its simulations' places in that stage's file of
 // simulations. What a session simulated of them is the stage's index's
 // (ledare/sim/index.proto), which the PDK's compile program writes, not the
-// plan's, since step 6 of proposals/pdk_packages.md.
+// plan's, since step 6 of proposals/done/pdk_packages.md.
 message PreparedInvocation {
   string id = 1;
   WorkflowState state = 2;
@@ -27,7 +27,7 @@ message PreparedInvocation {
   uint32 stages = 5;
   // Each stage that it simulated, earliest first, with its simulations'
   // positions in that stage's file of simulations (`StageSimulations`), in
-  // order (proposals/pdk_packages.md, "The index"): its last entry is the
+  // order (proposals/done/pdk_packages.md, "The index"): its last entry is the
   // stage whose results its measurement reads, which an advance appends.
   repeated Simulated history = 7;
 }

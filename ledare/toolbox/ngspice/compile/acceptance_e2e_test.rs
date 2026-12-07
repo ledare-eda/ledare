@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! End-to-end acceptance tests for step 6 of `docs/proposals/pdk_packages.md`,
-//! running the ngspice simulator's two programs (`ngspice_compile` and
-//! `kernel`, on pinned `//third_party/ngspice` and real PDK models) through the
-//! runner's index/decoder (`spec_decode::stages`), the spec report
-//! (`spec_runner::report`), and the spec view (`bench_view::op`,
-//! `bench_view::curves`):
+//! End-to-end acceptance tests for step 6 of
+//! `docs/proposals/done/pdk_packages.md`, running the ngspice simulator's two
+//! programs (`ngspice_compile` and `kernel`, on pinned `//third_party/ngspice`
+//! and real PDK models) through the runner's index/decoder
+//! (`spec_decode::stages`), the spec report (`spec_runner::report`), and the
+//! spec view (`bench_view::op`, `bench_view::curves`):
 //!
 //! - Case 5: D1/DD1 pair (schematic diode `D1` vs external SPICE card `DD1` on
 //!   gf180mcuD), from compile and solve through the index, the view's join to

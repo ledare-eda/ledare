@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A PDK's simulator run in process, through the driver of its two programs
-in Rust (ledare/sim/driver.rs; proposals/pdk_packages.md, "In-process
+in Rust (ledare/sim/driver.rs; proposals/done/pdk_packages.md, "In-process
 callers"), which the framework's decode extension binds: `execute` compiles a
 batch of simulations with the PDK's compile program and solves each of its
 sessions' requests with the PDK's solve program, each a process, as a pool's

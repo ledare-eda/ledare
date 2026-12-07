@@ -23,7 +23,7 @@ message PoolListing {
   repeated Pool pools = 1;
   // Were the pairing listing's (`list --pairing`) invocation and execution
   // log, of the merged plans' mismatch members, which step 6 of
-  // proposals/pdk_packages.md, whose plans hold no request, retired.
+  // proposals/done/pdk_packages.md, whose plans hold no request, retired.
   reserved 2, 3;
   reserved "invocation_id", "execution_log";
 }
@@ -70,7 +70,7 @@ message Stage {
   // them (`compiled_<stage>.binpb`) and its state (`compile_state_<stage>
   // .binpb`); and each of its sessions' plots' markers, `<session>/<file>`,
   // sorted by name, each of no bytes. Empty in a listing written before
-  // step 6 of proposals/pdk_packages.md.
+  // step 6 of proposals/done/pdk_packages.md.
   string simulations_sha256 = 9;
   string compiled_sha256 = 10;
   string state_sha256 = 11;
