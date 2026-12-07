@@ -292,7 +292,8 @@ def execute(
     """Compiles `simulations`, a `StageSimulations`' bytes, with `pdk`'s
     compile program once (`compile_batch`), and solves each of its sessions'
     requests with its solve program on its set's models (`solve`, which the
-    driver runs itself, or the `Solve` given, which it calls), each within
+    driver runs itself, each session's protobuf read and decoded as `solve`
+    reads and decodes it, or the `Solve` given, which it calls), each within
     `timeout` seconds, into `directory`, its caller's, an empty directory,
     which it keeps until it has read what it needs of the sessions' files,
     and which nothing else writes (`sim_driver::execute`). Raises as
@@ -311,6 +312,7 @@ def execute(
             timeout,
             directory,
             None if solve is _SOLVE else solve,
+            session_pb2.SessionResult.FromString,
             _CLASSES,
         )
     )

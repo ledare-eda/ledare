@@ -951,61 +951,79 @@ wrote, and runs the solve program on each, each a process, waiting on them
 without the GIL, into the directory that the caller gives, which holds what the
 Python adapter of step 6.6 left there to the byte: `simulations.binpb`,
 `compiled.binpb`, `_state.binpb`, `_requests/<set>/`, `_plots/` and
-`<set>/<session>/`. It maps each exit to its class in the programs' words
-(`classified`): a program's 1 `SimulationError`, the solve program's 3
-`SimulationTimeout`, a 2 `ValueError`, and a 4, a signal by its name as Python's
-`signal.Signals` names it, or a status that the program doesn't define, the
-compile program's 3 among them, `OSError`; a program that can't start, or a file
-of the batch that can't be written, raises the `OSError` of its errno and its
-path, as Python's `subprocess` and its own I/O raised them. The deadline is the
-caller's alone, which it gives the solve program (`--timeout-s`), as above.
-kernel.py keeps every name that its callers import, each a binding of the
-driver's through `_decode`: the two classes stay kernel.py's, which each call
-gives the driver, as no exception that the extension defined could reach `ty`
-through its stubs; a `Solve` that a caller gives `execute`, as session_cache's,
-a stress test's model root of its own or a test's stand-in, the driver calls for
-each session in its place, holding the GIL, with the very objects that `execute`
-was given and the session's directory in its set's, where `kernel.solve` itself
-is solved in Rust; and `compile_batch`, which `compile_responses` and
-`measured.alone` call, is the driver's `compile`. The driver knows the programs
-by what the PDK's manifest names and by their interfaces (the compile program's
-batch interface and the solver's contract), links no simulator's format and
-reaches nothing of the toolbox, so the decode extension, which isn't `testonly`,
-keeps the toolbox's rule (pdks_and_tools.md, "Ledare's non-test code names no
-PDK or PDK package, ..."); no action's program links it
+`<set>/<session>/`; of each session that it solves itself, it reads the
+session's protobuf and has kernel.py decode it before the next, so that one
+missing or that doesn't decode raises `FileNotFoundError` or `DecodeError`, as
+`kernel.solve` raises them. It runs each program as Python's `subprocess.run`
+ran the adapter's, with `close_fds` and `restore_signals`: the caller's standard
+input and environment, every other descriptor marked to close at the exec
+(`close_range`'s `CLOSE_RANGE_CLOEXEC`, or each below the limit where the kernel
+lacks it), so that the pipe by which Rust's `Command` hears of an exec that
+fails stays open until the exec, and SIGPIPE and SIGXFSZ, which Python ignores,
+at their defaults, in the child before its exec (`pre_exec`). As a program runs,
+it asks its caller at least every 50 ms whether to stop (`ASK_EVERY`), which
+runs Python's signal handlers: one that raises, as SIGINT's, stops it, the
+program killed and reaped, and its exception raised, as `subprocess.run` raised
+it, though only the caller was sent the signal and the program runs on. A
+request of `solve`'s bytes is written in a directory of its own in the first
+directory that Python's `tempfile.gettempdir()` would take (`TMPDIR`, `TEMP`,
+`TMP`, `/tmp`, `/var/tmp`, `/usr/tmp`, the current directory). It maps each exit
+to its class in the programs' words (`classified`): a program's 1
+`SimulationError`, the solve program's 3 `SimulationTimeout`, a 2 `ValueError`,
+and a 4, a signal by its name as Python's `signal.Signals` names it, or a status
+that the program doesn't define, the compile program's 3 among them, `OSError`;
+a program that can't start, or a file of the batch that can't be written, raises
+the `OSError` of its errno and its path, as Python's `subprocess` and its own
+I/O raised them. The deadline is the caller's alone, which it gives the solve
+program (`--timeout-s`), as above. kernel.py keeps every name that its callers
+import, each a binding of the driver's through `_decode`: the two classes stay
+kernel.py's, which each call gives the driver, as no exception that the
+extension defined could reach `ty` through its stubs; a `Solve` that a caller
+gives `execute`, as session_cache's, a stress test's model root of its own or a
+test's stand-in, the driver calls for each session in its place, holding the
+GIL, with the very objects that `execute` was given and the session's directory
+in its set's, where `kernel.solve` itself is solved in Rust; and
+`compile_batch`, which `compile_responses` and `measured.alone` call, is the
+driver's `compile`. The driver knows the programs by what the PDK's manifest
+names and by their interfaces (the compile program's batch interface and the
+solver's contract), links no simulator's format and reaches nothing of the
+toolbox, so the decode extension, which isn't `testonly`, keeps the toolbox's
+rule (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package,
+..."); no action's program links it
 (`//ledare/spec/measurements:programs_link_test`), and Bazel's pools run the two
 programs themselves, so changing it reruns no `LedarePlan`, `LedareCompile`,
 `LedareSimulate` or report action. It holds no lock and no global: a child
 forked of its caller while another thread is in it, waiting on a program or in a
 caller's `Solve`, drives the programs as its parent does (kernel_test.py,
-`ForkTest`), as session_cache and decode's `Kept` serve forked callers. Where it
-differs from the Python adapter, it differs outside the programs' contracts:
+`ForkTest`), as session_cache and decode's `Kept` serve forked callers. It
+differs from the Python adapter in one way, outside the programs' contracts:
 `execute` hands the solve program each session's request by its file in the
 batch, `_requests/<set>/<session>.binpb`, where the adapter copied its bytes to
-a temporary file first (`solve` of a request's bytes still does); a program
-inherits what Rust's `std::process` passes, the caller's standard streams and
-environment and its signals' dispositions but SIGPIPE's, where Python's
-`subprocess` closed every other descriptor and reset SIGXFSZ, and Python and
-Rust open every descriptor of their own close-on-exec; and an interrupt that
-only the caller is sent, not the program's process group, as a terminal's is, is
-raised as `KeyboardInterrupt` once the program it waits on exits, where
-`subprocess` killed the program first. *Rejected:* keeping the adapter in Python
-(the batch's driver, its exit classes and its words in a language that Ledare is
-moving away from, beside the reader of the same batch in Rust); an extension of
-its own (a new module, where the decode extension already makes the batch,
-`batch` and `alone`, and reads its results, `simulation_results`, so that the
-directories that it reads in place are ones that the same extension's driver
-wrote); the runner's extension, `_runner` (it plans a spec's first round for
-data_run.py alone, and neither sessions.py nor compile_rust.py loads it); a
-driver in the toolbox (the driver reads no simulator's format, and the
-framework's own extension may link nothing of the toolbox); the classes defined
-in Rust (`create_exception!` gives the stub generator nothing to describe, so
-the module's stub turns incomplete and `ty` can't check the classes' uses); a
-Rust callback for a `Solve` given (the callers' `Solve`s are Python, and wrap
-`kernel.solve` or share its results across a test's threads); the driver
-spawning through `pre_exec` to close descriptors and reset SIGXFSZ as
-`subprocess` did (unsafe code in every spawn, and `fork` in place of
-`posix_spawn`, for a difference that no program of the contracts sees).
+a temporary file first (`solve` of a request's bytes still does). *Rejected:*
+keeping the adapter in Python (the batch's driver, its exit classes and its
+words in a language that Ledare is moving away from, beside the reader of the
+same batch in Rust); an extension of its own (a new module, where the decode
+extension already makes the batch, `batch` and `alone`, and reads its results,
+`simulation_results`, so that the directories that it reads in place are ones
+that the same extension's driver wrote); the runner's extension, `_runner` (it
+plans a spec's first round for data_run.py alone, and neither sessions.py nor
+compile_rust.py loads it); a driver in the toolbox (the driver reads no
+simulator's format, and the framework's own extension may link nothing of the
+toolbox); the classes defined in Rust (`create_exception!` gives the stub
+generator nothing to describe, so the module's stub turns incomplete and `ty`
+can't check the classes' uses); a Rust callback for a `Solve` given (the
+callers' `Solve`s are Python, and wrap `kernel.solve` or share its results
+across a test's threads); a program spawned as Rust's `Command` spawns it by
+default, through `posix_spawn` (it passes every descriptor that the caller holds
+without close-on-exec, as a Python test's inheritable pipe, whose reader then
+waits on the program, and SIGXFSZ ignored, so that a write past `RLIMIT_FSIZE`
+fails where Python's program died of the signal); descriptors closed in the
+child rather than marked (it would close the pipe by which `Command` hears of an
+exec that fails); waiting on the program without asking the caller (a signal
+that only the caller is sent, as a test's timeout or a raising SIGTERM handler,
+waited for the program's end, which a hung program, without a deadline, never
+reaches); a thread of the driver's own to read the program's pipes (`poll` waits
+on both, and on the caller's asks, in the caller's thread).
 
 **A spec check is a build action per shard, which writes its report, and its
 test only reads the reports.** Each schematic or post-layout circuit has one

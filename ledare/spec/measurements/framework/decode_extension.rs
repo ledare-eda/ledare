@@ -32,11 +32,12 @@
 //! and `execute`, each the driver's, with kernel.py's classes of a failed
 //! simulation and a deadline passed (`Classes`), which it raises of the
 //! programs' exits, as the adapter in Python raised them. It waits on the
-//! programs without the GIL, and takes a signal that its caller was sent,
-//! as `KeyboardInterrupt`, after each program, as Python's `subprocess.run`
-//! raised it in the adapter's place (decisions/netlists_and_simulation.md,
-//! "In-process callers drive a PDK's two programs through a driver in Rust,
-//! ...").
+//! programs without the GIL, running Python's signal handlers as it waits
+//! (`Signals`): the exception that one raises, as `KeyboardInterrupt`, stops
+//! the program, killed and reaped, and is raised, as Python's
+//! `subprocess.run` raised it in the adapter's place
+//! (decisions/netlists_and_simulation.md, "In-process callers drive a PDK's
+//! two programs through a driver in Rust, ...").
 
 #[pyo3::pymodule]
 mod _decode {
@@ -47,7 +48,7 @@ mod _decode {
     use buffa::Message;
     use circuit_rust_proto::ledare::Package;
     use measurement_plots::copy_values;
-    use pyo3::exceptions::{PyOSError, PyValueError};
+    use pyo3::exceptions::{PyKeyboardInterrupt, PyOSError, PyValueError};
     use pyo3::prelude::*;
     use pyo3::types::{PyBytes, PyDict, PyType};
     use sim_driver::{self as driver, Batch, Batched, Simulator, Solving};
@@ -308,9 +309,26 @@ mod _decode {
     /// and the driver's own I/O, of a file or of a program that doesn't
     /// start, `OSError` of its errno, its words and its file, which Python
     /// makes the errno's own class, as `FileNotFoundError`, as Python's own
-    /// I/O raised it.
+    /// I/O raised it; no usable temporary directory `FileNotFoundError`, in
+    /// the words of Python's `tempfile.gettempdir()`.
     fn driven(error: driver::Error, classes: &Classes<'_>) -> PyErr {
         match error {
+            driver::Error::NoTemporary(tried) => {
+                let listed: Vec<String> = tried
+                    .iter()
+                    .map(|directory| format!("'{}'", directory.display()))
+                    .collect();
+                PyOSError::new_err((
+                    libc::ENOENT,
+                    format!(
+                        "No usable temporary directory found in [{}]",
+                        listed.join(", ")
+                    ),
+                ))
+            }
+            // The driver stops only where `Signals` says so, which raises
+            // its handler's exception in this one's place.
+            driver::Error::Interrupted => PyKeyboardInterrupt::new_err(()),
             driver::Error::Failed(why) => PyErr::from_type(classes.0.clone(), why),
             driver::Error::TimedOut(why) => PyErr::from_type(classes.1.clone(), why),
             driver::Error::Refused(why) => PyValueError::new_err(why),
@@ -351,10 +369,42 @@ mod _decode {
     }
 
     impl Failure {
-        fn raised(self, classes: &Classes<'_>) -> PyErr {
+        fn raised(self, signals: &mut Signals, classes: &Classes<'_>) -> PyErr {
             match self {
-                Failure::Driver(error) => driven(error, classes),
+                Failure::Driver(error) => signals.raised(error, classes),
                 Failure::Python(error) => error,
+            }
+        }
+    }
+
+    /// The caller's signals, which the driver asks after as a program runs
+    /// (`sim_driver::ASK_EVERY`): Python's handlers run, in its main thread,
+    /// and the exception that the first to raise raises stops the driver,
+    /// which kills and reaps the program, and is raised in its place, as
+    /// `subprocess.run` raised it.
+    #[derive(Default)]
+    struct Signals {
+        raised: Option<PyErr>,
+    }
+
+    impl Signals {
+        /// Whether a handler raised, which runs each handler due.
+        fn stop(&mut self) -> bool {
+            Python::attach(|py| match py.check_signals() {
+                Ok(()) => false,
+                Err(error) => {
+                    self.raised = Some(error);
+                    true
+                }
+            })
+        }
+
+        /// `error`, the driver's, raised: the handler's exception where it
+        /// stopped the driver, and as `driven` says otherwise.
+        fn raised(&mut self, error: driver::Error, classes: &Classes<'_>) -> PyErr {
+            match (error, self.raised.take()) {
+                (driver::Error::Interrupted, Some(raised)) => raised,
+                (error, _) => driven(error, classes),
             }
         }
     }
@@ -444,9 +494,13 @@ mod _decode {
         classes: Classes<'py>,
     ) -> PyResult<Listed<'py>> {
         let given = simulator(compile, arguments, solve, sets);
-        let outcome = py.detach(|| driver::compile(simulations, &given, &directory));
-        py.check_signals()?;
-        listed(py, outcome.map_err(|error| driven(error, &classes))?)
+        let mut signals = Signals::default();
+        let outcome =
+            py.detach(|| driver::compile(simulations, &given, &directory, &mut || signals.stop()));
+        listed(
+            py,
+            outcome.map_err(|error| signals.raised(error, &classes))?,
+        )
     }
 
     /// Solves `request`, a session's request's bytes in the simulator's
@@ -484,9 +538,10 @@ mod _decode {
             directory: &directory,
             program: &program,
         };
-        let outcome = py.detach(|| driver::solve_request(request, &solving));
-        py.check_signals()?;
-        let written = outcome.map_err(|error| driven(error, &classes))?;
+        let mut signals = Signals::default();
+        let outcome =
+            py.detach(|| driver::solve_request(request, &solving, &mut || signals.stop()));
+        let written = outcome.map_err(|error| signals.raised(error, &classes))?;
         Ok(PyBytes::new(py, &written))
     }
 
@@ -500,11 +555,15 @@ mod _decode {
     /// Python called it: `solve(request, plots, model_root, ngspice,
     /// environment, timeout=timeout, directory=<directory>/<set>/<session>,
     /// program=program)`, each object the very one that this was given,
-    /// holding the GIL, and what it raises is raised. Gives the batch
-    /// (`Listed`); raises as `compile_batch` and `solve` do, and a failure leaves
-    /// the sessions solved before it.
+    /// holding the GIL, and what it raises is raised; where it isn't, the
+    /// driver solves each, and gives each session's protobuf's bytes to
+    /// `decoded`, which decodes them as `kernel.solve` does, before the next
+    /// session, so that a session missing its protobuf, or whose protobuf
+    /// doesn't decode, raises as `kernel.solve` raises. Gives the batch
+    /// (`Listed`); raises as `compile_batch` and `solve` do, and a failure
+    /// leaves the sessions solved before it.
     #[pyfunction]
-    #[pyo3(signature = (simulations, compile, arguments, program, sets, ngspice, environment, timeout, directory, solve, classes))]
+    #[pyo3(signature = (simulations, compile, arguments, program, sets, ngspice, environment, timeout, directory, solve, decoded, classes))]
     #[allow(clippy::too_many_arguments)]
     fn execute<'py>(
         py: Python<'py>,
@@ -518,6 +577,7 @@ mod _decode {
         timeout: Option<Bound<'py, PyAny>>,
         directory: Bound<'py, PyAny>,
         solve: Option<Bound<'py, PyAny>>,
+        decoded: Bound<'py, PyAny>,
         classes: Classes<'py>,
     ) -> PyResult<Listed<'py>> {
         let given = simulator(
@@ -529,29 +589,43 @@ mod _decode {
                 .collect::<PyResult<_>>()?,
         );
         let path: PathBuf = directory.extract()?;
-        let batch = py.detach(|| driver::compile(simulations, &given, &path));
-        py.check_signals()?;
-        let batch = batch.map_err(|error| driven(error, &classes))?;
+        let mut signals = Signals::default();
+        let batch =
+            py.detach(|| driver::compile(simulations, &given, &path, &mut || signals.stop()));
+        let batch = batch.map_err(|error| signals.raised(error, &classes))?;
         let solved = match solve {
             None => {
                 let ngspice = spelled(&ngspice)?;
                 let environment = pairs(&environment)?;
                 let timeout = timeout.as_ref().map(spelled).transpose()?;
+                let decoded = decoded.unbind();
                 py.detach(|| {
                     driver::solved(&batch, &given, |session: Batched<'_>| {
-                        driver::solve(&Solving {
-                            request: session.request,
-                            plots: &session.session.plots,
-                            model_root: session.model_root,
-                            ngspice: &ngspice,
-                            environment: &environment,
-                            timeout: timeout.as_deref(),
-                            directory: session.directory,
-                            program: &given.solve,
-                        })?;
-                        // A signal that the caller was sent as the program
-                        // ran stops the batch, as it did the adapter's.
-                        Python::attach(|py| py.check_signals()).map_err(Failure::Python)
+                        driver::solve(
+                            &Solving {
+                                request: session.request,
+                                plots: &session.session.plots,
+                                model_root: session.model_root,
+                                ngspice: &ngspice,
+                                environment: &environment,
+                                timeout: timeout.as_deref(),
+                                directory: session.directory,
+                                program: &given.solve,
+                            },
+                            &mut || signals.stop(),
+                        )?;
+                        // The session's protobuf, read and decoded as
+                        // `kernel.solve` reads and decodes it.
+                        let path = session.directory.join(driver::SESSION);
+                        let written = std::fs::read(&path)
+                            .map_err(|error| driver::Error::Io { error, path })?;
+                        Python::attach(|py| {
+                            decoded
+                                .bind(py)
+                                .call1((PyBytes::new(py, &written),))
+                                .map(drop)
+                        })
+                        .map_err(Failure::Python)
                     })
                 })
             }
@@ -584,7 +658,7 @@ mod _decode {
                 Ok(())
             }),
         };
-        solved.map_err(|failure: Failure| failure.raised(&classes))?;
+        solved.map_err(|failure: Failure| failure.raised(&mut signals, &classes))?;
         listed(py, batch)
     }
 

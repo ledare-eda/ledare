@@ -9,8 +9,10 @@ program and ngspice, where it writes a session's files, and what it raises;
 and `kernel.ngspice`, where those callers find ngspice. The driver of the
 two programs (ledare/sim/driver.rs) through its bindings, of stand-ins for
 the programs: the class and the words of each exit, a program that can't
-start, how `execute` calls a `Solve` given, and a child forked as another
-thread is in the driver. `kernel.execute` of a PDK's own programs the tests
+start, how `execute` calls a `Solve` given and holds each session's result
+to its protobuf, a child forked as another thread is in the driver, a
+signal that the caller alone is sent as a program runs, what a program
+inherits of its caller, and where a request's temporary directory goes. `kernel.execute` of a PDK's own programs the tests
 that simulate in process run (combined_test.py, sessions_test.py)."""
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast
 from unittest import mock
+
+from google.protobuf.message import DecodeError
 
 from ledare.pdk import pdk as pdk_lib
 from ledare.sim import kernel, session_pb2, vector_pb2
@@ -538,6 +542,261 @@ class ExecuteTest(unittest.TestCase):
                 directory=again,
                 solve=failed,
             )
+
+    def test_a_session_without_its_protobuf_raises_as_solve_does(self) -> None:
+        """A solve program that exits 0 but leaves no session's protobuf, or
+        one that doesn't decode, fails the batch as `kernel.solve` fails,
+        `FileNotFoundError` and `DecodeError`, before the next session."""
+        for script, raised_as in (
+            ("exit 0\n", FileNotFoundError),
+            (
+                'for arg in "$@"; do case $arg in --output=*) out=${arg#--output=};; '
+                'esac; done\nmkdir -p "$(dirname "$out")"\n'
+                "printf '\\377\\377' > \"$out\"\n",
+                DecodeError,
+            ),
+        ):
+            with self.subTest(raised_as=raised_as):
+                broken = _simulator(
+                    self.given.compile, _program(self.directory / "broken", script)
+                )
+                batch = Path(tempfile.mkdtemp(dir=self.directory))
+                with (
+                    mock.patch.object(kernel, "simulator", return_value=broken),
+                    self.assertRaises(raised_as) as raised,
+                ):
+                    kernel.execute(
+                        b"",
+                        cast(pdk_lib.Pdk, None),
+                        "ngspice",
+                        {},
+                        timeout=None,
+                        directory=batch,
+                    )
+                if raised_as is FileNotFoundError:
+                    self.assertEqual(
+                        str(raised.exception),
+                        "[Errno 2] No such file or directory: "
+                        f"'{batch / 'ordinary' / 's1' / kernel.SESSION}'",
+                    )
+
+
+class _Stopped(Exception):
+    """What the test's SIGTERM handler raises."""
+
+
+def _stopped(number: int, frame: object) -> None:
+    raise _Stopped(f"signal {number}")
+
+
+class CancellationTest(unittest.TestCase):
+    """A signal that the caller alone is sent as a program runs, not the
+    program's process group, runs its Python handler within the driver's
+    asks (`sim_driver::ASK_EVERY`, 50 ms); where the handler raises, the
+    program is killed and reaped and the handler's exception raised at
+    once, as `subprocess.run` raised it for the adapter in Python: SIGINT's
+    `KeyboardInterrupt`, and a SIGTERM handler's own exception, each of a
+    program that would run 30 s."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.pid = self.directory / "pid"
+        self.sleeper = _program(
+            self.directory / "sleeper", f'echo "$$" > {self.pid}\nexec sleep 30\n'
+        )
+        for number, handler in (
+            (signal.SIGINT, signal.default_int_handler),
+            (signal.SIGTERM, _stopped),
+        ):
+            self.addCleanup(signal.signal, number, signal.signal(number, handler))
+
+    def interrupted(self, number: int, run: object) -> BaseException:
+        """What `run` raises, sent the signal `number` as its program runs."""
+        assert callable(run)
+        self.pid.unlink(missing_ok=True)
+
+        def send() -> None:
+            deadline = time.monotonic() + 30
+            while not (self.pid.is_file() and self.pid.read_text().endswith("\n")):
+                if time.monotonic() > deadline:
+                    return
+                time.sleep(0.01)
+            os.kill(os.getpid(), number)
+
+        sender = threading.Thread(target=send)
+        started = time.monotonic()
+        sender.start()
+        try:
+            run()
+        except BaseException as error:  # noqa: BLE001
+            raised = error
+        else:
+            self.fail("the program ran to its end")
+        finally:
+            sender.join()
+        self.assertLess(time.monotonic() - started, 10)
+        killed = int(self.pid.read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(killed, 0)
+        return raised
+
+    def test_a_signal_that_raises_stops_the_program_at_once(self) -> None:
+        out = self.directory / "out"
+
+        def solved() -> None:
+            kernel.solve(
+                b"request",
+                [],
+                self.directory,
+                "ngspice",
+                {},
+                timeout=None,
+                directory=out,
+                program=self.sleeper,
+            )
+
+        def compiled() -> None:
+            batch = Path(tempfile.mkdtemp(dir=self.directory))
+            kernel.compile_batch(b"", _simulator(self.sleeper, self.sleeper), batch)
+
+        def executed() -> None:
+            given = _simulator(
+                _program(self.directory / "compile", _COMPILES_ONE), self.sleeper
+            )
+            with mock.patch.object(kernel, "simulator", return_value=given):
+                kernel.execute(
+                    b"",
+                    cast(pdk_lib.Pdk, None),
+                    "ngspice",
+                    {},
+                    timeout=None,
+                    directory=Path(tempfile.mkdtemp(dir=self.directory)),
+                )
+
+        for name, run in (
+            ("solve", solved),
+            ("compile", compiled),
+            ("execute", executed),
+        ):
+            with self.subTest(run=name):
+                self.assertIsInstance(
+                    self.interrupted(signal.SIGINT, run), KeyboardInterrupt
+                )
+                raised = self.interrupted(signal.SIGTERM, run)
+                self.assertIsInstance(raised, _Stopped)
+                self.assertEqual(str(raised), f"signal {int(signal.SIGTERM)}")
+
+
+class InheritedTest(unittest.TestCase):
+    """What a program inherits of its caller, as Python's `subprocess` gave
+    it (`close_fds`, `restore_signals`): no descriptor but the standard
+    streams, and SIGXFSZ, which Python ignores, at its default."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+
+    def run_both(self, script: str) -> list[BaseException | None]:
+        """What the compile program and the solve program of `script` raise,
+        each, or None."""
+        found: list[BaseException | None] = []
+        # The solve program's protobuf, of a command line that names one.
+        written = (
+            'for arg in "$@"; do case $arg in --output=*) out=${arg#--output=};; '
+            'esac; done\nif [ -n "$out" ]; then mkdir -p "$(dirname "$out")"; '
+            'touch "$out"; fi\n'
+        )
+        program = _program(self.directory / "program", script + written)
+        for solving in (False, True):
+            try:
+                if solving:
+                    out = Path(tempfile.mkdtemp(dir=self.directory)) / "out"
+                    kernel.solve(
+                        b"request",
+                        [],
+                        self.directory,
+                        "ngspice",
+                        {},
+                        timeout=None,
+                        directory=out,
+                        program=program,
+                    )
+                else:
+                    batch = Path(tempfile.mkdtemp(dir=self.directory))
+                    kernel.compile_batch(b"", _simulator(program, program), batch)
+                found.append(None)
+            except Exception as error:  # noqa: BLE001
+                found.append(error)
+        return found
+
+    def test_an_inheritable_descriptor_isnt_the_programs(self) -> None:
+        reading, writing = os.pipe()
+        os.dup2(writing, 200, inheritable=True)
+        self.addCleanup(os.close, reading)
+        self.addCleanup(os.close, writing)
+        self.addCleanup(os.close, 200)
+        self.assertEqual(
+            self.run_both(
+                "if [ -e /proc/self/fd/200 ]; then echo 'held 200' >&2; exit 1; fi\n"
+            ),
+            [None, None],
+        )
+
+    def test_a_write_past_the_limit_is_stopped_by_sigxfsz(self) -> None:
+        self.addCleanup(
+            signal.signal, signal.SIGXFSZ, signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        )
+        big = self.directory / "big"
+        raised = self.run_both(
+            f"ulimit -f 1\nexec 3>{big}\ni=0\n"
+            "while [ $i -lt 100 ]; do printf '%01000d' 0 >&3 || exit 7; "
+            "i=$((i+1)); done\n"
+        )
+        self.assertEqual(
+            [(type(error), str(error)) for error in raised],
+            [
+                (OSError, "the compile program was stopped by SIGXFSZ"),
+                (OSError, "the solve program was stopped by SIGXFSZ"),
+            ],
+        )
+
+
+class TemporaryTest(unittest.TestCase):
+    def test_a_request_goes_where_tempfile_would_put_it(self) -> None:
+        """`solve` writes a request's bytes in a directory of its own in the
+        first directory that Python's `tempfile.gettempdir()` would take:
+        past a `TMPDIR` that isn't there, and `TEMP` and `TMP` empty, /tmp."""
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        directory = Path(temporary.name)
+        seen = directory / "seen"
+        program = _program(
+            directory / "solve", f"printf '%s\\n' \"$@\" > {seen}\n" + _SOLVES
+        )
+        with mock.patch.dict(
+            os.environ,
+            {"TMPDIR": str(directory / "missing"), "TEMP": "", "TMP": ""},
+        ):
+            kernel.solve(
+                b"request",
+                [],
+                directory,
+                "ngspice",
+                {},
+                timeout=None,
+                directory=directory / "out",
+                program=program,
+            )
+        (request,) = [
+            line.removeprefix("--request=")
+            for line in seen.read_text().splitlines()
+            if line.startswith("--request=")
+        ]
+        self.assertTrue(request.startswith("/tmp/ledare-solve-"), request)
+        self.assertFalse(Path(request).exists())
 
 
 class ForkTest(unittest.TestCase):

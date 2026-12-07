@@ -36,6 +36,7 @@ pyo3_module(
         "//ledare/spec/measurements:plots_rust",
         "//ledare/spec/runner:decode",
         "@crates//:buffa",
+        "@crates//:libc",
     ],
 )
 

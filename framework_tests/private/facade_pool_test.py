@@ -1,24 +1,32 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The testing facade against a real adaptive pool (proposals/pdk_packages.md,
-"Step 6's gate", the testing facade's case): the simulations of the
-StrongARM's sky130A spec pool's search, its `systematic_offset` test's
-`decision_threshold` brackets, which advance over the pool's stages, each of
-two of its invocations simulated in this process through the facade by the
-PDK's two programs, which the Rust driver runs (ledare/sim/driver.rs), give
-the member key, the labels of what they read and the decoded values that the
+"""The testing facade against pools (proposals/pdk_packages.md, "Step 6's
+gate", the testing facade's case): each simulation of a pool that the test
+holds, simulated in this process through the facade by the PDK's two
+programs, which the Rust driver runs (ledare/sim/driver.rs), gives the
+member key, the labels of what it reads and the decoded values that the
 pool's own results give, read through each stage's index by the runner's
 reader (`_decode.simulation_results`): each alone (`measured.alone`,
 `testing.simulate`) and a stage's together, as a stage of the pool
 (`testing.simulate`, `measured.simulated`). The sessions that hold them may
 differ, as members merge otherwise alone than in the pool's stage; what each
-simulation reads may not."""
+simulation reads may not. Of three pools, each held to what it must show:
+
+- the StrongARM's sky130A spec pool, an adaptive one: its `systematic_offset`
+  test's `decision_threshold` brackets, two of its invocations of every
+  stage that they advance over;
+- the OTA's gf180mcuD spec pool: a session of several members, merged;
+- and a pool of two given stages, compiled and solved by gf180mcuD's
+  programs (//framework_tests/private/reused_pool), whose first stage merges
+  two members and whose second reuses a member of the first, read of the
+  first stage's results, as no block's pool reuses one."""
 
 from __future__ import annotations
 
 import os
 import unittest
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,8 +41,6 @@ from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import _decode, measured, sessions
 from ledare.spec.measurements.framework.decode import kept_results
 from ledare.spec.measurements.testing import testing as facade
-
-_PDK = "sky130A"
 
 # A vector that a simulation reads: its label, its plot's column's name,
 # and its values, its real and its imaginary parts' bytes, the latter empty
@@ -58,7 +64,9 @@ class _Stages:
         return found
 
 
-def _stages() -> _Stages:
+def _stages(variable: str) -> _Stages:
+    """The stages that the listing named by the environment's `variable`
+    lists (`pool_stages`)."""
     found = runfiles.Create()
     assert found is not None
 
@@ -67,7 +75,7 @@ def _stages() -> _Stages:
         assert where is not None, path
         return Path(where)
 
-    listed = Path(found.Rlocation(os.environ["POOL_STAGES"]) or "")
+    listed = Path(found.Rlocation(os.environ[variable]) or "")
     compiled: list[Path] = []
     simulations: list[Path] = []
     results: list[tuple[str, int, Path]] = []
@@ -169,26 +177,31 @@ class _Kept(_Directory):
         return kept_results().directory(set_name) / session
 
 
+@dataclass(frozen=True)
+class _Held:
+    """A simulation that the test held equal: its stage, whether its
+    pool's session merged several members, and whether its member is an
+    earlier stage's."""
+
+    stage: int
+    merged: bool
+    reused: bool
+
+
 class FacadePoolTest(unittest.TestCase):
-    def test_the_facade_reads_what_the_pool_read(self) -> None:
-        stages = _stages()
-        pdk = pdk_testing.load(_PDK)
-        chosen = _searched(stages)
-        searched = 0
-        for number, (compiled, simulations) in enumerate(
-            zip(stages.compiled, stages.simulations, strict=True)
-        ):
+    def held_equal(
+        self, stages: _Stages, pdk_name: str, chosen: dict[int, list[int]]
+    ) -> list[_Held]:
+        """Holds each of `chosen`'s simulations, by its stage and its
+        position, to what the pool's results give of it."""
+        pdk = pdk_testing.load(pdk_name)
+        held: list[_Held] = []
+        for number, positions in sorted(chosen.items()):
+            compiled, simulations = stages.compiled[number], stages.simulations[number]
             index = index_pb2.Compiled.FromString(compiled.read_bytes())
             stage = simulations_pb2.StageSimulations.FromString(
                 simulations.read_bytes()
             )
-            positions = [
-                position
-                for position, simulation in enumerate(stage.simulations)
-                if simulation.invocation in chosen
-            ]
-            if not positions:
-                continue
             raw, _, refusal = _decode.simulation_results(
                 compiled,
                 simulations,
@@ -200,21 +213,21 @@ class FacadePoolTest(unittest.TestCase):
             )
             self.assertIsNone(refusal)
             pooled = [protocol_pb2.SimulationResult.FromString(found) for found in raw]
+            members = Counter((member.set, member.session) for member in index.members)
             planned = [_alone(stage, position) for position in positions]
             fixture = stage.fixtures[stage.simulations[positions[0]].fixture]
             testbench = Block(fixture.testbench)
-            together = facade.simulate(planned, testbench, pdk=_PDK, timeout=600)
+            together = facade.simulate(planned, testbench, pdk=pdk_name, timeout=600)
             in_memory = measured.simulated(planned, fixture, pdk, timeout=600)
             for at, position in enumerate(positions):
                 with self.subTest(stage=number, position=position):
-                    located = index.simulations[position]
-                    member = index.members[located.member]
+                    member = index.members[index.simulations[position].member]
                     expected = _read(pooled[position], _Pooled(stages, index))
                     self.assertTrue(expected and all(expected), expected)
                     alone = measured.alone(planned[at], pdk)
                     self.assertEqual(alone.member.key, member.key)
                     (by_itself,) = facade.simulate(
-                        [planned[at]], testbench, pdk=_PDK, timeout=600
+                        [planned[at]], testbench, pdk=pdk_name, timeout=600
                     )
                     self.assertEqual(_read(by_itself, _Kept()), expected)
                     self.assertEqual(_read(together[at], _Kept()), expected)
@@ -222,9 +235,90 @@ class FacadePoolTest(unittest.TestCase):
                         _held(in_memory, at),
                         [[values for _, *values in read] for read in expected],
                     )
-                    searched += 1
-        self.assertGreater(searched, 0)
-        print(f"facade_pool: {searched} simulations of {sorted(chosen)} held equal")
+                    held.append(
+                        _Held(
+                            stage=number,
+                            merged=members[member.set, member.session] > 1,
+                            reused=member.stage != number,
+                        )
+                    )
+        return held
+
+    def test_an_adaptive_pools_search(self) -> None:
+        stages = _stages("STRONGARM_STAGES")
+        chosen = _searched(stages)
+        held = self.held_equal(
+            stages,
+            "sky130A",
+            {
+                number: [
+                    position
+                    for position, simulation in enumerate(
+                        _stage(stages, number).simulations
+                    )
+                    if simulation.invocation in chosen
+                ]
+                for number in range(len(stages.simulations))
+                if any(
+                    simulation.invocation in chosen
+                    for simulation in _stage(stages, number).simulations
+                )
+            },
+        )
+        # The search's stages, each of its invocations', past the first.
+        self.assertGreaterEqual(len({found.stage for found in held}), 3)
+        print(
+            f"facade_pool: the StrongARM's {len(held)} simulations of {sorted(chosen)}"
+        )
+
+    def test_a_merged_session_of_a_blocks_pool(self) -> None:
+        stages = _stages("OTA_STAGES")
+        index = index_pb2.Compiled.FromString(stages.compiled[0].read_bytes())
+        members = Counter((member.set, member.session) for member in index.members)
+        # The simulations of the first session of several members, in the
+        # stage's order.
+        (merged, _) = next(
+            ((member.set, member.session), at)
+            for at, member in enumerate(index.members)
+            if members[member.set, member.session] > 1
+        )
+        positions = [
+            position
+            for position, located in enumerate(index.simulations)
+            if (
+                index.members[located.member].set,
+                index.members[located.member].session,
+            )
+            == merged
+        ]
+        held = self.held_equal(stages, "gf180mcuD", {0: positions})
+        self.assertTrue(all(found.merged for found in held))
+        self.assertGreaterEqual(
+            len({index.members[index.simulations[at].member].key for at in positions}),
+            2,
+        )
+        print(f"facade_pool: the OTA's {len(held)} simulations of one merged session")
+
+    def test_a_merged_session_and_a_member_of_an_earlier_stage(self) -> None:
+        stages = _stages("REUSED_STAGES")
+        held = self.held_equal(
+            stages,
+            "gf180mcuD",
+            {
+                number: list(range(len(_stage(stages, number).simulations)))
+                for number in range(len(stages.simulations))
+            },
+        )
+        self.assertTrue(any(found.merged for found in held))
+        self.assertTrue(any(found.reused and found.stage == 1 for found in held))
+        print(f"facade_pool: the given stages' {len(held)} simulations")
+
+
+def _stage(stages: _Stages, number: int) -> simulations_pb2.StageSimulations:
+    """The file of simulations of the stage `number`."""
+    return simulations_pb2.StageSimulations.FromString(
+        stages.simulations[number].read_bytes()
+    )
 
 
 def _held(simulated: sessions.Simulated, at: int) -> list[list[list[bytes]]]:

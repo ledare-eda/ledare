@@ -9,15 +9,22 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::ErrorKind;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
+use std::time::{Duration, Instant};
 
 use sim_driver::{
-    Batched, COMPILE_PROGRAM, Error, SOLVE_PROGRAM, Session, Simulator, Solving, classified,
-    compile, execute, signal_name, solve, solve_request,
+    ASK_EVERY, Batched, COMPILE_PROGRAM, Error, SOLVE_PROGRAM, Session, Simulator, Solving,
+    classified, compile, execute, signal_name, solve, solve_request, temporary_in,
 };
+
+/// A caller that never asks the driver to stop.
+fn never() -> bool {
+    false
+}
 
 /// A directory of the test's own, made anew.
 fn scratch(name: &str) -> PathBuf {
@@ -63,6 +70,8 @@ fn described(error: &Error) -> (&'static str, String) {
         Error::Refused(why) => ("refused", why.clone()),
         Error::Machine(why) => ("machine", why.clone()),
         Error::Io { error, path } => ("io", format!("{}: {error}", path.display())),
+        Error::NoTemporary(directories) => ("no temporary", format!("{directories:?}")),
+        Error::Interrupted => ("interrupted", String::new()),
     }
 }
 
@@ -233,7 +242,7 @@ fn compile_gives_the_program_the_batch_interface_and_lists_its_sessions() {
         ),
     );
     let given = simulator(compile_program, "solve".into(), &here);
-    let found = compile(b"simulations", &given, &batch).unwrap();
+    let found = compile(b"simulations", &given, &batch, &mut never).unwrap();
     assert_eq!(
         fs::read_to_string(&seen).unwrap(),
         [
@@ -301,7 +310,7 @@ fn a_program_that_cant_start_is_the_drivers_io() {
     let here = scratch("missing");
     let missing = here.join("missing");
     let given = simulator(missing.clone().into(), "solve".into(), &here);
-    match compile(b"", &given, &here).unwrap_err() {
+    match compile(b"", &given, &here, &mut never).unwrap_err() {
         Error::Io { error, path } => {
             assert_eq!(error.kind(), ErrorKind::NotFound);
             assert_eq!(path, missing);
@@ -309,7 +318,7 @@ fn a_program_that_cant_start_is_the_drivers_io() {
         other => panic!("{other:?}"),
     }
     // Nor a file of the batch that it can't write.
-    match compile(b"", &given, &here.join("absent")).unwrap_err() {
+    match compile(b"", &given, &here.join("absent"), &mut never).unwrap_err() {
         Error::Io { error, path } => {
             assert_eq!(error.kind(), ErrorKind::NotFound);
             assert_eq!(path, here.join("absent/simulations.binpb"));
@@ -359,7 +368,7 @@ fn solve_gives_the_program_the_solvers_contract() {
         directory: &directory,
         program: &solve_program,
     };
-    solve(&solving).unwrap();
+    solve(&solving, &mut never).unwrap();
     assert_eq!(
         fs::read_to_string(&seen).unwrap(),
         [
@@ -379,17 +388,20 @@ fn solve_gives_the_program_the_solvers_contract() {
     // No deadline, no flag.
     fs::remove_file(&seen).unwrap();
     fs::remove_dir_all(&directory).unwrap();
-    solve(&Solving {
-        timeout: None,
-        ..solving
-    })
+    solve(
+        &Solving {
+            timeout: None,
+            ..solving
+        },
+        &mut never,
+    )
     .unwrap();
     assert!(!fs::read_to_string(&seen).unwrap().contains("--timeout-s"));
     // Of a request's bytes: written in a directory of its own, which goes,
     // and the session's protobuf given.
     fs::remove_file(&seen).unwrap();
     fs::remove_dir_all(&directory).unwrap();
-    let written = solve_request(b"bytes", &solving).unwrap();
+    let written = solve_request(b"bytes", &solving, &mut never).unwrap();
     assert_eq!(written, b"bytes");
     let given = fs::read_to_string(&seen).unwrap();
     let file = given
@@ -433,12 +445,12 @@ fn a_session_that_fails_is_its_class_in_the_solve_programs_words() {
             program: &solve_program,
         };
         assert_eq!(
-            described(&solve(&solving).unwrap_err()),
+            described(&solve(&solving, &mut never).unwrap_err()),
             (class, words.to_owned())
         );
         // And of the compile program, which defines no deadline.
         let given = simulator(solve_program.clone(), solve_program.clone(), &here);
-        let (found, said) = described(&compile(b"", &given, &here).unwrap_err());
+        let (found, said) = described(&compile(b"", &given, &here, &mut never).unwrap_err());
         match class {
             "timed out" => assert_eq!(
                 (found, said.as_str()),
@@ -476,7 +488,7 @@ fn execute_solves_each_session_in_its_sets_directory_in_order() {
     let seen = here.join("seen");
     let given = simulator(compile_program, recording_solve(&here, &seen), &here);
     let mut asked = Vec::new();
-    let found = execute(b"", &given, &batch, |session: Batched<'_>| {
+    let found = execute(b"", &given, &batch, &mut never, |session: Batched<'_>| {
         asked.push((
             session.set,
             session.name.to_owned(),
@@ -487,16 +499,19 @@ fn execute_solves_each_session_in_its_sets_directory_in_order() {
         ));
         // Its set's directory is made before its sessions are solved.
         assert!(session.directory.parent().unwrap().is_dir());
-        solve(&Solving {
-            request: session.request,
-            plots: &session.session.plots,
-            model_root: session.model_root,
-            ngspice: OsStr::new("ngspice"),
-            environment: &[],
-            timeout: None,
-            directory: session.directory,
-            program: &given.solve,
-        })
+        solve(
+            &Solving {
+                request: session.request,
+                plots: &session.session.plots,
+                model_root: session.model_root,
+                ngspice: OsStr::new("ngspice"),
+                environment: &[],
+                timeout: None,
+                directory: session.directory,
+                program: &given.solve,
+            },
+            &mut never,
+        )
     })
     .unwrap();
     assert_eq!(
@@ -551,7 +566,7 @@ fn execute_solves_each_session_in_its_sets_directory_in_order() {
     let again = here.join("again");
     fs::create_dir(&again).unwrap();
     let mut solved = 0;
-    let error = execute(&[], &given, &again, |session: Batched<'_>| {
+    let error = execute(&[], &given, &again, &mut never, |session: Batched<'_>| {
         if session.session.name == "s2" {
             return Err(Error::Failed("s2 failed".to_owned()));
         }
@@ -564,12 +579,159 @@ fn execute_solves_each_session_in_its_sets_directory_in_order() {
     assert!(again.join("ordinary").is_dir());
     assert!(!again.join("mismatch").exists());
     // A set's directory that is there already is the driver's own I/O.
-    let error = execute(b"", &given, &again, |_: Batched<'_>| Ok::<(), Error>(())).unwrap_err();
+    let error = execute(b"", &given, &again, &mut never, |_: Batched<'_>| {
+        Ok::<(), Error>(())
+    })
+    .unwrap_err();
     match error {
         Error::Io { error, path } => {
             assert_eq!(error.kind(), ErrorKind::AlreadyExists);
             assert_eq!(path, again.join("ordinary"));
         }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A solving of `program`, a stand-in, of `request`, into `directory`.
+fn stand_in<'a>(program: &'a OsStr, request: &'a Path, directory: &'a Path) -> Solving<'a> {
+    Solving {
+        request,
+        plots: &[],
+        model_root: Path::new("/models"),
+        ngspice: OsStr::new("ngspice"),
+        environment: &[],
+        timeout: None,
+        directory,
+        program,
+    }
+}
+
+/// Whether the process `pid` is gone, reaped: no signal reaches it.
+fn gone(pid: i32) -> bool {
+    // SAFETY: signal 0 sends nothing.
+    let sent = unsafe { libc::kill(pid, 0) };
+    sent != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
+#[test]
+fn a_program_that_its_caller_stops_is_killed_and_reaped_at_once() {
+    let here = scratch("stopped");
+    let pid = here.join("pid");
+    let sleeper = program(
+        &here.join("sleeper"),
+        &format!("echo \"$$\" > {pid}\nexec sleep 30\n", pid = pid.display()),
+    );
+    let request = here.join("request.binpb");
+    fs::write(&request, b"request").unwrap();
+    let directory = here.join("session");
+    for solving in [true, false] {
+        let _ = fs::remove_file(&pid);
+        let started = Instant::now();
+        let mut asked = 0;
+        // The caller asks to stop once the program has started.
+        let mut stop = || {
+            asked += 1;
+            pid.exists() && fs::read_to_string(&pid).unwrap().ends_with('\n')
+        };
+        let error = if solving {
+            solve(&stand_in(&sleeper, &request, &directory), &mut stop).unwrap_err()
+        } else {
+            let given = simulator(sleeper.clone(), sleeper.clone(), &here);
+            compile(b"", &given, &here, &mut stop).unwrap_err()
+        };
+        assert_eq!(described(&error).0, "interrupted");
+        // Within a few asks, not the program's 30 s.
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(asked >= 1);
+        let killed: i32 = fs::read_to_string(&pid).unwrap().trim().parse().unwrap();
+        assert!(gone(killed), "{killed} is still there, or a zombie");
+    }
+    // A caller that doesn't stop it is asked as it runs, and the program
+    // runs to its end.
+    let brief = program(&here.join("brief"), "sleep 0.3\n");
+    let mut asked = 0;
+    let mut stop = || {
+        asked += 1;
+        false
+    };
+    let given = simulator(brief.clone(), brief, &here);
+    compile(b"", &given, &here, &mut stop).unwrap();
+    assert!(
+        asked >= 2,
+        "asked {asked} times in 0.3 s, every {ASK_EVERY:?}"
+    );
+}
+
+#[test]
+fn a_program_gets_no_descriptor_of_its_caller_but_the_standard_streams() {
+    let here = scratch("descriptors");
+    // A descriptor that a child would inherit, as Python's
+    // `os.set_inheritable` makes one.
+    let file = fs::File::create(here.join("held")).unwrap();
+    // SAFETY: `dup2` of a descriptor that `file` holds open.
+    assert_eq!(unsafe { libc::dup2(file.as_raw_fd(), 200) }, 200);
+    let checks = program(
+        &here.join("checks"),
+        "if [ -e /proc/self/fd/200 ]; then echo 'held 200' >&2; exit 1; fi\n",
+    );
+    let given = simulator(checks.clone(), checks.clone(), &here);
+    let outcome = compile(b"", &given, &here, &mut never);
+    // SAFETY: closes the descriptor that `dup2` made.
+    unsafe { libc::close(200) };
+    outcome.unwrap();
+}
+
+#[test]
+fn a_program_gets_sigxfsz_at_its_default_where_its_caller_ignores_it() {
+    let here = scratch("sigxfsz");
+    // Python ignores SIGXFSZ, and so the caller that this test plays.
+    // SAFETY: sets a signal's disposition, in a test of one thread.
+    let before = unsafe { libc::signal(libc::SIGXFSZ, libc::SIG_IGN) };
+    // A program that writes past its limit of 512 bytes, which SIGXFSZ
+    // stops at its default, where it would fail with EFBIG ignored.
+    let writes = program(
+        &here.join("writes"),
+        &format!(
+            "ulimit -f 1\nexec 3>{big}\ni=0\nwhile [ $i -lt 100 ]; do \
+             printf '%01000d' 0 >&3 || exit 7; i=$((i+1)); done\n",
+            big = here.join("big").display()
+        ),
+    );
+    let request = here.join("request.binpb");
+    fs::write(&request, b"request").unwrap();
+    let directory = here.join("session");
+    let outcome = solve(&stand_in(&writes, &request, &directory), &mut never);
+    // SAFETY: restores the disposition that it changed.
+    unsafe { libc::signal(libc::SIGXFSZ, before) };
+    assert_eq!(
+        described(&outcome.unwrap_err()),
+        (
+            "machine",
+            "the solve program was stopped by SIGXFSZ".to_owned()
+        )
+    );
+}
+
+#[test]
+fn a_temporary_directory_is_made_in_the_first_directory_that_takes_it() {
+    let here = scratch("temporary");
+    let missing = here.join("missing");
+    let made = temporary_in(&[missing.clone(), here.clone()]).unwrap();
+    assert_eq!(made.parent(), Some(here.as_path()));
+    assert!(made.is_dir());
+    assert!(
+        made.file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("ledare-solve-")
+    );
+    match temporary_in(std::slice::from_ref(&missing)).unwrap_err() {
+        Error::NoTemporary(tried) => assert_eq!(tried, vec![missing]),
         other => panic!("{other:?}"),
     }
 }

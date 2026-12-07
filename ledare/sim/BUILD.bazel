@@ -148,6 +148,10 @@ rust_test(
     name = "driver_test",
     size = "small",
     srcs = ["driver_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md), and as two of its tests change
+    # the process's descriptors and a signal's disposition.
+    args = ["--test-threads=1"],
     edition = RUST_EDITION,
     deps = [
         ":driver",
@@ -192,6 +196,7 @@ py_test(
         ":vector_py_pb2",
         "//ledare/pdk",
         "//ledare/toolbox/ngspice:request_py_pb2",
+        "//third_party/python:protobuf",
     ],
 )
 

@@ -4349,33 +4349,48 @@ py_test(
     ],
 )
 
-# The StrongARM's sky130A spec pool's stages, as its readers are given them:
-# its search, `decision_threshold`, advances over its four stages.
-pool_stages(
-    name = "strongarm_sky130A_stages",
-    testonly = True,
-    pool = "//blocks/strongarm:strongarm_sky130A_simulations",
-)
+# Real pools' stages, as their readers are given them, which
+# facade_pool_test holds the testing facade to: the StrongARM's sky130A spec
+# pool, whose search, `decision_threshold`, advances over its stages, and the
+# OTA's gf180mcuD spec pool, whose stage merges members into sessions.
+[
+    pool_stages(
+        name = name,
+        testonly = True,
+        pool = pool,
+    )
+    for name, pool in {
+        "ota_gf180mcuD_stages": "//blocks/ota:ota_gf180mcuD_simulations",
+        "strongarm_sky130A_stages": "//blocks/strongarm:strongarm_sky130A_simulations",
+    }.items()
+]
 
-# The testing facade against a real adaptive pool (proposals/pdk_packages.md,
-# "Step 6's gate", the testing facade's case): each simulation of the
-# StrongARM's sky130A search, of every stage, simulated in process through
-# the facade by the Rust driver of the PDK's two programs, alone and as its
-# stage together, gives the member key, the labels and the values that the
-# pool's own results give, read through each stage's index
-# (facade_pool_test.py): two invocations of the search, 8 simulations, each
-# simulated three ways. Building the pool simulates it, as its spec check's
-# test does anyway. 58 s alone, at cpu=8 beside nothing else (2026-12-07), so
-# medium.
+# The testing facade against pools (proposals/pdk_packages.md, "Step 6's
+# gate", the testing facade's case): each simulation that it holds,
+# simulated in process through the facade by the Rust driver of the PDK's
+# two programs, alone and as its stage together, gives the member key, the
+# labels and the values that the pool's own results give, read through each
+# stage's index (facade_pool_test.py): of the StrongARM's search, two
+# invocations over three stages, 8 simulations; of the OTA's pool, one
+# merged session; and of two given stages, whose second reuses a member of
+# the first, as no block's pool does (reused_pool). Building the blocks'
+# pools simulates them, as their spec checks' tests do anyway. 55 s alone,
+# at cpu=8 beside nothing else (2026-12-07), so medium.
 py_test(
     name = "facade_pool_test",
     size = "medium",
     srcs = ["facade_pool_test.py"],
     data = [
+        ":ota_gf180mcuD_stages",
         ":strongarm_sky130A_stages",
+        "//framework_tests/private/reused_pool:stages",
         "//third_party/ngspice",
     ],
-    env = {"POOL_STAGES": "$(rlocationpath :strongarm_sky130A_stages)"},
+    env = {
+        "OTA_STAGES": "$(rlocationpath :ota_gf180mcuD_stages)",
+        "REUSED_STAGES": "$(rlocationpath //framework_tests/private/reused_pool:stages)",
+        "STRONGARM_STAGES": "$(rlocationpath :strongarm_sky130A_stages)",
+    },
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare:runfiles",
@@ -4389,6 +4404,7 @@ py_test(
         "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/framework:sessions",
         "//ledare/spec/measurements/testing",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_library",
         "@pypi//numpy",
         "@rules_python//python/runfiles",

@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A pool of two given stages whose second reuses a member of its first, and
+# whose first merges two members into one session, compiled by gf180mcuD's
+# compile program and solved by its solve program (`compiled_pool`), for the
+# testing facade's test against pools (//framework_tests/private:
+# facade_pool_test): no block's pool reuses a member of an earlier stage.
+
+load("//framework_tests/private:pool_first.bzl", "given_pool_stages")
+load("//ledare/spec:simulation.bzl", "compiled_pool")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+    default_visibility = ["//framework_tests/private:__pkg__"],
+)
+
+[
+    binary_proto(
+        name = "simulations_%d" % stage,
+        src = "simulations_%d.txtpb" % stage,
+        out = "simulations_%d.binpb" % stage,
+        message = "ledare.sim.StageSimulations",
+        proto = "//ledare/sim:simulations_proto",
+    )
+    for stage in range(2)
+]
+
+compiled_pool(
+    name = "pool",
+    pdk = "//pdks/gf180mcuD",
+    simulations = [
+        ":simulations_0",
+        ":simulations_1",
+    ],
+)
+
+# Its stages, as a reader is given them (`given_pool_stages`).
+given_pool_stages(
+    name = "stages",
+    results = [
+        ":pool_results_0",
+        ":pool_results_1",
+    ],
+    rounds = [
+        ":pool_plan_0",
+        ":pool_plan_1",
+    ],
+    simulations = [
+        ":simulations_0",
+        ":simulations_1",
+    ],
+)
+
+license_check(name = "license_query")
