@@ -184,7 +184,10 @@ proto_library(
 py_proto_library(
     name = "quantity_test_py_pb2",
     testonly = True,
-    visibility = ["//ledare:__pkg__"],
+    visibility = [
+        "//ledare:__pkg__",
+        "//ledare/spec/measurements:__pkg__",
+    ],
     deps = [":quantity_test_proto"],
 )
 

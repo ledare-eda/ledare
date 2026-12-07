@@ -147,14 +147,25 @@ def check(message: Message, source: str) -> None:
     unit, and a unit of its field's dimension (`(ledare.dimension)`), or any
     unit where that is "any". A Quantity field that states no dimension, or
     a level as one, is an error of its message's type."""
-    _raise(source, _problems(message, "", whole=False))
+    _raise(source, _problems(message, "", whole=False, exact=False))
+
+
+def check_result(message: Message, source: str) -> None:
+    """Raises QuantityError, naming `source` and the fields, unless each
+    quantity that `message`, a measurement type's result, holds, in its
+    nested messages, repeated fields, maps and the extensions that it sets
+    too, has both its value and its unit, and that unit is the exact unit
+    string that its field's `(ledare.dimension)` states, or any valid unit
+    where that is "any". A Quantity field that states no dimension, or a
+    level as one, is an error of its message's type."""
+    _raise(source, _problems(message, "", whole=False, exact=True))
 
 
 def check_quantity(value: Quantity, dimension: str, source: str) -> None:
     """Raises QuantityError, naming `source`, unless `value` has both its
     value and its unit, and a unit of `dimension`, or any unit where that
     is "any", as `check` holds each quantity of a message."""
-    found = list(_quantity_problems(value, dimension, source, whole=False))
+    found = list(_quantity_problems(value, dimension, source, whole=False, exact=False))
     if found:
         raise QuantityError("; ".join(found))
 
@@ -167,7 +178,7 @@ def check_override(changes: Message, source: str) -> None:
     (`parameters.replaced`). A quantity merges whole, so that a variant's
     `{"value": 100}` over a file's `{ value: 40 unit: "dB" }` is refused
     rather than read as 100 dB."""
-    _raise(source, _problems(changes, "", whole=True))
+    _raise(source, _problems(changes, "", whole=True, exact=False))
 
 
 def check_values(
@@ -211,12 +222,14 @@ def _dimension(field: FieldDescriptor) -> str:
     return dimension
 
 
-def _problems(message: Message, path: str, whole: bool) -> Iterator[str]:
+def _problems(message: Message, path: str, whole: bool, exact: bool) -> Iterator[str]:
     """What is wrong with each quantity that `message` holds, by its field's
     path (`stages[1].max_delay`, `dimensions['w']`, an extension's as text
     names it, `[ledare.quantity_test.load]`); with `whole`, as an
-    override's. Its fields, and the extensions that it sets, which its
-    descriptor doesn't list."""
+    override's; with `exact`, as a measurement type's result, whose
+    quantities must be in the exact unit string their field states. Its
+    fields, and the extensions that it sets, which its descriptor doesn't
+    list."""
     descriptor = message.DESCRIPTOR
     assert descriptor is not None
     extensions = [field for field, _ in message.ListFields() if field.is_extension]
@@ -239,12 +252,12 @@ def _problems(message: Message, path: str, whole: bool) -> Iterator[str]:
                 continue
             quantities = _is_quantity(entry)
             dimension = _dimension(field) if quantities else ""
-            for key, item in value.items():
+            for key, item in sorted(value.items()):
                 at = f"{where}[{key!r}]"
                 if quantities:
-                    yield from _quantity_problems(item, dimension, at, whole)
+                    yield from _quantity_problems(item, dimension, at, whole, exact)
                 else:
-                    yield from _problems(item, at, whole)
+                    yield from _problems(item, at, whole, exact)
             continue
         if field.is_repeated:
             items = [(f"{where}[{i}]", item) for i, item in enumerate(value)]
@@ -256,10 +269,10 @@ def _problems(message: Message, path: str, whole: bool) -> Iterator[str]:
         if _is_quantity(nested):
             dimension = _dimension(field)
             for at, item in items:
-                yield from _quantity_problems(item, dimension, at, whole)
+                yield from _quantity_problems(item, dimension, at, whole, exact)
         else:
             for at, item in items:
-                yield from _problems(item, at, whole)
+                yield from _problems(item, at, whole, exact)
 
 
 def _value_problems(values: object, message: Descriptor, path: str) -> Iterator[str]:
@@ -344,9 +357,11 @@ def _double(number: int) -> float:
 
 
 def _quantity_problems(
-    quantity: Quantity, dimension: str, where: str, whole: bool
+    quantity: Quantity, dimension: str, where: str, whole: bool, exact: bool
 ) -> Iterator[str]:
-    """What is wrong with `quantity`, at `where` in a field of `dimension`."""
+    """What is wrong with `quantity`, at `where` in a field of `dimension`;
+    with `exact`, the quantity's unit string must equal `dimension` unless
+    `dimension` is "any"."""
     missing = [name for name in ("value", "unit") if not quantity.HasField(name)]
     if missing:
         without = " and ".join(f"its {name}" for name in missing)
@@ -362,3 +377,17 @@ def _quantity_problems(
         _quantity.of_dimension(quantity.unit, dimension)
     except ValueError as error:
         yield f"{where}: {error}"
+        return
+    if exact and dimension != ANY and quantity.unit != dimension:
+        if _quantity.kind(quantity.unit) == "level":
+            yield (
+                f'{where} is in "{quantity.unit}", a level, where its field states '
+                f'"{dimension}": return it in "{dimension}", and let the spec state '
+                f'its limit in "{quantity.unit}"'
+            )
+        else:
+            yield (
+                f'{where} is in "{quantity.unit}", where its field states '
+                f'"{dimension}": return it in "{dimension}", or state '
+                f'[(ledare.dimension) = "{quantity.unit}"] on the field'
+            )

@@ -624,12 +624,15 @@ pub fn named_elements<'p>(
 /// map field and key that it read, where it read a key of a field of the
 /// message itself, which a role of the same name may bind;
 /// whether it is a number's field, not a quantity's, as Python reads
-/// a float; and the collection that it reads across, where it reads one.
+/// a float; whether it is an exact length (`ledare.Length`) or a PDK
+/// `*_nm` integer, typed here in `m` while the runner reads it in `nm`;
+/// and the collection that it reads across, where it reads one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub unit: String,
     pub keyed: Option<(String, String)>,
     pub number: bool,
+    pub length: bool,
     pub crossed: Option<Crossed>,
     /// Whether it reads a bool, a condition, which only an expectation that
     /// holds conditions true reads (`read_condition`); its unit is none.
@@ -878,11 +881,12 @@ fn walk_fields(
             )),
             Some(dimension) => Ok(dimension.to_string()),
         };
-        let figure = |unit: Result<String, String>, crossed: Option<Crossed>| {
+        let figure = |unit: Result<String, String>, crossed: Option<Crossed>, length: bool| {
             unit.map(|unit| Reading {
                 unit,
                 keyed: None,
                 number: false,
+                length,
                 crossed,
                 condition: false,
             })
@@ -906,11 +910,11 @@ fn walk_fields(
         match field_type(pool, found) {
             FieldType::Quantity(dimension) => {
                 ends(&named, "a quantity", after)?;
-                return figure(quantity(dimension, &named), crossed);
+                return figure(quantity(dimension, &named), crossed, false);
             }
             FieldType::Integer(_) if is_nanometres(of, first) => {
                 ends(&named, "a length", after)?;
-                return figure(Ok("m".to_string()), crossed);
+                return figure(Ok("m".to_string()), crossed, true);
             }
             FieldType::Real | FieldType::Integer(_) => {
                 ends(&named, "a number", after)?;
@@ -918,6 +922,7 @@ fn walk_fields(
                     unit: "1".to_string(),
                     keyed: None,
                     number: true,
+                    length: false,
                     crossed,
                     condition: false,
                 });
@@ -935,7 +940,7 @@ fn walk_fields(
                     let keyed = format!("{named}[{}]", crate::print::quote(key));
                     ends(&keyed, "a quantity", &after[1..])?;
                     let unit = quantity(dimension, &named);
-                    return figure(unit, crossed);
+                    return figure(unit, crossed, false);
                 }
                 let example = match next {
                     Some(part) => part.clone(),
@@ -951,7 +956,7 @@ fn walk_fields(
                     "a map of quantities, each element a quantity",
                     after,
                 )?;
-                return figure(quantity(dimension, &named), crossed);
+                return figure(quantity(dimension, &named), crossed, false);
             }
             FieldType::QuantityList(dimension) => {
                 if key.is_some() {
@@ -961,7 +966,7 @@ fn walk_fields(
                 }
                 if cross == Across::Whole && index.is_none() {
                     return whole(&named, slice.is_some(), after, at)
-                        .and_then(|crossed| figure(quantity(dimension, &named), crossed));
+                        .and_then(|crossed| figure(quantity(dimension, &named), crossed, false));
                 }
                 let remaining = if index.is_some() {
                     &after[1..]
@@ -976,7 +981,7 @@ fn walk_fields(
                     "a list of quantities, each element a quantity",
                     remaining,
                 )?;
-                return figure(quantity(dimension, &named), crossed);
+                return figure(quantity(dimension, &named), crossed, false);
             }
             FieldType::MessageMap(value) => {
                 if cross == Across::Whole && key.is_none() {
@@ -1024,7 +1029,7 @@ fn walk_fields(
                     .expect("a list's elements' message is its pool's");
                 if element == LENGTH && cross == Across::Whole && index.is_none() {
                     return whole(&named, slice.is_some(), after, at)
-                        .and_then(|crossed| figure(Ok("m".to_string()), crossed));
+                        .and_then(|crossed| figure(Ok("m".to_string()), crossed, true));
                 }
                 if let Some(index) = index {
                     named = format!("{named}[{index}]");
@@ -1047,7 +1052,7 @@ fn walk_fields(
                         "{named} is a length, which an expression reads whole, as a quantity of length"
                     ));
                 }
-                return figure(Ok("m".to_string()), crossed);
+                return figure(Ok("m".to_string()), crossed, true);
             }
             FieldType::Message(name) => {
                 descriptor = pool
@@ -1061,6 +1066,7 @@ fn walk_fields(
                     unit: String::new(),
                     keyed: None,
                     number: false,
+                    length: false,
                     crossed,
                     condition: true,
                 });
@@ -1101,12 +1107,13 @@ fn walk_fields(
                 let length = matches!(list, FieldType::IntegerList(_)) && is_nanometres(of, first);
                 let element = |crossed: Option<Crossed>| {
                     if length {
-                        figure(Ok("m".to_string()), crossed)
+                        figure(Ok("m".to_string()), crossed, true)
                     } else {
                         Ok(Reading {
                             unit: "1".to_string(),
                             keyed: None,
                             number: true,
+                            length: false,
                             crossed,
                             condition: false,
                         })
@@ -1175,6 +1182,7 @@ fn element_length(
         unit: "m".to_string(),
         keyed: None,
         number: false,
+        length: true,
         crossed,
         condition: false,
     })

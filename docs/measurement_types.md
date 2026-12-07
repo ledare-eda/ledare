@@ -28,10 +28,12 @@ A type is tested by running it as its program.
 
 A type is a module with a class, and a proto file of its schemas: its parameters
 message, whose quantities state their dimensions and whose fields of the roles'
-messages are its interface, and its result message. No field of its parameters
-is named `at` or `doc`, which an instance's call takes as the format's own, its
-condition and its doc ([bench_format.md](bench_format.md#measurements)); the
-checker refuses a type that has one. A bench sets the kinds of field that
+messages are its interface, and its result message, whose quantity fields state
+the exact unit string that the type returns for each figure through
+`(ledare.dimension)`. No field of its parameters is named `at` or `doc`, which
+an instance's call takes as the format's own, its condition and its doc
+([bench_format.md](bench_format.md#measurements)); the checker refuses a type
+that has one. A bench sets the kinds of field that
 [bench_format.md](bench_format.md#measurements) lists, quantities, numbers,
 bools, strings and roles, and lists of quantities, numbers and roles; a field of
 another kind keeps its default when a bench calls the type. A type holds no
@@ -159,27 +161,32 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 
 - **`extract`** gives the result from `results.sessions`, each simulation's
   `Result`s (`measurement_type.Result`, requiring `AnalysisResult.ground`) in
-  its plan's order. It gives each figure as a quantity in the unit in which it
-  computes it, leaves unset a figure that it can't find, as a unity-gain
-  frequency where the gain never falls to 1, and raises for results that it
-  can't read at all. It reads no condition: what it needs beside its results is
-  a parameter, or a role's value in the fixture. A `Result` reads the vectors of
-  the solver's plot that its result names, of the plot's file or of memory alike
-  ([The program](#the-program)), and reads a vector only when the type first
-  asks for it. Its length, its `repr` and its ground's zeros are the points that
-  the result states, which open no file. Two `Result`s are equal where their
-  values, ground, nets, sources, probes and noise spectra are, whichever
-  positions of their plots their values are at, the values compared bit for bit:
-  NaNs of the same bits are equal, and `0.0` and `-0.0` are not. Two whose
-  messages are alike, naming one plot and the same vector of it for each series,
-  through readers whose plots keep their values, the program's reader of files
-  kept in place, or another of the same directories kept in place, or one reader
-  of memory, are equal without reading it; otherwise, as of files read by
-  copies, or where their messages differ, as in their ground or in the vectors
-  that they name, two `Result`s are compared by their ground, nets, sources,
-  probes and spectra and then by their values, read of their plots. A `Result`
-  keeps a copy of its message as it was given, so changing that message after
-  makes no difference to it.
+  its plan's order. It gives each quantity figure in the exact unit string
+  stated by its field's `(ledare.dimension)` (never a level, since a dimension
+  may not be a level; a spec that holds a figure as a level states its limit in
+  the level, into which the expectation converts the value; a field of `"any"`
+  takes any valid unit). The program refuses a result whose quantity is in any
+  other unit string — even one of the same dimension — naming the type, the
+  field's path, both units and what to change. It leaves unset a figure that it
+  can't find, as a unity-gain frequency where the gain never falls to 1, and
+  raises for results that it can't read at all. It reads no condition: what it
+  needs beside its results is a parameter, or a role's value in the fixture. A
+  `Result` reads the vectors of the solver's plot that its result names, of the
+  plot's file or of memory alike ([The program](#the-program)), and reads a
+  vector only when the type first asks for it. Its length, its `repr` and its
+  ground's zeros are the points that the result states, which open no file. Two
+  `Result`s are equal where their values, ground, nets, sources, probes and
+  noise spectra are, whichever positions of their plots their values are at, the
+  values compared bit for bit: NaNs of the same bits are equal, and `0.0` and
+  `-0.0` are not. Two whose messages are alike, naming one plot and the same
+  vector of it for each series, through readers whose plots keep their values,
+  the program's reader of files kept in place, or another of the same
+  directories kept in place, or one reader of memory, are equal without reading
+  it; otherwise, as of files read by copies, or where their messages differ, as
+  in their ground or in the vectors that they name, two `Result`s are compared
+  by their ground, nets, sources, probes and spectra and then by their values,
+  read of their plots. A `Result` keeps a copy of its message as it was given,
+  so changing that message after makes no difference to it.
 
 ## Ledare's library
 
@@ -710,8 +717,16 @@ Those directories have limits:
   plots in place and require that nothing modifies or truncates them while the
   process lives.
 
-A type's tests written against an earlier Ledare need these changes:
+A type and its tests written against an earlier Ledare need these changes:
 
+- **A result's quantities are returned in their fields' stated units**: each
+  quantity figure of a measurement type's result must be returned in the exact
+  unit string stated by its field's `(ledare.dimension)` (a field of `"any"` is
+  unchanged). A downstream type that returns another unit than its field states
+  now fails when it returns, with a message naming the type, the field's path,
+  both units and what to change (return it in the field's unit, or state the
+  returned unit on the field; for a level, return it in the field's linear unit
+  and let the spec state its limit in the level).
 - **Vectors are named by Ledare's labels**, in simulated and synthetic plots
   alike, never by ngspice's names: a DC sweep is `sweep`, not `v(v-sweep)`; a
   source's current is `i(VDD)`, not `i(vvdd)`; a probe's voltage is

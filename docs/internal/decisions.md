@@ -331,8 +331,12 @@ a value and its unit, whose field states its dimension
 that it names.** A new proto field of a figure, anywhere in Ledare, is one: an
 aspect fails the build on a `Quantity` field without its dimension, the loader
 refuses a quantity of another dimension, and expectations take nothing else, a
-functional check aside. Exact sizes that layout code reads stay `ledare.Length`
-and `ledare.Ratio`. [Details](decisions/specs.md#quantities-and-units);
+functional check aside. On a measurement type's result message,
+`(ledare.dimension)` also states the exact unit string the type returns
+(`quantity.check_result`), so the spec checker types a measure's quantity
+figures in their exact units. Exact sizes that layout code reads stay
+`ledare.Length` and `ledare.Ratio`.
+[Details](decisions/specs.md#quantities-and-units);
 [expectations](decisions/specs.md#expectations).
 
 **Specs record values, limits and margins at declared conditions.** Expectations

@@ -26,6 +26,8 @@ message Requirements {
   ledare.Quantity temperature = 8 [(ledare.dimension) = "degC"];
   ledare.Quantity drift = 9 [(ledare.dimension) = "dB/K"];
   ledare.Quantity fraction = 10 [(ledare.dimension) = "1"];
+  map<string, ledare.Quantity> voltages = 11 [(ledare.dimension) = "V"];
+  map<string, Stage> named_stages = 12;
 
   extensions 100 to 199;
 }

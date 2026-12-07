@@ -17,6 +17,7 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import testing as pdk_testing
+from ledare.quantity import quantity_test_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -405,12 +406,94 @@ class RequestTest(unittest.TestCase):
             (Quantity(value=1.0, unit="V"), "extracted a Quantity, not its result"),
             (
                 AmplifierOffsetResult(offset=Quantity(value=1.0, unit="A")),
-                "offset",
+                '_Gives: offset: "A" is no unit of dimension "V"',
+            ),
+            (
+                AmplifierOffsetResult(offset=Quantity(value=1.0, unit="mV")),
+                '_Gives: offset is in "mV", where its field states "V": return it in '
+                '"V", or state [(ledare.dimension) = "mV"] on the field',
             ),
         ):
             with self.subTest(words=words):
                 request = _request(_offset(), "extract")
                 error = _error(_answer(_Gives(given), request))
+                self.assertIn(words, error)
+
+    def test_an_extraction_holds_every_quantity_to_its_fields_unit(self) -> None:
+        """`_checked` refuses a quantity in another unit of its field's
+        dimension in nested messages, repeated fields and maps too, while
+        leaving `any` open to any valid unit."""
+
+        class _GivesComplex:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.Requirements
+
+            def __init__(self, given: quantity_test_pb2.Requirements) -> None:
+                self.given = given
+
+            def plan(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.Requirements:
+                return self.given
+
+        good = quantity_test_pb2.Requirements(
+            min_gain=Quantity(value=100.0, unit="V/V"),
+            currents=[Quantity(value=1e-6, unit="A")],
+            stage=quantity_test_pb2.Stage(max_delay=Quantity(value=1e-9, unit="s")),
+            voltages={"out": Quantity(value=0.9, unit="V")},
+            condition=Quantity(value=40.0, unit="dB"),
+            dimensions={"w": Quantity(value=2.0, unit="um")},
+        )
+        response = _answer(_GivesComplex(good), _request(_offset(), "extract"))
+        self.assertEqual(unpack(response.result, quantity_test_pb2.Requirements), good)
+        for given, words in (
+            (
+                quantity_test_pb2.Requirements(
+                    min_gain=Quantity(value=40.0, unit="dB")
+                ),
+                '_GivesComplex: min_gain is in "dB", a level, where its field states '
+                '"V/V": return it in "V/V", and let the spec state its limit in "dB"',
+            ),
+            (
+                quantity_test_pb2.Requirements(
+                    currents=[Quantity(value=1e-6, unit="uA")]
+                ),
+                '_GivesComplex: currents[0] is in "uA", where its field states "A": '
+                'return it in "A", or state [(ledare.dimension) = "uA"] on the field',
+            ),
+            (
+                quantity_test_pb2.Requirements(
+                    stage=quantity_test_pb2.Stage(
+                        max_delay=Quantity(value=1.0, unit="ns")
+                    )
+                ),
+                '_GivesComplex: stage.max_delay is in "ns", where its field states '
+                '"s": return it in "s", or state [(ledare.dimension) = "ns"] on the '
+                "field",
+            ),
+            (
+                quantity_test_pb2.Requirements(
+                    voltages={"out": Quantity(value=900.0, unit="mV")}
+                ),
+                "_GivesComplex: voltages['out'] is in \"mV\", where its field states "
+                '"V": return it in "V", or state [(ledare.dimension) = "mV"] on the '
+                "field",
+            ),
+        ):
+            with self.subTest(words=words):
+                error = _error(
+                    _answer(_GivesComplex(given), _request(_offset(), "extract"))
+                )
                 self.assertIn(words, error)
 
     def test_a_type_of_one_stage_plans_no_step(self) -> None:

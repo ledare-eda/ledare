@@ -136,15 +136,16 @@ def _simulations(
 
 def _checked(measurement_type: MeasurementType[Any, Any], result: object) -> Message:
     """`result`, which the type extracted, if it is a message of its result
-    type whose every quantity has its value and its unit, of its field's
-    dimension (`quantity.check`); raises ProtocolError otherwise."""
+    type whose every quantity has its value and its unit, the exact unit
+    that its field's `(ledare.dimension)` states (`quantity.check_result`);
+    raises ProtocolError or QuantityError otherwise."""
     kind = measurement_type.result
     if not isinstance(result, kind):
         raise ProtocolError(
             f"{type(measurement_type).__name__} extracted a "
             f"{type(result).__name__}, not its result, a {kind.__name__}"
         )
-    quantity.check(result, type(measurement_type).__name__)
+    quantity.check_result(result, type(measurement_type).__name__)
     return result
 
 

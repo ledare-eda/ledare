@@ -23,6 +23,13 @@ extend google.protobuf.FieldOptions {
   // "any" where it differs from record to record. quantity.py's `check`
   // refuses a quantity of another dimension, and a Quantity field without
   // the option.
+  //
+  // On a measurement type's result message, this also states the exact unit
+  // string that the type returns for the field (never a level; "any" keeps
+  // any valid unit). `quantity.check_result`, which `program.py`'s `_checked`
+  // calls, refuses any other unit string, so the spec checker types a
+  // measure's quantity figures in their exact units. Fields of requirements,
+  // parameters and PDK files keep the dimension rule above.
   string dimension = 50003;
 }
 

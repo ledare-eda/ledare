@@ -424,7 +424,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "at_least(loop.phase_margin, r().min_phase_margin",
             "at_least(loop.phase_margin, r().min_unity_gain_frequency",
             &[
-                "spec:40:45: phase_margin's value is in rad and its limit in Hz, two dimensions: hold a figure to a limit of its own dimension",
+                "spec:40:45: phase_margin's value is in deg and its limit in Hz, two dimensions: hold a figure to a limit of its own dimension",
             ],
         ),
         (
