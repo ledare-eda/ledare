@@ -504,6 +504,7 @@ rust_test(
     name = "finishing_hierarchy_test",
     size = "small",
     srcs = ["finishing_hierarchy_test.rs"],
+    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
@@ -530,6 +531,10 @@ rust_test(
         "//ledare/layout/statements:statements_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/guidelines:guidelines_rust",
+        "//ledare/signoff/records:records_rust",
+        "//third_party/drc:report_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",

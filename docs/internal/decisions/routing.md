@@ -81,6 +81,7 @@ drawing, and no statement of the cell's explains it. The pass never reaches
 through a child's cut onto a conductor that the cell's own metal doesn't draw
 (leaving the child's metal and records there as the child judged them), and
 conversely judges every child end whose far station the cell's own metal reaches
+— or that the cell's own metal creates by bridging separate foreign pieces —
 even without overlapping the cut, matching the exact ownership rule that
 `record_end_pads` and `guidelines` enforce; it fills the notch that a pad would
 leave beside more of its net, routed, drawn directly or a child's alike

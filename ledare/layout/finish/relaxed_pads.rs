@@ -27,7 +27,7 @@ use geometry::Rect;
 use joined::Joined;
 use meeting::spanned;
 use relaxed_fill::{
-    COVERED, Drawn, Reading, draws_end, end_pad_reach, end_pad_window, landings_in_layers,
+    COVERED, Drawn, Reading, draws_end, end_pad_reach, end_pad_window, has_end, landings_in_layers,
     notch_fill, notched, on_pin, pad_blocker, same_near,
 };
 use relaxed_room::{
@@ -191,6 +191,7 @@ pub struct NetShapes {
     /// child shapes.
     own_near: Near,
     own_places: Vec<usize>,
+    own_layers: HashSet<String>,
     components: RefCell<HashMap<String, Components>>,
 }
 
@@ -216,6 +217,7 @@ fn about(near: &Near, layer: &str, rect: &Rect) -> Vec<usize> {
 struct Components {
     parent: HashMap<usize, usize>,
     members: HashMap<usize, Vec<usize>>,
+    has_own: HashMap<usize, bool>,
 }
 
 /// Counts `steps` of the components' work (`JOINS`).
@@ -243,6 +245,7 @@ impl Components {
         for &place in places {
             components.parent.insert(place, place);
             components.members.insert(place, vec![place]);
+            components.has_own.insert(place, all[place].own);
             let rect = all[place].shape.rect;
             let class = *classes.entry(rect).or_insert_with(|| {
                 boxes.push(rect);
@@ -286,6 +289,7 @@ impl Components {
     fn add(&mut self, place: usize, layer: &str, all: &[Scoped], near: &Near) -> bool {
         self.parent.insert(place, place);
         self.members.insert(place, vec![place]);
+        self.has_own.insert(place, all[place].own);
         let rect = &all[place].shape.rect;
         let mut first_root: Option<usize> = None;
         let mut merged = false;
@@ -332,6 +336,9 @@ impl Components {
         self.parent.insert(gone, keep);
         let moved = self.members.remove(&gone).unwrap_or_default();
         self.members.entry(keep).or_default().extend(moved);
+        if self.has_own.remove(&gone).unwrap_or(false) {
+            self.has_own.insert(keep, true);
+        }
     }
 }
 
@@ -365,6 +372,7 @@ impl NetShapes {
                 ..shape.shape.clone()
             });
             self.own_places.push(place);
+            self.own_layers.insert(layer.clone());
         }
         self.by_layer.entry(layer.clone()).or_default().push(place);
         self.all.push(shape);
@@ -387,6 +395,65 @@ impl NetShapes {
     /// All of them, in their order.
     pub fn all(&self) -> &[Scoped] {
         &self.all
+    }
+
+    fn has_own_on_layer(&self, layer: &str) -> bool {
+        self.own_layers.contains(layer)
+    }
+
+    /// Whether any connected component of `layer` overlapping `cut` contains
+    /// at least one `own == true` shape (even if that own shape lies outside
+    /// `end_pad_reach`, e.g., a remote bridge joining two foreign pieces).
+    fn own_in_component_at(&self, layer: &str, cut: &Rect) -> bool {
+        if !self.has_own_on_layer(layer) {
+            return false;
+        }
+        let mut built = self.components.borrow_mut();
+        let components = built.entry(layer.to_string()).or_insert_with(|| {
+            let places = self.by_layer.get(layer).map_or(&[][..], Vec::as_slice);
+            Components::built(places, &self.all)
+        });
+        for place in about(&self.near, layer, cut) {
+            let r = &self.all[place].shape.rect;
+            if r.x0 < cut.x1 && cut.x0 < r.x1 && r.y0 < cut.y1 && cut.y0 < r.y1 {
+                let root = components.root(place);
+                if components.has_own.get(&root).copied().unwrap_or(false) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// All foreign (`own == false`) rectangles of `layer` belonging to the
+    /// assembled connected component(s) overlapping `cut`, so callers can
+    /// compare the foreign-only reading against the assembled reading.
+    fn foreign_in_component_at(&self, layer: &str, cut: &Rect) -> Vec<Rect> {
+        let mut built = self.components.borrow_mut();
+        let components = built.entry(layer.to_string()).or_insert_with(|| {
+            let places = self.by_layer.get(layer).map_or(&[][..], Vec::as_slice);
+            Components::built(places, &self.all)
+        });
+        let mut roots: Vec<usize> = Vec::new();
+        let mut seen: HashSet<usize> = HashSet::new();
+        for place in about(&self.near, layer, cut) {
+            let r = &self.all[place].shape.rect;
+            if r.x0 < cut.x1 && cut.x0 < r.x1 && r.y0 < cut.y1 && cut.y0 < r.y1 {
+                let root = components.root(place);
+                if seen.insert(root) {
+                    roots.push(root);
+                }
+            }
+        }
+        let mut foreign = Vec::new();
+        for root in roots {
+            for &place in &components.members[&root] {
+                if !self.all[place].own {
+                    foreign.push(self.all[place].shape.rect);
+                }
+            }
+        }
+        foreign
     }
 }
 
@@ -547,7 +614,13 @@ impl<E> Candidates<E> for Landings<'_> {
             self.directed,
             at.shape.metal(),
             shapes,
-            |layer| at.own || own_near_cut(shapes, self.reading, layer, &at.shape.rect),
+            |layer| {
+                at.own
+                    || (shapes.has_own_on_layer(layer)
+                        && (own_near_cut(shapes, self.reading, layer, &at.shape.rect)
+                            || (self.reading == Reading::EndPads
+                                && shapes.own_in_component_at(layer, &at.shape.rect))))
+            },
         )?;
         #[cfg(test)]
         EACH_READING.with(|each| {
@@ -555,30 +628,52 @@ impl<E> Candidates<E> for Landings<'_> {
             each.borrow_mut().push(inspected);
         });
         let net = &at.shape.net;
-        Ok(found
-            .into_iter()
-            .filter(|(layer, line, _, _)| {
-                at.own || own_draws(shapes, self.reading, layer, line, &at.shape.rect)
-            })
-            .map(|(layer, line, pad, scope)| {
-                let kept = |rect: Rect| Kept {
-                    layer: layer.clone(),
-                    rect,
-                    net: net.clone(),
-                    relaxed_strip: false,
-                };
-                let line_own = scope.is_empty();
-                (
-                    Scoped {
-                        shape: kept(line),
-                        scope,
-                        source: 0,
-                        own: line_own,
-                    },
-                    Scoped::made(kept(pad)),
-                )
-            })
-            .collect())
+        let mut foreign_by_layer: HashMap<String, Vec<Rect>> = HashMap::new();
+        let mut kept_landings = Vec::new();
+        for (layer, line, pad, scope) in found {
+            let owned = if at.own || own_draws(shapes, self.reading, &layer, &line, &at.shape.rect)
+            {
+                true
+            } else if self.reading == Reading::EndPads {
+                // If the parent's own metal bridged or extended foreign pieces
+                // to create an end that the foreign-only geometry did not have
+                // (even without covering the far station itself), the parent
+                // must judge that newly created end.
+                let foreign = foreign_by_layer
+                    .entry(layer.clone())
+                    .or_insert_with(|| shapes.foreign_in_component_at(&layer, &at.shape.rect));
+                !has_end(
+                    tech,
+                    &at.shape.layer,
+                    &at.shape.rect,
+                    &layer,
+                    foreign,
+                    line.height() > line.width(),
+                )?
+            } else {
+                false
+            };
+            if !owned {
+                continue;
+            }
+            let kept = |rect: Rect| Kept {
+                layer: layer.clone(),
+                rect,
+                net: net.clone(),
+                relaxed_strip: false,
+            };
+            let line_own = scope.is_empty();
+            kept_landings.push((
+                Scoped {
+                    shape: kept(line),
+                    scope,
+                    source: 0,
+                    own: line_own,
+                },
+                Scoped::made(kept(pad)),
+            ));
+        }
+        Ok(kept_landings)
     }
 }
 
@@ -1272,18 +1367,28 @@ struct RoundState {
     by_net: Nets,
     decided: Decided,
     added_shapes: HashSet<Kept>,
-    /// Ends whose pad was intentionally withdrawn (either overwritten by a
-    /// later round's failure or withdrawn by `withdrawn_notches`), never
-    /// reopened during post-withdrawal re-judging.
+    /// Ends whose pad was intentionally withdrawn by `withdrawn_notches`,
+    /// never reopened during post-withdrawal re-judging.
     withdrawn_keys: HashSet<EndKey>,
+    /// Ends whose previously drawn pad was overwritten by a later round's
+    /// padless outcome, paired with the rejected replacement pad so
+    /// `reconcile_surviving` can revalidate whether the blocker still holds
+    /// against the surviving geometry.
+    replaced_pads: HashMap<EndKey, Kept>,
 }
 
 impl RoundState {
-    /// Records `outcome` under `k`, marking `k` as intentionally withdrawn
-    /// when a padless outcome replaces a previously drawn pad.
-    fn record(&mut self, k: EndKey, outcome: EndPad) {
-        if outcome.pad.is_none() && self.decided.get(&k).is_some_and(|prev| prev.pad.is_some()) {
-            self.withdrawn_keys.insert(k.clone());
+    /// Records `outcome` under `k`. When a padless outcome replaces a
+    /// previously drawn pad, remembers `rejected_pad` so reconciliation can
+    /// keep permanent replacement blockers (such as `lower` against an
+    /// obstacle) while revalidating blockers caused by vanished provisional pads.
+    fn record(&mut self, k: EndKey, outcome: EndPad, rejected_pad: Option<&Kept>) {
+        if outcome.pad.is_some() {
+            self.replaced_pads.remove(&k);
+        } else if self.decided.get(&k).is_some_and(|prev| prev.pad.is_some())
+            && let Some(pad) = rejected_pad
+        {
+            self.replaced_pads.insert(k.clone(), pad.clone());
         }
         self.decided.insert(k, outcome);
     }
@@ -1402,7 +1507,7 @@ fn run_rounds<E>(
     candidates: &mut dyn Candidates<E>,
     discover: &mut Option<Discover<'_>>,
     state: &mut RoundState,
-    only_undecided_keys: bool,
+    is_retry: bool,
     initial_active: Option<Vec<usize>>,
 ) -> Result<(), Stop<E>> {
     let images = options.images;
@@ -1447,7 +1552,6 @@ fn run_rounds<E>(
             for (line, pad) in candidates.read(tech, number, cut, shapes)? {
                 let fresh = match state.decided.get(&key(cut, &line)) {
                     None => true,
-                    Some(_) if only_undecided_keys => false,
                     Some(outcome) => outcome.line.shape != line.shape,
                 };
                 if fresh {
@@ -1490,10 +1594,9 @@ fn run_rounds<E>(
                     {
                         continue;
                     }
-                    let reopen = state
-                        .decided
-                        .get(&partner_key)
-                        .is_some_and(|o| o.pad.is_none() && o.why == NO_IMAGE_PAD);
+                    let reopen = state.decided.get(&partner_key).is_some_and(|o| {
+                        o.pad.is_none() && matches!(o.why.as_str(), NO_IMAGE_PAD | AMBIGUOUS_IMAGE)
+                    });
                     if reopen && reopened_cuts.insert(partner_idx) {
                         let shapes = state.by_net.get(&partner_cut.shape.net);
                         for (line, pad) in
@@ -1502,10 +1605,10 @@ fn run_rounds<E>(
                             let k = key(partner_cut, &line);
                             if !in_found.contains(&k)
                                 && !state.withdrawn_keys.contains(&k)
-                                && state
-                                    .decided
-                                    .get(&k)
-                                    .is_some_and(|o| o.pad.is_none() && o.why == NO_IMAGE_PAD)
+                                && state.decided.get(&k).is_some_and(|o| {
+                                    o.pad.is_none()
+                                        && matches!(o.why.as_str(), NO_IMAGE_PAD | AMBIGUOUS_IMAGE)
+                                })
                             {
                                 in_found.insert(k);
                                 found.push((partner_idx, partner_cut.clone(), line, pad));
@@ -1557,13 +1660,17 @@ fn run_rounds<E>(
             let group: Vec<&Found> = mirror_group.numbers.iter().map(|&n| &found[n]).collect();
             let (_, cut, line, _) = group[0];
             if !mirror_group.closed {
-                for (n, c, l, _) in &group {
-                    state.record(key(c, l), pad_of(*n, l, AMBIGUOUS_IMAGE));
+                for (n, c, l, p) in &group {
+                    state.record(key(c, l), pad_of(*n, l, AMBIGUOUS_IMAGE), Some(&p.shape));
                 }
                 continue;
             }
             if group.len() == 1 && image_of(&cut.shape.net) != cut.shape.net {
-                state.record(key(cut, line), pad_of(group[0].0, line, NO_IMAGE_PAD));
+                state.record(
+                    key(cut, line),
+                    pad_of(group[0].0, line, NO_IMAGE_PAD),
+                    Some(&group[0].3.shape),
+                );
                 continue;
             }
             let covered: Vec<bool> = group
@@ -1574,14 +1681,14 @@ fn run_rounds<E>(
                 // A member that a statement covers is its; a foreign one, a
                 // subcell's, that only its mirror image's statement keeps
                 // unpadded is kept by the mirror alone (`IMAGE_STATED`).
-                for ((n, c, l, _), own) in group.iter().zip(&covered) {
+                for ((n, c, l, p), own) in group.iter().zip(&covered) {
                     let blocked = *own || (c.scope.is_empty() && l.scope.is_empty());
                     let why = if blocked {
                         options.stated_why
                     } else {
                         IMAGE_STATED
                     };
-                    state.record(key(c, l), pad_of(*n, l, why));
+                    state.record(key(c, l), pad_of(*n, l, why), Some(&p.shape));
                 }
                 continue;
             }
@@ -1622,13 +1729,13 @@ fn run_rounds<E>(
                 }
             }
             if blocked(&whys) {
-                for ((n, c, l, _), why) in group.iter().zip(&whys) {
+                for ((n, c, l, p), why) in group.iter().zip(&whys) {
                     let why = if why.is_empty() {
                         IMAGE_PAD_BLOCKED
                     } else {
                         why.as_str()
                     };
-                    state.record(key(c, l), pad_of(*n, l, why));
+                    state.record(key(c, l), pad_of(*n, l, why), Some(&p.shape));
                 }
                 continue;
             }
@@ -1662,14 +1769,14 @@ fn run_rounds<E>(
                     // A member that the statement covers is its; a foreign one
                     // that only its image's statement keeps unfilled is kept
                     // by its partner (`PARTNER_FILL_STATED`).
-                    for ((n, c, l, _), own) in group.iter().zip(&kept) {
+                    for ((n, c, l, p), own) in group.iter().zip(&kept) {
                         let held = *own || (c.scope.is_empty() && l.scope.is_empty());
                         let why = if held {
                             STATED_FILL
                         } else {
                             PARTNER_FILL_STATED
                         };
-                        state.record(key(c, l), pad_of(*n, l, why));
+                        state.record(key(c, l), pad_of(*n, l, why), Some(&p.shape));
                     }
                     continue;
                 }
@@ -1686,8 +1793,8 @@ fn run_rounds<E>(
                 }
             }
             if !why.is_empty() {
-                for (n, c, l, _) in &group {
-                    state.record(key(c, l), pad_of(*n, l, &why));
+                for (n, c, l, p) in &group {
+                    state.record(key(c, l), pad_of(*n, l, &why), Some(&p.shape));
                 }
                 continue;
             }
@@ -1742,7 +1849,7 @@ fn run_rounds<E>(
                         fills: proposal.fills.clone(),
                     },
                 };
-                state.record(key(c, l), outcome);
+                state.record(key(c, l), outcome, Some(&p.shape));
             }
             if left.is_none() {
                 let fresh: Vec<Kept> = proposal
@@ -1784,7 +1891,7 @@ fn run_rounds<E>(
                             next_affected.push(idx);
                         }
                     }
-                    let track_late = round >= 4 || only_undecided_keys;
+                    let track_late = round >= 4 || is_retry;
                     let shape_net = shape.shape.net.clone();
                     let shape_rect = shape.shape.rect;
                     let merged = state.by_net.push_checking_merge(shape, track_late);
@@ -1811,7 +1918,7 @@ fn run_rounds<E>(
         if !added {
             break;
         }
-        if round >= 4 || only_undecided_keys {
+        if round >= 4 || is_retry {
             if next_affected.is_empty() {
                 break;
             }
@@ -1855,6 +1962,7 @@ fn end_pads_core<E>(
         decided: Decided::default(),
         added_shapes: HashSet::new(),
         withdrawn_keys: HashSet::new(),
+        replaced_pads: HashMap::new(),
     };
     let key = |cut: &Scoped, line: &Scoped| -> EndKey {
         (
@@ -1878,6 +1986,7 @@ fn end_pads_core<E>(
         None,
     )?;
     let mut withdrawn_keys = state.withdrawn_keys;
+    let mut replaced_pads = state.replaced_pads;
     let before = state.decided.into_sorted();
     let had_pad: HashSet<EndKey> = before
         .iter()
@@ -1902,6 +2011,22 @@ fn end_pads_core<E>(
             }
         }
     }
+    type OutcomeSnapshot = Vec<(usize, String, bool, Option<Rect>, String)>;
+    let outcome_snapshot = |list: &[EndPad]| -> OutcomeSnapshot {
+        list.iter()
+            .map(|o| {
+                (
+                    o.cut,
+                    o.line.shape.layer.clone(),
+                    vertical(&o.line.shape),
+                    o.pad.as_ref().map(|p| p.shape.rect),
+                    o.why.clone(),
+                )
+            })
+            .collect()
+    };
+    let mut seen_snapshots: HashSet<OutcomeSnapshot> = HashSet::new();
+    seen_snapshots.insert(outcome_snapshot(&outcomes));
     let axes = stated_axes(&room.bbox, images);
     let image_of = |net: &str| -> String { images.get(net).cloned().unwrap_or_else(|| net.into()) };
     let mut added_shapes = state.added_shapes;
@@ -1922,6 +2047,7 @@ fn end_pads_core<E>(
             obstacles,
             &added_shapes,
             &withdrawn_keys,
+            &replaced_pads,
             candidates,
         )?;
         if unjudged_cuts.is_empty() || pass >= 4 + 4 * cuts.len().max(1) {
@@ -1951,6 +2077,7 @@ fn end_pads_core<E>(
             decided,
             added_shapes: drawn,
             withdrawn_keys,
+            replaced_pads,
         };
         run_rounds(
             tech,
@@ -1967,6 +2094,7 @@ fn end_pads_core<E>(
             Some(active),
         )?;
         withdrawn_keys = retry.withdrawn_keys;
+        replaced_pads = retry.replaced_pads;
         added_shapes = retry.added_shapes;
         let before = retry.decided.into_sorted();
         let had_pad: HashSet<EndKey> = before
@@ -1992,16 +2120,32 @@ fn end_pads_core<E>(
                 }
             }
         }
+        if !seen_snapshots.insert(outcome_snapshot(&outcomes)) {
+            let Surviving { kept, .. } = reconcile_surviving(
+                tech,
+                room_tech,
+                room,
+                &outcomes,
+                cuts,
+                &ordered,
+                obstacles,
+                &HashSet::new(),
+                &withdrawn_keys,
+                &replaced_pads,
+                candidates,
+            )?;
+            return Ok(kept);
+        }
     }
 }
 
 /// Reconciles `outcomes` with the surviving drawing (`obstacles` plus the pads
 /// and fills that survived the rounds and `withdrawn_notches`): drops padless
 /// outcomes whose end the surviving drawing no longer reads; when any round
-/// pad/fill did not survive, keeps intentional withdrawals (`withdrawn_keys`)
-/// and still-covered `COVERED` outcomes, reopens non-withdrawn padless
-/// outcomes (whose geometry-dependent blockers or mirror-partner decisions may
-/// have been caused by the disappeared pads), and returns all cut indices whose
+/// pad/fill did not survive, keeps intentional withdrawals (`withdrawn_keys`),
+/// still-blocked replacement failures (`replaced_pads`), and still-covered
+/// `COVERED` outcomes, reopens padless outcomes whose blocking geometry or
+/// mirror-partner decisions disappeared, and returns all cut indices whose
 /// surviving ends are not yet represented in `kept` for full re-judging (the
 /// old relaxed_rules.py's `_still_ends`).
 #[allow(clippy::too_many_arguments)]
@@ -2015,6 +2159,7 @@ fn reconcile_surviving<E>(
     obstacles: &[Scoped],
     added_shapes: &HashSet<Kept>,
     withdrawn_keys: &HashSet<EndKey>,
+    replaced_pads: &HashMap<EndKey, Kept>,
     candidates: &mut dyn Candidates<E>,
 ) -> Result<Surviving, Stop<E>> {
     let mut by_net = Nets::of(obstacles);
@@ -2095,11 +2240,44 @@ fn reconcile_surviving<E>(
         }
         if withdrawn_keys.contains(&end_key) {
             ensure_read(outcome.cut, &mut read_cache, candidates)?;
-            if read_cache[&outcome.cut]
+            if let Some((surviving_line, _)) = read_cache[&outcome.cut]
                 .iter()
-                .any(|(l, _)| (l.shape.layer.as_str(), vertical(&l.shape)) == want)
+                .find(|(l, _)| (l.shape.layer.as_str(), vertical(&l.shape)) == want)
             {
-                kept.push(outcome.clone());
+                let mut updated = outcome.clone();
+                updated.line = surviving_line.clone();
+                kept.push(updated);
+            }
+            continue;
+        }
+        if let Some(rejected_pad) = replaced_pads.get(&end_key) {
+            let near = surviving_near
+                .as_ref()
+                .expect("near built when shapes_dropped");
+            let current_why = pad_blocker(room_tech, room, rejected_pad.metal(), near)?;
+            let still_blocked = if !current_why.is_empty() {
+                current_why == outcome.why
+            } else if outcome.why == PLATE_SPACE {
+                near_plate(
+                    room_tech,
+                    room,
+                    &rejected_pad.layer,
+                    &[rejected_pad.rect],
+                    near,
+                )?
+            } else {
+                false
+            };
+            if still_blocked {
+                ensure_read(outcome.cut, &mut read_cache, candidates)?;
+                if let Some((surviving_line, _)) = read_cache[&outcome.cut]
+                    .iter()
+                    .find(|(l, _)| (l.shape.layer.as_str(), vertical(&l.shape)) == want)
+                {
+                    let mut updated = outcome.clone();
+                    updated.line = surviving_line.clone();
+                    kept.push(updated);
+                }
             }
         }
     }

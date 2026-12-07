@@ -2998,6 +2998,7 @@ fn exposed_end_after_withdrawal_is_rejudged_not_stamped_with_unrelated_blocker()
         &obstacles,
         &added_shapes,
         &HashSet::new(),
+        &HashMap::new(),
         &mut reading,
     )
     .expect("reconcile_surviving");
@@ -3538,5 +3539,291 @@ fn mirror_partner_with_no_image_pad_is_reopened_with_exposed_member() {
     assert!(
         p_outcome.pad.is_some() && q_outcome.pad.is_some(),
         "mirror pair (p, q) must reopen and draw both pads together: p={p_outcome:?}, q={q_outcome:?}"
+    );
+}
+
+#[test]
+fn replacement_pad_blocker_from_disappeared_provisional_pad_is_revalidated() {
+    // Variant of `spacing_blocker_from_disappeared_provisional_pad_is_revalidated`
+    // where `b` ALREADY drew a smaller pad in round 1 (`Some(P_b1)`), then in
+    // round 2 `b`'s replacement pad (`P_b2`) collided with `upper`'s provisional
+    // round-1 pad (`Some -> None` with `SPACING`). Once `upper`'s pad is
+    // withdrawn, `reconcile_surviving` sees `P_b2` is no longer blocked against
+    // the surviving geometry and re-judges `b` so `b` draws its pad, while
+    // `a_lower` (whose replacement is still blocked by permanent obstacle `y`)
+    // keeps `SPACING`.
+    struct TwoStageB {
+        inner: Read,
+        b_cut: usize,
+        b_line1: Scoped,
+        b_pad1: Scoped,
+        b_line2: Scoped,
+        b_pad2: Scoped,
+    }
+    impl Candidates<Infallible> for TwoStageB {
+        fn read(
+            &mut self,
+            tech: &Tech,
+            cut: usize,
+            at: &Scoped,
+            shapes: &NetShapes,
+        ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+            if cut != self.b_cut {
+                return self.inner.read(tech, cut, at, shapes);
+            }
+            let has_pad1 = shapes.all().iter().any(|s| s.shape == self.b_pad1.shape);
+            if has_pad1 {
+                Ok(vec![(self.b_line2.clone(), self.b_pad2.clone())])
+            } else {
+                Ok(vec![(self.b_line1.clone(), self.b_pad1.clone())])
+            }
+        }
+    }
+
+    let gf = gf();
+    let lower = s("via1", -130, -35, 130, 225, "a");
+    let upper = s("via1", -130, 485, 130, 745, "a");
+    let strip = Kept {
+        relaxed_strip: true,
+        ..s("m1", -180, -95, 180, 220, "a")
+    };
+    // `b` is at [540, 800] x [485, 745] with m1 [540, 800] x [425, 1400]:
+    // - round 1 `b_pad1` [480, 860] x [425, 805] clears `upper`'s round-1 pad
+    //   (x1 = 190 -> gap 290 >= 260) AND `upper`'s round-2 pad (x1 = 250 ->
+    //   gap 230... keep `b_m1` at x0 = 560, `b_pad1` x0 = 510 -> clears 250 by 260);
+    // - round 2 replacement `b_pad2` [430, 890] x [425, 805] collides with
+    //   `upper`'s provisional round-1 pad (x1 = 190 -> gap 240 < 260 -> SPACING),
+    //   but clears `a`'s surviving obstacle (x1 = 130 -> gap 300 >= 260).
+    let b_cut = s("via1", 560, 485, 820, 745, "b");
+    let b_m1 = s("m1", 560, 425, 820, 1400, "b");
+    let b_line1 = own(s("m1", 560, 425, 820, 1400, "b"));
+    let b_pad1 = own(s("m1", 510, 425, 880, 805, "b"));
+    let b_line2 = own(s("m1", 510, 425, 880, 1400, "b"));
+    let b_pad2 = own(s("m1", 430, 425, 910, 805, "b"));
+    let cuts = [own(lower.clone()), own(upper.clone()), own(b_cut.clone())];
+    let obstacles = ordered(vec![
+        own(strip),
+        own(s("m1", -130, -95, 130, 805, "a")),
+        own(s("m1", 270, -740, 530, -340, "y")),
+        own(lower),
+        own(upper),
+        own(b_cut),
+        own(b_m1),
+    ]);
+    let images = HashMap::new();
+    let mut cand = TwoStageB {
+        inner: Read(Reading::EndPads),
+        b_cut: 2,
+        b_line1,
+        b_pad1,
+        b_line2,
+        b_pad2,
+    };
+    let found = end_pads(
+        &gf,
+        &gf,
+        &room(BOX),
+        &cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut cand,
+    )
+    .expect("end_pads");
+    let b_outcome = found.iter().find(|o| o.cut == 2).expect("outcome for b");
+    assert!(
+        b_outcome.pad.is_some() && b_outcome.why.is_empty(),
+        "b must draw its pad after upper's provisional pad disappears: {found:?}"
+    );
+    let a_lower = found
+        .iter()
+        .find(|o| o.cut == 0)
+        .expect("outcome for lower");
+    let a_upper = found
+        .iter()
+        .find(|o| o.cut == 1)
+        .expect("outcome for upper");
+    assert_eq!(a_lower.why, SPACING);
+    assert_eq!(a_upper.why, UNCOVERED_NOTCH);
+}
+
+#[test]
+fn late_fourth_mirror_member_reopens_ambiguous_image_group() {
+    // Four mirrored corners across both x = 0 and y = 0 (`images["a"] = "b"`):
+    // round 1 has only three corners readable -> all three receive
+    // `AMBIGUOUS_IMAGE`. A trigger cut's round-1 pad discovers the fourth
+    // corner for round 2; reopening the `AMBIGUOUS_IMAGE` partners together
+    // with the fourth corner closes the mirror group so all four draw pads.
+    let gf = gf();
+    let corner = |net: &str, x: i64, y: i64| {
+        let cut = own(s("via1", x - 130, y - 130, x + 130, y + 130, net));
+        let line = if y > 0 {
+            own(s("m1", x - 140, y - 190, x + 140, y + 1000, net))
+        } else {
+            own(s("m1", x - 140, y - 1000, x + 140, y + 190, net))
+        };
+        (cut, line)
+    };
+    let (c0, l0) = corner("a", -1000, -1000);
+    let (c1, l1) = corner("b", 1000, -1000);
+    let (c2, l2) = corner("b", -1000, 1000);
+    let (c3, l3) = corner("a", 1000, 1000);
+    // An independent trigger cut on net `t` (self-mirrored: `images` omits `t`)
+    // whose round-1 pad discovers the 4th corner `c3` for round 2.
+    let (t_cut, t_line) = via1("t", 0);
+    let mut cuts = vec![t_cut.clone(), c0.clone(), c1.clone(), c2.clone()];
+    let obstacles = ordered(vec![t_cut, t_line, c0, l0, c1, l1, c2, l2, c3.clone(), l3]);
+    let images = HashMap::from([
+        ("a".to_string(), "b".to_string()),
+        ("b".to_string(), "a".to_string()),
+    ]);
+    let mut discover = |added: &Kept| -> Vec<Scoped> {
+        if added.net == "t" {
+            vec![c3.clone()]
+        } else {
+            Vec::new()
+        }
+    };
+    let found = end_pads_discovering(
+        &gf,
+        &gf,
+        &room(Rect::new(-4000, -4000, 4000, 4000)),
+        &mut cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+        &mut discover,
+    )
+    .expect("end_pads_discovering");
+    let mut corner_outcomes: Vec<(usize, bool, &str)> = found
+        .iter()
+        .filter(|o| o.cut >= 1)
+        .map(|o| (o.cut, o.pad.is_some(), o.why.as_str()))
+        .collect();
+    corner_outcomes.sort_by_key(|o| o.0);
+    assert_eq!(
+        corner_outcomes,
+        vec![(1, true, ""), (2, true, ""), (3, true, ""), (4, true, ""),],
+        "all four mirror corners must draw pads once the fourth corner closes the group: {found:?}"
+    );
+}
+
+#[test]
+fn retry_pass_converges_past_round_one_on_reopened_twin_vias() {
+    // A twin-via pair on a narrow 260 nm m1 strip must run multiple rounds to
+    // converge (round 1: 380 nm pads -> round 2: 500 nm -> round 3: 620 nm).
+    // When judged in a post-withdrawal retry pass:
+    //   1. Unobstructed, the retry pass must run past round 1 all the way to
+    //      the converged 620 nm pads (90..710), never freezing undersized
+    //      round-1 pads (210..590).
+    //   2. When a static obstacle blocks the round-3 620 nm pad (90..710) with
+    //      SPACING (while leaving room for 380 nm and 500 nm), both vias must
+    //      fail with SPACING and terminate at the fixed point rather than
+    //      freezing undersized round-1 pads.
+    let gf = gf();
+    let lower = s("via1", 270, 830, 530, 1090, "y");
+    let upper = s("via1", 270, 1350, 530, 1610, "y");
+    let y_m1 = s("m1", 270, 770, 530, 1670, "y");
+
+    // Subcase A: trigger a real withdrawal on unrelated net `a` while hiding
+    // the twin vias until reconciliation so they are judged solely in retry.
+    struct HideUntilRetry {
+        inner: Read,
+        hidden: [usize; 2],
+        hide_calls: [usize; 2],
+    }
+    impl Candidates<Infallible> for HideUntilRetry {
+        fn read(
+            &mut self,
+            tech: &Tech,
+            cut: usize,
+            at: &Scoped,
+            shapes: &NetShapes,
+        ) -> Result<Vec<(Scoped, Scoped)>, Stop<Infallible>> {
+            for (slot, &target) in self.hidden.iter().enumerate() {
+                if cut == target && self.hide_calls[slot] > 0 {
+                    self.hide_calls[slot] -= 1;
+                    return Ok(Vec::new());
+                }
+            }
+            self.inner.read(tech, cut, at, shapes)
+        }
+    }
+
+    let a_lower = s("via1", -3130, -35, -2870, 225, "a");
+    let a_upper = s("via1", -3130, 485, -2870, 745, "a");
+    let a_strip = Kept {
+        relaxed_strip: true,
+        ..s("m1", -3180, -95, -2820, 220, "a")
+    };
+    let cuts = [
+        own(a_lower.clone()),
+        own(a_upper.clone()),
+        own(lower.clone()),
+        own(upper.clone()),
+    ];
+    let obstacles = ordered(vec![
+        own(a_strip),
+        own(s("m1", -3130, -95, -2870, 805, "a")),
+        own(s("m1", -2730, -740, -2470, -340, "z")),
+        own(a_lower),
+        own(a_upper),
+        own(y_m1.clone()),
+        own(lower.clone()),
+        own(upper.clone()),
+    ]);
+    let images = HashMap::new();
+    let mut hidden_retry = HideUntilRetry {
+        inner: Read(Reading::EndPads),
+        hidden: [2, 3],
+        hide_calls: [2, 2],
+    };
+    let found_retry = end_pads(
+        &gf,
+        &gf,
+        &room(Rect::new(-5000, -2000, 3000, 3000)),
+        &cuts,
+        &obstacles,
+        &options(&images, &[]),
+        &mut hidden_retry,
+    )
+    .expect("end_pads retry unobstructed");
+    let twin_retry: Vec<(usize, Option<Rect>, &str)> = found_retry
+        .iter()
+        .filter(|o| o.cut >= 2)
+        .map(|o| (o.cut, o.pad.as_ref().map(|p| p.shape.rect), o.why.as_str()))
+        .collect();
+    assert_eq!(
+        twin_retry,
+        vec![
+            (2, Some(Rect::new(90, 770, 710, 1150)), ""),
+            (3, Some(Rect::new(90, 1290, 710, 1670)), ""),
+        ],
+        "twin vias judged in retry must converge to 620 nm pads: {found_retry:?}"
+    );
+
+    // Subcase B: static obstacle `q` at x1 = -160 leaves room for round-1
+    // (210..590) and round-2 (150..650) pads, but blocks round-3 (90..710)
+    // with SPACING (gap 250 < 260 nm).
+    let blocked_cuts = [own(lower.clone()), own(upper.clone())];
+    let blocked_obstacles = ordered(vec![
+        own(y_m1),
+        own(s("m1", -440, 770, -160, 1670, "q")),
+        own(lower),
+        own(upper),
+    ]);
+    let found_blocked = end_pads(
+        &gf,
+        &gf,
+        &room(Rect::new(-1000, 0, 2000, 3000)),
+        &blocked_cuts,
+        &blocked_obstacles,
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("end_pads blocked round 3");
+    assert_eq!(
+        outcomes(&found_blocked),
+        vec![(0, None, SPACING), (1, None, SPACING)],
+        "twin vias blocked in round 3 must not freeze undersized round-1/2 pads: {found_blocked:?}"
     );
 }

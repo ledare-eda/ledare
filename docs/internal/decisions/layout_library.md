@@ -1373,7 +1373,8 @@ sky130A leaves both unset. Neither moves a route, pin or child.
 On each conductor that encloses a cut of the cell's, or of a placed block or
 subcell where the cell's own unscoped metal overlaps that cut on that conductor
 (distinct from end pads, which judge a foreign cut's end wherever the cell's own
-unscoped metal draws its far station; routing.md, "G13 finishes metal ..."), a
+unscoped metal draws its far station or bridges foreign metal to create an end
+that the foreign geometry alone lacked; routing.md, "G13 finishes metal ..."), a
 cut whose landing falls short of the figure takes a pad, the cut grown by the
 ends' figure on the pair of opposite sides that needs the less growth and by the
 sides' on the other, as wide as the landing within the ends' figure of the cut,

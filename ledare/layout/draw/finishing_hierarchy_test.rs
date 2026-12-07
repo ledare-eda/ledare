@@ -510,27 +510,27 @@ fn shape(layer: &str, net: &str, x0: i64, y0: i64, x1: i64, y1: i64, source: Sha
     }
 }
 
-fn single_port_module(name: &str, port: &str) -> Module {
+fn ports_module(name: &str, ports: &[&str]) -> Module {
     Module {
         name: name.into(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),
-        ports: vec![port_io(port)],
+        ports: ports.iter().map(|p| port_io(p)).collect(),
         body: Some(module::Body::Netlist(Box::new(Netlist {
-            nets: vec![port.into()],
+            nets: ports.iter().map(|p| (*p).into()).collect(),
             ..Default::default()
         }))),
         ..Default::default()
     }
 }
 
-fn finish_single_port_child(
+fn finish_ports_child(
     name: &str,
-    port: &str,
+    ports: &[&str],
     shapes: Vec<Shape>,
     pins: Vec<Pin>,
     statements: Statements,
 ) -> (Module, Library, Vec<u8>) {
-    let child_module = single_port_module(name, port);
+    let child_module = ports_module(name, ports);
     let package = Package {
         top: child_module.name.clone(),
         modules: vec![child_module.clone()],
@@ -582,11 +582,23 @@ fn finish_single_port_child(
     (child_module, library, cells_bytes)
 }
 
-fn place_single_port_parent(
+fn finish_single_port_child(
+    name: &str,
+    port: &str,
+    shapes: Vec<Shape>,
+    pins: Vec<Pin>,
+    statements: Statements,
+) -> (Module, Library, Vec<u8>) {
+    finish_ports_child(name, &[port], shapes, pins, statements)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_merged_ports_parent(
     tag: &str,
     child_module: &Module,
     child_library: &Library,
     child_bytes: &[u8],
+    child_ports: &[&str],
     port: &str,
     pass_through: bool,
     statements: Statements,
@@ -600,11 +612,14 @@ fn place_single_port_parent(
             instances: vec![Instance {
                 name: "X1".into(),
                 module: child_module.name.clone(),
-                connections: vec![Connection {
-                    port: port.into(),
-                    net: port.into(),
-                    ..Default::default()
-                }],
+                connections: child_ports
+                    .iter()
+                    .map(|child_port| Connection {
+                        port: (*child_port).into(),
+                        net: port.into(),
+                        ..Default::default()
+                    })
+                    .collect(),
                 ..Default::default()
             }],
             ..Default::default()
@@ -705,6 +720,27 @@ fn place_single_port_parent(
         }
     }
     (drawing, inputs, dx, dy)
+}
+
+fn place_single_port_parent(
+    tag: &str,
+    child_module: &Module,
+    child_library: &Library,
+    child_bytes: &[u8],
+    port: &str,
+    pass_through: bool,
+    statements: Statements,
+) -> (Drawing, Inputs, i64, i64) {
+    place_merged_ports_parent(
+        tag,
+        child_module,
+        child_library,
+        child_bytes,
+        &[port],
+        port,
+        pass_through,
+        statements,
+    )
 }
 
 #[test]
@@ -1364,5 +1400,366 @@ fn pass_through_copy_does_not_trigger_parent_end_pad_or_enclosure() {
             .any(|o| o.metal == "m3" && o.drawn),
         "parent widening strip must cause EndPads to judge child via2: {:?}",
         widened_pt.cell.end_pad_outcomes
+    );
+}
+
+#[test]
+fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
+    // Child has a generated `via1` [-130, 130] x [-130, 130] on an isolated m1
+    // landing [-190, 190] x [-140, 140] (with a long leg down to y = -2500) and
+    // a disconnected same-net m1 line [420, 1200] x [-140, 140] (230 nm gap,
+    // also with a leg down to y = -2500), connected on m2.
+    // The child alone has no end candidate at `via1` (zero end_pad_outcomes).
+    let child_statements = || Statements {
+        statements: vec![
+            Statement {
+                kind: Some(statement::Kind::LeastWidths(Box::new(
+                    RelaxationStatement {
+                        nets: vec!["p1".into(), "p2".into()],
+                        layers: vec!["m1".into()],
+                        why: "child keeps m1 at 280 nm".into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            Statement {
+                kind: Some(statement::Kind::LeastEnclosures(Box::new(
+                    RelaxationStatement {
+                        nets: vec!["p1".into()],
+                        layers: vec!["m1".into()],
+                        why: "child keeps m1 at 60 nm".into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            Statement {
+                kind: Some(statement::Kind::LeastSpaces(Box::new(
+                    RelaxationStatement {
+                        nets: vec!["p1".into(), "p2".into()],
+                        layers: vec!["m1".into()],
+                        why: "child keeps m1 pieces 230-240 nm apart".into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let (child_module, child_library, child_bytes) = finish_ports_child(
+        "bridged_via_child",
+        &["p1", "p2"],
+        vec![
+            shape("res_mk", "", -1000, -1000, 2000, 1500, ShapeSource::BLOCK),
+            // Port p1: isolated landing on via1 (520 x 280 nm = 0.1456 um^2 >= min area,
+            // stops at x = 330 < 630 far station).
+            shape("m1", "p1", -190, -140, 330, 140, ShapeSource::BLOCK),
+            shape("via1", "p1", -130, -130, 130, 130, ShapeSource::GENERATED),
+            shape("m2", "p1", -200, -200, 200, 200, ShapeSource::BLOCK),
+            // Port p2: separate m1 line past via1 (230 nm gap) covering far station x = 630.
+            shape("m1", "p2", 560, -140, 1200, 140, ShapeSource::BLOCK),
+        ],
+        vec![
+            Pin {
+                net: "p1".into(),
+                layer: "m1".into(),
+                rect: rect(-190, -140, 330, 140),
+                ..Default::default()
+            },
+            Pin {
+                net: "p2".into(),
+                layer: "m1".into(),
+                rect: rect(560, -140, 1200, 140),
+                ..Default::default()
+            },
+        ],
+        child_statements(),
+    );
+    let child_tree = Tree::read(child_bytes.clone()).expect("child tree");
+    assert!(
+        child_tree.geometry(0).end_pad_outcomes.is_empty(),
+        "child alone must have no end_pad_outcomes on the isolated via1"
+    );
+
+    let parent_statements = || Statements {
+        statements: vec![Statement {
+            kind: Some(statement::Kind::LeastWidths(Box::new(
+                RelaxationStatement {
+                    nets: vec!["p".into()],
+                    layers: vec!["m1".into()],
+                    why: "parent keeps m1 at 280 nm".into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Case A: local parent bridge [330, 600] joins the two child m1 pieces
+    // while stopping 30 nm short of the 630 nm far station. The parent must
+    // judge and pad the newly created end on `via1`.
+    let (mut local_draw, mut local_inputs, dx, dy) = place_merged_ports_parent(
+        "bridge_local_unblocked",
+        &child_module,
+        &child_library,
+        &child_bytes,
+        &["p1", "p2"],
+        "p",
+        false,
+        parent_statements(),
+    );
+    local_draw.cell.shapes.push(shape(
+        "m1",
+        "p",
+        dx + 330,
+        dy - 140,
+        dx + 600,
+        dy + 140,
+        ShapeSource::BLOCK,
+    ));
+    local_draw.cell.pins.push(Pin {
+        net: "p".into(),
+        layer: "m1".into(),
+        rect: rect(dx + 330, dy - 140, dx + 600, dy + 140),
+        ..Default::default()
+    });
+    let (checked, failure, passes) =
+        draw_finishing::checked_pad_passes(&mut local_draw, &mut local_inputs);
+    assert!(failure.is_none(), "local bridge failure: {failure:?}");
+    assert_eq!(
+        checked.terminal, "freeze",
+        "local bridge refusal: {:?}, steps: {:?}",
+        checked.refusal, checked.steps
+    );
+    assert!(
+        passes[1].cuts.iter().any(|c| c.layer == "via1"),
+        "EndPads must enroll bridged child via1"
+    );
+    assert!(
+        local_draw
+            .cell
+            .end_pad_outcomes
+            .iter()
+            .any(|o| o.metal == "m1" && o.drawn),
+        "parent must pad the via1 end created by its local bridge: {:?}",
+        local_draw.cell.end_pad_outcomes
+    );
+
+    // Case B: same local parent bridge [330, 600], but another net `q` blocks
+    // `via1`'s pad with spacing. Finishing records a parent-scoped blocker,
+    // `records::records` preserves it, and `guidelines::problems` accepts a
+    // DMF.5 marker at `via1` with zero unrecorded-blocker sign-off errors.
+    let (mut blocked_draw, mut blocked_inputs, bdx, bdy) = place_merged_ports_parent(
+        "bridge_local_blocked",
+        &child_module,
+        &child_library,
+        &child_bytes,
+        &["p1", "p2"],
+        "p",
+        false,
+        parent_statements(),
+    );
+    blocked_inputs.package.modules[0].ports.push(port_io("q"));
+    if let Some(module::Body::Netlist(netlist)) = &mut blocked_inputs.package.modules[0].body {
+        netlist.nets.push("q".into());
+    }
+    blocked_draw.cell.shapes.push(shape(
+        "m1",
+        "p",
+        bdx + 330,
+        bdy - 140,
+        bdx + 600,
+        bdy + 140,
+        ShapeSource::BLOCK,
+    ));
+    blocked_draw.cell.pins.push(Pin {
+        net: "p".into(),
+        layer: "m1".into(),
+        rect: rect(bdx + 330, bdy - 140, bdx + 600, bdy + 140),
+        ..Default::default()
+    });
+    // Net `q` stands 260 nm above m1 [-140, 140] (y = 400..680), clearing the
+    // drawn m1 cleanly while blocking `via1`'s pad (y1 = 200 -> gap 200 < 260).
+    blocked_draw.cell.shapes.push(shape(
+        "m1",
+        "q",
+        bdx - 300,
+        bdy + 400,
+        bdx + 300,
+        bdy + 680,
+        ShapeSource::BLOCK,
+    ));
+    blocked_draw.cell.pins.push(Pin {
+        net: "q".into(),
+        layer: "m1".into(),
+        rect: rect(bdx - 300, bdy + 400, bdx + 300, bdy + 680),
+        ..Default::default()
+    });
+    let (checked, failure) = draw_finishing::checked(&mut blocked_draw, &mut blocked_inputs);
+    assert!(failure.is_none(), "blocked bridge failure: {failure:?}");
+    assert_eq!(
+        checked.terminal, "freeze",
+        "blocked bridge refusal: {:?}, steps: {:?}",
+        checked.refusal, checked.steps
+    );
+    assert!(
+        blocked_draw
+            .cell
+            .end_pad_outcomes
+            .iter()
+            .any(|o| o.metal == "m1" && !o.drawn && !o.blocker.is_empty()),
+        "parent must record a blocker on the bridged via1 end: {:?}",
+        blocked_draw.cell.end_pad_outcomes
+    );
+    let written = checked.written.expect("parent written outputs");
+    let cells_bytes = written
+        .files
+        .iter()
+        .find(|(flag, _)| *flag == "--cells")
+        .map(|(_, bytes)| bytes.clone())
+        .expect("--cells output");
+    let tree = Tree::read(cells_bytes).expect("read parent Tree");
+    let tech = gf180_tech();
+    let signoff = signoff_records::records(&tree, &tech).expect("signoff records");
+    let top_cell = tree.name(0).to_string();
+    let drc_report = drc_report_rust_proto::ledare::DrcReport {
+        cell: top_cell.clone(),
+        guidelines: vec![drc_proto::drc::Rule {
+            name: "DMF.5_Via1_Metal1".into(),
+            guideline: "DMF.5".into(),
+            kind: 1.into(),
+            violations: vec![drc_proto::drc::Violation {
+                places: vec![drc_proto::drc::Place {
+                    cell: top_cell,
+                    role: "polygon".into(),
+                    value: "box".into(),
+                    bounds_nm: MessageField::some(drc_proto::drc::Rect {
+                        x0: bdx - 130,
+                        y0: bdy - 130,
+                        x1: bdx + 130,
+                        y1: bdy + 130,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        guideline_findings: 1,
+        guideline_origins: vec![drc_report_rust_proto::ledare::GuidelineOrigin {
+            source: ShapeSource::GENERATED.into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let problems = guidelines::problems(
+        &drc_report,
+        &[],
+        guidelines::Package {
+            judged: &["DMF.5"],
+            matched: &[],
+            relaxed_widths: &[],
+            end_pads: &["DMF.5"],
+        },
+        Some(&signoff),
+    )
+    .expect("guidelines::problems");
+    assert!(
+        problems.is_empty(),
+        "sign-off must accept the parent blocker on the bridged via1 end: {problems:?}; end_pads={:?}",
+        signoff.end_pads
+    );
+
+    // Case C: remote parent bridge at y = -2500 (2,500 nm below `via1`, well
+    // outside `end_pad_reach` = 520 nm) joins the two child m1 legs. The child
+    // alone has no end at `via1` (`p1`'s vertical leg is 540 nm wide > 2 * 260
+    // nm so it is not a narrow `-y` line, stops at x = -270 outside the `-x`
+    // corridor [-630, -280], and `p2` at x = 620..1200 is a separate
+    // component). Once the parent bridges them at y = -2500, the assembled
+    // component covers x = 630 and the parent must enroll and pad `via1`.
+    let (remote_child_module, remote_child_library, remote_child_bytes) = finish_ports_child(
+        "remote_bridged_via_child",
+        &["p1", "p2"],
+        vec![
+            shape("res_mk", "", -1000, -3000, 2000, 1500, ShapeSource::BLOCK),
+            // Port p1: landing on via1 + 540 nm wide vertical leg.
+            shape("m1", "p1", -190, -140, 190, 140, ShapeSource::BLOCK),
+            shape("m1", "p1", -270, -2500, 270, -140, ShapeSource::BLOCK),
+            shape("via1", "p1", -130, -130, 130, 130, ShapeSource::GENERATED),
+            shape("m2", "p1", -200, -200, 200, 200, ShapeSource::BLOCK),
+            // Port p2: separate m1 line covering far station x = 630 + leg.
+            shape("m1", "p2", 620, -140, 1200, 140, ShapeSource::BLOCK),
+            shape("m1", "p2", 920, -2500, 1200, -140, ShapeSource::BLOCK),
+        ],
+        vec![
+            Pin {
+                net: "p1".into(),
+                layer: "m1".into(),
+                rect: rect(-270, -2500, 270, -140),
+                ..Default::default()
+            },
+            Pin {
+                net: "p2".into(),
+                layer: "m1".into(),
+                rect: rect(920, -2500, 1200, -140),
+                ..Default::default()
+            },
+        ],
+        child_statements(),
+    );
+    let remote_child_tree = Tree::read(remote_child_bytes.clone()).expect("remote child tree");
+    assert!(
+        remote_child_tree.geometry(0).end_pad_outcomes.is_empty(),
+        "remote child alone must have no end_pad_outcomes on via1"
+    );
+    let (mut remote_draw, mut remote_inputs, rdx, rdy) = place_merged_ports_parent(
+        "bridge_remote",
+        &remote_child_module,
+        &remote_child_library,
+        &remote_child_bytes,
+        &["p1", "p2"],
+        "p",
+        false,
+        parent_statements(),
+    );
+    remote_draw.cell.shapes.push(shape(
+        "m1",
+        "p",
+        rdx + 270,
+        rdy - 2500,
+        rdx + 920,
+        rdy - 2220,
+        ShapeSource::BLOCK,
+    ));
+    remote_draw.cell.pins.push(Pin {
+        net: "p".into(),
+        layer: "m1".into(),
+        rect: rect(rdx + 270, rdy - 2500, rdx + 920, rdy - 2220),
+        ..Default::default()
+    });
+    let (checked, failure, passes) =
+        draw_finishing::checked_pad_passes(&mut remote_draw, &mut remote_inputs);
+    assert!(failure.is_none(), "remote bridge failure: {failure:?}");
+    assert_eq!(
+        checked.terminal, "freeze",
+        "remote bridge refusal: {:?}, steps: {:?}",
+        checked.refusal, checked.steps
+    );
+    assert!(
+        passes[1].cuts.iter().any(|c| c.layer == "via1"),
+        "EndPads must enroll remotely bridged child via1"
+    );
+    assert!(
+        remote_draw
+            .cell
+            .end_pad_outcomes
+            .iter()
+            .any(|o| o.metal == "m1" && o.drawn),
+        "parent must pad the via1 end created by its remote bridge: {:?}",
+        remote_draw.cell.end_pad_outcomes
     );
 }

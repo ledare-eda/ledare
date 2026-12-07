@@ -183,6 +183,23 @@ pub fn end_pad_candidates_in_layers(
     Ok(result)
 }
 
+/// Whether `connected` (on `layer`) produces an end-pad candidate at `cut`
+/// along the requested orientation (`vertical`).
+pub fn has_end(
+    tech: &Tech,
+    cut_layer: &str,
+    cut: &Rect,
+    layer: &str,
+    connected: &[Rect],
+    vertical: bool,
+) -> Result<bool, Failure> {
+    Ok(
+        end_pads::candidates_at_cut(tech, cut_layer, cut, layer, connected)?
+            .into_iter()
+            .any(|c| (c.line.height() > c.line.width()) == vertical),
+    )
+}
+
 /// Whether `metal` is of the metal from which the end-pad reading takes
 /// `line`, the end of a narrow line at `cut` (the old relaxed_rules.py's
 /// `draws_end`): it stands at the line's far station, past the cut along

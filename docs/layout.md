@@ -2326,12 +2326,13 @@ group's pads are filled alike, or not at all. The pass pads only cuts marked
 `GENERATED` (`Shape.source` in `cell.proto`).
 
 The pass also pads a placed block's or subcell's end on a conductor where the
-cell's own unscoped metal draws that end (reaching its far station for end pads,
-or overlapping its cut for relaxed enclosures — excluding `pass_through`
-copies), or where the cell's own via lands on the block's line, and the block
-had no room; it leaves a child's other conductors at its cut as the child judged
-them. A statement of the cell's explains only an end that the cell's own metal
-alone draws. It keeps pads alike across the cell's own mirror images and matched
+cell's own unscoped metal draws or creates that end (reaching its far station,
+bridging foreign metal to create an end the foreign geometry alone lacked, or
+overlapping its cut for relaxed enclosures — excluding `pass_through` copies),
+or where the cell's own via lands on the block's line, and the block had no
+room; it leaves a child's other conductors at its cut as the child judged them.
+A statement of the cell's explains only an end that the cell's own metal alone
+draws. It keeps pads alike across the cell's own mirror images and matched
 groups alone: on a block's port that the cell's symmetry doesn't pair, it may
 pad one side of the block's matched pair. Matching may not see that pad:
 `equal_metal_coverage` sees it only over a member's gate, `equal_wiring` weighs
