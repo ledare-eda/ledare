@@ -8655,6 +8655,9 @@ function that a row of cells places, ...", under Procedural layouts).
   on an edit of the parent's alone, whose source, declarations and statements
   are byte for byte as they were (stick_declarations_test.rs's rename of the
   block's track and its added line, which leave every subcell's outputs so).
+  Which nets cross the cut, the part's ports, are the parent's to change: its
+  metal on a net that reaches the cut makes a port, which the subcell then pins,
+  so such an edit draws the subcell again, as it changes the subcell's pins.
   Where the subcell's expansion refuses its join on a node that the rows draw
   without a contact, a port of the part, it says that metal outside its cut made
   the port and that the join of that metal at the cut finds no contact either

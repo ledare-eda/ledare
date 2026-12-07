@@ -579,12 +579,15 @@ def module(
     instances: Sequence[circuit_pb2.Instance] = (),
     grounds: Collection[str] = (),
     ports: Collection[str] = (),
+    groups: Sequence[Collection[str]] = (),
 ) -> circuit_pb2.Module:
     """A module of the devices given by name, and of ``instances``, as a
     request holds a schematic's, with a ground port on each net of
     ``grounds``, which a tap row of no transistor's bulk may tie the
-    substrate to, and a signal port on each of ``ports``, which the rows
-    never draw without a contact (rows/uncontacted.rs)."""
+    substrate to, a signal port on each of ``ports``, which the rows
+    never draw without a contact, and a matched group of each of
+    ``groups``' members, which the rows keep contacted alike
+    (rows/uncontacted.rs)."""
     module = circuit_pb2.Module()
     for net in grounds:
         module.ports.add(name=net, role=circuit_pb2.Port.GROUND)
@@ -598,6 +601,8 @@ def module(
     for name, capacitor in capacitors.items():
         found.add(name=name, pdk_capacitor=capacitor)
     module.netlist.instances.extend(instances)
+    for members in groups:
+        module.netlist.intents.add().match.members.extend(sorted(members))
     return module
 
 
@@ -626,10 +631,12 @@ def place(
     fill_groups: Sequence[declarations_pb2.FillGroup] = (),
     grounds: Collection[str] = (),
     ports: Collection[str] = (),
+    groups: Sequence[Collection[str]] = (),
 ) -> NativeRows:
     """``rows`` placed as `Layout.place_rows` places a layout's, from the
     top down, of the schematic's ``devices`` given by name, its ground ports
-    on ``grounds`` and its other ports on ``ports``, with minimum adjacent
+    on ``grounds``, its other ports on ``ports`` and its matched groups
+    ``groups``, each by its members, with minimum adjacent
     gaps in nm, through the placement's request (`request`). A
     row of cells places the schematic's ``instances`` as ``cells``, their
     blocks' Libraries, of ``modules``, their blocks' modules, ``meets``
@@ -657,7 +664,7 @@ def place(
     single cuts (`Layout.single_cuts`), one (mos.rs's `mos_row`)."""
     found = request(
         tech,
-        module(devices, resistors, capacitors, instances, grounds, ports),
+        module(devices, resistors, capacitors, instances, grounds, ports, groups),
         rows=rows,
         gaps=gaps if stated is None else stated,
         rail_widths=rail_widths,

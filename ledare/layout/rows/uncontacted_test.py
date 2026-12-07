@@ -367,6 +367,50 @@ class UncontactedRuleTest(unittest.TestCase):
                 self.assertEqual(_uncontacted(placed), [])
                 self.assertTrue(_contacted(placed, "x"))
 
+    def test_a_matched_group_keeps_its_members_contacted_alike(self) -> None:
+        # Rule 8, through the request, whose module states the groups.
+        rows = lambda pattern: (  # noqa: E731
+            row(pattern, name="nmos", sd="up"),
+            tap("vss", name="ground"),
+        )
+        for name in PDKS:
+            tech = testing.tech(name)
+            with self.subTest(pdk=name):
+                # The series pair matched: x keeps its contact.
+                placed = testing.place(
+                    tech, rows("MNA MNB"), _series(tech), groups=[("MNA", "MNB")]
+                )
+                self.assertEqual(_uncontacted(placed), [])
+                self.assertTrue(_contacted(placed, "x"))
+                # Two stacks matched member by member: both nodes without
+                # one, alike; a `.` on one keeps its partner's too.
+                stacks = _devices(
+                    tech,
+                    ("MNA0", "xa", "a", "vss", 1000, 1, 1),
+                    ("MNB0", "y", "b", "xa", 1000, 1, 1),
+                    ("MNA1", "xb", "a", "vss", 1000, 1, 1),
+                    ("MNB1", "y", "b", "xb", 1000, 1, 1),
+                )
+                groups = [("MNA0", "MNA1"), ("MNB0", "MNB1")]
+                placed = testing.place(
+                    tech,
+                    rows("MNA0 MNB0 MNB1 MNA1"),
+                    stacks,
+                    ports=("y",),
+                    groups=groups,
+                )
+                self.assertEqual(_uncontacted(placed), [("nmos", (0, 2))])
+                placed = testing.place(
+                    tech,
+                    rows("MNA0 . MNB0 MNB1 MNA1"),
+                    stacks,
+                    ports=("y",),
+                    groups=groups,
+                )
+                self.assertEqual(_uncontacted(placed), [])
+                self.assertTrue(_contacted(placed, "xa"))
+                self.assertTrue(_contacted(placed, "xb"))
+
     def test_a_region_wider_than_sky130a_publishes_keeps_its_contact(self) -> None:
         # sky130A's licon.12, 5.7 um; gf180mcuD publishes none. At Magic's
         # 15 um from a tap, which a row of fingers so wide needs on sky130A
