@@ -115,6 +115,37 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# What holds a pad off its own plate at a capacitor unit's foot, on the
+# graph's messages (proposals/frame_fill.md, "Joining it"): the crate
+# `unit_feet`, the one rule that the procedural layouts' host holds a
+# script's graph to (procedural/feet.rs) and Stick's expansion its own.
+rust_library(
+    name = "unit_feet_rust",
+    srcs = [
+        "unit_feet.rs",
+        "unit_feet_tests.rs",
+    ],
+    crate_name = "unit_feet",
+    edition = RUST_EDITION,
+    deps = [
+        ":graph_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# A held stub, each kind of order that holds nothing, a via at a point
+# and a point where none stands, legs both ways. Small: graphs built by
+# hand.
+rust_test(
+    name = "unit_feet_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":unit_feet_rust",
+    edition = RUST_EDITION,
+)
+
 # The graph's conversions both ways: on graphs built by hand, on the
 # hand-written textproto and on every picture fixture's graph on both PDKs,
 # each expanded and stopped where it would lower.
