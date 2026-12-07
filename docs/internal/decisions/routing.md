@@ -12294,26 +12294,26 @@ via below the bound where the legs leave down and above it where they leave up,
 with their pads, on every layer, beside the channel's ordinary order, which
 holds the track by its first piece without its pads (expansion/feet.rs), as a
 script states `above(bound(row), track)` of each piece; it holds a via on a
-track farther out in the channel too. Every other via on that wire's metal
-whose stack takes the plates' metal, a column's where it joins the wire among
-them, takes such an order on that metal alone, where no order with its pads
-holds it across from the row: on SKY130 an `m3` column's via there has its pad
-on the plates' metal, which neither the track's order nor the column's against
-the row's end, each of a piece without its pads, holds, so the lowering found no
+track farther out in the channel too. Every other via on that wire's metal whose
+stack takes the plates' metal, a column's where it joins the wire among them,
+takes such an order on that metal alone, where no order with its pads holds it
+across from the row: on SKY130 an `m3` column's via there has its pad on the
+plates' metal, which neither the track's order nor the column's against the
+row's end, each of a piece without its pads, holds, so the lowering found no
 separation between it and the bound, as a script holds it by its order of the
 piece that ends at the via. A via whose stack doesn't reach the plates' metal
-takes none: such an order of every layer on an `m5` column's via of two cuts
-one over the other, on SKY130, left no room for it at `two_bit`'s pinned
-channel, 195 nm short. Two rows' feet that one wire takes across their channel,
-facing each other, their windows overlapping across, share one via, each with
-its stub, its order and its point, as two vias there would stand too near
-across for a via each and too far off for the piece between them that a run
-asks. Each variant refuses, at its place, a wire that takes feet from a track elsewhere, on
-the row's other side, beyond another band or in another frame, a strap, a rail
-or a column's `over` that takes them, and a row of units in a diagram with
-subcells, whose cuts count each passive device whole and read no row of units'
-axis (parts.rs). A `mirror_y`, or a `half_turn` without `about`, pairs two rows
-of units whose legs leave opposite ways as row images (`DeclaredFrame.images`,
+takes none: such an order of every layer on an `m5` column's via of two cuts one
+over the other, on SKY130, left no room for it at `two_bit`'s pinned channel,
+195 nm short. Two rows' feet that one wire takes across their channel, facing
+each other, their windows overlapping across, share one via, each with its stub,
+its order and its point, as two vias there would stand too near across for a via
+each and too far off for the piece between them that a run asks. Each variant
+refuses, at its place, a wire that takes feet from a track elsewhere, on the
+row's other side, beyond another band or in another frame, a strap, a rail or a
+column's `over` that takes them, and a row of units in a diagram with subcells,
+whose cuts count each passive device whole and read no row of units' axis
+(parts.rs). A `mirror_y`, or a `half_turn` without `about`, pairs two rows of
+units whose legs leave opposite ways as row images (`DeclaredFrame.images`,
 expansion/declarations.rs), refusing one that it makes its own image, two whose
 legs leave one way and a row of units paired with a row of another kind
 (frontend/symmetry.rs, `unit_images`); a `half_turn` with `about` pairs points

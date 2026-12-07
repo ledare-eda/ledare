@@ -31,8 +31,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph_rust_proto::ledare::routing::{node, segment};
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
+use graph_rust_proto::ledare::routing::{node, segment};
 use placed_rust_proto::ledare::rows::contact::Kind;
 use placed_rust_proto::ledare::rows::object::Role;
 use stick_frontend::Span;
@@ -86,13 +86,7 @@ impl Expander<'_> {
     /// too near across for a via each and too far off for no piece between
     /// two. `None` where it is refused, as where the wire isn't above the
     /// plates' metal.
-    pub(super) fn foot(
-        &mut self,
-        run: &Run,
-        t: &Taken,
-        base: &str,
-        legs: Side,
-    ) -> Option<FootVia> {
+    pub(super) fn foot(&mut self, run: &Run, t: &Taken, base: &str, legs: Side) -> Option<FootVia> {
         let layer = layer_of(t.contact).to_string();
         let Some(track) = run.track else {
             // The front end refuses a strap that takes feet.
@@ -143,10 +137,7 @@ impl Expander<'_> {
         let via = match &shared {
             Some(via) => {
                 // The via is this join's too, which its `cuts` names.
-                self.join_vias
-                    .entry(t.range)
-                    .or_default()
-                    .push(via.clone());
+                self.join_vias.entry(t.range).or_default().push(via.clone());
                 via.clone()
             }
             None => {
@@ -254,8 +245,7 @@ impl Expander<'_> {
                         .collect()
                 })
                 .unwrap_or_default();
-            let Some(bound) =
-                self.row_object(foot.band, Role::BOUND, foot.range, "a foot's order")
+            let Some(bound) = self.row_object(foot.band, Role::BOUND, foot.range, "a foot's order")
             else {
                 continue;
             };

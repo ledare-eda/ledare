@@ -403,14 +403,10 @@ fn said(graph: &Graph, rows: &Rows, unit: &dyn Fn(&str) -> bool) -> Vec<Said> {
             let turns = |axis: Axis| {
                 !free.contains(&(axis as i32))
                     && match axis {
-                        Axis::X => matches!(
-                            transform,
-                            Some(Transform::MIRROR_X | Transform::HALF_TURN)
-                        ),
-                        _ => matches!(
-                            transform,
-                            Some(Transform::MIRROR_Y | Transform::HALF_TURN)
-                        ),
+                        Axis::X => {
+                            matches!(transform, Some(Transform::MIRROR_X | Transform::HALF_TURN))
+                        }
+                        _ => matches!(transform, Some(Transform::MIRROR_Y | Transform::HALF_TURN)),
                     }
             };
             let about = c.about.as_option().and_then(|about| {
