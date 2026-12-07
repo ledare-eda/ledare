@@ -6,10 +6,12 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a parent simulated with its children as laid out
 
 Status: proposed on 2026-12-07, from two downstream reports and a discussion
-with the user that day ([The user's direction](#the-users-direction)). Nothing
-is built; whether and when to build it is open ([Open](#open), 1). It does not
-wait on [block_under_test_in_rust.md](block_under_test_in_rust.md), written the
-same day ([The splice](#the-splice)). The figures of this repository are of main
+with the user that day ([The user's direction](#the-users-direction)), and
+revised the same day after a review of #288, which read the simulator's side
+([Where the code stands](#where-the-code-stands)). Nothing is built; whether and
+when to build it is open ([Open](#open), 1). It does not wait on
+[block_under_test_in_rust.md](block_under_test_in_rust.md), written the same day
+([The splice](#the-splice)). The figures of this repository are of main
 `8d3e1dd98`; those of the downstream repository were read there on 2026-12-07,
 at its pin of Ledare, `35571c24d`, and not by this proposal's author
 ([Not measured](#not-measured)).
@@ -78,8 +80,8 @@ children are drawn before it is.
 simulates otherwise than as its schematic, by the field of the parent's
 parameters that the child fills: `child_forms = {"cdac": "extracted"}`. An
 extracted child is the module of cards that the child's own check after layout
-simulates, with that check's units and scale of the stress, in place of every
-instance of the child's schematic.**
+is given, with that check's places, units and scale of the stress, in place of
+each instance that the parent's schematic places of that field.**
 
 ```python
 # In the converter's package.
@@ -104,8 +106,9 @@ What the parent's writer sees:
 - **A probe into an extracted child names the schematic's net**, as it does
   after layout today.
 - **A refusal names the child.** A child without a layout on the process fails
-  the build when it is analysed, with the field, the child and the fixes. A
-  child whose layout fails LVS fails with the child's own message.
+  the build when it is analysed, with the field, the child's target, the process
+  and the fixes. A child whose layout fails LVS fails with the child's own
+  message.
 - **The report says what it rests on**: each child's form, its target and its
   LVS, and that the wiring between the parent's children isn't drawn.
 - **A test that needs the parent's drawn layout stays Unchecked**, as for any
@@ -113,7 +116,9 @@ What the parent's writer sees:
 - **A child's layout edit reruns the variant's check**, and not the block's.
 
 What it leaves out is the wiring on the parent's own nets, which nothing has
-drawn ([Left for later](#left-for-later)).
+drawn ([Left for later](#left-for-later)), and at first, a Monte Carlo sample of
+an extracted child that is placed more than once
+([Estimates, samples and gradients](#estimates-samples-and-gradients)).
 
 ## Where the code stands
 
@@ -121,42 +126,69 @@ drawn ([Left for later](#left-for-later)).
   after** (decisions/signoff.md, "Post-layout netlists of hierarchical layouts
   are extracted flat."). Extracting cell by cell is listed there as deferred.
 - **An extracted block is a module that fits where the schematic's does.**
-  ledare/layout/extracted.py makes it of the extraction's cards, named
-  `<schematic module>_extracted`, of kind MANUFACTURABLE, with the schematic's
-  ports in their order, "so that a netlist can have both the schematic and the
-  extracted layout of a block".
-- **A module's name holds the hash of its content and of everything that it
-  places** (ledare/schematic/procedural/netlist.rs, `canonical::module_hash`),
-  so a child's module in its parent's package and in its own are one name
-  exactly when they are one circuit.
-- **Validation allows the mix.** A manufacturable module may place a
-  manufacturable one (ledare/circuit/validate.rs), which an extracted block is.
-  The floating gates' check joins all the ports of a module of cards and notes
-  that "no manufacturable module places one yet" (ledare/circuit/floating.py).
+  ledare/layout/extracted.py makes it of the extraction's cards, of kind
+  MANUFACTURABLE, with the schematic's ports in their order, "so that a netlist
+  can have both the schematic and the extracted layout of a block".
+- **A schematic's module is named by its content, an extracted one by its
+  schematic.** A schematic's module is its base and twelve digits of the hash of
+  its content and of everything that it places
+  (ledare/schematic/procedural/netlist.rs, `canonical::module_hash`). An
+  extracted module is `<schematic module>_extracted` whatever its cards are, so
+  two layouts of one circuit give two modules of one name. The schematic's
+  builder refuses two definitions of one name, a closure takes the last, and the
+  compile program gathers what a module carries by its name.
+- **An instance's field is recorded.** The schematic's front end writes each
+  instance with the field of the parameters whose child it places
+  (`Instance.child` of declarations.proto), in the block's
+  `<name>_<pdk>_declarations.binpb`. A circuit's instance has a name, a module
+  and its connections only.
+- **Validation allows the mix, and hashing may not.** A manufacturable module
+  may place a manufacturable one, in both validators, which an extracted block
+  is. The floating gates' check joins all the ports of a module of cards
+  (ledare/circuit/floating.py). But the canonical form, which the hash is of,
+  resolves a module's mirrored parasitics through its children's symmetry
+  (ledare/circuit/canonical.rs), which a module of cards doesn't state.
 - **What a block carries beside its circuit is kept by module, at any depth.** A
   fixture holds an `Annotated` for each module that has places, units, a scale
-  of the stress or a source schematic (ledare/sim/compile/compile.proto), and
-  `fixture_proto` gathers them from every block placed in the testbench,
-  refusing two blocks of one module that carry different ones.
-- **Probes walk the circuit** (decisions/netlists_and_simulation.md), and a
-  module of cards gives its ports and its cards' nets as nodes
-  (ledare/circuit/cards.rs).
+  of the stress or a source schematic (ledare/sim/compile/compile.proto).
+- **The deck writer writes a module of cards below a schematic one** as a
+  subcircuit, and a probe and the operating point's nets walk into it by path
+  (ledare/toolbox/ngspice/compile/writer/spice_writer.rs,
+  ledare/sim/compile/probed.rs, ledare/toolbox/ngspice/compile/deck.rs).
+- **A card is joined to its schematic device by its places, then its units**
+  (ledare/toolbox/ngspice/compile/bindings.rs). Units cover only the cells that
+  vary, so a card with neither has no device in the operating point's table.
+- **A Monte Carlo sample refuses a module of cards placed more than once.** It
+  gives each placement of a module that varies a module of its own, and of a
+  module of cards it says that it "is placed N times, but a Monte Carlo sample
+  deals each instance's random values on its devices' lines"
+  (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). A fixture's
+  driver places its gate's module again: the buffer's bench chains its first
+  stage, `driver(dut(), child = "X1")`.
+- **The read-back of the stress holds one scale a session.** A netlist that
+  carries two is a problem, "which the read-back can't tell apart"
+  (ledare/toolbox/ngspice/convert/readback.rs). The runner fills the report's
+  records of the stress with what was netlisted and read back, and skips the
+  read-back where the report starts with none (ledare/spec/runner/report.rs), as
+  a schematic's does.
 - **Every check's block under test is a build output**, a binary
   `BlockUnderTest` that its pool's rule declares
-  (`RunnerPoolInfo.block_under_test`), which holds the block as simulated, its
-  source schematic and the start of its report. The pool is a manual target of
-  the block's package, which no parent reads. A child gives its parents files by
-  process through targets of their own today, `<name>_cells` and
-  `<name>_schematic_circuits` among them.
+  (`RunnerPoolInfo.block_under_test`) and that its first action writes, before
+  anything is planned. It holds the block as it is to be simulated, its source
+  schematic and the start of its report, of an extracted block the LVS report.
+  The pool is a manual, test-only target of the block's package, which no parent
+  reads. A child gives its parents files by process through targets of their own
+  today, `<name>_cells` and `<name>_schematic_circuits` among them, which follow
+  the block's visibility and which a child named through an alias needs an alias
+  of (docs/writing_a_block.md, "Blocks of blocks").
 - **A check may already rewrite the message.** A test's `dut_module` is a
   program that runs before the planning in the usual one's place;
   blocks/ota/plain_pair_dut.py runs the usual one and then edits what it wrote.
-- **The report has two netlists and one record of the stress.**
-  `SpecReport.netlist` is SCHEMATIC or EXTRACTED and about ten readers branch on
-  it; `resting` is the words of what the netlist rests on, which the spec test,
-  the tables and the view print; `stressed` holds one record for each estimate
-  of the stress, which the runner fills with what its sessions netlisted and
-  read back (ledare/spec/runner/report.rs).
+- **The report has two netlists.** `SpecReport.netlist` is SCHEMATIC or
+  EXTRACTED and about ten readers branch on it. `resting` is the words of what
+  the netlist rests on, which the tables and the view print; the spec test
+  prints the records of the chosen mismatches and of the stress, not those words
+  (ledare/spec/words.rs, `print_summary`).
 - **A variant already has what the new check needs**: `layout = False`, whose
   documentation names "a parent that is still a schematic"; `children`, which
   puts a child of its own in a field; `verification`, its own bench and spec;
@@ -164,11 +196,8 @@ drawn ([Left for later](#left-for-later)).
   "Variants").
 - **Downstream did the swap by hand** and notes that "the ports are the same".
 
-Read by a subagent on 2026-12-07 and checked by file and header, not run: the
-deck compiler writes a module of cards as a subcircuit at any depth, the probe
-walk, the operating point's join and the mismatch's dealing work by module and
-instance path, and the circuit-only sign-off of a target without a layout runs
-pools of its own on the plain schematic.
+All of this is read from the source, the simulator's side by the review of #288,
+and none of it run ([Not measured](#not-measured)).
 
 ## The design
 
@@ -199,31 +228,42 @@ On a `ledare_variant` that states `layout = False`, and nowhere else at first
   extracts everything flat, and a check before layout that the tables read as
   the schematic's.
 
+A target carries forms where it states them or names a child that carries them.
+Only a variant without a layout may: a block, or a variant with a layout, that
+names such a child is refused when it is analysed, naming the child and the fix,
+a variant of its own without a layout. So a target that carries none builds what
+it built, byte for byte, and nothing becomes a spliced check by what a child's
+package changes.
+
 A form that isn't one of the three, and `"schematic"` stated, are refused when
 the BUILD file loads; a field that the block's children don't have, when the
-target is analysed, as a variant's BUILD file can't read its block's. Two fields
-whose children are one circuit state one form, which the splice refuses
-otherwise, as the swap is of a module's every instance.
+target is analysed, as a variant's BUILD file can't read its block's.
 
 ### What a parent reads of a child
 
 The child's own block under test, the file that its check's first action writes:
 
 - of an **extracted** child, its check's after layout, which holds the module of
-  cards, its units, its scale of the stress, its source schematic, its LVS
-  report and what its netlist rests on;
-- of a **schematic child whose target states forms**, its check's before layout,
-  as spliced.
+  cards, its places, its units, its scale of the stress, its source schematic,
+  its LVS report and what its netlist rests on;
+- of a **schematic child that carries forms**, its check's before layout, as
+  spliced.
 
 A block gives them to its parents through one more target of files by process,
-as `<name>_cells` and `<name>_schematic_circuits` are. The parent's pool depends
-on the child's layout, extraction and LVS through that one action, and on none
-of the child's simulations.
+test-only, as its pools are, with the block's visibility, as `<name>_cells` has,
+and needing an alias beside an aliased child, as those do. The parent's rule
+reads it of the variant's effective children, its own `children` in place of its
+block's. A child that has no layout on the process, or isn't on it, is refused
+there, with the field, the child's target and the process. The parent's pool
+depends on the child's layout, extraction and LVS through that one action, and
+on none of the child's simulations.
 
 Reusing the child's file means that the parent verifies nothing again and
 chooses nothing for the child: the layout that passes LVS, the fingers matched
 to their devices and the child's own choice of the stress's estimate are what
-the child's check simulated. The first sketch gave the parent's program the
+was prepared for the child's own check. The file is written before that check
+plans anything, so it says nothing of the child's results: a parent may simulate
+a child whose own suite fails. The first sketch gave the parent's program the
 child's extraction, LVS report and cells to build the block from anew, which is
 the same work twice, with the child's choices to be carried over by hand.
 
@@ -234,47 +274,63 @@ bytes, so nothing after it reruns.
 ### The splice
 
 A program of its own, in Rust, which the pool's rule runs after the block under
-test's program for a target that states forms or has a child that does. It reads
-the parent's message, `B`, and each such child's, `X`, and writes the message
-that the runner reads.
+test's program for a target that carries forms. It reads the parent's message,
+`B`, the parent's declarations, and each such child's message, `X`, and writes
+the message that the runner reads.
 
-1. `X` stands for the module `X.schematic.top`, the child's schematic, and gives
-   in its place its own top, `X.dut`'s: `<module>_extracted`, or a spliced
-   child's module.
-2. `B`'s package must hold the module that `X` stands for. Where it doesn't, the
-   parent places the child at other parameters than the child's target's, which
-   the children test fails too; the splice refuses it, naming the field.
-3. In every module of `B`'s package, each instance of that module becomes an
-   instance of `X`'s top, whose ports are the same. `X`'s modules are added, and
-   its `Annotated`s, without their places
-   ([Estimates, samples and gradients](#estimates-samples-and-gradients)).
-   Modules that the top no longer reaches are dropped.
-4. Each module whose instances changed is named anew, from the leaves up, as
-   netlist.rs names a module: its base and the first twelve digits of the hash
-   of its content. So a module's name still says what it is, and a plan that
-   holds both forms holds two modules.
-5. `B.schematic`, the source schematic that a bench's and a spec's `schematic()`
-   read, stays as it is, and so do the parameters, the requirements, the
-   estimates and the coupling, which is 0 of every aggressor, as before layout.
-6. The report's start is `B`'s, with the new top's name, the children's forms
-   and the words that follow from them
-   ([What the report records](#what-the-report-records)).
+1. **Which instances.** The declarations name each instance's field. The
+   instances of the top module whose field is the child's are swapped, and no
+   others: a module that another child places below it stays as that child's
+   target has it. A field that the schematic places no instance of on this
+   process, as under a condition of its parameters, has nothing to swap, and the
+   report records it so.
+2. **By what.** `X` stands for its source schematic's top, `X.schematic.top`,
+   and gives in its place its own top, `X.dut`'s: `<module>_extracted`, or a
+   spliced child's module. Each swapped instance's module must be the one that
+   `X` stands for. Where it isn't, the parent places the child as another
+   circuit than the child's target's, which the children test fails too; the
+   splice refuses it, naming the field and both modules. Both names are of
+   circuits that the block under test's programs built, the parent's and the
+   child's, so they are compared like with like.
+3. **What comes along.** `X`'s modules are added, and its `Annotated`s whole.
+   The places stay, though no gradient reads them
+   ([Estimates, samples and gradients](#estimates-samples-and-gradients)),
+   because they are what joins a card to its schematic device. Modules that the
+   top no longer reaches are dropped.
+4. **One name, one module.** Two modules of one name, as two layouts of one
+   circuit give, or a grandchild that two children bring, must be equal in what
+   they hold and in what they carry; otherwise the splice refuses them, naming
+   the fields that brought them.
+5. **The top's name.** Only the top's instances changed, so only the top is
+   named anew, as netlist.rs names a module: its base and twelve digits of the
+   hash of its content. So a module's name still says what it is, and a plan
+   that holds both forms holds two modules.
+6. **What stays.** `B.schematic`, the source schematic that a bench's and a
+   spec's `schematic()` read, and the parameters, the requirements, the
+   estimates of a mismatch and the coupling, which is 0 of every aggressor, as
+   before layout.
+7. **The report's start** is `B`'s, with the new top's name, the children's
+   forms, and the records of the stress that the extracted children's fingers
+   take ([What the report records](#what-the-report-records)).
 
 The splice is a function of built messages, so it is the same whether Python or
 Rust writes them: it doesn't wait on block_under_test_in_rust.md, and adds no
 Python.
 
-Whether the validator passes the spliced package as it stands is for step 1 to
-find. A symmetric pair's two instances are one module before and after. But an
-instance on its parent's axis maps its ports by its own module's symmetry, which
-a module of cards doesn't state. The source schematic was validated, and an
-extracted block's intents are already read from its schematic, so the fallback
-is to hold the spliced package to the rules of names and ports alone.
+What the spliced top keeps of its intents is for step 1 to find. Its symmetric
+pairs name instances that are one module before and after. But hashing it
+resolves its mirrored parasitics through its children's symmetry, and an
+instance on its axis maps its ports by its module's own symmetry, neither of
+which a module of cards states. The source schematic was validated with its
+intents, and an extracted block's are already read from its schematic. So the
+candidate is a spliced top without intents, named by the hash of the rest, and
+held to what a testbench's block needs: its names, and each swapped instance's
+ports. Step 1 tries that and the top as it stands.
 
 ### Grandchildren
 
 Each level states the forms of its direct children only, and a child is
-simulated as its own target simulates itself.
+simulated as its own target's check is given it.
 
 - **Extracted means the whole subtree.** A child's extraction is flat. Nothing
   below it can be chosen.
@@ -306,9 +362,9 @@ ledare_variant(
 )
 ```
 
-So every form that a parent simulates is one that the child's own suite ran. The
-splice needs no rule for depth: the comparator's file is already spliced when
-the converter reads it.
+So every form that a parent simulates is one that a target of the child's own
+states and checks. The splice needs no rule for depth: the comparator's file is
+already spliced when the converter reads it.
 
 Each level that isn't drawn lacks its own wiring: here the wiring among the
 comparator's children and among the converter's. The report says so of each.
@@ -317,18 +373,29 @@ comparator's children and among the converter's. The report says so of each.
 
 - **The stress.** An extracted child's fingers carry their diffusion's lengths,
   and the child's scale of Ledare's estimate comes with its module, as the
-  child's own exceptions chose it. The report's record of an estimate holds one
-  choice a check, so two extracted children that take one estimate differently,
-  one declining it, are refused until the record holds a choice for each
-  ([Open](#open), 6). The parent's own devices are a schematic's, without the
-  stress, and the report says so as today.
+  child's own exceptions chose it. A session's netlist may carry one scale, so
+  every extracted module that a check's fixtures place, a driver's gate among
+  them, must carry the same one; the splice refuses a check whose children
+  differ, naming them ([Open](#open), 6). The parent's report starts with no
+  record of the stress, as a schematic's does, so the splice writes one for each
+  estimate that the children's fingers take, with their count, or the runner
+  would skip the read-back. The parent's own devices are a schematic's, without
+  the stress, and the report says so as today.
 - **Monte Carlo.** The estimates of a mismatch that a sample deals are the
   check's, so the parent's, as they are for a child's devices in a schematic
   today. An extracted child's devices are dealt by its units, which come with
-  its module; the parent's own by device, as before layout.
+  its module; the parent's own by device, as before layout. A sample refuses a
+  module of cards that is placed more than once, and an extracted child is
+  placed more than once wherever the parent's schematic places its field twice,
+  a schematic child that is placed twice holds it, or a fixture's driver chains
+  it. Step 4 gives each placement of a module of cards a module of its own, as a
+  netlist's module has, with its units found by the module that it was made of.
+  Until then such a check's Monte Carlo tests fail where the sample's netlist is
+  written, with the compile program's message of today.
 - **Gradients.** A gradient places fingers in the parent's cell, which doesn't
-  exist. The child's places stay behind, and the gradients' cases stay
-  Unchecked, as for any target without a layout.
+  exist. The pool's rule already leaves the gradients' cases to a check that
+  reads cells, by whether the target gives it any, so they stay Unchecked though
+  the children's places are in the fixture.
 - **`layout()`.** No area and no width; the coupling into each of the parent's
   sensitive nets is 0, as the parent's wiring isn't drawn.
 
@@ -339,14 +406,16 @@ comparator's children and among the converter's. The report says so of each.
   take a spliced check for one that passed LVS.
 - **The forms are a record of their own**, by field: the child's target, its
   form, the module simulated, of an extracted child its LVS report's cell and
-  GDS hash and what its netlist rests on, and of a schematic child that carries
-  forms, its own children's records. So a reader prints the whole tree without
-  another target's report.
-- **The words follow from the record**, among those that the spec test, the
-  tables, the summary and the view already print: "with cdac as extracted from
-  its layout; the wiring between sar_adc's children isn't drawn", and what each
-  extracted child's netlist rests on, under its field.
-- **A target that states no forms writes what it wrote**, byte for byte.
+  GDS hash and what its netlist rests on, of a schematic child that carries
+  forms its own children's records, and of a field that the schematic doesn't
+  place, that. So a reader prints the whole tree without another target's
+  report.
+- **The words follow from the record**: "with cdac as extracted from its layout;
+  the wiring between sar_adc's children isn't drawn", and what each extracted
+  child's netlist rests on, under its field. The tables and the view print a
+  report's words of what it rests on today. The spec test doesn't, so its
+  summary gains the lines.
+- **A target that carries no forms writes what it wrote**, byte for byte.
 
 ### The verification view
 
@@ -373,9 +442,10 @@ the rest.
 ### The other checks
 
 - **The children test** reads schematics and is unchanged.
-- **The circuit-only sign-off** of a target without a layout simulates the plain
-  schematic in pools of its own and is unchanged: the variant's diode bias, hot
-  carriers and resistor currents are its block's.
+- **The circuit-only sign-off** of a target without a layout simulates the
+  variant's own plain schematic, at its own parameters and children, in pools of
+  its own. The forms don't reach it: its diode bias, hot carriers and resistor
+  currents are a schematic's.
 - **The floating gates' check** was made of the source schematic. Through an
   extracted child it would see what it sees through any module of cards, all
   ports joined, so the splice doesn't run it again.
@@ -408,43 +478,71 @@ network, good for gain and power and approximate for 12-bit settling.
 
 1. **The experiments,** with a prototype, not production code: a `dut_module`
    program in a framework test that splices the inverter's two extracted blocks
-   into the buffer's message. It finds whether the validator passes the package,
-   the deck compiles and simulates, a probe of a net inside an extracted child
-   resolves, a Monte Carlo sample deals a child's units, the read-back of the
-   stress holds on a PDK whose stress is Ledare's estimate, and what the
-   operating point's table lists. Downstream, the same splice of the capacitor
-   array into the converter times one conversion against the schematic's 42 to
-   60 s, which decides whether the reduced form is needed at all.
+   into the buffer's message. It finds:
+
+   - whether the top hashes and validates with its intents, and without;
+   - that the deck compiles and simulates, and a probe of a net inside an
+     extracted child resolves;
+   - that a Monte Carlo sample deals a child's units where each is placed once,
+     and what it says of the buffer's driver, which places the first stage
+     again;
+   - that the read-back of the stress holds on a PDK whose stress is Ledare's
+     estimate, with the children at one scale, and what it says of two;
+   - what the operating point's table lists, of a card with a unit and of one
+     with a place alone.
+
+   Downstream, the same splice of the capacitor array into the converter times
+   one simulation of one test, the sine test's, against the same simulation of
+   the schematic, which decides whether the reduced form is needed
+   ([Open](#open), 7).
+
 2. **A block's files reach its parents.** The target of files by process, and
    its provider. No check changes.
+
 3. **The attribute, the splice and the report.** `child_forms` on a variant
    without a layout, with its refusals; the splice's program and the pool's
-   action; the report's record and its words; a specimen in
-   `framework_tests/private`, the buffer with both stages extracted, on both
-   PDKs. Recorded in decisions/specs.md and decisions/blocks.md, and written in
-   docs/writing_a_block.md's "Variants" and "Blocks of blocks".
-4. **The view and the summary.** The toggle, the box, the badges and the tree,
-   described in docs/bench_format.md.
-5. **Depth.** A schematic child that carries its target's forms: the pool's rule
-   takes such a child's file, and a specimen of three levels holds it.
-6. **The reduced form,** if step 1 asks for it, as a design of its own.
+   action; the report's record, its words and the spec test's lines; a specimen
+   in `framework_tests/private`, the buffer with both stages extracted, on both
+   PDKs. Recorded in decisions/specs.md, whose entry on the check before layout
+   gains that such a variant's reads its children's layouts, and in
+   decisions/blocks.md, and written in docs/writing_a_block.md's "Variants" and
+   "Blocks of blocks".
 
-Steps 2 to 5 change no target that states no forms, so they rerun no block's
-pools.
+4. **Repeated placements under Monte Carlo.** The compile program gives each
+   placement of a module of cards a module of its own. This is the one step that
+   changes the simulation pipeline (`ledare/toolbox/ngspice/compile`). The
+   specimen's Monte Carlo tests, with its driver, hold it.
+
+5. **The view and the summary.** The toggle, the box, the badges and the tree,
+   described in docs/bench_format.md.
+
+6. **Depth.** A schematic child that carries its target's forms: the pool's rule
+   takes such a child's file, and a specimen of three levels holds it, with a
+   module that two children bring.
+
+7. **The reduced form,** if step 1 asks for it, as a design of its own.
+
+Steps 2, 3, 5 and 6 change no target that carries no forms, so they rerun no
+block's pools. Step 4 changes a program that every pool runs.
 
 ## Acceptance
 
 - The specimen's check runs on both PDKs, and each child's subcircuit in a
   nominal deck of it is, line for line, the one that the child's own check after
   layout simulates.
-- A probe of a net inside an extracted child resolves, and a Monte Carlo test of
-  the specimen deals that child's units.
-- A child without a layout is refused at analysis, naming its field, and a child
-  that fails LVS fails with its own message.
+- A probe of a net inside an extracted child resolves, the operating point's
+  table lists its devices, and after step 4 a Monte Carlo test of the specimen
+  deals each placement's units, its driver's among them.
+- On the PDK whose stress is Ledare's estimate, the specimen's report records
+  the estimate and what was read back of it.
+- A child without a layout is refused at analysis, naming its field, its target
+  and the process; a child that fails LVS fails with its own message; and a
+  block that names a child that carries forms is refused, naming the fix.
 - The report, the spec test's output, the summary and the page name each child's
   form and what isn't drawn.
-- Every target of this repository that states no forms builds the same block
-  under test, reports and pages, byte for byte.
+- Every target of this repository, none of which carries forms, builds the same
+  block under test, reports and pages, byte for byte, but for what step 4
+  changes of a deck.
 - Downstream, the converter with its array extracted runs as a target with a
   report, without the MIM stand-in and without a figure typed by hand, and the
   comparator's tuning on hand-edited decks is a variant's check.
@@ -481,8 +579,17 @@ On 2026-12-07, in discussion. None of it is a decision to build.
    with the other's thin range for before and after layout. The same pairing of
    the variant with its block would show what the children's layouts moved, and
    would make the variant's page build its block's whole check.
-6. **Two extracted children that take the stress's estimate differently.**
-   Refused, as written, or the report's record given a choice for each child.
+6. **Extracted children at two scales of the stress.** Refused, as written.
+   Allowing them takes a read-back that tells a session's scales apart, by
+   module, and then a record of the stress for each.
+7. **How heavy is too heavy.** Step 1 times the converter with its array
+   extracted. A rule to hold the figure to: the reduced form is worth designing
+   if the tests that the array's layout moves, run on the extracted array, take
+   longer than the converter's whole check takes on schematics today, about
+   seven hours at two jobs downstream.
+8. **Whether step 4 comes before the feature is offered.** Without it a parent
+   that places an extracted child more than once, and any bench with a driver of
+   one, have no Monte Carlo on the extracted form.
 
 ## Rejected
 
@@ -505,8 +612,7 @@ On 2026-12-07, in discussion. None of it is a decision to build.
 - **`dut(extracted = [...])` in a fixture.** A fixture serves every test and the
   check after layout, and it would name instances, not children.
 - **A path in the grandparent** (`{"comparator.latch_amp": "extracted"}`). The
-  converter would simulate a comparator that no target of the comparator
-  checked.
+  converter would simulate a comparator that no target of the comparator states.
 - **A capacitor of a fixture on a net inside the block**, the reports' second
   option. The spec would judge a circuit that isn't the block, the same bench
   would count the capacitance twice after layout, and a fixture can't put
@@ -519,6 +625,13 @@ On 2026-12-07, in discussion. None of it is a decision to build.
   which nobody measured, and it can't say what the comparator needed.
 - **The child's extracted block built anew in the parent's program**, the first
   sketch ([What a parent reads of a child](#what-a-parent-reads-of-a-child)).
+- **Every instance of the child's module swapped, wherever the package holds
+  it**, this proposal's first draft. A child that another child places below it
+  would change with it, in a form that the other's target never stated, and two
+  fields of one circuit couldn't differ.
+- **The children's places left behind**, the first draft too, to keep gradients
+  from reading them. A card would lose its schematic device in the operating
+  point's table, and the pool's rule keeps the gradients' cases out already.
 
 ## Left for later
 
@@ -529,6 +642,9 @@ On 2026-12-07, in discussion. None of it is a decision to build.
   layout and LVS ignore.
 - **Forms on a target with a layout**, and of a sweep's variants.
 - **A gradient across a parent that isn't drawn.**
+- **Two layouts of one circuit in one check.** Their extracted modules share a
+  name, which the splice refuses. Naming an extracted module by its cards too
+  would allow it.
 - **The floating gates' check seeing through a module of cards**, by its source
   schematic's reach, which floating.py already names as what it would take.
 - **Extraction cell by cell**, which stays deferred in decisions/signoff.md.
@@ -541,11 +657,11 @@ On 2026-12-07, in discussion. None of it is a decision to build.
   other way: one conversion of the extracted array, driver and sampler together
   in 7 s, against 42 to 60 s for the whole converter as schematics. The two
   aren't like for like. Step 1 measures it.
-- **The simulator's side.** That the deck compiler, the probes, the operating
-  point's join and the dealing of a mismatch take an extracted module below a
-  schematic one was read, mostly by a subagent, and not run. Step 1 runs it.
-- **The validator on a spliced package**, and the read-back of the stress in
-  one.
+- **The simulator's side.** What [Where the code stands](#where-the-code-stands)
+  says of the deck writer, the probes, the operating point's join, a Monte Carlo
+  sample and the read-back was read from the source, by the review of #288 and
+  then by this proposal's author, and not run. Step 1 runs it.
+- **The spliced top's hash and validation**, with its intents and without.
 - **The downstream facts.** The reports' figures are their authors'. The copies
   by hand, the timings and the pin were read from the downstream repository by a
   subagent on 2026-12-07.
@@ -566,6 +682,9 @@ On 2026-12-07, in discussion. None of it is a decision to build.
   block from the block's typed cards, ...".
 - ledare/layout/extracted.py; ledare/spec/dut/dut.proto;
   ledare/sim/compile/compile.proto (`Fixture`, `Annotated`);
-  ledare/spec/spec_report.proto; ledare/spec/runner/report.rs;
-  ledare/circuit/validate.rs, floating.py;
-  ledare/schematic/procedural/netlist.rs; blocks/ota/plain_pair_dut.py.
+  ledare/schematic/procedural/declarations.proto, netlist.rs;
+  ledare/circuit/validate.rs, canonical.rs, floating.py;
+  ledare/toolbox/ngspice/compile/netlister.rs, bindings.rs;
+  ledare/toolbox/ngspice/convert/readback.rs; ledare/spec/spec_report.proto;
+  ledare/spec/runner/report.rs, testbench.rs; ledare/spec/words.rs;
+  blocks/ota/plain_pair_dut.py.

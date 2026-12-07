@@ -408,5 +408,7 @@ the blocks' under-test descriptions (ledare/spec/dut); the sweep; and the cell
 model itself.
 
 [block_under_test_in_rust.md](block_under_test_in_rust.md), proposed on
-2026-12-07, takes the third of these, the blocks' under-test descriptions, and
-leaves the rest. Decided 3 stands until the user decides that proposal.
+2026-12-07, takes the second of these, the blocks' under-test descriptions,
+which are a sweep's variants' too since the sweep's own checking in process went
+(done/bazel_sweeps.md, step 3), and leaves the rest. Decided 3 stands until the
+user decides that proposal.
