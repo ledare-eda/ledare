@@ -210,6 +210,16 @@ fn mc_condition(sample: u32, session_seeds: Vec<u32>) -> Condition {
     }
 }
 
+fn process_mc_condition(sample: u32, session_seeds: Vec<u32>) -> Condition {
+    Condition {
+        sample,
+        mismatch: false,
+        process: true,
+        session_seeds,
+        ..nominal_condition()
+    }
+}
+
 fn port_inout(name: &str, role: port::Role) -> Port {
     Port {
         name: name.to_string(),
@@ -348,15 +358,16 @@ impl CompiledAndSolved {
 }
 
 /// Runs the PDK simulator's compile program (`ngspice_compile`) on `stage_sims`
-/// and then runs its solve program (`kernel`, on pinned `//third_party/ngspice`
-/// and `pdk`'s real models) on every session request emitted in either set.
-fn compile_and_solve(
+/// without solving, returning the decoded `Compiled` index and session requests.
+fn compile_only(
     pdk: RealPdk,
     stage_sims: &StageSimulations,
     root: &Path,
-) -> CompiledAndSolved {
+) -> (
+    Compiled,
+    BTreeMap<String, BTreeMap<String, NgspiceSessionRequest>>,
+) {
     let ngspice_compile_bin = rlocation("NGSPICE_COMPILE_BIN");
-    let kernel_bin = rlocation("KERNEL_BIN");
 
     let simulations_path = root.join("simulations_0.binpb");
     let compiled_path = root.join("compiled_0.binpb");
@@ -364,10 +375,6 @@ fn compile_and_solve(
     let ord_req_dir = root.join("ordinary_requests_0");
     let mm_req_dir = root.join("mismatch_requests_0");
     let plots_dir = root.join("plots_0");
-    let ord_res_dir = root.join("ordinary_results_0");
-    let mm_res_dir = root.join("mismatch_results_0");
-    fs::create_dir_all(&ord_res_dir).expect("mkdir ord results");
-    fs::create_dir_all(&mm_res_dir).expect("mkdir mm results");
     fs::write(&simulations_path, stage_sims.encode_to_vec()).expect("write simulations");
 
     let mut cmd = Command::new(&ngspice_compile_bin);
@@ -408,10 +415,7 @@ fn compile_and_solve(
             .expect("decode Compiled");
 
     let mut requests: BTreeMap<String, BTreeMap<String, NgspiceSessionRequest>> = BTreeMap::new();
-    for (set, req_dir, res_dir) in [
-        ("ordinary", &ord_req_dir, &ord_res_dir),
-        ("mismatch", &mm_req_dir, &mm_res_dir),
-    ] {
+    for (set, req_dir) in [("ordinary", &ord_req_dir), ("mismatch", &mm_req_dir)] {
         let mut by_session = BTreeMap::new();
         let mut entries: Vec<PathBuf> = fs::read_dir(req_dir)
             .expect("read requests dir")
@@ -427,8 +431,41 @@ fn compile_and_solve(
             let req_bytes = fs::read(&req_path).expect("read request");
             let req = build_decode::decode::<NgspiceSessionRequest>(&req_bytes)
                 .expect("decode NgspiceSessionRequest");
+            by_session.insert(session_name, req);
+        }
+        requests.insert(set.to_string(), by_session);
+    }
 
-            let out_dir = res_dir.join(&session_name);
+    (compiled, requests)
+}
+
+/// Runs the PDK simulator's compile program (`ngspice_compile`) on `stage_sims`
+/// and then runs its solve program (`kernel`, on pinned `//third_party/ngspice`
+/// and `pdk`'s real models) on every session request emitted in either set.
+fn compile_and_solve(
+    pdk: RealPdk,
+    stage_sims: &StageSimulations,
+    root: &Path,
+) -> CompiledAndSolved {
+    let kernel_bin = rlocation("KERNEL_BIN");
+    let (compiled, requests) = compile_only(pdk, stage_sims, root);
+
+    let simulations_path = root.join("simulations_0.binpb");
+    let compiled_path = root.join("compiled_0.binpb");
+    let ord_req_dir = root.join("ordinary_requests_0");
+    let mm_req_dir = root.join("mismatch_requests_0");
+    let ord_res_dir = root.join("ordinary_results_0");
+    let mm_res_dir = root.join("mismatch_results_0");
+    fs::create_dir_all(&ord_res_dir).expect("mkdir ord results");
+    fs::create_dir_all(&mm_res_dir).expect("mkdir mm results");
+
+    for (set, req_dir, res_dir) in [
+        ("ordinary", &ord_req_dir, &ord_res_dir),
+        ("mismatch", &mm_req_dir, &mm_res_dir),
+    ] {
+        for (session_name, req) in &requests[set] {
+            let req_path = req_dir.join(format!("{session_name}.binpb"));
+            let out_dir = res_dir.join(session_name);
             fs::create_dir_all(&out_dir).expect("mkdir session result");
             let models = pdk.models_dir(set);
             let plots: Vec<String> = req
@@ -455,9 +492,7 @@ fn compile_and_solve(
                 solve_out.status,
                 String::from_utf8_lossy(&solve_out.stderr)
             );
-            by_session.insert(session_name, req);
         }
-        requests.insert(set.to_string(), by_session);
     }
 
     CompiledAndSolved {
@@ -560,7 +595,10 @@ fn empty_descriptor_pool() -> Arc<DescriptorPool> {
 /// external SPICE (`Cards`) with cards `DD1` and `XR1` on gf180mcuD:
 ///
 /// - Both diodes keep Ledare card identity `["DUT", "D1"]` (two members due to
-///   `.ends diode_blk` vs `.ends`, the accepted 6.3 departure);
+///   `.ends diode_blk` vs `.ends`, the accepted 6.3 departure, plus `m=1` on
+///   the schematic resistor card, which `Cards` omits because `ppolyf_u_1k`
+///   cards take only `r_length` and `r_width`); each simulation's `Located`
+///   entry resolves to its own fixture's compiled member key and session digest;
 /// - Through compile (`ngspice_compile`), solve (`kernel` on pinned ngspice and
 ///   real gf180mcuD models), and the stage index (`Stages`), each simulation
 ///   reads its own net, source, and probe values by its own names;
@@ -764,12 +802,99 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
     let tmp_nom = fresh_temp_dir("case5_nominal");
     let solved_nom = compile_and_solve(pdk, &nominal_stage, &tmp_nom);
 
-    // Accepted 6.3 departure: `.ends diode_blk` vs bare `.ends` lowers to two
-    // members, both holding the identical Ledare card identity `["DUT", "D1"]`
-    // in both compiled requests and solved `session.binpb` device listings, and
-    // both binding `["DUT", "D1"] -> ["DUT", "D1"]`.
+    // Compile each fixture alone to pin its own member key, session digest,
+    // and lowered deck: in the two-fixture stage, each simulation's `Located`
+    // entry must resolve to its OWN fixture's compiled member (never sharing
+    // or redirecting to the other fixture's member).
+    let alone_stage =
+        |fix: Fixture, inv: &str, cond: Condition, est: Vec<TakenEstimate>, sim_est: Vec<u32>| {
+            StageSimulations {
+                fixtures: vec![fix],
+                estimates: est,
+                simulations: vec![StageSimulation {
+                    invocation: inv.to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(cond),
+                    simulation: MessageField::some(op_sim.clone()),
+                    estimates: sim_est,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+        };
+    let (schem_alone_c, schem_alone_reqs) = compile_only(
+        pdk,
+        &alone_stage(
+            fix_schem.clone(),
+            "from_schem/0/m/0",
+            nominal_condition(),
+            Vec::new(),
+            Vec::new(),
+        ),
+        &fresh_temp_dir("case5_nom_schem_alone"),
+    );
+    let (cards_alone_c, cards_alone_reqs) = compile_only(
+        pdk,
+        &alone_stage(
+            fix_cards.clone(),
+            "from_cards/0/m/0",
+            nominal_condition(),
+            Vec::new(),
+            Vec::new(),
+        ),
+        &fresh_temp_dir("case5_nom_cards_alone"),
+    );
+    let schem_nom_member = &schem_alone_c.members[0];
+    let cards_nom_member = &cards_alone_c.members[0];
+    assert_ne!(schem_nom_member.key, cards_nom_member.key);
+    assert_ne!(schem_nom_member.session, cards_nom_member.session);
+    // The two lowered decks differ only in the testbench-hash comment lines,
+    // `m=1` on the schematic resistor card (`Cards` rejects `m` on
+    // `ppolyf_u_1k`, which takes only `r_length` and `r_width`), and the
+    // accepted 6.3 `.ends diode_blk` vs bare `.ends` trailer.
+    let schem_nom_deck = &schem_alone_reqs["ordinary"][&schem_nom_member.session].deck;
+    let cards_nom_deck = &cards_alone_reqs["ordinary"][&cards_nom_member.session].deck;
+    assert!(schem_nom_deck.contains(".ends diode_blk\n"));
+    assert!(!cards_nom_deck.contains(".ends diode_blk\n"));
+    assert!(schem_nom_deck.contains("r_length=2u m=1\n"));
+    assert!(!cards_nom_deck.contains("m=1"));
+    let non_comment_lines = |deck: &str| -> String {
+        deck.lines()
+            .filter(|line| !line.starts_with('*'))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(
+        non_comment_lines(
+            &schem_nom_deck
+                .replace("r_length=2u m=1\n", "r_length=2u\n")
+                .replace(".ends diode_blk\n", ".ends\n")
+        ),
+        non_comment_lines(cards_nom_deck),
+        "schematic and external SPICE decks must differ only by comments, `m=1` on XR1, and `.ends diode_blk` vs `.ends`"
+    );
+
+    // Two members (`.ends diode_blk` vs bare `.ends`, plus `m=1` on the
+    // schematic resistor card), each simulation pointing at its own fixture's
+    // compiled member, both holding the identical Ledare card identity
+    // `["DUT", "D1"]` in both compiled requests and solved `session.binpb`
+    // device listings, and both binding `["DUT", "D1"] -> ["DUT", "D1"]`.
     assert_eq!(solved_nom.compiled.members.len(), 2);
     assert_eq!(solved_nom.requests["ordinary"].len(), 2);
+    assert_ne!(
+        solved_nom.compiled.simulations[0].member, solved_nom.compiled.simulations[1].member,
+        "schematic and external SPICE simulations must not share a member index"
+    );
+    for (pos, expected_member) in [(0u32, schem_nom_member), (1u32, cards_nom_member)] {
+        let loc = &solved_nom.compiled.simulations[pos as usize];
+        let got_member = &solved_nom.compiled.members[loc.member as usize];
+        assert_eq!(got_member.key, expected_member.key, "pos={pos} member key");
+        assert_eq!(
+            got_member.session, expected_member.session,
+            "pos={pos} session digest"
+        );
+    }
     for req in solved_nom.requests["ordinary"].values() {
         let diode = req
             .devices
@@ -780,7 +905,10 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
         assert_eq!(diode.card, vec!["DUT", "D1"]);
     }
     let stages_nom = solved_nom.stages();
-    for pos in [0u32, 1] {
+    for (pos, expected_session) in [
+        (0u32, schem_nom_member.session.as_str()),
+        (1u32, cards_nom_member.session.as_str()),
+    ] {
         let sim = stages_nom.simulated(0, pos).expect("simulated");
         assert!(
             sim.bindings
@@ -791,6 +919,7 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
             sim.bindings.parts
         );
         let session = stages_nom.session(sim.member, false).expect("session");
+        assert_eq!(session.name(), expected_session, "pos={pos} solved session");
         let listing_name = &sim.located.outputs.as_option().expect("outputs").devices;
         let listing = session.devices(listing_name).expect("solved devices");
         assert!(listing.solved, "pos={pos}: listing solved");
@@ -873,13 +1002,41 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
     // -----------------------------------------------------------------------
     // Part B: Declined estimate on Monte Carlo -> Located.estimates + report
     // -----------------------------------------------------------------------
+    let declined_est = vec![TakenEstimate {
+        name: "estimated_resistor_mismatch".to_string(),
+        declined: true,
+        ..Default::default()
+    }];
+    let (schem_mc_alone_c, _) = compile_only(
+        pdk,
+        &alone_stage(
+            fix_schem.clone(),
+            "from_schem/0/m/0",
+            mc_condition(1, vec![1]),
+            declined_est.clone(),
+            vec![0],
+        ),
+        &fresh_temp_dir("case5_mc_schem_alone"),
+    );
+    let (cards_mc_alone_c, _) = compile_only(
+        pdk,
+        &alone_stage(
+            fix_cards.clone(),
+            "from_cards/0/m/0",
+            mc_condition(1, vec![1]),
+            declined_est.clone(),
+            vec![0],
+        ),
+        &fresh_temp_dir("case5_mc_cards_alone"),
+    );
+    let schem_mc_member = &schem_mc_alone_c.members[0];
+    let cards_mc_member = &cards_mc_alone_c.members[0];
+    assert_ne!(schem_mc_member.key, cards_mc_member.key);
+    assert_ne!(schem_mc_member.session, cards_mc_member.session);
+
     let mc_stage = StageSimulations {
         fixtures: vec![fix_schem, fix_cards],
-        estimates: vec![TakenEstimate {
-            name: "estimated_resistor_mismatch".to_string(),
-            declined: true,
-            ..Default::default()
-        }],
+        estimates: declined_est,
         simulations: vec![
             StageSimulation {
                 invocation: "from_schem/0/m/0".to_string(),
@@ -905,6 +1062,22 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
 
     let tmp_mc = fresh_temp_dir("case5_declined_mc");
     let solved_mc = compile_and_solve(pdk, &mc_stage, &tmp_mc);
+
+    // Each MC simulation resolves to its own fixture's compiled member.
+    assert_eq!(solved_mc.compiled.members.len(), 2);
+    assert_ne!(
+        solved_mc.compiled.simulations[0].member,
+        solved_mc.compiled.simulations[1].member
+    );
+    for (pos, expected_member) in [(0u32, schem_mc_member), (1u32, cards_mc_member)] {
+        let loc = &solved_mc.compiled.simulations[pos as usize];
+        let got_member = &solved_mc.compiled.members[loc.member as usize];
+        assert_eq!(got_member.key, expected_member.key, "mc pos={pos} key");
+        assert_eq!(
+            got_member.session, expected_member.session,
+            "mc pos={pos} session"
+        );
+    }
 
     // Schematic child's simulation names the declined estimate in
     // `Located.estimates` while writing no `ledare_mm_` draw into its deck;
@@ -1227,6 +1400,28 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
             .devices(&sim.located.outputs.as_option().expect("outputs").devices)
             .expect("solved devices");
         assert!(listing.solved, "{}", pdk.name());
+        // Independently look up the diode and resistor currents from the solved
+        // `session.binpb` listing by their literal card paths, so the view's
+        // `D1` row cannot be satisfied by a resistor's solved data.
+        let listed_current_by_card = |card: &[&str]| -> f64 {
+            listing
+                .devices
+                .iter()
+                .filter(|d| d.card.iter().map(String::as_str).eq(card.iter().copied()))
+                .find_map(|d| {
+                    d.values
+                        .iter()
+                        .find(|v| v.quantity == "i" || v.quantity == "id")
+                        .and_then(|v| v.value)
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{}: solved listing missing current for card {card:?} in {:?}",
+                        pdk.name(),
+                        listing.devices
+                    )
+                })
+        };
         assert!(
             listing
                 .devices
@@ -1235,16 +1430,14 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
             "{}: solved listing missing diode [DUT, D1]",
             pdk.name()
         );
-        for res_name in ["R1", "R2"] {
-            assert!(
-                listing
-                    .devices
-                    .iter()
-                    .any(|d| d.card == ["DUT", expected_inst, res_name]),
-                "{}: solved listing missing [DUT, {expected_inst}, {res_name}]",
-                pdk.name()
-            );
-        }
+        let listed_d1_id = listed_current_by_card(&["DUT", "D1"]);
+        let listed_r1_id = listed_current_by_card(&["DUT", expected_inst, "R1"]);
+        let listed_r2_id = listed_current_by_card(&["DUT", expected_inst, "R2"]);
+        assert!(
+            (listed_d1_id.abs() - listed_r1_id.abs()).abs() > 1e-5,
+            "{}: expected distinct diode ({listed_d1_id}) and resistor ({listed_r1_id}) currents",
+            pdk.name()
+        );
         let dec = decode_op(&stages, 0);
         let v_inp = dec.voltages["inp"];
         let i_vin = dec.currents["VIN"];
@@ -1305,8 +1498,33 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
             assert!(dev.pieces >= 1, "{}: {}", pdk.name(), dev.part);
             assert!(!dev.no_current, "{}: {}", pdk.name(), dev.part);
         }
+        let d1 = snap.devices.iter().find(|d| d.part == "D1").unwrap();
         let r1 = snap.devices.iter().find(|d| d.part == "DD1/R1").unwrap();
         let r2 = snap.devices.iter().find(|d| d.part == "DD1/R2").unwrap();
+        assert_eq!(
+            d1.id.to_bits(),
+            listed_d1_id.to_bits(),
+            "{}: view D1 current {} must match solved [DUT, D1] current {}",
+            pdk.name(),
+            d1.id,
+            listed_d1_id
+        );
+        assert_eq!(
+            r1.id.to_bits(),
+            listed_r1_id.to_bits(),
+            "{}: view DD1/R1 current {} must match solved [DUT, {expected_inst}, R1] current {}",
+            pdk.name(),
+            r1.id,
+            listed_r1_id
+        );
+        assert_eq!(
+            r2.id.to_bits(),
+            listed_r2_id.to_bits(),
+            "{}: view DD1/R2 current {} must match solved [DUT, {expected_inst}, R2] current {}",
+            pdk.name(),
+            r2.id,
+            listed_r2_id
+        );
         assert!(
             r1.id.abs() > 1e-6 && (r1.id.abs() - r2.id.abs()).abs() < 1e-9,
             "{}: series resistors DD1/R1={} DD1/R2={}",
@@ -1328,12 +1546,15 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
 // ---------------------------------------------------------------------------
 
 /// Step 6 gate case 11 (end to end): compiles and solves a stage containing
-/// both an ordinary transient (`mismatch: false`, `ordinary` set) and a real
-/// Monte Carlo mismatch transient (`mismatch: true`, `mismatch` set on real
-/// `gf180mcuD_mismatch_models`). Even though the mismatch session writes a
-/// multi-point Arrow v2 transient plot and operating-point capture on disk,
-/// `bench_view::curves::read` and `bench_view::op::read` skip it at selection
-/// while keeping the ordinary call's curves and operating point.
+/// an ordinary transient (`mismatch: false, sample: 0`, `ordinary` set), a real
+/// Monte Carlo mismatch transient (`mismatch: true, sample: 1`, `mismatch` set
+/// on real `gf180mcuD_mismatch_models`), and a real process-only Monte Carlo
+/// transient (`mismatch: false, process: true, sample: 1`, `ordinary` set).
+/// Even though the mismatch session writes a multi-point Arrow v2 transient
+/// plot and operating-point capture on disk, `bench_view::curves::read` and
+/// `bench_view::op::read` skip it at selection while keeping both the ordinary
+/// call and the process-only Monte Carlo control (pinning selection to
+/// `condition.mismatch` rather than `sample > 0`).
 #[test]
 fn gate_case_11_real_solved_mismatch_condition_skipped_by_view() {
     let pdk = RealPdk::Gf180McuD;
@@ -1412,6 +1633,14 @@ fn gate_case_11_real_solved_mismatch_condition_skipped_by_view() {
                 position: 0,
                 fixture: 0,
                 condition: MessageField::some(mc_condition(1, vec![1])),
+                simulation: MessageField::some(tran_sim.clone()),
+                ..Default::default()
+            },
+            StageSimulation {
+                invocation: "proc_mc/0/m/0".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(process_mc_condition(1, vec![1])),
                 simulation: MessageField::some(tran_sim),
                 ..Default::default()
             },
@@ -1423,7 +1652,8 @@ fn gate_case_11_real_solved_mismatch_condition_skipped_by_view() {
     let solved = compile_and_solve(pdk, &stage_sims, &tmp);
 
     // Confirm the mismatch simulation actually solved into the `mismatch` set
-    // and produced a real multi-point Arrow v2 transient plot on disk.
+    // and produced a real multi-point Arrow v2 transient plot on disk, while
+    // the process-only MC control compiled with seed 1 into the `ordinary` set.
     let mm_loc = &solved.compiled.simulations[1];
     let mm_member = &solved.compiled.members[mm_loc.member as usize];
     assert_eq!(mm_member.set, "mismatch");
@@ -1436,33 +1666,62 @@ fn gate_case_11_real_solved_mismatch_condition_skipped_by_view() {
     assert!(mm_wf.points() >= 2, "mismatch plot points");
     drop(mm_wf);
 
-    let pool = solved.pool(&[("ord/0/m/0", vec![0]), ("mc/0/m/0", vec![1])]);
-    let calls = vec![call("ord", 0, "m"), call("mc", 0, "m")];
+    let proc_loc = &solved.compiled.simulations[2];
+    let proc_member = &solved.compiled.members[proc_loc.member as usize];
+    assert_eq!(proc_member.set, "ordinary");
+    assert_eq!(proc_loc.seed, 1);
 
-    // Curves: `ord` keeps its transient curve; `mc` is skipped at selection
-    // with no analyses and no error.
+    let pool = solved.pool(&[
+        ("ord/0/m/0", vec![0]),
+        ("mc/0/m/0", vec![1]),
+        ("proc_mc/0/m/0", vec![2]),
+    ]);
+    let calls = vec![
+        call("ord", 0, "m"),
+        call("mc", 0, "m"),
+        call("proc_mc", 0, "m"),
+    ];
+
+    // Curves: `ord` and the process-only MC control `proc_mc` (sample=1,
+    // mismatch=false) both keep their transient curves; `mc` (mismatch=true)
+    // is skipped at selection with no analyses and no error.
     // SAFETY: the test's own directories, unmodified while read.
     let found = unsafe { bench_view::curves::read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
     assert_eq!(found.note, "");
-    assert_eq!(found.calls.len(), 2);
+    assert_eq!(found.calls.len(), 3);
     let ord_c = found.calls.iter().find(|c| c.test == "ord").expect("ord");
     let mc_c = found.calls.iter().find(|c| c.test == "mc").expect("mc");
+    let proc_c = found
+        .calls
+        .iter()
+        .find(|c| c.test == "proc_mc")
+        .expect("proc_mc");
     assert_eq!(ord_c.error, "");
     assert_eq!(ord_c.analyses.len(), 1);
     assert_eq!(ord_c.analyses[0].kind, "tran");
     assert_eq!(mc_c.error, "");
     assert!(mc_c.analyses.is_empty());
+    assert_eq!(proc_c.error, "");
+    assert_eq!(proc_c.analyses.len(), 1);
+    assert_eq!(proc_c.analyses[0].kind, "tran");
 
-    // Operating points: `ord` gets its captured snapshot; `mc` is skipped at
-    // selection.
+    // Operating points: `ord` and `proc_mc` both get their captured snapshots;
+    // `mc` is skipped at selection.
     // SAFETY: the test's own directories, unmodified while read.
     let ops =
         unsafe { bench_view::op::read(&pool, &calls, &BTreeSet::new(), usize::MAX, &|_| None) };
     assert_eq!(ops.note, "");
     let ord_op = ops.calls.iter().find(|c| c.test == "ord").expect("ord op");
     let mc_op = ops.calls.iter().find(|c| c.test == "mc").expect("mc op");
+    let proc_op = ops
+        .calls
+        .iter()
+        .find(|c| c.test == "proc_mc")
+        .expect("proc_mc op");
     assert_eq!(ord_op.error, "");
     assert!(ord_op.snapshot >= 0);
     assert_eq!(mc_op.snapshot, -1);
     assert_eq!(mc_op.error, "its simulations kept no operating point");
+    assert_eq!(proc_op.error, "");
+    assert!(proc_op.snapshot >= 0);
 }

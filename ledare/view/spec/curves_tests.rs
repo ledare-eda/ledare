@@ -1564,10 +1564,18 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
             compile::Fixture::default(),
             stages_testing::simulation(&tran_only, &[]),
         ),
+        (
+            "t/4/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
     ];
     let mut stage_sims = simulations(&planned_inputs);
     // Simulations 1, 2, and 4 carry real mismatch conditions (`mismatch: true`
-    // with Monte Carlo seeds); simulations 0 and 3 are ordinary.
+    // with Monte Carlo seeds); simulation 5 is a process-only Monte Carlo
+    // control (`sample: 4, process: true, mismatch: false`), which must stay
+    // visible so selection is pinned to `condition.mismatch` rather than
+    // `sample > 0`; simulations 0 and 3 are ordinary.
     for (idx, seed) in [(1usize, 1u32), (2, 2), (4, 3)] {
         stage_sims.simulations[idx].condition = MessageField::some(compile::Condition {
             corner: "tt".to_string(),
@@ -1576,6 +1584,13 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
             ..Default::default()
         });
     }
+    stage_sims.simulations[5].condition = MessageField::some(compile::Condition {
+        corner: "tt".to_string(),
+        sample: 4,
+        process: true,
+        mismatch: false,
+        ..Default::default()
+    });
     let with_capture = |name: &str, set: Option<&str>, seed: u32, plot: Plot, vout: f64| Session {
         set: set.map(str::to_string),
         seed,
@@ -1596,6 +1611,7 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
             with_capture("mm2_missing", Some("mismatch"), 2, transient(10, 3.0), 0.3),
             with_capture("ord3", None, 0, transient(10, 4.0), 0.8),
             with_capture("mm4", Some("mismatch"), 3, transient(10, 9.0), 0.1),
+            with_capture("proc5", None, 4, transient(10, 5.0), 0.6),
         ],
     );
     // Remove `mm2_missing`'s directory on disk: because selection skips mismatch
@@ -1603,7 +1619,7 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
     // a missing-session error for it.
     std::fs::remove_dir_all(stages.directory("mismatch", 0).join("mm2_missing"))
         .expect("remove missing mismatch session");
-    for idx in 0..5 {
+    for idx in 0..6 {
         stages.compiled_mut()[0].bindings[idx] = index_rust_proto::ledare::sim::Bindings {
             nets: vec![stages_testing::bound(&["out"], &["out"])],
             ..Default::default()
@@ -1652,6 +1668,16 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
                 }],
                 ..Default::default()
             },
+            PreparedInvocation {
+                id: "t/4/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![5],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
         ],
         ..Default::default()
     };
@@ -1679,6 +1705,7 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
     assert!(shown_positions(1).is_empty());
     assert!(shown_positions(2).is_empty());
     assert_eq!(shown_positions(3), [3]);
+    assert_eq!(shown_positions(4), [5]);
     drop(reader);
 
     let calls = vec![
@@ -1686,15 +1713,17 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
         call("t", 1, "m"),
         call("t", 2, "m"),
         call("t", 3, "m"),
+        call("t", 4, "m"),
     ];
 
-    // 2. Curves: ordinary calls keep their curves; mismatch calls are skipped
-    //    with no analyses and no error (even when their session is absent);
-    //    the mixed call keeps only its ordinary simulation's curve.
+    // 2. Curves: ordinary calls and the process-only MC control keep their
+    //    curves; mismatch calls are skipped with no analyses and no error
+    //    (even when their session is absent); the mixed call keeps only its
+    //    ordinary simulation's curve.
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let found = unsafe { read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
     assert_eq!(found.note, "");
-    assert_eq!(found.calls.len(), 4);
+    assert_eq!(found.calls.len(), 5);
     assert_eq!(found.calls[0].analyses.len(), 1);
     assert_eq!(found.calls[0].error, "");
     assert!(found.calls[1].analyses.is_empty());
@@ -1703,6 +1732,8 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
     assert_eq!(found.calls[2].error, "");
     assert_eq!(found.calls[3].analyses.len(), 1);
     assert_eq!(found.calls[3].error, "");
+    assert_eq!(found.calls[4].analyses.len(), 1);
+    assert_eq!(found.calls[4].error, "");
     let last_point = |c: usize| match &found.calls[c].analyses[0].series[0].values {
         Some(Values::Q16(q)) => {
             let bytes = &q.values;
@@ -1713,13 +1744,16 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
     };
     assert!((last_point(0) - 0.9).abs() < 1e-3, "{}", last_point(0));
     assert!((last_point(3) - 3.6).abs() < 1e-3, "{}", last_point(3));
+    assert!((last_point(4) - 4.5).abs() < 1e-3, "{}", last_point(4));
 
     // 3. Budget and omitted accounting: mismatch calls are never marked
     //    `omitted_analyses` or recorded in `dropped`, because `call_has_curves`
-    //    skips them at selection.
+    //    skips them at selection; the process-only MC control is marked/dropped
+    //    like an ordinary swept call.
     let omitted = BTreeSet::from([
         ("t".to_string(), 1, "m".to_string()),
         ("t".to_string(), 2, "m".to_string()),
+        ("t".to_string(), 4, "m".to_string()),
     ]);
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let within_omitted = unsafe {
@@ -1739,7 +1773,7 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
         .collect();
     assert_eq!(
         omitted_flags,
-        vec![(0, false), (1, false), (2, false), (3, false)]
+        vec![(0, false), (1, false), (2, false), (3, false), (4, true)]
     );
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let budgeted = unsafe {
@@ -1753,14 +1787,15 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
         )
     };
     let dropped_conds: Vec<u32> = budgeted.dropped.iter().map(|d| d.condition).collect();
-    assert_eq!(dropped_conds, [3]);
+    assert_eq!(dropped_conds, [3, 4]);
 
     // 4. Operating points: mismatch calls skip their sessions (no missing-session
-    //    error on call 2), and the mixed call reads only its ordinary capture.
+    //    error on call 2), the mixed call reads only its ordinary capture, and
+    //    the process-only MC control keeps its operating point.
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let ops = unsafe { crate::op::read(&pool, &calls, &BTreeSet::new(), usize::MAX, &|_| None) };
     assert_eq!(ops.note, "");
-    assert_eq!(ops.calls.len(), 4);
+    assert_eq!(ops.calls.len(), 5);
     assert_eq!(ops.calls[0].error, "");
     assert_eq!(
         ops.snapshots[ops.calls[0].snapshot as usize].volts,
@@ -1780,5 +1815,10 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
     assert_eq!(
         ops.snapshots[ops.calls[3].snapshot as usize].volts,
         vec![0.8]
+    );
+    assert_eq!(ops.calls[4].error, "");
+    assert_eq!(
+        ops.snapshots[ops.calls[4].snapshot as usize].volts,
+        vec![0.6]
     );
 }
