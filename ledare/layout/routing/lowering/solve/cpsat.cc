@@ -12,7 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "absl/container/flat_hash_map.h"
 #include "absl/numeric/int128.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -549,73 +548,62 @@ absl::StatusOr<Minimized> MinimizeRows(
 }
 
 // Which columns the rows and the ties broken so far settle, for the ties
-// (IntegerMetric.solve): those that equalities fix, once all but one of an
-// equality's columns are fixed, and those that others determine, once those
-// are; and, of any other, the lower bound that paths of differences from fixed
-// columns give, through any others.
+// (IntegerMetric.solve): exact 128-bit integer domain propagation over every
+// row (original rows, locked lead optima, reflections, and big-M rows once
+// their binaries fix) and the columns that others determine. Bounds start at
+// each column's own bounds (or the box [-kBox, kBox]) and only tighten as
+// ties are fixed; a column whose bounds meet is fixed at that unique value,
+// and a tie already at its proven lower bound needs no solve. A per-row
+// propagation cap keeps worst-case work O(rows + nonzeros) and deterministic
+// even on creeping nearly-parallel bounds (stopping propagation early only
+// leaves bounds looser, never unsound).
 class Settled {
  public:
-  Settled(absl::Span<const Row> rows, const Levels& levels, int num_columns)
-      : of_(num_columns),
-        by_(num_columns),
-        above_(num_columns),
-        fixed_(num_columns, false),
-        least_(num_columns) {
-    // A difference b - a >= d, by (b, a), of a row with a lower bound and no
-    // upper: a sentinel is no bound, and takes no part in an equality.
-    absl::flat_hash_map<std::pair<int32_t, int32_t>, int64_t> differences;
-    std::vector<std::pair<int32_t, int32_t>> difference_order;
+  Settled(absl::Span<const Row> rows, const Rows& bounds, const Levels& levels,
+          absl::Span<const int64_t> point)
+      : lower_(bounds.num_columns()),
+        upper_(bounds.num_columns()),
+        fixed_(bounds.num_columns(), false),
+        rows_of_(bounds.num_columns()),
+        by_(bounds.num_columns()) {
+    const int num_columns = bounds.num_columns();
+    for (int column = 0; column < num_columns; ++column) {
+      lower_[column] = ColumnLower(bounds, column);
+      upper_[column] = ColumnUpper(bounds, column);
+    }
+    rows_.reserve(rows.size());
     for (const Row& row : rows) {
-      // A row's columns are those whose coefficients don't add up to nothing,
-      // added up in int128: a column fixed at 0 lets a row's coefficients be
-      // any (RowsOf).
-      std::vector<std::pair<int32_t, absl::int128>> terms;
+      if (row.lower == kNoLower && row.upper == kNoUpper) continue;
+      // Combine duplicate columns in 128 bits and drop zeroed terms: a column
+      // fixed at 0 lets a row's raw coefficients exceed 64 bits (RowsOf).
+      std::vector<Term> terms;
+      terms.reserve(row.columns.size());
       for (size_t i = 0; i < row.columns.size(); ++i) {
-        auto it = std::find_if(terms.begin(), terms.end(), [&](const auto& t) {
-          return t.first == row.columns[i];
-        });
-        if (it == terms.end()) {
-          terms.emplace_back(row.columns[i], row.coefficients[i]);
+        terms.push_back({row.columns[i], row.coefficients[i]});
+      }
+      std::sort(terms.begin(), terms.end(), [](const Term& a, const Term& b) {
+        return a.column < b.column;
+      });
+      size_t out = 0;
+      for (size_t i = 0; i < terms.size(); ++i) {
+        if (out > 0 && terms[out - 1].column == terms[i].column) {
+          terms[out - 1].coefficient += terms[i].coefficient;
         } else {
-          it->second += row.coefficients[i];
+          terms[out++] = terms[i];
         }
       }
-      std::erase_if(terms, [](const auto& t) { return t.second == 0; });
-      const bool two = terms.size() == 2 &&
-                       ((terms[0].second == 1 && terms[1].second == -1) ||
-                        (terms[0].second == -1 && terms[1].second == 1));
-      int32_t b = -1;
-      int32_t a = -1;
-      if (two) {
-        b = terms[0].second == 1 ? terms[0].first : terms[1].first;
-        a = terms[0].second == 1 ? terms[1].first : terms[0].first;
-        if (row.lower != kNoLower) above_[a].emplace_back(b, Held(row.lower));
-        if (row.upper != kNoUpper) {
-          above_[b].emplace_back(a, Held(-absl::int128{row.upper}));
-        }
+      terms.resize(out);
+      std::erase_if(terms, [](const Term& t) { return t.coefficient == 0; });
+      if (terms.empty()) continue;
+      const int row_index = static_cast<int>(rows_.size());
+      for (const Term& term : terms) {
+        rows_of_[term.column].push_back(row_index);
       }
-      const bool lower = row.lower != kNoLower;
-      const bool upper = row.upper != kNoUpper;
-      if (lower && upper && row.lower == row.upper) {
-        std::vector<int32_t> columns;
-        for (const auto& [column, coefficient] : terms) {
-          columns.push_back(column);
-        }
-        AddEquality(std::move(columns));
-      } else if (lower && !upper && two) {
-        const auto [it, added] =
-            differences.insert_or_assign(std::make_pair(b, a), row.lower);
-        if (added) difference_order.emplace_back(b, a);
-      }
+      const size_t limit = kMaxRowPopsBase + 4 * terms.size();
+      rows_.push_back(CanonicalRow{std::move(terms), row.lower, row.upper,
+                                   /*pops=*/0, limit});
     }
-    for (const auto& [b, a] : difference_order) {
-      const auto opposite = differences.find({a, b});
-      if (b < a && opposite != differences.end() &&
-          absl::int128{opposite->second} ==
-              -absl::int128{differences.at({b, a})}) {
-        AddEquality({a, b});
-      }
-    }
+    in_queue_.assign(rows_.size(), false);
     for (size_t g = 0; g + 1 < levels.before_starts.size(); ++g) {
       std::vector<int32_t> before(
           levels.before.begin() + levels.before_starts[g],
@@ -630,116 +618,209 @@ class Settled {
           levels.after.begin() + levels.after_starts[g + 1]);
       unfixed_.push_back(static_cast<int>(before.size()));
     }
-    for (const std::vector<int32_t>& equality : equalities_) {
-      if (equality.size() == 1) Fix(equality.front());
+    std::vector<int32_t> initial_fixed;
+    for (int column = 0; column < num_columns; ++column) {
+      if (lower_[column] == upper_[column]) initial_fixed.push_back(column);
     }
     for (size_t g = 0; g < determined_.size(); ++g) {
       if (unfixed_[g] == 0) {
-        for (const int32_t column : determined_[g]) Fix(column);
+        for (const int32_t column : determined_[g]) {
+          initial_fixed.push_back(column);
+        }
       }
     }
+    MarkFixed(initial_fixed, point);
+    for (size_t r = 0; r < rows_.size(); ++r) Enqueue(static_cast<int>(r));
+    Propagate(point);
   }
 
   bool Fixes(int32_t column) const { return fixed_[column]; }
 
+  int64_t Lower(int32_t column) const { return lower_[column]; }
+
   const std::vector<bool>& fixed() const { return fixed_; }
 
-  // `column` is fixed, and so is the last open column of each equality that it
-  // closes, and each group of columns that it determines, in turn.
-  void Fix(int32_t column) {
-    std::vector<int32_t> pending = {column};
+  // Fixes every column in `columns` at its value in `point`, closes any groups
+  // that they determine, and propagates the tighter bounds across all rows.
+  void Fix(absl::Span<const int32_t> columns, absl::Span<const int64_t> point) {
+    MarkFixed(columns, point);
+    Propagate(point);
+  }
+
+ private:
+  // Per-row propagation cap: `kMaxRowPopsBase + 4 * terms.size()`, so total
+  // propagation work across a solve stays O(rows + nonzeros) and creeping
+  // two-variable cycles terminate quickly while wide locked-objective rows
+  // still propagate as each of their variables fixes.
+  static constexpr size_t kMaxRowPopsBase = 64;
+
+  struct Term {
+    int32_t column;
+    absl::int128 coefficient;
+  };
+
+  struct CanonicalRow {
+    std::vector<Term> terms;
+    int64_t lower;
+    int64_t upper;
+    size_t pops;
+    size_t pop_limit;
+  };
+
+  // Exact ceil(num / den) for den > 0.
+  static absl::int128 CeilDiv(absl::int128 num, absl::int128 den) {
+    if (num >= 0) return (num + den - 1) / den;
+    return -((-num) / den);
+  }
+
+  // Exact floor(num / den) for den > 0.
+  static absl::int128 FloorDiv(absl::int128 num, absl::int128 den) {
+    if (num >= 0) return num / den;
+    return -(((-num) + den - 1) / den);
+  }
+
+  void Enqueue(int row_index) {
+    if (!in_queue_[row_index] &&
+        rows_[row_index].pops < rows_[row_index].pop_limit) {
+      in_queue_[row_index] = true;
+      queue_.push_back(row_index);
+    }
+  }
+
+  void MarkFixed(absl::Span<const int32_t> columns,
+                 absl::Span<const int64_t> point) {
+    std::vector<int32_t> pending(columns.begin(), columns.end());
     while (!pending.empty()) {
-      const int32_t found = pending.back();
+      const int32_t column = pending.back();
       pending.pop_back();
-      if (fixed_[found]) continue;
-      fixed_[found] = true;
-      order_.push_back(found);
-      for (const int e : of_[found]) {
-        if (--open_[e] == 1) {
-          for (const int32_t other : equalities_[e]) {
+      if (fixed_[column]) continue;
+      fixed_[column] = true;
+      lower_[column] = point[column];
+      upper_[column] = point[column];
+      for (const int row_index : rows_of_[column]) Enqueue(row_index);
+      for (const int g : by_[column]) {
+        if (--unfixed_[g] == 0) {
+          for (const int32_t other : determined_[g]) {
             if (!fixed_[other]) pending.push_back(other);
           }
         }
       }
-      for (const int g : by_[found]) {
-        if (--unfixed_[g] == 0) {
-          for (const int32_t other : determined_[g]) pending.push_back(other);
-        }
-      }
     }
   }
 
-  // The largest lower bound of `column` that a path of differences from a fixed
-  // column gives, through any columns not fixed, by the fixed columns' values
-  // in `point`, which meets every row; none where none does, or where it is
-  // fixed. The bounds are carried from each column once, when first asked for
-  // after it is fixed: they only grow as more are fixed.
-  std::optional<int64_t> Least(int32_t column,
-                               absl::Span<const int64_t> point) {
-    std::deque<int32_t> queue;
-    std::vector<bool> queued(fixed_.size(), false);
-    for (size_t i = carried_; i < order_.size(); ++i) {
-      least_[order_[i]] = point[order_[i]];
-      queue.push_back(order_[i]);
-      queued[order_[i]] = true;
-    }
-    carried_ = order_.size();
-    while (!queue.empty()) {
-      const int32_t a = queue.front();
-      queue.pop_front();
-      queued[a] = false;
-      const absl::int128 base = *least_[a];
-      for (const auto& [b, d] : above_[a]) {
-        if (fixed_[b]) continue;
-        const int64_t bound = Held(base + d);
-        if (!least_[b].has_value() || *least_[b] < bound) {
-          least_[b] = bound;
-          if (!queued[b]) {
-            queued[b] = true;
-            queue.push_back(b);
+  void Propagate(absl::Span<const int64_t> point) {
+    std::vector<int32_t> newly_fixed;
+    while (!queue_.empty()) {
+      const int row_index = queue_.front();
+      queue_.pop_front();
+      in_queue_[row_index] = false;
+      CanonicalRow& row = rows_[row_index];
+      if (row.pops >= row.pop_limit) continue;
+      ++row.pops;
+
+      absl::int128 max_act = 0;
+      absl::int128 min_act = 0;
+      for (const Term& term : row.terms) {
+        const int32_t c = term.column;
+        const absl::int128 a = term.coefficient;
+        if (a > 0) {
+          max_act += a * absl::int128{upper_[c]};
+          min_act += a * absl::int128{lower_[c]};
+        } else {
+          max_act += a * absl::int128{lower_[c]};
+          min_act += a * absl::int128{upper_[c]};
+        }
+      }
+
+      newly_fixed.clear();
+      auto record_tightened = [&](int32_t c) {
+        if (lower_[c] == upper_[c]) {
+          newly_fixed.push_back(c);
+        } else {
+          for (const int nr : rows_of_[c]) Enqueue(nr);
+        }
+      };
+
+      // sum(a_i * x_i) >= row.lower
+      if (row.lower != kNoLower) {
+        const absl::int128 lo_bound = row.lower;
+        for (const Term& term : row.terms) {
+          const int32_t c = term.column;
+          if (lower_[c] == upper_[c]) continue;
+          const absl::int128 a = term.coefficient;
+          if (a > 0) {
+            const absl::int128 rem =
+                lo_bound - (max_act - a * absl::int128{upper_[c]});
+            const absl::int128 next = CeilDiv(rem, a);
+            if (next > lower_[c]) {
+              const int64_t clamped =
+                  static_cast<int64_t>(std::min<absl::int128>(next, upper_[c]));
+              min_act += a * (absl::int128{clamped} - absl::int128{lower_[c]});
+              lower_[c] = clamped;
+              record_tightened(c);
+            }
+          } else {
+            const absl::int128 pos_a = -a;
+            const absl::int128 rem =
+                (max_act - a * absl::int128{lower_[c]}) - lo_bound;
+            const absl::int128 next = FloorDiv(rem, pos_a);
+            if (next < upper_[c]) {
+              const int64_t clamped =
+                  static_cast<int64_t>(std::max<absl::int128>(next, lower_[c]));
+              min_act += a * (absl::int128{clamped} - absl::int128{upper_[c]});
+              upper_[c] = clamped;
+              record_tightened(c);
+            }
           }
         }
       }
+
+      // sum(a_i * x_i) <= row.upper
+      if (row.upper != kNoUpper) {
+        const absl::int128 hi_bound = row.upper;
+        for (const Term& term : row.terms) {
+          const int32_t c = term.column;
+          if (lower_[c] == upper_[c]) continue;
+          const absl::int128 a = term.coefficient;
+          if (a > 0) {
+            const absl::int128 rem =
+                hi_bound - (min_act - a * absl::int128{lower_[c]});
+            const absl::int128 next = FloorDiv(rem, a);
+            if (next < upper_[c]) {
+              upper_[c] =
+                  static_cast<int64_t>(std::max<absl::int128>(next, lower_[c]));
+              record_tightened(c);
+            }
+          } else {
+            const absl::int128 pos_a = -a;
+            const absl::int128 rem =
+                (min_act - a * absl::int128{upper_[c]}) - hi_bound;
+            const absl::int128 next = CeilDiv(rem, pos_a);
+            if (next > lower_[c]) {
+              lower_[c] =
+                  static_cast<int64_t>(std::min<absl::int128>(next, upper_[c]));
+              record_tightened(c);
+            }
+          }
+        }
+      }
+
+      if (!newly_fixed.empty()) MarkFixed(newly_fixed, point);
     }
-    if (fixed_[column]) return std::nullopt;
-    return least_[column];
   }
 
- private:
-  // `value` held within kMostActivity of 0: a difference or a lower bound
-  // beyond it says nothing of points in the box, which stay within 2^32 of
-  // each other, so holding it there keeps every bound valid, in int64.
-  static int64_t Held(absl::int128 value) {
-    return static_cast<int64_t>(
-        std::clamp(value, -kMostActivity, absl::int128{kMostActivity}));
-  }
-
-  void AddEquality(std::vector<int32_t> columns) {
-    const int e = static_cast<int>(equalities_.size());
-    for (const int32_t column : columns) of_[column].push_back(e);
-    open_.push_back(static_cast<int>(columns.size()));
-    equalities_.push_back(std::move(columns));
-  }
-
-  std::vector<std::vector<int32_t>> equalities_;
-  // The equalities of each column, and how many of each equality's columns
-  // aren't fixed yet.
-  std::vector<std::vector<int>> of_;
-  std::vector<int> open_;
+  std::vector<CanonicalRow> rows_;
+  std::vector<int64_t> lower_;
+  std::vector<int64_t> upper_;
+  std::vector<bool> fixed_;
+  std::vector<std::vector<int>> rows_of_;
   // The groups that others determine, those whose determining columns each
   // column is among, and how many of a group's aren't fixed yet.
   std::vector<std::vector<int32_t>> determined_;
   std::vector<std::vector<int>> by_;
   std::vector<int> unfixed_;
-  // The differences that each column bounds others from below by: b >= a + d,
-  // as (b, d) by a.
-  std::vector<std::vector<std::pair<int32_t, int64_t>>> above_;
-  std::vector<bool> fixed_;
-  // The fixed columns in the order fixed, and how many of them the lower
-  // bounds have been carried from so far.
-  std::vector<int32_t> order_;
-  size_t carried_ = 0;
-  std::vector<std::optional<int64_t>> least_;
+  std::deque<int> queue_;
+  std::vector<bool> in_queue_;
 };
 
 }  // namespace
@@ -897,51 +978,47 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
     solved.optima.push_back(optimum);
     held.push_back({leads[k].columns, leads[k].costs, optimum, optimum});
   }
-  Settled settled(held, levels, rows.num_columns());
-  // Whether a tie needs a solve of its own: a column that nothing settles,
-  // not at its own lower bound, as a binary at 0, nor at the least that the
-  // ties broken so far leave it.
-  auto open = [&](int32_t column) {
-    if (settled.Fixes(column)) return false;
-    const std::optional<int64_t> least = settled.Least(column, point);
-    const bool lowest = rows.column_lower[column] == point[column];
-    return !lowest && (!least.has_value() || *least != point[column]);
-  };
-  auto binary = [&](int32_t column) {
-    return rows.column_lower[column] == 0 && rows.column_upper[column] == 1;
-  };
-  const std::vector<int64_t> one = {1};
-  for (size_t i = 0; i < levels.ties.size();) {
-    // A run of binary ties, as many as kTieRun, minimized in one solve, each
-    // weighted by twice the weights of those after it in the run, which their
-    // own solves in turn, each holding those before, would leave as it does:
-    // whichever of two points of 0s and 1s is the less at the run's first
-    // column where they differ is the less by these weights.
-    size_t end = i;
-    while (end < levels.ties.size() && end - i < kTieRun &&
-           binary(levels.ties[end])) {
-      ++end;
-    }
-    const bool binary_run = end > i;
-    if (!binary_run) end = i + 1;
-    const absl::Span<const int32_t> columns = levels.ties.subspan(i, end - i);
-    if (std::any_of(columns.begin(), columns.end(), open)) {
-      std::vector<int64_t> weights;
-      for (size_t k = 0; k < columns.size(); ++k) {
-        weights.push_back(int64_t{1} << (columns.size() - 1 - k));
+  if (!levels.ties.empty()) {
+    Settled settled(held, rows, levels, point);
+    // Whether a tie needs a solve of its own: a column that nothing settles,
+    // whose current value is strictly above its proven integer lower bound.
+    auto open = [&](int32_t column) {
+      return !settled.Fixes(column) && settled.Lower(column) < point[column];
+    };
+    auto binary = [&](int32_t column) {
+      return rows.column_lower[column] == 0 && rows.column_upper[column] == 1;
+    };
+    const std::vector<int64_t> one = {1};
+    for (size_t i = 0; i < levels.ties.size();) {
+      // A run of binary ties, as many as kTieRun, minimized in one solve, each
+      // weighted by twice the weights of those after it in the run, which their
+      // own solves in turn, each holding those before, would leave as it does:
+      // whichever of two points of 0s and 1s is the less at the run's first
+      // column where they differ is the less by these weights.
+      size_t end = i;
+      while (end < levels.ties.size() && end - i < kTieRun &&
+             binary(levels.ties[end])) {
+        ++end;
       }
-      absl::StatusOr<bool> went =
-          level(num_leads + static_cast<int>(i),
-                {columns, columns.size() == 1 ? absl::MakeConstSpan(one)
-                                              : absl::MakeConstSpan(weights)},
-                &settled.fixed(), /*parallel=*/binary_run);
-      if (!went.ok()) return went.status();
-      if (!*went) return solved;
+      const bool binary_run = end > i;
+      if (!binary_run) end = i + 1;
+      const absl::Span<const int32_t> columns = levels.ties.subspan(i, end - i);
+      if (std::any_of(columns.begin(), columns.end(), open)) {
+        std::vector<int64_t> weights;
+        for (size_t k = 0; k < columns.size(); ++k) {
+          weights.push_back(int64_t{1} << (columns.size() - 1 - k));
+        }
+        absl::StatusOr<bool> went =
+            level(num_leads + static_cast<int>(i),
+                  {columns, columns.size() == 1 ? absl::MakeConstSpan(one)
+                                                : absl::MakeConstSpan(weights)},
+                  &settled.fixed(), /*parallel=*/binary_run);
+        if (!went.ok()) return went.status();
+        if (!*went) return solved;
+      }
+      settled.Fix(columns, point);
+      i = end;
     }
-    for (const int32_t column : columns) {
-      if (!settled.Fixes(column)) settled.Fix(column);
-    }
-    i = end;
   }
   if (const int broken = Broken(held, point); broken >= 0) {
     return absl::InternalError(

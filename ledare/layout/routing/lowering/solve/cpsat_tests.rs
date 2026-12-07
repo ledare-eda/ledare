@@ -824,8 +824,9 @@ fn the_same_model_gives_the_same_point_and_work() {
 
 #[test]
 fn each_level_holds_the_optima_before_it() {
-    // x + y >= 10, both from 0 to 10: x + y's least, 10, then x's least
-    // among those, 0, then y's, 10.
+    // x + y >= 10, both from 0 to 10: x + y's least is 10 (at (0, 10)),
+    // then breaking y's tie first moves (0, 10) to (10, 0), and the locked
+    // optimum x + y = 10 fixes x = 10 with no third solve.
     let arrays = rows(
         &[
             (&[(0, 1), (1, 1)], Some(10), None),
@@ -835,11 +836,11 @@ fn each_level_holds_the_optima_before_it() {
         2,
         0,
     );
-    let solved = solved(&arrays, &[&[(0, 1), (1, 1)]], &[0, 1], &[], 20.0).unwrap();
+    let solved = solved(&arrays, &[&[(0, 1), (1, 1)]], &[1, 0], &[], 20.0).unwrap();
     assert_eq!(solved.outcome, Outcome::Optimal);
     assert_eq!(solved.optima, [10]);
-    assert_eq!(solved.point, [0, 10]);
-    // The first, then x's: x's least and the optimum fix y.
+    assert_eq!(solved.point, [10, 0]);
+    // The lead, then y's tie: y = 0 and x + y = 10 settle x = 10.
     assert_eq!(solved.solves, 2);
 }
 
@@ -889,9 +890,9 @@ fn a_row_without_bounds_settles_no_tie() {
 
 #[test]
 fn a_columns_coefficients_add_up_in_128_bits() {
-    // x + 2^62 c four times = 5, c fixed at 0: added up in int64 the
-    // coefficients wrapped to 0; kept, c is open in the equality, and x's
-    // tie-break is solved.
+    // x + 2^62 c four times = 5, c fixed at 0 by its column bounds: summing
+    // c's duplicate coefficients in int128 avoids signed int64 overflow, and
+    // c in [0, 0] propagates x = 5 without a second solve.
     let terms = [
         (0, 1),
         (1, 1 << 62),
@@ -905,7 +906,7 @@ fn a_columns_coefficients_add_up_in_128_bits() {
     let solved = solved(&arrays, &[&[]], &[0], &[], 20.0).unwrap();
     assert_eq!(solved.outcome, Outcome::Optimal);
     assert_eq!(solved.point, [5, 0]);
-    assert_eq!(solved.solves, 2);
+    assert_eq!(solved.solves, 1);
 }
 
 #[test]
@@ -929,20 +930,126 @@ fn an_unanchored_tie_is_a_fault_of_the_model() {
 
 #[test]
 fn a_determined_group_is_fixed_with_its_columns() {
-    // b (column 2), which x decides, is fixed once x is.
+    // x = 0, y and z in [0, 10] with y + z >= 10: the lead minimizes y + z to
+    // 10, leaving at least one of y, z > 0. Ordering ties as [2, 1] (z first)
+    // when lead picked z > 0 forces a second solve without `determined`, while
+    // [0] determining [1, 2] settles both y and z without another solve.
     let arrays = rows(
         &[
-            (&[(0, 1)], Some(0), Some(10)),
-            (&[(0, 1), (2, -5)], Some(0), None),
-            (&[(0, -1), (2, 6)], Some(-4), None),
-            (&[(1, 1)], Some(0), None),
+            (&[(0, 1)], Some(0), Some(0)),
+            (&[(1, 1)], Some(0), Some(10)),
+            (&[(2, 1)], Some(0), Some(10)),
+            (&[(1, 1), (2, 1)], Some(10), None),
+        ],
+        3,
+        0,
+    );
+    let without_yz = solved(&arrays, &[&[(1, 1), (2, 1)]], &[1, 2], &[], 20.0).unwrap();
+    let without_zy = solved(&arrays, &[&[(1, 1), (2, 1)]], &[2, 1], &[], 20.0).unwrap();
+    let with_yz = solved(
+        &arrays,
+        &[&[(1, 1), (2, 1)]],
+        &[1, 2],
+        &[(&[0], &[1, 2])],
+        20.0,
+    )
+    .unwrap();
+    let with_zy = solved(
+        &arrays,
+        &[&[(1, 1), (2, 1)]],
+        &[2, 1],
+        &[(&[0], &[1, 2])],
+        20.0,
+    )
+    .unwrap();
+    assert_eq!(without_yz.outcome, Outcome::Optimal);
+    assert_eq!(without_zy.outcome, Outcome::Optimal);
+    assert_eq!(with_yz.outcome, Outcome::Optimal);
+    assert_eq!(with_zy.outcome, Outcome::Optimal);
+    assert!(without_yz.solves >= 2 || without_zy.solves >= 2);
+    assert_eq!(with_yz.solves, 1);
+    assert_eq!(with_zy.solves, 1);
+}
+
+#[test]
+fn big_m_rows_settle_coordinates_once_binaries_fix() {
+    // x = 0, b = 1, and big-M row y - x - 1000 b >= 10 - 1000: once b fixes
+    // to 1, exact propagation deduces y >= 10 and skips y's tie-break solve.
+    let arrays = rows(
+        &[
+            (&[(0, 1)], Some(0), Some(0)),
+            (&[(2, 1)], Some(1), Some(1)),
+            (&[(1, 1), (0, -1), (2, -1000)], Some(10 - 1000), None),
         ],
         3,
         1,
     );
-    let solved = solved(&arrays, &[&[(1, 1)]], &[0, 2], &[(&[0], &[2])], 20.0).unwrap();
-    assert_eq!(solved.point, [0, 0, 0]);
-    assert_eq!(solved.solves, 2);
+    let solved = solved(&arrays, &[&[(1, 1)]], &[2, 0, 1], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Optimal);
+    assert_eq!(solved.point, [0, 10, 1]);
+    assert_eq!(solved.solves, 1);
+}
+
+#[test]
+fn non_unit_coefficients_round_inward_for_both_signs() {
+    // 2x >= 5 -> x >= 3; 2y <= -5 -> y <= -3; x + z = 3 and y + w = -3
+    // with z <= 0 and w >= 0 fix (x, y, z, w) = (3, -3, 0, 0) by exact
+    // integer ceiling/floor division without extra tie-break solves.
+    let arrays = rows(
+        &[
+            (&[(0, 2)], Some(5), None),
+            (&[(1, 2)], None, Some(-5)),
+            (&[(0, 1), (2, 1)], Some(3), Some(3)),
+            (&[(2, 1)], None, Some(0)),
+            (&[(1, 1), (3, 1)], Some(-3), Some(-3)),
+            (&[(3, 1)], Some(0), None),
+        ],
+        4,
+        0,
+    );
+    let solved = solved(&arrays, &[&[(0, 1), (1, -1)]], &[0, 1, 2, 3], &[], 20.0).unwrap();
+    assert_eq!(solved.outcome, Outcome::Optimal);
+    assert_eq!(solved.point, [3, -3, 0, 0]);
+    assert_eq!(solved.solves, 1);
+}
+
+#[test]
+fn creeping_parallel_bounds_terminate_and_stay_exact() {
+    // 10^9 x - (10^9 - 1) y >= 0 and 10^9 y - (10^9 - 1) x >= 0 tighten
+    // across [-2^31, 2^31] by ~2 units per pass; the per-row propagation cap
+    // stops propagation promptly while CP-SAT still finds the exact minimum.
+    let arrays = rows(
+        &[
+            (&[(0, 1_000_000_000), (1, -999_999_999)], Some(0), None),
+            (&[(1, 1_000_000_000), (0, -999_999_999)], Some(0), None),
+            (&[(0, 1)], Some(0), Some(100)),
+            (&[(1, 1)], Some(0), Some(100)),
+        ],
+        2,
+        0,
+    );
+    let top = solved(&arrays, &[&[(0, -1), (1, -1)]], &[0, 1], &[], 20.0).unwrap();
+    assert_eq!(top.outcome, Outcome::Optimal);
+    assert_eq!(top.point, [100, 100]);
+    // Now start from an interior-free tie where x and y are bounded below only
+    // by the creeping pair over the full box: propagation stops at the cap and
+    // CP-SAT still proves x = 0, y = 0.
+    let unbounded_below = rows(
+        &[
+            (&[(0, 1_000_000_000), (1, -999_999_999)], Some(0), None),
+            (&[(1, 1_000_000_000), (0, -999_999_999)], Some(0), None),
+            (&[(0, 1)], None, Some(100)),
+            (&[(1, 1)], None, Some(100)),
+        ],
+        2,
+        0,
+    );
+    let max_x = solved(&unbounded_below, &[&[(0, -1)]], &[0, 1], &[], 20.0).unwrap();
+    assert_eq!(max_x.outcome, Outcome::Optimal);
+    assert_eq!(max_x.point, [100, 100]);
+    let min_zero = solved(&unbounded_below, &[&[]], &[0, 1], &[], 20.0).unwrap();
+    assert_eq!(min_zero.outcome, Outcome::Optimal);
+    assert_eq!(min_zero.point, [0, 0]);
 }
 
 #[test]
